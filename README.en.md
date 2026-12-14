@@ -1,0 +1,210 @@
+# Cairn
+
+*[Version française](README.md)*
+
+An open source control panel for hosting providers: billing, game panels, network (quick setup of Cloudflare tunnels), monitoring, error handling, announcements and status pages in a single view.
+
+## Goal
+
+Cairn does not replace existing tools. It connects them:
+
+- **Billing**: ClientXCMS, WHMCS (services, statuses, due dates, financial tracking).
+- **Game panels**: Pterodactyl, Pelican (servers, nodes, allocations).
+- **Virtualisation**: Proxmox (nodes, VMs and containers).
+- **Network**: Cloudflare (DNS, quick setup of Cloudflare tunnels), node firewalls, IPAM.
+- **Monitoring and error handling**: detection of issues and drift between systems, health of the sources, alerts and error logging.
+- **Communication and status**: announcements, scheduled maintenance and public or private status pages.
+
+## Features
+
+1. **Unified inventory**: one view of customers, services, servers, nodes, VMs and allocations.
+2. **Monitoring and error handling**: issue detection, drift report between billing, panels and network, and health of the sources.
+3. **Status pages**: real-time availability of nodes, panels and services, incident history and uptime.
+4. **Announcements and maintenance**: announcements, scheduled maintenance windows, incident updates and information banners.
+5. **Network and Cloudflare tunnels**: quick setup of Cloudflare tunnels, DNS tracking and detection of orphan IPs.
+6. **Synchronised and safe actions**: suspend / unsuspend with confirmation, role-based access (`billing`, `infra`, `network`, `admin`) and a complete audit log.
+7. **Alerts and integrations**: configurable notifications (webhooks, Discord, email), JSON REST API (`/api/v1`) with scoped tokens and OpenAPI documentation.
+8. **Financial tracking and profitability**: receipts ledger, purchase register, costs per node, contributions and break-even point.
+
+## Principles
+
+- **Steer, don't replace**: each system stays the owner of its data.
+- **Isolated adapters**: one module per system, with contract tests per version.
+- **Secrets outside the repository**: no production key or URL in the code.
+- **Audit**: every action is logged.
+
+## Recommended monitoring architecture
+
+To complement Cairn for metrics, logs, alerts and hardware health:
+
+| Software | Use |
+|---|---|
+| **Prometheus** | Metrics collection |
+| **Grafana** | Dashboards |
+| **Uptime Kuma** | Service monitoring |
+| **Blackbox Exporter** | External probes |
+| **Loki** | Log aggregation |
+| **Alertmanager** | Alert management |
+| **Node Exporter** | Linux system metrics |
+| **SMART monitoring** | Disk health |
+
+## Installing on a server
+
+Docker image, Docker Compose stack with MongoDB, Linux binaries (amd64, arm64) and a hardened systemd unit:
+step by step, with the reverse proxy and the security checklist, in [docs/INSTALL.en.md](docs/INSTALL.en.md).
+
+```sh
+docker compose -f deploy/compose.yaml run --rm cairn user add -name admin -roles admin -actor "$USER"
+docker compose -f deploy/compose.yaml up -d      # console on 127.0.0.1:8080, behind your TLS reverse proxy
+```
+
+## Getting started
+
+Requirements: Go 1.25 or newer. The only external dependency is the official MongoDB driver, isolated in `internal/store/mongostore`.
+
+```sh
+go test ./...                       # contract tests, without any real server
+cp cairn.example.json cairn.json    # cairn.json is ignored by git
+export CAIRN_PTERO_EU_TOKEN=ptla_...  # Application key, read-only is enough
+go run ./cmd/cairn stats
+go run ./cmd/cairn inventory        # add -json for JSON output
+go run ./cmd/cairn drift            # drift report; exit code 2 on a serious issue
+go run ./cmd/cairn drift -rules     # list of rules
+
+# These commands need MongoDB ("store" section of cairn.json)
+export CAIRN_MONGO_URI=mongodb://cairn:...@localhost:27017/cairn
+go run ./cmd/cairn inventory -save                          # keeps a history
+go run ./cmd/cairn suspend -service clientxcms:main:1234    # asks for confirmation
+go run ./cmd/cairn unsuspend -service clientxcms:main:1234
+go run ./cmd/cairn audit -since 24h
+```
+
+Supported sources: Pterodactyl, Pelican, ClientXCMS, WHMCS (public HTTP API), Cloudflare and Proxmox VE (the last two read-only).
+Minimum key rights:
+
+| System | Read (inventory, stats, drift) | Also for suspend / unsuspend |
+|---|---|---|
+| ClientXCMS | `customers:index`, `services:index` | `services:suspend`, `services:unsuspend` |
+| Pterodactyl / Pelican | Application key with read on servers, nodes, allocations, users | write on servers |
+| WHMCS | API role limited to `GetClients`, `GetClientsProducts`, restricted by IP | `ModuleSuspend`, `ModuleUnsuspend` |
+| Cloudflare | `Zone Read`, `DNS Read`, and `Cloudflare Tunnel Read` if `account` is set | — (no DNS write) |
+| Proxmox VE | API token with privilege separation, `PVEAuditor` role on `/`; variable in the form `user@realm!tokenid=secret` | — (no action in v1) |
+| MongoDB | — | dedicated user, `readWrite` role on the `cairn` database only |
+
+Proxmox often uses a self-signed certificate: copy `/etc/pve/pve-root-ca.pem` from the server and set it in `ca_file`. TLS verification is never disabled.
+
+An action always follows the same path: plan shown, service ID to retype, action in billing, check by reading billing and then the panel again, and a direct action on the panel only after a second confirmation. An audit entry is written before and after each write; if MongoDB cannot be reached, nothing is done.
+The full design is in [docs/DESIGN.md](docs/DESIGN.md) (in French).
+
+## Financial tracking
+
+Cairn keeps your **receipts ledger** and your **purchase register** from the paid invoices
+of ClientXCMS and WHMCS, without replacing them, and computes month by month URSSAF contributions, CFE,
+costs (nodes, Plesk / cPanel licences, recurring costs), profit and break-even point (French micro-enterprise rules).
+Details and rate sources: [docs/FINANCE.md](docs/FINANCE.md) (in French).
+
+```sh
+cp finance.example.json finance.json          # ignored by git: your figures stay with you
+go run ./cmd/cairn finance sync               # imports paid invoices (no duplicates)
+go run ./cmd/cairn finance ledger             # receipts ledger; -kind purchase for purchases; -csv
+go run ./cmd/cairn finance report -year 2026  # filters: -node, -offer, -source, -category; -csv, -json
+go run ./cmd/cairn finance add-purchase -date 2026-02-15 -amount 49,90 -supplier OVH -method card -ref FR-123 -category hardware
+go run ./cmd/cairn finance cancel -seq 12 -reason "duplicate"   # cancelling entry, never an edit
+go run ./cmd/cairn finance verify             # checks that nothing was changed
+```
+
+Additional permissions: `invoices:index` for ClientXCMS, `GetInvoices` and `GetInvoice` for WHMCS.
+
+## Web console
+
+On Windows, double-click `start.bat`: it builds Cairn, loads your tokens from `cairn.env.bat`
+(template: `cairn.env.example.bat`, ignored by git), starts the console and opens the browser.
+On first run it creates `cairn.json` and `cairn.env.bat` from the templates and opens them in Notepad.
+`start.bat compte` creates your administrator account. `start.bat demo` shows the console with fake data
+and fake systems (account `demo`, password `demo-cairn-2026`): you can try the actions there without risk.
+
+The console is in French by default; `cairn web -lang en` makes English the default, and everyone can
+switch with the link at the bottom of the menu.
+
+The console is split into spaces, each open to one role:
+
+| Space | Role | Read | Actions |
+|---|---|---|---|
+| Overview | any account | dashboard, issues | |
+| Billing | `billing` | customers, services, profitability, receipts ledger | suspend / unsuspend a service, record a receipt or a purchase, cancel an entry, import payments |
+| Infra | `infra` | servers, nodes, VMs | refresh the inventory, direct action on the panel when it did not follow billing |
+| Network | `network` | DNS, tunnels | (read-only for now) |
+| System | `admin` | audit log, sources, API documentation | accounts, API tokens |
+
+`admin` opens every space. Each action reads the sources again, shows the plan, asks you to retype
+the ID involved, then goes to the audit log (intent before, result after, under the account's name).
+Forms are protected (CSRF token, same origin), sessions expire after 2 h of inactivity
+and close when the password changes or the account is disabled.
+Server-side rendering, a single stylesheet (light and dark theme), no JavaScript.
+
+```sh
+go run ./cmd/cairn user add -name admin -roles admin        # initial password drawn at random, shown once
+go run ./cmd/cairn user add -name accounting -roles billing
+go run ./cmd/cairn user list
+go run ./cmd/cairn user passwd -name accounting             # new password, shown once
+go run ./cmd/cairn user disable -name accounting            # disabled, never deleted (the audit log keeps who did what)
+go run ./cmd/cairn web -refresh 15m -finance finance.json   # http://127.0.0.1:8080
+```
+
+As long as no account exists, the console is read-only and only listens on this machine.
+To open it to the network, it needs TLS and at least one account, otherwise `cairn web` refuses to start:
+
+```sh
+go run ./cmd/cairn web -listen 0.0.0.0:8443 -tls-cert cert.pem -tls-key key.pem
+```
+
+Behind a reverse proxy that adds TLS, keep `-listen 127.0.0.1:8080` and add `-tls-proxy`.
+Old addresses (`/clients`, `/finance`…) redirect to the new ones.
+Demo console without `start.bat`: `CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0`.
+
+## API
+
+The console exposes a JSON API under `/api/v1`: read access to everything the console shows, with the same filters,
+and the same actions. Each tool gets its own token, limited to its scopes:
+`billing`, `infra`, `network`, `audit` to read, `billing:write` and `infra:write` to act.
+Only a SHA-256 fingerprint of the token is stored; creation and revocation are logged.
+Tokens are managed in System › API tokens, or on the command line:
+
+```sh
+go run ./cmd/cairn token create -name grafana -scopes billing,infra -days 365   # shown only once
+go run ./cmd/cairn token list
+go run ./cmd/cairn token revoke -id 1a2b3c4d
+curl -H "Authorization: Bearer cairn_…" "http://127.0.0.1:8080/api/v1/services?status=active&per_page=50"
+```
+
+Actions are `POST` requests with a JSON body, and need the same confirmation as the console:
+
+```sh
+curl -X POST -H "Authorization: Bearer cairn_…" -H "Content-Type: application/json" \
+  -d '{"confirm":"1234"}' "http://127.0.0.1:8080/api/v1/services/clientxcms:main:1234/suspend"
+```
+
+| Route | Scope | Effect |
+|---|---|---|
+| `POST /api/v1/services/{ref}/suspend`, `/unsuspend` | `billing:write` | `confirm` = service ID; `confirm_server` allows the direct action on the panel if the token also has `infra:write` |
+| `POST /api/v1/finance/entries` | `billing:write` | records a receipt or a purchase |
+| `POST /api/v1/finance/entries/{seq}/cancel` | `billing:write` | reversing entry, `confirm` = the number |
+| `POST /api/v1/finance/sync` | `billing:write` | imports paid invoices |
+| `POST /api/v1/inventory/refresh` | `infra:write` | reads the sources again, saves the inventory |
+
+The full list is in the console (System › API documentation) and as OpenAPI 3.1 at `/api/v1/openapi.json`,
+generated from the same table as the router. Amounts as decimal strings (`"12.50"`), 10 requests per second.
+The audit log names the author `api:<token name>/<id>`. API error messages are in French for now.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+## Attribution
+
+By convention, a Cairn deployment shows "Powered by Cairn" at the bottom of the page with a link to this repository. This is not required by the license; it is asked by the maintainers.
+
+## Contributing
+
+Contributions are welcome. Open an issue first to discuss a significant change.
+Console text is written in French in the templates; the English catalog is `internal/web/i18n_en.go`, and `go test ./internal/web` lists any French text left without English.

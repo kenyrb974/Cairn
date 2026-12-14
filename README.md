@@ -1,5 +1,7 @@
 # Cairn
 
+*[English version](README.en.md)*
+
 Un panel de pilotage open source pour hébergeurs : facturation, panels de jeux, réseau (mise en place rapide de tunnels Cloudflare), supervision, gestion des erreurs, annonces et pages de statut dans une seule vue.
 
 ## Objectif
@@ -46,6 +48,16 @@ Pour compléter Cairn sur la partie métriques, logs, alertes et santé matérie
 | **Alertmanager** | Gestion des alertes |
 | **Node Exporter** | Métriques système Linux |
 | **SMART monitoring** | État des disques |
+
+## Installer sur un serveur
+
+Image Docker, pile Docker Compose avec MongoDB, binaires Linux (amd64, arm64) et unité systemd durcie :
+pas à pas, avec le reverse proxy et la liste de sécurité, dans [docs/INSTALL.md](docs/INSTALL.md).
+
+```sh
+docker compose -f deploy/compose.yaml run --rm cairn user add -name admin -roles admin -actor "$USER"
+docker compose -f deploy/compose.yaml up -d      # console sur 127.0.0.1:8080, derrière ton reverse proxy TLS
+```
 
 ## Démarrer
 
@@ -158,7 +170,8 @@ Pour l'ouvrir au réseau, il faut TLS et au moins un compte, sinon `cairn web` r
 go run ./cmd/cairn web -listen 0.0.0.0:8443 -tls-cert cert.pem -tls-key key.pem
 ```
 
-Derrière un reverse proxy qui ajoute TLS, garde `-listen 127.0.0.1:8080`.
+Derrière un reverse proxy qui ajoute TLS, garde `-listen 127.0.0.1:8080` et ajoute `-tls-proxy`.
+La console est en français par défaut ; `-lang en` la met en anglais, et chacun peut changer avec le lien en bas du menu.
 Les anciennes adresses (`/clients`, `/finance`…) redirigent vers les nouvelles.
 Console de démonstration sans `start.bat` : `CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0`.
 
