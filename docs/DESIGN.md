@@ -188,6 +188,9 @@ Part de l'inventaire et applique des règles simples, chacune avec un code stabl
 | `D08` | Lien seulement « probable » (règle 4) | info |
 | `D10` | Nœud de panel (Wings) hébergé sur une VM ou un conteneur Proxmox arrêté. Correspondance par nom : nom de la VM = nom du nœud ou premier label de son FQDN | haute |
 | `D09` | `external_id` du serveur et `data.server_id` du service désignent des serveurs différents | haute |
+| `D11` | VM, conteneur ou serveur suivi sans bonne sauvegarde plus récente que `max_age` (voir BACKUPS.md) | moyenne |
+| `D12` | Dernière sauvegarde d'une VM, d'un conteneur ou d'un serveur en échec, ou vérification PBS en échec | haute |
+| `D13` | Source de sauvegarde sans sauvegarde réussie plus récente que son `max_age` | moyenne |
 
 Une règle dont une source a échoué est marquée « non évaluée ». Sortie en tableau ou en JSON, et code de sortie non nul s'il existe un écart de gravité haute (utile en tâche planifiée).
 
@@ -262,7 +265,7 @@ internal/config/      lecture de cairn.json et des variables d'environnement
 adapters/pterodactyl/ premier adaptateur, réutilisé pour Pelican
 adapters/...          un dossier par système
 testdata/             fixtures des tests de contrat
-docs/                 DESIGN.md, FINANCE.md
+docs/                 DESIGN.md, FINANCE.md, BACKUPS.md
 ```
 
 ## 11. Décisions d'architecture
@@ -274,6 +277,7 @@ docs/                 DESIGN.md, FINANCE.md
 - **D5. Lien service ↔ serveur** : passe par l'extension de la facturation. Pour ClientXCMS, le module Pterodactyl pose `external_id = id du service` sur le serveur et garde `data.server_id` dans le service. Aucune extension Cairn n'est nécessaire.
 - **D6. Pelican** : ses routes Application sont identiques à celles de Pterodactyl. Un seul adaptateur `pterodactyl` gère les deux, avec `"type": "pelican"` et des fixtures séparées dans `testdata/pelican/`.
 - **D7. Pagination ClientXCMS** : l'API utilise la pagination standard de Laravel (`data`, `links`, `meta.total`, `meta.last_page`).
+- **D8. Sauvegardes** (14/12/2026, à la demande de Keny) : Cairn liste les sauvegardes sans jamais en créer, restaurer ni supprimer. Une source par stockage (`proxmox-backups`, `pbs`, `pterodactyl-backups`, `pelican-backups`, `s3`, `gdrive`, `dir`), de genre `backup`, avec le modèle commun `core.Backup`. Le rattachement passe par un indice (VMID, UUID du serveur, ou nom vzdump / chemin Wings reconnu) résolu par `core.LinkBackups`, seulement s'il est unique. Signature S3 v4 et JWT Google écrits avec la bibliothèque standard ; SFTP passe par un montage (`dir`) pour éviter une dépendance. Règles D11 à D13. Détails : BACKUPS.md.
 
 Notes techniques sur les adaptateurs :
 

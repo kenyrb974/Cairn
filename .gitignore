@@ -32,3 +32,6 @@ deploy/cairn.env
 deploy/cairn.json
 deploy/finance.json
 *.pem
+# Cles de compte de service (Google Drive) : a garder hors du depot
+*-sa.json
+service-account*.json

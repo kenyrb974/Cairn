@@ -126,6 +126,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /infra/serveurs", s.space(infr, s.servers))
 	mux.HandleFunc("GET /infra/serveurs/{ref}", s.space(infr, s.server))
 	mux.HandleFunc("GET /infra/nodes", s.space(infr, s.infrastructure))
+	mux.HandleFunc("GET /infra/sauvegardes", s.space(infr, s.backups))
 	mux.HandleFunc("POST /infra/actualiser", s.writer(infr, s.refresh))
 
 	// Réseau.

@@ -144,6 +144,7 @@ func (a *Adapter) toServer(s server) core.Server {
 	out := core.Server{
 		Ref:       a.ref(s.ID),
 		Name:      s.Name,
+		UUID:      s.UUID,
 		NodeID:    strconv.Itoa(s.Node),
 		Suspended: s.Suspended || (s.Status != nil && *s.Status == "suspended"),
 	}

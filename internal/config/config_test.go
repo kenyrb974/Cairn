@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, body string) string {
@@ -63,5 +64,45 @@ func TestStoreURIFromEnv(t *testing.T) {
 	}
 	if _, err := Load(p, env(nil)); err == nil {
 		t.Fatal("expected error for empty uri env")
+	}
+}
+
+func TestBackupSources(t *testing.T) {
+	p := write(t, `{"sources":[
+		{"name":"pve","type":"proxmox","url":"https://pve.example.com:8006","token_env":"T"},
+		{"name":"b2","type":"s3","url":"https://s3.eu-central-003.backblazeb2.com","bucket":"sauv","identifier_env":"K","token_env":"T","link":"pve","max_age":"8d"},
+		{"name":"drive","type":"gdrive","folder":"1AbC","token_env":"T"},
+		{"name":"nas","type":"dir","path":"Z:\\sauvegardes"}
+	]}`)
+	c, err := Load(p, env(map[string]string{"T": "x", "K": "id"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b2, drive := c.Sources[1], c.Sources[2]
+	if b2.MaxAge != 8*24*time.Hour || b2.Region != "us-east-1" || b2.Identifier != "id" {
+		t.Errorf("s3 = %+v", b2)
+	}
+	if drive.URL != GoogleAPI {
+		t.Errorf("gdrive url = %q", drive.URL)
+	}
+}
+
+func TestBackupSourcesRejected(t *testing.T) {
+	cases := map[string]string{
+		"s3 without bucket":  `{"sources":[{"name":"a","type":"s3","url":"https://s3.example.com","identifier_env":"T","token_env":"T"}]}`,
+		"s3 without key id":  `{"sources":[{"name":"a","type":"s3","url":"https://s3.example.com","bucket":"b","token_env":"T"}]}`,
+		"gdrive no folder":   `{"sources":[{"name":"a","type":"gdrive","token_env":"T"}]}`,
+		"dir no path":        `{"sources":[{"name":"a","type":"dir"}]}`,
+		"bad max_age":        `{"sources":[{"name":"a","type":"dir","path":"x","max_age":"10m"}]}`,
+		"unknown link":       `{"sources":[{"name":"a","type":"dir","path":"x","link":"nope"}]}`,
+		"max_age on a panel": `{"sources":[{"name":"a","type":"pterodactyl","url":"https://p.example.com","token_env":"T","max_age":"2d"}]}`,
+		"bad addressing":     `{"sources":[{"name":"a","type":"s3","url":"https://s3.example.com","bucket":"b","identifier_env":"T","token_env":"T","addressing":"x"}]}`,
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Load(write(t, body), env(map[string]string{"T": "x"})); err == nil {
+				t.Fatal("expected error")
+			}
+		})
 	}
 }

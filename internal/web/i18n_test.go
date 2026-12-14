@@ -15,7 +15,7 @@ import (
 var frenchRe = regexp.MustCompile(`[àâçéèêëîïôûùüÿœÀÂÇÉÈÊÎÔÛÙ«»]|\b(?i:le|la|les|des|du|de|et|ou|un|une|pour|avec|dans|sur|par|sans|aucun|aucune|tous|toutes|mois|compte|jeton|serveurs?|nouveau|nouvelle|au|aux|est|sont|ton|tes|ta|ce|cette|retape)\b`)
 
 // Text that stays French on purpose: names of French systems and files.
-var frenchAllowed = []string{"start.bat compte", "Chloé Dubois", "Français"}
+var frenchAllowed = []string{"start.bat compte", "Chloé Dubois", "Français", "Avant mise à jour"}
 
 func isFrench(s string) bool {
 	for _, a := range frenchAllowed {
@@ -90,6 +90,7 @@ func TestEnglishConsole(t *testing.T) {
 		"/systeme/api":                      {"Access", "any token"},
 		"/connexion":                        {"Sign in"},
 		"/nulle-part":                       {"Page not found"},
+		"/infra/sauvegardes":                {"Backups"},
 	}
 	for path, want := range pages {
 		res, body := get(t, h, path)

@@ -1,0 +1,110 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "refresh" .}}
+{{if not $d.HasAny}}
+<section class="card empty">
+  {{icon "archive"}}
+  <p>Aucune source de sauvegarde n'est configurée.</p>
+  <p class="muted small">Ajoute une source de type <code>gdrive</code>, <code>s3</code>, <code>pbs</code>, <code>proxmox-backups</code>, <code>pterodactyl-backups</code> ou <code>dir</code> dans cairn.json (voir docs/BACKUPS.md). Cairn ne fait que lister : il ne crée, ne restaure et ne supprime aucune sauvegarde.</p>
+</section>
+{{else}}
+{{template "kpis" $d.KPIs}}
+
+<section>
+  <header class="section-head"><h2>Sources de sauvegarde</h2><span class="muted small">Âge maximal toléré de la dernière sauvegarde réussie, réglable par source (max_age)</span></header>
+  <div class="node-grid">
+    {{range $d.Sources}}
+    <article class="card node">
+      <header class="card-head">
+        <div><h3>{{.Name}}</h3><span class="muted small">{{system .System}}</span></div>
+        {{if not .OK}}<span class="badge badge-bad">{{icon "x"}}Collecte en échec</span>{{else if .Late}}<span class="badge badge-warn">En retard</span>{{else}}<span class="badge badge-ok">{{icon "check"}}À jour</span>{{end}}
+      </header>
+      <dl class="facts facts-compact">
+        <div><dt>Dernière réussie</dt><dd>{{if .Last.IsZero}}<span class="muted">aucune</span>{{else}}{{datetime .Last}}{{end}}</dd></div>
+        <div><dt>Sauvegardes</dt><dd><a href="/infra/sauvegardes?source={{.Name}}">{{num .Count}}</a> · {{size .Bytes}}</dd></div>
+        <div><dt>Âge maximal</dt><dd>{{age .MaxAge}}</dd></div>
+        {{if .Failed}}<div><dt>En échec</dt><dd><a href="/infra/sauvegardes?source={{.Name}}&amp;state=failed">{{.Failed}}</a></dd></div>{{end}}
+      </dl>
+    </article>
+    {{end}}
+  </div>
+</section>
+
+<section class="card flush">
+  <header class="card-head"><h2>VM et serveurs à surveiller</h2><span class="muted small">Dernière sauvegarde en échec, ou dernière bonne sauvegarde trop ancienne</span></header>
+  {{if $d.Problems}}
+  {{template "coverageTable" $d.Problems}}
+  {{else}}
+  <div class="empty">{{icon "check"}}<p>Toutes les VM et tous les serveurs suivis ont une sauvegarde récente.</p></div>
+  {{end}}
+  {{if $d.Healthy}}
+  <details class="card-foot">
+    <summary>{{num (len $d.Healthy)}} VM et serveurs à jour</summary>
+    {{template "coverageTable" $d.Healthy}}
+  </details>
+  {{end}}
+  {{if $d.Uncovered}}
+  <p class="card-foot muted small">{{num $d.Uncovered}} VM et serveurs ne sont suivis par aucune source : aucune sauvegarde n'est rattachée à leur panel ou à leur cluster. Ils ne sont pas comptés en retard.</p>
+  {{end}}
+</section>
+
+<section>
+  <header class="section-head"><h2>Toutes les sauvegardes</h2><span class="muted small">De la plus récente à la plus ancienne</span></header>
+  <form class="filters" method="get" action="/infra/sauvegardes" role="search">
+    <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{$d.Q}}" placeholder="Nom, dossier ou cible"></label>
+    <label class="field"><span class="sr-only">Source</span><select name="source">{{template "options" $d.SourceOpt}}</select></label>
+    <label class="field"><span class="sr-only">État</span><select name="state">{{template "options" $d.StateOpt}}</select></label>
+    <label class="field"><span class="sr-only">Rattachement</span><select name="target">{{template "options" $d.TargetOpt}}</select></label>
+    <label class="field"><span class="sr-only">Date</span><select name="age">{{template "options" $d.AgeOpt}}</select></label>
+    <button class="btn" type="submit">Filtrer</button>
+    <a class="btn btn-ghost" href="/infra/sauvegardes">Réinitialiser</a>
+  </form>
+  <div class="card flush">
+  {{if $d.Rows}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Date</th><th>Sauvegarde</th><th>Source</th><th>Pour</th><th class="num">Taille</th><th>État</th></tr></thead>
+    <tbody>
+    {{range $d.Rows}}
+    <tr>
+      <td class="nowrap">{{datetime .CreatedAt}}</td>
+      <td><span class="strong">{{truncate .Name 70}}</span>{{with .Location}}<span class="sub">{{.}}</span>{{end}}</td>
+      <td><span>{{.Ref.Instance}}</span><span class="sub">{{system .Ref.System}}</span></td>
+      <td>{{if .Target}}{{if .TargetURL}}<a href="{{.TargetURL}}">{{.TargetName}}</a>{{else}}{{.TargetName}}{{end}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td class="num">{{size .Size}}</td>
+      <td>{{template "backupState" .}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <div class="empty"><p>Aucune sauvegarde ne correspond.</p></div>
+  {{end}}
+  </div>
+  {{template "pager" $d.Pager}}
+</section>
+{{end}}
+{{end}}
+
+{{define "backupState"}}{{if eq .State "failed"}}<span class="badge badge-bad">{{if eq .Verified "failed"}}Vérification ratée{{else}}Échec{{end}}</span>{{else if eq .State "running"}}<span class="badge badge-info">En cours</span>{{else if eq .State "verified"}}<span class="badge badge-ok">{{icon "check"}}Vérifiée</span>{{else}}<span class="badge badge-ok">Réussie</span>{{end}}{{if .Protected}} <span class="badge badge-muted" title="Protégée contre la suppression">{{icon "lock"}}</span>{{end}}{{if .Encrypted}} <span class="badge badge-muted">chiffrée</span>{{end}}{{end}}
+
+{{define "coverageTable"}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>VM ou serveur</th><th>Type</th><th class="num">Sauvegardes</th><th>Dernière réussie</th><th>Âge</th><th>État</th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td>{{if .TargetURL}}<a class="strong" href="{{.TargetURL}}">{{dash .Name}}</a>{{else}}<span class="strong">{{dash .Name}}</span>{{end}}<span class="sub">{{.Target}}</span></td>
+    <td>{{if eq .Kind "vm"}}VM{{else if eq .Kind "ct"}}Conteneur{{else}}Serveur de jeu{{end}}</td>
+    <td class="num">{{.Count}}</td>
+    <td>{{with .LastOK}}{{datetime .CreatedAt}}{{else}}<span class="muted">aucune</span>{{end}}</td>
+    <td>{{dash .Age}}<span class="sub">max {{age .MaxAge}}</span></td>
+    <td>{{if eq .State "failed"}}<span class="badge badge-bad">Dernière en échec</span>{{else if eq .State "stale"}}<span class="badge badge-warn">En retard</span>{{else}}<span class="badge badge-ok">À jour</span>{{end}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

@@ -31,6 +31,9 @@ func Collect(ctx context.Context, collectors []Collector, mapping Mapping, now f
 	for i, c := range collectors {
 		r := results[i]
 		info := SourceInfo{Name: c.Name(), System: c.System(), Kind: c.Kind(), OK: r.err == nil}
+		if m, ok := c.(BackupSource); ok {
+			info.MaxAge = m.MaxAge()
+		}
 		inv.Sources = append(inv.Sources, info)
 		if r.err != nil {
 			inv.Errors = append(inv.Errors, CollectError{Source: c.Name(), Err: r.err.Error()})
@@ -47,10 +50,12 @@ func Collect(ctx context.Context, collectors []Collector, mapping Mapping, now f
 		inv.Zones = append(inv.Zones, r.p.Zones...)
 		inv.Tunnels = append(inv.Tunnels, r.p.Tunnels...)
 		inv.VMs = append(inv.VMs, r.p.VMs...)
+		inv.Backups = append(inv.Backups, r.p.Backups...)
 	}
 	inv.Links = LinkServices(inv.Services, inv.Servers, mapping)
 	sort.Slice(inv.Links, func(a, b int) bool {
 		return inv.Links[a].Service.String() < inv.Links[b].Service.String()
 	})
+	LinkBackups(inv)
 	return inv
 }

@@ -63,7 +63,7 @@ func newIndex(inv *core.Inventory) *index {
 	}
 	for _, f := range ix.drift.Findings {
 		seen := map[string]bool{}
-		for _, r := range []*core.SourceRef{f.Service, f.Server, f.DNS, f.Node} {
+		for _, r := range []*core.SourceRef{f.Service, f.Server, f.DNS, f.Node, f.Backup} {
 			if r != nil && !seen[r.String()] {
 				seen[r.String()] = true
 				ix.findings[r.String()] = append(ix.findings[r.String()], f)

@@ -45,6 +45,8 @@ func (s *Server) funcs() template.FuncMap {
 		"method":    methodLabel,
 		"source":    sourceLabel,
 		"vmStatus":  vmStatusLabel,
+		"size":      sizeLabel,
+		"age":       ageLabel,
 		"rule": func(code string) string {
 			if t, ok := ruleTextFR[code]; ok {
 				return t
@@ -84,8 +86,10 @@ func (s *Server) funcsFor(lang string) template.FuncMap {
 		return m
 	}
 	m["tr"] = c.value
-	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate"} {
-		m[name] = translated(m[name], c)
+	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size"} {
+		if fn, ok := m[name]; ok {
+			m[name] = translated(fn, c)
+		}
 	}
 	m["join"] = func(list []string, sep string) string {
 		out := make([]string, len(list))
@@ -176,16 +180,23 @@ func sevTone(s drift.Severity) string {
 }
 
 var systemNames = map[string]string{
-	"clientxcms":  "ClientXCMS",
-	"whmcs":       "WHMCS",
-	"pterodactyl": "Pterodactyl",
-	"pelican":     "Pelican",
-	"proxmox":     "Proxmox VE",
-	"cloudflare":  "Cloudflare",
-	"plesk":       "Plesk",
-	"cpanel":      "cPanel",
-	"directadmin": "DirectAdmin",
-	"manual":      "Saisie manuelle",
+	"clientxcms":          "ClientXCMS",
+	"whmcs":               "WHMCS",
+	"pterodactyl":         "Pterodactyl",
+	"pelican":             "Pelican",
+	"proxmox":             "Proxmox VE",
+	"proxmox-backups":     "Proxmox VE (vzdump)",
+	"pbs":                 "Proxmox Backup Server",
+	"pterodactyl-backups": "Pterodactyl",
+	"pelican-backups":     "Pelican",
+	"s3":                  "S3",
+	"gdrive":              "Google Drive",
+	"dir":                 "Dossier",
+	"cloudflare":          "Cloudflare",
+	"plesk":               "Plesk",
+	"cpanel":              "cPanel",
+	"directadmin":         "DirectAdmin",
+	"manual":              "Saisie manuelle",
 }
 
 func systemLabel(s string) string {
@@ -208,6 +219,8 @@ func kindLabel(k core.Kind) string {
 		return "Hyperviseur"
 	case core.KindNetwork:
 		return "Réseau"
+	case core.KindBackup:
+		return "Sauvegardes"
 	}
 	return string(k)
 }
@@ -317,6 +330,7 @@ var iconPaths = map[string]string{
 	"users":     `<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.3 3.3 0 0 1 0 6.4M18 14.6c1.9.7 3.1 2.5 3.5 5.4"/>`,
 	"receipt":   `<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>`,
 	"server":    `<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/>`,
+	"archive":   `<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>`,
 	"cpu":       `<rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>`,
 	"globe":     `<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>`,
 	"alert":     `<path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.5h.01"/>`,

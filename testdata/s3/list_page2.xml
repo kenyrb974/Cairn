@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+  <Name>backups</Name>
+  <Prefix>cairn/</Prefix>
+  <KeyCount>1</KeyCount>
+  <MaxKeys>1000</MaxKeys>
+  <IsTruncated>false</IsTruncated>
+  <Contents>
+    <Key>cairn/sites/www-2026-12-14.sql.gz</Key>
+    <LastModified>2026-12-14T01:00:00.000Z</LastModified>
+    <ETag>"0cc175b9c0f1b6a831c399e269772661"</ETag>
+    <Size>5242880</Size>
+    <StorageClass>STANDARD</StorageClass>
+  </Contents>
+</ListBucketResult>

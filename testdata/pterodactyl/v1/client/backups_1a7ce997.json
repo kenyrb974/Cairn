@@ -1,0 +1,9 @@
+{
+  "object": "list",
+  "data": [
+    {"object": "backup", "attributes": {"uuid": "904df120-a66d-4a8b-9a8a-9b7c6d5e4f30", "is_successful": true, "is_locked": true, "name": "Avant mise à jour 1.21", "ignored_files": [], "checksum": "sha1:3d6e1e4f2a", "bytes": 524288000, "created_at": "2026-12-13T21:00:00+00:00", "completed_at": "2026-12-13T21:02:31+00:00"}},
+    {"object": "backup", "attributes": {"uuid": "b6f1a0c2-1d2e-4f3a-8b9c-0d1e2f3a4b5c", "is_successful": false, "is_locked": false, "name": "Sauvegarde automatique", "ignored_files": [], "checksum": null, "bytes": 0, "created_at": "2026-12-14T03:00:00+00:00", "completed_at": "2026-12-14T03:00:09+00:00"}},
+    {"object": "backup", "attributes": {"uuid": "c7a2b3d4-2e3f-4a5b-9c6d-1e2f3a4b5c6d", "is_successful": false, "is_locked": false, "name": "En cours", "ignored_files": [], "checksum": null, "bytes": 0, "created_at": "2026-12-14T09:00:00+00:00", "completed_at": null}}
+  ],
+  "meta": {"pagination": {"total": 3, "count": 3, "per_page": 50, "current_page": 1, "total_pages": 1, "links": {}}}
+}

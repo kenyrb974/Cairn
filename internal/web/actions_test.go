@@ -91,6 +91,24 @@ func (p fakePanel) Server(_ context.Context, id string) (core.Server, error) {
 	return core.Server{Ref: ref("pterodactyl", "eu", id), Suspended: p.f.suspended[id]}, nil
 }
 
+func (f *fakeSources) statusOf(id string) core.ServiceStatus {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.status[id]
+}
+
+func (f *fakeSources) setStatus(id string, st core.ServiceStatus) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.status[id] = st
+}
+
+func (f *fakeSources) isSuspended(id string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.suspended[id]
+}
+
 type fakeOperator struct{ f *fakeSources }
 
 func (o fakeOperator) Collect(context.Context) *core.Inventory {
@@ -324,7 +342,7 @@ func TestSuspendFromConsole(t *testing.T) {
 	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != page {
 		t.Fatalf("suspend: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
-	if f.status["101"] != core.StatusSuspended || !f.suspended["11"] {
+	if f.statusOf("101") != core.StatusSuspended || !f.isSuspended("11") {
 		t.Fatalf("not suspended: %v", f.calls)
 	}
 	_, done := b.get(page)
@@ -349,7 +367,7 @@ func TestPanelActionNeedsInfraRole(t *testing.T) {
 	compta := &browser{t: t, h: h}
 	compta.login("compta", testPassword)
 	compta.post(page+"/suspendre", page+"/suspendre", url.Values{"confirm_service": {"101"}, "confirm_server": {"11"}})
-	if f.suspended["11"] {
+	if f.isSuspended("11") {
 		t.Fatal("a billing account acted on the panel")
 	}
 	_, body := compta.get(page)
@@ -357,7 +375,7 @@ func TestPanelActionNeedsInfraRole(t *testing.T) {
 		t.Error("partial outcome not explained")
 	}
 
-	f.status["101"] = core.StatusActive
+	f.setStatus("101", core.StatusActive)
 	admin := &browser{t: t, h: h}
 	admin.login("keny", testPassword)
 	_, plan := admin.get(page + "/suspendre")
@@ -365,7 +383,7 @@ func TestPanelActionNeedsInfraRole(t *testing.T) {
 		t.Fatal("no panel field for an admin")
 	}
 	admin.post(page+"/suspendre", page+"/suspendre", url.Values{"confirm_service": {"101"}, "confirm_server": {"11"}})
-	if !f.suspended["11"] {
+	if !f.isSuspended("11") {
 		t.Fatalf("panel not suspended: %v", f.calls)
 	}
 }
@@ -575,7 +593,7 @@ func TestAPIWrites(t *testing.T) {
 		t.Errorf("wrong confirm: %d %v", code, body)
 	}
 	code, body := apiPost(t, h, write, suspend, actionIn{Confirm: "101"})
-	if code != 200 || body["status"] != "done" || f.status["101"] != core.StatusSuspended {
+	if code != 200 || body["status"] != "done" || f.statusOf("101") != core.StatusSuspended {
 		t.Fatalf("suspend: %d %v", code, body)
 	}
 	if code, body := apiPost(t, h, write, suspend, actionIn{Confirm: "101"}); code != http.StatusConflict || body["error"].(map[string]any)["code"] != "nothing_to_do" {
@@ -627,13 +645,13 @@ func TestAPIPanelNeedsInfraWrite(t *testing.T) {
 	path := "/api/v1/services/" + url.PathEscape("clientxcms:main:101") + "/suspend"
 	billing := newToken(t, st, store.ScopeBillingWrite)
 	code, body := apiPost(t, h, billing, path, actionIn{Confirm: "101", ConfirmServer: "11"})
-	if code != 200 || body["status"] != "billing_only" || f.suspended["11"] {
+	if code != 200 || body["status"] != "billing_only" || f.isSuspended("11") {
 		t.Fatalf("billing-only token: %d %v", code, body)
 	}
-	f.status["101"] = core.StatusActive
+	f.setStatus("101", core.StatusActive)
 	both := newToken(t, st, store.ScopeBillingWrite, store.ScopeInfraWrite)
 	code, body = apiPost(t, h, both, path, actionIn{Confirm: "101", ConfirmServer: "11"})
-	if code != 200 || body["status"] != "done" || !f.suspended["11"] {
+	if code != 200 || body["status"] != "done" || !f.isSuspended("11") {
 		t.Fatalf("with infra:write: %d %v", code, body)
 	}
 }
