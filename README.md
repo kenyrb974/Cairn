@@ -31,6 +31,21 @@ Cairn ne remplace pas les outils existants. Il les relie :
 - **Secrets hors dépôt** : aucune clé ni URL de production dans le code.
 - **Audit** : chaque action est journalisée.
 
+## Architecture de supervision recommandée
+
+Pour compléter Cairn sur la partie métriques, logs, alertes et santé matérielle :
+
+| Logiciel | Utilisation |
+|---|---|
+| **Prometheus** | Collecte des métriques |
+| **Grafana** | Tableaux de bord |
+| **Uptime Kuma** | Surveillance des services |
+| **Blackbox Exporter** | Tests externes |
+| **Loki** | Centralisation des logs |
+| **Alertmanager** | Gestion des alertes |
+| **Node Exporter** | Métriques système Linux |
+| **SMART monitoring** | État des disques |
+
 ## Démarrer
 
 Prérequis : Go 1.25 ou plus récent. Seule dépendance externe : le pilote officiel MongoDB, isolé dans `internal/store/mongostore`.
