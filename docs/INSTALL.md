@@ -28,7 +28,8 @@ chmod 600 deploy/.env deploy/cairn.env
 1. Dans `deploy/.env`, mets deux mots de passe longs et différents, par exemple tirés avec `openssl rand -base64 32 | tr -d '/+='`.
    `MONGO_ROOT_PASSWORD` ne sert qu'à l'administration de MongoDB ; Cairn utilise `CAIRN_MONGO_PASSWORD`, limité à la base `cairn`.
 2. Dans `deploy/cairn.json`, garde tes sources et laisse la section `store` telle quelle : Compose fournit `CAIRN_MONGO_URI`.
-   Si tu utilises le suivi financier ou un certificat Proxmox, décommente les lignes correspondantes dans `deploy/compose.yaml`.
+   Tout fichier cité par `cairn.json` ou `cairn.env` (finance.json, certificat Proxmox, clé Google Drive, dossier de sauvegardes) doit être monté
+   dans le conteneur : décommente les lignes correspondantes de `deploy/compose.yaml`, chemins vus depuis le conteneur (`/etc/cairn/...`).
 3. Dans `deploy/cairn.env`, mets les jetons des sources déclarées (droits minimaux : voir le [README](../README.md#démarrer)).
 4. Crée le compte administrateur, puis démarre :
 
