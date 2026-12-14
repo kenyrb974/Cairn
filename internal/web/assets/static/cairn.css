@@ -438,3 +438,8 @@ input:hover, select:hover { border-color: var(--muted); }
   .card, .kpi { box-shadow: none; break-inside: avoid; }
   body { background: #fff; }
 }
+
+/* Collapsible block (details/summary, no script) */
+details.card-foot > summary { cursor: pointer; color: var(--accent, inherit); font-weight: 600; list-style: revert; }
+details.card-foot[open] > summary { margin-bottom: 12px; }
+details.card-foot .table-wrap { margin: 0 -20px -12px; border-top: 1px solid var(--border); }

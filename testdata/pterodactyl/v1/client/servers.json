@@ -1,0 +1,8 @@
+{
+  "object": "list",
+  "data": [
+    {"object": "server", "attributes": {"server_owner": false, "identifier": "1a7ce997", "internal_id": 11, "uuid": "1a7ce997-259b-452e-8b4e-cecc464142ca", "name": "Survie", "node": "eu-1"}},
+    {"object": "server", "attributes": {"server_owner": false, "identifier": "5d2f4e1b", "internal_id": 12, "uuid": "5d2f4e1b-8c3a-4b2d-9e1f-0a1b2c3d4e5f", "name": "Créatif", "node": "eu-1"}}
+  ],
+  "meta": {"pagination": {"total": 2, "count": 2, "per_page": 100, "current_page": 1, "total_pages": 1, "links": {}}}
+}

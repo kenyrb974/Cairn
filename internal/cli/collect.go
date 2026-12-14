@@ -7,12 +7,17 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"time"
 
 	"github.com/kenyrb974/cairn/adapters/clientxcms"
 	"github.com/kenyrb974/cairn/adapters/cloudflare"
+	"github.com/kenyrb974/cairn/adapters/gdrive"
+	"github.com/kenyrb974/cairn/adapters/localdir"
+	"github.com/kenyrb974/cairn/adapters/pbs"
 	"github.com/kenyrb974/cairn/adapters/proxmox"
 	"github.com/kenyrb974/cairn/adapters/pterodactyl"
+	"github.com/kenyrb974/cairn/adapters/s3"
 	"github.com/kenyrb974/cairn/adapters/whmcs"
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/core"
@@ -120,6 +125,46 @@ func buildCollectors(cfg *config.Config) ([]core.Collector, error) {
 			cs = append(cs, a)
 		case "cloudflare":
 			cs = append(cs, cloudflare.New(s.Name, s.URL, s.Token, s.Account))
+		case "proxmox-backups":
+			a, err := proxmox.NewBackups(s.Name, s.URL, s.Token, s.CAFile, s.Storage, s.Link, s.MaxAge)
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			cs = append(cs, a)
+		case "pbs":
+			a, err := pbs.New(pbs.Options{Name: s.Name, URL: s.URL, Token: s.Token, CAFile: s.CAFile, Datastore: s.Datastore, Link: s.Link, MaxAge: s.MaxAge})
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			cs = append(cs, a)
+		case "pterodactyl-backups", "pelican-backups":
+			a, err := pterodactyl.NewBackups(s.Name, strings.TrimSuffix(s.Type, "-backups"), s.URL, s.Token, s.Link, s.MaxAge)
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			cs = append(cs, a)
+		case "s3":
+			a, err := s3.New(s3.Options{
+				Name: s.Name, Endpoint: s.URL, Bucket: s.Bucket, Prefix: s.Prefix, Region: s.Region,
+				AccessKey: s.Identifier, SecretKey: s.Token, Virtual: s.Addressing == "virtual", Link: s.Link, MaxAge: s.MaxAge,
+			})
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			cs = append(cs, a)
+		case "gdrive":
+			a, err := gdrive.New(gdrive.Options{Name: s.Name, BaseURL: s.URL, Folder: s.Folder, Drive: s.Drive, Key: s.Token, Link: s.Link, MaxAge: s.MaxAge})
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			cs = append(cs, a)
+		case "dir":
+			cs = append(cs, localdir.New(s.Name, s.Path, s.Link, s.MaxAge))
 		default:
 			errs = append(errs, fmt.Errorf("source %q: type %q not supported yet", s.Name, s.Type))
 		}

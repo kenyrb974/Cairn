@@ -14,5 +14,10 @@ set "CAIRN_WHMCS_SECRET="
 set "CAIRN_CF_TOKEN="
 set "CAIRN_PVE_TOKEN="
 
-rem Seulement si la console doit ecouter sur le reseau (avec -tls-cert et -tls-key) :
-rem set "CAIRN_WEB_PASSWORD="
+rem Sauvegardes (docs\BACKUPS.md), seulement pour les sources declarees :
+rem set "CAIRN_PBS_TOKEN="
+rem set "CAIRN_PTERO_CLIENT_TOKEN="
+rem set "CAIRN_B2_KEY_ID="
+rem set "CAIRN_B2_SECRET="
+rem Chemin de la cle JSON du compte de service Google, hors du dossier cairn :
+rem set "CAIRN_GDRIVE_KEY=C:\Users\toi\.cairn\gdrive-sa.json"

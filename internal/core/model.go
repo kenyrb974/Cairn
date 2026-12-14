@@ -16,6 +16,7 @@ const (
 	KindPanel      Kind = "panel"
 	KindHypervisor Kind = "hypervisor"
 	KindNetwork    Kind = "network"
+	KindBackup     Kind = "backup"
 )
 
 // SourceRef identifies an object in the system that owns it.
@@ -62,6 +63,7 @@ type Server struct {
 	Ref        SourceRef    `json:"ref"`
 	Name       string       `json:"name"`
 	ExternalID string       `json:"external_id,omitempty"`
+	UUID       string       `json:"uuid,omitempty"` // panel servers: long uuid (Wings backup paths)
 	OwnerEmail string       `json:"owner_email,omitempty"`
 	NodeID     string       `json:"node_id,omitempty"`
 	Suspended  bool         `json:"suspended"`
@@ -143,6 +145,7 @@ type Partial struct {
 	Zones     []Zone
 	Tunnels   []Tunnel
 	VMs       []VM
+	Backups   []Backup
 }
 
 type Inventory struct {
@@ -156,6 +159,7 @@ type Inventory struct {
 	Zones       []Zone         `json:"zones"`
 	Tunnels     []Tunnel       `json:"tunnels"`
 	VMs         []VM           `json:"vms"`
+	Backups     []Backup       `json:"backups"`
 	Links       []Link         `json:"links"`
 	Errors      []CollectError `json:"errors"`
 }
@@ -165,6 +169,8 @@ type SourceInfo struct {
 	System string `json:"system"`
 	Kind   Kind   `json:"kind"`
 	OK     bool   `json:"ok"`
+	// MaxAge is the expected backup interval of a backup source (0: default).
+	MaxAge time.Duration `json:"max_age,omitempty"`
 }
 
 // Collector reads a system. It must never write to it.

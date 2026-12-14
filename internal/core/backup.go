@@ -1,0 +1,211 @@
+package core
+
+import (
+	"regexp"
+	"strings"
+	"time"
+)
+
+// BackupStatus is the state of one backup.
+type BackupStatus string
+
+const (
+	BackupOK      BackupStatus = "ok"
+	BackupFailed  BackupStatus = "failed"
+	BackupRunning BackupStatus = "running"
+)
+
+// Backup is one backup file or snapshot, wherever it is stored. Cairn only
+// lists backups: it never creates, restores or deletes one.
+type Backup struct {
+	// Ref.System is the source type ("gdrive", "s3", "pbs", ...), Ref.ID
+	// the native identifier (object key, file id, volid, uuid...).
+	Ref       SourceRef    `json:"ref"`
+	Name      string       `json:"name"`
+	Location  string       `json:"location,omitempty"` // folder, bucket, datastore, storage
+	Size      int64        `json:"size"`
+	CreatedAt time.Time    `json:"created_at"`
+	Status    BackupStatus `json:"status"`
+	// Verified is "ok" or "failed" when the system checks its backups
+	// (Proxmox Backup Server), empty otherwise.
+	Verified  string `json:"verified,omitempty"`
+	Protected bool   `json:"protected,omitempty"`
+	Encrypted bool   `json:"encrypted,omitempty"`
+	// Hint says what the backup is for, as the source knows it. LinkBackups
+	// turns it into Target.
+	Hint   BackupHint `json:"hint,omitzero"`
+	Target *SourceRef `json:"target,omitempty"`
+}
+
+// Failed reports whether the backup is unusable: failed, or verified bad.
+func (b Backup) Failed() bool { return b.Status == BackupFailed || b.Verified == "failed" }
+
+// Hint kinds.
+const (
+	HintVMID       = "vmid"        // Proxmox VM or container id
+	HintServerUUID = "server-uuid" // panel server uuid
+)
+
+// BackupHint identifies the target of a backup. Instance, when set, is the
+// configured name of the source that owns the target (the "link" option).
+type BackupHint struct {
+	Kind     string `json:"kind,omitempty"`
+	ID       string `json:"id,omitempty"`
+	Instance string `json:"instance,omitempty"`
+}
+
+// BackupSource is implemented by collectors that list backups.
+type BackupSource interface {
+	// MaxAge is how old the newest backup may be before it is reported.
+	// Zero means the default (DefaultBackupMaxAge).
+	MaxAge() time.Duration
+}
+
+// DefaultBackupMaxAge suits a daily backup with some margin.
+const DefaultBackupMaxAge = 48 * time.Hour
+
+var (
+	vzdumpName = regexp.MustCompile(`vzdump-(?:qemu|lxc|openvz)-(\d+)-`)
+	uuidRe     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+)
+
+// GuessHint recognises well-known backup names in a file path:
+//   - vzdump-qemu-100-2026_12_14-03_00_02.vma.zst (Proxmox vzdump), also
+//     when copied to another storage (rclone, Drive, S3);
+//   - <server uuid>/<backup uuid>.tar.gz (Wings S3 backups).
+//
+// link is the configured target source, if any.
+func GuessHint(path, link string) BackupHint {
+	base := path[strings.LastIndex(path, "/")+1:]
+	if m := vzdumpName.FindStringSubmatch(base); m != nil {
+		return BackupHint{Kind: HintVMID, ID: m[1], Instance: link}
+	}
+	parts := strings.Split(path, "/")
+	for _, p := range parts[:len(parts)-1] {
+		if uuidRe.MatchString(p) {
+			return BackupHint{Kind: HintServerUUID, ID: strings.ToLower(p), Instance: link}
+		}
+	}
+	return BackupHint{}
+}
+
+// LinkBackups sets Target on each backup whose hint matches exactly one
+// VM or server. An ambiguous hint is left unlinked.
+func LinkBackups(inv *Inventory) {
+	vms := map[string][]SourceRef{}
+	for _, v := range inv.VMs {
+		vms[v.Ref.ID] = append(vms[v.Ref.ID], v.Ref)
+	}
+	uuids := map[string][]SourceRef{}
+	for _, s := range inv.Servers {
+		if s.UUID != "" {
+			k := strings.ToLower(s.UUID)
+			uuids[k] = append(uuids[k], s.Ref)
+		}
+	}
+	for i := range inv.Backups {
+		b := &inv.Backups[i]
+		var cands []SourceRef
+		switch b.Hint.Kind {
+		case HintVMID:
+			cands = vms[b.Hint.ID]
+		case HintServerUUID:
+			cands = uuids[strings.ToLower(b.Hint.ID)]
+		default:
+			continue
+		}
+		var match []SourceRef
+		for _, c := range cands {
+			if b.Hint.Instance == "" || c.Instance == b.Hint.Instance {
+				match = append(match, c)
+			}
+		}
+		if len(match) == 1 {
+			t := match[0]
+			b.Target = &t
+		}
+	}
+}
+
+// BackupCoverage is the newest backup of one target.
+type BackupCoverage struct {
+	Target  SourceRef     `json:"target"`
+	Name    string        `json:"name"`
+	Kind    string        `json:"kind"` // "vm", "ct" or "server"
+	Count   int           `json:"count"`
+	Last    *Backup       `json:"last,omitempty"`
+	LastOK  *Backup       `json:"last_ok,omitempty"`
+	MaxAge  time.Duration `json:"max_age"`
+	Covered bool          `json:"covered"` // the target's source has backups at all
+}
+
+// Coverage lists, for each VM (templates excluded) and each panel server,
+// its newest backup and newest good backup. A target counts as covered
+// when at least one backup is linked to a target of the same source
+// instance: only then is a missing backup meaningful.
+func Coverage(inv *Inventory) []BackupCoverage {
+	maxAge := map[string]time.Duration{}
+	for _, s := range inv.Sources {
+		if s.Kind == KindBackup {
+			maxAge[s.Name] = s.MaxAge
+		}
+	}
+	per := map[string]*BackupCoverage{}
+	instances := map[string]time.Duration{} // target system:instance -> allowed age
+	var out []BackupCoverage
+	for _, v := range inv.VMs {
+		if v.Template {
+			continue
+		}
+		kind := "vm"
+		if v.Kind == "lxc" {
+			kind = "ct"
+		}
+		out = append(out, BackupCoverage{Target: v.Ref, Name: v.Name, Kind: kind})
+	}
+	for _, s := range inv.Servers {
+		out = append(out, BackupCoverage{Target: s.Ref, Name: s.Name, Kind: "server"})
+	}
+	for i := range out {
+		per[out[i].Target.String()] = &out[i]
+	}
+	for i := range inv.Backups {
+		b := &inv.Backups[i]
+		if b.Target == nil {
+			continue
+		}
+		c := per[b.Target.String()]
+		if c == nil {
+			continue
+		}
+		age := maxAge[b.Ref.Instance]
+		if age <= 0 {
+			age = DefaultBackupMaxAge
+		}
+		key := b.Target.System + ":" + b.Target.Instance
+		if age > instances[key] {
+			instances[key] = age
+		}
+		c.Count++
+		if c.Last == nil || b.CreatedAt.After(c.Last.CreatedAt) {
+			c.Last = b
+		}
+		if !b.Failed() && b.Status == BackupOK && (c.LastOK == nil || b.CreatedAt.After(c.LastOK.CreatedAt)) {
+			c.LastOK = b
+		}
+	}
+	for i := range out {
+		key := out[i].Target.System + ":" + out[i].Target.Instance
+		if age, ok := instances[key]; ok {
+			out[i].Covered = true
+			out[i].MaxAge = age
+		}
+	}
+	return out
+}
+
+// Stale reports whether the newest good backup is missing or older than
+// the allowed age at time now.
+func (c BackupCoverage) Stale(now time.Time) bool {
+	return c.Covered && (c.LastOK == nil || now.Sub(c.LastOK.CreatedAt) > c.MaxAge)
+}

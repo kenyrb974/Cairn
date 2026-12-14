@@ -1,0 +1,3 @@
+{"data":[
+ {"volid":"local:backup/vzdump-qemu-100-2026_12_14-03_00_02.vma.zst","content":"backup","ctime":1797217202,"size":3221225472,"vmid":100,"format":"vma.zst","subtype":"qemu","notes":"wings-eu-1","protected":1}
+]}

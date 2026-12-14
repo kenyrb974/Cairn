@@ -1,0 +1,123 @@
+# Cairn : sauvegardes
+
+Cairn liste toutes les sauvegardes qu'il peut lire, où qu'elles soient, les rattache aux VM et aux
+serveurs de jeu, et signale ce qui n'est pas sauvegardé à temps.
+
+> Principe : **lister, jamais toucher**. Cairn ne crée, ne restaure, ne télécharge et ne supprime
+> aucune sauvegarde. Chaque source n'envoie que des lectures (GET, ou la lecture d'un dossier) et
+> demande les droits les plus faibles possibles.
+
+## Sources prises en charge
+
+| Type (`type`) | Ce qui est lu | Droits à donner |
+|---|---|---|
+| `proxmox-backups` | Sauvegardes vzdump des stockages du cluster Proxmox VE (local, NFS, CIFS, PBS monté…) | Jeton API avec `PVEDatastoreUser` sur `/storage` et `PVEAuditor` sur `/vms` |
+| `pbs` | Instantanés d'un Proxmox Backup Server, tous les datastores et namespaces, avec l'état de vérification | Jeton API avec `DatastoreAudit` sur `/datastore` |
+| `pterodactyl-backups`, `pelican-backups` | Sauvegardes de chaque serveur de jeu (Client API) : réussie, en échec, en cours, verrouillée | Clé **client** (`ptlc_…`) d'un compte administrateur, permission `backup.read` |
+| `s3` | Objets d'un bucket S3 : Amazon S3, Backblaze B2, Wasabi, Cloudflare R2, Scaleway, OVHcloud, MinIO… | Clé limitée à `s3:ListBucket` sur le bucket |
+| `gdrive` | Fichiers d'un dossier Google Drive (et ses sous-dossiers), Drive partagés compris | Compte de service, portée `drive.metadata.readonly`, dossier partagé en lecture |
+| `dir` | Fichiers d'un dossier local ou monté : partage réseau, NFS, montage SFTP ou rclone (OneDrive, Dropbox, SFTP…) | Lecture du dossier |
+
+Pour un stockage qui n'a pas d'adaptateur (SFTP, OneDrive, Dropbox, FTP…), monte-le avec
+[rclone mount](https://rclone.org/commands/rclone_mount/) ou un lecteur réseau, puis ajoute une
+source `dir`. Un adaptateur SFTP natif demanderait une dépendance de plus (`golang.org/x/crypto/ssh`) :
+il n'est pas inclus pour l'instant.
+
+## Configuration
+
+Comme pour les autres sources, les secrets restent dans des variables d'environnement
+(`cairn.env.bat` sous Windows) ; `cairn.json` ne contient que leurs noms.
+
+```json
+{"name": "pve-sauv", "type": "proxmox-backups", "url": "https://pve.example.com:8006",
+ "token_env": "CAIRN_PVE_TOKEN", "ca_file": "pve-root-ca.pem", "link": "pve", "max_age": "36h"},
+
+{"name": "pbs", "type": "pbs", "url": "https://pbs.example.com:8007",
+ "token_env": "CAIRN_PBS_TOKEN", "ca_file": "pbs-ca.pem", "link": "pve"},
+
+{"name": "wings", "type": "pterodactyl-backups", "url": "https://panel.example.com",
+ "token_env": "CAIRN_PTERO_CLIENT_TOKEN", "link": "eu"},
+
+{"name": "b2", "type": "s3", "url": "https://s3.eu-central-003.backblazeb2.com",
+ "bucket": "sauvegardes", "prefix": "pve/", "region": "eu-central-003",
+ "identifier_env": "CAIRN_B2_KEY_ID", "token_env": "CAIRN_B2_SECRET", "max_age": "8d"},
+
+{"name": "drive", "type": "gdrive", "folder": "1AbCdEfGhIjKlMnOp", "token_env": "CAIRN_GDRIVE_KEY", "max_age": "8d"},
+
+{"name": "nas", "type": "dir", "path": "Z:\\sauvegardes"}
+```
+
+Options communes :
+
+- `max_age` : âge maximal toléré de la dernière bonne sauvegarde (`"36h"`, `"8d"`, au moins 1 h).
+  Par défaut 48 h, adapté à une sauvegarde quotidienne.
+- `link` : nom de la source qui possède les VM ou les serveurs (la source `proxmox` ou le panel).
+  Utile quand deux clusters ont des VMID identiques ; sinon un VMID présent dans deux clusters
+  n'est pas rattaché.
+
+Options par type :
+
+- `proxmox-backups` : `storage` pour ne lire qu'un stockage (sinon tous ceux qui acceptent le
+  contenu « backup »). Un stockage partagé n'est lu qu'une fois. Si un stockage PBS est monté dans
+  Proxmox et que tu ajoutes aussi une source `pbs`, ses sauvegardes apparaissent deux fois :
+  garde l'une ou l'autre.
+- `pbs` : `datastore` pour n'en lire qu'un. Jeton au format `utilisateur@royaume!jeton:secret`.
+- `pterodactyl-backups` : la clé client d'un administrateur liste tous les serveurs
+  (`?type=admin-all`) ; avec un compte ordinaire, seuls ses serveurs sont lus. Pour Pelican,
+  ce comportement n'a pas encore été vérifié sur une vraie instance.
+- `s3` : `bucket` (obligatoire), `prefix`, `region` (défaut `us-east-1` ; R2 : `auto`),
+  `addressing` : `"path"` (défaut, `endpoint/bucket`) ou `"virtual"` (`bucket.endpoint`).
+  `identifier_env` contient l'identifiant de la clé, `token_env` son secret. Signature AWS v4
+  faite avec la bibliothèque standard (vérifiée sur l'exemple officiel d'AWS).
+- `gdrive` : `folder` est l'identifiant à la fin de l'adresse du dossier ; `drive` celui d'un
+  Drive partagé, s'il y a lieu. La variable de `token_env` contient la clé JSON du compte de
+  service, ou le chemin du fichier (garde-le hors du dépôt).
+- `dir` : `path` (obligatoire). Les fichiers et dossiers cachés sont ignorés, la profondeur est
+  limitée à 6 niveaux.
+
+### Créer le compte de service Google Drive
+
+1. Dans Google Cloud Console, crée un projet, active l'API Google Drive.
+2. Crée un compte de service, puis une clé JSON pour ce compte.
+3. Dans Google Drive, partage le dossier des sauvegardes avec l'e-mail du compte de service,
+   en lecture seule.
+4. Mets le chemin de la clé dans `cairn.env.bat` : `set "CAIRN_GDRIVE_KEY=C:\Users\toi\.cairn\gdrive-sa.json"`.
+
+Cairn signe lui-même le jeton (JWT RS256) et ne l'envoie qu'à `https://oauth2.googleapis.com/token` ;
+le `token_uri` du fichier est ignoré.
+
+## Rattachement aux VM et serveurs
+
+Chaque sauvegarde porte, si la source le sait, ce qu'elle protège :
+
+- Proxmox et PBS donnent le VMID ;
+- Pterodactyl et Pelican donnent l'UUID du serveur ;
+- pour S3, Drive et les dossiers, Cairn reconnaît les noms connus : `vzdump-qemu-100-…`,
+  `vzdump-lxc-200-…` (VMID), et les chemins `<uuid du serveur>/<uuid>.tar.gz` des sauvegardes
+  S3 de Wings.
+
+Le rattachement ne se fait que s'il désigne une seule VM ou un seul serveur.
+
+Une VM ou un serveur n'est **suivi** que si au moins une sauvegarde est rattachée à sa source
+(son cluster ou son panel). Une VM sans aucune sauvegarde dans un cluster suivi est en retard ;
+un cluster sans aucune sauvegarde n'est pas suivi, et n'est donc pas signalé VM par VM.
+
+## Règles d'écart
+
+| Code | Règle | Gravité |
+|---|---|---|
+| `D11` | VM, conteneur ou serveur suivi sans bonne sauvegarde plus récente que `max_age` | moyenne |
+| `D12` | La dernière sauvegarde d'une VM, d'un conteneur ou d'un serveur a échoué, ou sa vérification PBS a échoué | haute |
+| `D13` | Source de sauvegarde sans sauvegarde réussie plus récente que son `max_age` (ou vide) | moyenne |
+
+`D11` et `D13` ne sont pas évaluées si une source de sauvegarde a échoué. Les âges sont mesurés à
+l'heure de la collecte.
+
+## Où les voir
+
+- Console : **Infra › Sauvegardes** (rôle `infra`) : sources, VM et serveurs en retard,
+  liste filtrable de toutes les sauvegardes.
+- CLI : `cairn backups` (les 50 plus récentes ; `-n 0` pour tout, `-source nom`, `-json`),
+  `cairn backups -coverage` (dernière sauvegarde de chaque VM et serveur), `cairn drift` (D11 à D13).
+- API (droit `infra`) : `GET /api/v1/backups` (filtres `q`, `source`, `state`, `target`, `age`) et
+  `GET /api/v1/backups/coverage` (filtre `state` : `failed`, `stale`, `ok`, `uncovered`).

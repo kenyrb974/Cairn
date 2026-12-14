@@ -54,6 +54,25 @@ func (c *Client) GetJSON(ctx context.Context, url string, out any) error {
 	}, out)
 }
 
+// GetWith performs a GET whose request is prepared on each attempt
+// (signature, short-lived bearer token) and whose body is decoded by
+// decode (XML...). label replaces the URL in errors.
+func (c *Client) GetWith(ctx context.Context, url, label string, prepare func(*http.Request) error, decode func(io.Reader) error) error {
+	return c.retry(ctx, func() error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return err
+		}
+		c.setHeaders(req)
+		if prepare != nil {
+			if err := prepare(req); err != nil {
+				return err
+			}
+		}
+		return c.do(req, label, decode)
+	})
+}
+
 // PostFormRead sends a form POST for an API that uses POST for reads
 // (WHMCS). It is retried like a GET, so it must only be used for actions
 // that do not change anything. label is used in errors instead of the
@@ -84,6 +103,16 @@ func (c *Client) PostFormWrite(ctx context.Context, url, label string, form netu
 }
 
 func (c *Client) read(ctx context.Context, label string, newReq func() (*http.Request, error), out any) error {
+	return c.retry(ctx, func() error {
+		req, err := newReq()
+		if err != nil {
+			return err
+		}
+		return c.once(req, label, out)
+	})
+}
+
+func (c *Client) retry(ctx context.Context, attemptFn func() error) error {
 	var lastErr error
 	for attempt := 0; attempt <= c.MaxRetries; attempt++ {
 		if attempt > 0 {
@@ -97,11 +126,7 @@ func (c *Client) read(ctx context.Context, label string, newReq func() (*http.Re
 			case <-time.After(wait):
 			}
 		}
-		req, err := newReq()
-		if err != nil {
-			return err
-		}
-		err = c.once(req, label, out)
+		err := attemptFn()
 		if err == nil {
 			return nil
 		}
@@ -125,10 +150,22 @@ type retryAfter struct {
 
 func (r *retryAfter) Error() string { return r.err.Error() }
 
-func (c *Client) once(req *http.Request, label string, out any) error {
+func (c *Client) setHeaders(req *http.Request) {
 	for k, v := range c.Headers {
 		req.Header.Set(k, v)
 	}
+}
+
+func (c *Client) once(req *http.Request, label string, out any) error {
+	c.setHeaders(req)
+	var decode func(io.Reader) error
+	if out != nil {
+		decode = func(r io.Reader) error { return json.NewDecoder(r).Decode(out) }
+	}
+	return c.do(req, label, decode)
+}
+
+func (c *Client) do(req *http.Request, label string, decode func(io.Reader) error) error {
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return err
@@ -146,14 +183,17 @@ func (c *Client) once(req *http.Request, label string, out any) error {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return &StatusError{resp.StatusCode, label, string(body)}
 	}
-	if out == nil || resp.StatusCode == http.StatusNoContent {
+	if decode == nil || resp.StatusCode == http.StatusNoContent {
 		return nil
 	}
-	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+	if err := decode(io.LimitReader(resp.Body, maxBody)); err != nil {
 		return fmt.Errorf("%s: decode: %w", label, err)
 	}
 	return nil
 }
+
+// maxBody bounds a decoded response (64 MiB).
+const maxBody = 64 << 20
 
 // Post sends a POST with an optional JSON body. Writes are never retried:
 // a timeout may hide a request that did reach the server, and the caller

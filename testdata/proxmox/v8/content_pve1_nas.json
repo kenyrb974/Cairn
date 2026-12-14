@@ -1,0 +1,3 @@
+{"data":[
+ {"volid":"nas:backup/vzdump-lxc-200-2026_12_13-03_03_20.tar.zst","content":"backup","ctime":1797131000,"size":734003200,"vmid":200,"format":"tar.zst","subtype":"lxc","verification":{"state":"ok","upid":"UPID:x"}}
+]}

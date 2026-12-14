@@ -42,6 +42,9 @@ func demoInventory() *core.Inventory {
 			{Name: "eu", System: "pterodactyl", Kind: core.KindPanel, OK: true},
 			{Name: "pve", System: "proxmox", Kind: core.KindHypervisor, OK: true},
 			{Name: "cf", System: "cloudflare", Kind: core.KindNetwork, OK: true},
+			{Name: "pbs", System: "pbs", Kind: core.KindBackup, OK: true},
+			{Name: "wings", System: "pterodactyl-backups", Kind: core.KindBackup, OK: true},
+			{Name: "drive", System: "gdrive", Kind: core.KindBackup, OK: true, MaxAge: 8 * 24 * time.Hour},
 		},
 		Customers: []core.Customer{
 			{Ref: cx("1"), Email: "alice@example.net", Name: "Alice Martin"},
@@ -59,11 +62,11 @@ func demoInventory() *core.Inventory {
 			{Ref: cx("106"), CustomerEmail: "bob@example.net", Product: "Minecraft 4 Go", Name: "bob-creative", Status: core.StatusActive, DueDate: due, PanelType: "pterodactyl"},
 		},
 		Servers: []core.Server{
-			{Ref: pt("11"), Name: "survie-alice", ExternalID: "101", OwnerEmail: "alice@example.net", NodeID: "1", IPs: ips("203.0.113.10")},
-			{Ref: pt("12"), Name: "bob-modded", ExternalID: "102", OwnerEmail: "bob@example.net", NodeID: "1", Suspended: true},
-			{Ref: pt("13"), Name: "chloe-smp", ExternalID: "103", OwnerEmail: "chloe@example.net", NodeID: "2"},
-			{Ref: pt("14"), Name: "test-staff", OwnerEmail: "admin@example.net", NodeID: "2"},
-			{Ref: pt("15"), Name: "bob-creative", OwnerEmail: "bob@example.net", NodeID: "1"},
+			{Ref: pt("11"), UUID: "1a7ce997-259b-452e-8b4e-cecc464142ca", Name: "survie-alice", ExternalID: "101", OwnerEmail: "alice@example.net", NodeID: "1", IPs: ips("203.0.113.10")},
+			{Ref: pt("12"), UUID: "5d2f4e1b-8c3a-4b2d-9e1f-0a1b2c3d4e5f", Name: "bob-modded", ExternalID: "102", OwnerEmail: "bob@example.net", NodeID: "1", Suspended: true},
+			{Ref: pt("13"), UUID: "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b", Name: "chloe-smp", ExternalID: "103", OwnerEmail: "chloe@example.net", NodeID: "2"},
+			{Ref: pt("14"), UUID: "0f1e2d3c-4b5a-4968-8776-655443322110", Name: "test-staff", OwnerEmail: "admin@example.net", NodeID: "2"},
+			{Ref: pt("15"), UUID: "c0ffee00-1234-4abc-8def-0123456789ab", Name: "bob-creative", OwnerEmail: "bob@example.net", NodeID: "1"},
 		},
 		Nodes: []core.Node{
 			{Ref: pt("1"), Name: "eu1", FQDN: "eu1.nodes.example.net", AllocationsTotal: 40, AllocationsUsed: 37},
@@ -90,7 +93,50 @@ func demoInventory() *core.Inventory {
 			{Service: cx("106"), Server: pt("15"), Method: core.LinkProbable},
 		},
 	}
+	inv.Backups = demoBackups()
+	core.LinkBackups(inv)
 	return inv
+}
+
+// demoBackups: daily PBS snapshots, Wings backups and a Drive folder
+// that stopped receiving files.
+func demoBackups() []core.Backup {
+	day := time.Date(2026, 12, 13, 3, 0, 0, 0, time.UTC)
+	var out []core.Backup
+	pbs := func(kind, vmid string, at time.Time, size int64, verified string) {
+		name := kind + "/" + vmid + "/" + at.Format(time.RFC3339)
+		out = append(out, core.Backup{Ref: ref("pbs", "pbs", "main:"+name), Name: name, Location: "main", Size: size, CreatedAt: at,
+			Status: core.BackupOK, Verified: verified, Hint: core.BackupHint{Kind: core.HintVMID, ID: vmid, Instance: "pve"}})
+	}
+	for d := 0; d < 7; d++ {
+		at := day.AddDate(0, 0, -d)
+		pbs("vm", "100", at.Add(2*time.Minute), 34<<30, "ok")
+		v := "ok"
+		if d == 0 {
+			v = "failed"
+		}
+		pbs("vm", "101", at.Add(9*time.Minute), 21<<30, v)
+	}
+	pbs("ct", "200", day.AddDate(0, 0, -5), 3<<30, "ok")
+	wings := func(id, server, name string, at time.Time, size int64, status core.BackupStatus, locked bool) {
+		out = append(out, core.Backup{Ref: ref("pterodactyl-backups", "wings", id), Name: name, Location: server, Size: size, CreatedAt: at,
+			Status: status, Protected: locked, Hint: core.BackupHint{Kind: core.HintServerUUID, ID: map[string]string{
+				"survie-alice": "1a7ce997-259b-452e-8b4e-cecc464142ca", "bob-modded": "5d2f4e1b-8c3a-4b2d-9e1f-0a1b2c3d4e5f",
+				"bob-creative": "c0ffee00-1234-4abc-8def-0123456789ab", "chloe-smp": "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b"}[server]}})
+	}
+	wings("b1", "survie-alice", "Sauvegarde automatique", day.Add(time.Hour), 512<<20, core.BackupOK, false)
+	wings("b2", "survie-alice", "Avant mise à jour 1.21", day.AddDate(0, 0, -2), 498<<20, core.BackupOK, true)
+	wings("b3", "bob-modded", "Sauvegarde automatique", day.AddDate(0, 0, -3), 2<<30, core.BackupOK, false)
+	wings("b4", "chloe-smp", "Sauvegarde automatique", day.Add(time.Hour), 0, core.BackupFailed, false)
+	wings("b5", "chloe-smp", "Sauvegarde automatique", day.AddDate(0, 0, -1).Add(time.Hour), 301<<20, core.BackupOK, false)
+	wings("b6", "bob-creative", "Sauvegarde automatique", day.Add(15*time.Hour), 0, core.BackupRunning, false)
+	wings("b7", "bob-creative", "Sauvegarde automatique", day.Add(time.Hour), 750<<20, core.BackupOK, false)
+	for d := 10; d < 40; d += 7 {
+		at := day.AddDate(0, 0, -d).Add(-2 * time.Hour)
+		out = append(out, core.Backup{Ref: ref("gdrive", "drive", "f"+at.Format("0102")), Name: "www-" + at.Format("2006-01-02") + ".sql.gz",
+			Location: "sites", Size: 5 << 20, CreatedAt: at, Status: core.BackupOK})
+	}
+	return out
 }
 
 const demoSettings = `{
