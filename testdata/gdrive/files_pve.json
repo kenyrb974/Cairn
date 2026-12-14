@@ -1,0 +1,6 @@
+{
+  "files": [
+    {"id": "1AbCvz100", "name": "vzdump-qemu-100-2026_12_14-03_00_02.vma.zst", "mimeType": "application/zstd", "size": "3221225472", "createdTime": "2026-12-14T03:19:58.000Z", "modifiedTime": "2026-12-14T03:19:58.000Z"},
+    {"id": "1AbCvz200", "name": "vzdump-lxc-200-2026_12_14-03_10_00.tar.zst", "mimeType": "application/zstd", "size": "734003200", "createdTime": "2026-12-14T03:12:00.000Z", "modifiedTime": "2026-12-14T03:12:00.000Z"}
+  ]
+}

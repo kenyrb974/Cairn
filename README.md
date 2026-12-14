@@ -23,6 +23,7 @@ Cairn ne remplace pas les outils existants. Il les relie :
 6. **Actions synchronisées et sécurisées** : suspension / réactivation avec confirmation, contrôle d'accès par rôles (`billing`, `infra`, `network`, `admin`) et journal d'audit complet.
 7. **Alertes et intégrations** : alertes Discord, Telegram, e-mail et webhook (anomalie grave, action échouée, source injoignable, puis retour à la normale), API REST JSON (`/api/v1`) avec jetons à droits limités et documentation OpenAPI.
 8. **Suivi financier et rentabilité** : livre des recettes, registre des achats, charges par nœud, cotisations et seuil de rentabilité.
+9. **Sauvegardes** : liste de toutes les sauvegardes (Proxmox, Proxmox Backup Server, Pterodactyl/Pelican, S3 et compatibles, Google Drive, dossiers locaux ou montés), rattachées aux VM et serveurs, avec alerte quand une sauvegarde manque ou échoue.
 
 ## Principes
 
@@ -102,6 +103,20 @@ go run ./cmd/cairn finance verify             # vérifie que rien n'a été modi
 ```
 
 Permissions en plus : `invoices:index` pour ClientXCMS, `GetInvoices` et `GetInvoice` pour WHMCS.
+
+## Sauvegardes
+
+Cairn liste les sauvegardes de Proxmox VE (vzdump), Proxmox Backup Server, Pterodactyl / Pelican,
+des buckets S3 et compatibles (Backblaze B2, Wasabi, R2, Scaleway, OVHcloud, MinIO), de Google Drive
+et de tout dossier local ou monté (rclone, NFS, SFTP). Il les rattache aux VM et aux serveurs,
+et signale ce qui n'a pas de sauvegarde récente (D11), une dernière sauvegarde en échec (D12)
+ou une source qui ne reçoit plus rien (D13). Lecture seule : rien n'est créé, restauré ni supprimé.
+Configuration de chaque source : [docs/BACKUPS.md](docs/BACKUPS.md).
+
+```sh
+go run ./cmd/cairn backups                # les 50 plus récentes ; -n 0, -source, -json
+go run ./cmd/cairn backups -coverage      # dernière sauvegarde de chaque VM et serveur
+```
 
 ## Console web
 

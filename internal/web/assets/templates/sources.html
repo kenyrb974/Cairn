@@ -20,7 +20,8 @@
         {{if .VMs}}{{num .VMs}} VM ({{.VMsRunning}} en marche) · {{end}}
         {{if .Containers}}{{num .Containers}} conteneurs ({{.ContainersRun}} en marche) · {{end}}
         {{if .Zones}}{{num .Zones}} zones, {{num .DNSRecords}} enregistrements · {{end}}
-        {{if .Tunnels}}{{num .Tunnels}} tunnels ({{.TunnelsHealthy}} sains){{end}}
+        {{if .Tunnels}}{{num .Tunnels}} tunnels ({{.TunnelsHealthy}} sains) · {{end}}
+        {{if .Backups}}{{num .Backups}} sauvegardes ({{size .BackupBytes}}){{end}}
       </td>
     </tr>
     {{end}}

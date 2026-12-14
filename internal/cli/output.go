@@ -46,6 +46,9 @@ func printStats(w io.Writer, st core.Stats) {
 			parts = append(parts, fmt.Sprintf("DNS A/AAAA %d", s.DNSRecords))
 			parts = append(parts, fmt.Sprintf("tunnels %d (sains %d)", s.Tunnels, s.TunnelsHealthy))
 		}
+		if s.Backups > 0 {
+			parts = append(parts, fmt.Sprintf("sauvegardes %d (%s)", s.Backups, humanBytes(s.BackupBytes)))
+		}
 		fmt.Fprintf(tw, "%s\t%s\n", label, strings.Join(parts, "\t"))
 	}
 	fmt.Fprintf(tw, "Liens\tsûrs %d\tprobables %d\n", st.LinksSafe, st.LinksProbable)

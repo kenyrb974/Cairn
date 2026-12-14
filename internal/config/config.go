@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,9 +30,39 @@ type Source struct {
 	// CAFile is an extra PEM CA for this source (self-signed Proxmox).
 	CAFile string `json:"ca_file,omitempty"`
 
-	Token      string `json:"-"` // resolved from TokenEnv, never serialised
-	Identifier string `json:"-"` // resolved from IdentifierEnv
+	// Backup sources (see docs/BACKUPS.md).
+	Bucket     string `json:"bucket,omitempty"`     // s3
+	Prefix     string `json:"prefix,omitempty"`     // s3
+	Region     string `json:"region,omitempty"`     // s3, default us-east-1
+	Addressing string `json:"addressing,omitempty"` // s3: "path" (default) or "virtual"
+	Folder     string `json:"folder,omitempty"`     // gdrive: folder id
+	Drive      string `json:"drive,omitempty"`      // gdrive: shared drive id
+	Path       string `json:"path,omitempty"`       // dir: local or mounted folder
+	Datastore  string `json:"datastore,omitempty"`  // pbs: one datastore, default all
+	Storage    string `json:"storage,omitempty"`    // proxmox-backups: one storage, default all
+	Link       string `json:"link,omitempty"`       // name of the source that owns the targets
+	MaxAgeRaw  string `json:"max_age,omitempty"`    // e.g. "48h", "8d"
+
+	Token      string        `json:"-"` // resolved from TokenEnv, never serialised
+	Identifier string        `json:"-"` // resolved from IdentifierEnv
+	MaxAge     time.Duration `json:"-"`
 }
+
+// BackupTypes are the source types that list backups.
+var BackupTypes = []string{"proxmox-backups", "pbs", "pterodactyl-backups", "pelican-backups", "s3", "gdrive", "dir"}
+
+// IsBackup reports whether a source type lists backups.
+func IsBackup(typ string) bool {
+	for _, t := range BackupTypes {
+		if t == typ {
+			return true
+		}
+	}
+	return false
+}
+
+// GoogleAPI is the default url of a gdrive source.
+const GoogleAPI = "https://www.googleapis.com"
 
 type Store struct {
 	Type         string `json:"type"` // "mongo"
@@ -83,6 +114,13 @@ func (c *Config) resolve(getenv func(string) string) error {
 			errs = append(errs, fmt.Errorf("source %q: duplicate name", s.Name))
 		}
 		seen[s.Name] = true
+		errs = append(errs, s.checkBackup()...)
+		if s.Type == "dir" {
+			continue // a local folder: no url, no secret
+		}
+		if s.Type == "gdrive" && s.URL == "" {
+			s.URL = GoogleAPI
+		}
 		if err := checkURL(s.URL); err != nil {
 			errs = append(errs, fmt.Errorf("source %q: %w", s.Name, err))
 		}
@@ -94,12 +132,17 @@ func (c *Config) resolve(getenv func(string) string) error {
 		if s.Token == "" {
 			errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.TokenEnv))
 		}
-		if s.Type == "whmcs" {
+		if s.Type == "whmcs" || s.Type == "s3" {
 			if s.IdentifierEnv == "" {
-				errs = append(errs, fmt.Errorf("source %q: whmcs needs identifier_env", s.Name))
+				errs = append(errs, fmt.Errorf("source %q: %s needs identifier_env", s.Name, s.Type))
 			} else if s.Identifier = getenv(s.IdentifierEnv); s.Identifier == "" {
 				errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.IdentifierEnv))
 			}
+		}
+	}
+	for _, s := range c.Sources {
+		if s.Link != "" && (!seen[s.Link] || s.Link == s.Name) {
+			errs = append(errs, fmt.Errorf("source %q: link %q is not another source", s.Name, s.Link))
 		}
 	}
 	if st := c.Store; st != nil {
@@ -128,6 +171,60 @@ func (c *Config) resolve(getenv func(string) string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// checkBackup validates the backup options and parses max_age.
+func (s *Source) checkBackup() []error {
+	var errs []error
+	bad := func(format string, a ...any) {
+		errs = append(errs, fmt.Errorf("source %q: "+format, append([]any{s.Name}, a...)...))
+	}
+	if !IsBackup(s.Type) {
+		if s.MaxAgeRaw != "" || s.Link != "" {
+			bad("max_age and link are only for backup sources")
+		}
+		return errs
+	}
+	if s.MaxAgeRaw != "" {
+		d, err := ParseAge(s.MaxAgeRaw)
+		if err != nil || d < time.Hour {
+			bad("invalid max_age %q (at least 1h, e.g. \"48h\" or \"8d\")", s.MaxAgeRaw)
+		}
+		s.MaxAge = d
+	}
+	switch s.Type {
+	case "s3":
+		if s.Bucket == "" {
+			bad("s3 needs bucket")
+		}
+		if s.Region == "" {
+			s.Region = "us-east-1"
+		}
+		if s.Addressing != "" && s.Addressing != "path" && s.Addressing != "virtual" {
+			bad(`addressing must be "path" or "virtual"`)
+		}
+	case "gdrive":
+		if s.Folder == "" {
+			bad("gdrive needs folder (the id at the end of the folder url)")
+		}
+	case "dir":
+		if s.Path == "" {
+			bad("dir needs path")
+		}
+	}
+	return errs
+}
+
+// ParseAge accepts Go durations plus a day suffix ("8d").
+func ParseAge(v string) (time.Duration, error) {
+	if n, ok := strings.CutSuffix(v, "d"); ok {
+		days, err := strconv.Atoi(n)
+		if err != nil || days <= 0 || days > 3650 {
+			return 0, fmt.Errorf("invalid days %q", v)
+		}
+		return time.Duration(days) * 24 * time.Hour, nil
+	}
+	return time.ParseDuration(v)
 }
 
 // checkURL refuses plain http except on localhost.

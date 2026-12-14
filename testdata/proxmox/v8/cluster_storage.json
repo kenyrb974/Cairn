@@ -1,0 +1,7 @@
+{"data":[
+ {"id":"storage/pve1/local","type":"storage","storage":"local","node":"pve1","content":"iso,vztmpl,backup","shared":0,"status":"available","plugintype":"dir"},
+ {"id":"storage/pve1/local-lvm","type":"storage","storage":"local-lvm","node":"pve1","content":"images,rootdir","shared":0,"status":"available","plugintype":"lvmthin"},
+ {"id":"storage/pve1/nas","type":"storage","storage":"nas","node":"pve1","content":"backup","shared":1,"status":"available","plugintype":"nfs"},
+ {"id":"storage/pve2/nas","type":"storage","storage":"nas","node":"pve2","content":"backup","shared":1,"status":"available","plugintype":"nfs"},
+ {"id":"storage/pve2/local","type":"storage","storage":"local","node":"pve2","content":"backup","shared":0,"status":"unknown","plugintype":"dir"}
+]}

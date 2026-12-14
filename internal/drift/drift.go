@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
 )
@@ -30,6 +31,8 @@ type Finding struct {
 	Link     string          `json:"link,omitempty"` // link method, when relevant
 	DNS      *core.SourceRef `json:"dns,omitempty"`
 	Node     *core.SourceRef `json:"node,omitempty"`
+	Backup   *core.SourceRef `json:"backup,omitempty"`
+	Source   string          `json:"source,omitempty"` // backup source (D13)
 }
 
 type Skipped struct {
@@ -61,6 +64,9 @@ var Rules = []struct {
 	{"D08", Info, "probable link only (same owner and name), not usable for actions"},
 	{"D09", High, "server external_id and service data.server_id point to different servers"},
 	{"D10", High, "panel node hosted on a Proxmox VM or container that is not running"},
+	{"D11", Medium, "VM, container or panel server without a good backup newer than the allowed age"},
+	{"D12", High, "newest backup of a VM, container or panel server failed"},
+	{"D13", Medium, "backup source with no backup newer than its allowed age"},
 }
 
 // Analyze runs every rule on an inventory.
@@ -201,6 +207,7 @@ func Analyze(inv *core.Inventory) *Report {
 	}
 
 	r.d10(inv, add, skip)
+	r.backups(inv, skip)
 
 	sort.SliceStable(r.Findings, func(i, j int) bool {
 		if rank(r.Findings[i].Severity) != rank(r.Findings[j].Severity) {
@@ -319,6 +326,91 @@ func (r *Report) d10(inv *core.Inventory, add func(string, Severity, string, *co
 	}
 	if hypFailed {
 		skip("D10", "a Proxmox source failed: its VMs were not checked")
+	}
+}
+
+// backups runs D11, D12 and D13. Ages are measured at collection time.
+func (r *Report) backups(inv *core.Inventory, skip func(string, string)) {
+	var sources []core.SourceInfo
+	failed := false
+	for _, s := range inv.Sources {
+		if s.Kind == core.KindBackup {
+			sources = append(sources, s)
+			failed = failed || !s.OK
+		}
+	}
+	if len(sources) == 0 {
+		return // no backup source configured: the rules do not apply
+	}
+	now := inv.CollectedAt
+	coverage := core.Coverage(inv)
+	if failed {
+		skip("D11", "a backup source failed: its backups are unknown")
+	} else {
+		for _, c := range coverage {
+			if !c.Stale(now) {
+				continue
+			}
+			t := c.Target
+			msg := fmt.Sprintf("%s %s (%q) has no good backup", c.Kind, t, c.Name)
+			if c.LastOK != nil {
+				msg = fmt.Sprintf("%s %s (%q): newest good backup is %s old (max %s)", c.Kind, t, c.Name, age(now.Sub(c.LastOK.CreatedAt)), age(c.MaxAge))
+			}
+			r.Findings = append(r.Findings, Finding{Code: "D11", Severity: Medium, Message: msg, Server: &t})
+		}
+	}
+	for _, c := range coverage {
+		if c.Last == nil || !c.Last.Failed() {
+			continue
+		}
+		t, b := c.Target, c.Last.Ref
+		what := "failed"
+		if c.Last.Verified == "failed" {
+			what = "failed verification"
+		}
+		r.Findings = append(r.Findings, Finding{Code: "D12", Severity: High,
+			Message: fmt.Sprintf("newest backup of %s %s (%q), %q of %s, %s", c.Kind, t, c.Name, c.Last.Name, c.Last.CreatedAt.Format("2006-01-02 15:04"), what),
+			Server:  &t, Backup: &b})
+	}
+	newest := map[string]time.Time{}
+	for _, b := range inv.Backups {
+		if b.Status == core.BackupOK && !b.Failed() && b.CreatedAt.After(newest[b.Ref.Instance]) {
+			newest[b.Ref.Instance] = b.CreatedAt
+		}
+	}
+	for _, s := range sources {
+		if !s.OK {
+			skip("D13", fmt.Sprintf("backup source %s failed", s.Name))
+			continue
+		}
+		maxAge := s.MaxAge
+		if maxAge <= 0 {
+			maxAge = core.DefaultBackupMaxAge
+		}
+		last, ok := newest[s.Name]
+		var msg string
+		switch {
+		case !ok:
+			msg = fmt.Sprintf("backup source %s has no good backup", s.Name)
+		case now.Sub(last) > maxAge:
+			msg = fmt.Sprintf("backup source %s: newest backup is %s old (max %s)", s.Name, age(now.Sub(last)), age(maxAge))
+		default:
+			continue
+		}
+		r.Findings = append(r.Findings, Finding{Code: "D13", Severity: Medium, Message: msg, Source: s.Name})
+	}
+}
+
+// age prints a duration in days and hours.
+func age(d time.Duration) string {
+	h := int(d.Round(time.Hour) / time.Hour)
+	switch {
+	case h < 48:
+		return fmt.Sprintf("%dh", h)
+	case h%24 == 0:
+		return fmt.Sprintf("%dd", h/24)
+	default:
+		return fmt.Sprintf("%dd%dh", h/24, h%24)
 	}
 }
 

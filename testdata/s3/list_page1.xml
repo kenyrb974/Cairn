@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+  <Name>backups</Name>
+  <Prefix>cairn/</Prefix>
+  <KeyCount>3</KeyCount>
+  <MaxKeys>1000</MaxKeys>
+  <IsTruncated>true</IsTruncated>
+  <NextContinuationToken>1ueGcxLPRx1Tr/XYExHnhbYLgveDs2J/wm36Hy4vbOwM=</NextContinuationToken>
+  <Contents>
+    <Key>cairn/</Key>
+    <LastModified>2026-12-01T00:00:00.000Z</LastModified>
+    <ETag>"d41d8cd98f00b204e9800998ecf8427e"</ETag>
+    <Size>0</Size>
+    <StorageClass>STANDARD</StorageClass>
+  </Contents>
+  <Contents>
+    <Key>cairn/pve/vzdump-qemu-101-2026_12_14-03_00_04.vma.zst</Key>
+    <LastModified>2026-12-14T03:12:40.000Z</LastModified>
+    <ETag>"9b2cf535f27731c974343645a3985328"</ETag>
+    <Size>2147483648</Size>
+    <StorageClass>STANDARD</StorageClass>
+  </Contents>
+  <Contents>
+    <Key>cairn/wings/7f6c2a4e-3b1d-4c5e-9a8f-0123456789ab/1c9e8a2b-0000-4000-8000-00000000abcd.tar.gz</Key>
+    <LastModified>2026-12-13T22:00:10.000Z</LastModified>
+    <ETag>"6805f2cfc46c0f04559748bb039d69ae"</ETag>
+    <Size>104857600</Size>
+    <StorageClass>STANDARD_IA</StorageClass>
+  </Contents>
+</ListBucketResult>

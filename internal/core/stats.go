@@ -22,6 +22,8 @@ type SourceStats struct {
 	VMsRunning       int                   `json:"vms_running,omitempty"`
 	Containers       int                   `json:"containers,omitempty"`
 	ContainersRun    int                   `json:"containers_running,omitempty"`
+	Backups          int                   `json:"backups,omitempty"`
+	BackupBytes      int64                 `json:"backup_bytes,omitempty"`
 }
 
 type Stats struct {
@@ -77,6 +79,11 @@ func ComputeStats(inv *Inventory) Stats {
 		if n.Status == "online" {
 			st.NodesOnline++
 		}
+	}
+	for _, b := range inv.Backups {
+		st := get(b.Ref)
+		st.Backups++
+		st.BackupBytes += b.Size
 	}
 	for _, v := range inv.VMs {
 		if v.Template {

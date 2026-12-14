@@ -1,0 +1,3 @@
+{"data":[
+ {"backup-type":"host","backup-id":"web01","backup-time":1797206400,"size":1073741824,"protected":false,"owner":"root@pam","files":[{"filename":"root.pxar.didx","size":1073741824,"crypt-mode":"none"}]}
+]}
