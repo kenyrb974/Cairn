@@ -27,3 +27,5 @@ state/
 /cairn.exe
 finance.json
 cairn.env.bat
+tasks.json
+reports/

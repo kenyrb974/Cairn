@@ -1,0 +1,333 @@
+package tasks
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/action"
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/drift"
+	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/overdue"
+	"github.com/kenyrb974/cairn/internal/store"
+)
+
+// Deps is what the built-in tasks need from the rest of Cairn.
+type Deps struct {
+	Store          store.Store
+	Collect        func(ctx context.Context) *core.Inventory // reads every source
+	Resolve        action.Resolver
+	PaymentSources []finance.PaymentSource
+	FinancePath    string // finance.json
+	Publisher      Publisher
+	Settle         time.Duration // wait before checking that a panel followed
+	Now            func() time.Time
+}
+
+// Report is the output of a reporting task.
+type Report struct {
+	Task  string
+	Title string
+	Time  time.Time
+	Text  string
+	Data  any  // written as JSON next to the text
+	Alert bool // something needs a human (high drift, failed suspension...)
+}
+
+// Publisher delivers reports. DirPublisher writes files; an alerting
+// channel (webhook, e-mail) can implement the same interface.
+type Publisher interface {
+	Publish(ctx context.Context, r Report) error
+}
+
+// DirPublisher writes <task>-<date>.txt and .json in Dir, readable by the
+// owner only: reports name customers.
+type DirPublisher struct {
+	Dir string
+	Loc *time.Location
+}
+
+func (p DirPublisher) Publish(_ context.Context, r Report) error {
+	if err := os.MkdirAll(p.Dir, 0o700); err != nil {
+		return err
+	}
+	base := filepath.Join(p.Dir, r.Task+"-"+r.Time.In(p.Loc).Format("2006-01-02_1504"))
+	if err := os.WriteFile(base+".txt", []byte(r.Text), 0o600); err != nil {
+		return err
+	}
+	if r.Data == nil {
+		return nil
+	}
+	raw, err := json.MarshalIndent(r.Data, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(base+".json", append(raw, '\n'), 0o600)
+}
+
+// Build turns the configuration into tasks.
+func Build(c *Config, d Deps) ([]Task, error) {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	if d.Publisher == nil {
+		d.Publisher = DirPublisher{Dir: c.ReportsDir, Loc: c.Loc}
+	}
+	b := builder{d: d, loc: c.Loc}
+	runs := map[string]func(context.Context) (string, error){
+		NameInventory:    b.inventory,
+		NameFinanceSync:  b.financeSync,
+		NameDriftReport:  b.driftReport,
+		NameWeeklyReport: b.weeklyReport,
+	}
+	if c.Overdue != nil {
+		policy := c.Overdue.Policy
+		runs[NameOverdue] = func(ctx context.Context) (string, error) { return b.overdue(ctx, policy) }
+	}
+	var out []Task
+	for name, s := range c.specs() {
+		sch, err := ParseSchedule(s.Schedule, c.Loc)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Task{Name: name, Schedule: sch, Run: runs[name]})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+type builder struct {
+	d   Deps
+	loc *time.Location
+}
+
+func (b builder) collectAndSave(ctx context.Context) (*core.Inventory, error) {
+	inv := b.d.Collect(ctx)
+	if err := b.d.Store.SaveInventory(ctx, inv); err != nil {
+		return inv, fmt.Errorf("save inventory: %w", err)
+	}
+	return inv, nil
+}
+
+func (b builder) inventory(ctx context.Context) (string, error) {
+	inv, err := b.collectAndSave(ctx)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%d services, %d serveurs, %d source(s) en erreur", len(inv.Services), len(inv.Servers), len(inv.Errors)), nil
+}
+
+func (b builder) financeSync(ctx context.Context) (string, error) {
+	settings, err := finance.LoadSettings(b.d.FinancePath)
+	if err != nil {
+		return "", err
+	}
+	ls, ok := b.d.Store.(finance.LedgerStore)
+	if !ok {
+		return "", errors.New("this store cannot hold the ledger")
+	}
+	if len(b.d.PaymentSources) == 0 {
+		return "", errors.New("no billing source (clientxcms, whmcs) in the configuration")
+	}
+	l := &finance.Ledger{Store: ls, Now: b.d.Now, Actor: Actor}
+	inv := b.d.Collect(ctx)
+	var parts []string
+	var errs []error
+	for _, r := range finance.Sync(ctx, l, b.d.PaymentSources, inv, settings, time.Time{}, b.loc) {
+		parts = append(parts, fmt.Sprintf("%s %d ajoutée(s), %d déjà inscrite(s)", r.Source, r.Added, r.Skipped))
+		if r.Err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", r.Source, r.Err))
+		}
+	}
+	return strings.Join(parts, " ; "), errors.Join(errs...)
+}
+
+func (b builder) driftReport(ctx context.Context) (string, error) {
+	inv, err := b.collectAndSave(ctx)
+	if err != nil {
+		return "", err
+	}
+	r := drift.Analyze(inv)
+	var t bytes.Buffer
+	now := b.d.Now()
+	fmt.Fprintf(&t, "Rapport d'écarts du %s\n\n", now.In(b.loc).Format("02/01/2006 15:04"))
+	writeDrift(&t, r)
+	writeSourceErrors(&t, inv)
+	summary := driftCounts(r)
+	err = b.d.Publisher.Publish(ctx, Report{Task: NameDriftReport, Title: "Rapport d'écarts", Time: now, Text: t.String(), Data: r, Alert: r.HasHigh()})
+	return summary, err
+}
+
+func (b builder) weeklyReport(ctx context.Context) (string, error) {
+	now := b.d.Now()
+	since := now.AddDate(0, 0, -7)
+	inv, err := b.collectAndSave(ctx)
+	if err != nil {
+		return "", err
+	}
+	stats := core.ComputeStats(inv)
+	dr := drift.Analyze(inv)
+
+	events, err := b.d.Store.ListAudit(ctx, store.AuditFilter{Since: since, Limit: 10000})
+	if err != nil {
+		return "", fmt.Errorf("audit log: %w", err)
+	}
+	type count struct{ done, failed int }
+	actions := map[string]*count{}
+	for _, e := range events {
+		c := actions[e.Action]
+		if c == nil {
+			c = &count{}
+			actions[e.Action] = c
+		}
+		switch e.Step {
+		case store.StepDone:
+			c.done++
+		case store.StepFailed:
+			c.failed++
+		}
+	}
+
+	var t bytes.Buffer
+	fmt.Fprintf(&t, "Rapport hebdomadaire, du %s au %s\n\n", since.In(b.loc).Format("02/01/2006"), now.In(b.loc).Format("02/01/2006"))
+	fmt.Fprintln(&t, "Sources")
+	for _, s := range stats.Sources {
+		if !s.OK {
+			fmt.Fprintf(&t, "- %s (%s) : ÉCHEC de lecture\n", s.Source, s.System)
+			continue
+		}
+		fmt.Fprintf(&t, "- %s (%s) :%s\n", s.Source, s.System, sourceLine(s))
+	}
+	fmt.Fprintf(&t, "\nÉcarts : %s\n", driftCounts(dr))
+
+	data := map[string]any{"from": since, "to": now, "stats": stats, "drift_counts": dr.Counts}
+	if ls, ok := b.d.Store.(finance.LedgerStore); ok {
+		monthStart := time.Date(now.In(b.loc).Year(), now.In(b.loc).Month(), 1, 0, 0, 0, 0, time.UTC)
+		entries, err := ls.Entries(ctx, finance.EntryFilter{Kind: finance.Receipt, From: minTime(monthStart, finance.DayIn(since, b.loc).Time)})
+		if err == nil {
+			var week, month finance.Cents
+			weekStart := finance.DayIn(since, b.loc).Time
+			for _, e := range entries {
+				if !e.Date.Before(weekStart) {
+					week += e.Amount
+				}
+				if !e.Date.Before(monthStart) {
+					month += e.Amount
+				}
+			}
+			fmt.Fprintf(&t, "\nRecettes : %s sur 7 jours, %s depuis le début du mois\n", week, month)
+			data["receipts_week"], data["receipts_month"] = week, month
+		}
+	}
+
+	names := make([]string, 0, len(actions))
+	for n := range actions {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	fmt.Fprintln(&t, "\nJournal d'audit (7 jours)")
+	if len(names) == 0 {
+		fmt.Fprintln(&t, "- aucune opération")
+	}
+	failed := 0
+	for _, n := range names {
+		c := actions[n]
+		failed += c.failed
+		fmt.Fprintf(&t, "- %s : %d réussie(s), %d échec(s)\n", n, c.done, c.failed)
+	}
+	data["audit"] = actions
+	writeSourceErrors(&t, inv)
+
+	summary := fmt.Sprintf("%d opération(s) au journal, %d échec(s) ; écarts %s", len(events), failed, driftCounts(dr))
+	err = b.d.Publisher.Publish(ctx, Report{Task: NameWeeklyReport, Title: "Rapport hebdomadaire", Time: now, Text: t.String(), Data: data, Alert: failed > 0 || dr.HasHigh()})
+	return summary, err
+}
+
+func (b builder) overdue(ctx context.Context, p overdue.Policy) (string, error) {
+	inv := b.d.Collect(ctx)
+	r := &overdue.Runner{Store: b.d.Store, Resolve: b.d.Resolve, Actor: "cairn:overdue", Now: b.d.Now, Settle: b.d.Settle}
+	res, err := r.Run(ctx, inv, p)
+	if res == nil {
+		return "", err
+	}
+	var t bytes.Buffer
+	res.WriteText(&t, b.loc)
+	alert := res.Aborted != "" || res.Count(overdue.Failed) > 0 || res.Count(overdue.BillingOnly) > 0
+	perr := b.d.Publisher.Publish(ctx, Report{Task: NameOverdue, Title: "Suspension des impayés", Time: res.Time, Text: t.String(), Data: res, Alert: alert})
+	if err == nil && res.Count(overdue.Failed) > 0 {
+		err = errors.New("au moins une suspension a échoué, voir le rapport")
+	}
+	return res.Summary(), errors.Join(err, perr)
+}
+
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
+func driftCounts(r *drift.Report) string {
+	return fmt.Sprintf("haute %d, moyenne %d, basse %d, info %d",
+		r.Counts[drift.High], r.Counts[drift.Medium], r.Counts[drift.Low], r.Counts[drift.Info])
+}
+
+func writeDrift(t *bytes.Buffer, r *drift.Report) {
+	if len(r.Findings) == 0 {
+		fmt.Fprintln(t, "Aucun écart détecté.")
+	}
+	for _, f := range r.Findings {
+		fmt.Fprintf(t, "- [%s, %s] %s\n", f.Code, f.Severity, f.Message)
+	}
+	fmt.Fprintf(t, "\nÉcarts : %s\n", driftCounts(r))
+	if len(r.NotEvaluated) > 0 {
+		fmt.Fprintln(t, "\nRègles non évaluées :")
+		for _, s := range r.NotEvaluated {
+			fmt.Fprintf(t, "- %s : %s\n", s.Code, s.Reason)
+		}
+	}
+}
+
+func writeSourceErrors(t *bytes.Buffer, inv *core.Inventory) {
+	if len(inv.Errors) == 0 {
+		return
+	}
+	fmt.Fprintln(t, "\nSources en erreur :")
+	for _, e := range inv.Errors {
+		fmt.Fprintf(t, "- %s : %s\n", e.Source, e.Err)
+	}
+}
+
+func sourceLine(s core.SourceStats) string {
+	var b strings.Builder
+	if s.Customers > 0 {
+		fmt.Fprintf(&b, " clients %d", s.Customers)
+	}
+	if s.Services > 0 {
+		fmt.Fprintf(&b, " services %d (actifs %d, suspendus %d)", s.Services, s.ServicesByStatus[core.StatusActive], s.ServicesByStatus[core.StatusSuspended])
+	}
+	if s.Servers > 0 {
+		fmt.Fprintf(&b, " serveurs %d (suspendus %d)", s.Servers, s.ServersSuspended)
+	}
+	if s.Nodes > 0 {
+		fmt.Fprintf(&b, " nœuds %d", s.Nodes)
+	}
+	if s.VMs > 0 || s.Containers > 0 {
+		fmt.Fprintf(&b, " VM %d, conteneurs %d", s.VMs, s.Containers)
+	}
+	if s.Zones > 0 {
+		fmt.Fprintf(&b, " zones %d, DNS %d", s.Zones, s.DNSRecords)
+	}
+	if b.Len() == 0 {
+		return " rien à signaler"
+	}
+	return b.String()
+}

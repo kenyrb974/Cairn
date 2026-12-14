@@ -44,12 +44,23 @@ type Server struct {
 	// RefreshEvery is shown in the header when a background refresh runs.
 	RefreshEvery time.Duration
 	Logf         func(format string, args ...any)
+	// Busy, when set, is shared with the scheduled tasks so that a task and
+	// an action never touch the sources at the same time.
+	Busy *sync.Mutex
 
 	pages        map[string]*template.Template
 	limiter      *limiter
 	loginLimiter *limiter
 	sessions     sessions
 	busy         sync.Mutex // one action on the sources at a time
+}
+
+// actionLock is held while an action touches the sources.
+func (s *Server) actionLock() *sync.Mutex {
+	if s.Busy != nil {
+		return s.Busy
+	}
+	return &s.busy
 }
 
 // Handler builds the HTTP handler. It fails if a template does not parse.

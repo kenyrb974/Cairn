@@ -11,11 +11,13 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tasks"
 	"github.com/kenyrb974/cairn/internal/web"
 )
 
@@ -37,6 +39,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 	stale := fs.Duration("stale", 24*time.Hour, "warn when the inventory is older than this")
 	certFile := fs.String("tls-cert", "", "TLS certificate (PEM)")
 	keyFile := fs.String("tls-key", "", "TLS private key (PEM)")
+	tasksFile := fs.String("tasks", "", "run the scheduled tasks of this file (e.g. tasks.json) next to the console")
 	return func(env Env) error {
 		useTLS := *certFile != "" || *keyFile != ""
 		if useTLS && (*certFile == "" || *keyFile == "") {
@@ -51,6 +54,15 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		loc, err := time.LoadLocation(*tz)
 		if err != nil {
 			return fmt.Errorf("time zone %q: %w", *tz, err)
+		}
+		var tasksCfg *tasks.Config
+		if *tasksFile != "" {
+			if tasksCfg, err = tasks.LoadConfig(*tasksFile); err != nil {
+				return err
+			}
+			if *refresh > 0 && tasksCfg.Inventory != nil && !tasksCfg.Inventory.Disabled {
+				return errors.New("-refresh and the inventory task of -tasks do the same thing: keep one")
+			}
 		}
 		sess, err := f.open(env)
 		if err != nil {
@@ -70,8 +82,17 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		if env.Getenv("CAIRN_WEB_PASSWORD") != "" {
 			logf("CAIRN_WEB_PASSWORD n'est plus utilisé : la console a des comptes (cairn user add).")
 		}
+		busy := &sync.Mutex{} // one action or task on the sources at a time
 		srv := &web.Server{Store: st, SettingsPath: *settings, Loc: loc, Version: Version, StaleAfter: *stale, RefreshEvery: *refresh,
-			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second}
+			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy}
+		var sched *tasks.Scheduler
+		if tasksCfg != nil {
+			list, err := tasks.Build(tasksCfg, sessionDeps(sess, st, *settings, 3*time.Second))
+			if err != nil {
+				return err
+			}
+			sched = &tasks.Scheduler{Tasks: list, Store: st, Lock: busy, Timeout: 10 * time.Minute, Logf: logf}
+		}
 		hasCtx, cancelHas := context.WithTimeout(context.Background(), 30*time.Second)
 		hasAccounts, err := srv.HasAccounts(hasCtx)
 		cancelHas()
@@ -90,6 +111,9 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		defer stop()
 		if *refresh > 0 {
 			go refreshLoop(ctx, sess, st, *refresh, f.timeout, logf)
+		}
+		if sched != nil {
+			go sched.Loop(ctx)
 		}
 
 		hs := &http.Server{

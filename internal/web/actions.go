@@ -91,10 +91,10 @@ func (s *Server) plan(ctx context.Context, op action.Op, ref string) (*action.Pl
 // runAction plans again from the live sources and runs. confirmServer is
 // only used when panel is true (the caller holds the infra right).
 func (s *Server) runAction(ctx context.Context, op action.Op, ref, actor, confirmService, confirmServer string, panel bool) actionResult {
-	if !s.busy.TryLock() {
+	if !s.actionLock().TryLock() {
 		return actionResult{Status: "refused", Error: errBusy.Error(), err: errBusy}
 	}
-	defer s.busy.Unlock()
+	defer s.actionLock().Unlock()
 	p, err := s.plan(ctx, op, ref)
 	if err != nil {
 		return actionResult{Status: "refused", Error: actionErrorFR(err), err: err}
@@ -236,10 +236,10 @@ func (s *Server) refreshInventory(ctx context.Context, actor string) (*core.Inve
 	if s.Operator == nil {
 		return nil, errNoOperator
 	}
-	if !s.busy.TryLock() {
+	if !s.actionLock().TryLock() {
 		return nil, errBusy
 	}
-	defer s.busy.Unlock()
+	defer s.actionLock().Unlock()
 	inv := s.Operator.Collect(ctx)
 	if err := s.Store.SaveInventory(ctx, inv); err != nil {
 		s.auditEvent(ctx, actor, "inventory.refresh", "inventory", store.StepFailed, err.Error())
@@ -523,10 +523,10 @@ func (s *Server) importPayments(ctx context.Context, actor string) ([]syncOut, e
 	if err != nil {
 		return nil, err
 	}
-	if !s.busy.TryLock() {
+	if !s.actionLock().TryLock() {
 		return nil, errBusy
 	}
-	defer s.busy.Unlock()
+	defer s.actionLock().Unlock()
 	inv := s.Operator.Collect(ctx) // to place payments on nodes and offers
 	var out []syncOut
 	for _, r := range finance.Sync(ctx, l, sources, inv, settings, time.Time{}, s.Loc) {
