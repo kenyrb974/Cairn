@@ -1,0 +1,169 @@
+// Package memory is an in-memory Store for tests. Nothing survives the
+// process: never use it for real actions.
+package memory
+
+import (
+	"context"
+	"errors"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/store"
+)
+
+type Store struct {
+	finance.MemoryLedger
+	mu     sync.Mutex
+	invs   []*core.Inventory
+	audit  []store.AuditEvent
+	tokens []store.APIToken
+	users  []store.User
+}
+
+func New() *Store { return &Store{} }
+
+func (s *Store) SaveInventory(_ context.Context, inv *core.Inventory) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.invs = append(s.invs, inv)
+	return nil
+}
+
+func (s *Store) LatestInventory(context.Context) (*core.Inventory, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.invs) == 0 {
+		return nil, store.ErrNotFound
+	}
+	return s.invs[len(s.invs)-1], nil
+}
+
+func (s *Store) AppendAudit(_ context.Context, e store.AuditEvent) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.audit = append(s.audit, e)
+	return nil
+}
+
+func (s *Store) ListAudit(_ context.Context, f store.AuditFilter) ([]store.AuditEvent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []store.AuditEvent
+	for _, e := range s.audit {
+		if f.Target != "" && e.Target != f.Target {
+			continue
+		}
+		if !f.Since.IsZero() && e.Time.Before(f.Since) {
+			continue
+		}
+		out = append(out, e)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Time.After(out[j].Time) })
+	if f.Limit > 0 && len(out) > f.Limit {
+		out = out[:f.Limit]
+	}
+	return out, nil
+}
+
+func (s *Store) Close(context.Context) error { return nil }
+
+func (s *Store) CreateToken(_ context.Context, t store.APIToken) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, x := range s.tokens {
+		if x.ID == t.ID {
+			return errors.New("token id already used")
+		}
+	}
+	s.tokens = append(s.tokens, t)
+	return nil
+}
+
+func (s *Store) TokenByID(_ context.Context, id string) (store.APIToken, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, t := range s.tokens {
+		if t.ID == id {
+			return t, nil
+		}
+	}
+	return store.APIToken{}, store.ErrNotFound
+}
+
+func (s *Store) ListTokens(context.Context) ([]store.APIToken, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]store.APIToken(nil), s.tokens...), nil
+}
+
+func (s *Store) RevokeToken(_ context.Context, id string, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.tokens {
+		if s.tokens[i].ID == id {
+			if s.tokens[i].RevokedAt == nil {
+				s.tokens[i].RevokedAt = &at
+			}
+			return nil
+		}
+	}
+	return store.ErrNotFound
+}
+
+func (s *Store) CreateUser(_ context.Context, u store.User) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, x := range s.users {
+		if x.Name == u.Name {
+			return store.ErrUserExists
+		}
+	}
+	s.users = append(s.users, u)
+	return nil
+}
+
+func (s *Store) UserByName(_ context.Context, name string) (store.User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, u := range s.users {
+		if u.Name == name {
+			return u, nil
+		}
+	}
+	return store.User{}, store.ErrNotFound
+}
+
+func (s *Store) ListUsers(context.Context) ([]store.User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]store.User(nil), s.users...), nil
+}
+
+func (s *Store) SetPassword(_ context.Context, name, hash string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.users {
+		if s.users[i].Name == name {
+			s.users[i].PasswordHash = hash
+			return nil
+		}
+	}
+	return store.ErrNotFound
+}
+
+func (s *Store) DisableUser(_ context.Context, name string, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.users {
+		if s.users[i].Name == name {
+			if s.users[i].DisabledAt == nil {
+				s.users[i].DisabledAt = &at
+			}
+			return nil
+		}
+	}
+	return store.ErrNotFound
+}

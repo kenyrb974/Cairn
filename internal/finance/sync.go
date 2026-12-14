@@ -1,0 +1,157 @@
+package finance
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+)
+
+// Payment is a paid invoice (or a refund, with a negative amount) read
+// from a billing system.
+type Payment struct {
+	Source     string // e.g. clientxcms:main
+	ExternalID string // unique per source, e.g. invoice id, "<id>-refund"
+	Date       time.Time
+	// WallClock: Date has no real zone (WHMCS gives local server time).
+	// Its calendar day is used as is, without conversion.
+	WallClock bool
+	Amount    Cents
+	Party     string
+	Method    string
+	Reference string
+	Services  []string // core.SourceRef strings of the services paid
+}
+
+// PaymentSource is implemented by billing adapters.
+type PaymentSource interface {
+	Name() string
+	Payments(ctx context.Context, since time.Time) ([]Payment, error)
+}
+
+type SyncResult struct {
+	Source   string
+	Added    int
+	Skipped  int // already in the ledger
+	Err      error
+	Unplaced int // payments whose node could not be found
+}
+
+// Sync writes new payments into the receipts book, oldest first.
+// Payments already recorded (same source and external id) are skipped,
+// so running it twice is harmless.
+// loc is the business time zone: the day of payment is taken there.
+func Sync(ctx context.Context, l *Ledger, sources []PaymentSource, inv *core.Inventory, s *Settings, since time.Time, loc *time.Location) []SyncResult {
+	att := newAttributor(inv, s)
+	var out []SyncResult
+	for _, src := range sources {
+		res := SyncResult{Source: src.Name()}
+		pays, err := src.Payments(ctx, since)
+		if err != nil {
+			res.Err = err
+			out = append(out, res)
+			continue
+		}
+		sort.SliceStable(pays, func(i, j int) bool { return pays[i].Date.Before(pays[j].Date) })
+		for _, p := range pays {
+			node, products := att.place(p.Services)
+			if node == "" {
+				res.Unplaced++
+			}
+			_, err := l.Append(ctx, Entry{
+				Kind: Receipt, Date: payDay(p, loc), Amount: p.Amount,
+				Party: p.Party, Method: p.Method, Reference: p.Reference,
+				Source: p.Source, ExternalID: p.ExternalID, Node: node, Products: products, Services: p.Services,
+			})
+			switch {
+			case errors.Is(err, ErrDuplicate):
+				res.Skipped++
+			case err != nil:
+				res.Err = fmt.Errorf("%s %s: %w", p.Source, p.ExternalID, err)
+			default:
+				res.Added++
+			}
+			if res.Err != nil {
+				break
+			}
+		}
+		out = append(out, res)
+	}
+	return out
+}
+
+// attributor maps services to a configured node and to product refs,
+// through the inventory links (service -> server -> panel node).
+type attributor struct {
+	serviceNode    map[string]string // service ref -> NodeCost name
+	serviceProduct map[string]string // service ref -> product ref
+}
+
+func newAttributor(inv *core.Inventory, s *Settings) *attributor {
+	a := &attributor{serviceNode: map[string]string{}, serviceProduct: map[string]string{}}
+	if inv == nil {
+		return a
+	}
+	nodeByRef := map[string]string{}
+	for _, n := range s.Nodes {
+		if n.Inventory != "" {
+			nodeByRef[n.Inventory] = n.Name
+		}
+	}
+	serverNode := map[string]string{}
+	for _, srv := range inv.Servers {
+		if srv.NodeID != "" {
+			ref := core.SourceRef{System: srv.Ref.System, Instance: srv.Ref.Instance, ID: srv.NodeID}
+			serverNode[srv.Ref.String()] = nodeByRef[ref.String()]
+		}
+	}
+	for _, l := range inv.Links {
+		if l.Safe() {
+			if n := serverNode[l.Server.String()]; n != "" {
+				a.serviceNode[l.Service.String()] = n
+			}
+		}
+	}
+	for _, svc := range inv.Services {
+		if svc.Product != "" {
+			a.serviceProduct[svc.Ref.String()] = core.SourceRef{System: svc.Ref.System, Instance: svc.Ref.Instance, ID: svc.Product}.String()
+		}
+	}
+	return a
+}
+
+// place returns the node only when every service is on the same node.
+func (a *attributor) place(services []string) (string, []string) {
+	node := ""
+	var products []string
+	seen := map[string]bool{}
+	for i, s := range services {
+		n := a.serviceNode[s]
+		if i == 0 {
+			node = n
+		} else if n != node {
+			node = ""
+		}
+		if p := a.serviceProduct[s]; p != "" && !seen[p] {
+			seen[p] = true
+			products = append(products, p)
+		}
+	}
+	return node, products
+}
+
+// DayIn returns the calendar day of t in loc, as a UTC midnight Date.
+func DayIn(t time.Time, loc *time.Location) Date {
+	y, m, d := t.In(loc).Date()
+	return Date{time.Date(y, m, d, 0, 0, 0, 0, time.UTC)}
+}
+
+func payDay(p Payment, loc *time.Location) Date {
+	if p.WallClock {
+		return DayIn(p.Date, time.UTC)
+	}
+	return DayIn(p.Date, loc)
+}

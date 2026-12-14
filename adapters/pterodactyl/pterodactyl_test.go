@@ -1,0 +1,146 @@
+package pterodactyl
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/httpx"
+)
+
+// fakePanel serves fixtures and fails the test on anything that is not a
+// read: Collect must never write.
+func fakePanel(t *testing.T, dir string) (*httptest.Server, *[]string) {
+	t.Helper()
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.RequestURI())
+		if r.Method != http.MethodGet {
+			t.Errorf("unexpected write: %s %s", r.Method, r.URL)
+			http.Error(w, "read only", http.StatusMethodNotAllowed)
+			return
+		}
+		if got := r.Header.Get("Authorization"); got != "Bearer test-token" {
+			t.Errorf("Authorization header = %q", got)
+		}
+		if r.URL.Query().Get("per_page") != "100" {
+			t.Errorf("%s: per_page = %q, want 100", r.URL.Path, r.URL.Query().Get("per_page"))
+		}
+		page := r.URL.Query().Get("page")
+		var file string
+		switch {
+		case r.URL.Path == "/api/application/servers":
+			if !strings.Contains(r.URL.Query().Get("include"), "allocations") || !strings.Contains(r.URL.Query().Get("include"), "user") {
+				t.Errorf("servers: include = %q", r.URL.Query().Get("include"))
+			}
+			file = "servers_page" + page + ".json"
+		case r.URL.Path == "/api/application/nodes":
+			file = "nodes.json"
+		case r.URL.Path == "/api/application/nodes/1/allocations":
+			file = "node_1_allocations.json"
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		body, err := os.ReadFile(filepath.Join(dir, file))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &calls
+}
+
+func newTestAdapter(t *testing.T, system, url string) *Adapter {
+	t.Helper()
+	a, err := New("eu", system, url, "test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func TestCollectContract(t *testing.T) {
+	for _, system := range []string{"pterodactyl", "pelican"} {
+		t.Run(system, func(t *testing.T) {
+			srv, _ := fakePanel(t, filepath.Join("..", "..", "testdata", system, "v1"))
+			p, err := newTestAdapter(t, system, srv.URL).Collect(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(p.Servers) != 2 {
+				t.Fatalf("servers = %d, want 2 (pagination)", len(p.Servers))
+			}
+			s := p.Servers[0]
+			if s.Ref.System != system || s.Ref.Instance != "eu" || s.Ref.ID != "5" {
+				t.Errorf("ref = %+v", s.Ref)
+			}
+			if s.ExternalID != "1234" || s.OwnerEmail != "alice@example.com" || s.Suspended || s.NodeID != "1" {
+				t.Errorf("server 5 = %+v", s)
+			}
+			if len(s.IPs) != 1 || s.IPs[0].String() != "203.0.113.10" {
+				t.Errorf("server 5 IPs = %v (want deduplicated)", s.IPs)
+			}
+			if o := p.Servers[1]; !o.Suspended || o.ExternalID != "" {
+				t.Errorf("server 6 = %+v", o)
+			}
+			if len(p.Nodes) != 1 {
+				t.Fatalf("nodes = %d", len(p.Nodes))
+			}
+			if n := p.Nodes[0]; n.AllocationsTotal != 4 || n.AllocationsUsed != 3 || n.FQDN != "node1.example.com" {
+				t.Errorf("node = %+v", n)
+			}
+		})
+	}
+}
+
+func TestCollectRetriesThenFails(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		http.Error(w, "boom", http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	c := httpx.New(nil)
+	c.Backoff = time.Millisecond
+	_, err := newTestAdapter(t, "pterodactyl", srv.URL).WithClient(c).Collect(context.Background())
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if hits != 4 {
+		t.Errorf("hits = %d, want 1 + 3 retries", hits)
+	}
+}
+
+func TestCollectNoRetryOn403(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		http.Error(w, `{"errors":[{"code":"AccessDeniedHttpException"}]}`, http.StatusForbidden)
+	}))
+	defer srv.Close()
+	_, err := newTestAdapter(t, "pterodactyl", srv.URL).Collect(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatalf("err = %v", err)
+	}
+	if strings.Contains(err.Error(), "test-token") {
+		t.Fatal("token leaked into error")
+	}
+	if hits != 1 {
+		t.Errorf("hits = %d, want 1", hits)
+	}
+}
+
+func TestNewRejectsUnknownSystem(t *testing.T) {
+	if _, err := New("x", "wisp", "https://p.example.com", "t"); err == nil {
+		t.Fatal("expected error")
+	}
+}

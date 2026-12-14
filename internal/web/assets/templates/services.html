@@ -1,0 +1,15 @@
+{{define "content"}}
+{{$d := .Data}}
+<form class="filters" method="get" action="/facturation/services" role="search">
+  <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{$d.Q}}" placeholder="Service, produit, client ou identifiant"></label>
+  <label class="field"><span class="sr-only">Statut</span><select name="status">{{template "options" $d.Statuses}}</select></label>
+  <label class="field"><span class="sr-only">Lien</span><select name="link">{{template "options" $d.Links}}</select></label>
+  <label class="field"><span class="sr-only">Source</span><select name="source">{{template "options" $d.Sources}}</select></label>
+  <button class="btn" type="submit">Filtrer</button>
+  <a class="btn btn-ghost" href="/facturation/services">Réinitialiser</a>
+</form>
+<section class="card flush">
+  {{template "serviceTable" $d.Rows}}
+</section>
+{{template "pager" $d.Pager}}
+{{end}}

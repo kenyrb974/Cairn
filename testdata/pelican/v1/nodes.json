@@ -1,0 +1,7 @@
+{
+  "object": "list",
+  "data": [
+    {"object": "node", "attributes": {"id": 1, "uuid": "2c5b6a7e-1111-4222-8333-944455556666", "public": true, "name": "node-eu-1", "fqdn": "node1.example.com", "scheme": "https", "maintenance_mode": false}}
+  ],
+  "meta": {"pagination": {"total": 1, "count": 1, "per_page": 100, "current_page": 1, "total_pages": 1, "links": {}}}
+}

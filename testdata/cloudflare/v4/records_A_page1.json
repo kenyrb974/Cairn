@@ -1,0 +1,4 @@
+{"success": true, "errors": [], "messages": [], "result": [
+  {"id": "372e67954025e0ba6aaa6d586b9e0b59", "type": "A", "name": "play.example.com", "content": "203.0.113.10", "proxied": false, "ttl": 1},
+  {"id": "372e67954025e0ba6aaa6d586b9e0b60", "type": "A", "name": "old.example.com", "content": "203.0.113.50", "proxied": false, "ttl": 1}
+], "result_info": {"page": 1, "per_page": 2, "count": 2, "total_count": 3, "total_pages": 2}}

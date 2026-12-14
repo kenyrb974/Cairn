@@ -1,0 +1,112 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "refresh" .}}
+<section>
+  <header class="section-head"><h2>Nodes des panels</h2><span class="muted small">Capacité, serveurs hébergés et coût mensuel déclaré dans finance.json</span></header>
+  {{if $d.PanelNodes}}
+  <div class="node-grid">
+    {{range $d.PanelNodes}}
+    <article class="card node">
+      <header class="card-head">
+        <div><h3>{{or .Node.Name .Node.FQDN}}</h3><span class="muted small">{{.Node.FQDN}}</span></div>
+        {{if .Issues}}{{template "sevBadge" .Worst}}{{end}}
+      </header>
+      <div class="cap-head"><span class="small">{{.Node.AllocationsUsed}} / {{.Node.AllocationsTotal}} allocations</span><span class="cap-pct tone-{{.Tone}}">{{.Pct}} %</span></div>
+      {{template "bar" .}}
+      <dl class="facts facts-compact">
+        <div><dt>Panel</dt><dd>{{system .Node.Ref.System}} · {{.Node.Ref.Instance}}</dd></div>
+        <div><dt>Serveurs</dt><dd><a href="/infra/serveurs?node={{.Node.Ref}}">{{.Servers}}</a></dd></div>
+        {{with .Cost}}
+        <div><dt>Coût mensuel</dt><dd><strong>{{money .Monthly}}</strong></dd></div>
+        <div><dt>Dont licence</dt><dd>{{money .License}}</dd></div>
+        {{else}}
+        <div><dt>Coût mensuel</dt><dd class="muted">non déclaré</dd></div>
+        {{end}}
+      </dl>
+      {{range .Findings}}<p class="node-issue">{{template "sevBadge" .Severity}} <span title="{{.Message}}">{{rule .Code}}</span></p>{{end}}
+    </article>
+    {{end}}
+  </div>
+  {{else}}
+  <div class="card empty"><p>Aucun node de panel dans l'inventaire.</p></div>
+  {{end}}
+</section>
+
+{{if $d.Unmatched}}
+<section class="card flush">
+  <header class="card-head"><h2>Autres machines</h2><span class="muted small">Déclarées dans finance.json, hors inventaire (Plesk, cPanel, DirectAdmin…)</span></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Machine</th><th>Panel</th><th class="num">Location</th><th class="num">Licence</th><th class="num">Autres</th><th class="num">Total / mois</th><th>Période</th></tr></thead>
+    <tbody>
+    {{range $d.Unmatched}}
+    <tr>
+      <td class="strong">{{.Name}}</td>
+      <td>{{system .Panel}}</td>
+      <td class="num">{{money .Rent}}</td>
+      <td class="num">{{money .License}}</td>
+      <td class="num">{{money .Other}}</td>
+      <td class="num strong">{{money .Monthly}}</td>
+      <td class="small muted">{{if not .Since.IsZero}}depuis {{day .Since}}{{end}}{{if not .Until.IsZero}} jusqu'au {{day .Until}}{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+
+{{if $d.HostNodes}}
+<section class="card flush">
+  <header class="card-head"><h2>Hyperviseurs</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Hôte</th><th>Source</th><th>État</th></tr></thead>
+    <tbody>
+    {{range $d.HostNodes}}
+    <tr>
+      <td class="strong">{{or .Name .FQDN}}</td>
+      <td>{{system .Ref.System}} · {{.Ref.Instance}}</td>
+      <td>{{if eq .Status "online"}}<span class="badge badge-ok">En ligne</span>{{else}}<span class="badge badge-bad">{{dash .Status}}</span>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+
+<section>
+  <header class="section-head"><h2>Machines virtuelles et conteneurs</h2></header>
+  <form class="filters" method="get" action="/infra/nodes" role="search">
+    <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{$d.Q}}" placeholder="Nom ou VMID"></label>
+    <label class="field"><span class="sr-only">État</span><select name="state">{{template "options" $d.VMStates}}</select></label>
+    <label class="field"><span class="sr-only">Hôte</span><select name="host">{{template "options" $d.VMHosts}}</select></label>
+    <button class="btn" type="submit">Filtrer</button>
+    <a class="btn btn-ghost" href="/infra/nodes">Réinitialiser</a>
+  </form>
+  <div class="card flush">
+  {{if $d.VMs}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Nom</th><th>Type</th><th>Hôte</th><th>État</th><th>Source</th></tr></thead>
+    <tbody>
+    {{range $d.VMs}}
+    <tr>
+      <td><span class="strong">{{dash .Name}}</span><span class="sub">VMID {{.Ref.ID}}</span></td>
+      <td>{{if eq .Kind "lxc"}}Conteneur LXC{{else}}VM QEMU{{end}}{{if .Template}} <span class="badge badge-muted">modèle</span>{{end}}</td>
+      <td>{{.NodeName}}</td>
+      <td>{{if eq .Status "running"}}<span class="badge badge-ok">En marche</span>{{else}}<span class="badge badge-muted">{{vmStatus .Status}}</span>{{end}}</td>
+      <td class="muted">{{.Ref.Instance}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <div class="empty"><p>Aucune VM ne correspond.</p></div>
+  {{end}}
+  </div>
+  {{template "pager" $d.Pager}}
+</section>
+{{end}}

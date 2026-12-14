@@ -1,0 +1,80 @@
+# Cairn : suivi financier
+
+> Régime micro-entreprise. Principe : **suivre, pas remplacer**. Les factures restent émises par
+> ClientXCMS ou WHMCS ; Cairn tient le livre des recettes, le registre des achats et calcule
+> cotisations, CFE et rentabilité. Les chiffres sont des **estimations** : ils ne remplacent
+> pas la déclaration URSSAF ni l'avis de CFE.
+
+## 1. Sources
+
+| Donnée | Origine |
+|---|---|
+| Encaissements | Factures payées de ClientXCMS (`GET /api/application/invoices?filter[status]=paid`, `paid_at`, `total`, `paymethod`, `invoice_number`) et de WHMCS (`GetInvoices` statut `Paid`, `datepaid`, `paymentmethod`). Remboursements en écriture négative. |
+| Encaissements hors facturation | Saisie manuelle (`cairn finance add-receipt`). |
+| Achats et charges | Saisie manuelle (`cairn finance add-purchase`) et charges récurrentes déclarées dans `finance.json` (nœuds, licences, domaines…). |
+| Offres et nœuds | `finance.json` : offres (prix, cycle, nœud), nœuds (loyer, licence Plesk / cPanel / DirectAdmin…, IP, bande passante). |
+
+## 2. Livre des recettes et registre des achats
+
+Conforme aux mentions demandées par service-public.fr (F23266) :
+
+- ordre chronologique, date d'encaissement ;
+- montant, identité du client, mode de règlement, référence de la pièce (numéro de facture) ;
+- totaux par trimestre (et par mois dans Cairn) ;
+- **aucune modification** une fois écrit : une erreur se corrige par une écriture d'annulation.
+  Chaque écriture porte l'empreinte SHA-256 de la précédente (chaînage), ce qui rend toute
+  modification après coup détectable (`cairn finance verify`) ;
+- conservation 10 ans : MongoDB, export CSV pour archivage.
+
+L'import depuis la facturation est idempotent : une facture déjà inscrite (même source, même
+numéro) n'est jamais réinscrite.
+
+## 3. Calculs
+
+Tous les taux sont dans `finance.json`, avec des valeurs par défaut 2026 tirées de
+service-public.fr (vérifiées le 13/12/2026) :
+
+| Activité (micro-entreprise) | Cotisations | Avec versement libératoire |
+|---|---|---|
+| Prestations de services BIC (hébergement) | 21,2 % | 22,9 % |
+| Vente de marchandises | 12,3 % | 13,3 % |
+| Libérale non réglementée BNC | 25,6 % | 27,8 % |
+| Libérale réglementée Cipav | 23,2 % | 25,4 % |
+
+- **Cotisations du mois** = CA encaissé du mois × taux (ACRE : taux réduit si configuré).
+- **CFE** : exonérée si CA N-2 ≤ 5 000 € et la première année ; base réduite de 50 % la
+  deuxième année. Sinon : base minimum de la commune (tranches selon CA N-2) × taux communal,
+  + taxe CCI 1,12 % de la base + 1 % de frais. Comme la commune fixe base et taux, Cairn
+  prend soit le montant de ton dernier avis, soit base + taux. Provision lissée sur 12 mois.
+- **Charges du mois** = charges récurrentes (nœuds, licences) + achats du mois.
+- **Résultat du mois** = CA − cotisations − provision CFE − charges.
+- **Seuil de rentabilité** = charges fixes ÷ (1 − taux de cotisations − taux de charges
+  variables). Affiché en € de CA mensuel et en nombre de clients au panier moyen.
+- **Plafonds** : alerte à l'approche du plafond micro (services BIC) et du seuil de
+  franchise de TVA, valeurs configurables.
+
+## 4. Rapport mois par mois (`cairn finance report`)
+
+Une ligne par mois : CA, cotisations, CFE, charges, résultat, cumul, écart au seuil.
+Filtres : période (`-from`, `-to`, `-year`), source de facturation, offre, nœud, catégorie
+de charge. Sortie tableau, JSON ou CSV.
+
+Par nœud : CA des services rattachés à ce nœud (via les liens service ↔ serveur ↔ nœud
+de l'inventaire) moins le coût du nœud et de sa licence : rentabilité par machine.
+
+## 5. Limites connues
+
+- Remboursements WHMCS non importés : les saisir avec `cairn finance cancel` ou `add-receipt` négatif.
+- L'ordre des numéros suit l'ordre d'inscription ; l'affichage du livre est trié par date
+  d'encaissement. Un paiement importé en retard reçoit donc un numéro plus grand qu'un paiement
+  postérieur : c'est visible et assumé.
+- Les dates WHMCS sont prises telles quelles (heure du serveur WHMCS), celles de ClientXCMS
+  sont converties dans le fuseau `-tz` (Europe/Paris par défaut).
+- Plafond micro (services) 83 600 € et franchise TVA services 37 500 € (seuil majoré 41 250 €),
+  d'après economie.gouv.fr : valeurs à garder à jour dans `finance.json`.
+
+## 6. Hors périmètre
+
+Émission de factures, TVA collectée et déclarations : ce sont les rôles de la facturation et
+de l'URSSAF. Les statuts au réel (EI, SASU, EURL) demandent un autre modèle de calcul et
+viendront après si besoin.

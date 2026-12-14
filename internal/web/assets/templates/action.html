@@ -1,0 +1,46 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if $d.Problem}}
+<section class="card empty-state">
+  {{icon "alert"}}
+  <h2>{{$d.Problem}}</h2>
+  <p><a class="btn btn-ghost" href="/facturation/services/{{pathEsc $d.Ref}}">Retour au service</a></p>
+</section>
+{{else}}{{with $d.Plan}}
+<div class="grid grid-2-1">
+  <section class="card">
+    <header class="card-head"><h2>Plan</h2><span class="badge badge-info">Lu à l'instant dans les sources</span></header>
+    <dl class="facts facts-wide">
+      <div><dt>Service</dt><dd><strong>{{.Service.Name}}</strong><span class="sub mono">{{.Service.Ref}}</span></dd></div>
+      <div><dt>Statut dans la facturation</dt><dd>{{template "statusBadge" .Service.Status}}</dd></div>
+      <div><dt>Serveur lié</dt><dd><strong>{{or .Server.Name .Server.Ref.ID}}</strong><span class="sub mono">{{.Server.Ref}}</span></dd></div>
+      <div><dt>État sur le panel</dt><dd>{{if .Server.Suspended}}<span class="badge badge-warn">Suspendu</span>{{else}}<span class="badge badge-ok">En service</span>{{end}}</dd></div>
+      <div><dt>Lien</dt><dd>{{linkLabel .Link.Method}}</dd></div>
+    </dl>
+    <ol class="steps">
+      <li><strong>{{$d.Verb}} dans la facturation</strong> ({{system .Service.Ref.System}}), qui prévient normalement le panel.</li>
+      <li><strong>Vérifier</strong> le statut du service, puis l'état du serveur sur le panel.</li>
+      <li><strong>Si le panel n'a pas suivi</strong>, agir directement sur le panel, seulement si tu retapes aussi l'identifiant du serveur{{if not $d.CanPanel}} (rôle Infra nécessaire){{end}}.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Confirmer</h2></header>
+    <form class="form" method="post" action="/facturation/services/{{pathEsc $d.Ref}}/{{$d.Slug}}">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">Retape l'identifiant du service : <strong class="mono">{{.Service.Ref.ID}}</strong></span>
+        <input name="confirm_service" autocomplete="off" spellcheck="false" required></label>
+      {{if $d.CanPanel}}
+      <label class="field"><span class="field-label">Facultatif : identifiant du serveur <strong class="mono">{{.Server.Ref.ID}}</strong>, pour autoriser l'action directe sur le panel s'il ne suit pas</span>
+        <input name="confirm_server" autocomplete="off" spellcheck="false"></label>
+      {{end}}
+      <div class="toolbar">
+        <button class="btn{{if eq (print $d.Op) "suspend"}} btn-danger{{end}}" type="submit">{{if eq (print $d.Op) "suspend"}}{{icon "pause"}}{{else}}{{icon "play"}}{{end}}{{$d.Verb}}</button>
+        <a class="btn btn-ghost" href="/facturation/services/{{pathEsc $d.Ref}}">Annuler</a>
+      </div>
+    </form>
+    <p class="hint">{{icon "history"}}L'intention puis le résultat sont inscrits au journal à ton nom, avant et après chaque écriture.</p>
+  </section>
+</div>
+{{end}}{{end}}
+{{end}}

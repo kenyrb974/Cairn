@@ -1,0 +1,44 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="grid grid-2-1">
+  <section class="card flush">
+    <header class="card-head"><h2>Jetons</h2><a class="muted small" href="/systeme/api">Documentation de l'API</a></header>
+    {{if $d.Tokens}}
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Jeton</th><th>Droits</th><th>Créé</th><th>Expire</th><th>État</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+      {{range $d.Tokens}}
+      <tr>
+        <td><span class="strong">{{.Name}}</span><span class="sub mono">{{.ID}}</span></td>
+        <td class="wrap"><div class="chips">{{range .Scopes}}<span class="chip">{{.}}</span>{{end}}</div></td>
+        <td class="small">{{date .CreatedAt}}<span class="sub">{{.CreatedBy}}</span></td>
+        <td class="small">{{with .ExpiresAt}}{{date .}}{{else}}jamais{{end}}</td>
+        <td><span class="badge badge-{{.Tone}}">{{.State}}</span></td>
+        <td>{{if eq .State "Actif"}}<form method="post" action="/systeme/jetons/{{.ID}}/revoquer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Révoquer</button></form>{{end}}</td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+    {{else}}
+    <div class="empty">{{icon "key"}}<p>Aucun jeton. Crée-en un pour qu'un outil (Grafana, script, bot) lise ou agisse par l'API.</p></div>
+    {{end}}
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Nouveau jeton</h2></header>
+    {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    <form class="form" method="post" action="/systeme/jetons">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">Utilisé par</span><input name="name" placeholder="grafana" maxlength="64" required></label>
+      <fieldset class="checks"><legend class="field-label">Droits (le minimum nécessaire)</legend>
+        {{range $d.Scopes}}<label class="check"><input type="checkbox" name="scope" value="{{index . 0}}"><span><span class="mono">{{index . 0}}</span><span class="sub">{{index . 1}}</span></span></label>{{end}}
+      </fieldset>
+      <label class="field"><span class="field-label">Expire après (jours, 0 = jamais)</span><input type="number" name="days" value="90" min="0" max="3650"></label>
+      <div class="toolbar"><button class="btn" type="submit">{{icon "key"}}Créer le jeton</button></div>
+    </form>
+    <p class="hint">{{icon "lock"}}Le jeton n'est affiché qu'une fois ; Cairn n'en garde que l'empreinte.</p>
+  </section>
+</div>
+{{end}}

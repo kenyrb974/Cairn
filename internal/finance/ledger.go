@@ -1,0 +1,162 @@
+package finance
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+)
+
+type Kind string
+
+const (
+	Receipt  Kind = "receipt"  // livre des recettes
+	Purchase Kind = "purchase" // registre des achats
+)
+
+// Entry is one immutable line of the receipts book or purchases register.
+// Corrections are new entries with Cancels set, never edits.
+type Entry struct {
+	Seq        int64     `json:"seq" bson:"seq"`
+	Kind       Kind      `json:"kind" bson:"kind"`
+	Date       Date      `json:"date" bson:"date"`     // date of payment (encaissement / paiement)
+	Amount     Cents     `json:"amount" bson:"amount"` // negative for refunds and cancellations
+	Party      string    `json:"party" bson:"party"`   // client (receipts) or supplier (purchases)
+	Method     string    `json:"method" bson:"method"` // card, transfer, paypal, cash, cheque...
+	Reference  string    `json:"reference" bson:"reference"`
+	Source     string    `json:"source,omitempty" bson:"source,omitempty"`           // e.g. clientxcms:main, manual
+	ExternalID string    `json:"external_id,omitempty" bson:"external_id,omitempty"` // invoice id in the source
+	Category   string    `json:"category,omitempty" bson:"category,omitempty"`
+	Node       string    `json:"node,omitempty" bson:"node,omitempty"`
+	Products   []string  `json:"products,omitempty" bson:"products,omitempty"`
+	Services   []string  `json:"services,omitempty" bson:"services,omitempty"`
+	Note       string    `json:"note,omitempty" bson:"note,omitempty"`
+	Cancels    int64     `json:"cancels,omitempty" bson:"cancels,omitempty"`
+	RecordedAt time.Time `json:"recorded_at" bson:"recorded_at"`
+	RecordedBy string    `json:"recorded_by" bson:"recorded_by"`
+	PrevHash   string    `json:"prev_hash" bson:"prev_hash"`
+	Hash       string    `json:"hash" bson:"hash"`
+}
+
+// computeHash covers every field except Hash itself.
+func (e Entry) computeHash() string {
+	e.Hash = ""
+	e.RecordedAt = e.RecordedAt.UTC() // storage may hand back another zone
+	raw, _ := json.Marshal(e)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+var (
+	// ErrDuplicate: same seq, or same (source, external_id, kind) already written.
+	ErrDuplicate = errors.New("entry already recorded")
+	ErrSeqTaken  = errors.New("sequence number already used")
+)
+
+type EntryFilter struct {
+	Kind     Kind
+	From, To time.Time // inclusive days; zero means unbounded
+}
+
+// LedgerStore persists entries. It never updates or deletes.
+type LedgerStore interface {
+	LastEntry(ctx context.Context) (*Entry, error) // nil, nil when empty
+	InsertEntry(ctx context.Context, e Entry) error
+	Entries(ctx context.Context, f EntryFilter) ([]Entry, error) // ordered by seq
+}
+
+type Ledger struct {
+	Store LedgerStore
+	Now   func() time.Time
+	Actor string
+}
+
+// Append validates, chains and writes an entry. Seq, PrevHash, Hash,
+// RecordedAt and RecordedBy are set here.
+func (l *Ledger) Append(ctx context.Context, e Entry) (Entry, error) {
+	if e.Kind != Receipt && e.Kind != Purchase {
+		return e, fmt.Errorf("invalid kind %q", e.Kind)
+	}
+	if e.Date.IsZero() || e.Amount == 0 {
+		return e, errors.New("date and a non-zero amount are required")
+	}
+	if e.Kind == Receipt && (e.Party == "" || e.Method == "" || e.Reference == "") {
+		return e, errors.New("a receipt needs the client, the payment method and a reference (livre des recettes)")
+	}
+	if e.Kind == Purchase && (e.Party == "" || e.Method == "" || e.Reference == "") {
+		return e, errors.New("a purchase needs the supplier, the payment method and a reference")
+	}
+	if l.Actor == "" {
+		return e, errors.New("actor required")
+	}
+	for attempt := 0; attempt < 5; attempt++ {
+		last, err := l.Store.LastEntry(ctx)
+		if err != nil {
+			return e, err
+		}
+		e.Seq, e.PrevHash = 1, ""
+		if last != nil {
+			e.Seq, e.PrevHash = last.Seq+1, last.Hash
+		}
+		// Millisecond UTC precision survives every storage round-trip.
+		e.RecordedAt = l.Now().UTC().Truncate(time.Millisecond)
+		e.RecordedBy = l.Actor
+		e.Hash = e.computeHash()
+		err = l.Store.InsertEntry(ctx, e)
+		if errors.Is(err, ErrSeqTaken) {
+			continue // someone else appended meanwhile
+		}
+		return e, err
+	}
+	return e, errors.New("ledger busy, retry later")
+}
+
+// Cancel writes the counter-entry of seq. The original stays untouched.
+func (l *Ledger) Cancel(ctx context.Context, seq int64, reason string) (Entry, error) {
+	all, err := l.Store.Entries(ctx, EntryFilter{})
+	if err != nil {
+		return Entry{}, err
+	}
+	var orig *Entry
+	for i := range all {
+		if all[i].Seq == seq {
+			orig = &all[i]
+		}
+		if all[i].Cancels == seq {
+			return Entry{}, fmt.Errorf("entry %d is already cancelled by entry %d", seq, all[i].Seq)
+		}
+	}
+	if orig == nil {
+		return Entry{}, fmt.Errorf("entry %d not found", seq)
+	}
+	if orig.Cancels != 0 {
+		return Entry{}, fmt.Errorf("entry %d is itself a cancellation", seq)
+	}
+	c := *orig
+	c.Amount = -orig.Amount
+	c.Cancels = seq
+	c.ExternalID = ""
+	c.Note = "Annulation de l'écriture " + fmt.Sprint(seq) + " : " + reason
+	return l.Append(ctx, c)
+}
+
+// Verify checks the chain: consecutive seq and matching hashes.
+func Verify(entries []Entry) error {
+	prev := ""
+	for i, e := range entries {
+		if e.Seq != int64(i+1) {
+			return fmt.Errorf("entry at position %d has seq %d: missing or reordered entries", i+1, e.Seq)
+		}
+		if e.PrevHash != prev {
+			return fmt.Errorf("entry %d: previous hash does not match: an earlier entry was changed or removed", e.Seq)
+		}
+		if e.computeHash() != e.Hash {
+			return fmt.Errorf("entry %d: content does not match its hash: it was modified", e.Seq)
+		}
+		prev = e.Hash
+	}
+	return nil
+}

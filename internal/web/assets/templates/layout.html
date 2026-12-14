@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<title>{{.Title}} · Cairn</title>
+<link rel="stylesheet" href="/static/cairn.css?v={{.Version}}">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<a class="skip" href="#contenu">Aller au contenu</a>
+<div class="app">
+  <aside class="sidebar">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="25" rx="11" ry="4.5"/><ellipse cx="16" cy="16.5" rx="8" ry="3.8"/><ellipse cx="16" cy="9" rx="5" ry="3"/></svg>
+      <span class="brand-name">Cairn</span>
+    </a>
+    <nav class="nav" aria-label="Navigation principale">
+      <p class="nav-section">Vue d'ensemble</p>
+      <a href="/" {{if eq .Nav "dashboard"}}aria-current="page"{{end}}>{{icon "dashboard"}}<span>Tableau de bord</span></a>
+      <a href="/anomalies" {{if eq .Nav "anomalies"}}aria-current="page"{{end}}>{{icon "alert"}}<span>Anomalies</span></a>
+      {{if .Viewer.CanRead "billing"}}
+      <p class="nav-section">Facturation</p>
+      <a href="/facturation/clients" {{if eq .Nav "customers"}}aria-current="page"{{end}}>{{icon "users"}}<span>Clients</span></a>
+      <a href="/facturation/services" {{if eq .Nav "services"}}aria-current="page"{{end}}>{{icon "receipt"}}<span>Services</span></a>
+      <a href="/facturation/rentabilite" {{if eq .Nav "finance"}}aria-current="page"{{end}}>{{icon "chart"}}<span>Rentabilité</span></a>
+      <a href="/facturation/livre" {{if eq .Nav "ledger"}}aria-current="page"{{end}}>{{icon "book"}}<span>Livre des recettes</span></a>
+      {{end}}
+      {{if .Viewer.CanRead "infra"}}
+      <p class="nav-section">Infra</p>
+      <a href="/infra/serveurs" {{if eq .Nav "servers"}}aria-current="page"{{end}}>{{icon "server"}}<span>Serveurs</span></a>
+      <a href="/infra/nodes" {{if eq .Nav "infrastructure"}}aria-current="page"{{end}}>{{icon "cpu"}}<span>Nodes et VM</span></a>
+      {{end}}
+      {{if .Viewer.CanRead "network"}}
+      <p class="nav-section">Réseau</p>
+      <a href="/reseau" {{if eq .Nav "network"}}aria-current="page"{{end}}>{{icon "globe"}}<span>DNS et tunnels</span></a>
+      {{end}}
+      {{if .Viewer.CanRead "admin"}}
+      <p class="nav-section">Système</p>
+      <a href="/systeme/journal" {{if eq .Nav "audit"}}aria-current="page"{{end}}>{{icon "history"}}<span>Journal</span></a>
+      <a href="/systeme/sources" {{if eq .Nav "sources"}}aria-current="page"{{end}}>{{icon "plug"}}<span>Sources</span></a>
+      <a href="/systeme/comptes" {{if eq .Nav "users"}}aria-current="page"{{end}}>{{icon "user"}}<span>Comptes</span></a>
+      <a href="/systeme/jetons" {{if eq .Nav "tokens"}}aria-current="page"{{end}}>{{icon "key"}}<span>Jetons d'API</span></a>
+      <a href="/systeme/api" {{if eq .Nav "api"}}aria-current="page"{{end}}>{{icon "code"}}<span>Documentation API</span></a>
+      {{end}}
+    </nav>
+    <div class="sidebar-foot">
+      {{if .Viewer.Anonymous}}
+      <span class="pill pill-muted">{{icon "lock"}}Lecture seule</span>
+      <span class="small muted">Aucun compte : crée-en un pour agir.</span>
+      {{else}}
+      <a class="who" href="/compte" {{if eq .Nav "account"}}aria-current="page"{{end}}>{{icon "user"}}<span><strong>{{.Viewer.Name}}</strong><span class="sub">{{join .Viewer.RoleLabels ", "}}</span></span></a>
+      <form method="post" action="/deconnexion"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "logout"}}Déconnexion</button></form>
+      {{end}}
+      <span class="version">Cairn {{.Version}}</span>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        {{if .Crumbs}}<nav class="crumbs" aria-label="Fil d'Ariane">{{range .Crumbs}}<a href="{{.URL}}">{{.Label}}</a><span aria-hidden="true">/</span>{{end}}</nav>{{end}}
+        <h1>{{.Title}}</h1>
+      </div>
+      <div class="snapshot">
+        {{if .Snapshot.Present}}
+          <span class="dot {{if .Snapshot.Stale}}dot-warn{{else if .Snapshot.Errors}}dot-warn{{else}}dot-ok{{end}}" aria-hidden="true"></span>
+          <span>Inventaire du <time datetime="{{iso .Snapshot.At}}">{{datetime .Snapshot.At}}</time><span class="muted"> · il y a {{.Snapshot.Age}}</span></span>
+          {{if .Refresh}}<span class="pill pill-muted" title="Actualisation automatique">{{icon "clock"}}{{.Refresh}}</span>{{end}}
+        {{else}}
+          <span class="dot dot-muted" aria-hidden="true"></span><span class="muted">Aucun inventaire enregistré</span>
+        {{end}}
+      </div>
+    </header>
+
+    {{if not .Snapshot.Present}}
+      {{if not (eq .Nav "ledger" "finance" "audit" "api" "tokens" "users" "account")}}
+      <div class="banner banner-info">{{icon "clock"}}<div><strong>Aucun inventaire pour l'instant.</strong> Lance <code>cairn inventory -save</code>, ou démarre la console avec <code>cairn web -refresh 15m</code> pour qu'elle le collecte toute seule.</div></div>
+      {{end}}
+    {{else if .Snapshot.Stale}}
+      <div class="banner banner-warn">{{icon "clock"}}<div><strong>Inventaire ancien</strong> (il y a {{.Snapshot.Age}}). Les chiffres peuvent ne plus refléter tes systèmes.</div></div>
+    {{end}}
+    {{if .Snapshot.Errors}}
+      <div class="banner banner-warn">{{icon "alert"}}<div><strong>{{.Snapshot.Errors}} source{{if gt .Snapshot.Errors 1}}s{{end}} en erreur</strong> lors de la dernière collecte : certaines règles n'ont pas été évaluées. {{if .Viewer.CanRead "admin"}}<a href="/systeme/sources">Voir les sources</a>{{end}}</div></div>
+    {{end}}
+
+    {{with .Flash}}
+    <div class="banner banner-{{if eq .Tone "ok"}}ok{{else if eq .Tone "warn"}}warn{{else}}bad{{end}}" role="status">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>
+      <strong>{{.Title}}</strong>
+      {{if .Secret}}<code class="secret">{{.Secret}}</code>{{end}}
+      {{if .Lines}}<ul class="flash-lines">{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    </div></div>
+    {{end}}
+
+    <main id="contenu" class="content">
+      {{template "content" .}}
+    </main>
+    <footer class="footer">Cairn · Apache-2.0 · {{.Year}} · {{if .Viewer.Anonymous}}Console en lecture seule tant qu'aucun compte n'existe.{{else}}Chaque action est confirmée puis inscrite au journal.{{end}}</footer>
+  </div>
+</div>
+</body>
+</html>

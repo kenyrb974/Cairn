@@ -1,0 +1,26 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="grid grid-1-1">
+  <section class="card">
+    <header class="card-head"><h2>{{$d.User.Name}}</h2></header>
+    <dl class="facts">
+      <div><dt>Rôles</dt><dd>{{join $.Viewer.RoleLabels ", "}}</dd></div>
+      <div><dt>Créé le</dt><dd>{{datetime $d.User.CreatedAt}}{{with $d.User.CreatedBy}} par {{.}}{{end}}</dd></div>
+    </dl>
+    <p class="hint">{{icon "shield"}}Les rôles se changent dans Système › Comptes, par un administrateur.</p>
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>Changer de mot de passe</h2></header>
+    {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    <form class="form" method="post" action="/compte">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <input type="text" name="username" value="{{$d.User.Name}}" autocomplete="username" hidden>
+      <label class="field"><span class="field-label">Mot de passe actuel</span><input type="password" name="current" autocomplete="current-password" required></label>
+      <label class="field"><span class="field-label">Nouveau (12 caractères au moins)</span><input type="password" name="new" minlength="12" autocomplete="new-password" required></label>
+      <label class="field"><span class="field-label">Nouveau, une seconde fois</span><input type="password" name="again" minlength="12" autocomplete="new-password" required></label>
+      <div class="toolbar"><button class="btn" type="submit">Enregistrer</button></div>
+    </form>
+    <p class="hint">{{icon "lock"}}Tes autres sessions seront fermées.</p>
+  </section>
+</div>
+{{end}}

@@ -1,0 +1,285 @@
+# Cairn : document de conception (v1)
+
+> Statut : brouillon à valider. Rien n'est codé tant que ce document n'est pas accepté.
+> Langage retenu : **Go** (bibliothèque standard en priorité, binaire unique).
+
+## 1. Objectif et périmètre
+
+Cairn relie des systèmes existants sans les remplacer. Chaque système reste maître de ses données ; Cairn lit, compare et, sur confirmation, déclenche des actions.
+
+**Dans la v1**
+
+1. Inventaire en lecture seule : clients, services, serveurs, nœuds, IP.
+2. Rapport d'écarts entre facturation, panels et réseau.
+3. Actions synchronisées : suspendre et réactiver un service, avec confirmation explicite et journal d'audit.
+
+**Hors v1** : provisionnement, interface de facturation, écriture DNS, agent sur les nœuds, lecture du pare-feu (nftables), adaptateur IPAM.
+
+**Forme de la v1** : une commande en ligne `cairn` (inventaire, écarts, actions), puis une console web et une API sur le même noyau, qui agissent avec les mêmes confirmations. Voir la décision D1.
+
+## 2. Ce que les API exposent réellement
+
+Relevé fait le 13/12/2026 dans la documentation officielle ou le code source. Les lignes marquées « à vérifier » doivent être confirmées sur une vraie instance avant d'écrire l'adaptateur.
+
+| Système | Authentification | Lecture utile | Suspendre / réactiver | Droits minimaux |
+|---|---|---|---|---|
+| **Pterodactyl** | `Authorization: Bearer ptla_…` (clé Application) | `GET /api/application/servers?include=allocations,user,node` (paginé, `per_page` ≤ 100), `/users`, `/nodes`, `/nodes/{id}/allocations` | `POST /api/application/servers/{id}/suspend` et `/unsuspend` (204) | Clé Application en lecture sur servers, nodes, allocations, users ; écriture sur servers seulement si actions |
+| **Pelican** | Clé Application, même schéma (fork de Pterodactyl) | Mêmes routes `/api/application/servers`, `/servers/external/{id}`, `/nodes`, `/nodes/{id}/allocations`, `/users` (vérifié dans le code source) ; doc intégrée sur `/docs/api` | `POST /api/application/servers/{id}/suspend` et `/unsuspend`, identiques | Clé Application, mêmes droits que Pterodactyl |
+| **ClientXCMS** | `Authorization: Bearer <token>`, permissions par « ability » | `GET /api/application/customers`, `GET /api/application/services` (filtres `filter[status]`, `filter[customer_id]`, `include=customer,metadata`, `per_page` ≤ 100, réponse paginée avec total), `/services/{id}` ; Swagger sur `/api/documentation` | `POST /api/application/services/{id}/suspend` et `/unsuspend` | Abilities `customers:index`, `services:index`, `services:show` ; `services:suspend`, `services:unsuspend` si actions |
+| **WHMCS** | Identifiant + secret API, rattachés à un rôle API | `GetClients`, `GetClientsProducts` (`status`, `nextduedate`, `serverid`, `dedicatedip`, `assignedips`, pagination `limitstart`/`limitnum`) | `ModuleSuspend`, `ModuleUnsuspend` | Rôle API limité à ces actions, restriction IP |
+| **Proxmox VE** | `Authorization: PVEAPIToken=user@realm!tokenid=secret` | `GET /api2/json/cluster/resources` (nœuds, VM, conteneurs) | Hors v1 | Jeton avec séparation des privilèges, rôle `PVEAuditor` |
+| **Cloudflare** | Jeton API | Enregistrements DNS par zone, liste des tunnels du compte | Hors v1 (pas d'écriture DNS) | `Zone > DNS > Read`, `Account > Cloudflare Tunnel Read` |
+| **IPAM** | — | Pas d'outil IPAM pour l'instant : les IP viennent des allocations des panels, de la facturation et du DNS | Hors v1 | Adaptateur prévu plus tard |
+| **nftables** | Accès au nœud | Règles du pare-feu | Reporté après la v1 | — |
+
+Aucun code de WHMCS n'est repris : l'adaptateur n'utilise que l'API HTTP publique documentée.
+
+## 3. Modèle de données
+
+Tous les objets portent leur **origine** : quel système et quelle instance les a fournis, avec l'identifiant natif. Cairn ne crée jamais d'identifiant à la place d'un système.
+
+```go
+type SourceRef struct {
+    System   string // "pterodactyl", "clientxcms", "whmcs", ...
+    Instance string // nom de l'instance dans la configuration, ex. "ptero-eu"
+    ID       string // identifiant natif dans ce système
+}
+
+type Customer struct {
+    Ref   SourceRef
+    Email string // clé de rapprochement principale entre systèmes
+    Name  string
+}
+
+type ServiceStatus string // "active", "suspended", "expired", "cancelled", "pending"
+
+type Service struct { // côté facturation
+    Ref        SourceRef
+    CustomerID string
+    Product    string
+    Status     ServiceStatus
+    DueDate    time.Time
+    ServerHint string   // identifiant du serveur lié, si la facturation le connaît
+    IPs        []netip.Addr
+}
+
+type Server struct { // côté panel ou hyperviseur
+    Ref        SourceRef
+    ExternalID string // ex. external_id de Pterodactyl
+    OwnerEmail string
+    NodeID     string
+    Suspended  bool
+    IPs        []netip.Addr
+}
+
+type Node struct {
+    Ref  SourceRef
+    Name string
+    FQDN string
+    IPs  []netip.Addr
+}
+
+type IPRecord struct { // DNS en v1, IPAM plus tard
+    Ref      SourceRef
+    Addr     netip.Addr
+    Assigned bool
+    Label    string
+}
+
+type Link struct { // rapprochement établi par Cairn
+    Service SourceRef
+    Server  SourceRef
+    Method  string // "mapping", "external_id", "server_hint", "email+name"
+}
+
+type Inventory struct {
+    CollectedAt time.Time
+    Customers   []Customer
+    Services    []Service
+    Servers     []Server
+    Nodes       []Node
+    IPs         []IPRecord
+    Links       []Link
+    Errors      []CollectError // une source en échec n'arrête pas les autres
+}
+```
+
+**Rapprochement service ↔ serveur**, dans cet ordre, la première règle qui répond gagne :
+
+1. Fichier de correspondance manuel (`mapping.json`), pour les cas que rien d'autre ne résout.
+2. `external_id` du serveur égal à l'identifiant du service. C'est le cas normal avec ClientXCMS : son module Pterodactyl écrit `external_id = id du service` à la création et à l'import du serveur (vérifié dans le code de `ClientXCMS/module-pterodactyl`).
+3. `ServerHint` fourni par la facturation. Pour ClientXCMS : le champ `data.server_id` du service (identifiant du serveur Pterodactyl), avec `type = "pterodactyl"` et `server_id` du service qui désigne l'instance de panel. Sert de contrôle croisé avec la règle 2 : si les deux ne donnent pas le même serveur, c'est un écart.
+4. Même client (email) et même nom : proposé comme lien **probable**, jamais utilisé pour une action.
+
+Chaque lien garde sa méthode, pour que le rapport et les actions sachent à quel point s'y fier.
+
+## 4. Interface commune des adaptateurs
+
+Un adaptateur par système, dans son propre paquet. Les capacités sont séparées : un adaptateur en lecture seule n'a même pas de méthode d'écriture.
+
+```go
+type Kind string // "billing", "panel", "hypervisor", "network"
+
+type Collector interface {
+    Name() string     // nom de l'instance
+    Kind() Kind
+    Collect(ctx context.Context) (*Partial, error) // ne remplit que ce que le système connaît
+}
+
+type Suspender interface {
+    Suspend(ctx context.Context, id string) error
+    Unsuspend(ctx context.Context, id string) error
+}
+```
+
+Règles communes :
+
+- Client HTTP de la bibliothèque standard, avec délai d'expiration, pagination gérée dans l'adaptateur et nombre de tentatives limité sur les erreurs 429 et 5xx.
+- Les erreurs d'une source sont rangées dans `Inventory.Errors` ; le rapport indique alors que la comparaison est incomplète au lieu d'inventer des écarts.
+- Aucune écriture dans `Collect`. Les tests le vérifient : le faux serveur refuse toute méthode autre que GET (ou l'action de lecture pour WHMCS).
+
+## 5. Flux
+
+### 5.1 Inventaire (`cairn inventory`)
+
+1. Lire la configuration et vérifier que chaque secret attendu est présent.
+2. Lancer `Collect` sur toutes les sources en parallèle, avec un délai global.
+3. Fusionner les résultats, puis appliquer les règles de rapprochement.
+4. Afficher d'abord le résumé chiffré (5.1 bis), puis le détail en tableau, ou tout en JSON avec `--json`. Avec `--save`, l'inventaire est enregistré dans le stockage (section 7) pour comparer dans le temps.
+
+### 5.1 bis Résumé chiffré (`cairn stats`, et en tête de `cairn inventory`)
+
+Pour chaque source, Cairn affiche les compteurs suivants :
+
+| Source | Compteurs |
+|---|---|
+| ClientXCMS / WHMCS | clients ; services par statut (actif, suspendu, expiré, en attente, annulé) ; services arrivant à échéance sous 7 jours |
+| Pterodactyl / Pelican | serveurs (total, suspendus) ; nœuds ; allocations (utilisées, libres) |
+| Proxmox | nœuds ; VM et conteneurs (en marche, arrêtés) |
+| Cloudflare | zones ; enregistrements DNS ; tunnels (actifs, inactifs) |
+| Cairn | liens sûrs, liens probables, écarts par gravité |
+
+Exemple de sortie :
+
+```
+ClientXCMS (main)    clients 412   services 538 (actifs 471, suspendus 39, expirés 21, en attente 7)
+Pterodactyl (eu)     serveurs 503 (suspendus 41)   nœuds 6   allocations 1 210 / 1 800
+Liens                sûrs 488   probables 9
+Écarts               haute 3   moyenne 14   basse 5
+```
+
+Pour ClientXCMS, les totaux se lisent sans tout télécharger : une requête `GET /services?filter[status]=active&per_page=1` suffit, le total est dans la pagination de la réponse. `cairn stats` reste donc rapide même avec beaucoup de clients. Pour WHMCS, `totalresults` joue le même rôle.
+
+Chaque résumé enregistré avec `--save` permet de suivre l'évolution dans le temps (nouveaux clients, services suspendus, etc.).
+
+### 5.2 Rapport d'écarts (`cairn drift`)
+
+Part de l'inventaire et applique des règles simples, chacune avec un code stable :
+
+| Code | Écart | Gravité |
+|---|---|---|
+| `D01` | Service actif en facturation, serveur suspendu dans le panel | haute |
+| `D02` | Service suspendu ou expiré en facturation, serveur actif | haute |
+| `D03` | Serveur sans service lié | moyenne |
+| `D04` | Service actif sans serveur lié | moyenne |
+| `D05` | IP attribuée au service en facturation mais absente des allocations du serveur lié | moyenne |
+| `D06` | Allocation d'un nœud utilisée par un serveur sans service lié | basse |
+| `D07` | Enregistrement DNS qui pointe vers une IP de tes plages de serveurs (même /24 ou /64 qu'une allocation) qu'aucun serveur n'utilise. Les enregistrements hors de ces plages (site web, mail) ne sont pas jugés | basse |
+| `D08` | Lien seulement « probable » (règle 4) | info |
+| `D10` | Nœud de panel (Wings) hébergé sur une VM ou un conteneur Proxmox arrêté. Correspondance par nom : nom de la VM = nom du nœud ou premier label de son FQDN | haute |
+| `D09` | `external_id` du serveur et `data.server_id` du service désignent des serveurs différents | haute |
+
+Une règle dont une source a échoué est marquée « non évaluée ». Sortie en tableau ou en JSON, et code de sortie non nul s'il existe un écart de gravité haute (utile en tâche planifiée).
+
+### 5.3 Actions synchronisées (`cairn suspend` / `cairn unsuspend`)
+
+1. **Plan** : Cairn calcule ce qu'il ferait (quel système, quel identifiant) et l'affiche. Seuls les liens sûrs (règles 1 à 3) sont acceptés.
+2. **Confirmation** : l'opérateur retape l'identifiant du service. `--yes` n'existe pas en v1.
+3. **Exécution** : Cairn agit d'abord sur la facturation, qui propage normalement vers le panel via son module. Il relit ensuite le panel ; si l'état n'a pas suivi, il propose (nouvelle confirmation) d'agir directement sur le panel.
+4. **Journal** : une entrée avant l'action (intention) et une après (résultat), voir section 6.
+
+## 6. Journal d'audit
+
+Collection `audit` dans le stockage (section 7), en ajout seul : le code n'expose aucune méthode de modification ni de suppression. Un document par événement :
+
+```json
+{"time":"2026-12-13T18:00:00+01:00","actor":"admin","action":"suspend","target":"clientxcms:main:1234","step":"intent","result":"","detail":""}
+```
+
+Champs : `time`, `actor` (utilisateur système ou `--actor`), `action`, `target` (SourceRef), `step` (`intent`, `done`, `failed`), `result`, `detail`. Aucun secret ni corps de réponse complet n'y est écrit.
+
+## 7. Stockage
+
+MongoDB, derrière une interface pour ne pas lier le noyau à la base :
+
+```go
+type Store interface {
+    SaveInventory(ctx context.Context, inv *Inventory) error
+    LatestInventory(ctx context.Context) (*Inventory, error)
+    AppendAudit(ctx context.Context, e AuditEvent) error
+    ListAudit(ctx context.Context, f AuditFilter) ([]AuditEvent, error)
+}
+```
+
+- Collections : `inventories` (un document par collecte, avec une durée de rétention configurable par index TTL), `drifts` (résultats des rapports), `audit`.
+- Pilote officiel `go.mongodb.org/mongo-driver/v2` : seule dépendance externe du noyau, isolée dans `internal/store/mongo`.
+- Utilisateur MongoDB dédié avec le rôle `readWrite` sur la seule base `cairn`.
+- Une implémentation en mémoire (`internal/store/memory`) sert aux tests, pour qu'aucun test n'ait besoin d'une vraie base.
+
+## 8. Configuration et secrets
+
+- Fichier `cairn.json` (lu par la bibliothèque standard), ignoré par git ; un `cairn.example.json` est versionné.
+- Le fichier contient les instances et leurs URL, mais **jamais les secrets** : il désigne le nom de la variable d'environnement à lire.
+
+```json
+{
+  "sources": [
+    {"name": "ptero-eu", "type": "pterodactyl", "url": "https://panel.example.com", "token_env": "CAIRN_PTERO_EU_TOKEN"},
+    {"name": "main", "type": "clientxcms", "url": "https://billing.example.com", "token_env": "CAIRN_CXCMS_TOKEN"}
+  ],
+  "store": {"type": "mongo", "uri_env": "CAIRN_MONGO_URI", "database": "cairn"}
+}
+```
+
+- Au démarrage, Cairn refuse une URL en `http://` hors `localhost`.
+
+## 9. Tests
+
+- **Tests de contrat** par adaptateur : réponses réelles anonymisées dans `testdata/<système>/<version>/`, servies par `net/http/httptest`. On vérifie l'URL appelée, les en-têtes, la pagination, la conversion vers le modèle, et l'absence d'écriture pendant `Collect`.
+- **Tests du noyau** : rapprochement et règles d'écarts sur des inventaires construits à la main.
+- Aucun test ne dépend d'un serveur réel. Un mode `cairn check` facultatif vérifie à la main qu'une vraie instance répond comme les fixtures.
+
+## 10. Structure du dépôt
+
+```
+cmd/cairn/            point d'entrée et sous-commandes
+internal/core/        modèle, fusion, rapprochement
+internal/drift/       règles d'écarts
+internal/action/      plan, confirmation, exécution
+internal/audit/       journal d'audit
+internal/store/       interface Store, mongo/ et memory/
+internal/config/      lecture de cairn.json et des variables d'environnement
+adapters/pterodactyl/ premier adaptateur, réutilisé pour Pelican
+adapters/...          un dossier par système
+testdata/             fixtures des tests de contrat
+docs/                 DESIGN.md, FINANCE.md
+```
+
+## 11. Décisions d'architecture
+
+- **D1. Interface** : CLI (`cairn`), console web (`cairn web`, paquet `internal/web`, rendu côté serveur `html/template`, aucun JavaScript, CSP `default-src 'none'`, écoute locale par défaut, TLS et compte requis pour écouter sur le réseau) et API JSON sous `/api/v1` (jetons avec empreinte SHA-256 en base, limite de débit, OpenAPI généré depuis la table des routes). Comptes (`cairn user`, PBKDF2-SHA256 600 000 itérations, désactivés jamais supprimés) avec rôles `billing`, `infra`, `network`, `admin` ; console découpée en espaces `/facturation`, `/infra`, `/reseau`, `/systeme`. Sessions en mémoire (cookie HttpOnly SameSite=Strict, 2 h d'inactivité, 12 h max), formulaires avec jeton CSRF et contrôle d'origine. Actions confirmées et journalisées, une seule action sur les sources à la fois. Sans compte, la console reste en lecture seule et locale. Le réseau reste en lecture seule.
+- **D2. Stockage** : MongoDB, derrière l'interface `Store` (section 7).
+- **D3. IPAM** : les règles d'IP s'appuient sur les panels, la facturation et le DNS ; un adaptateur IPAM pourra être ajouté ultérieurement.
+- **D4. nftables** : prévu dans une version ultérieure.
+- **D5. Lien service ↔ serveur** : passe par l'extension de la facturation. Pour ClientXCMS, le module Pterodactyl pose `external_id = id du service` sur le serveur et garde `data.server_id` dans le service. Aucune extension Cairn n'est nécessaire.
+- **D6. Pelican** : ses routes Application sont identiques à celles de Pterodactyl. Un seul adaptateur `pterodactyl` gère les deux, avec `"type": "pelican"` et des fixtures séparées dans `testdata/pelican/`.
+- **D7. Pagination ClientXCMS** : l'API utilise la pagination standard de Laravel (`data`, `links`, `meta.total`, `meta.last_page`).
+
+Notes techniques sur les adaptateurs :
+
+- **ClientXCMS (`suspend`)** : Cairn ne fait pas confiance uniquement au code retour de `POST /api/application/services/{id}/suspend` ; il relit le statut du service et signale tout échec.
+- La relecture d'un service passe par `GET /services?filter[id]=…` plutôt que `/services/{id}`.
+- WHMCS ne dit pas sur quel panel vit un service : l'option `panel_type` de la source le précise. Le module Pterodactyl pour WHMCS (`pterodactyl/whmcs`) met `external_id = id du service` et écrit `ip:port` dans `dedicatedip`, ce qui alimente D05.
+- Si un même serveur est revendiqué par deux services (deux facturations avec le même identifiant), aucun lien automatique n'est créé : il faut passer par `mapping.json`.
+- Proxmox : les VM et conteneurs sont rangés à part (`VMs`), pas avec les serveurs de panel, pour ne pas apparaître comme orphelins dans D03. Une seule requête, `GET /api2/json/cluster/resources`.
+- Suivi financier (livre des recettes, URSSAF, CFE, rentabilité) : voir [FINANCE.md](FINANCE.md).

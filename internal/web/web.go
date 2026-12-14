@@ -1,0 +1,404 @@
+// Package web serves the Cairn console and its API: server-rendered HTML,
+// one stylesheet, no JavaScript. The console is split into spaces
+// (Facturation, Infra, Réseau, Système), each open to one role. Actions
+// need an account, a same-origin form with a CSRF token, and are written
+// to the audit log.
+package web
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/store"
+)
+
+//go:embed assets
+var assets embed.FS
+
+// Server holds what the pages read. It is safe for concurrent use.
+type Server struct {
+	Store        store.Store
+	SettingsPath string // finance.json; empty hides the finance pages' figures
+	Loc          *time.Location
+	Now          func() time.Time
+	Version      string
+	// Operator reaches the live sources. Nil: the console only reads what
+	// is stored, and the actions that need the sources are unavailable.
+	Operator Operator
+	// Settle is the wait before checking that a panel followed the billing.
+	Settle time.Duration
+	// StaleAfter marks the inventory as old in the header.
+	StaleAfter time.Duration
+	// RefreshEvery is shown in the header when a background refresh runs.
+	RefreshEvery time.Duration
+	Logf         func(format string, args ...any)
+
+	pages        map[string]*template.Template
+	limiter      *limiter
+	loginLimiter *limiter
+	sessions     sessions
+	busy         sync.Mutex // one action on the sources at a time
+}
+
+// Handler builds the HTTP handler. It fails if a template does not parse.
+func (s *Server) Handler() (http.Handler, error) {
+	if s.Loc == nil {
+		s.Loc = time.UTC
+	}
+	if s.Now == nil {
+		s.Now = time.Now
+	}
+	if s.StaleAfter == 0 {
+		s.StaleAfter = 24 * time.Hour
+	}
+	if s.Logf == nil {
+		s.Logf = func(string, ...any) {}
+	}
+	if err := s.parseTemplates(); err != nil {
+		return nil, err
+	}
+	static, err := fs.Sub(assets, "assets/static")
+	if err != nil {
+		return nil, err
+	}
+	if s.limiter == nil {
+		s.limiter = newLimiter(10, 40)
+	}
+	if s.loginLimiter == nil {
+		s.loginLimiter = newLimiter(5.0/60, 5) // 5 attempts, then one every 12 s
+	}
+
+	const (
+		bill = store.RoleBilling
+		infr = store.RoleInfra
+		netw = store.RoleNetwork
+		adm  = store.RoleAdmin
+	)
+	mux := http.NewServeMux()
+	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServerFS(static))))
+	mux.HandleFunc("GET /connexion", s.loginPage)
+	mux.HandleFunc("POST /connexion", s.login)
+	mux.HandleFunc("POST /deconnexion", s.logout)
+	mux.HandleFunc("GET /compte", s.writer("", s.account))
+	mux.HandleFunc("POST /compte", s.writer("", s.changePassword))
+
+	// Vue d'ensemble: every account.
+	mux.HandleFunc("GET /{$}", s.dashboard)
+	mux.HandleFunc("GET /anomalies", s.anomalies)
+
+	// Facturation.
+	mux.HandleFunc("GET /facturation/clients", s.space(bill, s.customers))
+	mux.HandleFunc("GET /facturation/clients/{ref}", s.space(bill, s.customer))
+	mux.HandleFunc("GET /facturation/services", s.space(bill, s.services))
+	mux.HandleFunc("GET /facturation/services/{ref}", s.space(bill, s.service))
+	mux.HandleFunc("GET /facturation/services/{ref}/{op}", s.writer(bill, s.actionPlan))
+	mux.HandleFunc("POST /facturation/services/{ref}/{op}", s.writer(bill, s.actionRun))
+	mux.HandleFunc("GET /facturation/rentabilite", s.space(bill, s.financeReport))
+	mux.HandleFunc("GET /facturation/rentabilite.csv", s.space(bill, s.financeReportCSV))
+	mux.HandleFunc("GET /facturation/livre", s.space(bill, s.ledger))
+	mux.HandleFunc("GET /facturation/livre.csv", s.space(bill, s.ledgerCSV))
+	mux.HandleFunc("GET /facturation/livre/nouvelle", s.writer(bill, s.entryForm))
+	mux.HandleFunc("POST /facturation/livre/nouvelle", s.writer(bill, s.entryAdd))
+	mux.HandleFunc("GET /facturation/livre/{seq}/annuler", s.writer(bill, s.cancelForm))
+	mux.HandleFunc("POST /facturation/livre/{seq}/annuler", s.writer(bill, s.cancelEntry))
+	mux.HandleFunc("POST /facturation/import", s.writer(bill, s.syncPayments))
+
+	// Infra.
+	mux.HandleFunc("GET /infra/serveurs", s.space(infr, s.servers))
+	mux.HandleFunc("GET /infra/serveurs/{ref}", s.space(infr, s.server))
+	mux.HandleFunc("GET /infra/nodes", s.space(infr, s.infrastructure))
+	mux.HandleFunc("POST /infra/actualiser", s.writer(infr, s.refresh))
+
+	// Réseau.
+	mux.HandleFunc("GET /reseau", s.space(netw, s.network))
+
+	// Système.
+	mux.HandleFunc("GET /systeme/journal", s.space(adm, s.audit))
+	mux.HandleFunc("GET /systeme/sources", s.space(adm, s.sources))
+	mux.HandleFunc("GET /systeme/api", s.space(adm, s.apiDocs))
+	mux.HandleFunc("GET /systeme/jetons", s.space(adm, s.tokens))
+	mux.HandleFunc("POST /systeme/jetons", s.writer(adm, s.tokenCreate))
+	mux.HandleFunc("POST /systeme/jetons/{id}/revoquer", s.writer(adm, s.tokenRevoke))
+	mux.HandleFunc("GET /systeme/comptes", s.space(adm, s.users))
+	mux.HandleFunc("POST /systeme/comptes", s.writer(adm, s.userCreate))
+	mux.HandleFunc("POST /systeme/comptes/{name}/desactiver", s.writer(adm, s.userDisable))
+	mux.HandleFunc("POST /systeme/comptes/{name}/mot-de-passe", s.writer(adm, s.userReset))
+
+	// Addresses of earlier versions, for bookmarks.
+	for old, now := range legacyPaths {
+		mux.Handle("GET "+old, legacyRedirect(old, now))
+		mux.Handle("GET "+old+"/", legacyRedirect(old, now))
+	}
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "méthode non permise", http.StatusMethodNotAllowed)
+			return
+		}
+		s.notFound(w, r)
+	})
+
+	root := http.NewServeMux()
+	root.Handle("/api/", s.apiHandler()) // bearer tokens, not console sessions
+	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write([]byte("ok\n"))
+	})
+	root.Handle("/", s.identify(mux))
+	return securityHeaders(s.recoverer(root)), nil
+}
+
+// legacyPaths: old address prefix -> new one.
+var legacyPaths = map[string]string{
+	"/clients":        "/facturation/clients",
+	"/services":       "/facturation/services",
+	"/finance/livre":  "/facturation/livre",
+	"/finance":        "/facturation/rentabilite",
+	"/serveurs":       "/infra/serveurs",
+	"/infrastructure": "/infra/nodes",
+	"/journal":        "/systeme/journal",
+	"/sources":        "/systeme/sources",
+	"/api-docs":       "/systeme/api",
+}
+
+func legacyRedirect(old, now string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u := *r.URL
+		u.Path = now + strings.TrimPrefix(r.URL.Path, old)
+		u.RawPath = ""
+		if r.URL.RawPath != "" {
+			u.RawPath = now + strings.TrimPrefix(r.URL.RawPath, old)
+		}
+		switch u.Path { // the two CSV exports were renamed too
+		case "/facturation/rentabilite/rapport.csv":
+			u.Path, u.RawPath = "/facturation/rentabilite.csv", ""
+		}
+		http.Redirect(w, r, u.RequestURI(), http.StatusMovedPermanently)
+	})
+}
+
+// securityHeaders: no script may run, nothing may frame the console.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+		if r.TLS != nil {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) recoverer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if v := recover(); v != nil {
+				if v == http.ErrAbortHandler {
+					panic(v)
+				}
+				s.Logf("web: panic on %s: %v", r.URL.Path, v)
+				http.Error(w, "erreur interne", http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func cacheStatic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// --- rendering -------------------------------------------------------------
+
+// view is what every template receives.
+type view struct {
+	Title    string
+	Nav      string // active menu entry
+	Crumbs   []crumb
+	Snapshot snapshotInfo
+	Version  string
+	Refresh  string
+	Year     int
+	Viewer   *viewer
+	Flash    *flash
+	Back     string // this page's path, for forms that come back to it
+	Data     any
+}
+
+// flash is the outcome of an action, shown once on the next page.
+type flash struct {
+	Tone   string // ok, warn, error
+	Title  string
+	Lines  []string
+	Secret string // a token or password shown once
+}
+
+type crumb struct {
+	Label string
+	URL   string
+}
+
+type snapshotInfo struct {
+	Present bool
+	At      time.Time
+	Age     string
+	Stale   bool
+	Errors  int
+}
+
+func (s *Server) parseTemplates() error {
+	s.pages = map[string]*template.Template{}
+	entries, err := fs.Glob(assets, "assets/templates/*.html")
+	if err != nil {
+		return err
+	}
+	for _, path := range entries {
+		name := strings.TrimSuffix(strings.TrimPrefix(path, "assets/templates/"), ".html")
+		if name == "layout" || strings.HasPrefix(name, "inc_") {
+			continue
+		}
+		if name == "login" { // standalone page, without the sidebar
+			t, err := template.New("login.html").Funcs(s.funcs()).ParseFS(assets, path)
+			if err != nil {
+				return fmt.Errorf("template %s: %w", name, err)
+			}
+			s.pages[name] = t
+			continue
+		}
+		t, err := template.New("layout.html").Funcs(s.funcs()).ParseFS(assets, "assets/templates/layout.html", "assets/templates/inc_*.html", path)
+		if err != nil {
+			return fmt.Errorf("template %s: %w", name, err)
+		}
+		s.pages[name] = t
+	}
+	return nil
+}
+
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page string, v view) {
+	t, ok := s.pages[page]
+	if !ok {
+		s.Logf("web: no template %q", page)
+		http.Error(w, "erreur interne", http.StatusInternalServerError)
+		return
+	}
+	v.Version = s.Version
+	v.Year = s.Now().In(s.Loc).Year()
+	if v.Back == "" {
+		v.Back = r.URL.Path
+	}
+	v.Viewer = viewerOf(r)
+	if v.Viewer == nil {
+		v.Viewer = &viewer{Anonymous: true}
+	}
+	if v.Viewer.sessionID != "" && v.Flash == nil {
+		v.Flash = s.sessions.takeFlash(v.Viewer.sessionID)
+	}
+	if s.RefreshEvery > 0 {
+		v.Refresh = humanDuration(s.RefreshEvery)
+	}
+	var buf bytes.Buffer
+	if err := t.Execute(&buf, v); err != nil {
+		s.Logf("web: render %s: %v", page, err)
+		http.Error(w, "erreur interne", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if r.Method != http.MethodHead {
+		w.Write(buf.Bytes())
+	}
+}
+
+// renderBare renders the login page.
+func (s *Server) renderBare(w http.ResponseWriter, r *http.Request, status int, d loginData) {
+	var buf bytes.Buffer
+	if err := s.pages["login"].Execute(&buf, view{Title: "Connexion", Version: s.Version, Data: d}); err != nil {
+		s.Logf("web: render login: %v", err)
+		http.Error(w, "erreur interne", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if r.Method != http.MethodHead {
+		w.Write(buf.Bytes())
+	}
+}
+
+type errorData struct {
+	Message string
+	Hint    string
+}
+
+func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, http.StatusNotFound, "error", view{Title: "Page introuvable", Data: errorData{
+		Message: "Cette page n'existe pas, ou l'objet n'est plus dans le dernier inventaire.",
+	}})
+}
+
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	s.Logf("web: %s: %v", r.URL.Path, err)
+	s.render(w, r, http.StatusInternalServerError, "error", view{Title: "Erreur", Data: errorData{
+		Message: "La page n'a pas pu être construite.",
+		Hint:    "Le détail est dans le journal du serveur cairn web.",
+	}})
+}
+
+// --- data access -----------------------------------------------------------
+
+// loadInventory returns the last saved inventory, or an empty one.
+func (s *Server) loadInventory(ctx context.Context) (*core.Inventory, snapshotInfo, error) {
+	inv, err := s.Store.LatestInventory(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return &core.Inventory{}, snapshotInfo{}, nil
+	}
+	if err != nil {
+		return nil, snapshotInfo{}, err
+	}
+	age := s.Now().Sub(inv.CollectedAt)
+	return inv, snapshotInfo{
+		Present: true,
+		At:      inv.CollectedAt,
+		Age:     humanDuration(age),
+		Stale:   age > s.StaleAfter,
+		Errors:  len(inv.Errors),
+	}, nil
+}
+
+func (s *Server) ledgerStore() (finance.LedgerStore, bool) {
+	ls, ok := s.Store.(finance.LedgerStore)
+	return ls, ok
+}
+
+// settings is read on each request so that edits to finance.json show
+// without a restart.
+func (s *Server) settings() (*finance.Settings, error) {
+	if s.SettingsPath == "" {
+		return nil, nil
+	}
+	if _, err := os.Stat(s.SettingsPath); errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	return finance.LoadSettings(s.SettingsPath)
+}

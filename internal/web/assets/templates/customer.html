@@ -1,0 +1,29 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.Row}}
+<section class="card">
+  <dl class="facts facts-wide">
+    <div><dt>Email</dt><dd>{{dash $c.Email}}</dd></div>
+    <div><dt>Facturation</dt><dd>{{system $c.Ref.System}} <span class="muted">· {{$c.Ref.Instance}}</span></dd></div>
+    <div><dt>Identifiant</dt><dd class="mono">{{$c.Ref.ID}}</dd></div>
+    <div><dt>Services</dt><dd>{{$c.Active}} actif{{if gt $c.Active 1}}s{{end}} sur {{$c.Services}}</dd></div>
+    <div><dt>Encaissé</dt><dd>{{money $d.Paid}}</dd></div>
+    <div><dt>Anomalies</dt><dd>{{template "issues" $c}}</dd></div>
+  </dl>
+</section>
+
+<section class="card flush">
+  <header class="card-head"><h2>Services</h2></header>
+  {{template "serviceTable" $d.Services}}
+</section>
+
+<section class="card flush">
+  <header class="card-head"><h2>Anomalies</h2></header>
+  {{template "findings" $d.Findings}}
+</section>
+
+<section class="card flush">
+  <header class="card-head"><h2>Paiements</h2><span class="muted small">Livre des recettes</span></header>
+  {{template "receipts" $d.Receipts}}
+    {{if $d.More}}<footer class="card-foot">{{$d.More}} paiement{{if gt $d.More 1}}s{{end}} plus ancien{{if gt $d.More 1}}s{{end}}{{with $d.BookURL}} · <a href="{{.}}">Voir dans le livre des recettes {{icon "arrow"}}</a>{{end}}</footer>{{end}}
+</section>
+{{end}}

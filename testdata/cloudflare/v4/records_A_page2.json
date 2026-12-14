@@ -1,0 +1,3 @@
+{"success": true, "errors": [], "messages": [], "result": [
+  {"id": "372e67954025e0ba6aaa6d586b9e0b61", "type": "A", "name": "www.example.com", "content": "198.51.100.7", "proxied": true, "ttl": 1}
+], "result_info": {"page": 2, "per_page": 2, "count": 1, "total_count": 3, "total_pages": 2}}

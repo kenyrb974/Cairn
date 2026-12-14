@@ -1,0 +1,33 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "object": "server",
+      "attributes": {
+        "id": 6,
+        "external_id": null,
+        "uuid": "6b2f0a11-0d9e-4f3b-9a51-7f1c2d3e4f50",
+        "identifier": "6b2f0a11",
+        "name": "Serveur orphelin",
+        "description": "",
+        "status": null,
+        "suspended": true,
+        "user": 2,
+        "node": 1,
+        "allocation": 12,
+        "nest": 1,
+        "egg": 5,
+        "relationships": {
+          "allocations": {
+            "object": "list",
+            "data": [
+              {"object": "allocation", "attributes": {"id": 12, "ip": "203.0.113.11", "alias": null, "port": 27015, "notes": null, "assigned": true}}
+            ]
+          },
+          "user": {"object": "user", "attributes": {"id": 2, "external_id": null, "username": "bob", "email": "bob@example.com"}}
+        }
+      }
+    }
+  ],
+  "meta": {"pagination": {"total": 2, "count": 1, "per_page": 1, "current_page": 2, "total_pages": 2, "links": {}}}
+}

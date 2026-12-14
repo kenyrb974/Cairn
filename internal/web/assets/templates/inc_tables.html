@@ -1,0 +1,49 @@
+{{define "serviceTable"}}
+{{if .}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Service</th><th>Client</th><th>Statut</th><th>Échéance</th><th>Serveur</th><th>Lien</th><th>Anomalies</th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td><a class="strong" href="/facturation/services/{{refURL .Ref}}">{{or .Name .Product .Ref.ID}}</a><span class="sub">{{.Ref.Instance}} · n° {{.Ref.ID}}{{with .Product}} · {{.}}{{end}}</span></td>
+    <td>{{with .Customer}}<a href="/facturation/clients/{{refURL .Ref}}">{{or .Name .Email}}</a>{{else}}<span class="muted">{{dash .CustomerEmail}}</span>{{end}}</td>
+    <td>{{template "statusBadge" .Status}}</td>
+    <td class="nowrap">{{date .DueDate}}</td>
+    <td>{{with .Server}}<a href="/infra/serveurs/{{refURL .Ref}}">{{or .Name .Ref.ID}}</a>{{else}}<span class="muted">—</span>{{end}}</td>
+    <td>{{template "link" .Link}}</td>
+    <td>{{template "issues" .}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<div class="empty">{{icon "receipt"}}<p>Aucun service ne correspond.</p></div>
+{{end}}
+{{end}}
+
+{{define "serverTable"}}
+{{if .}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Serveur</th><th>Node</th><th>État</th><th>IP</th><th>Service</th><th>Lien</th><th>Anomalies</th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td><a class="strong" href="/infra/serveurs/{{refURL .Ref}}">{{or .Name .Ref.ID}}</a><span class="sub">{{system .Ref.System}} · {{.Ref.Instance}} · n° {{.Ref.ID}}</span></td>
+    <td>{{with .Node}}{{or .Name .FQDN}}{{else}}<span class="muted">{{dash .NodeID}}</span>{{end}}</td>
+    <td>{{if .Suspended}}<span class="badge badge-warn">Suspendu</span>{{else}}<span class="badge badge-ok">En service</span>{{end}}</td>
+    <td class="mono small">{{ips .IPs}}</td>
+    <td>{{with .Service}}<a href="/facturation/services/{{refURL .Ref}}">{{or .Name .Product .Ref.ID}}</a>{{else}}<span class="muted">—</span>{{end}}</td>
+    <td>{{template "link" .Link}}</td>
+    <td>{{template "issues" .}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<div class="empty">{{icon "server"}}<p>Aucun serveur ne correspond.</p></div>
+{{end}}
+{{end}}

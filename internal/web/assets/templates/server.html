@@ -1,0 +1,38 @@
+{{define "content"}}
+{{$d := .Data}}{{$s := $d.Row}}
+<div class="grid grid-2-1">
+  <section class="card">
+    <header class="card-head"><h2>Serveur</h2>{{if $s.Suspended}}<span class="badge badge-warn">Suspendu</span>{{else}}<span class="badge badge-ok">En service</span>{{end}}</header>
+    <dl class="facts facts-wide">
+      <div><dt>Panel</dt><dd>{{system $s.Ref.System}} <span class="muted">· {{$s.Ref.Instance}}</span></dd></div>
+      <div><dt>Identifiant</dt><dd class="mono">{{$s.Ref.ID}}</dd></div>
+      <div><dt>external_id</dt><dd class="mono">{{dash $s.ExternalID}}</dd></div>
+      <div><dt>Propriétaire</dt><dd>{{dash $s.OwnerEmail}}</dd></div>
+      <div><dt>Node</dt><dd>{{with $s.Node}}{{or .Name .FQDN}} <span class="muted">· {{.FQDN}}</span>{{else}}{{dash $s.NodeID}}{{end}}</dd></div>
+      <div><dt>IP</dt><dd class="mono">{{ips $s.IPs}}</dd></div>
+    </dl>
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>Service de facturation</h2>{{template "link" $s.Link}}</header>
+    {{with $s.Service}}
+    <dl class="facts">
+      <div><dt>Service</dt><dd><a href="/facturation/services/{{refURL .Ref}}">{{or .Name .Product .Ref.ID}}</a></dd></div>
+      <div><dt>Facturation</dt><dd>{{system .Ref.System}} <span class="muted">· {{.Ref.Instance}}</span></dd></div>
+      <div><dt>Statut</dt><dd>{{template "statusBadge" .Status}}</dd></div>
+      <div><dt>Échéance</dt><dd>{{date .DueDate}}</dd></div>
+      <div><dt>Client</dt><dd>{{with $d.Customer}}<a href="/facturation/clients/{{refURL .Ref}}">{{or .Name .Email}}</a>{{else}}{{dash .CustomerEmail}}{{end}}</dd></div>
+    </dl>
+    {{else}}
+    <div class="empty"><p>Aucun service de facturation relié : serveur peut-être orphelin (règle D03).</p></div>
+    {{end}}
+  </section>
+</div>
+<section class="card flush">
+  <header class="card-head"><h2>Anomalies</h2></header>
+  {{template "findings" $d.Findings}}
+</section>
+<section class="card flush">
+  <header class="card-head"><h2>Actions sur ce serveur</h2></header>
+  {{template "auditRows" $d.Audit}}
+</section>
+{{end}}

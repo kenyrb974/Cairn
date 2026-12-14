@@ -1,0 +1,192 @@
+// Package core holds the shared data model, the merge of partial inventories
+// and the service <-> server linking rules.
+package core
+
+import (
+	"context"
+	"net/netip"
+	"time"
+)
+
+// Kind is the family of an external system.
+type Kind string
+
+const (
+	KindBilling    Kind = "billing"
+	KindPanel      Kind = "panel"
+	KindHypervisor Kind = "hypervisor"
+	KindNetwork    Kind = "network"
+)
+
+// SourceRef identifies an object in the system that owns it.
+// Cairn never invents identifiers: ID is always the native one.
+type SourceRef struct {
+	System   string `json:"system"`   // "pterodactyl", "pelican", "clientxcms", ...
+	Instance string `json:"instance"` // instance name from the configuration
+	ID       string `json:"id"`       // native identifier
+}
+
+func (r SourceRef) String() string { return r.System + ":" + r.Instance + ":" + r.ID }
+
+type Customer struct {
+	Ref   SourceRef `json:"ref"`
+	Email string    `json:"email"`
+	Name  string    `json:"name"`
+}
+
+type ServiceStatus string
+
+const (
+	StatusActive    ServiceStatus = "active"
+	StatusSuspended ServiceStatus = "suspended"
+	StatusExpired   ServiceStatus = "expired"
+	StatusCancelled ServiceStatus = "cancelled"
+	StatusPending   ServiceStatus = "pending"
+)
+
+// Service is a billing-side subscription.
+type Service struct {
+	Ref           SourceRef     `json:"ref"`
+	CustomerEmail string        `json:"customer_email"`
+	Product       string        `json:"product"`
+	Name          string        `json:"name"`
+	Status        ServiceStatus `json:"status"`
+	DueDate       time.Time     `json:"due_date"`
+	PanelType     string        `json:"panel_type,omitempty"`  // e.g. "pterodactyl"
+	ServerHint    string        `json:"server_hint,omitempty"` // native panel server id, if known
+	IPs           []netip.Addr  `json:"ips,omitempty"`
+}
+
+// Server is a panel or hypervisor workload.
+type Server struct {
+	Ref        SourceRef    `json:"ref"`
+	Name       string       `json:"name"`
+	ExternalID string       `json:"external_id,omitempty"`
+	OwnerEmail string       `json:"owner_email,omitempty"`
+	NodeID     string       `json:"node_id,omitempty"`
+	Suspended  bool         `json:"suspended"`
+	IPs        []netip.Addr `json:"ips,omitempty"`
+}
+
+type Node struct {
+	Ref              SourceRef `json:"ref"`
+	Name             string    `json:"name"`
+	FQDN             string    `json:"fqdn"`
+	Status           string    `json:"status,omitempty"` // hypervisor nodes: online, offline
+	AllocationsTotal int       `json:"allocations_total"`
+	AllocationsUsed  int       `json:"allocations_used"`
+}
+
+// IPRecord comes from DNS in v1 (IPAM later).
+type IPRecord struct {
+	Ref      SourceRef  `json:"ref"`
+	Addr     netip.Addr `json:"addr"`
+	Assigned bool       `json:"assigned"`
+	Label    string     `json:"label,omitempty"` // DNS name
+	Zone     string     `json:"zone,omitempty"`
+	Proxied  bool       `json:"proxied,omitempty"`
+}
+
+// VM is a hypervisor workload (Proxmox VM or container). It is kept apart
+// from panel servers: a VM is often infrastructure (a Wings node), not a
+// customer service, so it must not be reported as an orphan server.
+type VM struct {
+	Ref      SourceRef `json:"ref"`
+	Name     string    `json:"name"`
+	Kind     string    `json:"kind"` // "qemu" or "lxc"
+	NodeName string    `json:"node"`
+	Status   string    `json:"status"` // running, stopped, paused...
+	Template bool      `json:"template,omitempty"`
+}
+
+type Zone struct {
+	Ref    SourceRef `json:"ref"`
+	Name   string    `json:"name"`
+	Status string    `json:"status"`
+}
+
+type Tunnel struct {
+	Ref    SourceRef `json:"ref"`
+	Name   string    `json:"name"`
+	Status string    `json:"status"` // healthy, degraded, down, inactive
+}
+
+// Link methods, from most to least trusted.
+const (
+	LinkMapping    = "mapping"
+	LinkExternalID = "external_id"
+	LinkServerHint = "server_hint"
+	LinkProbable   = "email+name"
+)
+
+type Link struct {
+	Service SourceRef `json:"service"`
+	Server  SourceRef `json:"server"`
+	Method  string    `json:"method"`
+}
+
+// Safe reports whether the link may be used for an action.
+func (l Link) Safe() bool { return l.Method != LinkProbable }
+
+type CollectError struct {
+	Source string `json:"source"`
+	Err    string `json:"error"`
+}
+
+// Partial is what one collector knows. It is merged into an Inventory.
+type Partial struct {
+	Customers []Customer
+	Services  []Service
+	Servers   []Server
+	Nodes     []Node
+	IPs       []IPRecord
+	Zones     []Zone
+	Tunnels   []Tunnel
+	VMs       []VM
+}
+
+type Inventory struct {
+	CollectedAt time.Time      `json:"collected_at"`
+	Sources     []SourceInfo   `json:"sources"`
+	Customers   []Customer     `json:"customers"`
+	Services    []Service      `json:"services"`
+	Servers     []Server       `json:"servers"`
+	Nodes       []Node         `json:"nodes"`
+	IPs         []IPRecord     `json:"ips"`
+	Zones       []Zone         `json:"zones"`
+	Tunnels     []Tunnel       `json:"tunnels"`
+	VMs         []VM           `json:"vms"`
+	Links       []Link         `json:"links"`
+	Errors      []CollectError `json:"errors"`
+}
+
+type SourceInfo struct {
+	Name   string `json:"name"`
+	System string `json:"system"`
+	Kind   Kind   `json:"kind"`
+	OK     bool   `json:"ok"`
+}
+
+// Collector reads a system. It must never write to it.
+type Collector interface {
+	Name() string
+	System() string
+	Kind() Kind
+	Collect(ctx context.Context) (*Partial, error)
+}
+
+// Suspender is implemented only by adapters that support actions.
+type Suspender interface {
+	Suspend(ctx context.Context, id string) error
+	Unsuspend(ctx context.Context, id string) error
+}
+
+// ServiceReader re-reads one billing service (used to verify an action).
+type ServiceReader interface {
+	Service(ctx context.Context, id string) (Service, error)
+}
+
+// ServerReader re-reads one panel server (used to verify an action).
+type ServerReader interface {
+	Server(ctx context.Context, id string) (Server, error)
+}

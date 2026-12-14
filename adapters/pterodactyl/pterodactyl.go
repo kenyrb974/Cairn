@@ -1,0 +1,195 @@
+// Package pterodactyl reads a Pterodactyl or Pelican panel through its
+// Application API. Both panels expose the same routes and server fields
+// (checked in both source trees), so one adapter serves both.
+package pterodactyl
+
+import (
+	"context"
+	"fmt"
+	"net/netip"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/httpx"
+)
+
+const perPage = 100 // API maximum
+
+type Adapter struct {
+	name    string
+	system  string // "pterodactyl" or "pelican"
+	baseURL string
+	http    *httpx.Client
+}
+
+// New builds an adapter. system must be "pterodactyl" or "pelican".
+func New(name, system, baseURL, token string) (*Adapter, error) {
+	if system != "pterodactyl" && system != "pelican" {
+		return nil, fmt.Errorf("pterodactyl adapter: unsupported system %q", system)
+	}
+	return &Adapter{
+		name:    name,
+		system:  system,
+		baseURL: strings.TrimRight(baseURL, "/"),
+		http: httpx.New(map[string]string{
+			"Authorization": "Bearer " + token,
+			"Accept":        "application/json",
+		}),
+	}, nil
+}
+
+// WithClient replaces the HTTP client (tests).
+func (a *Adapter) WithClient(c *httpx.Client) *Adapter { a.http = c; return a }
+
+func (a *Adapter) Name() string    { return a.name }
+func (a *Adapter) System() string  { return a.system }
+func (a *Adapter) Kind() core.Kind { return core.KindPanel }
+
+// --- wire types -----------------------------------------------------------
+
+type pagination struct {
+	Total       int `json:"total"`
+	CurrentPage int `json:"current_page"`
+	TotalPages  int `json:"total_pages"`
+}
+
+type list[T any] struct {
+	Data []struct {
+		Attributes T `json:"attributes"`
+	} `json:"data"`
+	Meta struct {
+		Pagination pagination `json:"pagination"`
+	} `json:"meta"`
+}
+
+type allocation struct {
+	ID       int    `json:"id"`
+	IP       string `json:"ip"`
+	Alias    string `json:"alias"`
+	Port     int    `json:"port"`
+	Assigned bool   `json:"assigned"`
+}
+
+type user struct {
+	ID       int    `json:"id"`
+	Email    string `json:"email"`
+	Username string `json:"username"`
+}
+
+type server struct {
+	ID            int     `json:"id"`
+	ExternalID    *string `json:"external_id"`
+	UUID          string  `json:"uuid"`
+	Name          string  `json:"name"`
+	Suspended     bool    `json:"suspended"`
+	Status        *string `json:"status"`
+	User          int     `json:"user"`
+	Node          int     `json:"node"`
+	Relationships struct {
+		Allocations *list[allocation] `json:"allocations"`
+		User        *struct {
+			Attributes user `json:"attributes"`
+		} `json:"user"`
+	} `json:"relationships"`
+}
+
+type node struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+	FQDN string `json:"fqdn"`
+}
+
+// --- collection -----------------------------------------------------------
+
+// Collect lists servers (with allocations and owner), nodes and their
+// allocations. It only issues GET requests.
+func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
+	p := &core.Partial{}
+
+	servers, err := fetchAll[server](ctx, a, "/api/application/servers", url.Values{"include": {"allocations,user"}})
+	if err != nil {
+		return nil, fmt.Errorf("servers: %w", err)
+	}
+	for _, s := range servers {
+		p.Servers = append(p.Servers, a.toServer(s))
+	}
+
+	nodes, err := fetchAll[node](ctx, a, "/api/application/nodes", nil)
+	if err != nil {
+		return nil, fmt.Errorf("nodes: %w", err)
+	}
+	for _, n := range nodes {
+		allocs, err := fetchAll[allocation](ctx, a, "/api/application/nodes/"+strconv.Itoa(n.ID)+"/allocations", nil)
+		if err != nil {
+			return nil, fmt.Errorf("node %d allocations: %w", n.ID, err)
+		}
+		cn := core.Node{Ref: a.ref(n.ID), Name: n.Name, FQDN: n.FQDN, AllocationsTotal: len(allocs)}
+		for _, al := range allocs {
+			if al.Assigned {
+				cn.AllocationsUsed++
+			}
+		}
+		p.Nodes = append(p.Nodes, cn)
+	}
+	return p, nil
+}
+
+func (a *Adapter) ref(id int) core.SourceRef {
+	return core.SourceRef{System: a.system, Instance: a.name, ID: strconv.Itoa(id)}
+}
+
+func (a *Adapter) toServer(s server) core.Server {
+	out := core.Server{
+		Ref:       a.ref(s.ID),
+		Name:      s.Name,
+		NodeID:    strconv.Itoa(s.Node),
+		Suspended: s.Suspended || (s.Status != nil && *s.Status == "suspended"),
+	}
+	if s.ExternalID != nil {
+		out.ExternalID = *s.ExternalID
+	}
+	if u := s.Relationships.User; u != nil {
+		out.OwnerEmail = u.Attributes.Email
+	}
+	if al := s.Relationships.Allocations; al != nil {
+		seen := map[netip.Addr]bool{}
+		for _, d := range al.Data {
+			ip, err := netip.ParseAddr(d.Attributes.IP)
+			if err != nil || seen[ip] {
+				continue
+			}
+			seen[ip] = true
+			out.IPs = append(out.IPs, ip)
+		}
+	}
+	return out
+}
+
+// fetchAll walks every page of a list endpoint.
+func fetchAll[T any](ctx context.Context, a *Adapter, path string, q url.Values) ([]T, error) {
+	if q == nil {
+		q = url.Values{}
+	}
+	q.Set("per_page", strconv.Itoa(perPage))
+	var out []T
+	for page := 1; ; page++ {
+		q.Set("page", strconv.Itoa(page))
+		var l list[T]
+		if err := a.http.GetJSON(ctx, a.baseURL+path+"?"+q.Encode(), &l); err != nil {
+			return nil, err
+		}
+		for _, d := range l.Data {
+			out = append(out, d.Attributes)
+		}
+		pg := l.Meta.Pagination
+		if pg.TotalPages <= page || len(l.Data) == 0 {
+			break
+		}
+		if page > 10000 {
+			return nil, fmt.Errorf("%s: too many pages", path)
+		}
+	}
+	return out, nil
+}

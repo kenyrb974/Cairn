@@ -1,0 +1,4 @@
+{"result": "success", "totalresults": "2", "startnumber": 0, "numreturned": 2, "invoices": {"invoice": [
+  {"id": "900", "invoicenum": "", "userid": "1", "firstname": "Alice", "lastname": "Martin", "companyname": "", "date": "2026-01-02", "duedate": "2026-01-09", "datepaid": "2026-01-03 08:15:00", "subtotal": "8.00", "credit": "0.00", "tax": "0.00", "total": "8.00", "taxrate": "0.00", "status": "Paid", "paymentmethod": "stripe", "currencycode": "EUR"},
+  {"id": "901", "invoicenum": "2026-0045", "userid": "2", "firstname": "", "lastname": "", "companyname": "Bob SARL", "date": "2026-02-02", "duedate": "2026-02-09", "datepaid": "2026-02-04 19:00:00", "total": "14.99", "status": "Paid", "paymentmethod": "paypal", "currencycode": "EUR"}
+]}}

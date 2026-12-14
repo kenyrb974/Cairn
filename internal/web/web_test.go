@@ -1,0 +1,284 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/store/memory"
+)
+
+func get(t *testing.T, h http.Handler, path string) (*http.Response, string) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	res := rec.Result()
+	body, _ := io.ReadAll(res.Body)
+	return res, string(body)
+}
+
+func handler(t *testing.T, s *Server) http.Handler {
+	t.Helper()
+	h, err := s.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func TestEveryPageRenders(t *testing.T) {
+	s, _ := demoServer(t)
+	h := handler(t, s)
+	pages := map[string][]string{
+		"/":                    {"Tableau de bord", "Anomalies à traiter", "Capacité des nodes", "Finances du mois", "eu1"},
+		"/facturation/clients": {"Alice Martin", "Bob Leroy"},
+		"/facturation/clients/" + url.PathEscape("clientxcms:main:1"): {"alice@example.net", "survie-alice", "Paiements"},
+		"/facturation/services": {"survie-alice", "Probable (email", "Aucun lien"},
+		"/facturation/services/" + url.PathEscape("clientxcms:main:101"): {"survie-alice", "external_id", "cairn suspend -service clientxcms:main:101"},
+		"/infra/serveurs": {"test-staff", "Suspendu"},
+		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:12"): {"bob-modded", "D01"},
+		"/infra/nodes":                      {"eu1.nodes.example.net", "92 %", "web1", "Plesk", "backup"},
+		"/reseau":                           {"example.net", "play.example.net", "panel"},
+		"/anomalies":                        {"D01", "D02", "D03", "D04", "D08", "Règles"},
+		"/facturation/rentabilite":          {"Chiffre d'affaires", "Seuil de rentabilité", "déc. 2026", "CFE estimée", "web1"},
+		"/facturation/rentabilite?node=eu1": {"Filtre actif"},
+		"/facturation/rentabilite?from=2026-03&to=2026-05": {"mars 2026", "mai 2026"},
+		"/facturation/livre":               {"Registre intègre", "FAC-2026-001"},
+		"/facturation/livre?kind=purchase": {"Registre des achats", "ACH-001"},
+		"/systeme/journal":                 {"suspend", "Réussie"},
+		"/systeme/sources":                 {"ClientXCMS", "Liens fiables"},
+		"/healthz":                         {"ok"},
+		"/systeme/api":                     {"/api/v1/services", "cairn token create", "per_page"},
+	}
+	for path, want := range pages {
+		res, body := get(t, h, path)
+		if res.StatusCode != http.StatusOK {
+			t.Errorf("%s: status %d\n%s", path, res.StatusCode, body)
+			continue
+		}
+		for _, w := range want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: missing %q", path, w)
+			}
+		}
+		if strings.Contains(body, "<script") {
+			t.Errorf("%s: contains a script tag", path)
+		}
+	}
+}
+
+func TestEscapesSourceData(t *testing.T) {
+	s, _ := demoServer(t)
+	h := handler(t, s)
+	_, body := get(t, h, "/facturation/clients")
+	if strings.Contains(body, "<script>alert(1)</script>") {
+		t.Fatal("customer name not escaped")
+	}
+	if !strings.Contains(body, "&lt;script&gt;alert(1)&lt;/script&gt;") {
+		t.Fatal("escaped customer name not shown")
+	}
+}
+
+func TestSecurityHeadersAndReadOnly(t *testing.T) {
+	s, _ := demoServer(t)
+	h := handler(t, s)
+	res, _ := get(t, h, "/")
+	csp := res.Header.Get("Content-Security-Policy")
+	if !strings.Contains(csp, "default-src 'none'") || strings.Contains(csp, "script-src") {
+		t.Errorf("CSP = %q", csp)
+	}
+	for _, k := range []string{"X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy"} {
+		if res.Header.Get(k) == "" {
+			t.Errorf("missing header %s", k)
+		}
+	}
+	if res.Header.Get("Cache-Control") != "no-store" {
+		t.Errorf("pages must not be cached: %q", res.Header.Get("Cache-Control"))
+	}
+	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch} {
+		for _, p := range []string{"/", "/facturation/services", "/nope"} {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(m, p, strings.NewReader("x=1")))
+			if rec.Code != http.StatusMethodNotAllowed {
+				t.Errorf("%s %s: status %d, want 405", m, p, rec.Code)
+			}
+		}
+	}
+}
+
+func TestEmptyStore(t *testing.T) {
+	s := &Server{Store: memory.New(), Version: "test"}
+	h := handler(t, s)
+	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", "/reseau", "/anomalies", "/facturation/rentabilite", "/facturation/livre", "/systeme/journal", "/systeme/sources"} {
+		res, body := get(t, h, p)
+		if res.StatusCode != http.StatusOK {
+			t.Errorf("%s: status %d\n%s", p, res.StatusCode, body)
+		}
+	}
+	_, body := get(t, h, "/")
+	if !strings.Contains(body, "Bienvenue dans Cairn") {
+		t.Error("onboarding not shown on an empty store")
+	}
+	_, body = get(t, h, "/facturation/rentabilite")
+	if !strings.Contains(body, "Aucun fichier de paramètres financiers") {
+		t.Error("finance page should explain the missing settings")
+	}
+}
+
+func TestFilters(t *testing.T) {
+	s, _ := demoServer(t)
+	h := handler(t, s)
+	_, body := get(t, h, "/facturation/services?status=suspended")
+	if !strings.Contains(body, "chloe-smp") || strings.Contains(body, "survie-alice") {
+		t.Error("status filter")
+	}
+	_, body = get(t, h, "/facturation/services?link=none")
+	if !strings.Contains(body, "david-rust") || strings.Contains(body, "bob-modded") {
+		t.Error("link filter")
+	}
+	_, body = get(t, h, "/infra/serveurs?node="+url.QueryEscape("pterodactyl:eu:2"))
+	if !strings.Contains(body, "test-staff") || strings.Contains(body, "survie-alice") {
+		t.Error("node filter")
+	}
+	_, body = get(t, h, "/anomalies?code=D03")
+	if !strings.Contains(body, "test-staff") || strings.Contains(body, "bob-modded</a>") {
+		t.Error("rule filter")
+	}
+	_, body = get(t, h, "/infra/nodes?state=template")
+	if !strings.Contains(body, "debian-12") {
+		t.Error("template filter")
+	}
+	res, _ := get(t, h, "/facturation/rentabilite?node=nope")
+	if res.StatusCode != http.StatusBadRequest {
+		t.Errorf("unknown node: %d", res.StatusCode)
+	}
+	res, _ = get(t, h, "/facturation/rentabilite?from=2026-06&to=2026-01")
+	if res.StatusCode != http.StatusBadRequest {
+		t.Errorf("reversed period: %d", res.StatusCode)
+	}
+}
+
+func TestPagination(t *testing.T) {
+	s, _ := demoServer(t)
+	h := handler(t, s)
+	_, body := get(t, h, "/facturation/livre")
+	if !strings.Contains(body, "1 / 3") || !strings.Contains(body, "page=2") {
+		t.Error("ledger should have 3 pages of 100")
+	}
+	_, body = get(t, h, "/facturation/livre?page=3")
+	if !strings.Contains(body, "3 / 3") {
+		t.Error("page 3")
+	}
+	_, body = get(t, h, "/facturation/livre?page=99")
+	if !strings.Contains(body, "3 / 3") {
+		t.Error("page beyond the end should clamp")
+	}
+}
+
+func TestNotFound(t *testing.T) {
+	s, _ := demoServer(t)
+	h := handler(t, s)
+	for _, p := range []string{"/nope", "/facturation/services/" + url.PathEscape("clientxcms:main:999"), "/facturation/clients/x", "/infra/serveurs/a:b:c"} {
+		res, body := get(t, h, p)
+		if res.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: status %d", p, res.StatusCode)
+		}
+		if !strings.Contains(body, "Retour au tableau de bord") {
+			t.Errorf("%s: not the styled error page", p)
+		}
+	}
+}
+
+func TestCSVExports(t *testing.T) {
+	s, _ := demoServer(t)
+	h := handler(t, s)
+	res, body := get(t, h, "/facturation/rentabilite.csv?year=2026")
+	if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/csv") {
+		t.Fatalf("report csv: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+	if !strings.HasPrefix(body, "mois;ca;taux") || strings.Count(body, "\n") != 13 {
+		t.Errorf("report csv:\n%s", body)
+	}
+	res, body = get(t, h, "/facturation/livre.csv?kind=purchase")
+	if res.StatusCode != 200 || !strings.Contains(res.Header.Get("Content-Disposition"), "registre-des-achats") {
+		t.Fatalf("ledger csv: %d", res.StatusCode)
+	}
+	// A supplier name that looks like a formula must not run in a spreadsheet.
+	if strings.Contains(body, ";=HYPERLINK") || !strings.Contains(body, "'=HYPERLINK") {
+		t.Errorf("formula not neutralised:\n%s", body[:min(len(body), 400)])
+	}
+}
+
+func TestTamperedLedgerIsShown(t *testing.T) {
+	s, st := demoServer(t)
+	h := handler(t, s)
+	st.Tamper(3, func(e *finance.Entry) { e.Amount += 100 })
+	_, body := get(t, h, "/facturation/livre")
+	if !strings.Contains(body, "Chaîne rompue") {
+		t.Error("tampering not reported")
+	}
+}
+
+func TestStaleInventoryBanner(t *testing.T) {
+	s, _ := demoServer(t)
+	s.Now = func() time.Time { return demoNow.Add(72 * time.Hour) }
+	h := handler(t, s)
+	_, body := get(t, h, "/")
+	if !strings.Contains(body, "Inventaire ancien") {
+		t.Error("stale banner missing")
+	}
+}
+
+func TestStaticAssets(t *testing.T) {
+	s, _ := demoServer(t)
+	h := handler(t, s)
+	res, body := get(t, h, "/static/cairn.css")
+	if res.StatusCode != 200 || !strings.Contains(body, "--accent") {
+		t.Fatalf("css: %d", res.StatusCode)
+	}
+	if !strings.HasPrefix(res.Header.Get("Content-Type"), "text/css") {
+		t.Errorf("css content type %q", res.Header.Get("Content-Type"))
+	}
+	res, _ = get(t, h, "/static/favicon.svg")
+	if res.StatusCode != 200 {
+		t.Errorf("favicon: %d", res.StatusCode)
+	}
+}
+
+// TestDemoServe serves the demo data so the console can be looked at
+// without real systems:
+//
+//	CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0
+func TestDemoServe(t *testing.T) {
+	addr := os.Getenv("CAIRN_WEB_DEMO")
+	if addr == "" {
+		t.Skip("set CAIRN_WEB_DEMO=127.0.0.1:8099 to browse the demo console")
+	}
+	s, st := demoServer(t)
+	s.Now = time.Now                            // sessions expire on the real clock
+	s.Operator = fakeOperator{newFakeSources()} // actions work, on fake systems only
+	s.Logf = t.Logf
+	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {
+		u, err := store.NewUser("demo", "demo-cairn-2026", []string{store.RoleAdmin}, "demo", demoNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st.CreateUser(context.Background(), u)
+	}
+	h := handler(t, s)
+	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	fmt.Printf("Console de démonstration : http://%s  (compte demo, mot de passe demo-cairn-2026 ; données et systèmes fictifs)\n", addr)
+	if err := srv.ListenAndServe(); err != nil {
+		t.Fatal(err)
+	}
+}

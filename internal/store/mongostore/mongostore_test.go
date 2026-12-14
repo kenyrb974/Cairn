@@ -1,0 +1,149 @@
+package mongostore
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/store"
+)
+
+// Integration test against a real MongoDB. Skipped unless
+// CAIRN_TEST_MONGO_URI is set, e.g. mongodb://localhost:27017.
+// It uses a throwaway database and drops it afterwards.
+func TestMongoStore(t *testing.T) {
+	uri := os.Getenv("CAIRN_TEST_MONGO_URI")
+	if uri == "" {
+		t.Skip("CAIRN_TEST_MONGO_URI not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	// A throwaway database, or CAIRN_TEST_MONGO_DB when the account may only
+	// write to a given one (it must start with cairn_test and be empty).
+	db := fmt.Sprintf("cairn_test_%d", time.Now().UnixNano())
+	if v := os.Getenv("CAIRN_TEST_MONGO_DB"); v != "" {
+		if !strings.HasPrefix(v, "cairn_test") {
+			t.Fatalf("CAIRN_TEST_MONGO_DB=%q: the test empties it, its name must start with cairn_test", v)
+		}
+		db = v
+	}
+	s, err := Open(ctx, Options{URI: uri, Database: db})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		// Dropping collections only needs readWrite (dropping the database needs more).
+		names, _ := s.db.ListCollectionNames(ctx, bson.D{})
+		for _, n := range names {
+			_ = s.db.Collection(n).Drop(ctx)
+		}
+		_ = s.Close(ctx)
+	}()
+
+	if _, err := s.LatestInventory(ctx); err != store.ErrNotFound {
+		t.Fatalf("empty store: err = %v", err)
+	}
+	inv := &core.Inventory{CollectedAt: time.Now().UTC().Truncate(time.Millisecond), Servers: []core.Server{{Name: "a"}}}
+	if err := s.SaveInventory(ctx, inv); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LatestInventory(ctx)
+	if err != nil || len(got.Servers) != 1 || !got.CollectedAt.Equal(inv.CollectedAt) {
+		t.Fatalf("latest = %+v, %v", got, err)
+	}
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	for i, step := range []store.AuditStep{store.StepIntent, store.StepDone} {
+		e := store.AuditEvent{Time: now.Add(time.Duration(i) * time.Second), Actor: "t", Action: "suspend", Target: "x:y:1", Step: step, OpID: "op"}
+		if err := s.AppendAudit(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Ledger: chain, idempotent import, round-trip keeps hashes valid.
+	l := &finance.Ledger{Store: s, Now: time.Now, Actor: "t"}
+	e := finance.Entry{Kind: finance.Receipt, Date: finance.DayIn(time.Now(), time.UTC), Amount: 800, Party: "A", Method: "card", Reference: "F1", Source: "x:y", ExternalID: "1"}
+	if _, err := l.Append(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Append(ctx, e); err != finance.ErrDuplicate {
+		t.Fatalf("duplicate import: %v", err)
+	}
+	e.ExternalID = ""
+	if _, err := l.Append(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	all, err := s.Entries(ctx, finance.EntryFilter{})
+	if err != nil || len(all) != 2 {
+		t.Fatalf("entries = %d, %v", len(all), err)
+	}
+	if err := finance.Verify(all); err != nil {
+		t.Fatalf("chain after round-trip: %v", err)
+	}
+
+	ev, err := s.ListAudit(ctx, store.AuditFilter{Target: "x:y:1", Limit: 10})
+	if err != nil || len(ev) != 2 || ev[0].Step != store.StepDone {
+		t.Fatalf("audit = %+v, %v", ev, err)
+	}
+
+	// API tokens: hash only, round-trip, revocation.
+	secret, tok, err := store.NewToken("t", []string{store.ScopeInfra}, "t", time.Now(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateToken(ctx, tok); err != nil {
+		t.Fatal(err)
+	}
+	_, plain, _ := store.ParseToken(secret)
+	tk, err := s.TokenByID(ctx, tok.ID)
+	if err != nil || !tk.Matches(plain) || !tk.Active(time.Now()) {
+		t.Fatalf("token round-trip: %+v %v", tk, err)
+	}
+	if err := s.RevokeToken(ctx, tok.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if tk, _ = s.TokenByID(ctx, tok.ID); tk.Active(time.Now()) {
+		t.Fatal("token still active after revocation")
+	}
+	if err := s.RevokeToken(ctx, "00000000", time.Now()); err != store.ErrNotFound {
+		t.Fatalf("revoke unknown: %v", err)
+	}
+
+	// Console accounts: unique names, hash kept, disable.
+	u, err := store.NewUser("keny", "un mot de passe de test", []string{store.RoleAdmin}, "t", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateUser(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateUser(ctx, u); err != store.ErrUserExists {
+		t.Fatalf("duplicate account: %v", err)
+	}
+	acc, err := s.UserByName(ctx, "keny")
+	if err != nil || !store.CheckPassword(acc.PasswordHash, "un mot de passe de test") || !acc.Can(store.RoleBilling) {
+		t.Fatalf("account round-trip: %+v %v", acc, err)
+	}
+	h2, _ := store.HashPassword("un autre mot de passe")
+	if err := s.SetPassword(ctx, "keny", h2); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DisableUser(ctx, "keny", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	acc, _ = s.UserByName(ctx, "keny")
+	if acc.DisabledAt == nil || acc.Can(store.RoleBilling) || !store.CheckPassword(acc.PasswordHash, "un autre mot de passe") {
+		t.Fatalf("after disable: %+v", acc)
+	}
+	if list, err := s.ListUsers(ctx); err != nil || len(list) != 1 {
+		t.Fatalf("list: %d %v", len(list), err)
+	}
+	if _, err := s.UserByName(ctx, "nobody"); err != store.ErrNotFound {
+		t.Fatalf("unknown account: %v", err)
+	}
+}

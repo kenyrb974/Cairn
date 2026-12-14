@@ -1,0 +1,32 @@
+{
+  "regime": "micro",
+  "activity": "bic_services",
+  "versement_liberatoire": false,
+  "creation_date": "2025-06-01",
+  "acre": {"until": "2026-05-31", "rate": 10.6},
+
+  "cfe": {
+    "minimum_base": "597",
+    "commune_rate": 25.5
+  },
+
+  "micro_ceiling": "83600",
+  "vat_franchise": "37500",
+  "variable_cost_pct": 2.5,
+
+  "nodes": [
+    {"name": "eu1", "inventory": "pterodactyl:eu:1", "panel": "pterodactyl", "rent": "64,99", "license": "0", "other": "5"},
+    {"name": "web1", "panel": "plesk", "rent": "29,99", "license": "13,50", "other": "0", "since": "2026-02-01"},
+    {"name": "web2", "panel": "cpanel", "rent": "35", "license": "26,99"}
+  ],
+
+  "offers": [
+    {"name": "Minecraft 4 Go", "price": "8", "node": "eu1", "products": ["clientxcms:main:3"]},
+    {"name": "Web Starter", "price": "3,99", "node": "web1", "products": ["whmcs:old:12"]}
+  ],
+
+  "recurring": [
+    {"name": "Noms de domaine", "category": "domaines", "monthly": "2,50"},
+    {"name": "Banque pro", "category": "banque", "monthly": "9"}
+  ]
+}

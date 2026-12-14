@@ -1,0 +1,118 @@
+{{define "pager"}}
+{{if gt .Pages 1}}
+<nav class="pager" aria-label="Pagination">
+  <span class="muted">{{num .From}}–{{num .To}} sur {{num .Total}}</span>
+  <span class="pager-links">
+    {{if .Prev}}<a class="btn btn-ghost" href="{{.Prev}}" rel="prev">Précédent</a>{{else}}<span class="btn btn-ghost" aria-disabled="true">Précédent</span>{{end}}
+    <span class="pager-pos">{{.Page}} / {{.Pages}}</span>
+    {{if .Next}}<a class="btn btn-ghost" href="{{.Next}}" rel="next">Suivant</a>{{else}}<span class="btn btn-ghost" aria-disabled="true">Suivant</span>{{end}}
+  </span>
+</nav>
+{{else}}
+<p class="pager muted">{{num .Total}} résultat{{if gt .Total 1}}s{{end}}</p>
+{{end}}
+{{end}}
+
+{{define "options"}}{{range .}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}{{end}}
+
+{{define "kpis"}}
+<section class="kpis">
+  {{range .}}
+  {{if .URL}}<a class="kpi{{with .Tone}} kpi-{{.}}{{end}}" href="{{.URL}}">{{else}}<div class="kpi{{with .Tone}} kpi-{{.}}{{end}}">{{end}}
+    <span class="kpi-icon">{{icon .Icon}}</span>
+    <span class="kpi-label">{{.Label}}</span>
+    <span class="kpi-value">{{.Value}}</span>
+    <span class="kpi-sub">{{.Sub}}</span>
+  {{if .URL}}</a>{{else}}</div>{{end}}
+  {{end}}
+</section>
+{{end}}
+
+{{define "sevBadge"}}<span class="badge badge-{{sevTone .}}">{{sev .}}</span>{{end}}
+
+{{define "statusBadge"}}<span class="badge badge-{{tone .}}">{{status .}}</span>{{end}}
+
+{{define "issues"}}{{if .Issues}}<span class="badge badge-{{sevTone .Worst}}">{{.Issues}} anomalie{{if gt .Issues 1}}s{{end}}</span>{{else}}<span class="muted">—</span>{{end}}{{end}}
+
+{{define "link"}}{{if .}}{{if .Safe}}<span class="badge badge-ok" title="{{linkLabel .Method}}">{{icon "link"}}{{linkLabel .Method}}</span>{{else}}<span class="badge badge-warn" title="Inutilisable pour une action">{{linkLabel .Method}}</span>{{end}}{{else}}<span class="badge badge-muted">Aucun lien</span>{{end}}{{end}}
+
+{{define "bar"}}<svg class="bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="{{.Pct}} %"><rect class="bar-track" width="100" height="8" rx="4"/><rect class="bar-fill bar-{{.Tone}}" width="{{.Pct}}" height="8" rx="4"/></svg>{{end}}
+
+{{define "findings"}}
+{{if .}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Gravité</th><th>Règle</th><th>Constat</th><th>Objets concernés</th></tr></thead>
+  <tbody>
+  {{range .}}{{$f := .}}
+    <tr>
+      <td>{{template "sevBadge" .Severity}}</td>
+      <td><a class="code" href="/anomalies?code={{.Code}}">{{.Code}}</a></td>
+      <td class="wrap" title="{{.Message}}">{{rule .Code}}</td>
+      <td class="refs">
+        {{with .Service}}<a href="/facturation/services/{{refURL .}}">{{icon "receipt"}}{{or $f.ServiceName .ID}}</a>{{end}}
+        {{with .Server}}<a href="{{$f.ServerURL}}">{{icon "server"}}{{or $f.ServerName .ID}}</a>{{end}}
+        {{with .Node}}<a href="{{$f.NodeURL}}">{{icon "cpu"}}{{or $f.NodeName .ID}}</a>{{end}}
+        {{with .DNS}}<a href="/reseau">{{icon "globe"}}{{or $f.DNSName .ID}}</a>{{end}}
+      </td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<div class="empty">{{icon "check"}}<p>Aucune anomalie.</p></div>
+{{end}}
+{{end}}
+
+{{define "receipts"}}
+{{if .}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>N°</th><th>Date</th><th>Pièce</th><th>Mode</th><th class="num">Montant</th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr><td class="mono">{{.Seq}}</td><td>{{day .Date}}</td><td>{{dash .Reference}}</td><td>{{method .Method}}</td><td class="num{{if neg .Amount}} neg{{end}}">{{money .Amount}}</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<div class="empty"><p>Aucun paiement rattaché dans le livre de recettes.</p></div>
+{{end}}
+{{end}}
+
+{{define "auditRows"}}
+{{if .}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Quand</th><th>Qui</th><th>Action</th><th>Cible</th><th>Étape</th><th>Détail</th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td class="nowrap">{{datetime .Time}}</td>
+    <td>{{.Actor}}</td>
+    <td>{{.Action}}</td>
+    <td class="mono">{{.Target}}</td>
+    <td>{{if eq (print .Step) "done"}}<span class="badge badge-ok">Réussie</span>{{else if eq (print .Step) "failed"}}<span class="badge badge-bad">Échec</span>{{else}}<span class="badge badge-info">Intention</span>{{end}}</td>
+    <td class="wrap muted">{{dash .Detail}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<div class="empty"><p>Aucune action enregistrée.</p></div>
+{{end}}
+{{end}}
+
+{{define "refresh"}}{{/* . is the root view, then the page path */}}
+{{if and (.Viewer.CanWrite "infra") live}}
+<form class="toolbar" method="post" action="/infra/actualiser">
+  <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
+  <input type="hidden" name="back" value="{{.Back}}">
+  <button class="btn btn-ghost" type="submit">{{icon "refresh"}}Actualiser l'inventaire maintenant</button>
+  <span class="muted small">Relit toutes les sources (lecture seule), puis enregistre l'inventaire.</span>
+</form>
+{{end}}
+{{end}}

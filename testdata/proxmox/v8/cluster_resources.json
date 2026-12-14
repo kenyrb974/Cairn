@@ -1,0 +1,10 @@
+{"data": [
+  {"id": "node/pve1", "type": "node", "node": "pve1", "status": "online", "maxcpu": 32, "maxmem": 137438953472, "mem": 68719476736, "uptime": 864000, "level": ""},
+  {"id": "node/pve2", "type": "node", "node": "pve2", "status": "offline"},
+  {"id": "qemu/100", "type": "qemu", "vmid": 100, "name": "node-eu-1", "node": "pve1", "status": "running", "template": 0, "maxmem": 34359738368, "maxcpu": 8},
+  {"id": "qemu/101", "type": "qemu", "vmid": 101, "name": "node-eu-2", "node": "pve1", "status": "stopped", "template": 0},
+  {"id": "qemu/9000", "type": "qemu", "vmid": 9000, "name": "debian-12-template", "node": "pve1", "status": "stopped", "template": 1},
+  {"id": "lxc/200", "type": "lxc", "vmid": 200, "name": "mongo", "node": "pve1", "status": "running"},
+  {"id": "storage/pve1/local", "type": "storage", "node": "pve1", "storage": "local", "status": "available"},
+  {"id": "pool/clients", "type": "pool", "pool": "clients"}
+]}

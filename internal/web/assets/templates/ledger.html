@@ -1,0 +1,72 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if $d.Problem}}
+<section class="card empty-state">
+  {{icon "book"}}
+  <h2>{{$d.Problem}}</h2>
+  {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
+</section>
+{{else}}
+{{if $.Viewer.CanWrite "billing"}}
+<div class="toolbar">
+  <a class="btn" href="/facturation/livre/nouvelle?kind={{if eq (print $d.Kind) "purchase"}}purchase{{else}}receipt{{end}}">{{icon "plus"}}{{if eq (print $d.Kind) "purchase"}}Nouvel achat{{else}}Nouvelle recette{{end}}</a>
+  {{if $d.CanImport}}
+  <form method="post" action="/facturation/import">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <button class="btn btn-ghost" type="submit">{{icon "download"}}Importer les paiements de la facturation</button>
+  </form>
+  {{end}}
+</div>
+{{end}}
+<nav class="tabs" aria-label="Registre">
+  <a href="{{$d.ReceiptsURL}}" {{if eq (print $d.Kind) "receipt"}}aria-current="page"{{end}}>Livre des recettes</a>
+  <a href="{{$d.PurchasesURL}}" {{if eq (print $d.Kind) "purchase"}}aria-current="page"{{end}}>Registre des achats</a>
+</nav>
+
+{{if $d.ChainOK}}
+<div class="banner banner-ok">{{icon "shield"}}<div><strong>Registre intègre.</strong> Les {{num $d.ChainLen}} écritures sont chaînées et aucune n'a été modifiée ni supprimée.</div></div>
+{{else}}
+<div class="banner banner-bad">{{icon "alert"}}<div><strong>Chaîne rompue :</strong> {{$d.ChainErr}}. Vérifie avec <code>cairn finance verify</code>.</div></div>
+{{end}}
+
+<form class="filters" method="get" action="/facturation/livre" role="search">
+  {{if eq (print $d.Kind) "purchase"}}<input type="hidden" name="kind" value="purchase">{{end}}
+  <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{$d.Q}}" placeholder="{{if eq (print $d.Kind) "purchase"}}Fournisseur{{else}}Client{{end}}, pièce, mode de règlement"></label>
+  <label class="field"><span class="field-label">Du</span><input type="date" name="from" value="{{$d.From}}"></label>
+  <label class="field"><span class="field-label">au</span><input type="date" name="to" value="{{$d.To}}"></label>
+  <button class="btn" type="submit">Filtrer</button>
+  <a class="btn btn-ghost" href="{{if eq (print $d.Kind) "purchase"}}{{$d.PurchasesURL}}{{else}}{{$d.ReceiptsURL}}{{end}}">Réinitialiser</a>
+  <a class="btn btn-ghost push" href="{{$d.CSV}}">{{icon "download"}}CSV</a>
+</form>
+
+<section class="card flush">
+  {{if $d.Rows}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>N°</th><th>Date</th><th>{{if eq (print $d.Kind) "purchase"}}Fournisseur{{else}}Client{{end}}</th><th>Mode</th><th>Pièce</th><th>Source</th><th>Node</th><th class="num">Montant</th>{{if $.Viewer.CanWrite "billing"}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range $d.Rows}}
+    <tr>
+      <td class="mono">{{.Seq}}</td>
+      <td class="nowrap">{{day .Date}}</td>
+      <td><span class="strong">{{.Party}}</span>{{if .Cancels}}<span class="sub">annule l'écriture n° {{.Cancels}}</span>{{end}}{{with .Note}}<span class="sub">{{truncate . 80}}</span>{{end}}</td>
+      <td>{{method .Method}}</td>
+      <td>{{dash .Reference}}</td>
+      <td class="muted small">{{if .Source}}{{source .Source}}{{else}}—{{end}}</td>
+      <td class="muted small">{{dash .Node}}{{with .Category}} · {{.}}{{end}}</td>
+      <td class="num strong{{if neg .Amount}} neg{{end}}">{{money .Amount}}</td>
+      {{if $.Viewer.CanWrite "billing"}}<td>{{if index $d.Cancelled .Seq}}<span class="badge badge-muted">Annulée</span>{{else if not .Cancels}}<a class="small" href="/facturation/livre/{{.Seq}}/annuler">Annuler</a>{{end}}</td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+    <tfoot><tr><th colspan="7">Total des {{num $d.Count}} écriture{{if gt $d.Count 1}}s{{end}} filtrée{{if gt $d.Count 1}}s{{end}}</th><td class="num{{if neg $d.Total}} neg{{end}}">{{money $d.Total}}</td>{{if $.Viewer.CanWrite "billing"}}<td></td>{{end}}</tr></tfoot>
+  </table>
+  </div>
+  {{else}}
+  <div class="empty">{{icon "book"}}<p>Aucune écriture sur cette période.</p></div>
+  {{end}}
+</section>
+{{template "pager" $d.Pager}}
+<p class="hint">{{icon "lock"}}<span>Les écritures ne se modifient pas. Pour corriger, « Annuler » ajoute une contre-écriture datée et signée. Conserve un export CSV par an (10 ans).</span></p>
+{{end}}
+{{end}}

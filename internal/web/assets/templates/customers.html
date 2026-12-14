@@ -1,0 +1,33 @@
+{{define "content"}}
+{{$d := .Data}}
+<form class="filters" method="get" action="/facturation/clients" role="search">
+  <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{$d.Q}}" placeholder="Nom, email ou identifiant"></label>
+  <label class="field"><span class="sr-only">Source</span><select name="source">{{template "options" $d.Sources}}</select></label>
+  <button class="btn" type="submit">Filtrer</button>
+  <a class="btn btn-ghost" href="/facturation/clients">Réinitialiser</a>
+</form>
+
+<section class="card flush">
+  {{if $d.Rows}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Client</th><th>Source</th><th class="num">Services actifs</th><th class="num">Serveurs liés</th><th>Anomalies</th></tr></thead>
+    <tbody>
+    {{range $d.Rows}}
+    <tr>
+      <td><a class="strong" href="/facturation/clients/{{refURL .Ref}}">{{or .Name .Email}}</a><span class="sub">{{.Email}}</span></td>
+      <td><span class="muted">{{.Ref.Instance}}</span> · {{system .Ref.System}}</td>
+      <td class="num">{{.Active}}<span class="muted"> / {{.Services}}</span></td>
+      <td class="num">{{.Servers}}</td>
+      <td>{{template "issues" .}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <div class="empty">{{icon "users"}}<p>Aucun client ne correspond.</p></div>
+  {{end}}
+</section>
+{{template "pager" $d.Pager}}
+{{end}}

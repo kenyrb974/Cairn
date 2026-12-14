@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<title>Connexion · Cairn</title>
+<link rel="stylesheet" href="/static/cairn.css?v={{.Version}}">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+</head>
+<body class="login-body">
+{{$d := .Data}}
+<main class="login">
+  <div class="brand login-brand">
+    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="25" rx="11" ry="4.5"/><ellipse cx="16" cy="16.5" rx="8" ry="3.8"/><ellipse cx="16" cy="9" rx="5" ry="3"/></svg>
+    <span class="brand-name">Cairn</span>
+  </div>
+  <section class="card">
+    {{if $d.NoAccount}}
+    <h1>Aucun compte pour l'instant</h1>
+    <p class="muted">La console est ouverte en lecture seule sur cette machine. Pour agir (suspendre, saisir une recette, gérer les jetons), crée ton compte administrateur :</p>
+    <pre class="code-block">cairn user add -name ton-nom -roles admin</pre>
+    <p class="muted small">Sous Windows : <code>start.bat compte</code>. Le mot de passe initial s'affiche une seule fois.</p>
+    <p><a class="btn" href="/">Ouvrir la console</a></p>
+    {{else}}
+    <h1>Connexion</h1>
+    {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    <form class="form" method="post" action="/connexion">
+      <input type="hidden" name="next" value="{{$d.Next}}">
+      <label class="field"><span class="field-label">Compte</span><input name="name" value="{{$d.Name}}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
+      <label class="field"><span class="field-label">Mot de passe</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <button class="btn" type="submit">Se connecter</button>
+    </form>
+    {{end}}
+  </section>
+  <p class="muted small login-foot">Cairn {{.Version}} · Apache-2.0</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,114 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "object": "server",
+      "attributes": {
+        "id": 5,
+        "external_id": "1234",
+        "uuid": "1a7ce997-259b-452e-8b4e-cecc464142ca",
+        "identifier": "1a7ce997",
+        "name": "Survie Alice",
+        "description": "Exp: 01/01/27",
+        "status": null,
+        "suspended": false,
+        "user": 1,
+        "node": 1,
+        "allocation": 10,
+        "egg": 5,
+        "relationships": {
+          "allocations": {
+            "object": "list",
+            "data": [
+              {
+                "object": "allocation",
+                "attributes": {
+                  "id": 10,
+                  "ip": "203.0.113.10",
+                  "alias": null,
+                  "port": 25565,
+                  "notes": null,
+                  "assigned": true
+                }
+              },
+              {
+                "object": "allocation",
+                "attributes": {
+                  "id": 11,
+                  "ip": "203.0.113.10",
+                  "alias": null,
+                  "port": 25566,
+                  "notes": null,
+                  "assigned": true
+                }
+              }
+            ]
+          },
+          "user": {
+            "object": "user",
+            "attributes": {
+              "id": 1,
+              "external_id": null,
+              "username": "alice",
+              "email": "alice@example.com"
+            }
+          }
+        }
+      }
+    },
+    {
+      "object": "server",
+      "attributes": {
+        "id": 6,
+        "external_id": null,
+        "uuid": "6b2f0a11-0d9e-4f3b-9a51-7f1c2d3e4f50",
+        "identifier": "6b2f0a11",
+        "name": "Serveur orphelin",
+        "description": "",
+        "status": "suspended",
+        "suspended": true,
+        "user": 2,
+        "node": 1,
+        "allocation": 12,
+        "egg": 5,
+        "relationships": {
+          "allocations": {
+            "object": "list",
+            "data": [
+              {
+                "object": "allocation",
+                "attributes": {
+                  "id": 12,
+                  "ip": "203.0.113.11",
+                  "alias": null,
+                  "port": 27015,
+                  "notes": null,
+                  "assigned": true
+                }
+              }
+            ]
+          },
+          "user": {
+            "object": "user",
+            "attributes": {
+              "id": 2,
+              "external_id": null,
+              "username": "bob",
+              "email": "bob@example.com"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "meta": {
+    "pagination": {
+      "total": 2,
+      "count": 2,
+      "per_page": 100,
+      "current_page": 1,
+      "total_pages": 1,
+      "links": {}
+    }
+  }
+}

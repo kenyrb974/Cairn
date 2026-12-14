@@ -1,0 +1,4 @@
+{"result": "success", "totalresults": "2", "startnumber": 0, "numreturned": 2, "clients": {"client": [
+  {"id": "1", "firstname": "Alice", "lastname": "Martin", "companyname": "", "email": "alice@example.com", "datecreated": "2026-01-02", "groupid": "0", "status": "Active"},
+  {"id": "2", "firstname": "", "lastname": "", "companyname": "Bob SARL", "email": "bob@example.com", "datecreated": "2026-02-03", "groupid": "0", "status": "Active"}
+]}}

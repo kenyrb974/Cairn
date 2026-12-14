@@ -1,0 +1,104 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if not .Snapshot.Present}}
+<section class="card onboarding">
+  <h2>Bienvenue dans Cairn</h2>
+  <p class="muted">La console lit le dernier inventaire enregistré. Trois étapes pour la remplir :</p>
+  <ol class="steps">
+    <li><strong>Déclarer tes sources</strong> dans <code>cairn.json</code> (modèle : <code>cairn.example.json</code>), jetons dans des variables d'environnement.</li>
+    <li><strong>Collecter</strong> avec <code>cairn inventory -save</code>, ou laisser la console le faire avec <code>cairn web -refresh 15m</code>.</li>
+    <li><strong>Suivre tes recettes</strong> avec <code>cairn finance sync</code> et un <code>finance.json</code>.</li>
+  </ol>
+</section>
+{{end}}
+
+{{template "kpis" $d.KPIs}}
+
+<div class="grid grid-2-1">
+  <section class="card">
+    <header class="card-head">
+      <h2>Anomalies à traiter</h2>
+      <div class="chips">
+        {{range $d.Severity}}<a class="chip chip-{{sevTone .Severity}}" href="/anomalies?severity={{.Severity}}">{{sev .Severity}} <strong>{{.Count}}</strong></a>{{end}}
+      </div>
+    </header>
+    {{template "findings" $d.Findings}}
+    {{if $d.Findings}}<footer class="card-foot"><a href="/anomalies">Toutes les anomalies {{icon "arrow"}}</a></footer>{{end}}
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Sources</h2>{{if $.Viewer.CanRead "admin"}}<a class="muted small" href="/systeme/sources">Détails</a>{{end}}</header>
+    {{if $d.Sources}}
+    <ul class="list">
+      {{range $d.Sources}}
+      <li>
+        <span class="dot {{if .OK}}dot-ok{{else}}dot-bad{{end}}" aria-hidden="true"></span>
+        <span class="list-main"><strong>{{.Name}}</strong><span class="muted"> · {{system .System}}</span></span>
+        <span class="muted small">{{kind .Kind}}</span>
+        {{if not .OK}}<span class="badge badge-bad">Erreur</span>{{end}}
+      </li>
+      {{end}}
+    </ul>
+    {{else}}<div class="empty"><p>Aucune source collectée.</p></div>{{end}}
+  </section>
+</div>
+
+<div class="grid grid-1-1">
+  {{if $.Viewer.CanRead "infra"}}
+  <section class="card">
+    <header class="card-head"><h2>Capacité des nodes</h2><a class="muted small" href="/infra/nodes">Infrastructure</a></header>
+    {{if $d.Capacity}}
+    <ul class="list list-capacity">
+      {{range $d.Capacity}}
+      <li>
+        <div class="cap-head"><strong>{{or .Node.Name .Node.FQDN}}</strong><span class="muted small">{{.Servers}} serveur{{if gt .Servers 1}}s{{end}} · {{.Node.AllocationsUsed}}/{{.Node.AllocationsTotal}} allocations</span><span class="cap-pct tone-{{.Tone}}">{{.Pct}} %</span></div>
+        {{template "bar" .}}
+      </li>
+      {{end}}
+    </ul>
+    {{else}}<div class="empty"><p>Aucun node de panel dans l'inventaire.</p></div>{{end}}
+  </section>
+  {{end}}
+
+  {{if $.Viewer.CanRead "billing"}}
+  <section class="card">
+    <header class="card-head"><h2>Finances du mois</h2><a class="muted small" href="/facturation/rentabilite">Rentabilité</a></header>
+    {{with $d.Finance}}
+      {{if .Error}}
+        <div class="banner banner-warn inline">{{icon "alert"}}<div>{{.Error}}</div></div>
+      {{else}}
+      <div class="fin-month">
+        <div>
+          <span class="kpi-label">Chiffre d'affaires de {{month .Month}}</span>
+          <span class="big">{{money .Turnover}}</span>
+          <span class="muted small">seuil de rentabilité : {{money .BreakEven}}</span>
+        </div>
+        <div class="progress-block">
+          <div class="cap-head"><span class="small">Seuil atteint</span><span class="cap-pct">{{.Progress}} %</span></div>
+          {{template "bar" (progress .Progress)}}
+        </div>
+      </div>
+      <dl class="facts">
+        <div><dt>Résultat depuis janvier</dt><dd class="{{if neg .YearResult}}neg{{else}}pos{{end}}">{{money .YearResult}}</dd></div>
+        <div><dt>CA de l'année</dt><dd>{{money .YearTurn}}</dd></div>
+        {{if .Ceiling}}<div><dt>Plafond micro-entreprise</dt><dd>{{.CeilingPct}} % de {{money .Ceiling}}</dd></div>{{end}}
+      </dl>
+      {{end}}
+    {{else}}
+      {{if $d.HasLedger}}
+      <div class="empty"><p>Ajoute un <code>finance.json</code> et lance <code>cairn web -finance finance.json</code> pour suivre ta rentabilité ici.</p></div>
+      {{else}}
+      <div class="empty"><p>Le suivi financier nécessite le stockage MongoDB.</p></div>
+      {{end}}
+    {{end}}
+  </section>
+  {{end}}
+</div>
+
+{{if $.Viewer.CanRead "admin"}}
+<section class="card">
+  <header class="card-head"><h2>Dernières actions</h2><a class="muted small" href="/systeme/journal">Journal complet</a></header>
+  {{template "auditRows" $d.Audit}}
+</section>
+{{end}}
+{{end}}

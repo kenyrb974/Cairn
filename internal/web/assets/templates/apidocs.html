@@ -1,0 +1,38 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="card">
+  <header class="card-head"><h2>Accès</h2><a class="btn btn-ghost" href="/api/v1/openapi.json">{{icon "download"}}OpenAPI 3.1</a></header>
+  <p>L'API répond en JSON : elle lit tout ce que montre la console et fait les mêmes actions. Chaque outil reçoit son propre jeton, limité à ce dont il a besoin, à créer dans <a href="/systeme/jetons">Jetons d'API</a> ou en ligne de commande :</p>
+  <pre class="code-block">cairn token create -name grafana -scopes billing,infra -days 365</pre>
+  <p class="muted">Le jeton n'est affiché qu'une fois, seule son empreinte est gardée. Création et révocation sont journalisées.</p>
+  <pre class="code-block">curl -H "Authorization: Bearer cairn_…" {{$d.Base}}/api/v1/services?status=active
+curl -X POST -H "Authorization: Bearer cairn_…" -H "Content-Type: application/json" \
+  -d '{"confirm":"1234"}' {{$d.Base}}/api/v1/services/clientxcms:main:1234/suspend</pre>
+  <dl class="facts">
+    <div><dt>Droits en lecture</dt><dd><code>billing</code> clients, services, rentabilité, livre · <code>infra</code> serveurs, nodes, VM · <code>network</code> DNS, tunnels · <code>audit</code> journal</dd></div>
+    <div><dt>Droits d'action</dt><dd><code>billing:write</code> suspendre, réactiver, écritures, import · <code>infra:write</code> actualiser, action directe sur le panel. Chaque action est journalisée au nom du jeton.</dd></div>
+    <div><dt>Listes</dt><dd><code>data</code> + <code>meta</code> ; <code>page</code> et <code>per_page</code> (100 par défaut, 500 au plus)</dd></div>
+    <div><dt>Montants</dt><dd>chaînes décimales en euros, ex. <code>"12.50"</code></dd></div>
+    <div><dt>Limite</dt><dd>10 requêtes par seconde, réponse 429 au-delà</dd></div>
+  </dl>
+</section>
+
+<section class="card flush">
+  <header class="card-head"><h2>Routes</h2><span class="muted small">{{len $d.Routes}} routes</span></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Route</th><th>Droit</th><th>Description</th><th>Paramètres</th></tr></thead>
+    <tbody>
+    {{range $d.Routes}}
+    <tr>
+      <td class="mono nowrap"><span class="badge {{if eq .Method "POST"}}badge-warn{{else}}badge-muted{{end}}">{{or .Method "GET"}}</span> {{.Path}}</td>
+      <td>{{if .Public}}<span class="badge badge-muted">public</span>{{else if .Scope}}<span class="badge badge-info">{{.Scope}}</span>{{else}}<span class="badge badge-muted">tout jeton</span>{{end}}</td>
+      <td class="wrap">{{.Summary}}</td>
+      <td class="wrap small">{{range $i, $p := .Params}}{{if $i}} · {{end}}<code>{{$p.Name}}</code>{{if $p.Enum}} <span class="muted">({{range $j, $e := $p.Enum}}{{if $j}}, {{end}}{{$e}}{{end}})</span>{{end}}{{end}}{{if .List}}{{if .Params}} · {{end}}<code>page</code> · <code>per_page</code>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}

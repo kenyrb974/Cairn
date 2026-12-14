@@ -1,0 +1,50 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "refresh" .}}
+<section class="card flush">
+  {{if $d.Stats}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Source</th><th>Type</th><th>État</th><th>Ce qui a été lu</th></tr></thead>
+    <tbody>
+    {{range $d.Stats}}
+    <tr>
+      <td><span class="strong">{{.Source}}</span><span class="sub">{{system .System}}</span></td>
+      <td>{{kind (index $d.Kinds .Source)}}</td>
+      <td>{{if .OK}}<span class="badge badge-ok">{{icon "check"}}Lue</span>{{else}}<span class="badge badge-bad">{{icon "x"}}Erreur</span>{{end}}</td>
+      <td class="small">
+        {{if .Customers}}{{num .Customers}} clients · {{end}}
+        {{if .Services}}{{num .Services}} services · {{end}}
+        {{if .Servers}}{{num .Servers}} serveurs ({{.ServersSuspended}} suspendus) · {{end}}
+        {{if .Nodes}}{{num .Nodes}} nodes{{if .AllocationsTotal}}, {{num .AllocationsUsed}}/{{num .AllocationsTotal}} allocations{{end}} · {{end}}
+        {{if .VMs}}{{num .VMs}} VM ({{.VMsRunning}} en marche) · {{end}}
+        {{if .Containers}}{{num .Containers}} conteneurs ({{.ContainersRun}} en marche) · {{end}}
+        {{if .Zones}}{{num .Zones}} zones, {{num .DNSRecords}} enregistrements · {{end}}
+        {{if .Tunnels}}{{num .Tunnels}} tunnels ({{.TunnelsHealthy}} sains){{end}}
+      </td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <div class="empty">{{icon "plug"}}<p>Aucune source dans le dernier inventaire.</p></div>
+  {{end}}
+</section>
+
+<div class="grid grid-1-1">
+  <section class="card">
+    <header class="card-head"><h2>Liens service ↔ serveur</h2></header>
+    <dl class="facts">
+      <div><dt>Liens fiables</dt><dd><strong>{{num (index $d.Links 0)}}</strong><span class="sub">correspondance, external_id ou extension : utilisables pour une action</span></dd></div>
+      <div><dt>Liens probables</dt><dd><strong>{{num (index $d.Links 1)}}</strong><span class="sub">même email et même nom : affichés, jamais utilisés pour agir</span></dd></div>
+    </dl>
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>Erreurs de collecte</h2></header>
+    {{if $d.Errors}}
+    <ul class="list">{{range $d.Errors}}<li><span class="dot dot-bad" aria-hidden="true"></span><span class="list-main"><strong>{{.Source}}</strong><span class="sub">{{.Err}}</span></span></li>{{end}}</ul>
+    {{else}}<div class="empty">{{icon "check"}}<p>Toutes les sources ont répondu.</p></div>{{end}}
+  </section>
+</div>
+{{end}}

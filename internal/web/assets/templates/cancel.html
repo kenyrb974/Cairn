@@ -1,0 +1,34 @@
+{{define "content"}}
+{{$d := .Data}}{{$e := $d.Entry}}
+<div class="grid grid-1-1">
+  <section class="card">
+    <header class="card-head"><h2>Écriture n°{{$e.Seq}}</h2></header>
+    <dl class="facts">
+      <div><dt>Date</dt><dd>{{day $e.Date}}</dd></div>
+      <div><dt>{{if eq (print $e.Kind) "purchase"}}Fournisseur{{else}}Client{{end}}</dt><dd>{{$e.Party}}</dd></div>
+      <div><dt>Montant</dt><dd class="strong">{{money $e.Amount}}</dd></div>
+      <div><dt>Mode</dt><dd>{{method $e.Method}}</dd></div>
+      <div><dt>Pièce</dt><dd>{{dash $e.Reference}}</dd></div>
+      <div><dt>Inscrite par</dt><dd>{{$e.RecordedBy}} · {{datetime $e.RecordedAt}}</dd></div>
+    </dl>
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>Annuler par contre-écriture</h2></header>
+    {{if $e.Cancels}}
+    <p>Cette écriture est elle-même une annulation : elle ne peut pas être annulée.</p>
+    {{else}}
+    {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    <form class="form" method="post" action="/facturation/livre/{{$e.Seq}}/annuler">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">Motif (écrit dans le livre)</span><input name="reason" maxlength="500" required></label>
+      <label class="field"><span class="field-label">Retape le numéro de l'écriture : <strong class="mono">{{$e.Seq}}</strong></span><input name="confirm" inputmode="numeric" autocomplete="off" required></label>
+      <div class="toolbar">
+        <button class="btn btn-danger" type="submit">Inscrire l'annulation</button>
+        <a class="btn btn-ghost" href="/facturation/livre">Retour au livre</a>
+      </div>
+    </form>
+    <p class="hint">{{icon "lock"}}L'écriture d'origine reste intacte. Une nouvelle écriture de {{money (negate $e.Amount)}} est ajoutée au livre.</p>
+    {{end}}
+  </section>
+</div>
+{{end}}

@@ -1,0 +1,385 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/store"
+)
+
+// Système space: API tokens and accounts. Every change is audited with an
+// intent before and a result after, like the actions on the sources.
+
+// audited runs fn between an intent and a result entry. Nothing is done
+// when the intent cannot be written.
+func (s *Server) audited(ctx context.Context, actor, act, target, detail string, fn func() error) error {
+	opID := randomToken()[:12]
+	ev := store.AuditEvent{Time: s.Now().UTC(), Actor: actor, Action: act, Target: target, Step: store.StepIntent, OpID: opID, Detail: detail}
+	if err := s.Store.AppendAudit(ctx, ev); err != nil {
+		return fmt.Errorf("journal d'audit indisponible, rien n'a été fait : %w", err)
+	}
+	err := fn()
+	ev.Time, ev.Step = s.Now().UTC(), store.StepDone
+	if err != nil {
+		ev.Step, ev.Detail = store.StepFailed, err.Error()
+	}
+	if aerr := s.Store.AppendAudit(ctx, ev); aerr != nil {
+		s.Logf("web: audit: %v", aerr)
+	}
+	return err
+}
+
+// --- my account --------------------------------------------------------------------------
+
+type accountData struct {
+	User  store.User
+	Error string
+}
+
+func (s *Server) accountView(r *http.Request, problem string) view {
+	_, snap, _ := s.loadInventory(r.Context())
+	return view{Title: "Mon compte", Nav: "account", Snapshot: snap, Data: accountData{User: viewerOf(r).User, Error: problem}}
+}
+
+func (s *Server) account(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, http.StatusOK, "account", s.accountView(r, ""))
+}
+
+func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
+	v := viewerOf(r)
+	us, ok := s.userStore()
+	if !ok {
+		s.fail(w, r, errors.New("no user store"))
+		return
+	}
+	current, next, again := r.PostFormValue("current"), r.PostFormValue("new"), r.PostFormValue("again")
+	if !s.loginLimiter.allow("pw:"+v.Name(), s.Now()) {
+		s.render(w, r, http.StatusTooManyRequests, "account", s.accountView(r, "Trop de tentatives. Réessaie dans une minute."))
+		return
+	}
+	if !store.CheckPassword(v.User.PasswordHash, current) {
+		s.render(w, r, http.StatusUnprocessableEntity, "account", s.accountView(r, "Mot de passe actuel incorrect."))
+		return
+	}
+	if next != again {
+		s.render(w, r, http.StatusUnprocessableEntity, "account", s.accountView(r, "Les deux nouveaux mots de passe sont différents."))
+		return
+	}
+	if next == current {
+		s.render(w, r, http.StatusUnprocessableEntity, "account", s.accountView(r, "Le nouveau mot de passe doit être différent de l'actuel."))
+		return
+	}
+	hash, err := store.HashPassword(next)
+	if err != nil {
+		s.render(w, r, http.StatusUnprocessableEntity, "account", s.accountView(r, fmt.Sprintf("Mot de passe trop court : %d caractères au moins.", store.MinPasswordLen)))
+		return
+	}
+	ctx, cancel := detached(r)
+	defer cancel()
+	err = s.audited(ctx, v.Name(), "user.password", "user:"+v.Name(), "changé par l'utilisateur", func() error {
+		return us.SetPassword(ctx, v.Name(), hash)
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Every other session of the account ends; this one goes on.
+	s.sessions.dropUser(v.Name())
+	u := v.User
+	u.PasswordHash = hash
+	sess := s.startSession(w, r, u)
+	s.sessions.setFlash(sess.id, &flash{Tone: "ok", Title: "Mot de passe changé. Tes autres sessions sont fermées."})
+	http.Redirect(w, r, "/compte", http.StatusSeeOther)
+}
+
+// --- API tokens ---------------------------------------------------------------------------
+
+type tokenRow struct {
+	store.APIToken
+	State string
+	Tone  string
+}
+
+type tokensData struct {
+	Tokens []tokenRow
+	Scopes [][2]string
+	Error  string
+}
+
+var scopeLabels = [][2]string{
+	{store.ScopeBilling, "Facturation : lecture"},
+	{store.ScopeBillingWrite, "Facturation : actions (suspendre, livre, import)"},
+	{store.ScopeInfra, "Infra : lecture"},
+	{store.ScopeInfraWrite, "Infra : actions (actualiser, action directe panel)"},
+	{store.ScopeNetwork, "Réseau : lecture"},
+	{store.ScopeAudit, "Journal : lecture"},
+}
+
+func (s *Server) tokensView(r *http.Request, problem string) (view, error) {
+	_, snap, _ := s.loadInventory(r.Context())
+	v := view{Title: "Jetons d'API", Nav: "tokens", Snapshot: snap, Crumbs: []crumb{{"Système", "/systeme/journal"}}}
+	d := tokensData{Scopes: scopeLabels, Error: problem}
+	ts, ok := s.Store.(store.TokenStore)
+	if !ok {
+		d.Error = "Le stockage configuré ne gère pas les jetons."
+		v.Data = d
+		return v, nil
+	}
+	list, err := ts.ListTokens(r.Context())
+	if err != nil {
+		return v, err
+	}
+	now := s.Now()
+	for _, t := range list {
+		row := tokenRow{APIToken: t, State: "Actif", Tone: "ok"}
+		switch {
+		case t.RevokedAt != nil:
+			row.State, row.Tone = "Révoqué", "muted"
+		case !t.Active(now):
+			row.State, row.Tone = "Expiré", "muted"
+		}
+		d.Tokens = append(d.Tokens, row)
+	}
+	slices.SortFunc(d.Tokens, func(a, b tokenRow) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	v.Data = d
+	return v, nil
+}
+
+func (s *Server) tokens(w http.ResponseWriter, r *http.Request) {
+	v, err := s.tokensView(r, "")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, "tokens", v)
+}
+
+func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request) {
+	ts, ok := s.Store.(store.TokenStore)
+	if !ok {
+		s.fail(w, r, errors.New("no token store"))
+		return
+	}
+	actor := viewerOf(r).Name()
+	days, err := strconv.Atoi(firstNonEmpty(r.PostFormValue("days"), "0"))
+	if err != nil || days < 0 || days > 3650 {
+		s.tokenFormError(w, r, "Durée invalide : un nombre de jours entre 0 (jamais) et 3650.")
+		return
+	}
+	secret, t, err := store.NewToken(strings.TrimSpace(r.PostFormValue("name")), r.PostForm["scope"], actor, s.Now(), time.Duration(days)*24*time.Hour)
+	if err != nil {
+		s.tokenFormError(w, r, "Jeton refusé : "+err.Error())
+		return
+	}
+	ctx, cancel := detached(r)
+	defer cancel()
+	if err := s.audited(ctx, actor, "token.create", "token:"+t.ID, fmt.Sprintf("name=%s scopes=%s", t.Name, strings.Join(t.Scopes, ",")), func() error {
+		return ts.CreateToken(ctx, t)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.notify(r, &flash{Tone: "ok", Title: fmt.Sprintf("Jeton %s créé pour « %s ». Copie-le maintenant : il ne sera plus jamais affiché.", t.ID, t.Name), Secret: secret})
+	http.Redirect(w, r, "/systeme/jetons", http.StatusSeeOther)
+}
+
+func (s *Server) tokenFormError(w http.ResponseWriter, r *http.Request, msg string) {
+	v, err := s.tokensView(r, msg)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusUnprocessableEntity, "tokens", v)
+}
+
+func (s *Server) tokenRevoke(w http.ResponseWriter, r *http.Request) {
+	ts, ok := s.Store.(store.TokenStore)
+	if !ok {
+		s.fail(w, r, errors.New("no token store"))
+		return
+	}
+	id := r.PathValue("id")
+	ctx, cancel := detached(r)
+	defer cancel()
+	err := s.audited(ctx, viewerOf(r).Name(), "token.revoke", "token:"+id, "", func() error {
+		return ts.RevokeToken(ctx, id, s.Now().UTC())
+	})
+	if errors.Is(err, store.ErrNotFound) {
+		s.notFound(w, r)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.notify(r, &flash{Tone: "ok", Title: "Jeton " + id + " révoqué : il ne donne plus accès à l'API."})
+	http.Redirect(w, r, "/systeme/jetons", http.StatusSeeOther)
+}
+
+// --- accounts -------------------------------------------------------------------------------
+
+type userRow struct {
+	store.User
+	Labels []string
+	Self   bool
+}
+
+type usersData struct {
+	Users []userRow
+	Roles [][2]string
+	Error string
+	Name  string
+}
+
+var roleChoices = [][2]string{
+	{store.RoleBilling, "Facturation : clients, services, rentabilité, livre ; suspendre, réactiver, écritures"},
+	{store.RoleInfra, "Infra : serveurs, nodes, VM ; actualiser, action directe sur le panel"},
+	{store.RoleNetwork, "Réseau : DNS et tunnels"},
+	{store.RoleAdmin, "Administration : tout, plus comptes, jetons, journal et sources"},
+}
+
+func (s *Server) usersView(r *http.Request, problem, name string) (view, error) {
+	_, snap, _ := s.loadInventory(r.Context())
+	v := view{Title: "Comptes", Nav: "users", Snapshot: snap, Crumbs: []crumb{{"Système", "/systeme/journal"}}}
+	us, ok := s.userStore()
+	if !ok {
+		v.Data = usersData{Error: "Le stockage configuré ne gère pas les comptes.", Roles: roleChoices}
+		return v, nil
+	}
+	list, err := us.ListUsers(r.Context())
+	if err != nil {
+		return v, err
+	}
+	me := viewerOf(r).Name()
+	d := usersData{Roles: roleChoices, Error: problem, Name: name}
+	for _, u := range list {
+		row := userRow{User: u, Self: u.Name == me}
+		for _, role := range store.Roles {
+			if slices.Contains(u.Roles, role) {
+				row.Labels = append(row.Labels, roleLabels[role])
+			}
+		}
+		d.Users = append(d.Users, row)
+	}
+	slices.SortFunc(d.Users, func(a, b userRow) int { return strings.Compare(a.Name, b.Name) })
+	v.Data = d
+	return v, nil
+}
+
+func (s *Server) users(w http.ResponseWriter, r *http.Request) {
+	v, err := s.usersView(r, "", "")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, "users", v)
+}
+
+func (s *Server) userCreate(w http.ResponseWriter, r *http.Request) {
+	us, ok := s.userStore()
+	if !ok {
+		s.fail(w, r, errors.New("no user store"))
+		return
+	}
+	actor := viewerOf(r).Name()
+	name := r.PostFormValue("name")
+	password := store.GeneratePassword()
+	u, err := store.NewUser(name, password, r.PostForm["role"], actor, s.Now())
+	if err != nil {
+		msg := "Compte refusé : nom de 2 à 32 caractères (minuscules, chiffres, point, tiret, souligné) et au moins un rôle."
+		v, verr := s.usersView(r, msg, name)
+		if verr != nil {
+			s.fail(w, r, verr)
+			return
+		}
+		s.render(w, r, http.StatusUnprocessableEntity, "users", v)
+		return
+	}
+	ctx, cancel := detached(r)
+	defer cancel()
+	err = s.audited(ctx, actor, "user.create", "user:"+u.Name, "roles="+strings.Join(u.Roles, ","), func() error {
+		return us.CreateUser(ctx, u)
+	})
+	if errors.Is(err, store.ErrUserExists) {
+		v, verr := s.usersView(r, "Ce compte existe déjà.", name)
+		if verr != nil {
+			s.fail(w, r, verr)
+			return
+		}
+		s.render(w, r, http.StatusConflict, "users", v)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.notify(r, &flash{Tone: "ok", Title: fmt.Sprintf("Compte « %s » créé. Mot de passe initial, affiché une seule fois : transmets-le, il pourra le changer dans Mon compte.", u.Name), Secret: password})
+	http.Redirect(w, r, "/systeme/comptes", http.StatusSeeOther)
+}
+
+func (s *Server) userTarget(w http.ResponseWriter, r *http.Request) (store.UserStore, string, bool) {
+	us, ok := s.userStore()
+	if !ok {
+		s.fail(w, r, errors.New("no user store"))
+		return nil, "", false
+	}
+	name := r.PathValue("name")
+	if _, err := us.UserByName(r.Context(), name); err != nil {
+		s.notFound(w, r)
+		return nil, "", false
+	}
+	if name == viewerOf(r).Name() {
+		s.notify(r, &flash{Tone: "error", Title: "Pas sur ton propre compte : demande à un autre administrateur, ou utilise Mon compte."})
+		http.Redirect(w, r, "/systeme/comptes", http.StatusSeeOther)
+		return nil, "", false
+	}
+	return us, name, true
+}
+
+func (s *Server) userDisable(w http.ResponseWriter, r *http.Request) {
+	us, name, ok := s.userTarget(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := detached(r)
+	defer cancel()
+	if err := s.audited(ctx, viewerOf(r).Name(), "user.disable", "user:"+name, "", func() error {
+		return us.DisableUser(ctx, name, s.Now().UTC())
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.sessions.dropUser(name)
+	s.notify(r, &flash{Tone: "ok", Title: "Compte « " + name + " » désactivé : ses sessions sont fermées. Il reste dans le journal."})
+	http.Redirect(w, r, "/systeme/comptes", http.StatusSeeOther)
+}
+
+func (s *Server) userReset(w http.ResponseWriter, r *http.Request) {
+	us, name, ok := s.userTarget(w, r)
+	if !ok {
+		return
+	}
+	password := store.GeneratePassword()
+	hash, err := store.HashPassword(password)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ctx, cancel := detached(r)
+	defer cancel()
+	if err := s.audited(ctx, viewerOf(r).Name(), "user.password", "user:"+name, "réinitialisé par un administrateur", func() error {
+		return us.SetPassword(ctx, name, hash)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.sessions.dropUser(name)
+	s.notify(r, &flash{Tone: "ok", Title: "Nouveau mot de passe de « " + name + " », affiché une seule fois :", Secret: password})
+	http.Redirect(w, r, "/systeme/comptes", http.StatusSeeOther)
+}

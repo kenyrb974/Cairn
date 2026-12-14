@@ -1,0 +1,43 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="grid grid-2-1">
+  <section class="card flush">
+    <header class="card-head"><h2>Comptes</h2></header>
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Compte</th><th>Rôles</th><th>Créé</th><th>État</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+      {{range $d.Users}}
+      <tr>
+        <td><span class="strong">{{.Name}}</span>{{if .Self}}<span class="sub">toi</span>{{end}}</td>
+        <td class="wrap">{{join .Labels ", "}}</td>
+        <td class="small">{{date .CreatedAt}}<span class="sub">{{.CreatedBy}}</span></td>
+        <td>{{if .DisabledAt}}<span class="badge badge-muted">Désactivé</span>{{else}}<span class="badge badge-ok">Actif</span>{{end}}</td>
+        <td>{{if and (not .Self) (not .DisabledAt)}}
+          <div class="row-actions">
+            <form method="post" action="/systeme/comptes/{{.Name}}/mot-de-passe"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Nouveau mot de passe</button></form>
+            <form method="post" action="/systeme/comptes/{{.Name}}/desactiver"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Désactiver</button></form>
+          </div>
+        {{end}}</td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Nouveau compte</h2></header>
+    {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    <form class="form" method="post" action="/systeme/comptes">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">Nom (minuscules, chiffres, . - _)</span><input name="name" value="{{$d.Name}}" pattern="[a-z0-9][a-z0-9._\-]{1,31}" autocapitalize="none" spellcheck="false" required></label>
+      <fieldset class="checks"><legend class="field-label">Espaces ouverts à ce compte</legend>
+        {{range $d.Roles}}<label class="check"><input type="checkbox" name="role" value="{{index . 0}}"><span>{{index . 1}}</span></label>{{end}}
+      </fieldset>
+      <div class="toolbar"><button class="btn" type="submit">{{icon "user"}}Créer le compte</button></div>
+    </form>
+    <p class="hint">{{icon "lock"}}Un mot de passe initial est tiré au hasard et affiché une seule fois. Les comptes se désactivent, ils ne se suppriment pas : le journal garde qui a fait quoi.</p>
+  </section>
+</div>
+{{end}}

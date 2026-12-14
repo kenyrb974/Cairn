@@ -1,0 +1,50 @@
+{
+  "sources": [
+    {
+      "name": "eu",
+      "type": "pterodactyl",
+      "url": "https://panel.example.com",
+      "token_env": "CAIRN_PTERO_EU_TOKEN"
+    },
+    {
+      "name": "new",
+      "type": "pelican",
+      "url": "https://pelican.example.com",
+      "token_env": "CAIRN_PELICAN_TOKEN"
+    },
+    {
+      "name": "main",
+      "type": "clientxcms",
+      "url": "https://billing.example.com",
+      "token_env": "CAIRN_CXCMS_TOKEN"
+    },
+    {
+      "name": "old",
+      "type": "whmcs",
+      "url": "https://whmcs.example.com",
+      "identifier_env": "CAIRN_WHMCS_ID",
+      "token_env": "CAIRN_WHMCS_SECRET",
+      "panel_type": "pterodactyl"
+    },
+    {
+      "name": "cf",
+      "type": "cloudflare",
+      "url": "https://api.cloudflare.com/client/v4",
+      "token_env": "CAIRN_CF_TOKEN",
+      "account": "ton-account-id"
+    },
+    {
+      "name": "pve",
+      "type": "proxmox",
+      "url": "https://pve.example.com:8006",
+      "token_env": "CAIRN_PVE_TOKEN",
+      "ca_file": "pve-root-ca.pem"
+    }
+  ],
+  "store": {
+    "type": "mongo",
+    "uri_env": "CAIRN_MONGO_URI",
+    "database": "cairn",
+    "inventory_ttl": "2160h"
+  }
+}

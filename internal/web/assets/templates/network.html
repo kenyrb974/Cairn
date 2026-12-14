@@ -1,0 +1,69 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="grid grid-1-1">
+  <section class="card flush">
+    <header class="card-head"><h2>Zones DNS</h2><span class="muted small">{{len $d.Zones}}</span></header>
+    {{if $d.Zones}}
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Zone</th><th>Source</th><th>État</th></tr></thead>
+      <tbody>
+      {{range $d.Zones}}
+      <tr><td><a class="strong" href="/reseau?zone={{.Name}}">{{.Name}}</a></td><td class="muted">{{.Ref.Instance}}</td><td>{{if eq .Status "active"}}<span class="badge badge-ok">Active</span>{{else}}<span class="badge badge-warn">{{dash .Status}}</span>{{end}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+    {{else}}<div class="empty"><p>Aucune zone collectée.</p></div>{{end}}
+  </section>
+  <section class="card flush">
+    <header class="card-head"><h2>Tunnels</h2><span class="muted small">{{len $d.Tunnels}}</span></header>
+    {{if $d.Tunnels}}
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Tunnel</th><th>Source</th><th>État</th></tr></thead>
+      <tbody>
+      {{range $d.Tunnels}}
+      <tr><td class="strong">{{.Name}}</td><td class="muted">{{.Ref.Instance}}</td><td>{{if eq .Status "healthy"}}<span class="badge badge-ok">Sain</span>{{else if eq .Status "degraded"}}<span class="badge badge-warn">Dégradé</span>{{else if eq .Status "down"}}<span class="badge badge-bad">Hors ligne</span>{{else}}<span class="badge badge-muted">{{dash .Status}}</span>{{end}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+    {{else}}<div class="empty"><p>Aucun tunnel collecté.</p></div>{{end}}
+  </section>
+</div>
+
+<section>
+  <header class="section-head"><h2>Enregistrements A et AAAA</h2></header>
+  <form class="filters" method="get" action="/reseau" role="search">
+    <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{$d.Q}}" placeholder="Nom ou adresse IP"></label>
+    <label class="field"><span class="sr-only">Zone</span><select name="zone">{{template "options" $d.ZoneOpt}}</select></label>
+    <label class="field"><span class="sr-only">Proxy</span><select name="proxied">{{template "options" $d.Proxied}}</select></label>
+    <button class="btn" type="submit">Filtrer</button>
+    <a class="btn btn-ghost" href="/reseau">Réinitialiser</a>
+  </form>
+  <div class="card flush">
+  {{if $d.Records}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Nom</th><th>Adresse</th><th>Zone</th><th>Proxy</th><th>Anomalies</th></tr></thead>
+    <tbody>
+    {{range $d.Records}}
+    <tr>
+      <td class="strong">{{dash .Label}}</td>
+      <td class="mono">{{.Addr}}</td>
+      <td class="muted">{{dash .Zone}}</td>
+      <td>{{if .Proxied}}<span class="badge badge-info">Cloudflare</span>{{else}}<span class="badge badge-muted">IP exposée</span>{{end}}</td>
+      <td>{{template "issues" .}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <div class="empty"><p>Aucun enregistrement ne correspond.</p></div>
+  {{end}}
+  </div>
+  {{template "pager" $d.Pager}}
+</section>
+{{end}}

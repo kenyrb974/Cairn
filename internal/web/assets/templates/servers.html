@@ -1,0 +1,15 @@
+{{define "content"}}
+{{$d := .Data}}
+<form class="filters" method="get" action="/infra/serveurs" role="search">
+  <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{$d.Q}}" placeholder="Nom, propriétaire, IP ou identifiant"></label>
+  <label class="field"><span class="sr-only">État</span><select name="state">{{template "options" $d.States}}</select></label>
+  <label class="field"><span class="sr-only">Node</span><select name="node">{{template "options" $d.Nodes}}</select></label>
+  <label class="field"><span class="sr-only">Source</span><select name="source">{{template "options" $d.Sources}}</select></label>
+  <button class="btn" type="submit">Filtrer</button>
+  <a class="btn btn-ghost" href="/infra/serveurs">Réinitialiser</a>
+</form>
+<section class="card flush">
+  {{template "serverTable" $d.Rows}}
+</section>
+{{template "pager" $d.Pager}}
+{{end}}

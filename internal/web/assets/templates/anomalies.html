@@ -1,0 +1,37 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="chips chips-lg">
+  {{range $d.Severity}}<a class="chip chip-{{sevTone .Severity}}" href="/anomalies?severity={{.Severity}}">{{sev .Severity}} <strong>{{.Count}}</strong></a>{{end}}
+</div>
+<form class="filters" method="get" action="/anomalies" role="search">
+  <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{$d.Q}}" placeholder="Texte, service ou serveur"></label>
+  <label class="field"><span class="sr-only">Gravité</span><select name="severity">{{template "options" $d.Sev}}</select></label>
+  <label class="field"><span class="sr-only">Règle</span><select name="code">{{template "options" $d.Codes}}</select></label>
+  <button class="btn" type="submit">Filtrer</button>
+  <a class="btn btn-ghost" href="/anomalies">Réinitialiser</a>
+</form>
+<section class="card flush">
+  {{template "findings" $d.Rows}}
+</section>
+{{template "pager" $d.Pager}}
+
+<section class="card flush">
+  <header class="card-head"><h2>Règles</h2><span class="muted small">Une règle dont la source a échoué n'est pas évaluée plutôt que de deviner</span></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Code</th><th>Gravité</th><th>Ce qui est vérifié</th><th class="num">Constats</th><th>État</th></tr></thead>
+    <tbody>
+    {{range $d.Rules}}
+    <tr>
+      <td><a class="code" href="/anomalies?code={{.Code}}">{{.Code}}</a></td>
+      <td>{{template "sevBadge" .Severity}}</td>
+      <td class="wrap">{{.Text}}</td>
+      <td class="num">{{.Count}}</td>
+      <td>{{if .Skipped}}<span class="badge badge-muted" title="{{.Skipped}}">Non évaluée</span><span class="sub">{{.Skipped}}</span>{{else}}<span class="badge badge-ok">Évaluée</span>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}

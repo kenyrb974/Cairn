@@ -1,0 +1,291 @@
+package web
+
+import (
+	"net/http"
+	"net/netip"
+	"reflect"
+	"strings"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/action"
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/store"
+)
+
+type apiParam struct {
+	Name, Desc string
+	Enum       []string
+}
+
+type apiRoute struct {
+	Method  string // "" is GET
+	Path    string
+	Scope   string // "" with Public, or any valid token when empty
+	Public  bool
+	Summary string
+	Params  []apiParam
+	List    bool // paginated: data + meta
+	Out     any  // response type, for the schema
+	In      any  // request body (POST), for the schema
+	Created bool // answers 201
+	Handler apiHandlerFunc
+}
+
+func (rt apiRoute) method() string {
+	if rt.Method == "" {
+		return http.MethodGet
+	}
+	return rt.Method
+}
+
+var (
+	pQ      = apiParam{Name: "q", Desc: "recherche plein texte, insensible à la casse"}
+	pSource = apiParam{Name: "source", Desc: "nom de la source dans cairn.json, ex. main"}
+	pLink   = apiParam{Name: "link", Desc: "lien service ↔ serveur", Enum: []string{"safe", "probable", "none", "issues"}}
+)
+
+// apiRoutes is the single table behind the router and the OpenAPI document.
+func (s *Server) apiRoutes() []apiRoute {
+	return []apiRoute{
+		{Path: "/api/v1/openapi.json", Public: true, Summary: "Ce document (OpenAPI 3.1)", Handler: s.apiSpec},
+		{Path: "/api/v1/status", Summary: "Version, fraîcheur de l'inventaire, sources et jeton utilisé", Out: statusOut{}, Handler: s.apiStatus},
+		{Path: "/api/v1/stats", Summary: "Compteurs par source et nombre d'anomalies par gravité", Out: statsOut{}, Handler: s.apiStats},
+		{Path: "/api/v1/customers", Scope: store.ScopeBilling, Summary: "Clients de la facturation", List: true, Params: []apiParam{pQ, pSource}, Out: customerOut{}, Handler: s.apiCustomers},
+		{Path: "/api/v1/customers/{ref}", Scope: store.ScopeBilling, Summary: "Un client, ses services et ses anomalies", Out: customerDetail{}, Handler: s.apiCustomer},
+		{Path: "/api/v1/services", Scope: store.ScopeBilling, Summary: "Services de la facturation avec leur serveur lié", List: true,
+			Params: []apiParam{pQ, pSource, {Name: "status", Desc: "statut", Enum: []string{"active", "suspended", "pending", "expired", "cancelled"}}, pLink}, Out: serviceOut{}, Handler: s.apiServices},
+		{Path: "/api/v1/services/{ref}", Scope: store.ScopeBilling, Summary: "Un service et ses anomalies", Out: serviceDetail{}, Handler: s.apiService},
+		{Path: "/api/v1/servers", Scope: store.ScopeInfra, Summary: "Serveurs des panels avec leur service lié", List: true,
+			Params: []apiParam{pQ, pSource, {Name: "state", Desc: "état", Enum: []string{"running", "suspended"}}, {Name: "node", Desc: "référence du node, ex. pterodactyl:eu:1"}, pLink}, Out: serverOut{}, Handler: s.apiServers},
+		{Path: "/api/v1/servers/{ref}", Scope: store.ScopeInfra, Summary: "Un serveur et ses anomalies", Out: serverDetail{}, Handler: s.apiServer},
+		{Path: "/api/v1/nodes", Scope: store.ScopeInfra, Summary: "Nodes des panels et hôtes des hyperviseurs ; coût mensuel avec le droit billing", List: true,
+			Params: []apiParam{{Name: "kind", Desc: "famille de la source", Enum: []string{"panel", "hypervisor"}}}, Out: nodeOut{}, Handler: s.apiNodes},
+		{Path: "/api/v1/vms", Scope: store.ScopeInfra, Summary: "VM et conteneurs Proxmox", List: true,
+			Params: []apiParam{pQ, {Name: "state", Desc: "état ; les modèles ne sortent qu'avec template", Enum: []string{"running", "stopped", "template"}}, {Name: "host", Desc: "hôte Proxmox"}}, Out: core.VM{}, Handler: s.apiVMs},
+		{Path: "/api/v1/dns/zones", Scope: store.ScopeNetwork, Summary: "Zones DNS", List: true, Out: core.Zone{}, Handler: s.apiZones},
+		{Path: "/api/v1/dns/records", Scope: store.ScopeNetwork, Summary: "Enregistrements A et AAAA", List: true,
+			Params: []apiParam{pQ, {Name: "zone", Desc: "nom de zone"}, {Name: "proxied", Desc: "via le proxy Cloudflare", Enum: []string{"yes", "no"}}, {Name: "issues", Desc: "seulement ceux qui ont une anomalie", Enum: []string{"1"}}}, Out: dnsOut{}, Handler: s.apiDNS},
+		{Path: "/api/v1/tunnels", Scope: store.ScopeNetwork, Summary: "Tunnels Cloudflare", List: true, Out: core.Tunnel{}, Handler: s.apiTunnels},
+		{Path: "/api/v1/drift", Summary: "Anomalies, avec les compteurs et les règles non évaluées", List: true,
+			Params: []apiParam{pQ, {Name: "severity", Desc: "gravité", Enum: []string{"high", "medium", "low", "info"}}, {Name: "code", Desc: "code de règle, ex. D01"}}, Out: findingOut{}, Handler: s.apiDrift},
+		{Path: "/api/v1/drift/rules", Summary: "Règles d'anomalies, constats et état d'évaluation", List: true, Out: ruleOut{}, Handler: s.apiRules},
+		{Path: "/api/v1/finance/report", Scope: store.ScopeBilling, Summary: "Rentabilité mois par mois : CA, URSSAF, CFE, charges, résultat, seuil",
+			Params: []apiParam{{Name: "year", Desc: "année civile (défaut : l'année en cours)"}, {Name: "from", Desc: "premier mois AAAA-MM, à la place de year"}, {Name: "to", Desc: "dernier mois AAAA-MM"},
+				{Name: "node", Desc: "machine de finance.json"}, {Name: "offer", Desc: "offre de finance.json"}, {Name: "source", Desc: "source de facturation, ex. clientxcms:main"}, {Name: "category", Desc: "catégorie de charges"}}, Out: reportOut{}, Handler: s.apiReport},
+		{Path: "/api/v1/finance/ledger", Scope: store.ScopeBilling, Summary: "Livre des recettes ou registre des achats, dans l'ordre du livre", List: true,
+			Params: []apiParam{{Name: "kind", Desc: "registre", Enum: []string{"receipt", "purchase"}}, {Name: "from", Desc: "premier jour AAAA-MM-JJ"}, {Name: "to", Desc: "dernier jour AAAA-MM-JJ"}, pQ}, Out: finance.Entry{}, Handler: s.apiLedger},
+		{Path: "/api/v1/finance/verify", Scope: store.ScopeBilling, Summary: "Vérifie que le registre n'a été ni modifié ni amputé", Out: verifyOut{}, Handler: s.apiVerify},
+		{Method: http.MethodPost, Path: "/api/v1/services/{ref}/suspend", Scope: store.ScopeBillingWrite, In: actionIn{}, Out: actionResult{},
+			Summary: "Suspend un service : facturation, vérification, puis panel si besoin (confirm_server et droit infra:write)", Handler: s.apiAction(action.Suspend)},
+		{Method: http.MethodPost, Path: "/api/v1/services/{ref}/unsuspend", Scope: store.ScopeBillingWrite, In: actionIn{}, Out: actionResult{},
+			Summary: "Réactive un service, mêmes étapes que la suspension", Handler: s.apiAction(action.Unsuspend)},
+		{Method: http.MethodPost, Path: "/api/v1/finance/entries", Scope: store.ScopeBillingWrite, In: entryInput{}, Out: finance.Entry{}, Created: true,
+			Summary: "Inscrit une recette ou un achat (écriture chaînée, non modifiable)", Handler: s.apiEntryAdd},
+		{Method: http.MethodPost, Path: "/api/v1/finance/entries/{seq}/cancel", Scope: store.ScopeBillingWrite, In: cancelIn{}, Out: finance.Entry{}, Created: true,
+			Summary: "Annule une écriture par contre-écriture ; confirm = le numéro retapé", Handler: s.apiEntryCancel},
+		{Method: http.MethodPost, Path: "/api/v1/finance/sync", Scope: store.ScopeBillingWrite, Out: syncResponse{},
+			Summary: "Importe les factures payées de la facturation dans le livre (sans doublon)", Handler: s.apiSync},
+		{Method: http.MethodPost, Path: "/api/v1/inventory/refresh", Scope: store.ScopeInfraWrite, Out: refreshOut{},
+			Summary: "Relit toutes les sources et enregistre l'inventaire", Handler: s.apiRefresh},
+		{Path: "/api/v1/audit", Scope: store.ScopeAudit, Summary: "Journal des actions, du plus récent au plus ancien", List: true,
+			Params: []apiParam{{Name: "target", Desc: "cible exacte, ex. clientxcms:main:1234"}, {Name: "step", Desc: "étape", Enum: []string{"intent", "done", "failed"}}, {Name: "since", Desc: "RFC 3339"}}, Out: store.AuditEvent{}, Handler: s.apiAudit},
+	}
+}
+
+// --- OpenAPI document ---------------------------------------------------------
+
+type obj = map[string]any
+
+func (s *Server) apiSpec(w http.ResponseWriter, r *http.Request, _ *apiCall) {
+	writeAPI(w, r, http.StatusOK, s.openAPI())
+}
+
+func (s *Server) openAPI() obj {
+	schemas := obj{
+		"Error": obj{"type": "object", "properties": obj{"error": obj{"type": "object", "properties": obj{
+			"code": obj{"type": "string"}, "message": obj{"type": "string"}}}}},
+		"Meta": obj{"type": "object", "properties": obj{
+			"total": obj{"type": "integer"}, "page": obj{"type": "integer"}, "per_page": obj{"type": "integer"}, "pages": obj{"type": "integer"}}},
+	}
+	errResp := func(desc string) obj {
+		return obj{"description": desc, "content": obj{"application/json": obj{"schema": obj{"$ref": "#/components/schemas/Error"}}}}
+	}
+	paths := obj{}
+	for _, rt := range s.apiRoutes() {
+		op := obj{"summary": rt.Summary, "operationId": opID(rt.method(), rt.Path)}
+		var params []obj
+		if strings.Contains(rt.Path, "{ref}") {
+			params = append(params, obj{"name": "ref", "in": "path", "required": true,
+				"description": "référence système:instance:id, ex. clientxcms:main:42", "schema": obj{"type": "string"}})
+		}
+		if strings.Contains(rt.Path, "{seq}") {
+			params = append(params, obj{"name": "seq", "in": "path", "required": true,
+				"description": "numéro de l'écriture dans le livre", "schema": obj{"type": "integer", "minimum": 1}})
+		}
+		if rt.In != nil {
+			name := reflect.TypeOf(rt.In).Name()
+			schemaOf(reflect.TypeOf(rt.In), schemas)
+			op["requestBody"] = obj{"required": true, "content": obj{"application/json": obj{"schema": obj{"$ref": "#/components/schemas/" + name}}}}
+		}
+		for _, p := range rt.Params {
+			sch := obj{"type": "string"}
+			if len(p.Enum) > 0 {
+				sch["enum"] = p.Enum
+			}
+			params = append(params, obj{"name": p.Name, "in": "query", "description": p.Desc, "schema": sch})
+		}
+		if rt.List {
+			params = append(params,
+				obj{"name": "page", "in": "query", "schema": obj{"type": "integer", "minimum": 1, "default": 1}},
+				obj{"name": "per_page", "in": "query", "schema": obj{"type": "integer", "minimum": 1, "maximum": apiMaxPerPage, "default": apiDefaultPerPage}})
+		}
+		if params != nil {
+			op["parameters"] = params
+		}
+		var body obj
+		if rt.Out != nil {
+			name := reflect.TypeOf(rt.Out).Name()
+			schemaOf(reflect.TypeOf(rt.Out), schemas)
+			body = obj{"$ref": "#/components/schemas/" + name}
+			if rt.List {
+				body = obj{"type": "object", "properties": obj{"data": obj{"type": "array", "items": body}, "meta": obj{"$ref": "#/components/schemas/Meta"}}}
+			}
+		} else {
+			body = obj{"type": "object"}
+		}
+		code := "200"
+		if rt.Created {
+			code = "201"
+		}
+		responses := obj{code: obj{"description": "OK", "content": obj{"application/json": obj{"schema": body}}}}
+		if rt.method() == http.MethodPost {
+			responses["409"] = errResp("rien à faire, ou une autre action est en cours")
+			responses["422"] = errResp("refusé : confirmation absente ou incorrecte, donnée invalide")
+			responses["415"] = errResp("corps attendu en application/json")
+		}
+		if !rt.Public {
+			op["security"] = []obj{{"bearer": []string{}}}
+			if rt.Scope != "" {
+				op["description"] = "Droit requis : " + rt.Scope
+			}
+			if rt.method() == http.MethodPost {
+				op["description"] = op["description"].(string) + ". L'action est inscrite au journal d'audit au nom du jeton."
+			}
+			responses["400"] = errResp("paramètre invalide")
+			responses["401"] = errResp("jeton absent, invalide, révoqué ou expiré")
+			responses["403"] = errResp("droit manquant")
+			responses["429"] = errResp("trop de requêtes")
+		}
+		if strings.Contains(rt.Path, "{ref}") {
+			responses["404"] = errResp("absent du dernier inventaire")
+		}
+		op["responses"] = responses
+		item, _ := paths[rt.Path].(obj)
+		if item == nil {
+			item = obj{}
+			paths[rt.Path] = item
+		}
+		item[strings.ToLower(rt.method())] = op
+	}
+	return obj{
+		"openapi": "3.1.0",
+		"info": obj{"title": "Cairn API", "version": "1", "license": obj{"name": "Apache-2.0", "identifier": "Apache-2.0"},
+			"description": "API de Cairn. Jeton : Système › Jetons d'API dans la console, ou cairn token create -name OUTIL -scopes billing,infra, puis en-tête Authorization: Bearer <jeton>. " +
+				"Droits : billing, infra, network, audit en lecture ; billing:write et infra:write pour agir. Les actions (POST, corps JSON) demandent la même confirmation que la console et sont journalisées. " +
+				"Montants en euros, chaînes décimales (\"12.50\"). Limite : 10 requêtes par seconde et par jeton."},
+		"paths":      paths,
+		"components": obj{"schemas": schemas, "securitySchemes": obj{"bearer": obj{"type": "http", "scheme": "bearer"}}},
+	}
+}
+
+func opID(method, path string) string {
+	p := strings.TrimPrefix(path, "/api/v1/")
+	p = strings.NewReplacer("/{ref}", "_by_ref", "/{seq}", "_by_seq", "/", "_", ".", "_").Replace(p)
+	return strings.ToLower(method) + "_" + p
+}
+
+var (
+	timeType  = reflect.TypeOf(time.Time{})
+	addrType  = reflect.TypeOf(netip.Addr{})
+	centsType = reflect.TypeOf(finance.Cents(0))
+	dateType  = reflect.TypeOf(finance.Date{})
+)
+
+// schemaOf builds a JSON Schema from a Go type, following its json tags,
+// and registers named structs under components.schemas.
+func schemaOf(t reflect.Type, schemas obj) obj {
+	switch t {
+	case timeType:
+		return obj{"type": "string", "format": "date-time"}
+	case addrType:
+		return obj{"type": "string", "description": "adresse IPv4 ou IPv6"}
+	case centsType:
+		return obj{"type": "string", "description": "montant en euros, ex. \"12.50\"", "pattern": `^-?\d+\.\d{2}$`}
+	case dateType:
+		return obj{"type": "string", "format": "date"}
+	}
+	switch t.Kind() {
+	case reflect.Pointer:
+		return schemaOf(t.Elem(), schemas)
+	case reflect.String:
+		return obj{"type": "string"}
+	case reflect.Bool:
+		return obj{"type": "boolean"}
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return obj{"type": "integer"}
+	case reflect.Float32, reflect.Float64:
+		return obj{"type": "number"}
+	case reflect.Slice, reflect.Array:
+		return obj{"type": "array", "items": schemaOf(t.Elem(), schemas)}
+	case reflect.Map:
+		return obj{"type": "object", "additionalProperties": schemaOf(t.Elem(), schemas)}
+	case reflect.Interface:
+		return obj{}
+	case reflect.Struct:
+		name := t.Name()
+		if name != "" {
+			if _, done := schemas[name]; done {
+				return obj{"$ref": "#/components/schemas/" + name}
+			}
+			schemas[name] = obj{} // reserve, against recursion
+		}
+		props := obj{}
+		addFields(t, props, schemas)
+		sch := obj{"type": "object", "properties": props}
+		if name == "" {
+			return sch
+		}
+		schemas[name] = sch
+		return obj{"$ref": "#/components/schemas/" + name}
+	}
+	return obj{}
+}
+
+func addFields(t reflect.Type, props obj, schemas obj) {
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		tag := f.Tag.Get("json")
+		if tag == "-" {
+			continue
+		}
+		name, _, _ := strings.Cut(tag, ",")
+		if f.Anonymous && name == "" {
+			ft := f.Type
+			if ft.Kind() == reflect.Pointer {
+				ft = ft.Elem()
+			}
+			if ft.Kind() == reflect.Struct && ft != timeType && ft != dateType {
+				addFields(ft, props, schemas)
+				continue
+			}
+		}
+		if !f.IsExported() {
+			continue
+		}
+		if name == "" {
+			name = f.Name
+		}
+		props[name] = schemaOf(f.Type, schemas)
+	}
+}

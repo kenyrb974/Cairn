@@ -1,0 +1,29 @@
+# Secrets et configuration locale : ne jamais committer
+.env
+.env.*
+*.local.yml
+config/local*
+secrets/
+
+# Dépendances et builds
+node_modules/
+dist/
+build/
+__pycache__/
+*.pyc
+.venv/
+
+# Éditeurs et système
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Cairn : configuration locale et données
+cairn.json
+mapping.json
+state/
+/cairn
+/cairn.exe
+finance.json
+cairn.env.bat

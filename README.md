@@ -1,0 +1,174 @@
+# Cairn
+
+Un panel de pilotage open source pour hébergeurs : facturation, panels de jeux, réseau (mise en place rapide de tunnels Cloudflare), supervision et gestion des erreurs dans une seule vue.
+
+## Objectif
+
+Cairn ne remplace pas les outils existants. Il les relie :
+
+- **Facturation** : ClientXCMS, WHMCS (services, statuts, échéances).
+- **Panels de jeux** : Pterodactyl, Pelican (serveurs, nœuds, allocations).
+- **Virtualisation** : Proxmox.
+- **Réseau** : Cloudflare (DNS, mise en place rapide de tunnels Cloudflare), pare-feu des nœuds, IPAM.
+- **Supervision et gestion des erreurs** : détection d'anomalies et d'écarts entre systèmes, suivi de l'état des sources et journalisation des erreurs.
+
+## Fonctionnalités
+
+1. Inventaire en lecture seule de clients, services, serveurs et nœuds.
+2. Supervision, détection d'anomalies et rapport d'écarts entre facturation, panels et réseau.
+3. Mise en place rapide de tunnels Cloudflare et suivi DNS.
+4. Actions synchronisées (suspendre, réactiver) avec confirmation et journal d'audit.
+
+## Principes
+
+- **Pilotage, pas remplacement** : chaque système reste maître de ses données.
+- **Adaptateurs isolés** : un module par système, avec des tests de contrat par version.
+- **Secrets hors dépôt** : aucune clé ni URL de production dans le code.
+- **Audit** : chaque action est journalisée.
+
+## Démarrer
+
+Prérequis : Go 1.25 ou plus récent. Seule dépendance externe : le pilote officiel MongoDB, isolé dans `internal/store/mongostore`.
+
+```sh
+go test ./...                       # tests de contrat, sans aucun serveur réel
+cp cairn.example.json cairn.json    # cairn.json est ignoré par git
+export CAIRN_PTERO_EU_TOKEN=ptla_...  # clé Application, lecture seule suffit
+go run ./cmd/cairn stats
+go run ./cmd/cairn inventory        # ajoute -json pour une sortie JSON
+go run ./cmd/cairn drift            # rapport d'écarts ; code de sortie 2 si écart grave
+go run ./cmd/cairn drift -rules     # liste des règles
+
+# Ces commandes ont besoin de MongoDB (section "store" de cairn.json)
+export CAIRN_MONGO_URI=mongodb://cairn:...@localhost:27017/cairn
+go run ./cmd/cairn inventory -save                          # garde un historique
+go run ./cmd/cairn suspend -service clientxcms:main:1234    # demande confirmation
+go run ./cmd/cairn unsuspend -service clientxcms:main:1234
+go run ./cmd/cairn audit -since 24h
+```
+
+Sources prises en charge : Pterodactyl, Pelican, ClientXCMS, WHMCS (API HTTP publique), Cloudflare et Proxmox VE (ces deux derniers en lecture seule).
+Droits minimaux des clés :
+
+| Système | Lecture (inventory, stats, drift) | En plus pour suspend / unsuspend |
+|---|---|---|
+| ClientXCMS | `customers:index`, `services:index` | `services:suspend`, `services:unsuspend` |
+| Pterodactyl / Pelican | clé Application en lecture sur servers, nodes, allocations, users | écriture sur servers |
+| WHMCS | rôle API limité à `GetClients`, `GetClientsProducts`, restreint par IP | `ModuleSuspend`, `ModuleUnsuspend` |
+| Cloudflare | `Zone Read`, `DNS Read`, et `Cloudflare Tunnel Read` si `account` est renseigné | — (aucune écriture DNS) |
+| Proxmox VE | jeton API avec séparation des privilèges, rôle `PVEAuditor` sur `/` ; variable au format `user@realm!tokenid=secret` | — (aucune action en v1) |
+| MongoDB | — | utilisateur dédié, rôle `readWrite` sur la base `cairn` seulement |
+
+Proxmox utilise souvent un certificat auto-signé : copie `/etc/pve/pve-root-ca.pem` du serveur et indique-le dans `ca_file`. La vérification TLS n'est jamais désactivée.
+
+Une action suit toujours le même chemin : plan affiché, identifiant du service à retaper, action dans la facturation, vérification en relisant la facturation puis le panel, et action directe sur le panel seulement après une seconde confirmation. Une entrée d'audit est écrite avant et après chaque écriture ; si MongoDB est injoignable, rien n'est fait.
+La conception complète est dans [docs/DESIGN.md](docs/DESIGN.md).
+
+## Suivi financier
+
+Cairn tient ton **livre des recettes** et ton **registre des achats** à partir des factures payées
+de ClientXCMS et WHMCS, sans les remplacer, et calcule mois par mois cotisations URSSAF, CFE,
+charges (nœuds, licences Plesk / cPanel, charges récurrentes), résultat et seuil de rentabilité.
+Détails et sources des taux : [docs/FINANCE.md](docs/FINANCE.md).
+
+```sh
+cp finance.example.json finance.json          # ignoré par git : tes chiffres restent chez toi
+go run ./cmd/cairn finance sync               # importe les factures payées (sans doublon)
+go run ./cmd/cairn finance ledger             # livre des recettes ; -kind purchase pour les achats ; -csv
+go run ./cmd/cairn finance report -year 2026  # filtres : -node, -offer, -source, -category ; -csv, -json
+go run ./cmd/cairn finance add-purchase -date 2026-02-15 -amount 49,90 -supplier OVH -method card -ref FR-123 -category matériel
+go run ./cmd/cairn finance cancel -seq 12 -reason "doublon"   # écriture d'annulation, jamais de modification
+go run ./cmd/cairn finance verify             # vérifie que rien n'a été modifié
+```
+
+Permissions en plus : `invoices:index` pour ClientXCMS, `GetInvoices` et `GetInvoice` pour WHMCS.
+
+## Console web
+
+Sous Windows, double-clique sur `start.bat` : il compile Cairn, charge tes jetons depuis `cairn.env.bat`
+(modèle : `cairn.env.example.bat`, ignoré par git), lance la console et ouvre le navigateur.
+Au premier lancement il crée `cairn.json` et `cairn.env.bat` à partir des modèles et les ouvre dans le Bloc-notes.
+`start.bat compte` crée ton compte administrateur. `start.bat demo` montre la console avec des données
+et des systèmes fictifs (compte `demo`, mot de passe `demo-cairn-2026`) : tu peux y tester les actions sans risque.
+
+La console est découpée en espaces, chacun ouvert à un rôle :
+
+| Espace | Rôle | Lecture | Actions |
+|---|---|---|---|
+| Vue d'ensemble | tout compte | tableau de bord, anomalies | |
+| Facturation | `billing` | clients, services, rentabilité, livre des recettes | suspendre / réactiver un service, saisir une recette ou un achat, annuler une écriture, importer les paiements |
+| Infra | `infra` | serveurs, nodes, VM | actualiser l'inventaire, action directe sur le panel quand il n'a pas suivi la facturation |
+| Réseau | `network` | DNS, tunnels | (lecture seule pour l'instant) |
+| Système | `admin` | journal, sources, documentation API | comptes, jetons d'API |
+
+`admin` ouvre tous les espaces. Chaque action relit les sources, montre le plan, demande de retaper
+l'identifiant concerné, puis s'inscrit au journal (intention avant, résultat après, au nom du compte).
+Les formulaires sont protégés (jeton CSRF, même origine), les sessions expirent après 2 h d'inactivité
+et se ferment quand le mot de passe change ou que le compte est désactivé.
+Rendu côté serveur, une seule feuille de style (thème clair et sombre), aucun JavaScript.
+
+```sh
+go run ./cmd/cairn user add -name admin -roles admin        # mot de passe initial tiré au hasard, affiché une fois
+go run ./cmd/cairn user add -name compta -roles billing
+go run ./cmd/cairn user list
+go run ./cmd/cairn user passwd -name compta                # nouveau mot de passe, affiché une fois
+go run ./cmd/cairn user disable -name compta               # désactivé, jamais supprimé (le journal garde qui a fait quoi)
+go run ./cmd/cairn web -refresh 15m -finance finance.json  # http://127.0.0.1:8080
+```
+
+Tant qu'aucun compte n'existe, la console est en lecture seule et n'écoute que sur cette machine.
+Pour l'ouvrir au réseau, il faut TLS et au moins un compte, sinon `cairn web` refuse de démarrer :
+
+```sh
+go run ./cmd/cairn web -listen 0.0.0.0:8443 -tls-cert cert.pem -tls-key key.pem
+```
+
+Derrière un reverse proxy qui ajoute TLS, garde `-listen 127.0.0.1:8080`.
+Les anciennes adresses (`/clients`, `/finance`…) redirigent vers les nouvelles.
+Console de démonstration sans `start.bat` : `CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0`.
+
+## API
+
+La console expose une API JSON sous `/api/v1` : lecture de tout ce que montre la console, avec les mêmes filtres,
+et les mêmes actions qu'elle. Chaque outil reçoit son propre jeton, limité à ses droits :
+`billing`, `infra`, `network`, `audit` en lecture, `billing:write` et `infra:write` pour agir.
+Seule une empreinte SHA-256 du jeton est stockée ; création et révocation sont journalisées.
+Les jetons se gèrent dans Système › Jetons d'API, ou en ligne de commande :
+
+```sh
+go run ./cmd/cairn token create -name grafana -scopes billing,infra -days 365   # affiché une seule fois
+go run ./cmd/cairn token list
+go run ./cmd/cairn token revoke -id 1a2b3c4d
+curl -H "Authorization: Bearer cairn_…" "http://127.0.0.1:8080/api/v1/services?status=active&per_page=50"
+```
+
+Les actions sont des `POST` avec un corps JSON, et demandent la même confirmation que la console :
+
+```sh
+curl -X POST -H "Authorization: Bearer cairn_…" -H "Content-Type: application/json" \
+  -d '{"confirm":"1234"}' "http://127.0.0.1:8080/api/v1/services/clientxcms:main:1234/suspend"
+```
+
+| Route | Droit | Effet |
+|---|---|---|
+| `POST /api/v1/services/{ref}/suspend`, `/unsuspend` | `billing:write` | `confirm` = identifiant du service ; `confirm_server` autorise l'action directe sur le panel si le jeton a aussi `infra:write` |
+| `POST /api/v1/finance/entries` | `billing:write` | inscrit une recette ou un achat |
+| `POST /api/v1/finance/entries/{seq}/cancel` | `billing:write` | contre-écriture, `confirm` = le numéro |
+| `POST /api/v1/finance/sync` | `billing:write` | importe les factures payées |
+| `POST /api/v1/inventory/refresh` | `infra:write` | relit les sources, enregistre l'inventaire |
+
+La liste complète est dans la console (Système › Documentation API) et en OpenAPI 3.1 sur `/api/v1/openapi.json`,
+généré depuis la même table que le routeur. Montants en chaînes décimales (`"12.50"`), 10 requêtes par seconde.
+Le journal nomme l'auteur `api:<nom du jeton>/<id>`.
+
+## Licence
+
+Apache License 2.0. Voir [LICENSE](LICENSE) et [NOTICE](NOTICE).
+
+## Mention d'origine
+
+Par convention, un déploiement de Cairn affiche en bas de page « Propulsé par Cairn » avec un lien vers ce dépôt. Cette mention n'est pas imposée par la licence ; elle est demandée par les mainteneurs.
+
+## Contribuer
+
+Les contributions sont bienvenues. Ouvre d'abord une issue pour discuter d'un changement important.

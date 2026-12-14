@@ -1,0 +1,117 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if $d.Problem}}
+<section class="card empty-state">
+  {{icon "chart"}}
+  <h2>{{$d.Problem}}</h2>
+  {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
+  <p><a class="btn btn-ghost" href="/facturation/rentabilite">Revenir à l'année en cours</a></p>
+</section>
+{{else}}
+<form class="filters" method="get" action="/facturation/rentabilite">
+  <label class="field"><span class="field-label">Année</span><select name="year">{{template "options" $d.Years}}</select></label>
+  <label class="field"><span class="field-label">ou du</span><input type="month" name="from" value="{{$d.From}}" placeholder="AAAA-MM"></label>
+  <label class="field"><span class="field-label">au</span><input type="month" name="to" value="{{$d.To}}" placeholder="AAAA-MM"></label>
+  <label class="field"><span class="field-label">Node</span><select name="node">{{template "options" $d.Nodes}}</select></label>
+  <label class="field"><span class="field-label">Offre</span><select name="offer">{{template "options" $d.Offers}}</select></label>
+  <label class="field"><span class="field-label">Source</span><select name="source">{{template "options" $d.Sources}}</select></label>
+  <label class="field"><span class="field-label">Catégorie</span><select name="category">{{template "options" $d.Cats}}</select></label>
+  <button class="btn" type="submit">Appliquer</button>
+  <a class="btn btn-ghost" href="/facturation/rentabilite">Réinitialiser</a>
+  <a class="btn btn-ghost push" href="{{$d.CSV}}">{{icon "download"}}CSV</a>
+</form>
+
+{{if $d.Filtered}}<div class="banner banner-info">{{icon "alert"}}<div>Filtre actif : la CFE et les charges générales sont exclues, seuls les revenus et coûts attribuables au filtre sont comptés.</div></div>{{end}}
+{{range $d.Report.Alerts}}<div class="banner banner-warn">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+
+{{template "kpis" $d.KPIs}}
+
+<section class="card">
+  <header class="card-head">
+    <h2>Mois par mois</h2>
+    <ul class="legend">
+      <li><span class="swatch swatch-turnover"></span>Chiffre d'affaires</li>
+      <li><span class="swatch swatch-result"></span>Résultat</li>
+      <li><span class="swatch swatch-breakeven"></span>Seuil de rentabilité</li>
+    </ul>
+  </header>
+  {{with $d.Chart}}
+  {{if .Empty}}
+  <div class="empty"><p>Pas encore de recettes ni de charges sur cette période.</p></div>
+  {{else}}
+  <svg class="chart" viewBox="0 0 {{.W}} {{.H}}" role="img" aria-label="Chiffre d'affaires, résultat et seuil de rentabilité par mois">
+    {{range .Ticks}}<line class="grid-line" x1="{{$.Data.Chart.Left}}" x2="{{$.Data.Chart.W}}" y1="{{.Y}}" y2="{{.Y}}"/><text class="axis" x="{{$.Data.Chart.Left}}" dx="-8" y="{{.Y}}" dy="4" text-anchor="end">{{.Label}}</text>{{end}}
+    <line class="zero-line" x1="{{.Left}}" x2="{{.W}}" y1="{{.ZeroY}}" y2="{{.ZeroY}}"/>
+    {{range .Groups}}
+    <g class="month{{if .Future}} future{{end}}">
+      <title>{{.Title}}</title>
+      <rect class="bar-turnover" x="{{.X}}" y="{{.TurnY}}" width="{{.BarW}}" height="{{.TurnH}}" rx="2"/>
+      <rect class="{{if .ResNeg}}bar-loss{{else}}bar-result{{end}}" x="{{.ResX}}" y="{{.ResY}}" width="{{.BarW}}" height="{{.ResH}}" rx="2"/>
+      <text class="axis" x="{{.LabelX}}" y="{{$.Data.Chart.H}}" dy="-12" text-anchor="middle">{{.Label}}</text>
+    </g>
+    {{end}}
+    <polyline class="breakeven" points="{{.Line}}"/>
+    {{range .Dots}}<circle class="breakeven-dot" cx="{{.X}}" cy="{{.Y}}" r="3"/>{{end}}
+  </svg>
+  {{end}}
+  {{end}}
+</section>
+
+<section class="card flush">
+  <header class="card-head"><h2>Détail mensuel</h2><span class="muted small">Taux de cotisations {{$d.Rate}} · {{$d.Activity}}{{if $d.VL}}, versement libératoire{{end}}</span></header>
+  <div class="table-wrap">
+  <table class="table table-num">
+    <thead><tr><th>Mois</th><th class="num">CA</th><th class="num">URSSAF</th><th class="num">CFE</th><th class="num">Nodes</th><th class="num">Récurrent</th><th class="num">Achats</th><th class="num">Frais var.</th><th class="num">Résultat</th><th class="num">Cumul</th><th class="num">Seuil</th><th class="num">Écart</th></tr></thead>
+    <tbody>
+    {{range $d.Rows}}
+    <tr class="{{if .Future}}future{{end}}{{if .Current}} current{{end}}">
+      <td class="nowrap">{{month .Month}}{{if .Current}} <span class="badge badge-info">en cours</span>{{end}}</td>
+      <td class="num strong">{{money .Turnover}}</td>
+      <td class="num">{{money .Contributions}}</td>
+      <td class="num">{{money .CFE}}</td>
+      <td class="num">{{money .NodeCosts}}</td>
+      <td class="num">{{money .Recurring}}</td>
+      <td class="num">{{money .Purchases}}</td>
+      <td class="num">{{money .Variable}}</td>
+      <td class="num strong {{if neg .Result}}neg{{else}}pos{{end}}">{{money .Result}}</td>
+      <td class="num {{if neg .Cumulative}}neg{{end}}">{{money .Cumulative}}</td>
+      <td class="num">{{money .BreakEven}}</td>
+      <td class="num {{if neg .BreakEvenGap}}neg{{else}}pos{{end}}">{{money .BreakEvenGap}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+    <tfoot>
+    {{with $d.Report.Total}}
+    <tr>
+      <th>Total</th>
+      <td class="num">{{money .Turnover}}</td><td class="num">{{money .Contributions}}</td><td class="num">{{money .CFE}}</td><td class="num">{{money .NodeCosts}}</td><td class="num">{{money .Recurring}}</td><td class="num">{{money .Purchases}}</td><td class="num">{{money .Variable}}</td>
+      <td class="num {{if neg .Result}}neg{{else}}pos{{end}}">{{money .Result}}</td><td class="num">{{money .Cumulative}}</td><td class="num">{{money .BreakEven}}</td><td class="num {{if neg .BreakEvenGap}}neg{{else}}pos{{end}}">{{money .BreakEvenGap}}</td>
+    </tr>
+    {{end}}
+    </tfoot>
+  </table>
+  </div>
+</section>
+
+<div class="grid grid-1-1">
+  <section class="card">
+    <header class="card-head"><h2>CFE estimée</h2></header>
+    {{if $d.CFE}}
+    <dl class="facts">
+      {{range $d.CFE}}<div><dt>{{.Year}}</dt><dd><strong>{{money .Amount}}</strong><span class="sub">{{.Note}}</span></dd></div>{{end}}
+    </dl>
+    {{else}}<p class="muted">Non calculée quand un filtre est actif.</p>{{end}}
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>Coûts des machines</h2></header>
+    {{if $d.NodeCosts}}
+    <dl class="facts">
+      {{range $d.NodeCosts}}<div><dt>{{.Name}}{{with .Panel}} <span class="muted">· {{system .}}</span>{{end}}</dt><dd>{{money .Monthly}} / mois{{if .License}}<span class="sub">dont licence {{money .License}}</span>{{end}}</dd></div>{{end}}
+    </dl>
+    {{else}}<p class="muted">Aucune machine déclarée dans finance.json.</p>{{end}}
+  </section>
+</div>
+{{range $d.Report.Notes}}<p class="hint">{{.}}</p>{{end}}
+<p class="hint">{{icon "shield"}}Estimations à partir de ton livre de recettes et de finance.json : elles ne remplacent ni la déclaration URSSAF ni l'avis de CFE. Taux 2026 vérifiés sur service-public.fr.</p>
+{{end}}
+{{end}}
