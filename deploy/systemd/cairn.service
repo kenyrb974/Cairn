@@ -18,8 +18,9 @@ User=cairn
 Group=cairn
 WorkingDirectory=/etc/cairn
 EnvironmentFile=/etc/cairn/cairn.env
-# Listens on this machine only: put a reverse proxy with TLS in front of it.
-ExecStart=/usr/local/bin/cairn web -listen 127.0.0.1:8080 -refresh 15m -finance /etc/cairn/finance.json
+# Listens on this machine only, behind a reverse proxy that adds TLS
+# (-tls-proxy marks cookies Secure). See docs/INSTALL.md.
+ExecStart=/usr/local/bin/cairn web -listen 127.0.0.1:8080 -tls-proxy -refresh 15m -finance /etc/cairn/finance.json
 Restart=on-failure
 RestartSec=5s
 
