@@ -22,5 +22,30 @@
     </form>
     <p class="hint">{{icon "lock"}}Tes autres sessions seront fermées.</p>
   </section>
+  <section class="card">
+    <header class="card-head"><h2>Double authentification</h2>{{if $d.User.HasTOTP}}<span class="badge badge-ok">Active</span>{{else}}<span class="badge badge-muted">Inactive</span>{{end}}</header>
+    {{with $d.TOTPError}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    {{if $d.User.HasTOTP}}
+    <dl class="facts">
+      <div><dt>Active depuis</dt><dd>{{with $d.User.TOTPSince}}{{datetime .}}{{end}}</dd></div>
+      <div><dt>Codes de secours restants</dt><dd>{{$d.CodesLeft}}</dd></div>
+    </dl>
+    <form class="form" method="post" action="/compte/2fa/codes">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <input type="text" name="username" value="{{$d.User.Name}}" autocomplete="username" hidden>
+      <label class="field"><span class="field-label">Mot de passe</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <label class="field"><span class="field-label">Code de l'application (ou code de secours)</span><input name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="32" required></label>
+      <div class="toolbar">
+        <button class="btn" type="submit">{{icon "key"}}Nouveaux codes de secours</button>
+        {{if not $d.Required}}<button class="btn btn-ghost" type="submit" formaction="/compte/2fa/desactiver">Désactiver</button>{{end}}
+      </div>
+    </form>
+    <p class="hint">{{icon "shield"}}Téléphone perdu et plus de code de secours : un autre administrateur la retire dans Système › Comptes, ou « cairn user 2fa-off -name {{$d.User.Name}} » sur le serveur.</p>
+    {{else}}
+    <p class="muted">À la connexion, Cairn demandera en plus du mot de passe un code à 6 chiffres donné par une application d'authentification (Aegis, 2FAS, Google Authenticator, Microsoft Authenticator, Bitwarden…).</p>
+    {{if $d.Required}}<div class="banner banner-warn inline" role="status">{{icon "alert"}}<div>Cette console l'exige : active-la pour accéder aux autres pages.</div></div>{{end}}
+    <p><a class="btn" href="/compte/2fa">{{icon "shield"}}Activer</a></p>
+    {{end}}
+  </section>
 </div>
 {{end}}

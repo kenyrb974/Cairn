@@ -73,3 +73,48 @@ func (s *Store) DisableUser(ctx context.Context, name string, at time.Time) erro
 	}
 	return nil
 }
+
+func (s *Store) SetTOTP(ctx context.Context, name, secret string, since *time.Time, recovery []string) error {
+	var upd bson.D
+	if secret == "" {
+		upd = bson.D{{Key: "$unset", Value: bson.D{{Key: "totp_secret", Value: ""}, {Key: "totp_since", Value: ""}, {Key: "totp_last_step", Value: ""}, {Key: "recovery_codes", Value: ""}}}}
+	} else {
+		var at any
+		if since != nil {
+			at = since.UTC()
+		}
+		upd = bson.D{
+			{Key: "$set", Value: bson.D{{Key: "totp_secret", Value: secret}, {Key: "totp_since", Value: at}, {Key: "recovery_codes", Value: recovery}}},
+			{Key: "$unset", Value: bson.D{{Key: "totp_last_step", Value: ""}}},
+		}
+	}
+	res, err := s.db.Collection("users").UpdateOne(ctx, bson.D{{Key: "name", Value: name}}, upd)
+	if err == nil && res.MatchedCount == 0 {
+		return store.ErrNotFound
+	}
+	return err
+}
+
+// UseTOTPStep only moves the step forward, in one atomic update, so two
+// logins racing with the same code cannot both pass.
+func (s *Store) UseTOTPStep(ctx context.Context, name string, step int64) (bool, error) {
+	filter := bson.D{{Key: "name", Value: name}, {Key: "$or", Value: bson.A{
+		bson.D{{Key: "totp_last_step", Value: bson.D{{Key: "$exists", Value: false}}}},
+		bson.D{{Key: "totp_last_step", Value: bson.D{{Key: "$lt", Value: step}}}},
+	}}}
+	res, err := s.db.Collection("users").UpdateOne(ctx, filter, bson.D{{Key: "$set", Value: bson.D{{Key: "totp_last_step", Value: step}}}})
+	if err != nil {
+		return false, err
+	}
+	return res.MatchedCount == 1, nil
+}
+
+func (s *Store) UseRecoveryCode(ctx context.Context, name, hash string) (bool, error) {
+	res, err := s.db.Collection("users").UpdateOne(ctx,
+		bson.D{{Key: "name", Value: name}, {Key: "recovery_codes", Value: hash}},
+		bson.D{{Key: "$pull", Value: bson.D{{Key: "recovery_codes", Value: hash}}}})
+	if err != nil {
+		return false, err
+	}
+	return res.MatchedCount == 1, nil
+}

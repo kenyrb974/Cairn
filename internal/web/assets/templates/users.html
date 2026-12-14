@@ -5,17 +5,19 @@
     <header class="card-head"><h2>Comptes</h2></header>
     <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>Compte</th><th>Rôles</th><th>Créé</th><th>État</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <thead><tr><th>Compte</th><th>Rôles</th><th>Créé</th><th>2FA</th><th>État</th><th><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>
       {{range $d.Users}}
       <tr>
         <td><span class="strong">{{.Name}}</span>{{if .Self}}<span class="sub">toi</span>{{end}}</td>
         <td class="wrap">{{join .Labels ", "}}</td>
         <td class="small">{{date .CreatedAt}}<span class="sub">{{.CreatedBy}}</span></td>
+        <td>{{if .HasTOTP}}<span class="badge badge-ok">Oui</span>{{else}}<span class="badge badge-muted">Non</span>{{end}}</td>
         <td>{{if .DisabledAt}}<span class="badge badge-muted">Désactivé</span>{{else}}<span class="badge badge-ok">Actif</span>{{end}}</td>
         <td>{{if and (not .Self) (not .DisabledAt)}}
           <div class="row-actions">
             <form method="post" action="/systeme/comptes/{{.Name}}/mot-de-passe"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Nouveau mot de passe</button></form>
+            {{if .HasTOTP}}<form method="post" action="/systeme/comptes/{{.Name}}/2fa/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer la 2FA</button></form>{{end}}
             <form method="post" action="/systeme/comptes/{{.Name}}/desactiver"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Désactiver</button></form>
           </div>
         {{end}}</td>
