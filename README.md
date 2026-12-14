@@ -103,6 +103,30 @@ go run ./cmd/cairn finance verify             # vérifie que rien n'a été modi
 
 Permissions en plus : `invoices:index` pour ClientXCMS, `GetInvoices` et `GetInvoice` pour WHMCS.
 
+## Tâches planifiées et suspension des impayés
+
+Cairn peut faire tourner seul l'inventaire, l'import des paiements, un rapport d'écarts quotidien, un rapport
+hebdomadaire et la suspension des services impayés. Tout se règle dans `tasks.json` (ignoré par git) :
+
+```sh
+cp tasks.example.json tasks.json
+go run ./cmd/cairn tasks list                                 # tâches actives et prochain passage
+go run ./cmd/cairn tasks run -name drift_report               # lance une tâche tout de suite
+go run ./cmd/cairn tasks run -name overdue -simulate          # qui serait suspendu, sans rien toucher
+go run ./cmd/cairn tasks serve                                # tourne jusqu'à Ctrl-C
+go run ./cmd/cairn web -tasks tasks.json                      # ou à côté de la console
+```
+
+Plannings : `every 15m`, `daily 06:00`, `weekly mon 07:00`, à l'heure de `time_zone`. Les rapports
+sont écrits dans `reports/` (texte et JSON) et chaque passage est inscrit au journal (`task.<nom>`).
+
+La suspension des impayés (`overdue`) vise les services actifs dont l'échéance est dépassée de plus de
+`grace_days` jours. Elle est **en simulation par défaut** : seul `"mode": "apply"` agit. Même en réel,
+elle suspend au plus `max_per_run` services par passage (5), ne fait rien s'il y a plus de `abort_above`
+candidats (20, signe d'une erreur de facturation), respecte les exclusions (service, client, produit) et
+passe par le même chemin que `cairn suspend` : facturation d'abord, vérification, journal avant et après.
+L'action directe sur le panel n'a lieu que si `panel_fallback` est activé. Détails : [docs/DESIGN.md](docs/DESIGN.md) (5.4 et 5.5).
+
 ## Console web
 
 Sous Windows, double-clique sur `start.bat` : il compile Cairn, charge tes jetons depuis `cairn.env.bat`
