@@ -630,7 +630,9 @@ func TestAPIPanelNeedsInfraWrite(t *testing.T) {
 	if code != 200 || body["status"] != "billing_only" || f.suspended["11"] {
 		t.Fatalf("billing-only token: %d %v", code, body)
 	}
+	f.mu.Lock() // the refresh after the action reads it in the background
 	f.status["101"] = core.StatusActive
+	f.mu.Unlock()
 	both := newToken(t, st, store.ScopeBillingWrite, store.ScopeInfraWrite)
 	code, body = apiPost(t, h, both, path, actionIn{Confirm: "101", ConfirmServer: "11"})
 	if code != 200 || body["status"] != "done" || !f.suspended["11"] {

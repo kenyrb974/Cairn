@@ -21,7 +21,7 @@ Cairn ne remplace pas les outils existants. Il les relie :
 4. **Gestion des annonces et maintenances** : publication d'annonces, fenêtres de maintenance planifiées, mises à jour d'incidents et bandeaux d'information.
 5. **Réseau et tunnels Cloudflare** : mise en place rapide de tunnels Cloudflare, suivi DNS et détection d'IP orphelines.
 6. **Actions synchronisées et sécurisées** : suspension / réactivation avec confirmation, contrôle d'accès par rôles (`billing`, `infra`, `network`, `admin`) et journal d'audit complet.
-7. **Alertes et intégrations** : notifications configurables (webhooks, Discord, e-mail), API REST JSON (`/api/v1`) avec jetons à droits limités et documentation OpenAPI.
+7. **Alertes et intégrations** : alertes Discord, Telegram, e-mail et webhook (anomalie grave, action échouée, source injoignable, puis retour à la normale), API REST JSON (`/api/v1`) avec jetons à droits limités et documentation OpenAPI.
 8. **Suivi financier et rentabilité** : livre des recettes, registre des achats, charges par nœud, cotisations et seuil de rentabilité.
 
 ## Principes
@@ -127,12 +127,22 @@ Les formulaires sont protégés (jeton CSRF, même origine), les sessions expire
 et se ferment quand le mot de passe change ou que le compte est désactivé.
 Rendu côté serveur, une seule feuille de style (thème clair et sombre), aucun JavaScript.
 
+**Double authentification.** Chaque compte peut l'activer dans Mon compte : Cairn affiche un QR code
+à scanner avec une application d'authentification (Aegis, 2FAS, Google Authenticator, Bitwarden…),
+puis la connexion demande, après le mot de passe, le code à 6 chiffres. Dix codes de secours à usage
+unique s'affichent une seule fois à l'activation (seule leur empreinte est gardée). Un code n'est jamais
+accepté deux fois, et cinq codes faux renvoient au mot de passe. Activer ou retirer la double
+authentification ferme les autres sessions du compte. Téléphone perdu : un autre administrateur la retire
+dans Système › Comptes, ou `cairn user 2fa-off` sur le serveur. Avec `cairn web -require-2fa`, un compte
+sans double authentification ne voit que la page qui l'active.
+
 ```sh
 go run ./cmd/cairn user add -name admin -roles admin        # mot de passe initial tiré au hasard, affiché une fois
 go run ./cmd/cairn user add -name compta -roles billing
 go run ./cmd/cairn user list
 go run ./cmd/cairn user passwd -name compta                # nouveau mot de passe, affiché une fois
 go run ./cmd/cairn user disable -name compta               # désactivé, jamais supprimé (le journal garde qui a fait quoi)
+go run ./cmd/cairn user 2fa-off -name compta               # retire la double authentification (téléphone perdu)
 go run ./cmd/cairn web -refresh 15m -finance finance.json  # http://127.0.0.1:8080
 ```
 
@@ -180,6 +190,49 @@ curl -X POST -H "Authorization: Bearer cairn_…" -H "Content-Type: application/
 La liste complète est dans la console (Système › Documentation API) et en OpenAPI 3.1 sur `/api/v1/openapi.json`,
 généré depuis la même table que le routeur. Montants en chaînes décimales (`"12.50"`), 10 requêtes par seconde.
 Le journal nomme l'auteur `api:<nom du jeton>/<id>`.
+
+## Alertes
+
+Cairn prévient sur Discord, Telegram, par e-mail ou sur n'importe quel webhook quand :
+
+| Événement | `events` | Quand |
+|---|---|---|
+| Anomalie grave | `drift` | un écart de gravité haute apparaît (D01, D02, D09, D10), puis quand il est résolu |
+| Source injoignable | `source` | une source ne répond plus à l'actualisation, puis quand elle répond de nouveau |
+| Action échouée | `action` | une suspension ou réactivation échoue ou reste à moitié faite, un import de paiements ou une actualisation échoue |
+
+Les canaux se déclarent dans la section `alerts` de `cairn.json` (voir `cairn.example.json`). Comme pour les sources,
+le fichier ne contient aucun secret : il nomme la variable d'environnement qui contient l'adresse du webhook,
+le jeton du bot ou le mot de passe SMTP.
+
+```json
+"alerts": {
+  "repeat": "6h",
+  "channels": [
+    {"type": "discord", "url_env": "CAIRN_DISCORD_WEBHOOK"},
+    {"type": "telegram", "token_env": "CAIRN_TELEGRAM_TOKEN", "chat_id": "-1001234567890", "events": ["drift", "source"]},
+    {"type": "email", "smtp": "smtp.example.com:587", "username": "cairn@example.com", "password_env": "CAIRN_SMTP_PASSWORD",
+     "from": "Cairn <cairn@example.com>", "to": ["ops@example.com"], "events": ["action"]},
+    {"type": "webhook", "name": "uptime", "url_env": "CAIRN_ALERT_WEBHOOK"}
+  ]
+}
+```
+
+- **Discord** : Paramètres du salon › Intégrations › Webhooks, copie l'URL dans la variable. Les mentions (`@everyone`) sont toujours désactivées.
+- **Telegram** : crée un bot avec @BotFather, ajoute-le au groupe ; `chat_id` est l'identifiant du groupe ou du canal.
+- **E-mail** : port 465 en TLS direct, sinon STARTTLS obligatoire (seul un serveur SMTP sur la même machine peut s'en passer).
+- **Webhook** : un `POST` JSON (`kind`, `title`, `lines`, `resolved`, `time`, `text`) vers l'adresse donnée.
+- `events` limite un canal à certains événements (tous par défaut). `repeat` rappelle un problème qui dure (6 h par défaut, `"0"` pour ne jamais rappeler).
+
+Une anomalie ou une panne n'est envoyée qu'une fois, puis rappelée selon `repeat`, et un message signale son retour à la normale.
+La surveillance suit chaque actualisation de l'inventaire : lance la console avec `-refresh 15m` pour qu'elle tourne seule.
+Un canal en échec est noté dans la sortie de `cairn web` et n'empêche pas les autres.
+
+```sh
+go run ./cmd/cairn alert test                 # envoie un message de test sur chaque canal
+go run ./cmd/cairn drift -alert               # pour une tâche planifiée : envoie les écarts graves et les sources en erreur
+go run ./cmd/cairn web -refresh 15m           # surveille en continu
+```
 
 ## Licence
 

@@ -14,5 +14,10 @@ set "CAIRN_WHMCS_SECRET="
 set "CAIRN_CF_TOKEN="
 set "CAIRN_PVE_TOKEN="
 
+rem Alertes (section "alerts" de cairn.json) : ne garde que tes canaux.
+set "CAIRN_DISCORD_WEBHOOK="
+set "CAIRN_TELEGRAM_TOKEN="
+set "CAIRN_SMTP_PASSWORD="
+
 rem Seulement si la console doit ecouter sur le reseau (avec -tls-cert et -tls-key) :
 rem set "CAIRN_WEB_PASSWORD="

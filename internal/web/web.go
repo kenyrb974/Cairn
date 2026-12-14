@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -47,6 +48,8 @@ type Server struct {
 	// RequireTOTP sends every account without two-factor login to the
 	// page that turns it on, and refuses everything else until it is on.
 	RequireTOTP bool
+	// Alerts receives failed actions and each saved inventory (nil: none).
+	Alerts *alert.Monitor
 
 	pages        map[string]*template.Template
 	limiter      *limiter

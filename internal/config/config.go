@@ -10,6 +10,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/kenyrb974/cairn/internal/alert"
 )
 
 type Source struct {
@@ -45,6 +47,9 @@ type Config struct {
 	Sources []Source `json:"sources"`
 	Store   *Store   `json:"store,omitempty"`
 	Mapping string   `json:"mapping,omitempty"` // path to mapping.json
+	// Alerts sends anomalies, failed actions and unreachable sources to
+	// Discord, Telegram, e-mail or a webhook.
+	Alerts *alert.Config `json:"alerts,omitempty"`
 }
 
 // Load reads the file, resolves secrets from the environment and validates.
@@ -115,6 +120,11 @@ func (c *Config) resolve(getenv func(string) string) error {
 				errs = append(errs, fmt.Errorf("store: invalid inventory_ttl %q", st.InventoryTTL))
 			}
 			st.TTL = d
+		}
+	}
+	if c.Alerts != nil {
+		if err := c.Alerts.Resolve(getenv); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)

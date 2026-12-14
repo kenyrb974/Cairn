@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -72,7 +73,8 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			logf("CAIRN_WEB_PASSWORD n'est plus utilisé : la console a des comptes (cairn user add).")
 		}
 		srv := &web.Server{Store: st, SettingsPath: *settings, Loc: loc, Version: Version, StaleAfter: *stale, RefreshEvery: *refresh,
-			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, RequireTOTP: *require2FA}
+			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, RequireTOTP: *require2FA,
+			Alerts: sess.monitor(logf)}
 		hasCtx, cancelHas := context.WithTimeout(context.Background(), 30*time.Second)
 		hasAccounts, err := srv.HasAccounts(hasCtx)
 		cancelHas()
@@ -90,7 +92,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
 		if *refresh > 0 {
-			go refreshLoop(ctx, sess, st, *refresh, f.timeout, logf)
+			go refreshLoop(ctx, sess, st, srv.Alerts, *refresh, f.timeout, logf)
 		}
 
 		hs := &http.Server{
@@ -118,6 +120,12 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			scheme = "https"
 		}
 		logf("console Cairn sur %s://%s (Ctrl-C pour arrêter)", scheme, *listen)
+		if srv.Alerts.Enabled() {
+			logf("alertes : %d canal(aux) configuré(s)", len(srv.Alerts.Notifiers))
+			if *refresh == 0 {
+				logf("alertes : sans -refresh, seules les actualisations et actions faites dans la console les déclenchent")
+			}
+		}
 		if !hasAccounts {
 			logf("aucun compte : console en lecture seule, réservée à cette machine. Pour agir : cairn user add -name ton-nom -roles admin")
 		}
@@ -189,7 +197,7 @@ func (o liveOperator) PaymentSources() []finance.PaymentSource {
 
 // refreshLoop collects every source and saves the inventory, now and then
 // at each tick. Collecting only reads the sources.
-func refreshLoop(ctx context.Context, sess *session, st store.Store, every, timeout time.Duration, logf func(string, ...any)) {
+func refreshLoop(ctx context.Context, sess *session, st store.Store, alerts *alert.Monitor, every, timeout time.Duration, logf func(string, ...any)) {
 	run := func() {
 		c, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
@@ -199,6 +207,7 @@ func refreshLoop(ctx context.Context, sess *session, st store.Store, every, time
 			return
 		}
 		logf("inventaire actualisé : %d services, %d serveurs, %d source(s) en erreur", len(inv.Services), len(inv.Servers), len(inv.Errors))
+		alerts.Inventory(c, inv)
 	}
 	run()
 	t := time.NewTicker(every)

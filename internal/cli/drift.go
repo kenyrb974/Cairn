@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -17,14 +18,25 @@ func init() {
 			var f collectFlags
 			f.bind(fs)
 			rules := fs.Bool("rules", false, "list the rules and exit")
+			sendAlerts := fs.Bool("alert", false, "send the high severity findings and the sources in error to the alert channels of cairn.json")
 			return func(env Env) error {
 				if *rules {
 					printRules(env.Out)
 					return nil
 				}
-				inv, err := f.collect(env)
+				s, err := f.open(env)
 				if err != nil {
 					return err
+				}
+				ctx, cancel := f.context()
+				defer cancel()
+				inv := s.collect(ctx)
+				if *sendAlerts {
+					m := s.monitor(stderrLog(env))
+					if m == nil {
+						return errors.New(`-alert: no "alerts" section in the configuration`)
+					}
+					m.Inventory(ctx, inv) // a fresh monitor: everything is reported
 				}
 				r := drift.Analyze(inv)
 				if f.json {

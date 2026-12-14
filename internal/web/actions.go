@@ -135,6 +135,9 @@ func (s *Server) runAction(ctx context.Context, op action.Op, ref, actor, confir
 		res.Status = "failed"
 		res.Error = actionErrorFR(err)
 	}
+	if res.Status == "failed" || res.Status == "billing_only" {
+		go s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, string(op), ref, res.Error)
+	}
 	if asked >= 1 && res.Status != "refused" {
 		go s.refreshQuietly() // the stored inventory shows the new state
 	}
@@ -227,7 +230,9 @@ func (s *Server) refreshQuietly() {
 	inv := s.Operator.Collect(ctx)
 	if err := s.Store.SaveInventory(ctx, inv); err != nil {
 		s.Logf("web: inventaire après action : %v", err)
+		return
 	}
+	s.Alerts.Inventory(ctx, inv)
 }
 
 // --- inventory refresh --------------------------------------------------------------
@@ -243,10 +248,12 @@ func (s *Server) refreshInventory(ctx context.Context, actor string) (*core.Inve
 	inv := s.Operator.Collect(ctx)
 	if err := s.Store.SaveInventory(ctx, inv); err != nil {
 		s.auditEvent(ctx, actor, "inventory.refresh", "inventory", store.StepFailed, err.Error())
+		go s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, "inventory.refresh", "inventory", err.Error())
 		return nil, err
 	}
 	s.auditEvent(ctx, actor, "inventory.refresh", "inventory", store.StepDone,
 		fmt.Sprintf("%d services, %d serveurs, %d source(s) en erreur", len(inv.Services), len(inv.Servers), len(inv.Errors)))
+	go s.Alerts.Inventory(context.WithoutCancel(ctx), inv)
 	return inv, nil
 }
 
@@ -534,6 +541,7 @@ func (s *Server) importPayments(ctx context.Context, actor string) ([]syncOut, e
 		step := store.StepDone
 		if r.Err != nil {
 			o.Error, step = r.Err.Error(), store.StepFailed
+			go s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, "finance.sync", r.Source, o.Error)
 		}
 		s.auditEvent(ctx, actor, "finance.sync", r.Source, step, fmt.Sprintf("%d ajoutées, %d déjà inscrites %s", r.Added, r.Skipped, o.Error))
 		out = append(out, o)
