@@ -1,0 +1,29 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="grid grid-1-1">
+  <section class="card">
+    <header class="card-head"><h2>1. Ajoute Cairn dans ton application</h2></header>
+    {{if $d.Required}}<div class="banner banner-warn inline" role="status">{{icon "alert"}}<div>Cette console exige la double authentification : active-la pour continuer.</div></div>{{end}}
+    <p class="muted">Scanne ce code avec ton application d'authentification (Aegis, 2FAS, Google Authenticator, Microsoft Authenticator, Bitwarden…).</p>
+    {{if $d.QR}}<div class="qr">{{$d.QR}}</div>{{end}}
+    <p class="muted small">Sans appareil photo, saisis la clé à la main (type « basé sur l'heure », 6 chiffres, 30 secondes) :</p>
+    <code class="secret">{{$d.Secret}}</code>
+    <form method="post" action="/compte/2fa/nouveau">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <p class="hint">{{icon "lock"}}Ne partage ni ce code ni cette clé.<button class="btn btn-ghost btn-sm" type="submit">Tirer une autre clé</button></p>
+    </form>
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>2. Confirme</h2></header>
+    {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    <form class="form" method="post" action="/compte/2fa/activer">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <input type="text" name="username" value="{{$.Viewer.Name}}" autocomplete="username" hidden>
+      <label class="field"><span class="field-label">Code à 6 chiffres affiché par l'application</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus></label>
+      <label class="field"><span class="field-label">Mot de passe</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <div class="toolbar"><button class="btn" type="submit">{{icon "shield"}}Activer la double authentification</button></div>
+    </form>
+    <p class="hint">{{icon "key"}}Ensuite, dix codes de secours s'affichent une seule fois : note-les ailleurs que sur le téléphone.</p>
+  </section>
+</div>
+{{end}}

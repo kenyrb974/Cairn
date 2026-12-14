@@ -37,6 +37,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 	stale := fs.Duration("stale", 24*time.Hour, "warn when the inventory is older than this")
 	certFile := fs.String("tls-cert", "", "TLS certificate (PEM)")
 	keyFile := fs.String("tls-key", "", "TLS private key (PEM)")
+	require2FA := fs.Bool("require-2fa", false, "every account must turn on two-factor login (Mon compte) before using the console")
 	return func(env Env) error {
 		useTLS := *certFile != "" || *keyFile != ""
 		if useTLS && (*certFile == "" || *keyFile == "") {
@@ -71,7 +72,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			logf("CAIRN_WEB_PASSWORD n'est plus utilisé : la console a des comptes (cairn user add).")
 		}
 		srv := &web.Server{Store: st, SettingsPath: *settings, Loc: loc, Version: Version, StaleAfter: *stale, RefreshEvery: *refresh,
-			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second}
+			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, RequireTOTP: *require2FA}
 		hasCtx, cancelHas := context.WithTimeout(context.Background(), 30*time.Second)
 		hasAccounts, err := srv.HasAccounts(hasCtx)
 		cancelHas()

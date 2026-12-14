@@ -438,3 +438,7 @@ input:hover, select:hover { border-color: var(--muted); }
   .card, .kpi { box-shadow: none; break-inside: avoid; }
   body { background: #fff; }
 }
+
+/* Two-factor setup: the QR code stays dark on white in both themes. */
+.qr { width: 216px; max-width: 100%; margin: 12px 0; padding: 0; background: #fff; border-radius: var(--radius-sm); line-height: 0; }
+.qr svg { width: 100%; height: auto; display: block; }

@@ -44,11 +44,15 @@ type Server struct {
 	// RefreshEvery is shown in the header when a background refresh runs.
 	RefreshEvery time.Duration
 	Logf         func(format string, args ...any)
+	// RequireTOTP sends every account without two-factor login to the
+	// page that turns it on, and refuses everything else until it is on.
+	RequireTOTP bool
 
 	pages        map[string]*template.Template
 	limiter      *limiter
 	loginLimiter *limiter
 	sessions     sessions
+	challenges   challenges
 	busy         sync.Mutex // one action on the sources at a time
 }
 
@@ -93,6 +97,12 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /deconnexion", s.logout)
 	mux.HandleFunc("GET /compte", s.writer("", s.account))
 	mux.HandleFunc("POST /compte", s.writer("", s.changePassword))
+	mux.HandleFunc("POST /connexion/code", s.loginCode)
+	mux.HandleFunc("GET /compte/2fa", s.writer("", s.totpSetup))
+	mux.HandleFunc("POST /compte/2fa/nouveau", s.writer("", s.totpNew))
+	mux.HandleFunc("POST /compte/2fa/activer", s.writer("", s.totpEnable))
+	mux.HandleFunc("POST /compte/2fa/desactiver", s.writer("", s.totpDisable))
+	mux.HandleFunc("POST /compte/2fa/codes", s.writer("", s.totpNewCodes))
 
 	// Vue d'ensemble: every account.
 	mux.HandleFunc("GET /{$}", s.dashboard)
@@ -135,6 +145,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /systeme/comptes", s.writer(adm, s.userCreate))
 	mux.HandleFunc("POST /systeme/comptes/{name}/desactiver", s.writer(adm, s.userDisable))
 	mux.HandleFunc("POST /systeme/comptes/{name}/mot-de-passe", s.writer(adm, s.userReset))
+	mux.HandleFunc("POST /systeme/comptes/{name}/2fa/retirer", s.writer(adm, s.userTOTPOff))
 
 	// Addresses of earlier versions, for bookmarks.
 	for old, now := range legacyPaths {
