@@ -43,7 +43,10 @@ type Server struct {
 	StaleAfter time.Duration
 	// RefreshEvery is shown in the header when a background refresh runs.
 	RefreshEvery time.Duration
-	Logf         func(format string, args ...any)
+	// BehindTLSProxy: a reverse proxy terminates TLS in front of Cairn, so
+	// cookies are marked Secure although the request arrives in plain HTTP.
+	BehindTLSProxy bool
+	Logf           func(format string, args ...any)
 
 	pages        map[string]*template.Template
 	limiter      *limiter
