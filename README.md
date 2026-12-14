@@ -1,23 +1,28 @@
 # Cairn
 
-Un panel de pilotage open source pour hébergeurs : facturation, panels de jeux, réseau (mise en place rapide de tunnels Cloudflare), supervision et gestion des erreurs dans une seule vue.
+Un panel de pilotage open source pour hébergeurs : facturation, panels de jeux, réseau (mise en place rapide de tunnels Cloudflare), supervision, gestion des erreurs, annonces et pages de statut dans une seule vue.
 
 ## Objectif
 
 Cairn ne remplace pas les outils existants. Il les relie :
 
-- **Facturation** : ClientXCMS, WHMCS (services, statuts, échéances).
+- **Facturation** : ClientXCMS, WHMCS (services, statuts, échéances, suivi financier).
 - **Panels de jeux** : Pterodactyl, Pelican (serveurs, nœuds, allocations).
-- **Virtualisation** : Proxmox.
+- **Virtualisation** : Proxmox (nœuds, VM et conteneurs).
 - **Réseau** : Cloudflare (DNS, mise en place rapide de tunnels Cloudflare), pare-feu des nœuds, IPAM.
-- **Supervision et gestion des erreurs** : détection d'anomalies et d'écarts entre systèmes, suivi de l'état des sources et journalisation des erreurs.
+- **Supervision et gestion des erreurs** : détection d'anomalies et d'écarts entre systèmes, suivi de l'état des sources, alertes et journalisation des erreurs.
+- **Communication et statut** : gestion des annonces, maintenances planifiées et pages de statut (status pages) publiques ou privées.
 
 ## Fonctionnalités
 
-1. Inventaire en lecture seule de clients, services, serveurs et nœuds.
-2. Supervision, détection d'anomalies et rapport d'écarts entre facturation, panels et réseau.
-3. Mise en place rapide de tunnels Cloudflare et suivi DNS.
-4. Actions synchronisées (suspendre, réactiver) avec confirmation et journal d'audit.
+1. **Inventaire unifié** : vue centralisée des clients, services, serveurs, nœuds, VM et allocations.
+2. **Supervision et gestion des erreurs** : détection d'anomalies, rapport d'écarts entre facturation, panels et réseau, et suivi de la santé des sources.
+3. **Pages de statut (status pages)** : suivi de disponibilité en temps réel des nœuds, panels et services, historique des incidents et temps de fonctionnement (uptime).
+4. **Gestion des annonces et maintenances** : publication d'annonces, fenêtres de maintenance planifiées, mises à jour d'incidents et bandeaux d'information.
+5. **Réseau et tunnels Cloudflare** : mise en place rapide de tunnels Cloudflare, suivi DNS et détection d'IP orphelines.
+6. **Actions synchronisées et sécurisées** : suspension / réactivation avec confirmation, contrôle d'accès par rôles (`billing`, `infra`, `network`, `admin`) et journal d'audit complet.
+7. **Alertes et intégrations** : notifications configurables (webhooks, Discord, e-mail), API REST JSON (`/api/v1`) avec jetons à droits limités et documentation OpenAPI.
+8. **Suivi financier et rentabilité** : livre des recettes, registre des achats, charges par nœud, cotisations et seuil de rentabilité.
 
 ## Principes
 
