@@ -249,6 +249,9 @@ func TestStaticAssets(t *testing.T) {
 	if res.StatusCode != 200 || !strings.Contains(body, "--accent") {
 		t.Fatalf("css: %d", res.StatusCode)
 	}
+	if !strings.Contains(body, "prefers-color-scheme: light") {
+		t.Error("light theme missing")
+	}
 	if !strings.HasPrefix(res.Header.Get("Content-Type"), "text/css") {
 		t.Errorf("css content type %q", res.Header.Get("Content-Type"))
 	}

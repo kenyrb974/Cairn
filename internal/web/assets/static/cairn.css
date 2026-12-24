@@ -1,5 +1,5 @@
 /* Cairn console — one stylesheet, no framework, no JavaScript.
-   "Granit": dark, compact, flat. Surfaces are told apart by tone, not by
+   "Granit": compact and flat, dark or light with the system setting. Surfaces are told apart by tone, not by
    borders, and colour is kept for states and links.
    Design tokens first; every component below uses them only. */
 
@@ -15,6 +15,7 @@
   --mono: "Martian Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
 
   --rail: #161b1e;
+  --rail-active: #2e363c;
   --bg: #1d2327;
   --field: #171d20;
   --surface: #252c31;
@@ -22,6 +23,7 @@
   --border: #353f45;
   --border-strong: #4c5960;
   --track: #3a454c;
+  --hover: #4c5960;
   --text: #edf0ef;
   --text-2: #c6cecf;
   --muted: #9caaad;
@@ -34,6 +36,7 @@
   --ok: #86cba0;      --ok-soft: #2a3b34;
   --warn: #ecba55;    --warn-soft: #40382a;
   --bad: #ff8f7c;     --bad-soft: #46302f;
+  --bad-hover: color-mix(in srgb, var(--bad) 80%, #fff);
   --info: #93cbe0;    --info-soft: #2b3b44;
   --neutral-soft: #333d43;
 
@@ -44,8 +47,46 @@
 
   --radius: 4px;
   --radius-sm: 3px;
-  --focus: 0 0 0 2px #93cbe0;
+  --focus: 0 0 0 2px var(--accent);
   --sidebar: 212px;
+}
+
+/* Same stone in daylight. Paper takes it too: dark tokens would print pale text. */
+@media print, (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+
+    --rail: #d2d9dc;
+    --rail-active: #fafbfb;
+    --bg: #e7ebec;
+    --field: #ffffff;
+    --surface: #fafbfb;
+    --surface-2: #dce2e5;
+    --border: #d3dadd;
+    --border-strong: #829096;
+    --track: #d3dadd;
+    --hover: #c3cdd1;
+    --text: #151d21;
+    --text-2: #344147;
+    --muted: #4d5b61;
+
+    --accent: #1d5a72;
+    --accent-hover: #123f51;
+    --accent-soft: #d8e6ec;
+    --accent-text: #ffffff;
+
+    --ok: #1c6840;      --ok-soft: #d6e9dd;
+    --warn: #7a4f00;    --warn-soft: #f5e3b8;
+    --bad: #a62f1b;     --bad-soft: #f6d9d3;
+    --bad-hover: #842313;
+    --info: #1d5a72;    --info-soft: #cfe1e9;
+    --neutral-soft: #dce2e5;
+
+    --chart-turnover: #2f7591;
+    --chart-result: #3f9264;
+    --chart-loss: #c64a34;
+    --chart-breakeven: #a66f00;
+  }
 }
 
 /* --- base ---------------------------------------------------------------- */
@@ -126,7 +167,7 @@ code {
 }
 .nav a .icon { color: var(--muted); }
 .nav a:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
-.nav a[aria-current="page"] { background: var(--surface-2); color: var(--text); font-weight: 600; }
+.nav a[aria-current="page"] { background: var(--rail-active); color: var(--text); font-weight: 600; }
 .nav a[aria-current="page"] .icon { color: var(--accent); }
 
 .sidebar-foot { margin-top: auto; padding: 16px 10px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -282,11 +323,11 @@ a.kpi:hover { text-decoration: none; color: var(--text); background: var(--surfa
 }
 .btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--accent-text); text-decoration: none; }
 .btn-ghost { background: var(--surface-2); color: var(--text-2); border-color: transparent; }
-.btn-ghost:hover { background: var(--border-strong); color: var(--text); border-color: transparent; }
+.btn-ghost:hover { background: var(--hover); color: var(--text); border-color: transparent; }
 .btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
 .push { margin-left: auto; }
 .btn-danger { background: var(--bad); border-color: var(--bad); color: var(--accent-text); }
-.btn-danger:hover { background: color-mix(in srgb, var(--bad) 80%, #fff); border-color: transparent; color: var(--accent-text); }
+.btn-danger:hover { background: var(--bad-hover); border-color: transparent; color: var(--accent-text); }
 .btn-sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
 .btn .icon { width: 15px; height: 15px; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -508,15 +549,7 @@ input:hover, select:hover { border-color: var(--muted); }
   .sidebar, .filters, .pager, .skip, .footer, .toolbar { display: none; }
   .app { display: block; }
   .card, .kpi { border: 1px solid var(--border); break-inside: avoid; }
-  /* Ink on paper: the dark tokens would print pale text on white. */
-  :root {
-    color-scheme: light;
-    --bg: #fff; --surface: #fff; --surface-2: #f0f2f3; --border: #d5dadd; --border-strong: #9aa5aa; --track: #e2e6e8;
-    --text: #12191d; --text-2: #333d43; --muted: #56636a; --accent: #1f5a70; --accent-soft: #e6eef1;
-    --ok: #1d6b41; --warn: #7a5200; --bad: #a8301c; --info: #1f5a70;
-    --ok-soft: #e6f1ea; --warn-soft: #f8efd9; --bad-soft: #f9e6e2; --info-soft: #e6eef1; --neutral-soft: #eef0f1;
-    --chart-turnover: #1f5a70; --chart-result: #1d6b41; --chart-loss: #a8301c; --chart-breakeven: #9a6a00;
-  }
+  :root { --bg: #fff; --surface: #fff; }
 }
 
 /* Collapsible block (details/summary, no script) */

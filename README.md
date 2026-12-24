@@ -183,7 +183,7 @@ La console est découpée en espaces, chacun ouvert à un rôle :
 l'identifiant concerné, puis s'inscrit au journal (intention avant, résultat après, au nom du compte).
 Les formulaires sont protégés (jeton CSRF, même origine), les sessions expirent après 2 h d'inactivité
 et se ferment quand le mot de passe change ou que le compte est désactivé.
-Rendu côté serveur, une seule feuille de style (thème sombre, polices embarquées), aucun JavaScript.
+Rendu côté serveur, une seule feuille de style (thèmes clair et sombre selon le système, polices embarquées), aucun JavaScript.
 
 **Double authentification.** Chaque compte peut l'activer dans Mon compte : Cairn affiche un QR code
 à scanner avec une application d'authentification (Aegis, 2FAS, Google Authenticator, Bitwarden…),
