@@ -150,7 +150,7 @@ func TestSearchPageRenders(t *testing.T) {
 	for path, want := range map[string][]string{
 		"/recherche?q=203.0.113.10": {"À qui est cette adresse ?", "survie-alice", "Alice Martin"},
 		"/recherche?q=alice":        {"alice@example.net", "survie-alice", "alice.example.net"},
-		"/anomalies":                {`action="/recherche"`},
+		"/anomalies":                {`href="/recherche"`},
 	} {
 		res, body := get(t, h, path)
 		if res.StatusCode != http.StatusOK || strings.Contains(body, "<script") {
@@ -186,5 +186,15 @@ func TestSearchPageRenders(t *testing.T) {
 
 	if res, _ := get(t, handler(t, &Server{Store: memory.New(), Version: "test"}), "/recherche?q=x"); res.StatusCode != http.StatusOK {
 		t.Errorf("empty store: %d", res.StatusCode)
+	}
+}
+
+func TestSearchBoxInHeader(t *testing.T) {
+	s, st := demoServer(t)
+	addUser(t, st, "infra", store.RoleInfra)
+	b := &browser{t: t, h: handler(t, s)}
+	b.login("infra", testPassword)
+	if _, body := b.get("/anomalies"); !strings.Contains(body, `action="/recherche"`) {
+		t.Error("no search box in the header")
 	}
 }
