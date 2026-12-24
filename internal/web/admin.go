@@ -444,7 +444,7 @@ func (s *Server) userDisable(w http.ResponseWriter, r *http.Request) {
 		for _, t := range list {
 			if t.CreatedBy == name && t.Active(s.Now()) {
 				f.Tone = "warn"
-				f.Lines = append(f.Lines, fmt.Sprintf("Le jeton d'API « %s » (%s) créé par ce compte reste valable : révoque-le dans Système › Jetons s'il ne doit plus servir.", t.Name, t.ID))
+				f.Lines = append(f.Lines, fmt.Sprintf("Le jeton d'API « %s » (%s) créé par ce compte reste valable : révoque-le dans Réglages › Jetons d'API s'il ne doit plus servir.", t.Name, t.ID))
 			}
 		}
 	}
