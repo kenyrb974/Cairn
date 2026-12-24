@@ -185,6 +185,82 @@ func TestStatusComponentsFromConsole(t *testing.T) {
 	}
 }
 
+// A published page that shows nothing must be easy to notice and to fix.
+func TestEmptyPublicPageIsFlagged(t *testing.T) {
+	_, st, _, h := liveServer(t)
+	ctx := context.Background()
+	anon := &browser{t: t, h: h}
+	b := &browser{t: t, h: h}
+	b.login("ops", testPassword)
+	const admin, warning = "/infra/statut", "La page est en ligne, mais aucun service"
+	_, body := b.get(admin)
+	if !regexp.MustCompile(`name="public" value="1" checked><span>Visible sur`).MatchString(body) {
+		t.Error("a new component is not visible by default")
+	}
+	if strings.Contains(body, warning) {
+		t.Error("a private page needs no warning")
+	}
+	b.post(admin, admin+"/page", url.Values{"title": {"x"}, "public": {"1"}})
+	if _, body = b.get(admin); !strings.Contains(body, warning) || !strings.Contains(body, "Page publiée, mais aucun composant") {
+		t.Error("no warning without any component")
+	}
+	b.post(admin, admin+"/composants", url.Values{"name": {"Panel"}, "target": {"manual"}})
+	list := must(st.StatusComponents(ctx))
+	path := admin + "/composants/" + list[0].ID
+	if _, body = b.get(admin); !strings.Contains(body, warning) || !strings.Contains(body, "Afficher <span>Panel</span>") {
+		t.Error("no one-click fix for a hidden component")
+	}
+	if _, body = anon.get("/statut"); strings.Contains(body, "Panel") {
+		t.Error("a hidden component is public")
+	}
+	b.post(admin, path+"/visibilite", url.Values{"public": {"1"}})
+	if _, body = anon.get("/statut"); !strings.Contains(body, "Panel") {
+		t.Error("shown component missing from the public page")
+	}
+	if _, body = b.get(admin); strings.Contains(body, warning) || !strings.Contains(body, ">Masquer<") {
+		t.Error("the warning stays, or the component cannot be hidden")
+	}
+	b.post(admin, path+"/visibilite", url.Values{"public": {"0"}})
+	if must(st.StatusComponents(ctx))[0].Public {
+		t.Error("not hidden")
+	}
+	// Showing checks the name, which hiding did not.
+	b.post(admin, admin+"/composants", url.Values{"name": {"Machine 10.0.0.4"}, "target": {"manual"}})
+	leak := must(st.StatusComponents(ctx))[1]
+	res, body := b.post(admin, admin+"/composants/"+leak.ID+"/visibilite", url.Values{"public": {"1"}})
+	if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, `role="alert"`) || must(st.StatusComponents(ctx))[1].Public {
+		t.Errorf("an IP address was made public: %d", res.StatusCode)
+	}
+}
+
+func TestMoveStatusComponent(t *testing.T) {
+	s, st, _, h := liveServer(t)
+	ctx := context.Background()
+	for _, id := range []string{"a", "b", "c"} { // all at position 0
+		if err := st.SaveStatusComponent(ctx, status.Component{ID: id, Name: id, Target: "manual", Public: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := &browser{t: t, h: h}
+	b.login("ops", testPassword)
+	order := func() (out string) {
+		for _, c := range must(s.board(ctx)).Components {
+			out += c.Name
+		}
+		return out
+	}
+	for _, x := range []struct{ id, way, want string }{{"c", "haut", "acb"}, {"a", "bas", "cab"}, {"c", "haut", "cab"}, {"b", "bas", "cab"}} {
+		b.post("/infra/statut", "/infra/statut/composants/"+x.id+"/deplacer", url.Values{"sens": {x.way}})
+		if got := order(); got != x.want {
+			t.Errorf("%s %s: %s, want %s", x.id, x.way, got, x.want)
+		}
+	}
+	b.post("/infra/statut", "/infra/statut/composants", url.Values{"name": {"d"}, "target": {"manual"}, "public": {"1"}})
+	if got := order(); got != "cabd" {
+		t.Errorf("new component: %s", got)
+	}
+}
+
 func TestIncidentFromConsole(t *testing.T) {
 	s, st, _, h := liveServer(t)
 	now := demoNow
@@ -477,6 +553,15 @@ func TestEnglishStatus(t *testing.T) {
 	_, body = b.get("/infra/statut")
 	if !strings.Contains(body, "Page saved and public") {
 		t.Error("outcome not translated")
+	}
+	// Published but empty, after each way of hiding.
+	for _, c := range must(st.StatusComponents(context.Background())) {
+		b.post("/infra/statut", "/infra/statut/composants/"+c.ID+"/visibilite", url.Values{"public": {"0"}})
+		_, body = b.get("/infra/statut")
+		french("hidden "+c.ID, body)
+	}
+	if !strings.Contains(body, "The page is online, but shows no service.") {
+		t.Error("empty page not flagged in English")
 	}
 
 	// A visitor without account can switch language.
