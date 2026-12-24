@@ -40,12 +40,20 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 	certFile := fs.String("tls-cert", "", "TLS certificate (PEM)")
 	keyFile := fs.String("tls-key", "", "TLS private key (PEM)")
 	tasksFile := fs.String("tasks", "", "run the scheduled tasks of this file (e.g. tasks.json) next to the console")
+	lang := fs.String("lang", "fr", "default language of the console: fr or en (each user can switch at the bottom of the menu)")
+	tlsProxy := fs.Bool("tls-proxy", false, "a reverse proxy in front of Cairn terminates TLS: allow plain HTTP on a network address (in a container, for example) and mark cookies Secure; accounts are still required")
 	return func(env Env) error {
 		useTLS := *certFile != "" || *keyFile != ""
 		if useTLS && (*certFile == "" || *keyFile == "") {
 			return errors.New("-tls-cert and -tls-key go together")
 		}
-		if err := checkListen(*listen, useTLS, true); err != nil {
+		if *lang != "fr" && *lang != "en" {
+			return fmt.Errorf("-lang %q: fr or en", *lang)
+		}
+		if useTLS && *tlsProxy {
+			return errors.New("-tls-proxy is for a reverse proxy that terminates TLS: drop -tls-cert and -tls-key, or drop -tls-proxy")
+		}
+		if err := checkListen(*listen, useTLS || *tlsProxy, true); err != nil {
 			return err
 		}
 		if *refresh != 0 && *refresh < time.Minute {
@@ -84,7 +92,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		}
 		busy := &sync.Mutex{} // one action or task on the sources at a time
 		srv := &web.Server{Store: st, SettingsPath: *settings, Loc: loc, Version: Version, StaleAfter: *stale, RefreshEvery: *refresh,
-			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy}
+			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang}
 		var sched *tasks.Scheduler
 		if tasksCfg != nil {
 			list, err := tasks.Build(tasksCfg, sessionDeps(sess, st, *settings, 3*time.Second))
@@ -99,7 +107,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		if err != nil {
 			return fmt.Errorf("accounts: %w", err)
 		}
-		if err := checkListen(*listen, useTLS, hasAccounts); err != nil {
+		if err := checkListen(*listen, useTLS || *tlsProxy, hasAccounts); err != nil {
 			return err
 		}
 		h, err := srv.Handler()
@@ -177,7 +185,7 @@ func checkListen(addr string, useTLS, hasAccounts bool) error {
 		missing = append(missing, "an account (cairn user add -name NAME -roles admin)")
 	}
 	if len(missing) > 0 {
-		return fmt.Errorf("-listen %s is reachable from the network: it needs %s (or listen on 127.0.0.1 behind a reverse proxy that adds TLS)", addr, strings.Join(missing, " and "))
+		return fmt.Errorf("-listen %s is reachable from the network: it needs %s (behind a reverse proxy that adds TLS: -tls-proxy, or listen on 127.0.0.1)", addr, strings.Join(missing, " and "))
 	}
 	return nil
 }

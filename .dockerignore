@@ -1,0 +1,16 @@
+.git
+.github
+screenshots
+dist
+deploy
+*.md
+!README.md
+cairn
+cairn.exe
+cairn.json
+finance.json
+mapping.json
+cairn.env
+cairn.env.bat
+*.pem
+*.key

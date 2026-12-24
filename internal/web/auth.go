@@ -379,7 +379,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u store.User) *session {
 	sess := s.sessions.create(u.Name, u.PasswordHash, s.Now())
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: sess.id, Path: "/", HttpOnly: true, Secure: r.TLS != nil,
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: sess.id, Path: "/", HttpOnly: true, Secure: s.secure(r),
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionMax.Seconds())})
 	return sess
 }
@@ -397,7 +397,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		}
 		s.sessions.drop(v.sessionID)
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", HttpOnly: true, Secure: s.secure(r), SameSite: http.SameSiteStrictMode, MaxAge: -1})
 	http.Redirect(w, r, "/connexion", http.StatusSeeOther)
 }
 
@@ -416,3 +416,7 @@ func (s *Server) notify(r *http.Request, f *flash) {
 		s.sessions.setFlash(v.sessionID, f)
 	}
 }
+
+// secure tells whether cookies get the Secure flag: the request came over
+// TLS, or a reverse proxy in front of Cairn terminates TLS (cairn web -tls-proxy).
+func (s *Server) secure(r *http.Request) bool { return r.TLS != nil || s.BehindTLSProxy }

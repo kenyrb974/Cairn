@@ -1,0 +1,52 @@
+# Cairn and MongoDB with Docker Compose. See docs/INSTALL.md.
+#   cp deploy/cairn.env.example deploy/cairn.env   # then fill it in
+#   cp cairn.example.json deploy/cairn.json         # keep only your sources
+#   docker compose -f deploy/compose.yaml run --rm cairn user add -name admin -roles admin
+#   docker compose -f deploy/compose.yaml up -d
+# The console listens on 127.0.0.1:8080 of the host only: put a reverse
+# proxy with TLS (Caddy, nginx, Traefik) in front of it.
+name: cairn
+
+services:
+  cairn:
+    image: ghcr.io/kenyrb974/cairn:latest
+    build: ..
+    restart: unless-stopped
+    env_file: cairn.env
+    environment:
+      CAIRN_MONGO_URI: mongodb://cairn:${CAIRN_MONGO_PASSWORD:?set CAIRN_MONGO_PASSWORD in deploy/.env}@mongo:27017/cairn?authSource=cairn
+    volumes:
+      - ./cairn.json:/etc/cairn/cairn.json:ro
+      # - ./finance.json:/etc/cairn/finance.json:ro
+      # - ./pve-root-ca.pem:/etc/cairn/pve-root-ca.pem:ro
+      # Backup sources (docs/BACKUPS.md):
+      # - ./gdrive-sa.json:/etc/cairn/gdrive-sa.json:ro   # and CAIRN_GDRIVE_KEY=/etc/cairn/gdrive-sa.json in cairn.env
+      # - /srv/backups:/backups:ro                        # a "dir" source with "path": "/backups"
+    ports:
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  mongo:
+    image: mongo:8
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in deploy/.env}
+      CAIRN_MONGO_PASSWORD: ${CAIRN_MONGO_PASSWORD}
+    volumes:
+      - mongo-data:/data/db
+      - ./mongo-init.js:/docker-entrypoint-initdb.d/cairn.js:ro
+    # No published port: only Cairn reaches MongoDB, on the compose network.
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  mongo-data:

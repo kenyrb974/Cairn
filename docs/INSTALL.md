@@ -1,0 +1,178 @@
+# Installer Cairn sur un serveur
+
+*[English version](INSTALL.en.md)*
+
+Trois façons de faire tourner Cairn, de la plus simple à la plus intégrée :
+
+| Méthode | Pour qui | Fichiers |
+|---|---|---|
+| **Docker Compose** | un serveur avec Docker, MongoDB inclus | `Dockerfile`, `deploy/compose.yaml` |
+| **Binaire Linux + systemd** | un serveur sans Docker, MongoDB déjà installé | `deploy/systemd/cairn.service` |
+| **Windows** (`start.bat`) | essai ou usage sur ton poste | voir le [README](../README.md#console-web) |
+
+Dans tous les cas, la console n'écoute que sur la machine elle-même : un reverse proxy
+(Caddy, nginx, Traefik) ajoute TLS devant elle. Lis la [section sécurité](#sécurité) avant d'ouvrir la console au réseau.
+
+## Avec Docker Compose
+
+Prérequis : Docker 24 ou plus récent avec le plugin Compose.
+
+```sh
+git clone https://github.com/kenyrb974/Cairn.git cairn && cd cairn
+cp deploy/env.example deploy/.env                # mots de passe MongoDB
+cp deploy/cairn.env.example deploy/cairn.env     # jetons d'API des sources
+cp cairn.example.json deploy/cairn.json          # garde seulement tes sources
+chmod 600 deploy/.env deploy/cairn.env
+```
+
+1. Dans `deploy/.env`, mets deux mots de passe longs et différents, par exemple tirés avec `openssl rand -base64 32 | tr -d '/+='`.
+   `MONGO_ROOT_PASSWORD` ne sert qu'à l'administration de MongoDB ; Cairn utilise `CAIRN_MONGO_PASSWORD`, limité à la base `cairn`.
+2. Dans `deploy/cairn.json`, garde tes sources et laisse la section `store` telle quelle : Compose fournit `CAIRN_MONGO_URI`.
+   Tout fichier cité par `cairn.json` ou `cairn.env` (finance.json, certificat Proxmox, clé Google Drive, dossier de sauvegardes) doit être monté
+   dans le conteneur : décommente les lignes correspondantes de `deploy/compose.yaml`, chemins vus depuis le conteneur (`/etc/cairn/...`).
+3. Dans `deploy/cairn.env`, mets les jetons des sources déclarées (droits minimaux : voir le [README](../README.md#démarrer)).
+4. Crée le compte administrateur, puis démarre :
+
+```sh
+docker compose -f deploy/compose.yaml run --rm cairn user add -name admin -roles admin -actor "$USER"
+docker compose -f deploy/compose.yaml up -d
+docker compose -f deploy/compose.yaml logs -f cairn
+```
+
+Le mot de passe initial s'affiche une seule fois ; change-le dans la console, Mon compte.
+La console répond sur `http://127.0.0.1:8080` du serveur : ajoute maintenant le [reverse proxy](#reverse-proxy-et-tls).
+
+L'image publiée est `ghcr.io/kenyrb974/cairn` (étiquettes `latest` et par version, `linux/amd64` et `linux/arm64`).
+Sans registre, `docker compose -f deploy/compose.yaml build` la construit depuis les sources.
+L'image ne contient que le binaire statique, sur une base distroless, et tourne sans droits root, en lecture seule, sans aucune capacité Linux.
+
+Mettre à jour : `docker compose -f deploy/compose.yaml pull && docker compose -f deploy/compose.yaml up -d`.
+Sauvegarder : la base vit dans le volume `cairn_mongo-data` ; par exemple
+`docker compose -f deploy/compose.yaml exec mongo mongodump --archive -u root -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --db cairn > cairn-$(date +%F).archive`.
+
+Les autres commandes passent par le même conteneur, par exemple
+`docker compose -f deploy/compose.yaml run --rm cairn drift` ou `... run --rm cairn token create -name grafana -scopes billing,infra -days 365`.
+
+## Avec le binaire Linux et systemd
+
+Prérequis : Linux amd64 ou arm64 avec systemd, et MongoDB 6 ou plus récent avec un utilisateur dédié :
+
+```js
+// dans mongosh, connecté en administrateur
+use cairn
+db.createUser({ user: "cairn", pwd: passwordPrompt(), roles: [{ role: "readWrite", db: "cairn" }] })
+```
+
+Télécharge l'archive de la dernière version sur la [page des releases](https://github.com/kenyrb974/Cairn/releases) et vérifie-la :
+
+```sh
+VERSION=v0.1.0   # la version voulue
+curl -LO https://github.com/kenyrb974/Cairn/releases/download/$VERSION/cairn_${VERSION}_linux_amd64.tar.gz
+curl -LO https://github.com/kenyrb974/Cairn/releases/download/$VERSION/SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+tar xzf cairn_${VERSION}_linux_amd64.tar.gz && cd cairn_${VERSION}_linux_amd64
+```
+
+Installe le binaire, un utilisateur système et la configuration :
+
+```sh
+sudo install -m 0755 cairn /usr/local/bin/cairn
+sudo useradd --system --home-dir /var/lib/cairn --shell /usr/sbin/nologin cairn
+sudo install -d -m 0750 -o root -g cairn /etc/cairn
+sudo install -m 0640 -o root -g cairn cairn.example.json /etc/cairn/cairn.json
+sudo install -m 0640 -o root -g cairn deploy/systemd/cairn.env.example /etc/cairn/cairn.env
+sudoedit /etc/cairn/cairn.json /etc/cairn/cairn.env   # tes sources, tes jetons, CAIRN_MONGO_URI
+```
+
+Le fichier `/etc/cairn/cairn.env` appartient à root et n'est lisible que par le groupe `cairn` : l'utilisateur du service lit ses jetons sans pouvoir les modifier.
+Pour le suivi financier, ajoute `/etc/cairn/finance.json` avec les mêmes droits.
+
+Crée le compte administrateur avec l'identité et l'environnement du service, puis active-le :
+
+```sh
+sudo systemd-run --uid=cairn --gid=cairn -p EnvironmentFile=/etc/cairn/cairn.env -p WorkingDirectory=/etc/cairn \
+  --pty --wait --collect /usr/local/bin/cairn user add -name admin -roles admin -actor "$USER"
+sudo install -m 0644 deploy/systemd/cairn.service /etc/systemd/system/cairn.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now cairn
+journalctl -u cairn -f
+```
+
+L'unité fournie limite le service au strict nécessaire : système de fichiers en lecture seule, pas d'accès à `/home`,
+aucune capacité, appels système restreints, réseau IP seulement. `systemd-analyze security cairn` en donne le détail.
+
+Mettre à jour : remplace `/usr/local/bin/cairn` par le nouveau binaire puis `sudo systemctl restart cairn`.
+
+## Reverse proxy et TLS
+
+Cairn écoute sur `127.0.0.1:8080` ; le reverse proxy reçoit HTTPS et lui transmet les requêtes.
+L'option `-tls-proxy` (présente dans l'image Docker et dans l'unité systemd) indique à Cairn que TLS est assuré devant lui :
+les cookies de session sont alors marqués `Secure`.
+
+Avec **Caddy**, qui obtient et renouvelle le certificat tout seul :
+
+```
+cairn.example.com {
+	reverse_proxy 127.0.0.1:8080
+}
+```
+
+Avec **nginx** (certificat obtenu par exemple avec certbot) :
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name cairn.example.com;
+    ssl_certificate     /etc/letsencrypt/live/cairn.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/cairn.example.com/privkey.pem;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;          # obligatoire : les formulaires vérifient l'origine
+        proxy_read_timeout 200s;              # une action relit les sources deux fois
+    }
+}
+```
+
+Le proxy doit transmettre l'en-tête `Host` d'origine : Cairn refuse un formulaire dont l'origine ne correspond pas.
+Pour une console réservée à ton équipe, ajoute une restriction par IP ou un VPN (WireGuard, Tailscale) devant le proxy.
+
+Sans reverse proxy, Cairn peut servir TLS lui-même : `cairn web -listen 0.0.0.0:8443 -tls-cert cert.pem -tls-key key.pem`.
+
+## Langue
+
+La console est en français par défaut. `cairn web -lang en` la met en anglais par défaut ; chacun peut changer
+de langue avec le lien en bas du menu (le choix est gardé dans un cookie du navigateur).
+
+## Sécurité
+
+Ce que Cairn fait de lui-même :
+
+- **Pas d'exposition par accident** : `cairn web` refuse d'écouter sur une adresse réseau sans TLS (ou `-tls-proxy`) et sans au moins un compte.
+  Tant qu'aucun compte n'existe, la console est en lecture seule et réservée à la machine locale.
+- **Comptes et rôles** : chaque compte n'ouvre que ses espaces (`billing`, `infra`, `network`, `admin`). Mots de passe de 12 caractères au moins,
+  hachés (PBKDF2-SHA256) ; 5 essais de connexion puis un toutes les 12 s ; sessions fermées après 2 h d'inactivité, au changement de mot de passe et à la désactivation.
+- **Formulaires** : jeton CSRF, vérification de l'origine, cookies `HttpOnly` et `SameSite=Strict`.
+- **Navigateur** : aucun JavaScript, politique CSP stricte, pas d'affichage dans un cadre.
+- **API** : un jeton par outil, limité à ses droits, avec date d'expiration ; seule l'empreinte SHA-256 est stockée ; 10 requêtes par seconde.
+- **Actions** : plan affiché, identifiant à retaper, entrée au journal avant et après chaque écriture ; rien n'est fait si MongoDB est injoignable.
+
+Ce qui reste à ta charge :
+
+1. **Secrets** : les jetons ne vont que dans `deploy/cairn.env` ou `/etc/cairn/cairn.env` (droits `0600` ou `0640` root:cairn), jamais dans `cairn.json` ni dans git.
+   Donne à chaque source les droits minimaux du tableau du README ; une clé en lecture seule suffit tant que tu n'utilises pas les actions.
+2. **TLS partout** : console derrière HTTPS, et `ca_file` pour un Proxmox auto-signé. Cairn ne désactive jamais la vérification des certificats.
+3. **MongoDB** : utilisateur dédié limité à `readWrite` sur `cairn`, port non publié (Compose ne l'expose pas ; en natif, `bindIp: 127.0.0.1`), authentification activée.
+4. **Accès** : un compte par personne, avec le rôle le plus étroit ; désactive les comptes des départs (ils restent dans le journal).
+   Révoque un jeton d'API dès qu'un outil ne s'en sert plus ; préfère une durée de validité courte.
+5. **Réseau** : réserve la console à ton équipe (VPN ou liste d'IP sur le proxy) ; le serveur Cairn doit pouvoir joindre les API des sources, rien de plus.
+6. **Sauvegardes** : sauvegarde la base `cairn` (journal d'audit, livre des recettes, comptes, jetons) et vérifie de temps en temps la restauration.
+   `cairn finance verify` contrôle que le livre n'a été ni modifié ni amputé.
+7. **Mises à jour** : suis les [releases](https://github.com/kenyrb974/Cairn/releases) et vérifie les sommes `SHA256SUMS` avant d'installer.
+
+Limite connue : derrière un reverse proxy, Cairn voit l'adresse du proxy et non celle du client. La limite d'essais de connexion
+et l'adresse notée au journal portent donc sur le proxy ; limite aussi le débit sur `/connexion` au niveau du proxy si la console est exposée.
+
+Une faille ? Écris au mainteneur par un canal privé (avis de sécurité GitHub du dépôt) plutôt qu'en issue publique.
