@@ -17,7 +17,7 @@ Cairn does not replace existing tools. It connects them:
 
 ## Features
 
-1. **Unified inventory**: one view of customers, services, servers, nodes, VMs and allocations.
+1. **Unified inventory**: one view of customers, services, servers, nodes, VMs and allocations, with a single search (name, email, domain, `IP:port`) that says who holds an address.
 2. **Monitoring and error handling**: issue detection, drift report between billing, panels and network, and health of the sources.
 3. **Status pages**: real-time availability of nodes, panels and services, incident history and uptime.
 4. **Announcements and maintenance**: announcements, scheduled maintenance windows, incident updates and information banners.

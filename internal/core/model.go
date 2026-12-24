@@ -68,6 +68,8 @@ type Server struct {
 	NodeID     string       `json:"node_id,omitempty"`
 	Suspended  bool         `json:"suspended"`
 	IPs        []netip.Addr `json:"ips,omitempty"`
+	// Endpoints are the allocations with their port, public alias included.
+	Endpoints []netip.AddrPort `json:"endpoints,omitempty"`
 }
 
 type Node struct {

@@ -98,7 +98,7 @@ func (ix *index) findServers(qv url.Values) []serverRow {
 		if !matchLink(link, row.Link, row.Issues) {
 			continue
 		}
-		if q != "" && !contains(sv.Name+" "+sv.OwnerEmail+" "+sv.Ref.ID+" "+sv.ExternalID+" "+joinIPs(sv.IPs), q) {
+		if q != "" && !contains(sv.Name+" "+sv.OwnerEmail+" "+sv.Ref.ID+" "+sv.ExternalID+" "+sv.UUID+" "+joinIPs(sv.IPs), q) {
 			continue
 		}
 		rows = append(rows, row)

@@ -17,7 +17,7 @@ Cairn ne remplace pas les outils existants. Il les relie :
 
 ## Fonctionnalités
 
-1. **Inventaire unifié** : vue centralisée des clients, services, serveurs, nœuds, VM et allocations.
+1. **Inventaire unifié** : vue centralisée des clients, services, serveurs, nœuds, VM et allocations, avec une recherche unique (nom, e-mail, domaine, `IP:port`) qui dit à qui est une adresse.
 2. **Supervision et gestion des erreurs** : détection d'anomalies, rapport d'écarts entre facturation, panels et réseau, et suivi de la santé des sources.
 3. **Pages de statut (status pages)** : suivi de disponibilité en temps réel des nœuds, panels et services, historique des incidents et temps de fonctionnement (uptime).
 4. **Gestion des annonces et maintenances** : publication d'annonces, fenêtres de maintenance planifiées, mises à jour d'incidents et bandeaux d'information.
