@@ -7,7 +7,7 @@
 </div>
 
 {{if and $d.Components (not $d.Watching)}}
-<div class="banner banner-warn">{{icon "clock"}}<div><strong>Les états mesurés sont inconnus.</strong> L'inventaire a plus de {{$d.MaxAge}}. Lance la console avec <code>cairn web -refresh 5m</code> pour suivre la disponibilité.</div></div>
+<div class="banner banner-warn">{{icon "clock"}}<div><strong>Les états mesurés sont inconnus.</strong> L'inventaire a plus de {{$d.MaxAge}}. Active la tâche « Relire les systèmes » pour suivre la disponibilité.{{if $.Viewer.CanWrite "settings"}} <a href="/systeme/reglages/taches">Tâches automatiques</a>{{end}}</div></div>
 {{end}}
 
 <section class="card flush">

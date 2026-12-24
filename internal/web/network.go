@@ -555,7 +555,7 @@ func cloudflareErrorFR(err error) string {
 	case errors.Is(err, cflink.ErrName):
 		return "Nom invalide : 32 caractères au plus, en minuscules, chiffres, tirets ou soulignés."
 	case errors.Is(err, cflink.ErrReserved):
-		return "Ce nom est déjà celui d'une source de cairn.json : choisis-en un autre."
+		return "Ce nom est déjà celui d'un autre système : choisis-en un autre."
 	case errors.Is(err, store.ErrAccountExists):
 		return "Un compte est déjà lié sous ce nom : retire-le d'abord, ou choisis un autre nom."
 	case errors.Is(err, cflink.ErrNoToken):

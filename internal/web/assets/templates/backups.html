@@ -4,14 +4,14 @@
 {{if not $d.HasAny}}
 <section class="card empty">
   {{icon "archive"}}
-  <p>Aucune source de sauvegarde n'est configurée.</p>
-  <p class="muted small">Ajoute une source de type <code>gdrive</code>, <code>s3</code>, <code>pbs</code>, <code>proxmox-backups</code>, <code>pterodactyl-backups</code> ou <code>dir</code> dans cairn.json (voir docs/BACKUPS.md). Cairn ne fait que lister : il ne crée, ne restaure et ne supprime aucune sauvegarde.</p>
+  <p>Aucun système de sauvegarde n'est branché.</p>
+  <p class="muted small">Cairn ne fait que lister : il ne crée, ne restaure et ne supprime aucune sauvegarde.</p>
 </section>
 {{else}}
 {{template "kpis" $d.KPIs}}
 
 <section>
-  <header class="section-head"><h2>Sources de sauvegarde</h2><span class="muted small">Âge maximal toléré de la dernière sauvegarde réussie, réglable par source (max_age)</span></header>
+  <header class="section-head"><h2>Sources de sauvegarde</h2><span class="muted small">Âge maximal toléré de la dernière sauvegarde réussie, réglable pour chaque système</span></header>
   <div class="node-grid">
     {{range $d.Sources}}
     <article class="card node">

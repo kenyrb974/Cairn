@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/overdue"
@@ -23,6 +25,10 @@ type Config struct {
 	Overdue      *OverdueSpec `json:"overdue,omitempty"`
 
 	Loc *time.Location `json:"-"`
+	// NoFiles: reports are only kept in the store (tasks set in the console).
+	NoFiles bool `json:"-"`
+	// QuietInventory keeps successful inventory runs out of the audit log.
+	QuietInventory bool `json:"-"`
 }
 
 type Spec struct {
@@ -60,14 +66,19 @@ func LoadConfig(path string) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read tasks: %w", err)
 	}
+	return ParseConfig(raw, path)
+}
+
+// ParseConfig reads and validates a configuration; name is for the errors.
+func ParseConfig(raw []byte, name string) (*Config, error) {
 	var c Config
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&c); err != nil {
-		return nil, fmt.Errorf("parse tasks %s: %w", path, err)
+		return nil, fmt.Errorf("parse tasks %s: %w", name, err)
 	}
 	if err := c.validate(); err != nil {
-		return nil, fmt.Errorf("tasks %s: %w", path, err)
+		return nil, fmt.Errorf("tasks %s: %w", name, err)
 	}
 	return &c, nil
 }
@@ -118,6 +129,9 @@ func (c *Config) SavesInventory() bool {
 	}
 	return false
 }
+
+// EnabledTasks lists the names of the tasks that run.
+func (c *Config) EnabledTasks() []string { return slices.Sorted(maps.Keys(c.specs())) }
 
 // specs returns the enabled tasks by name.
 func (c *Config) specs() map[string]Spec {

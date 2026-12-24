@@ -9,6 +9,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 2 | B1. Défauts du noyau | Arrêt propre, isolation des pannes, console sans compte, redirections, import et livre, grands inventaires, alertes | Un test par défaut, tous verts | Testé |
 | 3 | B2. Fondations | Actions interrompues, version de schéma, `/readyz`, CI (accès concurrents, MongoDB, analyse, vulnérabilités, Windows) | Une base existante se met à jour sans perte | Testé |
 | 4 | Fonctions réunies avec le noyau | Statut public, style Granit, recherche, capacité, pannes, rôles, comptabilité, changements, Cloudflare, banque | Tous les tests passent ensemble | Testé |
+| 4 bis | Configuration dans la console | Systèmes, tâches, alertes, finances, reprise des fichiers, démarrage sans `cairn.json` | Un Cairn vide se configure sans fichier | Testé |
 | 5 | C. Base des extensions | Processus séparés, contrat versionné, manifeste strict, identité, permissions, stockage isolé | Une extension en panne n'affecte pas Cairn | À faire |
 | 6 | D. SDK et événements | SDK Go, bus d'événements, API, commandes, section web | Contrats documentés et versionnés | À faire |
 | 7 | E. Validation | `cairn-extension-example` et ses scénarios de test | Tous les scénarios passent | À faire |
@@ -27,7 +28,7 @@ Avant la prochaine release : SBOM et signature des binaires.
 
 ## Limites connues du noyau
 
-- Un seul `cairn web -tasks` ou `cairn tasks serve` par base : deux processus exécuteraient les tâches en double.
+- Un seul `cairn web` ou `cairn tasks serve` par base : deux processus exécuteraient les tâches en double.
 - Le secret de double authentification est en clair dans MongoDB.
 - Le journal d'audit de la console montre 1 000 lignes au plus, sans pagination.
 - L'import WHMCS relit chaque facture à chaque passage ; une suspension relit toutes les sources.

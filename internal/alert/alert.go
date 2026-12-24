@@ -111,7 +111,21 @@ func (m *Monitor) logf(format string, args ...any) {
 }
 
 // Enabled reports whether at least one channel is configured.
-func (m *Monitor) Enabled() bool { return m != nil && len(m.Notifiers) > 0 }
+func (m *Monitor) Enabled() bool { return m != nil && len(m.channels()) > 0 }
+
+// Configure replaces the channels of a running monitor. What was already
+// reported is kept, so a change of settings does not send it all again.
+func (m *Monitor) Configure(list []Notifier, repeat time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.Notifiers, m.Repeat = list, repeat
+}
+
+func (m *Monitor) channels() []Notifier {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.Notifiers
+}
 
 // Inventory compares the sources in error and the high severity
 // anomalies with what was reported before, and sends what is new, what
@@ -264,7 +278,7 @@ func (m *Monitor) Due(ctx context.Context, lines []string) {
 // send delivers to every channel that wants the kind. A channel that
 // fails is logged and does not stop the others.
 func (m *Monitor) send(ctx context.Context, e Event) {
-	for _, n := range m.Notifiers {
+	for _, n := range m.channels() {
 		if !n.Wants(e.Kind) {
 			continue
 		}
@@ -283,7 +297,7 @@ func (m *Monitor) Test(ctx context.Context) map[string]error {
 		return out
 	}
 	e := Event{Kind: KindTest, Title: "message de test", Lines: []string{"Les alertes de Cairn arrivent bien sur ce canal."}, Time: m.now()}
-	for _, n := range m.Notifiers {
+	for _, n := range m.channels() {
 		c, cancel := context.WithTimeout(ctx, 20*time.Second)
 		out[n.Name()] = n.Send(c, e)
 		cancel()

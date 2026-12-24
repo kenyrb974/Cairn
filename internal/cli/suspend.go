@@ -52,11 +52,14 @@ func actionSetup(op action.Op) func(fs *flag.FlagSet) func(Env) error {
 				return err
 			}
 			defer st.Close(ctx)
+			if err := s.attach(ctx, st, env, settingsFiles{}); err != nil {
+				return err
+			}
 
 			inv := s.collect(ctx)
 			printErrors(env.Out, inv)
 			plan, err := action.NewPlan(inv, op, *service, func(name string) (any, bool) {
-				a, ok := s.adapters[name]
+				a, ok := s.sources().adapters[name]
 				return a, ok
 			})
 			if err != nil {

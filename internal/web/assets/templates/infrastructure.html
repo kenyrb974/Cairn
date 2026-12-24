@@ -35,7 +35,7 @@
 
 {{if $d.Unmatched}}
 <section class="card flush">
-  <header class="card-head"><h2>Autres machines</h2><span class="muted small">Déclarées dans finance.json, hors inventaire (Plesk, cPanel, DirectAdmin…)</span></header>
+  <header class="card-head"><h2>Autres machines</h2><span class="muted small">Déclarées dans la configuration des finances, hors inventaire (Plesk, cPanel, DirectAdmin…)</span></header>
   <div class="table-wrap">
   <table class="table">
     <thead><tr><th>Machine</th><th>Panel</th>{{if $.Viewer.CanRead "finance"}}<th class="num">Location</th><th class="num">Licence</th><th class="num">Autres</th><th class="num">Total / mois</th>{{end}}<th>Période</th></tr></thead>

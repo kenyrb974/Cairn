@@ -29,6 +29,10 @@ type Store struct {
 
 	cloudflare []store.CloudflareAccount
 	hostLinks  []store.HostLink
+
+	settings    []store.Setting
+	taskRuns    []store.TaskRun
+	taskReports []store.TaskReport
 }
 
 func New() *Store { return &Store{} }

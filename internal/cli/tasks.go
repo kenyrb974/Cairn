@@ -5,12 +5,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os"
 	"os/signal"
 	"sync"
 	"text/tabwriter"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tasks"
 )
@@ -36,14 +38,14 @@ type tasksFlags struct {
 
 func (f *tasksFlags) bind(fs *flag.FlagSet) {
 	f.collectFlags.bind(fs)
-	fs.StringVar(&f.tasks, "tasks", "tasks.json", "tasks file (model: tasks.example.json)")
+	fs.StringVar(&f.tasks, "tasks", defaultTasks, "tasks file (model: tasks.example.json); tasks set in the console win")
 	fs.StringVar(&f.settings, "finance", "finance.json", "finance settings file, for finance_sync")
 	fs.DurationVar(&f.settle, "settle", 3*time.Second, "wait before checking that the panel followed a suspension")
 }
 
 // scheduler loads tasks.json and cairn.json, opens the store and builds
 // the tasks. The caller closes the store.
-func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, oneShot bool, logf func(string, ...any)) (*tasks.Scheduler, store.Store, error) {
+func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, simulate, oneShot bool, logf func(string, ...any)) (*tasks.Scheduler, store.Store, error) {
 	s, err := f.open(env)
 	if err != nil {
 		return nil, nil, err
@@ -52,7 +54,28 @@ func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, 
 	if err != nil {
 		return nil, nil, err
 	}
-	s.attach(st, env)
+	if err := s.attach(ctx, st, env, settingsFiles{tasks: cfg, finance: f.settings}); err != nil {
+		st.Close(ctx)
+		return nil, nil, err
+	}
+	if s.settings != nil {
+		state := s.settings.State()
+		if state.TasksOrigin == settings.Console && !oneShot {
+			st.Close(ctx)
+			return nil, nil, errConsoleTasks
+		}
+		cfg = state.Tasks
+	}
+	if cfg == nil {
+		st.Close(ctx)
+		return nil, nil, fmt.Errorf("no %s, and no task set in the console", f.tasks)
+	}
+	if simulate && cfg.Overdue != nil {
+		cp, o := *cfg, *cfg.Overdue
+		o.Mode, o.Policy.Apply = tasks.ModeSimulation, false
+		cp.Overdue = &o
+		cfg = &cp
+	}
 	alerts := s.monitor(logf)
 	deps := sessionDeps(s, st, alerts, f.settings, f.settle)
 	deps.OneShot = oneShot
@@ -61,25 +84,57 @@ func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, 
 		st.Close(ctx)
 		return nil, nil, err
 	}
-	return &tasks.Scheduler{Tasks: list, Store: st, Timeout: f.timeout, Logf: logf, Alerts: alerts}, st, nil
+	runs, _ := st.(store.TaskRunStore)
+	return &tasks.Scheduler{Tasks: list, Store: st, Timeout: f.timeout, Logf: logf, Alerts: alerts, Runs: runs}, st, nil
 }
+
+// errConsoleTasks: tasks set in the console are run by cairn web. A second
+// process would run them twice.
+var errConsoleTasks = errors.New("the tasks are set in the console: cairn web runs them, cairn tasks serve is not needed any more")
+
+// file reads tasks.json; nil when the default one does not exist, since
+// the tasks may be set in the console.
+func (f *tasksFlags) file() (*tasks.Config, error) {
+	cfg, err := tasks.LoadConfig(f.tasks)
+	if errors.Is(err, os.ErrNotExist) && f.tasks == defaultTasks {
+		return nil, nil
+	}
+	return cfg, err
+}
+
+const defaultTasks = "tasks.json"
 
 // sessionDeps gives the tasks the adapters of cairn.json.
 func sessionDeps(s *session, st store.Store, alerts *alert.Monitor, financePath string, settle time.Duration) tasks.Deps {
 	op := liveOperator{s}
-	return tasks.Deps{
+	d := tasks.Deps{
 		Store: st, Collect: op.Collect, Resolve: op.Adapter, PaymentSources: op.PaymentSources(),
 		FinancePath: financePath, Settle: settle, Alerts: alerts,
 	}
+	if s.settings != nil {
+		d.Finance = s.settings.Finance
+	}
+	return d
 }
 
 func tasksList(fs *flag.FlagSet) func(Env) error {
 	var f tasksFlags
 	f.bind(fs)
 	return func(env Env) error {
-		cfg, err := tasks.LoadConfig(f.tasks)
+		cfg, err := f.file()
 		if err != nil {
 			return err
+		}
+		if s, err := f.open(env); err == nil {
+			ctx, cancel := f.context()
+			defer cancel()
+			defer s.withConsole(ctx, env, settingsFiles{tasks: cfg})()
+			if s.settings != nil {
+				cfg = s.settings.State().Tasks
+			}
+		}
+		if cfg == nil {
+			return fmt.Errorf("no %s, and no task set in the console", f.tasks)
 		}
 		// Listing needs no source and no store: build with empty deps.
 		list, err := tasks.Build(cfg, tasks.Deps{})
@@ -91,7 +146,7 @@ func tasksList(fs *flag.FlagSet) func(Env) error {
 			return writeJSON(env.Out, plan)
 		}
 		if len(plan) == 0 {
-			fmt.Fprintln(env.Out, "Aucune tâche active dans", f.tasks)
+			fmt.Fprintln(env.Out, "Aucune tâche active")
 			return nil
 		}
 		tw := tabwriter.NewWriter(env.Out, 0, 2, 2, ' ', 0)
@@ -104,7 +159,11 @@ func tasksList(fs *flag.FlagSet) func(Env) error {
 			fmt.Fprintf(env.Out, "\nSuspension des impayés : mode %s, %d jours de grâce, au plus %d par passage, arrêt au-delà de %d candidats.\n",
 				o.Mode, o.GraceDays, o.MaxPerRun, o.AbortAbove)
 		}
-		fmt.Fprintf(env.Out, "Rapports dans %s\n", cfg.ReportsDir)
+		if cfg.NoFiles {
+			fmt.Fprintln(env.Out, "Rapports à lire dans la console")
+		} else {
+			fmt.Fprintf(env.Out, "Rapports dans %s\n", cfg.ReportsDir)
+		}
 		return nil
 	}
 }
@@ -118,16 +177,13 @@ func tasksRun(fs *flag.FlagSet) func(Env) error {
 		if *name == "" {
 			return errors.New("-name is required")
 		}
-		cfg, err := tasks.LoadConfig(f.tasks)
+		cfg, err := f.file()
 		if err != nil {
 			return err
 		}
-		if *simulate && cfg.Overdue != nil {
-			cfg.Overdue.Mode, cfg.Overdue.Policy.Apply = tasks.ModeSimulation, false
-		}
 		ctx, cancel := f.context()
 		defer cancel()
-		s, st, err := f.scheduler(ctx, env, cfg, true, func(format string, args ...any) {
+		s, st, err := f.scheduler(ctx, env, cfg, *simulate, true, func(format string, args ...any) {
 			fmt.Fprintf(env.Err, format+"\n", args...)
 		})
 		if err != nil {
@@ -142,7 +198,11 @@ func tasksRun(fs *flag.FlagSet) func(Env) error {
 			return err
 		}
 		if *name != tasks.NameInventory && *name != tasks.NameFinanceSync {
-			fmt.Fprintf(env.Out, "Rapport écrit dans %s\n", cfg.ReportsDir)
+			if cfg != nil {
+				fmt.Fprintf(env.Out, "Rapport écrit dans %s\n", cfg.ReportsDir)
+			} else {
+				fmt.Fprintln(env.Out, "Rapport à lire dans la console, Tâches automatiques.")
+			}
 		}
 		return nil
 	}
@@ -152,13 +212,17 @@ func tasksServe(fs *flag.FlagSet) func(Env) error {
 	var f tasksFlags
 	f.bind(fs)
 	return func(env Env) error {
-		cfg, err := tasks.LoadConfig(f.tasks)
+		cfg, err := f.file()
 		if err != nil {
 			return err
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 		defer stop()
-		s, st, err := f.scheduler(ctx, env, cfg, false, stampedLog(env))
+		s, st, err := f.scheduler(ctx, env, cfg, false, false, stampedLog(env))
+		if errors.Is(err, errConsoleTasks) {
+			fmt.Fprintln(env.Err, err) // not a failure: a service manager must not restart it
+			return nil
+		}
 		if err != nil {
 			return err
 		}

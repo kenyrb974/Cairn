@@ -62,8 +62,8 @@ var errNoStatusStore = errors.New("le stockage configuré ne gère pas la page d
 
 // statusMaxAge is how old an inventory may be before states are unknown.
 func (s *Server) statusMaxAge() time.Duration {
-	if s.RefreshEvery > 0 {
-		return max(3*s.RefreshEvery, 10*time.Minute)
+	if every := s.refreshEvery(); every > 0 {
+		return max(3*every, 10*time.Minute)
 	}
 	return time.Hour
 }

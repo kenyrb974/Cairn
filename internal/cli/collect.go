@@ -5,10 +5,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/signal"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -25,8 +27,10 @@ import (
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/secret"
+	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/mongostore"
+	"github.com/kenyrb974/cairn/internal/tasks"
 )
 
 // collectFlags are shared by every command that reads the sources.
@@ -36,39 +40,118 @@ type collectFlags struct {
 	timeout time.Duration
 }
 
-func (f *collectFlags) bind(fs *flag.FlagSet) {
-	fs.StringVar(&f.config, "config", "cairn.json", "configuration file")
-	fs.BoolVar(&f.json, "json", false, "JSON output")
-	fs.DurationVar(&f.timeout, "timeout", 2*time.Minute, "global timeout")
+func (f *collectFlags) bind(set *flag.FlagSet) {
+	set.StringVar(&f.config, "config", defaultConfig, "configuration file (not needed when CAIRN_MONGO_URI is set and the rest is set in the console)")
+	set.BoolVar(&f.json, "json", false, "JSON output")
+	set.DurationVar(&f.timeout, "timeout", 2*time.Minute, "global timeout")
 }
 
 // session is a loaded configuration with its adapters.
 type session struct {
-	cfg      *config.Config
-	mapping  core.Mapping
-	adapters map[string]core.Collector
-	list     []core.Collector
+	cfg     *config.Config
+	mapping core.Mapping
 	// linker reads the accounts linked from the console. Nil until attach:
 	// a command that opens no store only knows cairn.json.
 	linker *cflink.Linker
+	// settings are those of the console, nil until attach.
+	settings *settings.Manager
+	logf     func(string, ...any)
+
+	mu   sync.RWMutex
+	live sources
 }
 
-// attach adds the Cloudflare accounts linked from the console to what the
-// session collects. Every command that saves an inventory must call it, or
-// their zones would vanish from the saved inventory.
-func (s *session) attach(st store.Store, env Env) {
-	ns, ok := st.(store.NetworkStore)
+// sources are the adapters in use. They are replaced as a whole when a
+// setting changes; an action under way keeps those it started with.
+type sources struct {
+	adapters map[string]core.Collector
+	list     []core.Collector // what is collected: errors of console sources are explained
+}
+
+func (s *session) sources() sources {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.live
+}
+
+func (s *session) use(v sources) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.live = v
+}
+
+func newSources(list []core.Collector) sources {
+	v := sources{adapters: map[string]core.Collector{}, list: list}
+	for _, c := range list {
+		v.adapters[c.Name()] = c
+	}
+	return v
+}
+
+// attach adds what was set in the console: its settings, which win over
+// the files, and the linked Cloudflare accounts. Every command that saves
+// an inventory must call it, or their data would vanish from it.
+func (s *session) attach(ctx context.Context, st store.Store, env Env, files settingsFiles) error {
+	box := &secret.Box{Env: env.Getenv(secret.KeyEnv), Path: s.cfg.KeyFile}
+	if ns, ok := st.(store.NetworkStore); ok {
+		s.linker = &cflink.Linker{Store: ns, Box: box}
+		for _, src := range s.cfg.Sources {
+			s.linker.Reserved = append(s.linker.Reserved, src.Name)
+		}
+	}
+	ss, ok := st.(store.SettingsStore)
 	if !ok {
-		return
+		return nil
 	}
-	s.linker = &cflink.Linker{Store: ns, Box: &secret.Box{Env: env.Getenv(secret.KeyEnv), Path: s.cfg.KeyFile}}
-	for _, src := range s.cfg.Sources {
-		s.linker.Reserved = append(s.linker.Reserved, src.Name)
+	s.settings = &settings.Manager{Store: ss, Box: box, File: s.cfg, FileTasks: files.tasks, Refresh: files.refresh,
+		FinancePath: files.finance, Build: buildCollector,
+		OnChange: func(_ context.Context, state *settings.State) error { s.apply(state); return nil }}
+	return s.settings.Reload(ctx)
+}
+
+// settingsFiles are the files a command was given besides cairn.json.
+type settingsFiles struct {
+	tasks   *tasks.Config
+	finance string
+	refresh time.Duration
+}
+
+// apply replaces the adapters by those of the settings in force.
+func (s *session) apply(state *settings.State) {
+	v := sources{adapters: map[string]core.Collector{}}
+	var names []string
+	for _, src := range state.Sources {
+		names = append(names, src.Name)
+		if src.Paused {
+			continue
+		}
+		err := src.Err
+		var c core.Collector
+		if err == nil {
+			c, err = buildCollector(src.Source)
+		}
+		if err != nil {
+			// One bad setting does not stop the others.
+			v.list = append(v.list, settings.Explained(settings.Broken(src.Name, src.Type, err), s.logf))
+			continue
+		}
+		v.adapters[src.Name] = c
+		if src.Origin == settings.Console {
+			c = settings.Explained(c, s.logf)
+		}
+		v.list = append(v.list, c)
 	}
+	if s.linker != nil {
+		s.linker.Reserve(names)
+	}
+	s.use(v)
 }
 
 func (f *collectFlags) open(env Env) (*session, error) {
 	cfg, err := config.Load(f.config, env.Getenv)
+	if errors.Is(err, fs.ErrNotExist) && f.config == defaultConfig && env.Getenv(config.MongoEnv) != "" {
+		cfg, err = config.Default(env.Getenv)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -80,12 +163,12 @@ func (f *collectFlags) open(env Env) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &session{cfg: cfg, mapping: mapping, adapters: map[string]core.Collector{}, list: list}
-	for _, c := range list {
-		s.adapters[c.Name()] = c
-	}
-	return s, nil
+	return &session{cfg: cfg, mapping: mapping, live: newSources(list)}, nil
 }
+
+// defaultConfig may be missing: with CAIRN_MONGO_URI set, everything else
+// is then set in the console.
+const defaultConfig = "cairn.json"
 
 // stopSignals ask Cairn to stop: Ctrl-C, and SIGTERM, sent by systemd and
 // Docker, so that an action under way is finished and written down.
@@ -99,7 +182,7 @@ func (f *collectFlags) context() (context.Context, context.CancelFunc) {
 }
 
 func (s *session) collect(ctx context.Context) *core.Inventory {
-	list := s.list
+	list := s.sources().list
 	if s.linker != nil {
 		list = append(slices.Clone(list), s.linker.Collectors(ctx)...)
 	}
@@ -114,7 +197,27 @@ func (f *collectFlags) collect(env Env) (*core.Inventory, error) {
 	}
 	ctx, cancel := f.context()
 	defer cancel()
+	defer s.withConsole(ctx, env, settingsFiles{})()
 	return s.collect(ctx), nil
+}
+
+// withConsole adds the settings of the console for a command that only
+// reads. Without its database, the command still works on cairn.json.
+func (s *session) withConsole(ctx context.Context, env Env, files settingsFiles) (closeStore func()) {
+	if s.cfg.Store == nil {
+		return func() {}
+	}
+	c, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	st, err := openStore(c, env, s.cfg)
+	if err == nil {
+		if err = s.attach(c, st, env, files); err == nil {
+			return func() { st.Close(context.WithoutCancel(ctx)) }
+		}
+		st.Close(c)
+	}
+	fmt.Fprintln(env.Err, "réglages de la console illisibles, seul cairn.json est utilisé :", err)
+	return func() {}
 }
 
 // openStore opens the configured store. Tests replace Env.OpenStore.
@@ -128,75 +231,57 @@ func openStore(ctx context.Context, env Env, cfg *config.Config) (store.Store, e
 	return mongostore.Open(ctx, mongostore.Options{URI: cfg.Store.URI, Database: cfg.Store.Database, InventoryTTL: cfg.Store.TTL})
 }
 
-// buildCollectors maps configuration types to adapters.
+// buildCollectors maps the sources of a configuration to adapters.
 func buildCollectors(cfg *config.Config) ([]core.Collector, error) {
 	var cs []core.Collector
 	var errs []error
 	for _, s := range cfg.Sources {
-		switch s.Type {
-		case "pterodactyl", "pelican":
-			a, err := pterodactyl.New(s.Name, s.Type, s.URL, s.Token, s.CAFile)
-			if err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			cs = append(cs, a)
-		case "clientxcms":
-			cs = append(cs, clientxcms.New(s.Name, s.URL, s.Token))
-		case "whmcs":
-			cs = append(cs, whmcs.New(s.Name, s.URL, s.Identifier, s.Token, s.PanelType))
-		case "proxmox":
-			a, err := proxmox.New(s.Name, s.URL, s.Token, s.CAFile)
-			if err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			cs = append(cs, a)
-		case "cloudflare":
-			cs = append(cs, cloudflare.New(s.Name, s.URL, s.Token, s.Account))
-		case "proxmox-backups":
-			a, err := proxmox.NewBackups(s.Name, s.URL, s.Token, s.CAFile, s.Storage, s.Link, s.MaxAge)
-			if err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			cs = append(cs, a)
-		case "pbs":
-			a, err := pbs.New(pbs.Options{Name: s.Name, URL: s.URL, Token: s.Token, CAFile: s.CAFile, Datastore: s.Datastore, Link: s.Link, MaxAge: s.MaxAge})
-			if err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			cs = append(cs, a)
-		case "pterodactyl-backups", "pelican-backups":
-			a, err := pterodactyl.NewBackups(s.Name, strings.TrimSuffix(s.Type, "-backups"), s.URL, s.Token, s.CAFile, s.Link, s.MaxAge)
-			if err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			cs = append(cs, a)
-		case "s3":
-			a, err := s3.New(s3.Options{
-				Name: s.Name, Endpoint: s.URL, Bucket: s.Bucket, Prefix: s.Prefix, Region: s.Region,
-				AccessKey: s.Identifier, SecretKey: s.Token, Virtual: s.Addressing == "virtual", Link: s.Link, MaxAge: s.MaxAge,
-			})
-			if err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			cs = append(cs, a)
-		case "gdrive":
-			a, err := gdrive.New(gdrive.Options{Name: s.Name, BaseURL: s.URL, Folder: s.Folder, Drive: s.Drive, Key: s.Token, Link: s.Link, MaxAge: s.MaxAge})
-			if err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			cs = append(cs, a)
-		case "dir":
-			cs = append(cs, localdir.New(s.Name, s.Path, s.Link, s.MaxAge))
-		default:
-			errs = append(errs, fmt.Errorf("source %q: type %q not supported yet", s.Name, s.Type))
+		c, err := buildCollector(s)
+		if err != nil {
+			errs = append(errs, err)
+			continue
 		}
+		cs = append(cs, c)
 	}
 	return cs, errors.Join(errs...)
+}
+
+// buildCollector maps a source type to its adapter.
+func buildCollector(s config.Source) (core.Collector, error) {
+	switch s.Type {
+	case "pterodactyl", "pelican":
+		return collector(pterodactyl.New(s.Name, s.Type, s.URL, s.Token, s.CA()))
+	case "clientxcms":
+		return clientxcms.New(s.Name, s.URL, s.Token), nil
+	case "whmcs":
+		return whmcs.New(s.Name, s.URL, s.Identifier, s.Token, s.PanelType), nil
+	case "proxmox":
+		return collector(proxmox.New(s.Name, s.URL, s.Token, s.CA()))
+	case "cloudflare":
+		return cloudflare.New(s.Name, s.URL, s.Token, s.Account), nil
+	case "proxmox-backups":
+		return collector(proxmox.NewBackups(s.Name, s.URL, s.Token, s.CA(), s.Storage, s.Link, s.MaxAge))
+	case "pbs":
+		return collector(pbs.New(pbs.Options{Name: s.Name, URL: s.URL, Token: s.Token, CAFile: s.CA(), Datastore: s.Datastore, Link: s.Link, MaxAge: s.MaxAge}))
+	case "pterodactyl-backups", "pelican-backups":
+		return collector(pterodactyl.NewBackups(s.Name, strings.TrimSuffix(s.Type, "-backups"), s.URL, s.Token, s.CA(), s.Link, s.MaxAge))
+	case "s3":
+		return collector(s3.New(s3.Options{
+			Name: s.Name, Endpoint: s.URL, Bucket: s.Bucket, Prefix: s.Prefix, Region: s.Region,
+			AccessKey: s.Identifier, SecretKey: s.Token, Virtual: s.Addressing == "virtual", Link: s.Link, MaxAge: s.MaxAge,
+		}))
+	case "gdrive":
+		return collector(gdrive.New(gdrive.Options{Name: s.Name, BaseURL: s.URL, Folder: s.Folder, Drive: s.Drive, Key: s.Token, Link: s.Link, MaxAge: s.MaxAge}))
+	case "dir":
+		return localdir.New(s.Name, s.Path, s.Link, s.MaxAge), nil
+	}
+	return nil, fmt.Errorf("source %q: type %q not supported yet", s.Name, s.Type)
+}
+
+// collector avoids a non-nil interface around a nil adapter.
+func collector[T core.Collector](a T, err error) (core.Collector, error) {
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
 }

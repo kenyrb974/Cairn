@@ -54,6 +54,21 @@ func (f *financeFlags) loc() (*time.Location, error) {
 	return loc, nil
 }
 
+// load returns the finance settings of the console, or of the file.
+func (f *financeFlags) load(env Env) (*finance.Settings, error) {
+	s, err := f.open(env)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := f.context()
+	defer cancel()
+	defer s.withConsole(ctx, env, settingsFiles{finance: f.settings})()
+	if s.settings != nil {
+		return s.settings.Finance()
+	}
+	return finance.LoadSettings(f.settings)
+}
+
 // ledger opens the store and returns it as a finance ledger store.
 func (f *financeFlags) ledger(ctx context.Context, env Env, actor string) (*finance.Ledger, store.Store, error) {
 	s, err := f.open(env)
@@ -114,7 +129,7 @@ func financeSync(fs *flag.FlagSet) func(Env) error {
 		if err != nil {
 			return err
 		}
-		settings, err := finance.LoadSettings(f.settings)
+		settings, err := f.load(env)
 		if err != nil {
 			return err
 		}
@@ -137,13 +152,10 @@ func financeSync(fs *flag.FlagSet) func(Env) error {
 			return err
 		}
 		defer st.Close(ctx)
-
-		var sources []finance.PaymentSource
-		for _, c := range s.list {
-			if ps, ok := c.(finance.PaymentSource); ok {
-				sources = append(sources, ps)
-			}
+		if err := s.attach(ctx, st, env, settingsFiles{}); err != nil {
+			return err
 		}
+		sources := liveOperator{s}.PaymentSources()
 		if len(sources) == 0 {
 			return errors.New("no billing source (clientxcms, whmcs) in the configuration")
 		}
@@ -272,7 +284,7 @@ func financeReport(fs *flag.FlagSet) func(Env) error {
 	category := fs.String("category", "", "only this purchase / recurring category")
 	asCSV := fs.Bool("csv", false, "CSV output")
 	return func(env Env) error {
-		settings, err := finance.LoadSettings(f.settings)
+		settings, err := f.load(env)
 		if err != nil {
 			return err
 		}
@@ -419,7 +431,7 @@ func financeAdd(kind finance.Kind) func(fs *flag.FlagSet) func(Env) error {
 				return fmt.Errorf("-amount: %w", err)
 			}
 			if *node != "" {
-				settings, err := finance.LoadSettings(f.settings)
+				settings, err := f.load(env)
 				if err != nil {
 					return err
 				}

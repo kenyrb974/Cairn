@@ -1,5 +1,7 @@
 # Cairn : sauvegardes
 
+> Ces sources se branchent aussi dans la console : Réglages › Configuration › Systèmes. Seul `dir` reste réservé à `cairn.json`.
+
 Cairn liste toutes les sauvegardes qu'il peut lire, où qu'elles soient, les rattache aux VM et aux
 serveurs de jeu, et signale ce qui n'est pas sauvegardé à temps.
 

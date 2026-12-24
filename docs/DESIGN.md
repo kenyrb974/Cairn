@@ -207,7 +207,7 @@ Fichier `tasks.json` (modèle `tasks.example.json`, ignoré par git), séparé d
 
 | Tâche | Effet |
 |---|---|
-| `inventory` | relit les sources et enregistre l'inventaire (fait double emploi avec `cairn web -refresh` : l'un ou l'autre) |
+| `inventory` | relit les sources et enregistre l'inventaire (faite toutes les 15 minutes par `cairn web`, sauf autre réglage) |
 | `finance_sync` | importe les factures payées dans le livre des recettes, sans doublon |
 | `dues_reminder` | échéances à payer et clients en retard, écrits dans `reports_dir` ; rappel (`due`) à 7, 3, 1 et 0 jours, puis chaque semaine de retard |
 | `drift_report` | inventaire puis rapport d'écarts, écrit dans `reports_dir` |
@@ -301,6 +301,7 @@ internal/alert/       alertes Discord, Telegram, e-mail, webhook
 internal/totp/        codes à usage unique (double authentification)
 internal/qr/          QR code en SVG pour l'application d'authentification
 internal/secret/      chiffrement des jetons saisis dans la console
+internal/settings/    réglages de la console par-dessus les fichiers
 internal/cflink/      comptes Cloudflare liés dans la console
 internal/audit/       journal d'audit
 internal/store/       interface Store, mongo/ et memory/
@@ -327,6 +328,7 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md
 - **D9. Alertes** : paquet `internal/alert`, canaux Discord (webhook), Telegram (Bot API), e-mail (SMTP avec TLS ou STARTTLS) et webhook JSON, déclarés dans la section `alerts` de `cairn.json`, secrets en variables d'environnement. Un `Monitor` compare chaque inventaire enregistré au précédent : sources en erreur et écarts de gravité haute sont envoyés quand ils apparaissent, rappelés après `repeat`, et signalés quand ils disparaissent. Les actions échouées (suspension, import, actualisation) sont toujours envoyées. L'état est gardé en mémoire : un redémarrage renvoie les problèmes en cours.
 - **D12. Page de statut** (24/12/2026) : `/statut`, servie hors de la console, privée par défaut. Les états viennent de l'inventaire enregistré (aucune sonde) et des incidents déclarés ; dans le doute, « non mesuré ». `cairn web` les note chaque minute sous forme de périodes (`status_periods`). Le modèle est dans `internal/status` ; la page publique passe par un type à part (`publicPage`) qui ne porte ni mesure, ni identifiant, ni auteur. Détails : STATUS.md.
 - **D13. Réseau** (24/12/2026) : `core.ResolveHosts` part des enregistrements DNS et des routes de tunnel et cherche le service derrière chaque nom, dans cet ordre : choix manuel, nom du node, domaine ou nom du service, adresse et port, adresse seule, premier mot du nom. Un lien par l'adresse d'un node ou par le premier mot du nom est « à confirmer » ; si plusieurs serveurs conviennent, Cairn les liste sans choisir. Les comptes liés dans la console (`cloudflare_accounts`) s'ajoutent aux sources de `cairn.json` pour toute commande qui enregistre l'inventaire ; un compte illisible devient une source en erreur. Jeton chiffré en AES-256-GCM, lié au nom du compte. Liens manuels dans `host_links`.
+- **D14. Réglages dans la console** (24/12/2026) : sources, tâches, alertes et finances se règlent sur `/systeme/reglages` (permission `settings`, administrateurs seulement). Le paquet `internal/settings` superpose la base (`settings`) aux fichiers : la console gagne, clé par clé, les fichiers ne sont jamais écrits. Un changement remplace les adaptateurs, les canaux et les tâches sans redémarrage ; `cairn web` a toujours un planificateur, et `task_runs` garde le dernier passage pour rattraper une fois une tâche manquée (jamais la suspension des impayés). Secrets en AES-256-GCM, liés à la clé du réglage, jamais renvoyés au navigateur ; changer d'hôte ou de port oblige à les retaper. Contre les requêtes détournées : `httpx.Dialer` refuse, après résolution DNS, les adresses de lien local, de métadonnées et de multidiffusion ; les adresses privées restent permises, car les panels y vivent ; tests limités par compte et journalisés, réponses jamais affichées, refus et silence rendus par la même phrase. Aucun chemin de fichier ne vient de la console : `dir`, `ca_file` et le chemin d'une clé Google restent dans `cairn.json`. Chaque réglage porte une version : un formulaire périmé est refusé.
 
 Notes techniques sur les adaptateurs :
 

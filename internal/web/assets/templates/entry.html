@@ -21,7 +21,7 @@
       </select></label>
     <label class="field"><span class="field-label">Carte ou compte</span><input name="account" value="{{print $in.Account}}" list="comptes" maxlength="200" placeholder="Shine, Vivid, carte perso…"></label>
     <label class="field"><span class="field-label">Pièce justificative (n° de facture…)</span><input name="reference" value="{{$in.Reference}}" maxlength="200" required></label>
-    <label class="field"><span class="field-label">Machine (finance.json)</span>
+    <label class="field"><span class="field-label">Machine</span>
       <select name="node">
         <option value="">Aucune</option>
         {{range $d.Nodes}}<option value="{{.}}" {{if eq $in.Node .}}selected{{end}}>{{.}}</option>{{end}}

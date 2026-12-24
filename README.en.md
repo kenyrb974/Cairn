@@ -59,6 +59,29 @@ docker compose -f deploy/compose.yaml run --rm cairn user add -name admin -roles
 docker compose -f deploy/compose.yaml up -d      # console on 127.0.0.1:8080, behind your TLS reverse proxy
 ```
 
+## Configure from the console
+
+Cairn only needs the address of its MongoDB database (`CAIRN_MONGO_URI`). Everything else is set in the console, with an
+administrator account, under **Settings › Configuration**.
+
+```sh
+export CAIRN_MONGO_URI=mongodb://cairn:...@localhost:27017/cairn
+go run ./cmd/cairn user add -name admin -roles admin   # password shown once
+go run ./cmd/cairn web                                 # http://127.0.0.1:8080
+```
+
+- **Systems**: ClientXCMS, WHMCS, Pterodactyl, Pelican, Proxmox, Cloudflare and backups. Each connection is tested before it is saved.
+  None is mandatory: with no system connected, accounting, deadlines, status page, notices and team accounts still work.
+- **Automatic tasks**: Cairn reads the systems every 15 minutes and makes the reports and reminders you turn on. After a stop, a missed task
+  is done once. The suspension of late payers stays a simulation until an administrator confirms otherwise.
+- **Alerts** and **Finances**: what the `alerts` section of `cairn.json` and `finance.json` used to hold.
+
+**Console or files?** What is set in the console wins; the files apply to the rest and are never changed. One button copies everything that comes
+from the files. Then reduce `cairn.json` to its `store` section, or remove it when `CAIRN_MONGO_URI` is enough: as long as it lists sources, their
+environment variables are required at startup. A backup folder (`dir`) can only be declared in `cairn.json`.
+
+Secrets are encrypted before being saved and never shown again. Back up the key (`cairn.key` or `CAIRN_SECRET_KEY`).
+
 ## Getting started
 
 Requirements: Go 1.26 or newer. The only external dependency is the official MongoDB driver, isolated in `internal/store/mongostore`.
@@ -126,7 +149,7 @@ Additional permissions: `invoices:index` for ClientXCMS, `GetInvoices` and `GetI
 ## Scheduled tasks and overdue suspension
 
 Cairn can run the inventory, the payment import, a daily drift report, a weekly report and the
-suspension of overdue services by itself. Everything is set in `tasks.json` (ignored by git):
+suspension of overdue services by itself. Everything is set in the console (Settings › Configuration), or in `tasks.json` (ignored by git):
 
 ```sh
 cp tasks.example.json tasks.json
@@ -145,7 +168,7 @@ and follows the same path as `cairn suspend`. The direct action on the panel nee
 
 On Windows, double-click `start.bat`: it builds Cairn, loads your tokens from `cairn.env.bat`
 (template: `cairn.env.example.bat`, ignored by git), starts the console and opens the browser.
-On first run it creates `cairn.json` and `cairn.env.bat` from the templates and opens them in Notepad.
+On first run it creates `cairn.env.bat`: put the MongoDB address in it, the rest is set in the console.
 `start.bat compte` creates your administrator account. `start.bat demo` shows the console with fake data
 and fake systems (accounts `demo`, `ceo`, `comptable`, `staff` and `technicien`, password `demo-cairn-2026`: one per role): you can try the actions there without risk.
 
@@ -269,7 +292,7 @@ The audit log names the author `api:<token name>/<id>`. API error messages are i
 
 Cairn warns you on Discord, Telegram, by email or on any webhook when a serious issue appears (`drift`), a source stops
 answering (`source`), or an action or scheduled task fails (`action`), or a bill of yours is due soon or late (`due`), and again when issues and sources are back to normal.
-Channels are declared in the `alerts` section of `cairn.json` (see `cairn.example.json`); secrets stay in environment variables.
+Channels are set in the console, or declared in the `alerts` section of `cairn.json` (see `cairn.example.json`); secrets stay in environment variables.
 A problem is sent once, then again every `repeat` (6 h by default, `"0"` for never). Messages are in French for now.
 
 ```sh

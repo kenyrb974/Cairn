@@ -31,7 +31,7 @@ chmod 600 deploy/.env deploy/cairn.env
    Every file named in `cairn.json` or `cairn.env` (finance.json, Proxmox certificate, Google Drive key, backup folder) must be mounted
    into the container: uncomment the matching lines in `deploy/compose.yaml`, with paths as the container sees them (`/etc/cairn/...`).
 3. In `deploy/cairn.env`, set the tokens of the declared sources (minimum rights: see the [README](../README.en.md#getting-started)).
-   To link Cloudflare accounts from the console, add `CAIRN_SECRET_KEY` (from `openssl rand -base64 32`): the container is read-only and cannot create its key.
+   To connect systems or link Cloudflare accounts from the console, add `CAIRN_SECRET_KEY` (from `openssl rand -base64 32`): the container is read-only and cannot create its key.
 4. Create the administrator account, then start:
 
 ```sh
@@ -151,7 +151,9 @@ Without a reverse proxy, Cairn can serve TLS itself: `cairn web -listen 0.0.0.0:
 
 ## Scheduled tasks and alerts
 
-Tasks (`tasks.json`, see the [README](../README.en.md#scheduled-tasks-and-overdue-suspension)) run next to the console with `-tasks`.
+The simplest way: set the tasks in the console, Settings › Configuration. Nothing to mount or restart.
+
+Otherwise, tasks (`tasks.json`, see the [README](../README.en.md#scheduled-tasks-and-overdue-suspension)) run next to the console with `-tasks`.
 They write their reports in `reports_dir`, which must be writable while everything else is not:
 
 - **Compose**: `cp tasks.example.json deploy/tasks.json`, set `"reports_dir": "/reports"`, then

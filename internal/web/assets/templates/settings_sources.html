@@ -1,0 +1,51 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "settings"}}
+{{template "settingsTabs" "sources"}}
+<section class="card flush">
+  <header class="card-head"><h2>Systèmes branchés</h2></header>
+  {{if $d.Sources}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Système</th><th>Adresse</th><th>État</th><th>Réglé dans</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {{range $d.Sources}}
+    <tr>
+      <td><span class="strong">{{print .Name}}</span><span class="sub">{{.Label}}</span></td>
+      <td class="wrap small">{{with .Address}}{{print .}}{{else}}—{{end}}</td>
+      <td class="wrap"><span class="badge badge-{{.Tone}}">{{.State}}</span>{{with .Detail}}<span class="sub">{{.}}</span>{{end}}{{with .Read}}<span class="sub">{{range $k, $v := .}}{{if $k}} · {{end}}{{$v}}{{end}}</span>{{end}}</td>
+      <td>{{template "originBadge" .Origin}}</td>
+      <td>{{if $write}}<div class="row-actions">
+        {{if .URL}}<a class="btn btn-ghost btn-sm" href="{{.URL}}">Régler</a>{{end}}
+        {{if .Pausable}}<form method="post" action="/systeme/reglages/systemes/{{pathEsc .Name}}/pause"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">{{if .Paused}}<button class="btn btn-ghost btn-sm" type="submit">Reprendre</button>{{else}}<input type="hidden" name="on" value="1"><button class="btn btn-ghost btn-sm" type="submit">Mettre en pause</button>{{end}}</form>{{end}}
+        {{if .Removable}}<form method="post" action="/systeme/reglages/systemes/{{pathEsc .Name}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}
+      </div>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <div class="empty">{{icon "plug"}}<p>Aucun système branché. Cairn marche aussi seul : comptabilité, échéances, page de statut, annonces et équipe sont déjà utilisables.</p></div>
+  {{end}}
+</section>
+
+{{range $d.Groups}}
+<section class="card flush">
+  <header class="card-head"><h2>Brancher : {{.Label}}</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <tbody>
+    {{range .Types}}
+    <tr>
+      <td><span class="strong">{{.Label}}</span></td>
+      <td class="wrap">{{.Adds}}</td>
+      <td>{{if $write}}<div class="row-actions"><a class="btn btn-ghost btn-sm push" href="/systeme/reglages/systemes/nouveau?type={{.Type}}">{{icon "plus"}}Brancher</a></div>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+<p class="hint">{{icon "shield"}}Rien n'est obligatoire. Un droit en lecture suffit partout : Cairn n'écrit dans un système que si tu lui donnes ce droit et que quelqu'un le demande.</p>
+{{end}}

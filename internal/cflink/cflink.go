@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kenyrb974/cairn/adapters/cloudflare"
@@ -19,16 +20,31 @@ import (
 type Linker struct {
 	Store store.NetworkStore
 	Box   *secret.Box
-	// Reserved are the source names of cairn.json.
+	// Reserved are the names of the other sources, at the start.
 	Reserved []string
 	BaseURL  string // tests and demo; empty: Cloudflare
+
+	mu sync.RWMutex // Reserved
+}
+
+// Reserve replaces the names of the other sources.
+func (l *Linker) Reserve(names []string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.Reserved = names
+}
+
+func (l *Linker) reserved(name string) bool {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return slices.Contains(l.Reserved, name)
 }
 
 var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 
 var (
 	ErrName     = errors.New("invalid source name")
-	ErrReserved = errors.New("name used by a source of cairn.json")
+	ErrReserved = errors.New("name used by another source")
 	ErrNoToken  = errors.New("no token")
 )
 
@@ -40,7 +56,7 @@ func (l *Linker) Prepare(ctx context.Context, name, token, by string, now time.T
 	if !nameRe.MatchString(name) {
 		return none, ErrName
 	}
-	if slices.Contains(l.Reserved, name) {
+	if l.reserved(name) {
 		return none, ErrReserved
 	}
 	if token == "" {
@@ -80,7 +96,7 @@ func (l *Linker) Collectors(ctx context.Context) []core.Collector {
 	}
 	var out []core.Collector
 	for _, a := range list {
-		if slices.Contains(l.Reserved, a.Name) {
+		if l.reserved(a.Name) {
 			out = append(out, broken{a.Name + "-console", ErrReserved})
 			continue
 		}

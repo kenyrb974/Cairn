@@ -3,6 +3,7 @@
 package config
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +32,9 @@ type Source struct {
 	// CAFile is an extra PEM CA for this source (Proxmox, PBS,
 	// Pterodactyl or Pelican with a self-signed or private certificate).
 	CAFile string `json:"ca_file,omitempty"`
+
+	// CAPEM is that certificate itself, when it was pasted in the console.
+	CAPEM string `json:"ca_pem,omitempty"`
 
 	// Backup sources (see docs/BACKUPS.md).
 	Bucket     string `json:"bucket,omitempty"`     // s3
@@ -122,31 +126,7 @@ func (c *Config) resolve(getenv func(string) string) error {
 			errs = append(errs, fmt.Errorf("source %q: duplicate name", s.Name))
 		}
 		seen[s.Name] = true
-		errs = append(errs, s.checkBackup()...)
-		if s.Type == "dir" {
-			continue // a local folder: no url, no secret
-		}
-		if s.Type == "gdrive" && s.URL == "" {
-			s.URL = GoogleAPI
-		}
-		if err := checkURL(s.URL); err != nil {
-			errs = append(errs, fmt.Errorf("source %q: %w", s.Name, err))
-		}
-		if s.TokenEnv == "" {
-			errs = append(errs, fmt.Errorf("source %q: missing token_env", s.Name))
-			continue
-		}
-		s.Token = getenv(s.TokenEnv)
-		if s.Token == "" {
-			errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.TokenEnv))
-		}
-		if s.Type == "whmcs" || s.Type == "s3" {
-			if s.IdentifierEnv == "" {
-				errs = append(errs, fmt.Errorf("source %q: %s needs identifier_env", s.Name, s.Type))
-			} else if s.Identifier = getenv(s.IdentifierEnv); s.Identifier == "" {
-				errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.IdentifierEnv))
-			}
-		}
+		errs = append(errs, s.Resolve(getenv))
 	}
 	for _, s := range c.Sources {
 		if s.Link != "" && (!seen[s.Link] || s.Link == s.Name) {
@@ -179,6 +159,51 @@ func (c *Config) resolve(getenv func(string) string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// Resolve validates one source on its own and reads its secrets with getenv.
+func (s *Source) Resolve(getenv func(string) string) error {
+	errs := s.checkBackup()
+	if s.Type == "dir" {
+		return errors.Join(errs...) // a local folder: no url, no secret
+	}
+	if s.Type == "gdrive" && s.URL == "" {
+		s.URL = GoogleAPI
+	}
+	if err := checkURL(s.URL); err != nil {
+		errs = append(errs, fmt.Errorf("source %q: %w", s.Name, err))
+	}
+	if s.TokenEnv == "" {
+		return errors.Join(append(errs, fmt.Errorf("source %q: missing token_env", s.Name))...)
+	}
+	s.Token = getenv(s.TokenEnv)
+	if s.Token == "" {
+		errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.TokenEnv))
+	}
+	if s.NeedsIdentifier() {
+		if s.IdentifierEnv == "" {
+			errs = append(errs, fmt.Errorf("source %q: %s needs identifier_env", s.Name, s.Type))
+		} else if s.Identifier = getenv(s.IdentifierEnv); s.Identifier == "" {
+			errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.IdentifierEnv))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// NeedsIdentifier: this type signs in with two values, not one token.
+func (s *Source) NeedsIdentifier() bool { return s.Type == "whmcs" || s.Type == "s3" }
+
+// CA is what the adapters trust on top of the system: a path or a PEM.
+func (s *Source) CA() string { return cmp.Or(s.CAPEM, s.CAFile) }
+
+// MongoEnv is enough to start without any cairn.json: everything else is
+// then set in the console.
+const MongoEnv = "CAIRN_MONGO_URI"
+
+// Default is the configuration of an installation without cairn.json.
+func Default(getenv func(string) string) (*Config, error) {
+	c := &Config{Store: &Store{Type: "mongo", URIEnv: MongoEnv, Database: "cairn"}, KeyFile: "cairn.key"}
+	return c, c.resolve(getenv)
 }
 
 // checkBackup validates the backup options and parses max_age.

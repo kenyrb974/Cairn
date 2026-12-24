@@ -31,7 +31,7 @@
     <label class="field"><span class="field-label">Carte ou compte</span><input name="account" value="{{print $in.Account}}" list="comptes" maxlength="200" placeholder="Shine, Vivid, carte perso…"></label>
     {{if not $recv}}
     <label class="field"><span class="field-label">Catégorie</span><input name="category" value="{{print $in.Category}}" maxlength="200"></label>
-    <label class="field"><span class="field-label">Déjà prévue dans finance.json ?</span>
+    <label class="field"><span class="field-label">Déjà prévue dans tes charges ?</span>
       <select name="planned">
         <option value="">Non</option>
         {{range $d.Planned}}<option value="{{print .}}" {{if eq $in.Planned .}}selected{{end}}>{{print .}}</option>{{end}}
@@ -43,6 +43,6 @@
       <a class="btn btn-ghost" href="{{if $recv}}/facturation/impayes{{else}}/facturation/a-payer{{end}}">Annuler</a>
     </div>
   </form>
-  {{if not $recv}}<p class="hint">{{icon "chart"}}<span>Choisis la charge de finance.json quand le loyer ou l'abonnement y figure déjà : il ne sera pas compté deux fois dans la rentabilité. Les cotisations et impôts n'y sont pas ajoutés non plus, car elle contient déjà l'estimation URSSAF et CFE.</span></p>{{end}}
+  {{if not $recv}}<p class="hint">{{icon "chart"}}<span>Choisis la charge quand le loyer ou l'abonnement figure déjà dans la configuration des finances : il ne sera pas compté deux fois dans la rentabilité. Les cotisations et impôts n'y sont pas ajoutés non plus, car elle contient déjà l'estimation URSSAF et CFE.</span></p>{{end}}
 </section>
 {{end}}

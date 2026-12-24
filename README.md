@@ -60,7 +60,30 @@ docker compose -f deploy/compose.yaml run --rm cairn user add -name admin -roles
 docker compose -f deploy/compose.yaml up -d      # console sur 127.0.0.1:8080, derrière ton reverse proxy TLS
 ```
 
-## Démarrer
+## Configurer depuis la console
+
+Cairn n'a besoin que de l'adresse de sa base MongoDB (`CAIRN_MONGO_URI`). Tout le reste se règle dans la console, avec un compte
+administrateur : **Réglages › Configuration**.
+
+```sh
+export CAIRN_MONGO_URI=mongodb://cairn:...@localhost:27017/cairn
+go run ./cmd/cairn user add -name admin -roles admin   # mot de passe affiché une fois
+go run ./cmd/cairn web                                 # http://127.0.0.1:8080
+```
+
+- **Systèmes** : ClientXCMS, WHMCS, Pterodactyl, Pelican, Proxmox, Cloudflare et les sauvegardes. Chaque connexion est testée avant d'être enregistrée.
+  Aucun n'est obligatoire : sans système branché, la comptabilité, les échéances, la page de statut, les annonces et l'équipe fonctionnent.
+- **Tâches automatiques** : Cairn relit les systèmes toutes les 15 minutes, et fait seul les rapports et rappels que tu actives. Après un arrêt, une tâche
+  manquée est rattrapée une fois. La suspension des impayés reste en simulation tant qu'un administrateur ne confirme pas le contraire.
+- **Alertes** et **Finances** : ce que contenaient la section `alerts` de `cairn.json` et `finance.json`.
+
+**Console ou fichiers ?** Ce qui est réglé dans la console gagne ; les fichiers valent pour le reste et ne sont jamais modifiés. Un bouton reprend
+tout ce qui vient des fichiers. Ensuite, réduis `cairn.json` à sa section `store`, ou retire-le si `CAIRN_MONGO_URI` suffit : tant qu'il liste
+des sources, leurs variables d'environnement restent obligatoires au démarrage. Un dossier de sauvegardes (`dir`) ne se déclare que dans `cairn.json`.
+
+Les secrets sont chiffrés avant d'être enregistrés et ne sont plus jamais affichés. Sauvegarde la clé (`cairn.key` ou `CAIRN_SECRET_KEY`).
+
+## Démarrer en ligne de commande
 
 Prérequis : Go 1.26 ou plus récent. Seule dépendance externe : le pilote officiel MongoDB, isolé dans `internal/store/mongostore`.
 
@@ -152,7 +175,7 @@ Ce qui est mesuré, calcul de la disponibilité et reverse proxy : [docs/STATUS.
 ## Tâches planifiées et suspension des impayés
 
 Cairn peut faire tourner seul l'inventaire, l'import des paiements, un rapport d'écarts quotidien, un rapport
-hebdomadaire, les rappels d'échéances à payer et la suspension des services impayés. Tout se règle dans `tasks.json` (ignoré par git) :
+hebdomadaire, les rappels d'échéances à payer et la suspension des services impayés. Tout se règle dans la console (Réglages › Configuration), ou dans `tasks.json` (ignoré par git) :
 
 ```sh
 cp tasks.example.json tasks.json
@@ -177,7 +200,7 @@ L'action directe sur le panel n'a lieu que si `panel_fallback` est activé. Dét
 
 Sous Windows, double-clique sur `start.bat` : il compile Cairn, charge tes jetons depuis `cairn.env.bat`
 (modèle : `cairn.env.example.bat`, ignoré par git), lance la console et ouvre le navigateur.
-Au premier lancement il crée `cairn.json` et `cairn.env.bat` à partir des modèles et les ouvre dans le Bloc-notes.
+Au premier lancement il crée `cairn.env.bat` : mets-y l'adresse MongoDB, le reste se règle dans la console.
 `start.bat compte` crée ton compte administrateur. `start.bat demo` montre la console avec des données
 et des systèmes fictifs (comptes `demo`, `ceo`, `comptable`, `staff` et `technicien`, mot de passe `demo-cairn-2026` : un par rôle) : tu peux y tester les actions sans risque.
 
@@ -195,12 +218,13 @@ Chaque compte a un rôle, et ne voit dans le menu que ce qui le concerne. Le ser
 | Systèmes connectés | voir | | | voir |
 | Équipe et rôles | voir | | | |
 | Jetons d'API | | | | |
+| Configuration | | | | |
 
 La recherche et la page Changements sont ouvertes à tous les comptes, mais ne montrent que ce que le rôle peut voir.
 Les échéances, les impayés, les règlements et la banque suivent la comptabilité ; la place restante et les clients touchés
 par une panne suivent les serveurs ; les comptes Cloudflare suivent le réseau.
 
-`admin` fait tout, y compris créer les comptes, changer les rôles et gérer les jetons d'API. Les montants (paiements, coût des
+`admin` fait tout, y compris créer les comptes, changer les rôles, gérer les jetons d'API et configurer Cairn. Les montants (paiements, coût des
 machines) ne s'affichent qu'aux rôles qui ont la comptabilité. Un compte peut avoir plusieurs rôles : les droits s'additionnent.
 Les anciens rôles restent valables : `billing` (clients, services et comptabilité), `infra` (serveurs, page de statut) et
 `network` (réseau), chacun avec les anomalies.
@@ -311,7 +335,7 @@ Cairn prévient sur Discord, Telegram, par e-mail ou sur n'importe quel webhook 
 | Action échouée | `action` | une suspension ou réactivation échoue ou reste à moitié faite, un import de paiements ou une actualisation échoue, une tâche planifiée échoue, ou la suspension des impayés s'arrête d'elle-même (trop de candidats) |
 | Échéance à payer | `due` | 7, 3 et 1 jours avant la date limite, le jour même, puis chaque semaine de retard (tâche planifiée `dues_reminder`) |
 
-Les canaux se déclarent dans la section `alerts` de `cairn.json` (voir `cairn.example.json`). Comme pour les sources,
+Les canaux se règlent dans la console, ou se déclarent dans la section `alerts` de `cairn.json` (voir `cairn.example.json`). Comme pour les sources,
 le fichier ne contient aucun secret : il nomme la variable d'environnement qui contient l'adresse du webhook,
 le jeton du bot ou le mot de passe SMTP.
 
@@ -335,7 +359,7 @@ le jeton du bot ou le mot de passe SMTP.
 - `events` limite un canal à certains événements (tous par défaut). `repeat` rappelle un problème qui dure (6 h par défaut, `"0"` pour ne jamais rappeler).
 
 Une anomalie ou une panne n'est envoyée qu'une fois, puis rappelée selon `repeat`, et un message signale son retour à la normale.
-La surveillance suit chaque actualisation de l'inventaire : lance la console avec `-refresh 15m`, ou avec une tâche planifiée `inventory`, pour qu'elle tourne seule.
+La surveillance suit chaque actualisation de l'inventaire : `cairn web` la fait seul toutes les 15 minutes, au rythme choisi dans la console.
 Un canal en échec est noté dans la sortie de `cairn web` et n'empêche pas les autres.
 
 ```sh

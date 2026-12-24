@@ -366,7 +366,7 @@ func (in entryInput) entry(s *Server, settings *finance.Settings) (finance.Entry
 	}
 	if in.Node != "" {
 		if settings == nil || !slices.ContainsFunc(settings.Nodes, func(n finance.NodeCost) bool { return n.Name == in.Node }) {
-			return finance.Entry{}, fmt.Errorf("machine %q absente de finance.json", in.Node)
+			return finance.Entry{}, fmt.Errorf("machine %q absente de la configuration des finances", in.Node)
 		}
 	}
 	return finance.Entry{Kind: kind, Date: finance.Date{Time: d}, Amount: amt, Party: strings.TrimSpace(in.Party),
@@ -385,7 +385,7 @@ func (s *Server) ledgerFor(actor string) (*finance.Ledger, error) {
 func (s *Server) appendEntry(ctx context.Context, actor string, in entryInput) (finance.Entry, error) {
 	settings, err := s.settings()
 	if err != nil {
-		return finance.Entry{}, fmt.Errorf("finance.json : %w", err)
+		return finance.Entry{}, fmt.Errorf("configuration des finances : %w", err)
 	}
 	e, err := in.entry(s, settings)
 	if err != nil {
@@ -582,7 +582,7 @@ func (s *Server) importPayments(ctx context.Context, actor string) ([]syncOut, e
 	}
 	settings, err := s.settings()
 	if err != nil {
-		return nil, fmt.Errorf("finance.json : %w", err)
+		return nil, fmt.Errorf("configuration des finances : %w", err)
 	}
 	if settings == nil {
 		settings = &finance.Settings{}

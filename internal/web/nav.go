@@ -55,6 +55,7 @@ var menu = []navGroup{
 		{"notices", "/infra/annonces", "megaphone", "Annonces et incidents", "Prévenir tes clients d'une panne, d'une maintenance ou d'une nouveauté.", store.PermStatus},
 	}},
 	{"Réglages", []navItem{
+		{"settings", "/systeme/reglages", "sliders", "Configuration", "Brancher tes outils, choisir ce que Cairn fait seul et où partent les alertes.", store.PermSettings},
 		{"users", "/systeme/comptes", "user", "Équipe et rôles", "Qui a accès à Cairn, et ce que chacun peut voir et faire.", store.PermUsers},
 		{"audit", "/systeme/journal", "history", "Historique des actions", "Qui a fait quoi, et quand.", store.PermAudit},
 		{"sources", "/systeme/sources", "plug", "Systèmes connectés", "Les outils que Cairn lit : facturation, panels, réseau, sauvegardes.", store.PermSources},
@@ -138,6 +139,7 @@ var areas = []struct{ Label, Perm string }{
 	{"Systèmes connectés", store.PermSources},
 	{"Équipe et rôles", store.PermUsers},
 	{"Jetons d'API", store.PermTokens},
+	{"Configuration", store.PermSettings},
 }
 
 // Areas where there is nothing to act on: reading them is all there is.

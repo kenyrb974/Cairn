@@ -1,0 +1,185 @@
+package settings
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/textproto"
+	"time"
+
+	"github.com/kenyrb974/cairn/adapters/cloudflare"
+	"github.com/kenyrb974/cairn/internal/config"
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/httpx"
+)
+
+// What a test may answer. A refused connection and one that never answers
+// get the same words, and nothing of what the address returned is shown:
+// the test says whether a source works, it does not explore a network.
+var (
+	errDenied    = UserError("L'adresse répond mais refuse la connexion : vérifie le jeton, ou l'identifiant et le mot de passe, et ses droits de lecture.")
+	errNotFound  = UserError("L'adresse répond, mais pas comme ce type de système : vérifie l'adresse et le type choisi.")
+	errDown      = UserError("L'adresse répond par une erreur interne : le système est peut-être en panne ou en maintenance.")
+	errMoved     = UserError("L'adresse renvoie vers une autre : écris l'adresse finale.")
+	errNoAnswer  = UserError("Aucune réponse à cette adresse et ce port : vérifie-les, et que Cairn a le droit d'y accéder (pare-feu).")
+	errDNS       = UserError("Ce nom de domaine n'existe pas ou n'est pas trouvé depuis la machine de Cairn.")
+	errCert      = UserError("Le certificat de cette adresse n'est pas reconnu : colle le certificat de ton autorité dans « Certificat », ou corrige l'adresse.")
+	errForbidden = UserError("Cette adresse est interdite : aucun système ne s'y trouve.")
+	errOther     = UserError("La lecture a échoué. Le détail est dans le journal du serveur cairn web.")
+	errSlow      = UserError("La lecture n'a pas fini à temps : l'adresse est peut-être bonne, mais lente.")
+	errBusyAPI   = UserError("L'adresse demande de ralentir : trop de demandes. Réessaie dans quelques minutes.")
+)
+
+// Explain turns a technical error into one of the sentences above.
+func Explain(err error) error {
+	var status *httpx.StatusError
+	var dns *net.DNSError
+	var cert *tls.CertificateVerificationError
+	var unknownCA x509.UnknownAuthorityError
+	var host x509.HostnameError
+	var netErr net.Error
+	var op *net.OpError
+	var syntax *json.SyntaxError
+	var typ *json.UnmarshalTypeError
+	var proto *textproto.Error
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrUnreadable):
+		return ErrUnreadable
+	case errors.Is(err, httpx.ErrForbiddenAddress):
+		return errForbidden
+	case errors.As(err, &status):
+		switch {
+		case status.Code == 401 || status.Code == 403:
+			return errDenied
+		case status.Code == 429:
+			return errBusyAPI
+		case status.Code >= 500:
+			return errDown
+		case status.Code >= 300 && status.Code < 400:
+			return errMoved
+		}
+		return errNotFound
+	case errors.As(err, &proto): // SMTP
+		if proto.Code == 535 || proto.Code == 534 || proto.Code == 530 {
+			return errDenied
+		}
+		return errOther
+	case errors.Is(err, cloudflare.ErrToken), errors.Is(err, cloudflare.ErrDNS), errors.Is(err, cloudflare.ErrNoZone):
+		return errDenied
+	case errors.As(err, &cert), errors.As(err, &unknownCA), errors.As(err, &host):
+		return errCert
+	case errors.As(err, &dns):
+		return errDNS
+	case errors.As(err, &syntax), errors.As(err, &typ):
+		return errNotFound
+	case errors.As(err, &op):
+		return errNoAnswer
+	case errors.Is(err, context.DeadlineExceeded):
+		return errSlow
+	case errors.As(err, &netErr):
+		return errNoAnswer
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return errNotFound
+	}
+	return errOther
+}
+
+// ReadSource reads a source once, saving nothing. The first error is the
+// one to show, the second goes to the server's log.
+func (m *Manager) ReadSource(ctx context.Context, src config.Source) (core.SourceStats, []string, error, error) {
+	c, err := m.Build(src)
+	if err != nil {
+		return core.SourceStats{}, nil, errOther, err
+	}
+	var raw error
+	inv := core.Collect(ctx, []core.Collector{spy{c, &raw}}, nil, m.now)
+	if raw != nil {
+		return core.SourceStats{}, nil, Explain(raw), raw
+	}
+	var notes []string
+	for _, w := range inv.Warnings {
+		notes = append(notes, w.Err)
+	}
+	return core.ComputeStats(inv).Sources[0], notes, nil, nil
+}
+
+type spy struct {
+	core.Collector
+	err *error
+}
+
+func (s spy) Collect(ctx context.Context) (*core.Partial, error) {
+	p, err := s.Collector.Collect(ctx)
+	*s.err = err
+	return p, err
+}
+
+// Explained is a source of the console: its errors are shown to every
+// account that opens the systems page, so they say no more than a test.
+func Explained(c core.Collector, logf func(string, ...any)) core.Collector {
+	return explained{c, logf}
+}
+
+type explained struct {
+	core.Collector
+	logf func(string, ...any)
+}
+
+func (e explained) Collect(ctx context.Context) (*core.Partial, error) {
+	p, err := e.Collector.Collect(ctx)
+	if err != nil {
+		if e.logf != nil {
+			e.logf("source %s : %v", e.Name(), err)
+		}
+		return p, shown{Explain(err), err}
+	}
+	return p, nil
+}
+
+// MaxAge keeps a backup source a backup source; the others have none.
+func (e explained) MaxAge() time.Duration {
+	if b, ok := e.Collector.(core.BackupSource); ok {
+		return b.MaxAge()
+	}
+	return 0
+}
+
+// shown prints the explanation and keeps the cause for errors.As.
+type shown struct{ text, cause error }
+
+func (s shown) Error() string { return s.text.Error() }
+func (s shown) Unwrap() error { return s.cause }
+
+// Broken stands for a source that cannot be built, so that it shows.
+func Broken(name, typ string, err error) core.Collector { return broken{name, typ, err} }
+
+type broken struct {
+	name, typ string
+	err       error
+}
+
+func (b broken) Name() string                                   { return b.name }
+func (b broken) System() string                                 { return b.typ }
+func (b broken) Kind() core.Kind                                { return KindOf(b.typ) }
+func (b broken) Collect(context.Context) (*core.Partial, error) { return nil, b.err }
+
+// KindOf is the area of a source type.
+func KindOf(typ string) core.Kind {
+	switch typ {
+	case "clientxcms", "whmcs":
+		return core.KindBilling
+	case "pterodactyl", "pelican":
+		return core.KindPanel
+	case "proxmox":
+		return core.KindHypervisor
+	case "cloudflare":
+		return core.KindNetwork
+	}
+	return core.KindBackup
+}

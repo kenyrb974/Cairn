@@ -41,7 +41,7 @@ func (rt apiRoute) method() string {
 
 var (
 	pQ      = apiParam{Name: "q", Desc: "recherche plein texte, insensible à la casse"}
-	pSource = apiParam{Name: "source", Desc: "nom de la source dans cairn.json, ex. main"}
+	pSource = apiParam{Name: "source", Desc: "nom du système dans Cairn, ex. main"}
 	pLink   = apiParam{Name: "link", Desc: "lien service ↔ serveur", Enum: []string{"safe", "probable", "none", "issues"}}
 )
 
@@ -81,7 +81,7 @@ func (s *Server) apiRoutes() []apiRoute {
 		{Path: "/api/v1/drift/rules", Scope: store.PermIssues, Summary: "Règles d'anomalies, constats et état d'évaluation", List: true, Out: ruleOut{}, Handler: s.apiRules},
 		{Path: "/api/v1/finance/report", Scope: store.PermFinance, Summary: "Rentabilité mois par mois : CA, URSSAF, CFE, charges, résultat, seuil",
 			Params: []apiParam{{Name: "year", Desc: "année civile (défaut : l'année en cours)"}, {Name: "from", Desc: "premier mois AAAA-MM, à la place de year"}, {Name: "to", Desc: "dernier mois AAAA-MM"},
-				{Name: "node", Desc: "machine de finance.json"}, {Name: "offer", Desc: "offre de finance.json"}, {Name: "source", Desc: "source de facturation, ex. clientxcms:main"}, {Name: "category", Desc: "catégorie de charges"}}, Out: reportOut{}, Handler: s.apiReport},
+				{Name: "node", Desc: "machine de la configuration des finances"}, {Name: "offer", Desc: "offre de la configuration des finances"}, {Name: "source", Desc: "source de facturation, ex. clientxcms:main"}, {Name: "category", Desc: "catégorie de charges"}}, Out: reportOut{}, Handler: s.apiReport},
 		{Path: "/api/v1/finance/ledger", Scope: store.PermFinance, Summary: "Livre des recettes ou registre des achats, dans l'ordre du livre", List: true,
 			Params: []apiParam{{Name: "kind", Desc: "registre", Enum: []string{"receipt", "purchase", "levy"}}, {Name: "from", Desc: "premier jour AAAA-MM-JJ"}, {Name: "to", Desc: "dernier jour AAAA-MM-JJ"}, pQ}, Out: finance.Entry{}, Handler: s.apiLedger},
 		{Path: "/api/v1/finance/dues", Scope: store.PermFinance, Summary: "Échéances : ce qu'il faut payer (URSSAF, CFE, fournisseurs) et les paiements attendus saisis dans Cairn", List: true,

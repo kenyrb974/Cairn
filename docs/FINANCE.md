@@ -1,5 +1,7 @@
 # Cairn : suivi financier
 
+> `finance.json` se règle aussi dans la console : Réglages › Configuration › Finances. La console gagne sur le fichier.
+
 > Régime micro-entreprise. Principe : **suivre, pas remplacer**. Les factures restent émises par
 > ClientXCMS ou WHMCS ; Cairn tient le livre des recettes, le registre des achats et calcule
 > cotisations, CFE et rentabilité. Les chiffres sont des **estimations** : ils ne remplacent
@@ -84,7 +86,7 @@ fournisseur, puis tu l'inscris avec « Noter le paiement ».
   et coche « Tout est réglé ».
 - **Dates qui tombent un week-end** : les sources se contredisent sur un report, Cairn garde donc la date de base, la plus prudente.
 - **CB** : l'URSSAF accepte la carte bancaire ou le télépaiement SEPA ; les conditions dépendent de ton compte (mandat actif, déclaration mensuelle).
-- **Fournisseurs** : une fois, ou répété chaque mois, trimestre ou année. « Déjà prévue dans finance.json » évite de compter deux
+- **Fournisseurs** : une fois, ou répété chaque mois, trimestre ou année. « Déjà prévue dans tes charges » évite de compter deux
   fois un loyer ou une licence qui y figure.
 - Le paiement d'une cotisation ou d'un impôt est une écriture de type `levy` : visible dans le livre et les règlements, mais pas
   déduite du résultat, qui contient déjà l'estimation.

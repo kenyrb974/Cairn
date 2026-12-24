@@ -21,6 +21,7 @@ const (
 	PermSources   = "sources"   // state of the connected systems
 	PermUsers     = "users"     // console accounts; write: create, change roles, disable
 	PermTokens    = "tokens"    // API tokens and their documentation
+	PermSettings  = "settings"  // configuration: sources, tasks, alerts, finance; administrators only
 )
 
 const writeSuffix = ":write"

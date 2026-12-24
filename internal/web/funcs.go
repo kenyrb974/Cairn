@@ -360,6 +360,7 @@ var iconPaths = map[string]string{
 	"megaphone": `<path d="M4 10v4a1 1 0 0 0 1 1h3l8 4.5v-15L8 9H5a1 1 0 0 0-1 1z"/><path d="M8 15v4.5h3V17M19.5 9.5a3.5 3.5 0 0 1 0 5"/>`,
 	"pulse":     `<path d="M2.5 12h4.5l2.5-7 5 14 2.5-7h4.5"/>`,
 	"refresh":   `<path d="M20 11a8 8 0 0 0-14.7-4.4L3 9M4 13a8 8 0 0 0 14.7 4.4L21 15"/><path d="M3 4v5h5M21 20v-5h-5"/>`,
+	"sliders":   `<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`,
 	"plus":      `<path d="M12 5v14M5 12h14"/>`,
 	"pause":     `<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>`,
 	"play":      `<path d="M7 4.5v15l12-7.5z"/>`,

@@ -1,0 +1,7 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="card">
+  <header class="card-head"><h2>Dernier rapport</h2><span class="muted small">{{datetime $d.Report.At}}</span></header>
+  <pre class="code-block">{{print $d.Report.Text}}</pre>
+</section>
+{{end}}

@@ -1,0 +1,262 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/settings"
+)
+
+type channelInfo struct {
+	Type, Label, Desc string
+	Secret, Help      string
+}
+
+var channelInfos = []channelInfo{
+	{"discord", "Discord", "Un message dans un salon de ton serveur Discord.", "Adresse du webhook",
+		"Dans Discord : Paramètres du serveur, Intégrations, Webhooks, puis « Copier l'URL du webhook »."},
+	{"telegram", "Telegram", "Un message dans une conversation, un groupe ou un canal Telegram.", "Jeton du bot",
+		"Crée un bot avec @BotFather, copie son jeton, puis ajoute le bot à la conversation."},
+	{"email", "E-mail", "Un e-mail, par ton serveur d'envoi (SMTP).", "Mot de passe SMTP",
+		"Le port 465 ou 587 convient presque toujours. Sans nom d'utilisateur, laisse le mot de passe vide."},
+	{"webhook", "Autre outil (webhook)", "Un message JSON envoyé à l'adresse de ton choix.", "Adresse du webhook",
+		"L'outil doit accepter une requête POST en JSON."},
+}
+
+func channelInfoOf(typ string) (channelInfo, bool) {
+	i := slices.IndexFunc(channelInfos, func(c channelInfo) bool { return c.Type == typ })
+	if i < 0 {
+		return channelInfo{}, false
+	}
+	return channelInfos[i], true
+}
+
+var eventLabels = map[alert.Kind]string{
+	alert.KindSource: "Un système ne répond plus",
+	alert.KindDrift:  "Anomalie critique",
+	alert.KindAction: "Action ou tâche échouée",
+	alert.KindDue:    "Échéance à payer",
+}
+
+type channelLine struct {
+	Name, Label, Origin string
+	Events              []string
+	Problem             string
+	Removable           bool
+}
+
+type alertListData struct {
+	Channels []channelLine
+	Types    []channelInfo
+	Repeats  []option
+	Version  int
+	Reads    bool // something reads the systems regularly
+}
+
+func (s *Server) alertList(w http.ResponseWriter, r *http.Request) {
+	st := s.Settings.State()
+	d := alertListData{Types: channelInfos, Version: st.RepeatMeta.Version, Reads: st.Tasks.SavesInventory()}
+	for _, c := range st.Channels {
+		info, _ := channelInfoOf(c.Type)
+		l := channelLine{Name: c.Name, Label: info.Label, Origin: originLabels[c.Origin], Removable: c.Origin == settings.Console}
+		if c.Err != nil {
+			l.Problem = s.sourceProblem(c.Err)
+		}
+		kinds := c.Events
+		if len(kinds) == 0 {
+			kinds = alert.Kinds
+		}
+		for _, k := range kinds {
+			l.Events = append(l.Events, eventLabels[k])
+		}
+		d.Channels = append(d.Channels, l)
+	}
+	d.Repeats = []option{{Value: "0", Label: "Jamais : une fois au début, une fois à la fin"}, {Value: "1h", Label: "Toutes les heures"},
+		{Value: "6h", Label: "Toutes les 6 heures"}, {Value: "24h", Label: "Tous les jours"}}
+	found := false
+	for i, o := range d.Repeats {
+		if e, err := time.ParseDuration(o.Value); err == nil && e == st.RepeatEvery {
+			d.Repeats[i].Selected, found = true, true
+		}
+	}
+	if !found {
+		d.Repeats = append(d.Repeats, option{Value: st.Repeat, Label: fmt.Sprintf("Toutes les %s", humanDuration(st.RepeatEvery)), Selected: true})
+	}
+	s.render(w, r, http.StatusOK, "settings_alerts", s.settingsView(r, "Alertes", d))
+}
+
+func (s *Server) alertRepeat(w http.ResponseWriter, r *http.Request) {
+	repeat, version := r.PostFormValue("repeat"), formVersion(r)
+	if repeat == "" {
+		s.settingsRefused(w, r, "Choisis un rythme de rappel.", alertsPath)
+		return
+	}
+	s.changeSetting(w, r, "settings.alerts", "setting:"+settings.KeyAlerts, "", "Rappel enregistré.", alertsPath, false, func(ctx context.Context, actor string) error {
+		return s.Settings.SaveRepeat(ctx, repeat, version, actor)
+	})
+}
+
+type eventChoice struct {
+	Kind    alert.Kind
+	Label   string
+	Checked bool
+}
+
+type channelFormData struct {
+	Info      channelInfo
+	In        alert.Channel
+	To        string // one address per line
+	Events    []eventChoice
+	New       bool
+	HasSecret bool
+	FromFile  bool
+	Version   int
+	Error     string
+	Action    string
+}
+
+func (s *Server) channelFormData(r *http.Request) (channelFormData, bool) {
+	name := r.PathValue("name")
+	d := channelFormData{New: name == "", Action: r.URL.Path}
+	if d.New {
+		info, ok := channelInfoOf(r.FormValue("type"))
+		if !ok {
+			return d, false
+		}
+		d.Info, d.In.Type, d.In.Events = info, info.Type, alert.Kinds
+		if _, taken := s.Settings.State().Channel(info.Type); !taken && r.Method == http.MethodGet {
+			d.In.Name = info.Type
+		}
+	} else {
+		c, ok := s.Settings.State().Channel(name)
+		if !ok {
+			return d, false
+		}
+		d.Info, _ = channelInfoOf(c.Type)
+		d.In, d.HasSecret, d.FromFile, d.Version = c.Channel, c.Secret() != "", c.Origin == settings.File, c.Meta.Version
+		if len(d.In.Events) == 0 {
+			d.In.Events = alert.Kinds
+		}
+		d.To = strings.Join(c.To, "\n")
+	}
+	return d, true
+}
+
+func (s *Server) renderChannelForm(w http.ResponseWriter, r *http.Request, status int, d channelFormData) {
+	d.Events = nil
+	for _, k := range alert.Kinds {
+		d.Events = append(d.Events, eventChoice{k, eventLabels[k], slices.Contains(d.In.Events, k)})
+	}
+	title := "Nouvelle alerte " + d.Info.Label
+	if !d.New {
+		title = "Régler " + d.In.Name
+	}
+	s.render(w, r, status, "settings_channel", s.settingsView(r, title, d, crumb{"Alertes", alertsPath}))
+}
+
+func (s *Server) channelForm(w http.ResponseWriter, r *http.Request) {
+	if r.PathValue("name") == "" && r.FormValue("type") == "" {
+		http.Redirect(w, r, alertsPath, http.StatusSeeOther)
+		return
+	}
+	d, ok := s.channelFormData(r)
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	s.renderChannelForm(w, r, http.StatusOK, d)
+}
+
+// channelSave sends a test message, then saves.
+func (s *Server) channelSave(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.channelFormData(r)
+	if !ok {
+		if r.PathValue("name") == "" {
+			s.settingsRefused(w, r, "Choisis d'abord où envoyer les alertes.", alertsPath)
+			return
+		}
+		s.notFound(w, r)
+		return
+	}
+	v := func(k string) string { return strings.TrimSpace(r.PostFormValue(k)) }
+	d.Version = formVersion(r)
+	if d.New {
+		d.In.Name = v("name")
+	}
+	d.In.ChatID, d.In.SMTP, d.In.Username, d.In.From, d.To = v("chat_id"), v("smtp"), v("username"), v("from"), r.PostFormValue("to")
+	d.In.To, d.In.Events = lines(d.To), nil
+	for _, k := range r.PostForm["event"] {
+		if slices.Contains(alert.Kinds, alert.Kind(k)) {
+			d.In.Events = append(d.In.Events, alert.Kind(k))
+		}
+	}
+	refuse := func(msg string) {
+		d.Error = msg
+		s.renderChannelForm(w, r, http.StatusUnprocessableEntity, d)
+	}
+	secret := r.PostFormValue("secret")
+	ch, err := s.Settings.PrepareChannel(d.In, secret, d.New)
+	if err != nil {
+		refuse(s.settingError(err))
+		return
+	}
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	actor := viewerOf(r).Name()
+	if !s.testLimiter.allow(actor, s.Now()) {
+		refuse("Trop de tests à la suite : attends une minute.")
+		return
+	}
+	target := settings.ChannelKey(ch.Name)
+	var shown error
+	err = s.audited(ctx, actor, "settings.test", target, ch.Type+" "+ch.SMTP, func() error {
+		one := alert.Config{Channels: []alert.Channel{ch}}
+		raw := (&alert.Monitor{Notifiers: one.Notifiers(), Now: s.Now}).Test(ctx)[ch.Name]
+		if raw != nil {
+			s.Logf("web: test de %s : %v", target, raw)
+		}
+		shown = settings.Explain(raw)
+		return shown
+	})
+	if err != nil && shown == nil {
+		s.fail(w, r, err)
+		return
+	}
+	if shown != nil {
+		refuse(shown.Error())
+		return
+	}
+	detail := ch.Type
+	if strings.TrimSpace(secret) != "" {
+		detail += ", secret remplacé"
+	}
+	if err := s.audited(ctx, actor, "settings.channel", target, detail, func() error {
+		return s.Settings.SaveChannel(ctx, ch, d.Version, actor)
+	}); err != nil {
+		refuse(s.settingError(err))
+		return
+	}
+	s.notify(r, &flash{Tone: "ok", Title: "Message de test envoyé, alerte enregistrée.", Lines: []string{"Vérifie que le message est bien arrivé."}})
+	http.Redirect(w, r, alertsPath, http.StatusSeeOther)
+}
+
+func (s *Server) channelRemove(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	c, ok := s.Settings.State().Channel(name)
+	if !ok || c.Origin != settings.Console {
+		s.notFound(w, r)
+		return
+	}
+	done := "Alerte retirée, son secret est effacé de Cairn."
+	if c.InFile {
+		done = "Réglage de la console retiré : cairn.json s'applique à nouveau."
+	}
+	s.changeSetting(w, r, "settings.remove", settings.ChannelKey(name), "", done, alertsPath, false, func(ctx context.Context, _ string) error {
+		return s.Settings.Remove(ctx, settings.ChannelKey(name))
+	})
+}

@@ -1,7 +1,8 @@
 @echo off
 rem Jetons et adresses lus par start.bat. Copie ce fichier en cairn.env.bat :
 rem cairn.env.bat est ignore par git, ne le partage jamais.
-rem Ne garde que les lignes des sources declarees dans cairn.json.
+rem Seule l'adresse MongoDB est obligatoire : le reste se regle dans la console
+rem (Reglages, Configuration). Les autres lignes servent si tu gardes cairn.json.
 rem Un signe pourcent dans une valeur doit etre ecrit deux fois.
 
 set "CAIRN_MONGO_URI=mongodb://cairn:CHANGE_MOI@127.0.0.1:27017/cairn?authSource=cairn"

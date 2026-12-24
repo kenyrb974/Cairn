@@ -20,6 +20,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		billing, infra, network             = store.RoleBilling, store.RoleInfra, store.RoleNetwork
 	)
 	s, st, f, h := liveServer(t)
+	withConsoleSettings(t, s, st)
 	s.loginLimiter = newLimiter(1000, 1000) // one login per role
 	service := "/facturation/services/" + url.PathEscape("clientxcms:main:101")
 	node := "/infra/nodes/" + url.PathEscape("pterodactyl:eu:1")
@@ -64,6 +65,8 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/systeme/comptes/ops/roles":   {},
 		"/systeme/jetons":              {},
 		"/systeme/api":                 {},
+		settingsHome:                   {}, sourcesPath: {}, sourcesPath + "/main": {}, sourcesPath + "/nouveau?type=whmcs": {},
+		tasksPath: {}, alertsPath: {}, alertsPath + "/nouveau?type=email": {}, financePath: {},
 	}
 	forms := map[string][]string{
 		"/facturation/banque":                   {ceo, accountant, billing},
@@ -86,7 +89,10 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/infra/statut/page":           {ceo, staff, tech, infra},
 		"/infra/statut/composants":     {ceo, staff, tech, infra},
 		"/infra/annonces":              {ceo, staff, tech, infra},
-		"/systeme/comptes":             {}, "/systeme/comptes/ops/roles": {}, "/systeme/comptes/ops/desactiver": {},
+		settingsHome + "/importer":     {}, sourcesPath + "/nouveau": {}, sourcesPath + "/main": {}, sourcesPath + "/main/pause": {}, sourcesPath + "/main/retirer": {},
+		tasksPath: {}, tasksPath + "/conseil": {}, tasksPath + "/fichier": {}, tasksPath + "/inventory/lancer": {},
+		alertsPath: {}, alertsPath + "/nouveau": {}, alertsPath + "/x": {}, alertsPath + "/x/retirer": {}, financePath: {}, financePath + "/fichier": {},
+		"/systeme/comptes": {}, "/systeme/comptes/ops/roles": {}, "/systeme/comptes/ops/desactiver": {},
 		"/systeme/comptes/ops/mot-de-passe": {}, "/systeme/comptes/ops/2fa/retirer": {}, "/systeme/jetons": {},
 	}
 	records := map[string][]string{

@@ -384,6 +384,10 @@ textarea:focus-visible { outline: none; box-shadow: var(--focus); }
 input[type="file"] { padding: 3px 4px; color: var(--muted); }
 input[type="file"]::file-selector-button { height: 24px; margin-right: 10px; padding: 0 10px; border: 0; border-radius: 3px; font: 12px var(--font); color: var(--text); background: var(--surface-2); cursor: pointer; }
 input[type="month"], input[type="date"] { width: 150px; }
+input[type="time"] { width: 122px; }
+.table-form input { width: 100%; min-width: 90px; }
+.table-form input[type="date"] { min-width: 135px; }
+.form fieldset { min-width: 0; }
 .filters select { max-width: 220px; }
 input, select {
   height: 32px;
@@ -484,7 +488,7 @@ input:hover, select:hover { border-color: var(--muted); }
 .chart .breakeven-dot { fill: var(--surface); stroke: var(--chart-breakeven); stroke-width: 2; }
 
 /* tabs */
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border); }
 .tabs a { padding: 8px 14px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--text-2); font-weight: 500; }
 .tabs a:hover { color: var(--text); text-decoration: none; }
 .tabs a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }

@@ -24,7 +24,9 @@ import (
 	"github.com/kenyrb974/cairn/internal/cflink"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tasks"
 )
 
 //go:embed assets
@@ -33,7 +35,7 @@ var assets embed.FS
 // Server holds what the pages read. It is safe for concurrent use.
 type Server struct {
 	Store        store.Store
-	SettingsPath string // finance.json; empty hides the finance pages' figures
+	SettingsPath string // finance.json, without Settings; empty hides the finance pages' figures
 	Loc          *time.Location
 	Now          func() time.Time
 	Version      string
@@ -62,6 +64,10 @@ type Server struct {
 	RequireTOTP bool
 	// Alerts receives failed actions and each saved inventory (nil: none).
 	Alerts *alert.Monitor
+	// Settings changes the configuration (nil: only the files).
+	Settings *settings.Manager
+	// Scheduler runs the scheduled tasks (nil: none).
+	Scheduler *tasks.Scheduler
 	// Cloudflare links accounts from the network space (nil: it cannot).
 	Cloudflare *cflink.Linker
 	// Base, when it ends, makes the actions stop at their next step: Cairn
@@ -71,6 +77,7 @@ type Server struct {
 	pages        map[string]*template.Template
 	limiter      *limiter
 	loginLimiter *limiter
+	testLimiter  *limiter // tests of an address from the settings
 	sessions     sessions
 	challenges   challenges
 	busy         sync.Mutex // one action on the sources at a time
@@ -113,6 +120,10 @@ func (s *Server) Handler() (http.Handler, error) {
 	}
 	if s.loginLimiter == nil {
 		s.loginLimiter = newLimiter(5.0/60, 5) // 5 attempts, then one every 12 s
+	}
+
+	if s.testLimiter == nil {
+		s.testLimiter = newLimiter(6.0/60, 10)
 	}
 
 	const (
@@ -195,7 +206,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /systeme/comptes/{name}/mot-de-passe", s.writer(store.PermUsers, s.userReset))
 	mux.HandleFunc("POST /systeme/comptes/{name}/2fa/retirer", s.writer(store.PermUsers, s.userTOTPOff))
 
-	s.statusRoutes(mux) // Communication
+	s.settingsRoutes(mux) // Configuration
+	s.statusRoutes(mux)   // Communication
 
 	// Addresses of earlier versions, for bookmarks.
 	for old, now := range legacyPaths {
@@ -313,6 +325,7 @@ func cacheStatic(next http.Handler) http.Handler {
 type view struct {
 	Title    string
 	Desc     string // one plain sentence under the title of a menu page
+	Needs    string // what connecting a system would add here, when none is
 	Nav      string // active menu entry
 	Crumbs   []crumb
 	Snapshot snapshotInfo
@@ -344,6 +357,7 @@ type snapshotInfo struct {
 	Age     string
 	Stale   bool
 	Errors  int
+	Kinds   map[core.Kind]bool // areas with at least one source
 }
 
 func (s *Server) parseTemplates() error {
@@ -421,11 +435,14 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	if v.Desc == "" && status == http.StatusOK {
 		v.Desc = navDesc(r.URL.Path)
 	}
+	if status == http.StatusOK {
+		v.Needs = s.needs(v.Nav, v.Snapshot.Kinds)
+	}
 	if v.Viewer.sessionID != "" && v.Flash == nil {
 		v.Flash = s.sessions.takeFlash(v.Viewer.sessionID)
 	}
-	if s.RefreshEvery > 0 {
-		v.Refresh = humanDuration(s.RefreshEvery)
+	if every := s.refreshEvery(); every > 0 {
+		v.Refresh = humanDuration(every)
 	}
 	var buf bytes.Buffer
 	if err := t.Execute(&buf, v); err != nil {
@@ -495,7 +512,20 @@ func (s *Server) loadInventory(ctx context.Context) (*core.Inventory, snapshotIn
 		Age:     humanDuration(age),
 		Stale:   age > s.StaleAfter,
 		Errors:  len(inv.Errors),
+		Kinds:   kindsOf(inv),
 	}, nil
+}
+
+// refreshEvery is the interval between two readings of the sources; 0 when
+// it is not regular.
+func (s *Server) refreshEvery() time.Duration {
+	if s.Settings == nil {
+		return s.RefreshEvery
+	}
+	if inv := s.Settings.State().Tasks.Inventory; inv != nil && !inv.Disabled {
+		return tasks.Interval(inv.Schedule)
+	}
+	return 0
 }
 
 func (s *Server) ledgerStore() (finance.LedgerStore, bool) {
@@ -506,6 +536,13 @@ func (s *Server) ledgerStore() (finance.LedgerStore, bool) {
 // settings is read on each request so that edits to finance.json show
 // without a restart.
 func (s *Server) settings() (*finance.Settings, error) {
+	if s.Settings != nil {
+		f, err := s.Settings.Finance()
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return f, err
+	}
 	if s.SettingsPath == "" {
 		return nil, nil
 	}

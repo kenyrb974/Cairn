@@ -1,0 +1,70 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "settings"}}{{$o := $d.Overdue}}
+{{template "settingsTabs" "tasks"}}
+{{template "formError" $d.Error}}
+{{if $write}}
+<section class="card">
+  <header class="card-head"><h2>Laisser Cairn travailler seul</h2></header>
+  <p>Un clic active la lecture des systèmes, les rapports et les rappels. Rien de cela ne modifie quoi que ce soit chez tes clients, et la suspension des impayés n'est pas touchée.</p>
+  <form method="post" action="/systeme/reglages/taches/conseil"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><div class="toolbar"><button class="btn" type="submit">{{icon "play"}}Activer les tâches conseillées</button></div></form>
+</section>
+{{end}}
+
+<form class="form" id="taches" method="post" action="/systeme/reglages/taches">
+  <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+  <input type="hidden" name="version" value="{{$d.Version}}">
+  <section class="card flush">
+    <header class="card-head"><h2>Tâches</h2>{{if eq $d.Origin "file"}}<span class="badge badge-info">Réglées par tasks.json</span>{{end}}</header>
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Tâche</th><th>Rythme</th><th>Heure</th><th>Dernier passage</th><th>Prochain</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+      {{range $d.Rows}}
+      <tr>
+        <td class="wrap"><label class="check"><input type="checkbox" name="on_{{.Name}}" value="1" {{if .On}}checked{{end}} {{if not $write}}disabled{{end}}><span><strong>{{.Label}}</strong><span class="sub">{{.Desc}}</span></span></label></td>
+        <td><select name="rhythm_{{.Name}}" aria-label="Rythme" {{if not $write}}disabled{{end}}>{{template "options" .Rhythms}}</select></td>
+        <td><input type="time" name="at_{{.Name}}" value="{{.At}}" aria-label="Heure" {{if not $write}}disabled{{end}}></td>
+        <td class="wrap small">{{if .Running}}<span class="badge badge-info">En cours</span>{{else}}{{with .Last}}<span class="badge badge-{{if .OK}}ok{{else}}bad{{end}}">{{if .OK}}Réussi{{else}}Échec{{end}}</span> {{datetime .End}}{{with .Summary}}<span class="sub">{{.}}</span>{{end}}{{else}}<span class="muted">Jamais</span>{{end}}{{end}}</td>
+        <td class="small">{{if .Next.IsZero}}—{{else}}{{datetime .Next}}{{end}}</td>
+        <td><div class="row-actions">
+          {{if and $write .Runnable}}<button class="btn btn-ghost btn-sm" type="submit" formnovalidate formaction="/systeme/reglages/taches/{{.Name}}/lancer">Lancer</button>{{end}}
+          {{if .Report}}<a class="btn btn-ghost btn-sm" href="/systeme/reglages/taches/{{.Name}}/rapport">Rapport</a>{{end}}
+        </div></td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Suspension des impayés</h2>{{if $o.Apply}}<span class="badge badge-bad">Réelle</span>{{else}}<span class="badge badge-ok">Simulation</span>{{end}}</header>
+    <fieldset class="checks" {{if not $write}}disabled{{end}}>
+      <label class="check"><input type="radio" name="mode" value="simulation" {{if not $o.Apply}}checked{{end}}><span>Simulation<span class="sub">Cairn écrit dans le rapport ce qu'il aurait suspendu, et ne touche à rien.</span></span></label>
+      <label class="check"><input type="radio" name="mode" value="apply" {{if $o.Apply}}checked{{end}}><span>Suspendre vraiment<span class="sub">Cairn suspend tout seul les services en retard, dans la facturation et sur le panel. Lis d'abord quelques rapports de simulation.</span></span></label>
+      {{if not $o.Apply}}<label class="check"><input type="checkbox" name="confirm_apply" value="1"><span>Je confirme : des clients en retard seront vraiment suspendus<span class="sub">À cocher seulement avec « Suspendre vraiment ».</span></span></label>{{end}}
+    </fieldset>
+    <div class="form-grid sub-title">
+      <label class="field"><span class="field-label">Jours de grâce après l'échéance</span><input type="number" name="grace_days" value="{{$o.GraceDays}}" min="1" required></label>
+      <label class="field"><span class="field-label">Suspensions au plus par passage (1 à 50)</span><input type="number" name="max_per_run" value="{{$o.MaxPerRun}}" min="1" max="50" required></label>
+      <label class="field"><span class="field-label">Tout arrêter si plus de services sont concernés</span><input type="number" name="abort_above" value="{{$o.AbortAbove}}" min="1" required></label>
+      <label class="field"><span class="field-label">Ignorer les retards de plus de (jours, 0 : aucun)</span><input type="number" name="max_days" value="{{$o.MaxDays}}" min="0" required></label>
+      <label class="field"><span class="field-label">Clients à ne jamais suspendre (un e-mail par ligne)</span><textarea name="exclude_customers" rows="3">{{print $o.Customers}}</textarea></label>
+      <label class="field"><span class="field-label">Produits à ne jamais suspendre (un par ligne)</span><textarea name="exclude_products" rows="3">{{print $o.Products}}</textarea></label>
+      <label class="field"><span class="field-label">Services à ne jamais suspendre (une référence par ligne)</span><textarea name="exclude_services" rows="3" placeholder="clientxcms:main:101">{{print $o.Services}}</textarea></label>
+      <label class="check"><input type="checkbox" name="panel_fallback" value="1" {{if $o.PanelFallback}}checked{{end}}><span>Suspendre aussi directement sur le panel<span class="sub">Seulement si la facturation ne l'a pas fait elle-même.</span></span></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="form-grid"><label class="field"><span class="field-label">Fuseau horaire</span><input name="time_zone" value="{{print $d.TimeZone}}" maxlength="60" required></label></div>
+    {{if $write}}<div class="toolbar">
+      <button class="btn" type="submit">{{icon "check"}}Enregistrer</button>
+      {{if eq $d.Origin "console"}}<button class="btn btn-ghost" type="submit" formnovalidate formaction="/systeme/reglages/taches/fichier">{{if $d.InFile}}Revenir à tasks.json{{else}}Revenir aux réglages par défaut{{end}}</button>{{end}}
+    </div>{{end}}
+    {{with $d.Files}}<p class="hint">{{icon "book"}}<span>Les rapports sont aussi écrits dans le dossier {{print .}}.</span></p>{{end}}
+    {{if not $d.Channels}}<p class="hint">{{icon "megaphone"}}<span>Aucune alerte n'est réglée : <a href="/systeme/reglages/alertes">choisis où Cairn doit te prévenir</a>.</span></p>{{end}}
+    <p class="hint">{{icon "clock"}}<span>Les tâches tournent dans cette console. Si Cairn était arrêté à l'heure prévue, il rattrape une fois au démarrage, sauf la suspension des impayés, qui attend son heure. Si tu lançais <code>cairn tasks serve</code> à part, arrête-le : les tâches passeraient deux fois.</span></p>
+  </section>
+</form>
+{{end}}

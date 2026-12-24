@@ -1,0 +1,51 @@
+{{define "content"}}
+{{$d := .Data}}{{$i := $d.Info}}{{$in := $d.In}}
+<section class="card form-card">
+  {{template "formError" $d.Error}}
+  <p class="muted">{{$i.Adds}}</p>
+  {{if $d.FromFile}}<div class="banner banner-info inline">{{icon "book"}}<div>Ce système vient de <code>cairn.json</code>. En l'enregistrant ici, la console prend la main ; le fichier n'est pas modifié.</div></div>{{end}}
+  <form class="form form-grid" method="post" action="{{$d.Action}}" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="version" value="{{$d.Version}}">
+    {{if $d.New}}<input type="hidden" name="type" value="{{$i.Type}}">
+    <label class="field"><span class="field-label">Nom dans Cairn</span><input name="name" value="{{print $in.Name}}" maxlength="32" pattern="[a-z0-9][a-z0-9_\-]*" required></label>{{end}}
+    {{with $i.Example}}<label class="field"><span class="field-label">Adresse</span><input type="url" name="url" value="{{print $in.URL}}" placeholder="{{print .}}" maxlength="500" required></label>{{end}}
+    {{with $i.Identifier}}<label class="field"><span class="field-label">{{.}}</span><input name="identifier" autocomplete="off" maxlength="500" {{if $d.HasSecret}}placeholder="Enregistré. Laisse vide pour le garder"{{else}}required{{end}}></label>{{end}}
+    {{if $i.Has "gdrive"}}
+    <label class="field field-full"><span class="field-label">{{$i.Secret}}</span><textarea name="token" rows="5" spellcheck="false" autocomplete="off" {{if $d.HasSecret}}placeholder="Enregistré. Laisse vide pour le garder"{{else}}required{{end}}></textarea></label>
+    <label class="field"><span class="field-label">Identifiant du dossier</span><input name="folder" value="{{print $in.Folder}}" maxlength="200" required></label>
+    <label class="field"><span class="field-label">Drive partagé (facultatif)</span><input name="drive" value="{{print $in.Drive}}" maxlength="200"></label>
+    {{else}}
+    <label class="field"><span class="field-label">{{$i.Secret}}</span><input type="password" name="token" autocomplete="new-password" maxlength="4000" {{if $d.HasSecret}}placeholder="Enregistré. Laisse vide pour le garder"{{else}}required{{end}}></label>
+    {{end}}
+    {{if $i.Has "s3"}}
+    <label class="field"><span class="field-label">Bucket</span><input name="bucket" value="{{print $in.Bucket}}" maxlength="200" required></label>
+    <label class="field"><span class="field-label">Dossier dans le bucket (facultatif)</span><input name="prefix" value="{{print $in.Prefix}}" maxlength="500"></label>
+    <label class="field"><span class="field-label">Région (facultatif)</span><input name="region" value="{{print $in.Region}}" maxlength="60"></label>
+    <label class="field"><span class="field-label">Forme des adresses</span><select name="addressing"><option value="">Automatique</option><option value="path" {{if eq $in.Addressing "path"}}selected{{end}}>serveur/bucket</option><option value="virtual" {{if eq $in.Addressing "virtual"}}selected{{end}}>bucket.serveur</option></select></label>
+    {{end}}
+    {{if $i.Has "panel"}}<label class="field"><span class="field-label">Panel utilisé derrière (facultatif)</span><select name="panel_type"><option value="">Aucun ou plusieurs</option><option value="pterodactyl" {{if eq $in.PanelType "pterodactyl"}}selected{{end}}>Pterodactyl</option><option value="pelican" {{if eq $in.PanelType "pelican"}}selected{{end}}>Pelican</option>{{if and $in.PanelType (ne $in.PanelType "pterodactyl") (ne $in.PanelType "pelican")}}<option value="{{print $in.PanelType}}" selected>{{print $in.PanelType}}</option>{{end}}</select></label>{{end}}
+    {{if $i.Has "account"}}<label class="field"><span class="field-label">Identifiant du compte (facultatif)</span><input name="account" value="{{print $in.Account}}" maxlength="64"></label>{{end}}
+    {{if $i.Has "datastore"}}<label class="field"><span class="field-label">Datastore (vide : tous)</span><input name="datastore" value="{{print $in.Datastore}}" maxlength="100"></label>{{end}}
+    {{if $i.Has "storage"}}<label class="field"><span class="field-label">Stockage (vide : tous)</span><input name="storage" value="{{print $in.Storage}}" maxlength="100"></label>{{end}}
+    {{if $i.Has "backup"}}
+    <label class="field"><span class="field-label">Système sauvegardé (facultatif)</span><select name="link"><option value="">Je ne sais pas</option>{{range $d.Links}}<option value="{{print .}}" {{if eq $in.Link .}}selected{{end}}>{{print .}}</option>{{end}}</select></label>
+    <label class="field"><span class="field-label">Prévenir si la dernière sauvegarde a plus de</span><input name="max_age" value="{{print $in.MaxAgeRaw}}" placeholder="48h" maxlength="20"></label>
+    {{end}}
+    {{if $i.Has "ca"}}
+    <details class="field-full" {{if $d.CA}}open{{end}}><summary class="small muted">Certificat auto-signé ?</summary>
+      <label class="field"><span class="field-label">Colle ici le certificat de l'autorité (PEM)</span><textarea name="ca" rows="5" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----">{{print $d.CA}}</textarea></label>
+      <p class="hint">{{icon "shield"}}Sur Proxmox VE, c'est le contenu de /etc/pve/pve-root-ca.pem.</p>
+    </details>
+    {{end}}
+    <p class="hint field-full">{{icon "key"}}<span>{{$i.Help}}</span></p>
+    {{if $d.Force}}<label class="check field-full"><input type="checkbox" name="force" value="1"><span>Enregistrer quand même<span class="sub">Cairn réessaiera à chaque lecture.</span></span></label>{{end}}
+    <div class="toolbar field-full">
+      <button class="btn" type="submit" name="do" value="save">{{icon "check"}}Tester et enregistrer</button>
+      {{if not $d.New}}<button class="btn btn-ghost" type="submit" name="do" value="test">{{icon "pulse"}}Tester seulement</button>{{end}}
+      <a class="btn btn-ghost" href="/systeme/reglages/systemes">Annuler</a>
+    </div>
+  </form>
+  <p class="hint">{{icon "lock"}}Le secret est chiffré avant d'être enregistré. Il n'est plus jamais affiché, et n'apparaît ni dans le journal ni dans l'historique.</p>
+</section>
+{{end}}

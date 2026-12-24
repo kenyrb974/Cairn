@@ -140,7 +140,7 @@ func TestEmptyStore(t *testing.T) {
 		t.Error("onboarding not shown on an empty store")
 	}
 	_, body = get(t, h, "/facturation/rentabilite")
-	if !strings.Contains(body, "Aucun fichier de paramètres financiers") {
+	if !strings.Contains(body, "Les finances ne sont pas encore réglées") {
 		t.Error("finance page should explain the missing settings")
 	}
 }
@@ -299,6 +299,7 @@ func TestDemoServe(t *testing.T) {
 	inv.CollectedAt = time.Now().Add(-time.Minute)
 	st.SaveInventory(context.Background(), inv)
 	demoBills(t, s, st, time.Now())
+	demoConfiguration(t, s, st)
 	demoStatus(t, st, time.Now().UTC(), true) // the status page is on /statut
 	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {

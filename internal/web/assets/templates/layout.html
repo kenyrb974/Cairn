@@ -55,9 +55,11 @@
       </div>
     </header>
 
-    {{if not .Snapshot.Present}}
-      {{if not (eq .Nav "ledger" "finance" "audit" "api" "tokens" "users" "account" "notices" "payables" "debtors" "settlements")}}
-      <div class="banner banner-info">{{icon "clock"}}<div><strong>Aucun inventaire pour l'instant.</strong> Lance <code>cairn inventory -save</code>, ou démarre la console avec <code>cairn web -refresh 15m</code> pour qu'elle le collecte toute seule.</div></div>
+    {{if .Needs}}
+      <div class="banner banner-info">{{icon "plug"}}<div>{{.Needs}} {{if .Viewer.CanWrite "settings"}}<a href="/systeme/reglages/systemes">Brancher un système</a>{{else}}Un administrateur peut le faire dans Réglages, Configuration.{{end}}</div></div>
+    {{else if not .Snapshot.Present}}
+      {{if not (eq .Nav "home" "settings" "ledger" "finance" "audit" "api" "tokens" "users" "account" "notices" "payables" "debtors" "settlements")}}
+      <div class="banner banner-info">{{icon "clock"}}<div><strong>Aucun inventaire pour l'instant.</strong> Cairn lit tes systèmes au démarrage, puis tout seul à intervalle régulier : recharge la page dans un instant.</div></div>
       {{end}}
     {{else if .Snapshot.Stale}}
       <div class="banner banner-warn">{{icon "clock"}}<div><strong>Inventaire ancien</strong> (il y a {{.Snapshot.Age}}). Les chiffres peuvent ne plus refléter tes systèmes.</div></div>

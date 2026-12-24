@@ -30,8 +30,8 @@ chmod 600 deploy/.env deploy/cairn.env
 2. Dans `deploy/cairn.json`, garde tes sources et tes canaux d'alerte (ou retire la section `alerts`) et laisse la section `store` telle quelle : Compose fournit `CAIRN_MONGO_URI`.
    Tout fichier cité par `cairn.json` ou `cairn.env` (finance.json, certificat Proxmox, clé Google Drive, dossier de sauvegardes) doit être monté
    dans le conteneur : décommente les lignes correspondantes de `deploy/compose.yaml`, chemins vus depuis le conteneur (`/etc/cairn/...`).
-3. Dans `deploy/cairn.env`, mets les jetons des sources déclarées (droits minimaux : voir le [README](../README.md#démarrer)).
-   Pour lier des comptes Cloudflare depuis la console, ajoute `CAIRN_SECRET_KEY` (tirée avec `openssl rand -base64 32`) : le conteneur est en lecture seule et ne peut pas créer sa clé.
+3. Dans `deploy/cairn.env`, mets les jetons des sources déclarées (droits minimaux : voir le [README](../README.md#démarrer-en-ligne-de-commande)).
+   Pour brancher des systèmes ou lier des comptes Cloudflare depuis la console, ajoute `CAIRN_SECRET_KEY` (tirée avec `openssl rand -base64 32`) : le conteneur est en lecture seule et ne peut pas créer sa clé.
 4. Crée le compte administrateur, puis démarre :
 
 ```sh
@@ -151,7 +151,9 @@ Sans reverse proxy, Cairn peut servir TLS lui-même : `cairn web -listen 0.0.0.0
 
 ## Tâches planifiées et alertes
 
-Les tâches (`tasks.json`, voir le [README](../README.md#tâches-planifiées-et-suspension-des-impayés)) tournent à côté de la console avec `-tasks`.
+Le plus simple : règle les tâches dans la console, Réglages › Configuration. Rien à monter ni à redémarrer.
+
+Sinon, les tâches (`tasks.json`, voir le [README](../README.md#tâches-planifiées-et-suspension-des-impayés)) tournent à côté de la console avec `-tasks`.
 Elles écrivent leurs rapports dans `reports_dir`, qui doit être accessible en écriture alors que le reste ne l'est pas :
 
 - **Compose** : `cp tasks.example.json deploy/tasks.json`, mets `"reports_dir": "/reports"`, puis
