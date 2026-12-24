@@ -79,6 +79,9 @@ func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, 
 	alerts := s.monitor(logf)
 	deps := sessionDeps(s, st, alerts, f.settings, f.settle)
 	deps.OneShot = oneShot
+	if saver := s.selfBackupService(env, st, selfBackupFlags{config: f.config, finance: f.settings, tasks: f.tasks}); saver != nil {
+		deps.SelfBackup = saver.Run
+	}
 	list, err := tasks.Build(cfg, deps)
 	if err != nil {
 		st.Close(ctx)
@@ -171,7 +174,7 @@ func tasksList(fs *flag.FlagSet) func(Env) error {
 func tasksRun(fs *flag.FlagSet) func(Env) error {
 	var f tasksFlags
 	f.bind(fs)
-	name := fs.String("name", "", "task to run: inventory, finance_sync, drift_report, weekly_report, dues_reminder, overdue (required)")
+	name := fs.String("name", "", "task to run: inventory, finance_sync, drift_report, weekly_report, dues_reminder, self_backup, overdue (required)")
 	simulate := fs.Bool("simulate", false, "overdue: report what would be suspended, whatever the mode in tasks.json")
 	return func(env Env) error {
 		if *name == "" {
@@ -197,7 +200,7 @@ func tasksRun(fs *flag.FlagSet) func(Env) error {
 		if err != nil {
 			return err
 		}
-		if *name != tasks.NameInventory && *name != tasks.NameFinanceSync {
+		if *name != tasks.NameInventory && *name != tasks.NameFinanceSync && *name != tasks.NameSelfBackup {
 			if cfg != nil {
 				fmt.Fprintf(env.Out, "Rapport écrit dans %s\n", cfg.ReportsDir)
 			} else {
@@ -230,6 +233,7 @@ func tasksServe(fs *flag.FlagSet) func(Env) error {
 		if len(s.Tasks) == 0 {
 			return fmt.Errorf("no enabled task in %s", f.tasks)
 		}
+		defer keepBeat(st, s.Logf)()
 		reportInterrupted(st, s.Alerts, s.Logf)
 		s.Logf("tâches planifiées lancées (Ctrl-C pour arrêter)")
 		s.Loop(ctx)

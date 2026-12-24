@@ -56,6 +56,7 @@ var menu = []navGroup{
 	}},
 	{"Réglages", []navItem{
 		{"settings", "/systeme/reglages", "sliders", "Configuration", "Brancher tes outils, choisir ce que Cairn fait seul et où partent les alertes.", store.PermSettings},
+		{"selfbackup", selfBackupPath, "archive", "Sauvegarde de Cairn", "Une copie chiffrée de tout Cairn, pour le remettre en route après une panne.", store.PermSettings},
 		{"users", "/systeme/comptes", "user", "Équipe et rôles", "Qui a accès à Cairn, et ce que chacun peut voir et faire.", store.PermUsers},
 		{"portal", "/systeme/espace-client", "globe", "Espace client", "Le site où tes clients consultent leurs services, séparé de Cairn.", store.PermUsers},
 		{"audit", "/systeme/journal", "history", "Historique des actions", "Qui a fait quoi, et quand.", store.PermAudit},

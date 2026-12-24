@@ -430,9 +430,10 @@ func TestEnglishSettings(t *testing.T) {
 	s, st, _, _ := liveServer(t)
 	withConsoleSettings(t, s, st)
 	s.Lang = "en"
+	withSelfBackup(t, s)
 	b := &browser{t: t, h: handler(t, s)}
 	b.login("keny", testPassword)
-	for _, p := range []string{settingsHome, sourcesPath, sourcesPath + "/main", tasksPath, alertsPath, alertsPath + "/nouveau?type=email", financePath, sourcesPath + "/nouveau?type=s3"} {
+	for _, p := range []string{selfBackupPath, settingsHome, sourcesPath, sourcesPath + "/main", tasksPath, alertsPath, alertsPath + "/nouveau?type=email", financePath, sourcesPath + "/nouveau?type=s3"} {
 		res, body := b.get(p)
 		if res.StatusCode != 200 {
 			t.Errorf("%s: %d", p, res.StatusCode)

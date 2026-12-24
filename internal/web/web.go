@@ -27,6 +27,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/oidc"
 	"github.com/kenyrb974/cairn/internal/secret"
+	"github.com/kenyrb974/cairn/internal/selfbackup"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tasks"
@@ -86,6 +87,8 @@ type Server struct {
 	// run. Nil: none.
 	Extensions *extension.Admin
 	Running    *extension.Supervisor
+	// SelfBackup saves Cairn itself (nil: it cannot).
+	SelfBackup *selfbackup.Service
 	// GitHub publishes extensions (nil: api.github.com).
 	GitHub *extension.GitHub
 	// Base, when it ends, makes the actions stop at their next step: Cairn
@@ -238,7 +241,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /systeme/comptes/{name}/2fa/retirer", s.writer(store.PermUsers, s.userTOTPOff))
 
 	s.settingsRoutes(mux) // Configuration
-	s.statusRoutes(mux)   // Communication
+	s.selfBackupRoutes(mux)
+	s.statusRoutes(mux) // Communication
 	s.extensionRoutes(mux)
 
 	// Addresses of earlier versions, for bookmarks.

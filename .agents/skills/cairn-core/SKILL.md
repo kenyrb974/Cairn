@@ -36,6 +36,8 @@ Compile avec `go build -o cairn ./cmd/cairn`, ou remplace `cairn` par `go run ./
 | Lit les vrais systèmes | `stats`, `inventory`, `drift`, `backups` |
 | Lit la base Cairn | `audit`, `finance ledger`, `finance report`, `finance dues`, `finance verify`, `token list`, `user list`, `extensions list`, `extensions info`, `extensions permissions`, `extensions logs` |
 | Écrit dans la base Cairn | `inventory -save`, `finance sync`, `finance add-receipt`, `finance add-purchase`, `finance cancel`, `user add`, `user roles`, `user passwd`, `user disable`, `user 2fa-off`, `token create`, `token revoke`, `tasks run` (selon la tâche), `web` (toutes les 15 min, sauf `-refresh 0`) |
+| Sauvegarde Cairn | `selfbackup create`, `list`, `verify` ; `extract` écrit les clés en clair |
+| **Remplace toute la base** | `selfbackup restore` : jamais sans accord explicite, jamais en tapant la confirmation à la place de la personne |
 | Interroge GitHub | `extensions updates`, `extensions update`, `extensions install github:…` |
 | **Change ou lance le code d'un tiers** | `extensions install`, `enable`, `restart`, `config`, `update`, `rollback`, `disable`, `revoke`, `uninstall` ; `web` lance celles qui sont approuvées |
 | Envoie des messages | `alert test`, `drift -alert`, et `web` ou une tâche en échec si des alertes sont configurées |

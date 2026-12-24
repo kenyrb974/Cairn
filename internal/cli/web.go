@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -114,6 +115,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		alerts := &alert.Monitor{Now: time.Now, Logf: logf}
 		runs, _ := st.(store.TaskRunStore)
 		sched := &tasks.Scheduler{Store: st, Lock: busy, Timeout: 10 * time.Minute, Logf: logf, Alerts: alerts, Runs: runs}
+		saver := sess.selfBackupService(env, st, selfBackupFlags{config: f.config, finance: *financePath, tasks: cmp.Or(*tasksFile, defaultTasks)})
 		apply := func(_ context.Context, state *settings.State) error {
 			sess.apply(state)
 			c := state.AlertConfig()
@@ -121,7 +123,11 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			for _, p := range state.Problems {
 				logf("réglage illisible : %s", p)
 			}
-			list, err := tasks.Build(state.Tasks, sessionDeps(sess, st, alerts, *financePath, 3*time.Second))
+			deps := sessionDeps(sess, st, alerts, *financePath, 3*time.Second)
+			if saver != nil {
+				deps.SelfBackup = saver.Run
+			}
+			list, err := tasks.Build(state.Tasks, deps)
 			if err != nil {
 				return err
 			}
@@ -135,7 +141,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		srv := &web.Server{Store: st, Settings: sess.settings, Scheduler: sched, Loc: loc, Version: Version, StaleAfter: *stale,
 			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang,
 			RequireTOTP: *require2FA, Alerts: alerts, Cloudflare: sess.linker,
-			PortalBox: portalBox(env, f.config)}
+			PortalBox: portalBox(env, f.config), SelfBackup: saver}
 		base, cancelBase := context.WithCancel(context.Background())
 		defer cancelBase()
 		srv.Base = base
@@ -161,6 +167,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			return err
 		}
 
+		defer keepBeat(st, logf)()
 		reportInterrupted(st, srv.Alerts, logf)
 		ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 		defer stop()

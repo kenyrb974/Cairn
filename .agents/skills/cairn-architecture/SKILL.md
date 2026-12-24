@@ -84,4 +84,5 @@ de chaînage : en ajouter un exige `omitempty`, sinon `cairn finance verify` rej
 Cite une décision de la section 11 par son titre : ses numéros (D1, D2…) ressemblent à ceux des règles d'écart.
 
 Avancement et limites connues : `docs/ROADMAP.md`. Dans `docs/DESIGN.md`, la section 10 cite `internal/audit/` et `store/mongo/` : l'audit est dans `internal/store/store.go`, la base dans
-`internal/store/mongostore`. La collection `drifts` n'existe pas. En cas de doute, le code fait foi.
+`internal/store/mongostore`. La collection `drifts` n'existe pas.
+Une nouvelle collection s'ajoute aussi à `collections` dans `internal/store/mongostore/selfbackup.go`, sinon elle manquerait aux sauvegardes de Cairn. En cas de doute, le code fait foi.

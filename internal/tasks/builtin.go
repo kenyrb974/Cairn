@@ -40,8 +40,10 @@ type Deps struct {
 	// memory, so the inventory is not compared (every lasting problem
 	// would be sent again at each run; `cairn drift -alert` does that).
 	OneShot bool
-	Settle  time.Duration // wait before checking that a panel followed
-	Now     func() time.Time
+	// SelfBackup saves Cairn itself (nil: this process cannot).
+	SelfBackup func(ctx context.Context) (string, error)
+	Settle     time.Duration // wait before checking that a panel followed
+	Now        func() time.Time
 }
 
 func (d Deps) finance() (*finance.Settings, error) {
@@ -138,6 +140,7 @@ func Build(c *Config, d Deps) ([]Task, error) {
 		NameDriftReport:  b.driftReport,
 		NameWeeklyReport: b.weeklyReport,
 		NameDuesReminder: b.duesReminder,
+		NameSelfBackup:   b.selfBackup,
 	}
 	if c.Overdue != nil {
 		policy := c.Overdue.Policy
@@ -288,6 +291,13 @@ func (b builder) duesReminder(ctx context.Context) (string, error) {
 	err = b.d.Publisher.Publish(ctx, Report{Task: NameDuesReminder, Title: "Échéances", Time: b.d.Now(), Text: t.String(),
 		Data: map[string]any{"to_pay": open, "debtors": debtors}, Alert: len(remind) > 0})
 	return fmt.Sprintf("%d échéance(s) à payer, %d rappel(s) envoyé(s), %d client(s) en retard", len(toPay), len(remind), late), err
+}
+
+func (b builder) selfBackup(ctx context.Context) (string, error) {
+	if b.d.SelfBackup == nil {
+		return "", errors.New("la base de ce Cairn ne sait pas être sauvegardée ainsi")
+	}
+	return b.d.SelfBackup(ctx)
 }
 
 func (b builder) driftReport(ctx context.Context) (string, error) {

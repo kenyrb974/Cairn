@@ -337,6 +337,7 @@ func TestDemoServe(t *testing.T) {
 			st.CreateUser(context.Background(), u)
 		}
 	}
+	withSelfBackup(t, s)
 	demoExtension(t, s, st)
 	if portalAddr := os.Getenv("CAIRN_PORTAL_DEMO"); portalAddr != "" {
 		demoPortal(t, s, st, portalAddr)

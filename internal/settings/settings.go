@@ -29,6 +29,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/secret"
+	"github.com/kenyrb974/cairn/internal/selfbackup"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tasks"
 )
@@ -127,6 +128,9 @@ type State struct {
 
 	finance     *finance.Settings
 	FinanceMeta store.Setting
+
+	SelfBackup     *selfbackup.Setting // backups of Cairn itself, nil: not chosen
+	SelfBackupMeta store.Setting
 
 	Problems []string // settings that could not be read
 }
@@ -337,6 +341,7 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 		st.finance, st.FinanceMeta = f, v
 	}
 	st.manual(list, bad)
+	st.selfBackup(set, bad)
 	return st, nil
 }
 
