@@ -5,6 +5,7 @@ package memory
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -166,4 +167,48 @@ func (s *Store) DisableUser(_ context.Context, name string, at time.Time) error 
 		}
 	}
 	return store.ErrNotFound
+}
+
+func (s *Store) SetTOTP(_ context.Context, name, secret string, since *time.Time, recovery []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.users {
+		if s.users[i].Name == name {
+			u := &s.users[i]
+			u.TOTPSecret, u.TOTPSince, u.RecoveryCodes, u.TOTPLastStep = secret, since, slices.Clone(recovery), 0
+			return nil
+		}
+	}
+	return store.ErrNotFound
+}
+
+func (s *Store) UseTOTPStep(_ context.Context, name string, step int64) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.users {
+		if s.users[i].Name == name {
+			if s.users[i].TOTPLastStep >= step {
+				return false, nil
+			}
+			s.users[i].TOTPLastStep = step
+			return true, nil
+		}
+	}
+	return false, store.ErrNotFound
+}
+
+func (s *Store) UseRecoveryCode(_ context.Context, name, hash string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.users {
+		if s.users[i].Name == name {
+			u := &s.users[i]
+			if j := slices.Index(u.RecoveryCodes, hash); j >= 0 {
+				u.RecoveryCodes = slices.Delete(slices.Clone(u.RecoveryCodes), j, j+1)
+				return true, nil
+			}
+			return false, nil
+		}
+	}
+	return false, store.ErrNotFound
 }

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -42,6 +43,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 	tasksFile := fs.String("tasks", "", "run the scheduled tasks of this file (e.g. tasks.json) next to the console")
 	lang := fs.String("lang", "fr", "default language of the console: fr or en (each user can switch at the bottom of the menu)")
 	tlsProxy := fs.Bool("tls-proxy", false, "a reverse proxy in front of Cairn terminates TLS: allow plain HTTP on a network address (in a container, for example) and mark cookies Secure; accounts are still required")
+	require2FA := fs.Bool("require-2fa", false, "every account must turn on two-factor login (Mon compte) before using the console")
 	return func(env Env) error {
 		useTLS := *certFile != "" || *keyFile != ""
 		if useTLS && (*certFile == "" || *keyFile == "") {
@@ -92,7 +94,8 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		}
 		busy := &sync.Mutex{} // one action or task on the sources at a time
 		srv := &web.Server{Store: st, SettingsPath: *settings, Loc: loc, Version: Version, StaleAfter: *stale, RefreshEvery: *refresh,
-			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang}
+			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang,
+			RequireTOTP: *require2FA, Alerts: sess.monitor(logf)}
 		var sched *tasks.Scheduler
 		if tasksCfg != nil {
 			list, err := tasks.Build(tasksCfg, sessionDeps(sess, st, *settings, 3*time.Second))
@@ -118,7 +121,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
 		if *refresh > 0 {
-			go refreshLoop(ctx, sess, st, *refresh, f.timeout, logf)
+			go refreshLoop(ctx, sess, st, srv.Alerts, *refresh, f.timeout, logf)
 		}
 		if sched != nil {
 			go sched.Loop(ctx)
@@ -149,6 +152,12 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			scheme = "https"
 		}
 		logf("console Cairn sur %s://%s (Ctrl-C pour arrêter)", scheme, *listen)
+		if srv.Alerts.Enabled() {
+			logf("alertes : %d canal(aux) configuré(s)", len(srv.Alerts.Notifiers))
+			if *refresh == 0 {
+				logf("alertes : sans -refresh, seules les actualisations et actions faites dans la console les déclenchent")
+			}
+		}
 		if !hasAccounts {
 			logf("aucun compte : console en lecture seule, réservée à cette machine. Pour agir : cairn user add -name ton-nom -roles admin")
 		}
@@ -220,7 +229,7 @@ func (o liveOperator) PaymentSources() []finance.PaymentSource {
 
 // refreshLoop collects every source and saves the inventory, now and then
 // at each tick. Collecting only reads the sources.
-func refreshLoop(ctx context.Context, sess *session, st store.Store, every, timeout time.Duration, logf func(string, ...any)) {
+func refreshLoop(ctx context.Context, sess *session, st store.Store, alerts *alert.Monitor, every, timeout time.Duration, logf func(string, ...any)) {
 	run := func() {
 		c, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
@@ -230,6 +239,7 @@ func refreshLoop(ctx context.Context, sess *session, st store.Store, every, time
 			return
 		}
 		logf("inventaire actualisé : %d services, %d serveurs, %d source(s) en erreur", len(inv.Services), len(inv.Servers), len(inv.Errors))
+		alerts.Inventory(c, inv)
 	}
 	run()
 	t := time.NewTicker(every)

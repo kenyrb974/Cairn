@@ -46,5 +46,21 @@
     "uri_env": "CAIRN_MONGO_URI",
     "database": "cairn",
     "inventory_ttl": "2160h"
+  },
+  "alerts": {
+    "repeat": "6h",
+    "channels": [
+      {"type": "discord", "url_env": "CAIRN_DISCORD_WEBHOOK"},
+      {"type": "telegram", "token_env": "CAIRN_TELEGRAM_TOKEN", "chat_id": "-1001234567890", "events": ["drift", "source"]},
+      {
+        "type": "email",
+        "smtp": "smtp.example.com:587",
+        "username": "cairn@example.com",
+        "password_env": "CAIRN_SMTP_PASSWORD",
+        "from": "Cairn <cairn@example.com>",
+        "to": ["ops@example.com"],
+        "events": ["action"]
+      }
+    ]
   }
 }
