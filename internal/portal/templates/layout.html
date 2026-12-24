@@ -2,15 +2,15 @@
 <html lang="{{lang}}">
 <head>
 <title>{{if .Literal}}{{.Title}}{{else}}{{t .Title}}{{end}} · {{.Brand}}</title>
-{{template "head" .Version}}
+{{template "head" .}}
 </head>
 <body>
 <a class="skip" href="#contenu">{{t "Aller au contenu"}}</a>
 <div class="app portal">
   <aside class="sidebar">
-    <a class="brand" href="/">{{template "mark"}}<span class="brand-name">{{.Brand}}</span></a>
+    <a class="brand" href="/">{{mark .Mode}}<span class="brand-name">{{.Brand}}</span></a>
     <nav class="nav" aria-label="{{t "Navigation principale"}}">
-      {{range .Menu}}<a href="{{.URL}}" {{if eq $.Nav .Key}}aria-current="page"{{end}}>{{icon .Icon}}<span>{{t .Label}}</span>{{if and (eq .Key "notifications") $.Unread}}<span class="pill push"><span class="sr-only">{{t "Non lues :"}} </span>{{$.Unread}}</span>{{end}}</a>
+      {{range .Menu}}<a href="{{.URL}}" {{if eq $.Nav .Key}}aria-current="page"{{end}}>{{icon .Icon}}<span>{{if .Literal}}{{.Label}}{{else}}{{t .Label}}{{end}}</span>{{if and (eq .Key "notifications") $.Unread}}<span class="pill push"><span class="sr-only">{{t "Non lues :"}} </span>{{$.Unread}}</span>{{end}}</a>
       {{end}}
       <a class="nav-account" href="/compte" {{if eq .Nav "account"}}aria-current="page"{{end}}>{{icon "user"}}<span>{{t "Mon compte"}}</span></a>
     </nav>

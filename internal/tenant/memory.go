@@ -3,6 +3,7 @@ package tenant
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,6 +18,7 @@ type MemoryStore struct {
 	accesses []Access
 	invites  []Invite
 	tokens   []Token
+	pages    []Page
 }
 
 func find[T any](list []T, match func(T) bool) (T, error) {
@@ -222,4 +224,38 @@ func (m *MemoryStore) RevokeClientToken(_ context.Context, id string, at time.Ti
 			t.RevokedAt = &at
 		}
 	})
+}
+
+func (m *MemoryStore) OwnedCustomers(_ context.Context, now time.Time) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for _, a := range m.accesses {
+		if a.Owner && a.active(now) {
+			out = append(out, a.Customer)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+func (m *MemoryStore) SavePortalPage(_ context.Context, p Page) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.pages = append(filter(m.pages, func(x Page) bool { return x.Extension != p.Extension || x.Customer != p.Customer }), p)
+	slices.SortFunc(m.pages, func(a, b Page) int { return strings.Compare(a.Extension, b.Extension) })
+	return nil
+}
+
+func (m *MemoryStore) PortalPages(_ context.Context, customer string) ([]Page, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return filter(m.pages, func(p Page) bool { return p.Customer == customer }), nil
+}
+
+func (m *MemoryStore) PrunePortalPages(_ context.Context, keep []string, before time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.pages = filter(m.pages, func(p Page) bool { return slices.Contains(keep, p.Extension) && !p.At.Before(before) })
+	return nil
 }

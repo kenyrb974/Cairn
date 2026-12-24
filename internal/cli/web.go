@@ -157,6 +157,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			srv.Extensions = sess.extensionAdmin(es, env)
 			ext = &extension.Supervisor{Store: es, Dir: srv.Extensions.Dir, Version: Version, Secrets: srv.Extensions.Secrets,
 				Alerts: srv.Alerts, Logf: logf, Zone: *tz, AllowUnconfined: sess.cfg.Extensions.AllowUnconfined}
+			ext.Portal, _ = st.(extension.PortalStore)
 			srv.Extensions.Wake, srv.Extensions.Cut = ext.Wake, ext.Cut
 			srv.Running = ext
 			instCtx, cancelInst := context.WithTimeout(context.Background(), 5*time.Minute)

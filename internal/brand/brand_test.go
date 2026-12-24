@@ -173,3 +173,75 @@ func TestDarkLogoFollowsItsLogo(t *testing.T) {
 		t.Error("the dark logo of the distribution is lost")
 	}
 }
+
+// Every theme stays readable in both modes, with its own colour and with
+// hard ones of the hoster.
+func TestThemesAreReadable(t *testing.T) {
+	seen := map[string]bool{}
+	for _, th := range Themes {
+		if seen[th.ID] || ThemeOf(th.ID).ID != th.ID {
+			t.Errorf("%s: twice, or not found", th.ID)
+		}
+		seen[th.ID] = true
+		for _, night := range []bool{true, false} {
+			for _, color := range []string{"", "#ffff00", "#000080", "#ffffff", "#000000", "#777777", "#e4572e"} {
+				tok := th.tokens(night, color)
+				check := func(fg, bg string, min float64) {
+					if c := contrast(parseHex(tok[fg]), parseHex(tok[bg])); c < min {
+						t.Errorf("%s night=%v %q: --%s %s on --%s %s: %.2f, want %.1f", th.ID, night, color, fg, tok[fg], bg, tok[bg], c, min)
+					}
+				}
+				for _, bg := range []string{"rail", "rail-active", "bg", "surface", "surface-2", "field"} {
+					check("text", bg, 4.5)
+					check("text-2", bg, 4.5)
+				}
+				for _, bg := range []string{"rail", "bg", "surface", "surface-2"} {
+					check("muted", bg, 4.5)
+				}
+				for _, bg := range []string{"bg", "surface"} {
+					for _, fg := range []string{"accent", "ok", "warn", "bad", "info"} {
+						check(fg, bg, 4.5)
+					}
+				}
+				check("accent-text", "accent", 4.5)
+				for _, bg := range []string{"ok-soft", "warn-soft", "bad-soft", "info-soft"} {
+					check("text", bg, 4.5)
+				}
+				if th.accent != "" { // Granit's fields came before this rule
+					check("border-strong", "field", 3)
+				}
+			}
+		}
+	}
+	if ThemeOf("gone").ID != Themes[0].ID {
+		t.Error("an unknown theme must give Cairn's own")
+	}
+}
+
+func TestThemeModes(t *testing.T) {
+	th := ThemeOf("clarte")
+	auto, light, dark := th.CSS(ModeAuto, ""), th.CSS(ModeLight, ""), th.CSS(ModeDark, "")
+	if !strings.Contains(auto, "prefers-color-scheme:light") || strings.Contains(light+dark, "prefers-color-scheme") {
+		t.Error("only the automatic mode follows the device")
+	}
+	if strings.Contains(light, "color-scheme:dark") || !strings.HasPrefix(dark, ":root{color-scheme:dark") || !strings.Contains(dark, "@media print{:root{color-scheme:light") {
+		t.Errorf("light: %s\ndark: %s", light, dark)
+	}
+	// A forced mode states what cairn.css changes with the device.
+	for k := range base().light {
+		if !strings.Contains(light, "--"+k+":") || !strings.Contains(dark, "--"+k+":") {
+			t.Errorf("--%s missing", k)
+		}
+	}
+	if len(base().light) < 30 || base().light["bg"] == base().dark["bg"] {
+		t.Errorf("cairn.css badly read: %v", base())
+	}
+}
+
+func TestMarkFollowsTheMode(t *testing.T) {
+	l := &Live{Base: Brand{Logo: &Image{Type: SVG, Data: []byte("a")}, LogoDark: &Image{Type: SVG, Data: []byte("b")}}}
+	day, night, auto := string(l.Mark(ModeLight)), string(l.Mark(ModeDark)), string(l.Mark(ModeAuto))
+	if strings.Contains(day, "sombre") || !strings.Contains(night, "logo-sombre") || !strings.Contains(auto, "<picture>") {
+		t.Errorf("%s\n%s\n%s", day, night, auto)
+	}
+}

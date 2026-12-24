@@ -46,6 +46,9 @@ func TestEnglish(t *testing.T) {
 	for _, item := range menu {
 		used[item.Label] = true
 	}
+	for _, c := range (look{}).Modes() {
+		used[c.Label] = true
+	}
 	for text := range used {
 		if english[text] == "" {
 			t.Errorf("no English for %q", text)

@@ -63,6 +63,9 @@ func (ses *session) handle(ctx context.Context, m *protocol.Message) (any, *prot
 	if subtle.ConstantTimeCompare(got[:], ses.tokenHash[:]) != 1 || ses.revoked.Load() {
 		return nil, fail(protocol.CodeUnauthorized, "unknown or revoked token")
 	}
+	if ses.portal && m.Method != protocol.MethodFetch {
+		return nil, ses.forbidden(m.Method + " (page d'un client)")
+	}
 	perm, ok := methodPerm[m.Method]
 	if !ok {
 		return nil, fail(protocol.CodeUnknownMethod, "unknown method "+cut(m.Method, 60))

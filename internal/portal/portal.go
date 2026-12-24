@@ -115,6 +115,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /connexion", s.open(s.login))
 	mux.HandleFunc("POST /deconnexion", s.open(s.logout))
 	mux.HandleFunc("GET /langue/{lang}", s.setLang)
+	mux.HandleFunc("GET /affichage/{mode}", s.setMode)
 	mux.HandleFunc("GET /invitation/{secret}", s.open(s.invitePage))
 	mux.HandleFunc("POST /invitation/{secret}", s.open(s.inviteAccept))
 	mux.HandleFunc("GET /connexion/externe/{provider}", s.open(s.externalStart))
@@ -128,6 +129,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /protections", s.member(tenant.SecProtections, s.protections))
 	mux.HandleFunc("GET /notifications", s.member("", s.notifications))
 	mux.HandleFunc("POST /notifications", s.member("", s.markRead))
+	mux.HandleFunc("GET /pages/{extension}", s.member(ownerOnly, s.extensionPage))
 	mux.HandleFunc("GET /collaborateurs", s.member(ownerOnly, s.members))
 	mux.HandleFunc("POST /collaborateurs", s.member(ownerOnly, s.invite))
 	mux.HandleFunc("POST /collaborateurs/{id}/retirer", s.member(ownerOnly, s.memberRemove))
@@ -146,6 +148,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	root := http.NewServeMux()
 	root.Handle("GET /static/", http.StripPrefix("/static/", cached(http.FileServerFS(static.Files()))))
 	root.Handle("GET "+branding.Prefix, s.Brand.Handler())
+	root.Handle("GET "+themePrefix+"{theme}/{mode}", cached(http.HandlerFunc(s.themeCSS)))
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, "ok") })
 	root.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
@@ -193,7 +196,8 @@ func (s *Server) guard(next http.Handler) http.Handler {
 				http.Error(w, "erreur interne", http.StatusInternalServerError)
 			}
 		}()
-		if !strings.HasPrefix(r.URL.Path, "/static/") && !strings.HasPrefix(r.URL.Path, branding.Prefix) && !s.visits.Allow(s.clientIP(r), s.Now()) {
+		if !strings.HasPrefix(r.URL.Path, "/static/") && !strings.HasPrefix(r.URL.Path, branding.Prefix) &&
+			!strings.HasPrefix(r.URL.Path, themePrefix) && !s.visits.Allow(s.clientIP(r), s.Now()) {
 			w.Header().Set("Retry-After", "1")
 			http.Error(w, "trop de requêtes, réessayez dans un instant", http.StatusTooManyRequests)
 			return
@@ -391,15 +395,18 @@ func (s *Server) audited(r *http.Request, account, action, target, detail string
 
 // --- rendering -----------------------------------------------------------------
 
-type menuItem struct{ Key, URL, Icon, Label, Section string }
+type menuItem struct {
+	Key, URL, Icon, Label, Section string
+	Literal                        bool // Label comes from an extension: never translated
+}
 
 var menu = []menuItem{
-	{"services", "/services", "server", "Mes services", tenant.SecServices},
-	{"statistics", "/statistiques", "chart", "Mes statistiques", tenant.SecStatistics},
-	{"backups", "/sauvegardes", "archive", "Mes sauvegardes", tenant.SecBackups},
-	{"protections", "/protections", "shield", "Mes protections", tenant.SecProtections},
-	{"members", "/collaborateurs", "users", "Mes collaborateurs", ownerOnly},
-	{"notifications", "/notifications", "megaphone", "Mes notifications", ""},
+	{Key: "services", URL: "/services", Icon: "server", Label: "Mes services", Section: tenant.SecServices},
+	{Key: "statistics", URL: "/statistiques", Icon: "chart", Label: "Mes statistiques", Section: tenant.SecStatistics},
+	{Key: "backups", URL: "/sauvegardes", Icon: "archive", Label: "Mes sauvegardes", Section: tenant.SecBackups},
+	{Key: "protections", URL: "/protections", Icon: "shield", Label: "Mes protections", Section: tenant.SecProtections},
+	{Key: "members", URL: "/collaborateurs", Icon: "users", Label: "Mes collaborateurs", Section: ownerOnly},
+	{Key: "notifications", URL: "/notifications", Icon: "megaphone", Label: "Mes notifications", Section: ""},
 }
 
 func (v *visit) menu() []menuItem {
@@ -425,6 +432,7 @@ type page struct {
 	Spaces                              []space
 	Unread                              int
 	View                                *tenant.View
+	look
 }
 
 // flash is the outcome of a form, shown once on the next page.
@@ -436,7 +444,8 @@ type flash struct {
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, code int, name string, v *visit, p page) {
 	p.Brand, p.Support, p.Version, p.CSRF, p.Path = s.brand(v.set), v.set.Support, s.Version, v.sess.csrf, r.URL.Path
-	p.Account, p.Owner, p.Menu, p.Spaces, p.View = v.acc, v.access.Owner, v.menu(), v.spaces, v.view
+	p.Account, p.Owner, p.Spaces, p.View, p.look = v.acc, v.access.Owner, v.spaces, v.view, s.look(r, v.set)
+	p.Menu = append(v.menu(), s.extensionMenu(r.Context(), v)...)
 	list, err := s.notices(r.Context(), v)
 	if err != nil {
 		s.Logf("portal: notices: %v", err)
@@ -481,10 +490,12 @@ type barePage struct {
 	Providers   []tenant.Provider
 
 	Brand, Support, Version, Path string
+	look
 }
 
 func (s *Server) bare(w http.ResponseWriter, r *http.Request, code int, set tenant.Settings, name string, p barePage) {
 	p.Brand, p.Support, p.Version, p.Path, p.Providers = s.brand(set), set.Support, s.Version, r.URL.Path, set.Providers
+	p.look = s.look(r, set)
 	s.execute(w, r, code, name, p)
 }
 

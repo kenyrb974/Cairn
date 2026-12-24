@@ -16,7 +16,8 @@ import (
 
 // The customer portal: portal_settings (one document, written by the
 // console only), portal_accounts, portal_accesses, portal_invites and
-// portal_tokens (hashes only). Nothing in them is ever deleted. The rights
+// portal_tokens (hashes only). Nothing in them is ever deleted. portal_pages
+// holds the pages of extensions, drawn by the console and replaced each time. The rights
 // the portal needs on each collection are in deploy/mongo-portal.js.
 
 // checkPortalSchema only reads. Without a schema version, no console of
@@ -46,6 +47,7 @@ func (s *Store) ensurePortalIndexes(ctx context.Context) error {
 		"portal_accounts": {unique("id"), unique("email"), identity},
 		"portal_accesses": {unique("id"), index("account", "created_at"), index("customer", "created_at")},
 		"portal_invites":  {unique("id"), unique("hash"), index("customer", "created_at")},
+		"portal_pages":    {unique("extension", "customer"), index("customer")},
 		"portal_tokens":   {unique("id"), unique("hash"), index("access", "created_at")},
 	} {
 		if _, err := s.db.Collection(coll).Indexes().CreateMany(ctx, idx); err != nil {
@@ -223,5 +225,34 @@ func closeOnce(ctx context.Context, c *mongo.Collection, id, field string, at ti
 		return err
 	}
 	_, err = one[bson.M](ctx, c, by("id", id))
+	return err
+}
+
+func (s *Store) OwnedCustomers(ctx context.Context, now time.Time) ([]string, error) {
+	var out []string
+	err := s.accesses().Distinct(ctx, "customer", bson.D{{Key: "rights.owner", Value: true}, {Key: "revoked_at", Value: by("$exists", false)},
+		{Key: "$or", Value: bson.A{by("expires_at", by("$exists", false)), by("expires_at", by("$gt", now))}}}).Decode(&out)
+	return out, err
+}
+
+func (s *Store) SavePortalPage(ctx context.Context, p tenant.Page) error {
+	_, err := s.db.Collection("portal_pages").ReplaceOne(ctx, bson.D{{Key: "extension", Value: p.Extension}, {Key: "customer", Value: p.Customer}}, p, options.Replace().SetUpsert(true))
+	return err
+}
+
+func (s *Store) PortalPages(ctx context.Context, customer string) ([]tenant.Page, error) {
+	cur, err := s.db.Collection("portal_pages").Find(ctx, by("customer", customer), options.Find().SetSort(by("extension", 1)))
+	if err != nil {
+		return nil, err
+	}
+	var out []tenant.Page
+	return out, cur.All(ctx, &out)
+}
+
+func (s *Store) PrunePortalPages(ctx context.Context, keep []string, before time.Time) error {
+	if keep == nil {
+		keep = []string{} // null is refused
+	}
+	_, err := s.db.Collection("portal_pages").DeleteMany(ctx, by("$or", bson.A{by("extension", by("$nin", keep)), by("at", by("$lt", before))}))
 	return err
 }

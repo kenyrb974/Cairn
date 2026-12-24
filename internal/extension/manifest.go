@@ -98,6 +98,7 @@ type TaskDecl struct {
 type UI struct {
 	Menu   string `json:"menu,omitempty"`   // label of the page; needs ui:page
 	Widget string `json:"widget,omitempty"` // title of the dashboard block; needs ui:widget
+	Portal string `json:"portal,omitempty"` // label of the page in the customer portal; needs portal:page
 }
 
 const (
@@ -347,6 +348,10 @@ func (m *Manifest) Validate() error {
 	if m.UI != nil {
 		text("ui.menu", m.UI.Menu, 30, false)
 		text("ui.widget", m.UI.Widget, 60, false)
+		text("ui.portal", m.UI.Portal, 30, false)
+		if m.UI.Portal != "" {
+			need(PermPortal, "ui.portal")
+		}
 		if m.UI.Menu != "" {
 			need(PermPage, "ui.menu")
 		}

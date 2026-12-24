@@ -25,6 +25,7 @@ const (
 	PermPage      = "ui:page"
 	PermWidget    = "ui:widget"
 	PermAPI       = "api:serve"
+	PermPortal    = "portal:page"
 
 	netPrefix = "network:" // network:api.example.com
 )
@@ -48,6 +49,7 @@ var permInfos = []PermInfo{
 	{PermPage, "Afficher une page dans la console", false},
 	{PermWidget, "Afficher un bloc sur le tableau de bord", false},
 	{PermAPI, "Répondre à d'autres logiciels par l'API de Cairn, avec un jeton qui a les mêmes droits de lecture", false},
+	{PermPortal, "Afficher une page à tes clients, dans l'espace client. Elle est préparée à part pour chacun, avec ses seuls services", true},
 }
 
 // consolePerms: what an account must hold to look at the page of an

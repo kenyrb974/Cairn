@@ -25,6 +25,7 @@ func main() {
 		Tasks:  map[string]func(context.Context, *sdk.Cairn) error{"check": x.check},
 		Page:   x.page,
 		Widget: x.widget,
+		Portal: portal,
 		API:    x.api,
 		Stop:   func(_ context.Context, c *sdk.Cairn) { c.Logf("goodbye") },
 	})
@@ -229,6 +230,37 @@ func (x *example) widget(ctx context.Context, c *sdk.Cairn, p protocol.PageParam
 		{Label: text(p, "Serveurs", "Servers"), Value: strconv.Itoa(len(servers))},
 		{Label: text(p, "Suspendus", "Suspended"), Value: strconv.Itoa(suspended)},
 	}}}}, nil
+}
+
+// portal draws the page of one customer, in the customer portal. It runs in
+// a process of its own, which only knows this customer.
+func portal(_ context.Context, _ *sdk.Cairn, p protocol.PortalParams) (*protocol.View, error) {
+	fr := func(fr, en string) string { return text(protocol.PageParams{Lang: p.Lang}, fr, en) }
+	rows, soon := [][]string{}, 0
+	for _, s := range p.Customer.Services {
+		due, backup := "—", "—"
+		if !s.DueDate.IsZero() {
+			due = s.DueDate.Format("2006-01-02")
+			if left := time.Until(s.DueDate); left > 0 && left < 30*24*time.Hour {
+				soon++
+			}
+		}
+		if !s.LastBackup.IsZero() {
+			backup = s.LastBackup.Format("2006-01-02")
+		}
+		rows = append(rows, []string{s.Name, due, backup})
+	}
+	v := &protocol.View{Title: fr("Votre résumé", "Your summary"), Blocks: []protocol.Block{
+		{Type: "stats", Stats: []protocol.Stat{
+			{Label: fr("Services", "Services"), Value: strconv.Itoa(len(rows))},
+			{Label: fr("Échéances dans les 30 jours", "Due within 30 days"), Value: strconv.Itoa(soon)},
+		}},
+	}}
+	if len(rows) > 0 {
+		v.Blocks = append(v.Blocks, protocol.Block{Type: "table",
+			Columns: []string{fr("Service", "Service"), fr("Échéance", "Due"), fr("Dernière sauvegarde", "Last backup")}, Rows: rows})
+	}
+	return v, nil
 }
 
 // --- API ------------------------------------------------------------------------------
