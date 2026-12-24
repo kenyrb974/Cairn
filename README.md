@@ -61,7 +61,7 @@ docker compose -f deploy/compose.yaml up -d      # console sur 127.0.0.1:8080, d
 
 ## Démarrer
 
-Prérequis : Go 1.25 ou plus récent. Seule dépendance externe : le pilote officiel MongoDB, isolé dans `internal/store/mongostore`.
+Prérequis : Go 1.26 ou plus récent. Seule dépendance externe : le pilote officiel MongoDB, isolé dans `internal/store/mongostore`.
 
 ```sh
 go test ./...                       # tests de contrat, sans aucun serveur réel
