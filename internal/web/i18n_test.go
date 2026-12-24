@@ -79,6 +79,8 @@ func TestEnglishConsole(t *testing.T) {
 		"/infra/serveurs": {"Suspended"},
 		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:12"): {"D01"},
 		"/infra/nodes":                      {"92 %"},
+		"/changements":                      {"What changed", "Active → Suspended", "Gone"},
+		"/changements?since=7d":             {"does not go back that far"},
 		"/reseau":                           {"DNS zones"},
 		"/anomalies":                        {"Rules"},
 		"/facturation/rentabilite":          {"Revenue", "Break-even", "Dec 2026", "Estimated CFE"},

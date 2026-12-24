@@ -50,6 +50,9 @@ func TestMongoStore(t *testing.T) {
 	if _, err := s.LatestInventory(ctx); err != store.ErrNotFound {
 		t.Fatalf("empty store: err = %v", err)
 	}
+	if _, err := s.InventoryAt(ctx, time.Now()); err != store.ErrNotFound {
+		t.Fatalf("empty history: err = %v", err)
+	}
 	inv := &core.Inventory{CollectedAt: time.Now().UTC().Truncate(time.Millisecond), Servers: []core.Server{{Name: "a"}}}
 	if err := s.SaveInventory(ctx, inv); err != nil {
 		t.Fatal(err)
@@ -57,6 +60,15 @@ func TestMongoStore(t *testing.T) {
 	got, err := s.LatestInventory(ctx)
 	if err != nil || len(got.Servers) != 1 || !got.CollectedAt.Equal(inv.CollectedAt) {
 		t.Fatalf("latest = %+v, %v", got, err)
+	}
+	older := &core.Inventory{CollectedAt: inv.CollectedAt.Add(-48 * time.Hour), Servers: []core.Server{{Name: "old"}}}
+	if err := s.SaveInventory(ctx, older); err != nil {
+		t.Fatal(err)
+	}
+	for ago, want := range map[time.Duration]string{0: "a", time.Hour: "old", 48 * time.Hour: "old", 720 * time.Hour: "old"} {
+		if got, err := s.InventoryAt(ctx, inv.CollectedAt.Add(-ago)); err != nil || got.Servers[0].Name != want {
+			t.Errorf("inventory %s ago = %+v, %v, want %s", ago, got, err, want)
+		}
 	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	for i, step := range []store.AuditStep{store.StepIntent, store.StepDone} {

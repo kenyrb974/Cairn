@@ -48,6 +48,7 @@ func TestEveryPageRenders(t *testing.T) {
 		"/infra/serveurs": {"test-staff", "Suspendu"},
 		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:12"): {"bob-modded", "D01"},
 		"/infra/nodes":                      {"eu1.nodes.example.net", "92 %", "web1", "Plesk", "backup"},
+		"/changements":                      {"bob-creative", "ancien-cs2", "Disparu", "eu2 → eu1", "Actif → Suspendu", "203.0.113.11 → 203.0.113.10"},
 		"/reseau":                           {"example.net", "play.example.net", "panel"},
 		"/infra/sauvegardes":                {"Sources de sauvegarde", "Proxmox Backup Server", "Vérification ratée", "En retard", "test-staff", "Dernière en échec", "Google Drive"},
 		"/infra/sauvegardes?state=running":  {"bob-creative", "En cours"},
@@ -121,7 +122,7 @@ func TestSecurityHeadersAndReadOnly(t *testing.T) {
 func TestEmptyStore(t *testing.T) {
 	s := &Server{Store: memory.New(), Version: "test"}
 	h := handler(t, s)
-	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", "/reseau", "/anomalies", "/facturation/rentabilite", "/facturation/livre", "/systeme/journal", "/systeme/sources"} {
+	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", "/reseau", "/anomalies", "/changements", "/facturation/rentabilite", "/facturation/livre", "/systeme/journal", "/systeme/sources"} {
 		res, body := get(t, h, p)
 		if res.StatusCode != http.StatusOK {
 			t.Errorf("%s: status %d\n%s", p, res.StatusCode, body)

@@ -166,7 +166,7 @@ La console est découpée en espaces, chacun ouvert à un rôle :
 
 | Espace | Rôle | Lecture | Actions |
 |---|---|---|---|
-| Vue d'ensemble | tout compte | tableau de bord, anomalies | |
+| Vue d'ensemble | tout compte | tableau de bord, anomalies, changements depuis 24 h, 7 ou 30 jours | |
 | Facturation | `billing` | clients, services, rentabilité, livre des recettes | suspendre / réactiver un service, saisir une recette ou un achat, annuler une écriture, importer les paiements |
 | Infra | `infra` | serveurs, nodes, VM | actualiser l'inventaire, action directe sur le panel quand il n'a pas suivi la facturation |
 | Réseau | `network` | DNS, tunnels | (lecture seule pour l'instant) |

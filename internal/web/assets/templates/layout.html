@@ -21,6 +21,7 @@
       <p class="nav-section">Vue d'ensemble</p>
       <a href="/" {{if eq .Nav "dashboard"}}aria-current="page"{{end}}>{{icon "dashboard"}}<span>Tableau de bord</span></a>
       <a href="/anomalies" {{if eq .Nav "anomalies"}}aria-current="page"{{end}}>{{icon "alert"}}<span>Anomalies</span></a>
+      <a href="/changements" {{if eq .Nav "changes"}}aria-current="page"{{end}}>{{icon "refresh"}}<span>Changements</span></a>
       {{if .Viewer.CanRead "billing"}}
       <p class="nav-section">Facturation</p>
       <a href="/facturation/clients" {{if eq .Nav "customers"}}aria-current="page"{{end}}>{{icon "users"}}<span>Clients</span></a>
