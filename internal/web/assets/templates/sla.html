@@ -1,0 +1,31 @@
+{{define "content"}}
+{{$d := .Data}}{{$w := .Viewer.CanWrite "sla"}}
+<div class="toolbar">
+  {{if and $w $d.Components}}<a class="btn" href="/infra/sla/nouveau">{{icon "plus"}}Nouvel engagement</a>{{end}}
+  {{if or $d.Cards $d.Ended}}
+  <form class="filters push" method="get" action="/infra/sla">
+    <label class="field"><span class="sr-only">Mois</span><select name="month">{{range $d.Months}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <button class="btn btn-ghost" type="submit">Voir ce mois</button>
+  </form>
+  {{end}}
+</div>
+{{range $d.Cards}}
+<section class="card flush">
+  <header class="card-head"><h2><a href="/infra/sla/{{.ID}}?month={{$d.Month}}">{{print .Name}}</a></h2><div class="chips"><span class="muted small">{{promised .Target}} promis par mois</span><span class="badge badge-{{verdictTone .Verdict}}">{{verdict .Verdict .Ongoing}}</span></div></header>
+  {{template "slaRows" .Rows}}
+</section>
+{{else}}
+<section class="card empty-state">{{icon "shield"}}
+  <h2>Aucun engagement pour ce mois</h2>
+  {{if $d.Components}}<p class="muted">Écris la disponibilité que tu promets, par exemple 99,9 % par mois. Cairn la compare à ce qu'il a mesuré, sans jamais compter comme disponible le temps qu'il n'a pas mesuré.</p>
+  {{else}}<p class="muted">Un engagement porte sur les composants de ta page de statut, que Cairn mesure chaque minute. Ajoute d'abord un composant.</p>{{if .Viewer.CanRead "status"}}<a class="btn" href="/infra/statut">Page de statut</a>{{end}}{{end}}
+</section>
+{{end}}
+{{if $d.Cards}}<p class="hint">{{icon "clock"}}« Mesure incomplète » : trop de temps n'a pas été mesuré pour dire si l'engagement est tenu.</p>{{end}}
+{{if $d.Ended}}
+<section class="card">
+  <header class="card-head"><h2>Engagements terminés avant ce mois</h2></header>
+  <ul class="list">{{range $d.Ended}}<li><span class="list-main"><a href="/infra/sla/{{.ID}}">{{print .Name}}</a></span><span class="muted small">terminé le {{date .Until}}</span></li>{{end}}</ul>
+</section>
+{{end}}
+{{end}}

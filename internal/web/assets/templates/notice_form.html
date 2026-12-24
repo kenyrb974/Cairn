@@ -36,6 +36,7 @@
     {{end}}
     <label class="check field-full"><input type="checkbox" name="public" value="1"{{if $n.Public}} checked{{end}}><span>Montrer sur la page de statut<span class="sub">Sinon, seuls les comptes de la console le voient.</span></span></label>
     <label class="check field-full"><input type="checkbox" name="banner" value="1"{{if $n.Banner}} checked{{end}}><span>Afficher en bandeau<span class="sub">En haut de la console pour tous les comptes, et en haut de la page de statut pour une annonce publique.</span></span></label>
+    {{if and (eq $n.Kind "incident") $d.Alerts}}<label class="check field-full"><input type="checkbox" name="alert" value="1"{{if $d.Alert}} checked{{end}}><span>Prévenir l'équipe<span class="sub">Sur les canaux d'alerte réglés pour les incidents. Tes clients ne reçoivent rien.</span></span></label>{{end}}
     <div class="toolbar field-full">
       <button class="btn" type="submit">{{icon "megaphone"}}Publier</button>
       <a class="btn btn-ghost" href="/infra/annonces">Annuler</a>

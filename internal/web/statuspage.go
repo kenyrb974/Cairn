@@ -40,6 +40,7 @@ type statusState struct {
 	cached *statusBoard
 	until  time.Time
 	pages  map[string]*template.Template // by language
+	watch  outageWatch
 }
 
 // statusBoard is everything about the status page at one moment.
@@ -185,7 +186,10 @@ func (s *Server) recordStatus(ctx context.Context) error {
 		return err
 	}
 	now := s.Now()
-	return status.Record(ctx, st, status.Evaluate(components, notices, inv, now, s.statusMaxAge()), now)
+	if err := status.Record(ctx, st, status.Evaluate(components, notices, inv, now, s.statusMaxAge()), now); err != nil {
+		return err
+	}
+	return s.watchOutages(ctx, st, components, notices, now)
 }
 
 // --- what visitors see -----------------------------------------------------

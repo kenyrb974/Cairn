@@ -1,0 +1,118 @@
+{{define "incidentTable"}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Incident</th><th>Effet</th><th>Début</th><th>Durée</th><th>Étape</th><th>Bilan</th><th>Visibilité</th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td class="wrap"><a class="strong" href="/infra/annonces/{{.ID}}">{{print .Title}}</a>{{with .Components}}<span class="sub">{{names .}}</span>{{end}}</td>
+    <td><span class="badge badge-{{stateTone .Impact}}">{{stateLabel .Impact}}</span></td>
+    <td class="small">{{datetime .StartsAt}}</td>
+    <td class="small">{{lasting .Lasting}}</td>
+    <td class="small">{{stageLabel .Stage}}</td>
+    <td><span class="badge badge-{{.Tone}}">{{.Review}}</span>{{if .Todo}}<span class="sub">{{.Todo}} {{plural .Todo "action à faire" "actions à faire"}}</span>{{end}}</td>
+    <td>{{if .Public}}<span class="badge badge-ok">Publique</span>{{else}}<span class="badge badge-muted">Interne</span>{{end}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+
+{{define "incidentFile"}}{{/* F: incidentView, N: noticeRow, V: viewer */}}
+{{$f := .F}}{{$n := .N}}{{$v := .V}}{{$w := $v.CanWrite "status"}}{{$base := print "/infra/incidents/" $n.ID}}
+<section class="card" id="chronologie">
+  <header class="card-head"><h2>Chronologie</h2><span class="muted small">Durée : {{lasting $f.Lasting}}</span></header>
+  <ol class="timeline">
+    {{range $f.Timeline}}<li><span class="small"><span class="muted">{{datetime .At}}</span> <span class="badge badge-{{.Tone}}">{{.Label}}</span>{{if .Name}} {{print .Name}}{{end}}{{if .By}} <span class="muted">· {{print .By}}</span>{{end}}</span>{{if .Body}}<p class="prose">{{print .Body}}</p>{{end}}</li>{{end}}
+  </ol>
+  {{if $w}}
+  <details class="card-foot"><summary>Ajouter une note interne</summary>
+    <form class="form" method="post" action="{{$base}}/notes">
+      <input type="hidden" name="csrf" value="{{$v.CSRF}}">
+      <label class="field"><span class="field-label">Note (jamais publiée)</span><textarea name="note" rows="3" maxlength="4000" required></textarea></label>
+      <div class="toolbar"><button class="btn btn-ghost" type="submit">Ajouter la note</button></div>
+    </form>
+  </details>
+  {{end}}
+</section>
+
+{{with $f.Impact}}
+<div id="impact">{{template "kpis" .KPIs}}</div>
+<section class="card">
+  <header class="card-head"><h2>Machines touchées</h2><span class="muted small">{{if .At.IsZero}}Aucun inventaire{{else}}Inventaire du {{datetime .At}}{{end}}</span></header>
+  {{if .Late}}<div class="banner banner-warn inline">{{icon "alert"}}<div>L'inventaire de l'époque n'est plus gardé : cette liste vient d'un inventaire pris après l'incident.</div></div>{{end}}
+  {{if .Machines}}<ul class="list">{{range .Machines}}<li><span class="list-main"><a href="/infra/nodes/{{pathEsc .Ref}}">{{print .Name}}</a></span>
+    {{if .Manual}}{{if $w}}<form method="post" action="{{$base}}/machines"><input type="hidden" name="csrf" value="{{$v.CSRF}}"><input type="hidden" name="machine" value="{{.Ref}}"><input type="hidden" name="retirer" value="1"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}{{end}}</li>{{end}}</ul>
+  {{else}}<p class="muted">Aucune machine reconnue.</p>{{end}}
+  {{if .Unknown}}<p class="muted small">Cairn ne sait pas quelles machines sont derrière : {{names .Unknown}}. Ajoute-les si des serveurs sont arrêtés.</p>{{end}}
+  {{if and $w .Options}}
+  <form class="filters" method="post" action="{{$base}}/machines">
+    <input type="hidden" name="csrf" value="{{$v.CSRF}}">
+    <label class="field"><span class="field-label">Ajouter une machine</span><select name="machine">{{range .Options}}<option value="{{.Value}}">{{print .Label}}</option>{{end}}</select></label>
+    <button class="btn btn-ghost" type="submit">Ajouter</button>
+  </form>
+  {{end}}
+</section>
+<section class="card">
+  <header class="card-head"><h2>Clients à prévenir</h2>{{if .Rows}}<a class="btn btn-ghost btn-sm" href="{{$base}}/clients.csv">{{icon "download"}}Télécharger en CSV</a>{{end}}</header>
+  {{if .Emails}}
+  <div class="form form-grid">
+    <label class="field"><span class="field-label">Adresses</span><textarea readonly rows="4">{{print .Emails}}</textarea></label>
+    <label class="field"><span class="field-label">Dernier texte écrit</span><textarea readonly rows="4">{{print $f.Message}}</textarea></label>
+  </div>
+  <p class="hint">{{icon "lock"}}À coller dans ton logiciel d'e-mail, les adresses en copie cachée (Cci). Cairn n'envoie rien à cette liste.</p>
+  {{if .Told}}<p class="hint">{{icon "check"}}Ceux qui ont un compte voient déjà cet incident dans leur espace client.</p>{{end}}
+  {{else if .Blind}}<p class="muted">Ajoute d'abord les machines touchées : Cairn ne sait pas encore quels clients sont derrière.</p>{{else}}<p class="muted">Aucun client à prévenir.</p>{{end}}
+</section>
+{{if .Rows}}
+<section class="card flush">
+  <header class="card-head"><h2>Serveurs concernés</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Client</th><th>Serveur</th><th>Node</th><th>État</th></tr></thead>
+    <tbody>{{range .Rows}}<tr>
+      <td>{{if .URL}}<a class="strong" href="{{.URL}}">{{print (or .Name .Email)}}</a><span class="sub">{{print .Email}}</span>{{else if .Name}}<span class="strong">{{print .Name}}</span><span class="sub">{{print .Email}}</span>{{else}}{{dash .Email}}{{end}}</td>
+      <td>{{if .Typed}}{{print .Server.Name}}<span class="sub">Saisi à la main</span>{{else}}<a href="/infra/serveurs/{{refURL .Ref}}">{{print (or .Server.Name .Ref.ID)}}</a>{{end}}</td>
+      <td>{{with .Node}}{{print (or .Name .FQDN)}}{{end}}</td>
+      <td>{{if .Suspended}}<span class="badge badge-warn">Déjà suspendu</span>{{else}}<span class="badge badge-ok">En service</span>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+{{end}}
+
+{{$r := $f.File.Review}}
+<section class="card" id="bilan">
+  <header class="card-head"><h2>Bilan</h2><div class="chips">{{if $r.DoneAt}}<span class="badge badge-ok">Terminé</span>{{else if $r.Started}}<span class="badge badge-info">Commencé</span>{{else}}<span class="badge badge-muted">À écrire</span>{{end}}<a class="btn btn-ghost btn-sm" href="{{$base}}/rapport.md">{{icon "download"}}Télécharger le rapport</a></div></header>
+  {{if $w}}
+  <form class="form form-grid" method="post" action="{{$base}}/bilan">
+    <input type="hidden" name="csrf" value="{{$v.CSRF}}"><input type="hidden" name="base" value="{{$f.ReviewBase}}">
+    <label class="field"><span class="field-label">Cause</span><textarea name="cause" rows="3" maxlength="4000">{{print $r.Cause}}</textarea></label>
+    <label class="field"><span class="field-label">Comment on l'a su</span><textarea name="detection" rows="3" maxlength="4000">{{print $r.Detection}}</textarea></label>
+    <label class="field"><span class="field-label">Ce qui a réglé le problème</span><textarea name="fix" rows="3" maxlength="4000">{{print $r.Fix}}</textarea></label>
+    <label class="field"><span class="field-label">Ce qu'on change</span><textarea name="lessons" rows="3" maxlength="4000">{{print $r.Lessons}}</textarea></label>
+    <label class="check field-full"><input type="checkbox" name="done" value="1"{{if $r.DoneAt}} checked{{end}}><span>Bilan terminé</span></label>
+    <div class="toolbar field-full"><button class="btn" type="submit">Enregistrer le bilan</button><span class="muted small">Interne : il n'est jamais publié.</span></div>
+  </form>
+  {{else if $r.Started}}
+  <dl class="facts">
+    {{with $r.Cause}}<div><dt>Cause</dt><dd class="prose">{{print .}}</dd></div>{{end}}
+    {{with $r.Detection}}<div><dt>Comment on l'a su</dt><dd class="prose">{{print .}}</dd></div>{{end}}
+    {{with $r.Fix}}<div><dt>Ce qui a réglé le problème</dt><dd class="prose">{{print .}}</dd></div>{{end}}
+    {{with $r.Lessons}}<div><dt>Ce qu'on change</dt><dd class="prose">{{print .}}</dd></div>{{end}}
+  </dl>
+  {{end}}
+  {{if or $w $f.File.Actions}}<h3 class="sub-title">Suites à donner</h3>{{end}}
+  {{if $f.File.Actions}}<ul class="list">{{range $f.File.Actions}}<li><span class="badge badge-{{if .DoneAt}}ok{{else}}warn{{end}}">{{if .DoneAt}}Fait{{else}}À faire{{end}}</span><span class="list-main wrap">{{print .Text}}</span>
+    {{if $w}}<form method="post" action="{{$base}}/actions/{{.ID}}"><input type="hidden" name="csrf" value="{{$v.CSRF}}">{{if not .DoneAt}}<input type="hidden" name="done" value="1">{{end}}<button class="btn btn-ghost btn-sm" type="submit">{{if .DoneAt}}Rouvrir{{else}}C'est fait{{end}}</button></form>{{end}}</li>{{end}}</ul>{{end}}
+  {{if $w}}
+  <form class="filters" method="post" action="{{$base}}/actions">
+    <input type="hidden" name="csrf" value="{{$v.CSRF}}">
+    <label class="field field-wide"><span class="field-label">Nouvelle action</span><input name="text" maxlength="120" placeholder="Changer le disque de la machine" required></label>
+    <button class="btn btn-ghost" type="submit">Ajouter</button>
+  </form>
+  {{end}}
+</section>
+{{end}}

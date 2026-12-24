@@ -74,6 +74,8 @@ func (s *Server) apiRoutes() []apiRoute {
 		{Path: "/api/v1/status-page", Scope: store.PermStatus, Summary: "Page de statut : composants publics et internes, état et disponibilité sur 90 jours", Out: statusPageOut{}, Handler: s.apiStatusPage},
 		{Path: "/api/v1/notices", Scope: store.PermStatus, Summary: "Annonces, maintenances et incidents, publics et internes, du plus récent au plus ancien", List: true,
 			Params: []apiParam{{Name: "kind", Desc: "type", Enum: []string{"announcement", "maintenance", "incident"}}, {Name: "phase", Desc: "moment", Enum: []string{"scheduled", "active", "finished", "cancelled"}}}, Out: noticeOut{}, Handler: s.apiNotices},
+		{Path: "/api/v1/sla", Scope: store.PermSLA, Summary: "Disponibilité promise et mesurée, par engagement et par composant, pour un mois. Les durées sont en secondes ; availability est absent si rien n'a été mesuré", List: true,
+			Params: []apiParam{{Name: "month", Desc: "mois, ex. 2026-12 (par défaut : le mois en cours)"}}, Out: slaOut{}, Handler: s.apiSLA},
 		{Path: "/api/v1/dns/zones", Scope: store.ScopeNetwork, Summary: "Zones DNS", List: true, Out: core.Zone{}, Handler: s.apiZones},
 		{Path: "/api/v1/dns/records", Scope: store.ScopeNetwork, Summary: "Enregistrements A et AAAA", List: true,
 			Params: []apiParam{pQ, {Name: "zone", Desc: "nom de zone"}, {Name: "proxied", Desc: "via le proxy Cloudflare", Enum: []string{"yes", "no"}}, {Name: "issues", Desc: "seulement ceux qui ont une anomalie", Enum: []string{"1"}}}, Out: dnsOut{}, Handler: s.apiDNS},

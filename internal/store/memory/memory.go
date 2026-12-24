@@ -15,6 +15,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/growth"
 	"github.com/kenyrb974/cairn/internal/metrics"
+	"github.com/kenyrb974/cairn/internal/sla"
 	"github.com/kenyrb974/cairn/internal/status"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tenant"
@@ -25,6 +26,7 @@ type Store struct {
 	finance.MemoryBills
 	finance.MemoryBank
 	status.MemoryStatus
+	sla.MemorySLA
 	tenant.MemoryStore
 	automate.MemoryRules
 	growth.Memory

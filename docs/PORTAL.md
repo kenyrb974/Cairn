@@ -103,7 +103,7 @@ d'un serveur mesuré, chaque personne choisit alors un pourcentage de processeur
 Désactivé au départ : coche « Dire aux clients quels services un incident touche » dans **Réglages > Espace client**. Il faut que la page de
 statut et l'incident soient publics ([STATUS.md](STATUS.md)).
 
-- Cairn part des machines de l'incident : celles choisies depuis leur page, et celles que mesurent les composants cochés. Un incident sans
+- Cairn part des machines de l'incident : celles choisies depuis leur page ou dans le centre d'incidents, et celles que mesurent les composants cochés. Un incident sans
   machine reste une annonce pour tout le monde.
 - Un service est touché quand son serveur, le node, la machine virtuelle qui porte ce node ou son hôte est concerné. Un lien incertain
   entre un service et un serveur ne compte pas.

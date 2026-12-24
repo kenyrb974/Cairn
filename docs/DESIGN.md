@@ -332,7 +332,8 @@ internal/settings/    réglages de la console par-dessus les fichiers
 internal/cflink/      comptes Cloudflare liés dans la console
 internal/audit/       journal d'audit
 internal/store/       interface Store, mongo/ et memory/
-internal/status/      page de statut, annonces, disponibilité
+internal/status/      page de statut, annonces, disponibilité, dossiers d'incident
+internal/sla/         disponibilité promise, comparée aux mesures
 internal/brand/       nom, couleur et logos
 internal/distribution/ distribution personnalisée : lecture, extensions livrées, création
 internal/automate/    automatisations : règles, essai sans effet, envoi, historique
@@ -343,7 +344,7 @@ internal/config/      lecture de cairn.json et des variables d'environnement
 adapters/pterodactyl/ premier adaptateur, réutilisé pour Pelican
 adapters/...          un dossier par système
 testdata/             fixtures des tests de contrat
-docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, EXTENSIONS.md...
+docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORTAL.md, EXTENSIONS.md...
 ```
 
 ## 11. Décisions d'architecture
@@ -482,6 +483,7 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
 - **D104. Tickets dans l'espace client** (27/12/2026) : une liste sans les messages, avec un lien vers le système d'origine, qui reste le seul endroit où lire et répondre. La console la prépare dans `portal_tickets`, effacée au bout d'une heure, parce que l'espace client n'a accès à aucun adaptateur (D35). C'est la seule exception à D18, et elle ne garde que des titres. Un adaptateur la permet avec `core.CustomerDesk`. Écartés : écrire dans un ticket depuis Cairn, qui ferait un deuxième support à suivre, et les tickets reliés à la main.
 - **D105. Suivre le fournisseur de connexion** (27/12/2026) : complète D16, pour les clients. Le fournisseur peut tenir à jour le nom et l'adresse, exiger un groupe et être interrogé de nouveau après quelques heures. Il ferme la porte mais ne donne jamais de droit : ni rôle, ni accès à un client. L'adresse ne suit que si le compte avait déjà celle du fournisseur. Pas de jeton de rafraîchissement gardé : fermer la session suffit, et ne laisse aucun secret de plus en base. SCIM écarté pour l'instant : il demande une adresse d'écriture publique et ne sert qu'aux fournisseurs payants.
 - **D106. Remettre une sauvegarde gardée ailleurs** (27/12/2026) : le moteur de transfert prend l'archive comme source, au lieu d'un second mécanisme : mêmes vérifications, même sauvegarde préalable, même retour en arrière. Une source le permet avec `core.BackupReader`, que la collecte n'appelle jamais. Conséquence assumée : c'est une copie par-dessus, qui ne supprime pas les fichiers ajoutés depuis. Un client demande, l'équipe lance : le serveur doit être éteint et quelqu'un doit valider le résultat.
+- **D107. Centre d'incidents et SLA** (27/12/2026) : un incident reste une annonce (`status_notices`) ; son dossier interne (notes, bilan, suites) est à part (`incident_files`), pour que la page publique ne puisse pas le lire. Une panne finie et non déclarée ouvre un incident interne déjà fermé, aux heures mesurées : la déclarer après coup compterait une fausse panne. Les machines, même ajoutées après coup, restent dans l'annonce : la page d'une machine et l'espace client (D103) les lisent là. L'alerte ne va qu'à l'équipe ; un client n'est prévenu que par l'annonce publique. `internal/sla` compte sur les périodes de la page de statut, sans autre mesure : le temps non mesuré n'est ni disponible ni en panne, et « tenu » ou « non tenu » n'est dit que si aucun temps non mesuré ne peut changer le résultat. Une exclusion ne s'efface pas, elle se retire. Une nouvelle sonde s'ajoute comme cible dans `status.Measure` ; les incidents et le SLA suivent.
 
 Notes techniques sur les adaptateurs :
 

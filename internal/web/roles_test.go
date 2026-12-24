@@ -24,6 +24,8 @@ func TestRolesOnEveryPage(t *testing.T) {
 	withAutomations(t, s, st)
 	turnOnAssistant(t, s, "http://localhost:1", 50) // its links show
 	ipRange := mustRange(t, s, "Paris", "203.0.113.0/24")
+	demoStatus(t, st, demoNow, false)
+	demoSLA(t, st, demoNow)
 	s.loginLimiter = newLimiter(1000, 1000) // one login per role
 	service := "/facturation/services/" + url.PathEscape("clientxcms:main:101")
 	customer := "/facturation/clients/" + url.PathEscape("clientxcms:main:1")
@@ -115,7 +117,10 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/infra/statut/page":                    {ceo, staff, tech, infra},
 		"/infra/statut/composants":              {ceo, staff, tech, infra},
 		"/infra/statut/composants/x/visibilite": {ceo, staff, tech, infra}, "/infra/statut/composants/x/deplacer": {ceo, staff, tech, infra},
-		"/infra/annonces":          {ceo, staff, tech, infra},
+		"/infra/annonces": {ceo, staff, tech, infra},
+		incidentsPath:     {ceo, staff, tech, infra}, incidentsPath + "/x/notes": {ceo, staff, tech, infra}, incidentsPath + "/x/machines": {ceo, staff, tech, infra},
+		incidentsPath + "/x/bilan": {ceo, staff, tech, infra}, incidentsPath + "/x/actions": {ceo, staff, tech, infra}, incidentsPath + "/x/actions/y": {ceo, staff, tech, infra},
+		slaPath: {ceo}, slaPath + "/x/modifier": {ceo}, slaPath + "/x/terminer": {ceo}, slaPath + "/x/exclusions": {ceo}, slaPath + "/x/exclusions/y/retirer": {ceo},
 		customersPath + "/nouveau": {ceo, staff, billing}, servicesPath + "/nouveau": {ceo, staff, billing}, machinesPath + "/nouvelle": {tech, infra},
 		customersPath + "/x/modifier": {ceo, staff, billing}, customersPath + "/x/retirer": {ceo, staff, billing}, service + "/modifier": {ceo, staff, billing}, service + "/retirer": {ceo, staff, billing},
 		service + "/lien": {}, machinesPath + "/x/modifier": {tech, infra}, machinesPath + "/x/retirer": {tech, infra},

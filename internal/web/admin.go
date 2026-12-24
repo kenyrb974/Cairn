@@ -133,6 +133,7 @@ var scopeLabels = [][2]string{
 	{store.ScopeInfraWrite, "Infra : actions (actualiser, action directe panel)"},
 	{store.ScopeNetwork, "Réseau : lecture"},
 	{store.PermStatus, "Page de statut et annonces : lecture"},
+	{store.PermSLA, "Engagements de disponibilité (SLA) : lecture"},
 	{store.PermIssues, "Anomalies : lecture"},
 	{store.ScopeAudit, "Journal : lecture"},
 	{store.PermExtensions, "Extensions : lecture. Pour interroger une extension, ajoute les droits de ce qu'elle lit"},

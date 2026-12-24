@@ -57,7 +57,10 @@ func demoStatus(t testing.TB, st *memory.Store, now time.Time, public bool) {
 			StartsAt: now.AddDate(0, 0, -7), ClosedAt: in(-7*24*time.Hour + 50*time.Minute), Updates: []status.Update{{At: now.AddDate(0, 0, -7).Add(50 * time.Minute), By: "keny", Stage: status.Resolved, Body: "Le panel est revenu."}}},
 		{ID: "secret", Kind: status.KindIncident, Title: "Disque pve1 à changer", Body: "Sur 10.0.0.4", Machines: []string{"proxmox:pve:pve1"}, Impact: status.Down, Stage: status.Investigating, StartsAt: now.Add(-time.Hour)},
 	} {
-		n.CreatedBy = "keny"
+		n.CreatedBy, n.CreatedAt = "keny", n.StartsAt.Add(5*time.Minute)
+		if n.Kind != status.KindIncident {
+			n.CreatedAt = n.StartsAt.Add(-72 * time.Hour)
+		}
 		must(st.InsertNotice(ctx, n))
 	}
 }

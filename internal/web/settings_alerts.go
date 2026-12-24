@@ -47,6 +47,7 @@ var eventLabels = map[alert.Kind]string{
 	alert.KindCapacity:  "Machine saturée ou disque bientôt plein",
 	alert.KindTransfer:  "Copie de serveur à valider",
 	alert.KindExtension: "Message d'une extension",
+	alert.KindIncident:  "Incident, ou panne sans incident déclaré",
 }
 
 type channelLine struct {

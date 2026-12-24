@@ -1,0 +1,27 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.C}}
+<section class="card form-card">
+  {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+  {{if $c.Version}}<p class="muted">Un changement vaut aussi pour les mois passés. Pour promettre autre chose à partir d'une date, termine cet engagement et crée-en un nouveau.</p>{{end}}
+  <form class="form form-grid" method="post" action="{{$d.Action}}">
+    <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><input type="hidden" name="version" value="{{$c.Version}}">
+    <label class="field field-full"><span class="field-label">Nom</span><input name="name" value="{{print $c.Name}}" maxlength="120" placeholder="Serveurs de jeux" required></label>
+    <label class="field"><span class="field-label">Disponibilité promise, en %</span><input name="target" value="{{$d.Target}}" inputmode="decimal" maxlength="9" required><span class="sub">99,9 % laisse environ 43 minutes de panne par mois ; 99 %, environ 7 heures.</span></label>
+    <label class="field"><span class="field-label">Depuis le</span><input type="date" name="since" value="{{$d.Since}}" required><span class="sub">Rien n'est compté avant cette date.</span></label>
+    <fieldset class="checks field-full"><legend class="field-label">Ce qui est couvert</legend>
+      {{range $d.Components}}<label class="check"><input type="checkbox" name="component" value="{{.ID}}"{{if has $c.Components .ID}} checked{{end}}><span>{{print .Name}}{{if index $d.Manual .ID}}<span class="sub">Rien ne le mesure : le temps sans panne déclarée s'affichera « non mesuré ».</span>{{end}}</span></label>{{else}}<span class="muted small">Aucun composant : ajoute-les dans <a href="/infra/statut">Page de statut</a>.</span>{{end}}
+      <span class="muted small">La disponibilité promise vaut pour chacun d'eux, pas pour leur moyenne.</span>
+    </fieldset>
+    {{if $d.Products}}
+    <fieldset class="checks field-full"><legend class="field-label">Offres concernées (aucune : toutes)</legend>
+      <div class="checks checks-scroll">{{range $d.Products}}<label class="check"><input type="checkbox" name="product" value="{{.}}"{{if has $c.Products .}} checked{{end}}><span>{{print .}}</span></label>{{end}}</div>
+    </fieldset>
+    {{end}}
+    <label class="check field-full"><input type="checkbox" name="maintenance" value="1"{{if $c.Maintenance}} checked{{end}}><span>Ne pas compter les maintenances planifiées<span class="sub">Sinon, elles comptent comme une panne, car Cairn ne mesure pas l'état pendant une maintenance.</span></span></label>
+    <label class="field"><span class="field-label">Annoncées au moins combien d'heures avant ?</span><input type="number" name="notice" value="{{$c.NoticeHours}}" min="0" max="1440"><span class="sub">Annoncée plus tard, ou pas publiée sur la page de statut, une maintenance compte comme une panne. 0 : peu importe.</span></label>
+    <label class="check field-full"><input type="checkbox" name="degraded" value="1"{{if $c.Degraded}} checked{{end}}><span>Compter une perturbation comme une panne</span></label>
+    <label class="check field-full"><input type="checkbox" name="declared" value="1"{{if $c.Declared}} checked{{end}}><span>Compter une panne dès le début écrit dans l'incident<span class="sub">Utile quand Cairn n'a rien vu, par exemple un logiciel planté sur une machine en marche. Sinon, elle compte à partir de sa déclaration.</span></span></label>
+    <div class="toolbar field-full"><button class="btn" type="submit">Enregistrer</button><a class="btn btn-ghost" href="/infra/sla{{if $c.Version}}/{{$c.ID}}{{end}}">Annuler</a></div>
+  </form>
+</section>
+{{end}}

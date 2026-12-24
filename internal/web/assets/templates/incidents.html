@@ -1,0 +1,36 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if .Viewer.CanWrite "status"}}
+<div class="toolbar"><a class="btn" href="/infra/annonces/nouvelle?kind=incident">{{icon "alert"}}Déclarer un incident</a></div>
+{{end}}
+{{template "kpis" $d.KPIs}}
+{{if $d.Outages}}
+<section class="card flush">
+  <header class="card-head"><h2>Pannes mesurées sans incident</h2><span class="muted small">7 derniers jours, 5 minutes au moins</span></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Composants</th><th>Début</th><th>Fin</th><th>Durée</th>{{if .Viewer.CanWrite "status"}}<th><span class="sr-only">Action</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range $d.Outages}}
+    <tr>
+      <td class="wrap strong">{{names .Names}}</td>
+      <td class="small">{{datetime .From}}</td>
+      <td class="small">{{if .Ongoing}}<span class="badge badge-bad">En cours</span>{{else}}{{datetime .To}}{{end}}</td>
+      <td class="small">{{lasting .Lasting}}</td>
+      {{if $.Viewer.CanWrite "status"}}<td>{{if .Declare}}<a class="btn btn-sm" href="{{.Declare}}">Déclarer</a>{{else}}<form method="post" action="/infra/incidents"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="panne" value="{{.Key}}"><button class="btn btn-ghost btn-sm" type="submit">Ouvrir un dossier interne</button></form>{{end}}</td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+<section class="card flush">
+  <header class="card-head"><h2>Incidents en cours</h2></header>
+  {{if $d.Open}}{{template "incidentTable" $d.Open}}{{else}}<div class="empty">{{icon "check"}}<p>Aucun incident en cours.</p></div>{{end}}
+</section>
+<section class="card flush">
+  <header class="card-head"><h2>Incidents passés</h2></header>
+  {{if $d.Closed}}{{template "incidentTable" $d.Closed}}{{else}}<div class="empty"><p>Aucun incident résolu.</p></div>{{end}}
+</section>
+{{end}}

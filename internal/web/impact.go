@@ -163,6 +163,10 @@ func (s *Server) nodeImpactCSV(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.impactCSV(w, r, ix.impact(n).Rows)
+}
+
+func (s *Server) impactCSV(w http.ResponseWriter, r *http.Request, rows []impactRow) {
 	csvHeaders(w, "cairn-clients-touches.csv")
 	if r.Method == http.MethodHead {
 		return
@@ -170,7 +174,7 @@ func (s *Server) nodeImpactCSV(w http.ResponseWriter, r *http.Request) {
 	cw := csv.NewWriter(w)
 	cw.Comma = ';'
 	cw.Write([]string{"client", "email", "serveur", "ip", "node", "service", "statut_service", "suspendu"})
-	for _, row := range ix.impact(n).Rows {
+	for _, row := range rows {
 		service, status, suspended := "", "", "non"
 		if row.Service != nil {
 			service, status = firstNonEmpty(row.Service.Name, row.Service.Product, row.Service.Ref.ID), string(row.Service.Status)

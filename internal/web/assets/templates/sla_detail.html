@@ -1,0 +1,99 @@
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.C}}{{$w := .Viewer.CanWrite "sla"}}{{$csrf := .Viewer.CSRF}}{{$base := print "/infra/sla/" $c.ID}}
+<div class="toolbar">
+  <form class="filters" method="get" action="{{$base}}">
+    <label class="field"><span class="sr-only">Mois</span><select name="month">{{range $d.Months}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <button class="btn btn-ghost" type="submit">Voir ce mois</button>
+  </form>
+  <a class="btn btn-ghost" href="{{$base}}/rapport.csv?month={{$d.Month}}">{{icon "download"}}Rapport en CSV</a>
+  {{if $w}}<a class="btn btn-ghost push" href="{{$base}}/modifier">Modifier</a>
+  {{if not $c.Until}}<form method="post" action="{{$base}}/terminer"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-ghost" type="submit">Terminer l'engagement</button></form>{{end}}{{end}}
+</div>
+{{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+<section class="card flush">
+  <header class="card-head"><h2>Résultat du mois</h2><span class="badge badge-{{verdictTone $d.Verdict}}">{{verdict $d.Verdict $d.Ongoing}}</span></header>
+  {{template "slaRows" $d.Rows}}
+</section>
+<section class="card">
+  <header class="card-head"><h2>Ce qui est promis</h2></header>
+  <dl class="facts">
+    <div><dt>Disponibilité par mois</dt><dd>{{promised $c.Target}}</dd></div>
+    <div><dt>Depuis le</dt><dd>{{date $c.Since}}{{if $c.Until}} <span class="muted">jusqu'au {{date $c.Until}}</span>{{end}}</dd></div>
+    <div><dt>Offres</dt><dd>{{if $c.Products}}{{names $c.Products}}{{else}}Toutes{{end}}</dd></div>
+    <div><dt>Maintenances</dt><dd>{{if not $c.Maintenance}}Comptées comme une panne{{else if $c.NoticeHours}}Exclues si elles sont annoncées {{$c.NoticeHours}} h avant sur la page de statut{{else}}Exclues si elles sont planifiées dans Cairn{{end}}</dd></div>
+    <div><dt>Perturbations</dt><dd>{{if $c.Degraded}}Comptées comme une panne{{else}}Comptées comme disponibles{{end}}</dd></div>
+    <div><dt>Pannes déclarées</dt><dd>{{if $c.Declared}}Comptées dès le début écrit dans l'incident{{else}}Comptées à partir de leur déclaration{{end}}</dd></div>
+  </dl>
+</section>
+<section class="card flush">
+  <header class="card-head"><h2>Tout ce qui n'est pas « disponible »</h2></header>
+  {{if $d.Spans}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Quoi</th><th>Composant</th><th>Début</th><th>Fin</th><th>Durée</th>{{if $w}}<th><span class="sr-only">Action</span></th>{{end}}</tr></thead>
+    <tbody>{{range $d.Spans}}<tr>
+      <td class="wrap"><span class="badge badge-{{.Tone}}">{{.Label}}</span>{{if .Reason}}<span class="sub">{{print .Reason}}</span>{{end}}{{if .Title}}<span class="sub">{{if $.Viewer.CanRead "status"}}<a href="/infra/annonces/{{.Notice}}">{{print .Title}}</a>{{else}}{{print .Title}}{{end}}</span>{{end}}</td>
+      <td>{{print .Component}}</td>
+      <td class="small">{{datetime .From}}</td>
+      <td class="small">{{datetime .To}}</td>
+      <td class="small">{{lasting .Length}}</td>
+      {{if $w}}<td>{{if .Exclude}}<a class="btn btn-ghost btn-sm" href="{{.Exclude}}">Exclure</a>{{end}}</td>{{end}}
+    </tr>{{end}}</tbody>
+  </table>
+  </div>
+  {{if $d.Hidden}}<p class="card-foot muted">{{$d.Hidden}} durées plus courtes ne sont pas affichées. Elles sont comptées.</p>{{end}}
+  {{else}}<div class="empty">{{icon "check"}}<p>Rien à signaler ce mois-ci.</p></div>{{end}}
+</section>
+<section class="card" id="exclusions">
+  <header class="card-head"><h2>Exclusions</h2></header>
+  {{if $d.Exclusions}}<ul class="list">{{range $d.Exclusions}}<li><span class="list-main wrap">{{print .Reason}}<span class="sub">{{datetime .From}} – {{datetime .To}} · {{if .Names}}{{names .Names}}{{else}}Tous les composants{{end}} · {{print .CreatedBy}}{{if .RemovedAt}} · retirée le {{date .RemovedAt}} par {{print .RemovedBy}}{{end}}</span></span>
+    {{if .RemovedAt}}<span class="badge badge-muted">Retirée</span>{{else if $w}}<form method="post" action="{{$base}}/exclusions/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="month" value="{{$d.Month}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}</li>{{end}}</ul>
+  {{else}}<p class="muted">Aucune exclusion.</p>{{end}}
+  {{if $w}}
+  <h3 class="sub-title">Exclure une période</h3>
+  <form class="form form-grid" method="post" action="{{$base}}/exclusions">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="month" value="{{$d.Month}}">
+    <label class="field"><span class="field-label">Début</span><input type="datetime-local" name="from" value="{{$d.Form.From}}" required></label>
+    <label class="field"><span class="field-label">Fin</span><input type="datetime-local" name="to" value="{{$d.Form.To}}" required></label>
+    <label class="field"><span class="field-label">Composant</span><select name="component"><option value="">Tous les composants</option>{{range $d.Rows}}<option value="{{.Component.ID}}"{{if eq .Component.ID $d.Form.Component}} selected{{end}}>{{print .Component.Name}}</option>{{end}}</select></label>
+    <label class="field"><span class="field-label">Raison, selon ton contrat</span><input name="reason" value="{{print $d.Form.Reason}}" maxlength="500" placeholder="Coupure chez le fournisseur d'électricité" required></label>
+    <div class="toolbar field-full"><button class="btn btn-ghost" type="submit">Exclure cette période</button><span class="muted small">Ce temps ne compte plus, ni comme panne ni comme disponible. L'exclusion reste écrite dans le rapport.</span></div>
+  </form>
+  {{end}}
+</section>
+<section class="card flush">
+  <header class="card-head"><h2>Mois par mois</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Mois</th><th>Engagement</th><th>Composants</th></tr></thead>
+    <tbody>{{range $d.History}}<tr{{if eq .Value $d.Month}} class="current"{{end}}>
+      <td><a href="{{$base}}?month={{.Value}}">{{month .Month}}</a></td>
+      <td><span class="badge badge-lead badge-{{verdictTone .Verdict}}">{{verdict .Verdict .Ongoing}}</span></td>
+      <td class="wrap small">{{range .Rows}}<span class="sub">{{print .Component.Name}} : {{if .Availability}}{{.Availability}}{{else}}non mesuré{{end}}</span>{{end}}</td>
+    </tr>{{else}}<tr><td colspan="3" class="muted">Cet engagement n'a pas encore commencé.</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+  <p class="card-foot muted">Les mesures sont gardées 400 jours. Télécharge les rapports que tu veux garder plus longtemps.</p>
+</section>
+{{if $d.SeesInfra}}
+<section class="card flush">
+  <header class="card-head"><h2>Clients concernés</h2>{{if $d.Customers}}<a class="btn btn-ghost btn-sm" href="{{$base}}/clients.csv?month={{$d.Month}}">{{icon "download"}}Télécharger en CSV</a>{{end}}</header>
+  {{if $d.Customers}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Client</th><th>Service</th><th>Composant</th><th>Engagement</th><th class="num">Disponibilité mesurée</th><th>Panne</th></tr></thead>
+    <tbody>{{range $d.Customers}}<tr>
+      <td>{{if .URL}}<a class="strong" href="{{.URL}}">{{print .Name}}</a>{{else}}<span class="strong">{{print .Name}}</span>{{end}}<span class="sub">{{print .Email}}</span></td>
+      <td>{{if .ServiceURL}}<a href="{{.ServiceURL}}">{{print .Service}}</a>{{else}}{{print .Service}}{{end}}</td>
+      <td>{{print .Component}}</td>
+      <td><span class="badge badge-{{verdictTone .Row.Verdict}}">{{verdict .Row.Verdict .Row.Ongoing}}</span></td>
+      <td class="num">{{if .Row.Availability}}{{.Row.Availability}}{{else}}—{{end}}</td>
+      <td class="small">{{if .Row.Down}}{{lasting .Row.Down}}{{else}}aucune{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty"><p>Aucun service actif relié à ces composants.</p></div>{{end}}
+  <p class="card-foot muted">D'après l'inventaire actuel : un service déplacé depuis apparaît sur sa machine d'aujourd'hui.{{if $d.Uncovered}} {{$d.Uncovered}} {{plural $d.Uncovered "service actif de ces offres n'est sur aucune machine mesurée ici." "services actifs de ces offres ne sont sur aucune machine mesurée ici."}}{{end}}</p>
+</section>
+{{end}}
+{{end}}

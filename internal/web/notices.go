@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/status"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -501,6 +502,8 @@ type noticeFormData struct {
 	Machines     []option // the notice is about
 	Others       []option // machines that can be added
 	Stages       [][2]string
+	Alert        bool // tell the team's channels (incident)
+	Alerts       bool // a channel listens
 	Error        string
 }
 
@@ -526,6 +529,7 @@ func (s *Server) showNoticeForm(w http.ResponseWriter, r *http.Request, code int
 	}
 	d.Components = b.Components
 	d.Stages = stageOptions(status.Stages[:3]) // not born resolved
+	d.Alerts = s.Alerts.Listening(alert.KindIncident)
 	title := map[status.Kind]string{status.KindAnnouncement: "Nouvelle annonce", status.KindMaintenance: "Planifier une maintenance", status.KindIncident: "Déclarer un incident"}[d.Notice.Kind]
 	s.render(w, r, code, "notice_form", view{Title: title, Nav: "notices", Snapshot: snap, Crumbs: []crumb{{"Annonces et incidents", "/infra/annonces"}}, Data: d})
 }
@@ -536,7 +540,16 @@ func (s *Server) noticeForm(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	d := noticeFormData{Notice: status.Notice{Kind: k, Impact: status.Degraded, Stage: status.Investigating}}
+	d := noticeFormData{Notice: status.Notice{Kind: k, Impact: status.Degraded, Stage: status.Investigating}, Alert: true}
+	if q := r.URL.Query(); k == status.KindIncident { // from a measured outage
+		d.Notice.Components = q["component"]
+		if status.State(q.Get("impact")) == status.Down {
+			d.Notice.Impact = status.Down
+		}
+		if t, err := s.parseFormTime("Début", q.Get("starts")); err == nil && !t.IsZero() {
+			d.Starts = q.Get("starts")
+		}
+	}
 	if refs := r.URL.Query()["machine"]; len(refs) > 0 && k != status.KindAnnouncement {
 		b, err := s.board(r.Context())
 		if err != nil {
@@ -581,7 +594,7 @@ func (s *Server) noticeCreate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "type inconnu", http.StatusBadRequest)
 		return
 	}
-	d := noticeFormData{Starts: r.PostFormValue("starts"), Ends: r.PostFormValue("ends")}
+	d := noticeFormData{Starts: r.PostFormValue("starts"), Ends: r.PostFormValue("ends"), Alert: r.PostFormValue("alert") == "1"}
 	if n.Kind != status.KindAnnouncement {
 		n.Components = r.PostForm["component"]
 	}
@@ -640,6 +653,9 @@ func (s *Server) noticeCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.forgetBoard()
+	if n.Kind == status.KindIncident && d.Alert {
+		s.alertIncident(ctx, n, n.Body, false)
+	}
 	s.notify(r, &flash{Tone: "ok", Title: kindLabels[n.Kind] + " « " + n.Title + " » : c'est enregistré."})
 	http.Redirect(w, r, "/infra/annonces/"+n.ID, http.StatusSeeOther)
 }
@@ -648,7 +664,9 @@ type noticeData struct {
 	Row    noticeRow
 	About  []option // machines, for an account that may see them
 	Stages [][2]string
-	Body   string // refused text, to correct
+	Alerts bool          // a channel listens to incidents
+	File   *incidentView // incidents only
+	Body   string        // refused text, to correct
 	Error  string
 }
 
@@ -656,7 +674,7 @@ func (s *Server) notice(w http.ResponseWriter, r *http.Request) {
 	s.showNotice(w, r, http.StatusOK, "", "")
 }
 
-func (s *Server) showNotice(w http.ResponseWriter, r *http.Request, code int, body, problem string) {
+func (s *Server) showNotice(w http.ResponseWriter, r *http.Request, code int, body, problem string, edits ...func(*noticeData)) {
 	inv, snap, _ := s.loadInventory(r.Context())
 	b, err := s.board(r.Context())
 	if err != nil {
@@ -669,7 +687,20 @@ func (s *Server) showNotice(w http.ResponseWriter, r *http.Request, code int, bo
 		return
 	}
 	d := noticeData{Row: b.row(b.Notices[i], s.Now()), About: s.noticeMachines(r, inv, b.Notices[i].Machines), Stages: stageOptions(status.Stages), Body: body, Error: problem}
-	s.render(w, r, code, "notice", view{Title: d.Row.Title, Nav: "notices", Snapshot: snap, Crumbs: []crumb{{"Annonces et incidents", "/infra/annonces"}}, Data: d})
+	page := view{Title: d.Row.Title, Nav: "notices", Snapshot: snap, Crumbs: []crumb{{"Annonces et incidents", "/infra/annonces"}}}
+	if d.Row.Kind == status.KindIncident {
+		if d.File, err = s.incidentView(r, b, b.Notices[i]); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		d.Alerts = s.Alerts.Listening(alert.KindIncident)
+		page.Nav, page.Crumbs = "incidents", []crumb{{"Centre d'incidents", incidentsPath}}
+	}
+	for _, edit := range edits {
+		edit(&d)
+	}
+	page.Data = d
+	s.render(w, r, code, "notice", page)
 }
 
 func (s *Server) noticeUpdate(w http.ResponseWriter, r *http.Request) {
@@ -722,6 +753,9 @@ func (s *Server) noticeUpdate(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if n.Kind == status.KindIncident && r.PostFormValue("alert") == "1" {
+		s.alertIncident(ctx, n, stageLabels[u.Stage]+" : "+u.Body, change.ClosedAt != nil)
 	}
 	s.notify(r, &flash{Tone: "ok", Title: "Suivi enregistré."})
 	http.Redirect(w, r, "/infra/annonces/"+n.ID, http.StatusSeeOther)

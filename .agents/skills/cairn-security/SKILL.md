@@ -34,7 +34,7 @@ description: Règles de sécurité de Cairn à appliquer pour tout changement to
 - Espace client : toute donnée passe par `Index.View` de `internal/tenant`, et l'accès est relu en base à chaque requête. Le service d'un autre client répond 404.
   N'y montre ni lien « probable », ni adresse privée, ni machine. Une adresse e-mail identique ne lie jamais un compte existant. `cairn.key` ne lui est jamais donnée :
   il a sa clé (`portal.key`) et son compte MongoDB réduit (`deploy/mongo-portal.js`, à adapter si une page lit une nouvelle collection).
-- `/statut` peut être public : ni client, ni adresse interne, ni identifiant, ni auteur. `TestPublicStatusPageLeaksNothing` le vérifie.
+- `/statut` peut être public : ni client, ni adresse interne, ni identifiant, ni auteur, ni dossier d'incident. `TestPublicStatusPageLeaksNothing` le vérifie.
 
 ## Écrire vers un système
 
