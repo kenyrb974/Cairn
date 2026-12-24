@@ -1,0 +1,636 @@
+package extension
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/extension/sandbox"
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/sdk/protocol"
+)
+
+func TestLifeCycle(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	in := b.install(probeArchive(t, ""))
+	b.waitState(probeID, StateInstalled)
+	if _, err := b.sup.Page(t.Context(), probeID, protocol.PageParams{}); err == nil {
+		t.Fatal("runs before it is approved")
+	}
+	_ = in
+	b.enable(probeID)
+	b.waitState(probeID, StateRunning)
+	if got := b.ask(probeID, "", ""); got != "probe 1.0.0" {
+		t.Errorf("page: %q", got)
+	}
+	pid := b.sup.session(probeID).proc.Pid()
+	if err := b.a.Restart(t.Context(), "keny", probeID); err != nil {
+		t.Fatal(err)
+	}
+	b.wait(probeID, "a new program", func(store.ExtensionStatus) bool {
+		s := b.sup.session(probeID)
+		return s != nil && s.proc.Pid() != pid
+	})
+	if err := b.a.Disable(t.Context(), "keny", probeID); err != nil {
+		t.Fatal(err)
+	}
+	b.waitState(probeID, StateDisabled)
+	if v, err := b.st.ExtensionData(t.Context(), probeID, "stopped"); err != nil || string(v) != "true" {
+		t.Errorf("not stopped in order: %s %v", v, err)
+	}
+	if err := b.a.Uninstall(t.Context(), "keny", probeID); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := b.st.Extensions(t.Context()); len(list) != 0 {
+		t.Error("still installed")
+	}
+}
+
+func TestReturnsAfterCairnRestarts(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	b.running("")
+	proc := b.sup.session(probeID).proc
+	b.stop()
+	select {
+	case <-proc.Done():
+	default:
+		t.Fatal("the extension outlived Cairn")
+	}
+	b.boot(fast)
+	b.wait(probeID, "a return", func(store.ExtensionStatus) bool { return b.sup.session(probeID) != nil })
+}
+
+// TestFailures: whatever an extension does, it ends in "failed" after a few
+// tries and the others go on.
+func TestFailures(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	timing := fast
+	timing.Start = 700 * time.Millisecond
+	b := newBench(t, timing)
+	good := b.running("", id("org.cairn.good"))
+	for mode, want := range map[string]string{
+		"exit": "goodbye", "silent": "initialize", "noise": "sortie standard", "huge": "1 Mio", "crash": "goroutine",
+	} {
+		ext := "org.cairn." + mode
+		b.install(probeArchive(t, mode, id(ext)))
+		b.enable(ext)
+		st := b.waitState(ext, StateFailed)
+		if !strings.Contains(st.Detail, want) && mode != "crash" {
+			t.Errorf("%s: detail %q", mode, st.Detail)
+		}
+		if st.Failures != timing.MaxFailures {
+			t.Errorf("%s: %d failures", mode, st.Failures)
+		}
+	}
+	if got := b.ask(good, "", ""); got != "probe 1.0.0" {
+		t.Errorf("the healthy one: %q", got)
+	}
+}
+
+func TestHangIsKilled(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	b.running("")
+	pid := b.sup.session(probeID).proc.Pid()
+	b.ask(probeID, "hang", "")
+	b.wait(probeID, "a restart", func(store.ExtensionStatus) bool {
+		s := b.sup.session(probeID)
+		return s != nil && s.proc.Pid() != pid
+	})
+}
+
+func TestStubbornIsKilled(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	b.running("stubborn")
+	proc := b.sup.session(probeID).proc
+	if err := b.a.Disable(t.Context(), "keny", probeID); err != nil {
+		t.Fatal(err)
+	}
+	b.waitState(probeID, StateDisabled)
+	select {
+	case <-proc.Done():
+	default:
+		t.Error("still there")
+	}
+}
+
+func TestResourceLimits(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	log := func() string { l, _ := ReadLog(b.a.Dir, probeID, 1000); return strings.Join(l, "\n") }
+	b.running("", func(m *Manifest) { m.Runtime.Resources = Resources{MemoryMB: 64, CPUPercent: 20} })
+	_, _ = b.sup.Page(t.Context(), probeID, protocol.PageParams{Path: "eat", Query: map[string]string{"arg": "150"}})
+	b.wait(probeID, "the memory limit", func(store.ExtensionStatus) bool { return strings.Contains(log(), "limite de mémoire") })
+	b.wait(probeID, "a restart", func(store.ExtensionStatus) bool { return b.sup.session(probeID) != nil })
+	b.ask(probeID, "spin", "")
+	b.wait(probeID, "the processor limit", func(store.ExtensionStatus) bool { return strings.Contains(log(), "limite de processeur") })
+}
+
+func TestUpdateAndAutomaticRollback(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	b.running("")
+	b.install(probeArchive(t, "", version("1.1.0")))
+	b.waitVersion(probeID, "1.1.0")
+	b.wait(probeID, "the end of the trial", func(store.ExtensionStatus) bool {
+		e, _ := b.st.ExtensionByID(t.Context(), probeID)
+		return !e.Trial
+	})
+	b.install(probeArchive(t, "exit", version("1.2.0")))
+	b.waitVersion(probeID, "1.1.0")
+	b.wait(probeID, "the rollback", func(store.ExtensionStatus) bool {
+		log, _ := b.st.ListAudit(t.Context(), store.AuditFilter{Limit: 1})
+		return log[0].Action == "extension.rollback"
+	})
+	b.waitVersion(probeID, "1.1.0")
+	if got := b.ask(probeID, "", ""); got != "probe 1.1.0" {
+		t.Errorf("after the rollback: %q", got)
+	}
+	// The same version, repaired, can be installed again.
+	b.install(probeArchive(t, "", version("1.2.0")))
+	b.waitVersion(probeID, "1.2.0")
+	// More permissions: the old one keeps running.
+	b.install(probeArchive(t, "", version("1.3.0"), perms(PermInfra, PermCustomers)))
+	time.Sleep(5 * fast.Poll)
+	if got := b.ask(probeID, "", ""); got != "probe 1.2.0" {
+		t.Errorf("runs before approval: %q", got)
+	}
+	if err := b.a.Enable(t.Context(), "keny", probeID, "1.3.0", []string{PermPage, PermInfra, PermCustomers}); err != nil {
+		t.Fatal(err)
+	}
+	b.waitVersion(probeID, "1.3.0")
+	if err := b.a.Rollback(t.Context(), "keny", probeID); err != nil {
+		t.Fatal(err)
+	}
+	b.waitVersion(probeID, "1.2.0")
+}
+
+func TestChangedFilesDoNotRun(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	b.install(probeArchive(t, ""))
+	if err := os.WriteFile(filepath.Join(b.a.packageDir(probeID, "1.0.0"), "mode"), []byte("changed"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b.enable(probeID)
+	if st := b.waitState(probeID, StateFailed); !strings.Contains(st.Detail, "ont changé") {
+		t.Error(st.Detail)
+	}
+}
+
+func TestIncompatibleAfterCairnChanges(t *testing.T) {
+	t.Parallel()
+	b := newBench(t, fast)
+	b.install(probeArchive(t, "", func(m *Manifest) { m.Compatibility.Cairn = "<0.4.0" }))
+	b.enable(probeID)
+	b.stop()
+	b.sup = nil
+	b.boot(fast)
+	b.stop()
+	b.sup.Version = "0.4.0"
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go b.sup.Run(ctx)
+	b.waitState(probeID, StateIncompatible)
+}
+
+func TestPermissionsAreEnforced(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	if err := b.st.SaveInventory(t.Context(), sampleInventory(time.Now())); err != nil {
+		t.Fatal(err)
+	}
+	b.running("") // inventory:infra and ui:page
+	servers := b.ask(probeID, "call", `inventory.list {"kind":"servers"}`)
+	if !strings.Contains(servers, "alpha") || strings.Contains(servers, "alice") {
+		t.Errorf("servers: %s", servers)
+	}
+	for _, call := range []string{
+		`inventory.list {"kind":"customers"}`, `inventory.list {"kind":"services"}`, `inventory.list {"kind":"domains"}`,
+		`sources.list {}`, `issues.list {}`, `alerts.publish {"title":"x"}`, `network.fetch {"url":"https://example.org/"}`,
+	} {
+		if got := b.ask(probeID, "call", call); !strings.Contains(got, "-32002") {
+			t.Errorf("%s: %s", call, got)
+		}
+	}
+	for _, call := range []string{`inventory.list {"kind":"secrets"}`, `inventory.list {"kind":"servers","offset":-1}`, `storage.get {"key":""}`} {
+		if got := b.ask(probeID, "call", call); !strings.Contains(got, "-32602") {
+			t.Errorf("%s: %s", call, got)
+		}
+	}
+	for _, call := range []string{`secrets.list {}`, `config.get {}`, `actions.suspend {"id":"1"}`} {
+		if got := b.ask(probeID, "call", call); !strings.Contains(got, "-32601") {
+			t.Errorf("%s: %s", call, got)
+		}
+	}
+	// A page the extension is not allowed to show.
+	if _, err := b.sup.Widget(t.Context(), probeID, protocol.PageParams{}); err == nil {
+		t.Error("widget without permission")
+	}
+	if _, err := b.sup.Page(t.Context(), probeID, protocol.PageParams{Path: "bad"}); err == nil {
+		t.Error("unknown block accepted")
+	}
+}
+
+func TestTokenAndRevocation(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	b.running("")
+	const call = `storage.list {}`
+	if got := b.ask(probeID, "call", call); !strings.HasPrefix(got, "ok") {
+		t.Fatal(got)
+	}
+	for _, token := range []string{"", "guess"} {
+		if got := b.askWith(probeID, "call", map[string]string{"arg": call, "token": token}); !strings.Contains(got, "-32001") {
+			t.Errorf("token %q: %s", token, got)
+		}
+	}
+	b.sup.Cut(probeID) // what Revoke does first
+	if got := b.ask(probeID, "call", call); !strings.Contains(got, "-32001") {
+		t.Errorf("revoked: %s", got)
+	}
+	if err := b.a.Revoke(t.Context(), "keny", probeID); err != nil {
+		t.Fatal(err)
+	}
+	if st := b.waitState(probeID, StateDisabled); st.Detail != "accès révoqué" {
+		t.Errorf("detail %q", st.Detail)
+	}
+	if err := b.a.Restart(t.Context(), "keny", probeID); err == nil {
+		t.Error("restarted after a revocation")
+	}
+	b.enable(probeID)
+	b.waitState(probeID, StateRunning)
+	if got := b.ask(probeID, "call", call); !strings.HasPrefix(got, "ok") {
+		t.Errorf("after a new approval: %s", got)
+	}
+}
+
+func TestStorageIsIsolated(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	one, two := b.running("", id("org.cairn.one")), b.running("", id("org.cairn.two"))
+	if got := b.ask(one, "call", `storage.set {"key":"k","value":{"mine":1}}`); !strings.HasPrefix(got, "ok") {
+		t.Fatal(got)
+	}
+	if got := b.ask(one, "call", `storage.get {"key":"k"}`); !strings.Contains(got, "mine") {
+		t.Error(got)
+	}
+	if got := b.ask(two, "call", `storage.get {"key":"k"}`); !strings.Contains(got, "-32003") {
+		t.Errorf("the other one reads it: %s", got)
+	}
+	if got := b.ask(two, "call", `storage.list {}`); strings.Contains(got, `"k"`) {
+		t.Errorf("the other one lists it: %s", got)
+	}
+	big := strings.Repeat("x", maxValue)
+	if got := b.ask(one, "call", `storage.set {"key":"big","value":"`+big+`"}`); !strings.Contains(got, "-32004") {
+		t.Errorf("too large: %.80s", got)
+	}
+	if err := b.st.SetExtensionData(t.Context(), one, "full", json.RawMessage(`"`+strings.Repeat("x", storageQuota-200)+`"`), storageQuota); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.ask(one, "call", `storage.set {"key":"more","value":"`+strings.Repeat("x", 300)+`"}`); !strings.Contains(got, "-32004") {
+		t.Errorf("over the quota: %s", got)
+	}
+}
+
+// TestConfinement tries, from inside an extension, what a hostile one would.
+func TestConfinement(t *testing.T) {
+	needConfined(t)
+	t.Setenv("CAIRN_SECRET_FOR_TEST", "adapter-token")
+	b := newBench(t, fast)
+	other := b.running("", id("org.cairn.other"))
+	b.running("")
+	secretFile := filepath.Join(t.TempDir(), "cairn.key")
+	if err := os.WriteFile(secretFile, []byte("key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0") // MongoDB, say
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	sock := filepath.Join(t.TempDir(), "docker.sock")
+	if ul, err := net.Listen("unix", sock); err != nil {
+		t.Fatal(err)
+	} else {
+		defer ul.Close()
+	}
+	otherPid := b.sup.session(other).proc.Pid()
+	own := b.a.packageDir(probeID, "1.0.0")
+	for _, c := range [][2]string{
+		{"read", secretFile},
+		{"read", "/etc/passwd"},
+		{"read", fmt.Sprintf("/proc/%d/environ", os.Getpid())},
+		{"read", fmt.Sprintf("/proc/%d/environ", otherPid)},
+		{"read", fmt.Sprintf("/proc/%d/mem", os.Getpid())},
+		{"read", filepath.Join(b.a.packageDir(other, "1.0.0"), "mode")},
+		{"read", logPath(b.a.Dir, other)},
+		{"write", filepath.Join(own, "mode")},
+		{"write", filepath.Join(own, "new")},
+		{"write", "/tmp/cairn-extension-test"},
+		{"write", secretFile},
+		{"remove", secretFile},
+		{"remove", filepath.Join(own, "mode")},
+		{"chmod", secretFile},
+		{"chmod", filepath.Join(own, "mode")},
+		{"dial", "tcp " + l.Addr().String()},
+		{"dial", "udp 127.0.0.1:53"},
+		{"dial", "unix " + sock},
+		{"dial", "tcp 1.1.1.1:443"},
+		{"listen", ""},
+		{"run", "/bin/true"},
+		{"run", "/usr/bin/id"},
+		{"signal", fmt.Sprint(os.Getpid())},
+		{"signal", fmt.Sprint(otherPid)},
+	} {
+		if got := b.ask(probeID, c[0], c[1]); !strings.HasPrefix(got, "error") {
+			t.Errorf("%s %s: %s", c[0], c[1], got)
+		}
+	}
+	if got := b.ask(probeID, "read", filepath.Join(own, "mode")); !strings.HasPrefix(got, "ok") {
+		t.Errorf("its own files: %s", got)
+	}
+	if env := b.ask(probeID, "env", ""); strings.Contains(env, "adapter-token") {
+		t.Errorf("environment: %s", env)
+	}
+	if st := b.status(probeID); st.Confinement != string(sandbox.Confined) {
+		t.Errorf("confinement %q", st.Confinement)
+	}
+	if raw, _ := os.ReadFile(secretFile); string(raw) != "key" {
+		t.Error("the file changed")
+	}
+}
+
+// TestWithoutConfinement: where the machine cannot isolate, nothing starts
+// unless it was asked for.
+func TestWithoutConfinement(t *testing.T) {
+	t.Parallel()
+	if _, err := sandbox.Check(); err == nil {
+		t.Skip("this machine isolates")
+	}
+	b := newBench(t, fast)
+	b.stop()
+	b.boot(fast)
+	b.stop()
+	b.sup.AllowUnconfined = false
+	b.install(probeArchive(t, ""))
+	b.enable(probeID)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go b.sup.Run(ctx)
+	if st := b.waitState(probeID, StateFailed); !strings.Contains(st.Detail, "isoler") {
+		t.Error(st.Detail)
+	}
+}
+
+func TestInterpreters(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	scripts := map[string]string{
+		"python3": `import json, sys, socket
+for line in sys.stdin:
+    m = json.loads(line)
+    r = {"api_version": "v1"} if m["method"] == "initialize" else {"ok": True}
+    if m["method"] == "page":
+        try:
+            socket.create_connection(("127.0.0.1", 9)); t = "open"
+        except PermissionError:
+            t = "closed"
+        except OSError as e:
+            t = str(e)
+        r = {"blocks": [{"type": "text", "text": t}]}
+    print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+`,
+		"node": `const rl = require("node:readline").createInterface({input: process.stdin});
+const send = (id, result) => process.stdout.write(JSON.stringify({jsonrpc: "2.0", id, result}) + "\n");
+rl.on("line", l => { const m = JSON.parse(l);
+  if (m.method === "initialize") return send(m.id, {api_version: "v1"});
+  if (m.method !== "page") return send(m.id, {ok: true});
+  const s = require("node:net").connect(9, "127.0.0.1");
+  s.on("error", e => send(m.id, {blocks: [{type: "text", text: e.code === "EPERM" ? "closed" : e.code}]}));
+});`,
+	}
+	for name, script := range scripts {
+		t.Run(name, func(t *testing.T) {
+			if _, _, err := sandbox.Interpreter(name); err != nil {
+				t.Skip(err)
+			}
+			b := newBench(t, fast)
+			b.install(archiveOf(t, file{name: "main", body: []byte(script)}, file{name: ManifestFile, body: manifestJSON(t, probeManifest(func(m *Manifest) {
+				m.Runtime.Interpreter, m.Runtime.Commands = name, map[string]string{"any": "main"}
+			}))}))
+			b.enable(probeID)
+			b.waitState(probeID, StateRunning)
+			if got := b.ask(probeID, "", ""); runtime.GOOS == "linux" && got != "closed" {
+				t.Errorf("network: %s", got)
+			}
+		})
+	}
+}
+
+func TestDependencyOrder(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	b.install(probeArchive(t, "exit"))
+	b.install(probeArchive(t, "", id("org.cairn.child"), func(m *Manifest) { m.Dependencies = []Dependency{{probeID, "^1.0.0"}} }))
+	b.enable(probeID)
+	b.enable("org.cairn.child")
+	b.waitState(probeID, StateFailed)
+	if st := b.waitState("org.cairn.child", StateStarting); !strings.Contains(st.Detail, probeID) {
+		t.Errorf("detail %q", st.Detail)
+	}
+}
+
+func TestEventsAndTasks(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	first := sampleInventory(time.Now().Add(-time.Minute))
+	if err := b.st.SaveInventory(t.Context(), first); err != nil {
+		t.Fatal(err)
+	}
+	b.running("clumsy", perms(PermEvents, PermInfra, PermTasks), func(m *Manifest) {
+		m.Events = []string{"server.created", "service.suspended", "inventory.updated"}
+		m.Tasks = []TaskDecl{{"tick", "1h"}}
+	})
+	data := func(key string) string { v, _ := b.st.ExtensionData(t.Context(), probeID, key); return string(v) }
+	b.wait(probeID, "the task", func(store.ExtensionStatus) bool { return data("ticked") == "true" })
+	time.Sleep(3 * fast.Poll) // the first inventory is read, not announced
+	next := sampleInventory(time.Now())
+	next.Servers = append(next.Servers, core.Server{Ref: core.SourceRef{System: "pterodactyl", Instance: "eu", ID: "2"}, Name: "beta"})
+	next.Services[0].Status = core.StatusSuspended
+	if err := b.st.SaveInventory(t.Context(), next); err != nil {
+		t.Fatal(err)
+	}
+	b.wait(probeID, "the events", func(store.ExtensionStatus) bool { return data("event:inventory.updated") != "" })
+	if !strings.Contains(data("event:server.created"), "beta") {
+		t.Errorf("server.created: %s", data("event:server.created"))
+	}
+	if data("event:service.suspended") != "" {
+		t.Error("received an event of an area it may not read")
+	}
+	if data("tries") != "3" { // one failure, then two events
+		t.Errorf("tries: %s", data("tries"))
+	}
+}
+
+func TestDiff(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	types := func(a, b *core.Inventory) string {
+		var out []string
+		for _, e := range Diff(a, b) {
+			if e.ID == "" || e.Time.IsZero() || e.SchemaVersion != 1 || !json.Valid(e.Data) {
+				t.Errorf("incomplete event %+v", e)
+			}
+			if e.Type != protocol.EventInventoryUpdated && !strings.HasPrefix(e.Type, "drift.") {
+				out = append(out, e.Type)
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	change := func(f func(*core.Inventory)) *core.Inventory {
+		inv := sampleInventory(at.Add(time.Hour))
+		f(inv)
+		return inv
+	}
+	old := sampleInventory(at)
+	for want, f := range map[string]func(*core.Inventory){
+		"":                   func(*core.Inventory) {},
+		"server.deleted":     func(i *core.Inventory) { i.Servers = nil },
+		"server.updated":     func(i *core.Inventory) { i.Servers[0].Suspended = true },
+		"node.unavailable":   func(i *core.Inventory) { i.Nodes[0].Status = "offline" },
+		"service.suspended":  func(i *core.Inventory) { i.Services[0].Status = core.StatusSuspended },
+		"source.unreachable": func(i *core.Inventory) { i.Sources[0].OK = false; i.Servers, i.Nodes = nil, nil }, // and no server.deleted
+		"backup.failed": func(i *core.Inventory) {
+			i.Backups = []core.Backup{{Ref: core.SourceRef{Instance: "eu", ID: "b"}, Status: core.BackupFailed}}
+		},
+	} {
+		if got := types(old, change(f)); got != want {
+			t.Errorf("want %q, got %q", want, got)
+		}
+	}
+	down := change(func(i *core.Inventory) { i.Sources[0].OK = false; i.Servers = nil })
+	if got := types(down, sampleInventory(at.Add(2*time.Hour))); got != "source.recovered" {
+		t.Errorf("back: %q", got)
+	}
+	a, b := Diff(old, down), Diff(old, down)
+	if a[0].ID != b[0].ID {
+		t.Error("the same fact has two ids")
+	}
+}
+
+func TestFetch(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/away" {
+			http.Redirect(w, r, "http://127.0.0.1:1/", http.StatusFound)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		fmt.Fprintf(w, "%s %s %s", r.Method, r.Header.Get("X-Key"), body)
+	}))
+	defer srv.Close()
+	b := newBench(t, fast)
+	b.install(probeArchive(t, "", perms("network:api.example.org"), func(m *Manifest) {
+		m.Config = []ConfigField{{Key: "server", Label: "Server", Type: "url"}}
+	}))
+	b.enable(probeID)
+	b.waitState(probeID, StateRunning)
+	call := func(url string) string {
+		return b.ask(probeID, "call", `network.fetch {"method":"POST","url":"`+url+`","headers":{"X-Key":"k"},"body":"hi"}`)
+	}
+	if got := call(srv.URL + "/x"); !strings.Contains(got, "-32002") {
+		t.Errorf("before the setting: %s", got)
+	}
+	if err := b.a.Configure(t.Context(), "keny", probeID, map[string]string{"server": srv.URL + "/base"}); err != nil {
+		t.Fatal(err)
+	}
+	b.wait(probeID, "the setting", func(store.ExtensionStatus) bool {
+		s := b.sup.session(probeID)
+		return s != nil && s.config["server"] != ""
+	})
+	if got := call(srv.URL + "/x"); !strings.Contains(got, "POST k hi") {
+		t.Errorf("approved origin: %s", got)
+	}
+	if got := call(srv.URL + "/away"); !strings.Contains(got, `"status":302`) {
+		t.Errorf("redirect followed: %s", got)
+	}
+	for _, u := range []string{"http://127.0.0.1:1/", "http://api.example.org/", "https://api.example.org:8443/", "https://api.example.org.evil.net/", "https://api.example.org@evil.net/", "file:///etc/passwd", "gopher://x/"} {
+		if got := call(u); !strings.Contains(got, "-32002") {
+			t.Errorf("%s: %s", u, got)
+		}
+	}
+	if got := b.ask(probeID, "call", `network.fetch {"url":"`+srv.URL+`","headers":{"Host":"x"}}`); !strings.Contains(got, "-32602") {
+		t.Errorf("Host header: %s", got)
+	}
+}
+
+func TestCheckAddr(t *testing.T) {
+	t.Parallel()
+	for ip, want := range map[string][2]bool{ // public name, address typed by an administrator
+		"93.184.216.34": {true, true}, "2606:2800:220:1::1": {true, true},
+		"127.0.0.1": {false, true}, "::1": {false, true}, "10.0.0.5": {false, true}, "192.168.1.97": {false, true}, "fd00::1": {false, true}, "100.64.0.1": {false, true},
+		"::ffff:127.0.0.1": {false, true}, "64:ff9b::7f00:1": {false, true},
+		"169.254.169.254": {false, false}, "::ffff:169.254.169.254": {false, false}, "fe80::1": {false, false}, "0.0.0.0": {false, false}, "224.0.0.1": {false, false},
+	} {
+		a := netip.MustParseAddr(ip)
+		if got := [2]bool{checkAddr(a, false) == nil, checkAddr(a, true) == nil}; got != want {
+			t.Errorf("%s: %v, want %v", ip, got, want)
+		}
+	}
+}
+
+func TestLogIsCleanAndBounded(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	l := &logFile{path: filepath.Join(dir, "logs", probeID+".log")}
+	if err := os.Mkdir(filepath.Join(dir, "logs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	l.copyFrom(strings.NewReader("a\x1b[31mred\r\n"+strings.Repeat("y", 100_000)+"\nlast"), time.Now)
+	lines, err := ReadLog(dir, probeID, 10)
+	if err != nil || len(lines) != 3 || strings.ContainsAny(lines[0], "\x1b\r") || len(lines[1]) > maxLogLine+100 || !strings.HasSuffix(lines[2], "last") {
+		t.Errorf("%d lines, %v", len(lines), err)
+	}
+	for range 2500 {
+		l.add(time.Now(), "extension", strings.Repeat("z", 1900))
+	}
+	total := int64(0)
+	all, _ := os.ReadDir(filepath.Join(dir, "logs"))
+	for _, e := range all {
+		fi, _ := e.Info()
+		total += fi.Size()
+	}
+	if total > 2*maxLogFile+10_000 {
+		t.Errorf("%d bytes kept", total)
+	}
+}

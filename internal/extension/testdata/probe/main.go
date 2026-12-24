@@ -1,0 +1,165 @@
+// Command probe is an extension for the tests. The file "mode" next to it
+// says how it behaves; its page reports what the sandbox let it do.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/kenyrb974/cairn/sdk"
+	"github.com/kenyrb974/cairn/sdk/protocol"
+)
+
+var hoard [][]byte
+
+func main() {
+	raw, _ := os.ReadFile("mode")
+	mode := strings.TrimSpace(string(raw))
+	switch mode {
+	case "exit":
+		fmt.Fprintln(os.Stderr, "goodbye")
+		os.Exit(3)
+	case "silent": // never answers
+		time.Sleep(time.Hour)
+	case "noise":
+		for {
+			fmt.Println("hello")
+		}
+	case "huge":
+		fmt.Println(strings.Repeat("x", 2<<20))
+		time.Sleep(time.Hour)
+	}
+	hung := false
+	sdk.Run(sdk.Extension{
+		Start: func(ctx context.Context, c *sdk.Cairn) error {
+			c.Logf("started version %s", c.Info.Version)
+			if mode == "crash" {
+				go func() { time.Sleep(50 * time.Millisecond); panic("boom") }()
+			}
+			return nil
+		},
+		Health: func(context.Context) error {
+			if hung {
+				time.Sleep(time.Hour)
+			}
+			return nil
+		},
+		Event: func(ctx context.Context, c *sdk.Cairn, e protocol.Event) error {
+			var n int
+			_, _ = c.Get(ctx, "tries", &n)
+			_ = c.Set(ctx, "tries", n+1)
+			if mode == "clumsy" && n == 0 {
+				return errors.New("not this time")
+			}
+			return c.Set(ctx, "event:"+e.Type, e)
+		},
+		Tasks: map[string]func(context.Context, *sdk.Cairn) error{
+			"tick": func(ctx context.Context, c *sdk.Cairn) error { return c.Set(ctx, "ticked", true) },
+		},
+		Stop: func(ctx context.Context, c *sdk.Cairn) {
+			if mode == "stubborn" {
+				select {}
+			}
+			_ = c.Set(ctx, "stopped", true)
+		},
+		// The path of the page is a command.
+		Page: func(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {
+			say := func(v any, err error) (*protocol.View, error) {
+				if err != nil {
+					return text("error: " + err.Error()), nil
+				}
+				b, _ := json.Marshal(v)
+				return text("ok: " + string(b)), nil
+			}
+			arg := p.Query["arg"]
+			switch p.Path {
+			case "hang":
+				hung = true
+				return say(nil, nil)
+			case "crash":
+				go panic("boom")
+				select {}
+			case "eat":
+				n, _ := strconv.Atoi(arg)
+				b := make([]byte, n<<20)
+				for i := range b {
+					b[i] = 1
+				}
+				hoard = append(hoard, b)
+				return say(len(b), nil)
+			case "spin":
+				go func() {
+					for {
+					}
+				}()
+				return say(nil, nil)
+			case "env":
+				return say(os.Environ(), nil)
+			case "read":
+				b, err := os.ReadFile(arg)
+				return say(len(b), err)
+			case "write":
+				return say(nil, os.WriteFile(arg, []byte("x"), 0o644))
+			case "chmod":
+				return say(nil, os.Chmod(arg, 0o777))
+			case "remove":
+				return say(nil, os.Remove(arg))
+			case "dial":
+				network, addr, _ := strings.Cut(arg, " ")
+				conn, err := net.DialTimeout(network, addr, time.Second)
+				if err == nil {
+					conn.Close()
+				}
+				return say(nil, err)
+			case "listen":
+				l, err := net.Listen("tcp", "127.0.0.1:0")
+				if err == nil {
+					l.Close()
+				}
+				return say(nil, err)
+			case "run":
+				out, err := exec.Command(arg).CombinedOutput()
+				return say(string(out), err)
+			case "signal":
+				pid, _ := strconv.Atoi(arg)
+				proc, err := os.FindProcess(pid)
+				if err == nil {
+					err = proc.Signal(probeSignal)
+				}
+				return say(nil, err)
+			case "call": // method and params, with another token when asked
+				method, params, _ := strings.Cut(arg, " ")
+				if t, ok := p.Query["token"]; ok {
+					old := c.Info.Token
+					c.Info.Token = t
+					defer func() { c.Info.Token = old }()
+				}
+				var out any
+				err := c.Call(ctx, method, json.RawMessage(params), &out)
+				return say(out, err)
+			case "config":
+				return say(c.Info.Config, nil)
+			case "html":
+				return &protocol.View{Title: "<script>alert(1)</script>", Blocks: []protocol.Block{{Type: "text", Text: "<img src=x onerror=alert(1)>"}}}, nil
+			case "bad":
+				return &protocol.View{Blocks: []protocol.Block{{Type: "html", Text: "<b>"}}}, nil
+			}
+			return text("probe " + c.Info.Version), nil
+		},
+		Widget: func(context.Context, *sdk.Cairn, protocol.PageParams) (*protocol.View, error) {
+			return text("widget"), nil
+		},
+	})
+}
+
+func text(s string) *protocol.View {
+	return &protocol.View{Blocks: []protocol.Block{{Type: "text", Text: s}}}
+}

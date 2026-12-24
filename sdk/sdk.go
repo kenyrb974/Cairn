@@ -1,0 +1,430 @@
+// Package sdk is the official way to write a Cairn extension in Go. It
+// only uses the standard library.
+//
+//	func main() {
+//		sdk.Run(sdk.Extension{
+//			Page: func(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {
+//				servers, err := c.Servers(ctx)
+//				...
+//			},
+//		})
+//	}
+//
+// The program talks to Cairn on its standard output: write messages for
+// the journal with Cairn.Logf or on the standard error, never with
+// fmt.Println. See docs/EXTENSION-SDK.md.
+package sdk
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"runtime/debug"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/kenyrb974/cairn/sdk/protocol"
+)
+
+// Extension holds what the program does. Every function is optional and
+// may be called at the same time as the others.
+type Extension struct {
+	// Start runs once, before anything else. An error stops the extension.
+	Start func(ctx context.Context, c *Cairn) error
+	// Event receives the events of the manifest. After an error Cairn sends
+	// the event again, a few times. The SDK drops those already handled.
+	Event func(ctx context.Context, c *Cairn, e protocol.Event) error
+	// Tasks are the scheduled tasks of the manifest, by name.
+	Tasks map[string]func(ctx context.Context, c *Cairn) error
+	// Page and Widget describe what the console shows.
+	Page   func(ctx context.Context, c *Cairn, p protocol.PageParams) (*protocol.View, error)
+	Widget func(ctx context.Context, c *Cairn, p protocol.PageParams) (*protocol.View, error)
+	// Health returns what is wrong, or nil. Three problems in a row and
+	// Cairn restarts the extension.
+	Health func(ctx context.Context) error
+	// Stop runs before the program ends, for a few seconds at most.
+	Stop func(ctx context.Context, c *Cairn)
+}
+
+// Run talks to Cairn until it says to stop, then ends the program.
+func Run(e Extension) {
+	out := os.Stdout
+	os.Stdout = os.Stderr // a stray fmt.Println must not break the dialogue
+	if st, err := os.Stdin.Stat(); err == nil && st.Mode()&os.ModeCharDevice != 0 {
+		fmt.Fprintln(os.Stderr, "This program is a Cairn extension: install it with `cairn extensions install`.")
+		os.Exit(2)
+	}
+	if err := Serve(context.Background(), e, os.Stdin, out); err != nil {
+		fmt.Fprintln(os.Stderr, "extension:", err)
+		os.Exit(1)
+	}
+	os.Exit(0)
+}
+
+// Cairn is the extension's access to Cairn. It is safe for concurrent use.
+type Cairn struct {
+	Info protocol.InitializeParams // what Cairn said at the start; Config is there
+
+	mu      sync.Mutex
+	w       io.Writer
+	next    int64
+	pending map[int64]chan *protocol.Message
+	closed  chan struct{}
+}
+
+// Serve is Run on any pair of streams, for tests.
+func Serve(ctx context.Context, e Extension, r io.Reader, w io.Writer) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	c := &Cairn{w: w, pending: map[int64]chan *protocol.Message{}, closed: make(chan struct{})}
+	defer close(c.closed)
+	seen := &recent{}
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64<<10), protocol.MaxMessage+1)
+	started := false
+	for sc.Scan() {
+		var m protocol.Message
+		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
+			return fmt.Errorf("unreadable message from Cairn: %w", err)
+		}
+		if m.Method == "" {
+			if m.ID != nil {
+				c.mu.Lock()
+				ch := c.pending[*m.ID]
+				delete(c.pending, *m.ID)
+				c.mu.Unlock()
+				if ch != nil {
+					ch <- &m
+				}
+			}
+			continue
+		}
+		if m.ID == nil {
+			continue
+		}
+		switch {
+		case m.Method == protocol.MethodInitialize && !started:
+			if err := json.Unmarshal(m.Params, &c.Info); err != nil {
+				return err
+			}
+			started = true
+			// In its own goroutine: Start may call Cairn, whose answers
+			// this loop reads.
+			go func() {
+				var err error
+				if e.Start != nil {
+					err = safely(func() error { return e.Start(ctx, c) })
+				}
+				c.answer(m.ID, protocol.InitializeResult{APIVersion: protocol.Version}, err)
+			}()
+		case !started:
+			c.answer(m.ID, nil, &protocol.Error{Code: protocol.CodeInvalidRequest, Message: "initialize first"})
+		case m.Method == protocol.MethodShutdown:
+			go func() {
+				if e.Stop != nil {
+					_ = safely(func() error { e.Stop(ctx, c); return nil })
+				}
+				c.answer(m.ID, struct{}{}, nil)
+			}()
+		default:
+			go func() {
+				var v any
+				err := safely(func() (err error) { v, err = e.dispatch(ctx, c, &m, seen); return })
+				c.answer(m.ID, v, err)
+			}()
+		}
+	}
+	return sc.Err() // nil when Cairn closed the stream: time to end
+}
+
+func safely(f func() error) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			fmt.Fprintf(os.Stderr, "panic: %v\n%s", v, debug.Stack())
+			err = fmt.Errorf("panic: %v", v)
+		}
+	}()
+	return f()
+}
+
+func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message, seen *recent) (any, error) {
+	unknown := &protocol.Error{Code: protocol.CodeUnknownMethod, Message: "not handled by this extension: " + m.Method}
+	switch m.Method {
+	case protocol.MethodHealth:
+		if e.Health != nil {
+			if err := e.Health(ctx); err != nil {
+				return protocol.HealthResult{OK: false, Detail: err.Error()}, nil
+			}
+		}
+		return protocol.HealthResult{OK: true}, nil
+	case protocol.MethodEvent:
+		var ev protocol.Event
+		if err := json.Unmarshal(m.Params, &ev); err != nil {
+			return nil, err
+		}
+		if e.Event == nil {
+			return nil, unknown
+		}
+		if seen.has(ev.ID) {
+			return struct{}{}, nil
+		}
+		if err := e.Event(ctx, c, ev); err != nil {
+			return nil, err
+		}
+		seen.add(ev.ID)
+		return struct{}{}, nil
+	case protocol.MethodTask:
+		var p protocol.TaskParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, err
+		}
+		f := e.Tasks[p.Name]
+		if f == nil {
+			return nil, unknown
+		}
+		return struct{}{}, f(ctx, c)
+	case protocol.MethodPage, protocol.MethodWidget:
+		var p protocol.PageParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, err
+		}
+		f := e.Page
+		if m.Method == protocol.MethodWidget {
+			f = e.Widget
+		}
+		if f == nil {
+			return nil, unknown
+		}
+		return f(ctx, c, p)
+	}
+	return nil, unknown
+}
+
+// recent remembers the last events handled.
+type recent struct {
+	mu  sync.Mutex
+	ids []string
+}
+
+func (r *recent) has(id string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Contains(r.ids, id)
+}
+
+func (r *recent) add(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.ids = append(r.ids, id); len(r.ids) > 1000 {
+		r.ids = r.ids[1:]
+	}
+}
+
+func (c *Cairn) write(m protocol.Message) error {
+	m.JSONRPC = "2.0"
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	if len(b) > protocol.MaxMessage {
+		return &protocol.Error{Code: protocol.CodeQuota, Message: "message larger than 1 MiB"}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_, err = c.w.Write(append(b, '\n'))
+	return err
+}
+
+func (c *Cairn) answer(id *int64, v any, err error) {
+	m := protocol.Message{ID: id}
+	if err == nil {
+		m.Result, err = json.Marshal(v)
+	}
+	if err != nil {
+		var pe *protocol.Error
+		if !errors.As(err, &pe) {
+			pe = &protocol.Error{Code: protocol.CodeInternal, Message: err.Error()}
+		}
+		m.Result, m.Error = nil, pe
+	}
+	if err := c.write(m); err != nil {
+		var pe *protocol.Error
+		if errors.As(err, &pe) {
+			_ = c.write(protocol.Message{ID: id, Error: pe})
+		}
+	}
+}
+
+// Call sends any request of the protocol. The methods below are simpler.
+// An error answered by Cairn is a *protocol.Error.
+func (c *Cairn) Call(ctx context.Context, method string, params, out any) error {
+	raw, err := json.Marshal(params)
+	if err != nil {
+		return err
+	}
+	ch := make(chan *protocol.Message, 1)
+	c.mu.Lock()
+	c.next++
+	id := c.next
+	c.pending[id] = ch
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		delete(c.pending, id)
+		c.mu.Unlock()
+	}()
+	if err := c.write(protocol.Message{ID: &id, Method: method, Params: raw, Token: c.Info.Token}); err != nil {
+		return err
+	}
+	select {
+	case m := <-ch:
+		if m.Error != nil {
+			return m.Error
+		}
+		if out == nil {
+			return nil
+		}
+		return json.Unmarshal(m.Result, out)
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.closed:
+		return io.ErrClosedPipe
+	}
+}
+
+// Code returns the protocol code of an error, 0 when it has none.
+func Code(err error) int {
+	var pe *protocol.Error
+	if errors.As(err, &pe) {
+		return pe.Code
+	}
+	return 0
+}
+
+// Can reports whether a permission was granted.
+func (c *Cairn) Can(perm string) bool { return slices.Contains(c.Info.Permissions, perm) }
+
+// Config returns a setting, "" when it was left empty.
+func (c *Cairn) Config(key string) string { return c.Info.Config[key] }
+
+// Logf writes a line in the extension's journal, which administrators
+// read in the console. Never write a secret there.
+func (c *Cairn) Logf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }
+
+func list[T any](ctx context.Context, c *Cairn, kind string) ([]T, error) {
+	var out []T
+	for {
+		var r protocol.InventoryListResult
+		if err := c.Call(ctx, protocol.MethodInventoryList, protocol.InventoryListParams{Kind: kind, Offset: len(out)}, &r); err != nil {
+			return nil, err
+		}
+		var items []T
+		if err := json.Unmarshal(r.Items, &items); err != nil {
+			return nil, err
+		}
+		out = append(out, items...)
+		if len(items) == 0 || len(out) >= r.Total {
+			return out, nil
+		}
+	}
+}
+
+// Servers and the following read Cairn's last inventory, page after page.
+func (c *Cairn) Servers(ctx context.Context) ([]protocol.Server, error) {
+	return list[protocol.Server](ctx, c, protocol.KindServers)
+}
+
+func (c *Cairn) Nodes(ctx context.Context) ([]protocol.Node, error) {
+	return list[protocol.Node](ctx, c, protocol.KindNodes)
+}
+
+func (c *Cairn) Backups(ctx context.Context) ([]protocol.Backup, error) {
+	return list[protocol.Backup](ctx, c, protocol.KindBackups)
+}
+
+func (c *Cairn) Customers(ctx context.Context) ([]protocol.Customer, error) {
+	return list[protocol.Customer](ctx, c, protocol.KindCustomers)
+}
+
+func (c *Cairn) Services(ctx context.Context) ([]protocol.Service, error) {
+	return list[protocol.Service](ctx, c, protocol.KindServices)
+}
+
+func (c *Cairn) Domains(ctx context.Context) ([]protocol.Domain, error) {
+	return list[protocol.Domain](ctx, c, protocol.KindDomains)
+}
+
+func (c *Cairn) Tunnels(ctx context.Context) ([]protocol.Tunnel, error) {
+	return list[protocol.Tunnel](ctx, c, protocol.KindTunnels)
+}
+
+// Count returns how many objects of a kind the inventory holds, and when
+// it was collected (zero: never).
+func (c *Cairn) Count(ctx context.Context, kind string) (int, time.Time, error) {
+	var r protocol.InventoryListResult
+	err := c.Call(ctx, protocol.MethodInventoryList, protocol.InventoryListParams{Kind: kind, Limit: 1}, &r)
+	return r.Total, r.CollectedAt, err
+}
+
+func (c *Cairn) Sources(ctx context.Context) (out []protocol.Source, err error) {
+	err = c.Call(ctx, protocol.MethodSourcesList, struct{}{}, &out)
+	return out, err
+}
+
+func (c *Cairn) Issues(ctx context.Context) (out []protocol.Issue, err error) {
+	err = c.Call(ctx, protocol.MethodIssuesList, struct{}{}, &out)
+	return out, err
+}
+
+// Get reads a stored value into v. False when the key does not exist.
+func (c *Cairn) Get(ctx context.Context, key string, v any) (bool, error) {
+	var r protocol.StorageValue
+	err := c.Call(ctx, protocol.MethodStorageGet, protocol.StorageParams{Key: key}, &r)
+	if Code(err) == protocol.CodeNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, json.Unmarshal(r.Value, v)
+}
+
+// Set stores a value as JSON: 64 KiB each, 10 MiB in all.
+func (c *Cairn) Set(ctx context.Context, key string, v any) error {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return c.Call(ctx, protocol.MethodStorageSet, protocol.StorageParams{Key: key, Value: raw}, nil)
+}
+
+func (c *Cairn) Delete(ctx context.Context, key string) error {
+	return c.Call(ctx, protocol.MethodStorageDelete, protocol.StorageParams{Key: key}, nil)
+}
+
+// Keys lists up to 1000 keys that start with prefix, in order.
+func (c *Cairn) Keys(ctx context.Context, prefix string) ([]string, error) {
+	var r protocol.StorageKeys
+	err := c.Call(ctx, protocol.MethodStorageList, protocol.StorageParams{Prefix: prefix}, &r)
+	return r.Keys, err
+}
+
+// Alert sends a message on the alert channels of Cairn, ten an hour at most.
+func (c *Cairn) Alert(ctx context.Context, a protocol.AlertParams) error {
+	return c.Call(ctx, protocol.MethodAlertPublish, a, nil)
+}
+
+// Fetch makes an HTTP request through Cairn: extensions have no network.
+// Redirects are not followed.
+func (c *Cairn) Fetch(ctx context.Context, p protocol.FetchParams) (*protocol.FetchResult, error) {
+	var r protocol.FetchResult
+	if err := c.Call(ctx, protocol.MethodFetch, p, &r); err != nil {
+		return nil, err
+	}
+	return &r, nil
+}

@@ -1,0 +1,143 @@
+package extension
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/kenyrb974/cairn/sdk/protocol"
+)
+
+// ErrNotRunning: the extension cannot show anything now.
+var ErrNotRunning = errors.New("cette extension ne tourne pas en ce moment")
+
+const (
+	maxBlocks = 50
+	maxRows   = 500
+	maxCols   = 12
+	maxText   = 4000
+	maxCell   = 500
+)
+
+// Screen is what the console may offer for a running extension.
+type Screen struct {
+	ID, Name     string
+	Menu, Widget string   // "" when it has none
+	Needs        []string // console permissions an account must hold to see it
+}
+
+// Screens lists the pages and blocks of the running extensions, by name.
+func (s *Supervisor) Screens() []Screen {
+	s.init()
+	s.mu.Lock()
+	ids := make([]string, 0, len(s.runners))
+	for id := range s.runners {
+		ids = append(ids, id)
+	}
+	s.mu.Unlock()
+	slices.Sort(ids)
+	var out []Screen
+	for _, id := range ids {
+		ses := s.session(id)
+		if ses == nil || ses.m.UI == nil {
+			continue
+		}
+		sc := Screen{ID: id, Name: ses.m.Name, Needs: ConsolePerms(ses.granted)}
+		if ses.can(PermPage) {
+			sc.Menu = ses.m.UI.Menu
+		}
+		if ses.can(PermWidget) {
+			sc.Widget = ses.m.UI.Widget
+		}
+		if sc.Menu != "" || sc.Widget != "" {
+			out = append(out, sc)
+		}
+	}
+	return out
+}
+
+// Page asks an extension to describe its page.
+func (s *Supervisor) Page(ctx context.Context, id string, p protocol.PageParams) (*protocol.View, error) {
+	return s.view(ctx, id, PermPage, protocol.MethodPage, p)
+}
+
+// Widget asks an extension to describe its dashboard block.
+func (s *Supervisor) Widget(ctx context.Context, id string, p protocol.PageParams) (*protocol.View, error) {
+	return s.view(ctx, id, PermWidget, protocol.MethodWidget, p)
+}
+
+func (s *Supervisor) view(ctx context.Context, id, perm, method string, p protocol.PageParams) (*protocol.View, error) {
+	ses := s.session(id)
+	if ses == nil {
+		return nil, ErrNotRunning
+	}
+	if !ses.can(perm) {
+		return nil, fmt.Errorf("permission %s absente", perm)
+	}
+	c, cancel := context.WithTimeout(ctx, s.Timing.Call)
+	defer cancel()
+	var v protocol.View
+	if err := ses.conn.call(c, method, p, &v); err != nil {
+		return nil, err
+	}
+	if err := checkView(&v); err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
+// checkView keeps a page to a reasonable size and to known blocks. The
+// console escapes every text: nothing here is HTML.
+func checkView(v *protocol.View) error {
+	if len(v.Blocks) > maxBlocks {
+		return fmt.Errorf("page de plus de %d blocs", maxBlocks)
+	}
+	v.Title = cut(v.Title, 120)
+	tones := []string{"", "ok", "warn", "error", "info"}
+	for i := range v.Blocks {
+		b := &v.Blocks[i]
+		if !slices.Contains(tones, b.Tone) {
+			return fmt.Errorf("ton %q inconnu", cut(b.Tone, 40))
+		}
+		b.Text = cut(b.Text, maxText)
+		switch b.Type {
+		case "heading", "text", "notice":
+		case "stats":
+			if len(b.Stats) > maxCols {
+				return fmt.Errorf("plus de %d chiffres dans un bloc", maxCols)
+			}
+			for j := range b.Stats {
+				if !slices.Contains(tones, b.Stats[j].Tone) {
+					return fmt.Errorf("ton %q inconnu", cut(b.Stats[j].Tone, 40))
+				}
+				b.Stats[j].Label, b.Stats[j].Value = cut(b.Stats[j].Label, 80), cut(b.Stats[j].Value, 80)
+			}
+		case "table":
+			if len(b.Columns) == 0 || len(b.Columns) > maxCols || len(b.Rows) > maxRows {
+				return fmt.Errorf("tableau : 1 à %d colonnes et %d lignes au plus", maxCols, maxRows)
+			}
+			for j := range b.Columns {
+				b.Columns[j] = cut(b.Columns[j], 80)
+			}
+			for _, r := range b.Rows {
+				if len(r) != len(b.Columns) {
+					return errors.New("tableau : une ligne n'a pas autant de cases que de colonnes")
+				}
+				for j := range r {
+					r[j] = cut(r[j], maxCell)
+				}
+			}
+		case "list":
+			if len(b.Items) > maxRows {
+				return fmt.Errorf("liste de plus de %d lignes", maxRows)
+			}
+			for j := range b.Items {
+				b.Items[j] = cut(b.Items[j], maxCell)
+			}
+		default:
+			return fmt.Errorf("bloc %q inconnu", cut(b.Type, 40))
+		}
+	}
+	return nil
+}

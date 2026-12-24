@@ -1,0 +1,294 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cairn extension manifest",
+  "description": "cairn-extension.json, version 1. `cairn extensions validate` makes a few more checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifest_version",
+    "id",
+    "name",
+    "description",
+    "version",
+    "author",
+    "license",
+    "compatibility",
+    "runtime"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Address of this schema, for editors."
+    },
+    "manifest_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "description": "Unique, reverse domain name.",
+      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*){2,}$",
+      "maxLength": 100
+    },
+    "name": {
+      "type": "string",
+      "description": "Shown in the console.",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "description": {
+      "type": "string",
+      "description": "One sentence.",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "version": {
+      "type": "string",
+      "description": "Semantic version, without build metadata.",
+      "examples": [
+        "1.2.0"
+      ]
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "license": {
+      "type": "string",
+      "description": "SPDX identifier.",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "homepage": {
+      "type": "string",
+      "pattern": "^https://",
+      "maxLength": 300
+    },
+    "repository": {
+      "type": "string",
+      "description": "GitHub owner/name, where updates are published.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$"
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_version"
+      ],
+      "properties": {
+        "api_version": {
+          "type": "string",
+          "description": "Version of the protocol.",
+          "enum": [
+            "v1"
+          ]
+        },
+        "cairn": {
+          "type": "string",
+          "description": "Versions of Cairn, e.g. \">=0.3.0, <1.0.0\"."
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "protocol",
+        "commands"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "process"
+          ]
+        },
+        "protocol": {
+          "enum": [
+            "jsonrpc-stdio"
+          ]
+        },
+        "commands": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "Platform (linux/amd64, windows/amd64..., or any with an interpreter) to program in the archive.",
+          "propertyNames": {
+            "pattern": "^(any|(linux|windows|darwin|freebsd)/(amd64|arm64))$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "interpreter": {
+          "enum": [
+            "python3",
+            "node"
+          ]
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "memory_mb": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 1024,
+              "default": 128
+            },
+            "cpu_percent": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "description": "Of one core, averaged over a minute."
+            }
+          }
+        }
+      }
+    },
+    "permissions": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 40,
+      "items": {
+        "type": "string",
+        "pattern": "^(inventory:(infra|customers|network)|sources:read|issues:read|events:subscribe|alerts:publish|tasks:schedule|ui:(page|widget)|network:[a-z0-9.-]+)$"
+      }
+    },
+    "events": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "inventory.updated",
+          "source.unreachable",
+          "source.recovered",
+          "server.created",
+          "server.updated",
+          "server.deleted",
+          "node.unavailable",
+          "node.recovered",
+          "service.suspended",
+          "service.reactivated",
+          "backup.failed",
+          "backup.completed",
+          "drift.detected",
+          "drift.resolved",
+          "extension.started",
+          "extension.stopped",
+          "extension.failed"
+        ]
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*){2,}$"
+          },
+          "version": {
+            "type": "string",
+            "description": "e.g. \"^1.2.0\""
+          }
+        }
+      }
+    },
+    "config": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "label",
+          "type"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "help": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "type": {
+            "enum": [
+              "string",
+              "secret",
+              "number",
+              "bool",
+              "url"
+            ]
+          },
+          "default": {
+            "type": "string",
+            "description": "Not for secret nor url."
+          },
+          "required": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "every"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$"
+          },
+          "every": {
+            "type": "string",
+            "description": "Go duration, 1m to 744h.",
+            "examples": [
+              "15m",
+              "24h"
+            ]
+          }
+        }
+      }
+    },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "menu": {
+          "type": "string",
+          "description": "Label of the page.",
+          "maxLength": 30
+        },
+        "widget": {
+          "type": "string",
+          "description": "Title of the dashboard block.",
+          "maxLength": 60
+        }
+      }
+    }
+  }
+}

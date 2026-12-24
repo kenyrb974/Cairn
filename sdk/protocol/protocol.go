@@ -1,0 +1,298 @@
+// Package protocol is the contract between Cairn and an extension: JSON-RPC
+// 2.0 messages, one per line, on the extension's standard input and output.
+// docs/EXTENSIONS.md describes it for other languages.
+//
+// Both sides send requests and answer them. Everything here is part of the
+// v1 contract: fields may be added, never renamed or removed.
+package protocol
+
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+)
+
+// Version of the contract, in compatibility.api_version.
+const Version = "v1"
+
+// MaxMessage is the largest line either side accepts.
+const MaxMessage = 1 << 20
+
+// Message is a request (method and id), a notification (method alone) or a
+// response (id with result or error). Ids are numbers.
+type Message struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      *int64          `json:"id,omitempty"`
+	Method  string          `json:"method,omitempty"`
+	Params  json.RawMessage `json:"params,omitempty"`
+	Result  json.RawMessage `json:"result,omitempty"`
+	Error   *Error          `json:"error,omitempty"`
+	// Token accompanies every request of the extension: the one received
+	// in initialize.
+	Token string `json:"token,omitempty"`
+}
+
+type Error struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *Error) Error() string { return fmt.Sprintf("%s (%d)", e.Message, e.Code) }
+
+// Error codes. The first ones are JSON-RPC's.
+const (
+	CodeParse          = -32700
+	CodeInvalidRequest = -32600
+	CodeUnknownMethod  = -32601
+	CodeInvalidParams  = -32602
+	CodeInternal       = -32603
+	CodeUnauthorized   = -32001 // token missing, wrong or revoked
+	CodeForbidden      = -32002 // permission not granted
+	CodeNotFound       = -32003
+	CodeQuota          = -32004 // storage quota or value too large
+	CodeRateLimited    = -32005 // too many requests: wait and retry
+	CodeUnavailable    = -32006 // Cairn cannot answer now: retry later
+)
+
+// Methods Cairn calls on the extension.
+const (
+	MethodInitialize = "initialize" // first message; the extension must answer before anything else
+	MethodHealth     = "health"
+	MethodShutdown   = "shutdown" // answer, then exit
+	MethodEvent      = "event"    // EventParams
+	MethodTask       = "task"     // TaskParams
+	MethodPage       = "page"     // PageParams -> View
+	MethodWidget     = "widget"   // -> View
+)
+
+// Methods the extension calls on Cairn.
+const (
+	MethodInventoryList = "inventory.list"
+	MethodSourcesList   = "sources.list"
+	MethodIssuesList    = "issues.list"
+	MethodStorageGet    = "storage.get"
+	MethodStorageSet    = "storage.set"
+	MethodStorageDelete = "storage.delete"
+	MethodStorageList   = "storage.list"
+	MethodAlertPublish  = "alerts.publish"
+	MethodFetch         = "network.fetch"
+)
+
+type InitializeParams struct {
+	APIVersion   string            `json:"api_version"`
+	CairnVersion string            `json:"cairn_version"`
+	ExtensionID  string            `json:"extension_id"`
+	Version      string            `json:"version"`
+	Token        string            `json:"token"`
+	Permissions  []string          `json:"permissions"` // granted
+	Config       map[string]string `json:"config"`
+	TimeZone     string            `json:"time_zone"`
+	Demo         bool              `json:"demo,omitempty"` // fake data
+}
+
+type InitializeResult struct {
+	APIVersion string `json:"api_version"`
+}
+
+type HealthResult struct {
+	OK     bool   `json:"ok"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// Event is something that happened. ID is unique: an event may be
+// delivered more than once, and carries the same ID each time.
+type Event struct {
+	ID            string          `json:"id"`
+	Type          string          `json:"type"`
+	Time          time.Time       `json:"time"`
+	Source        string          `json:"source"` // "cairn", or the name of a connected system
+	SchemaVersion int             `json:"schema_version"`
+	Data          json.RawMessage `json:"data"`
+}
+
+// Event types of v1. Only what Cairn really observes is listed.
+const (
+	EventInventoryUpdated   = "inventory.updated"
+	EventSourceUnreachable  = "source.unreachable"
+	EventSourceRecovered    = "source.recovered"
+	EventServerCreated      = "server.created"
+	EventServerUpdated      = "server.updated"
+	EventServerDeleted      = "server.deleted"
+	EventNodeUnavailable    = "node.unavailable"
+	EventNodeRecovered      = "node.recovered"
+	EventServiceSuspended   = "service.suspended"
+	EventServiceReactivated = "service.reactivated"
+	EventBackupFailed       = "backup.failed"
+	EventBackupCompleted    = "backup.completed"
+	EventDriftDetected      = "drift.detected"
+	EventDriftResolved      = "drift.resolved"
+	EventExtensionStarted   = "extension.started"
+	EventExtensionStopped   = "extension.stopped"
+	EventExtensionFailed    = "extension.failed"
+)
+
+var EventTypes = []string{
+	EventInventoryUpdated, EventSourceUnreachable, EventSourceRecovered,
+	EventServerCreated, EventServerUpdated, EventServerDeleted, EventNodeUnavailable, EventNodeRecovered,
+	EventServiceSuspended, EventServiceReactivated, EventBackupFailed, EventBackupCompleted,
+	EventDriftDetected, EventDriftResolved,
+	EventExtensionStarted, EventExtensionStopped, EventExtensionFailed,
+}
+
+type TaskParams struct {
+	Name string `json:"name"`
+}
+
+type PageParams struct {
+	Path  string            `json:"path"`  // "" for the main page
+	Query map[string]string `json:"query"` // from the address
+	Lang  string            `json:"lang"`  // "fr" or "en"
+}
+
+// View is a page or a widget. The extension describes it, Cairn draws it:
+// no HTML travels.
+type View struct {
+	Title  string  `json:"title,omitempty"`
+	Blocks []Block `json:"blocks"`
+}
+
+// Block is one element, chosen by Type.
+type Block struct {
+	Type string `json:"type"`           // heading, text, notice, stats, table, list
+	Text string `json:"text,omitempty"` // heading, text, notice
+	Tone string `json:"tone,omitempty"` // notice, stats: ok, warn, error, info
+
+	Stats   []Stat     `json:"stats,omitempty"`
+	Columns []string   `json:"columns,omitempty"` // table
+	Rows    [][]string `json:"rows,omitempty"`    // table
+	Items   []string   `json:"items,omitempty"`   // list
+}
+
+type Stat struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+	Tone  string `json:"tone,omitempty"`
+}
+
+// Kinds of objects inventory.list returns, with the permission of each.
+const (
+	KindServers   = "servers"   // inventory:infra
+	KindNodes     = "nodes"     // inventory:infra
+	KindBackups   = "backups"   // inventory:infra
+	KindCustomers = "customers" // inventory:customers
+	KindServices  = "services"  // inventory:customers
+	KindDomains   = "domains"   // inventory:network
+	KindTunnels   = "tunnels"   // inventory:network
+)
+
+type InventoryListParams struct {
+	Kind   string `json:"kind"`
+	Offset int    `json:"offset,omitempty"`
+	Limit  int    `json:"limit,omitempty"` // default and maximum 200
+}
+
+type InventoryListResult struct {
+	CollectedAt time.Time       `json:"collected_at"`
+	Total       int             `json:"total"`
+	Items       json.RawMessage `json:"items"` // []Server, []Node...
+}
+
+type Server struct {
+	Ref       string   `json:"ref"` // system:instance:id
+	Name      string   `json:"name"`
+	NodeID    string   `json:"node_id,omitempty"`
+	Suspended bool     `json:"suspended"`
+	IPs       []string `json:"ips,omitempty"`
+}
+
+type Node struct {
+	Ref         string `json:"ref"`
+	Name        string `json:"name"`
+	FQDN        string `json:"fqdn,omitempty"`
+	Status      string `json:"status,omitempty"`
+	Maintenance bool   `json:"maintenance,omitempty"`
+}
+
+type Backup struct {
+	Ref    string    `json:"ref"`
+	Target string    `json:"target,omitempty"`
+	Time   time.Time `json:"time"`
+	Bytes  int64     `json:"bytes"`
+	Failed bool      `json:"failed,omitempty"`
+}
+
+type Customer struct {
+	Ref   string `json:"ref"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+type Service struct {
+	Ref           string    `json:"ref"`
+	CustomerEmail string    `json:"customer_email"`
+	Product       string    `json:"product"`
+	Name          string    `json:"name"`
+	Status        string    `json:"status"`
+	DueDate       time.Time `json:"due_date,omitzero"`
+}
+
+type Domain struct {
+	Ref    string `json:"ref"`
+	Name   string `json:"name"`
+	Type   string `json:"type"`
+	Target string `json:"target"`
+}
+
+type Tunnel struct {
+	Ref    string `json:"ref"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
+type Source struct {
+	Name  string `json:"name"`
+	Type  string `json:"type"`
+	Kind  string `json:"kind"`
+	OK    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
+}
+
+type Issue struct {
+	Code     string `json:"code"`
+	Severity string `json:"severity"`
+	Message  string `json:"message"`
+	Target   string `json:"target,omitempty"`
+}
+
+type StorageParams struct {
+	Key    string          `json:"key,omitempty"`
+	Value  json.RawMessage `json:"value,omitempty"`  // set
+	Prefix string          `json:"prefix,omitempty"` // list
+}
+
+type StorageValue struct {
+	Value json.RawMessage `json:"value"`
+}
+
+type StorageKeys struct {
+	Keys []string `json:"keys"`
+}
+
+type AlertParams struct {
+	Title    string   `json:"title"`
+	Lines    []string `json:"lines,omitempty"`
+	Resolved bool     `json:"resolved,omitempty"`
+}
+
+type FetchParams struct {
+	Method  string            `json:"method,omitempty"` // GET when empty
+	URL     string            `json:"url"`
+	Headers map[string]string `json:"headers,omitempty"`
+	Body    string            `json:"body,omitempty"`
+}
+
+type FetchResult struct {
+	Status  int               `json:"status"`
+	Headers map[string]string `json:"headers"`
+	Body    string            `json:"body"`
+}

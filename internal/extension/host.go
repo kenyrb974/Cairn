@@ -1,0 +1,364 @@
+package extension
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/drift"
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/sdk/protocol"
+)
+
+const (
+	maxPageItems  = 200
+	storageQuota  = 10 << 20
+	maxValue      = 64 << 10
+	maxKey        = 128
+	maxKeysListed = 1000
+	alertRate     = 10.0 / 3600 // per second: ten an hour
+	alertBurst    = 5.0
+)
+
+func fail(code int, msg string) *protocol.Error { return &protocol.Error{Code: code, Message: msg} }
+
+// methodPerm is the permission of each call; "" for what an extension does
+// with its own things.
+var methodPerm = map[string]string{
+	protocol.MethodSourcesList:   PermSources,
+	protocol.MethodIssuesList:    PermIssues,
+	protocol.MethodAlertPublish:  PermAlerts,
+	protocol.MethodInventoryList: "", // depends on the kind, see kindPerm
+	protocol.MethodFetch:         "", // depends on the address, see fetch
+	protocol.MethodStorageGet:    "",
+	protocol.MethodStorageSet:    "",
+	protocol.MethodStorageDelete: "",
+	protocol.MethodStorageList:   "",
+}
+
+var kindPerm = map[string]string{
+	protocol.KindServers: PermInfra, protocol.KindNodes: PermInfra, protocol.KindBackups: PermInfra,
+	protocol.KindCustomers: PermCustomers, protocol.KindServices: PermCustomers,
+	protocol.KindDomains: PermNetwork, protocol.KindTunnels: PermNetwork,
+}
+
+func (ses *session) can(perm string) bool { return slices.Contains(ses.granted, perm) }
+
+func (ses *session) forbidden(what string) *protocol.Error {
+	ses.r.log.add(ses.r.s.Now(), "cairn", "refusé, permission absente : "+what)
+	return fail(protocol.CodeForbidden, "permission not granted: "+what)
+}
+
+// handle answers a request of the extension: token first, then permission.
+func (ses *session) handle(ctx context.Context, m *protocol.Message) (any, *protocol.Error) {
+	got := sha256.Sum256([]byte(m.Token))
+	if subtle.ConstantTimeCompare(got[:], ses.tokenHash[:]) != 1 || ses.revoked.Load() {
+		return nil, fail(protocol.CodeUnauthorized, "unknown or revoked token")
+	}
+	perm, ok := methodPerm[m.Method]
+	if !ok {
+		return nil, fail(protocol.CodeUnknownMethod, "unknown method "+cut(m.Method, 60))
+	}
+	if perm != "" && !ses.can(perm) {
+		return nil, ses.forbidden(perm)
+	}
+	decode := func(v any) *protocol.Error {
+		if err := json.Unmarshal(m.Params, v); err != nil {
+			return fail(protocol.CodeInvalidParams, "invalid params: "+err.Error())
+		}
+		return nil
+	}
+	switch m.Method {
+	case protocol.MethodInventoryList:
+		var p protocol.InventoryListParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return ses.inventoryList(ctx, p)
+	case protocol.MethodSourcesList:
+		inv, err := ses.r.s.inventory(ctx)
+		if err != nil {
+			return nil, ses.unavailable(err)
+		}
+		return sourcesOf(inv), nil
+	case protocol.MethodIssuesList:
+		inv, err := ses.r.s.inventory(ctx)
+		if err != nil {
+			return nil, ses.unavailable(err)
+		}
+		return issuesOf(inv), nil
+	case protocol.MethodAlertPublish:
+		var p protocol.AlertParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return struct{}{}, ses.publishAlert(ctx, p)
+	case protocol.MethodFetch:
+		var p protocol.FetchParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return ses.fetch(ctx, p)
+	}
+	var p protocol.StorageParams
+	if err := decode(&p); err != nil {
+		return nil, err
+	}
+	return ses.store(ctx, m.Method, p)
+}
+
+func (ses *session) unavailable(err error) *protocol.Error {
+	// The detail may name internal addresses: it goes to Cairn's log.
+	ses.r.s.Logf("extension %s : %v", ses.r.ext.ID, err)
+	return fail(protocol.CodeUnavailable, "Cairn cannot answer now")
+}
+
+func (ses *session) store(ctx context.Context, method string, p protocol.StorageParams) (any, *protocol.Error) {
+	st, id := ses.r.s.Store, ses.r.ext.ID
+	badKey := func(k string) bool { return len(k) > maxKey || !utf8.ValidString(k) || strings.ContainsRune(k, 0) }
+	if method != protocol.MethodStorageList && (p.Key == "" || badKey(p.Key)) || badKey(p.Prefix) {
+		return nil, fail(protocol.CodeInvalidParams, "key: 1 to 128 bytes of UTF-8")
+	}
+	var err error
+	switch method {
+	case protocol.MethodStorageGet:
+		var v json.RawMessage
+		if v, err = st.ExtensionData(ctx, id, p.Key); err == nil {
+			return protocol.StorageValue{Value: v}, nil
+		}
+	case protocol.MethodStorageSet:
+		if len(p.Value) == 0 {
+			return nil, fail(protocol.CodeInvalidParams, "value: missing")
+		}
+		if len(p.Value) > maxValue {
+			return nil, fail(protocol.CodeQuota, "value: 64 KiB at most")
+		}
+		ses.storage.Lock()
+		err = st.SetExtensionData(ctx, id, p.Key, p.Value, storageQuota)
+		ses.storage.Unlock()
+		if err == nil {
+			return struct{}{}, nil
+		}
+	case protocol.MethodStorageDelete:
+		if err = st.DeleteExtensionData(ctx, id, p.Key); err == nil {
+			return struct{}{}, nil
+		}
+	case protocol.MethodStorageList:
+		var keys []string
+		if keys, err = st.ExtensionKeys(ctx, id, p.Prefix, maxKeysListed); err == nil {
+			return protocol.StorageKeys{Keys: append([]string{}, keys...)}, nil
+		}
+	}
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return nil, fail(protocol.CodeNotFound, "no such key")
+	case errors.Is(err, store.ErrQuota):
+		return nil, fail(protocol.CodeQuota, "storage is full: 10 MiB at most")
+	}
+	return nil, ses.unavailable(err)
+}
+
+func (ses *session) publishAlert(ctx context.Context, p protocol.AlertParams) *protocol.Error {
+	if strings.TrimSpace(p.Title) == "" || utf8.RuneCountInString(p.Title) > 200 || len(p.Lines) > 15 {
+		return fail(protocol.CodeInvalidParams, "title: 1 to 200 characters; lines: 15 at most")
+	}
+	for i := range p.Lines {
+		p.Lines[i] = cut(p.Lines[i], 300)
+	}
+	if !ses.alerts.take(ses.r.s.Now()) {
+		return fail(protocol.CodeRateLimited, "too many alerts: 10 per hour")
+	}
+	ses.r.log.add(ses.r.s.Now(), "cairn", "alerte envoyée : "+p.Title)
+	if !ses.r.s.Alerts.Enabled() {
+		return fail(protocol.CodeUnavailable, "no alert channel is configured in Cairn")
+	}
+	ses.r.s.Alerts.Extension(ctx, ses.m.Name, p.Title, p.Lines, p.Resolved)
+	return nil
+}
+
+// --- inventory -----------------------------------------------------------------
+
+type inventoryCache struct {
+	mu   sync.Mutex
+	at   time.Time // when it was checked
+	inv  *core.Inventory
+	time time.Time
+}
+
+const inventoryFresh = 2 * time.Second
+
+// inventory returns the last saved inventory. It is shared by every
+// extension: nobody may change it.
+func (s *Supervisor) inventory(ctx context.Context) (*core.Inventory, error) {
+	return s.inventorySince(ctx, inventoryFresh)
+}
+
+// inventorySince accepts a copy checked less than age ago.
+func (s *Supervisor) inventorySince(ctx context.Context, age time.Duration) (*core.Inventory, error) {
+	c := &s.inv
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := s.Now()
+	if c.inv != nil && now.Sub(c.at) < age {
+		return c.inv, nil
+	}
+	at, err := s.Store.InventoryTime(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return &core.Inventory{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if c.inv == nil || !at.Equal(c.time) {
+		inv, err := s.Store.LatestInventory(ctx)
+		if err != nil {
+			return nil, err
+		}
+		c.inv, c.time = inv, at
+	}
+	c.at = now
+	return c.inv, nil
+}
+
+func (ses *session) inventoryList(ctx context.Context, p protocol.InventoryListParams) (any, *protocol.Error) {
+	perm, ok := kindPerm[p.Kind]
+	if !ok {
+		return nil, fail(protocol.CodeInvalidParams, "kind: unknown "+cut(p.Kind, 40))
+	}
+	if !ses.can(perm) {
+		return nil, ses.forbidden(perm)
+	}
+	if p.Offset < 0 || p.Limit < 0 {
+		return nil, fail(protocol.CodeInvalidParams, "offset, limit: 0 or more")
+	}
+	if p.Limit == 0 || p.Limit > maxPageItems {
+		p.Limit = maxPageItems
+	}
+	inv, err := ses.r.s.inventory(ctx)
+	if err != nil {
+		return nil, ses.unavailable(err)
+	}
+	var items any
+	total := 0
+	switch p.Kind {
+	case protocol.KindServers:
+		items, total = page(inv.Servers, p, serverOf)
+	case protocol.KindNodes:
+		items, total = page(inv.Nodes, p, nodeOf)
+	case protocol.KindBackups:
+		items, total = page(inv.Backups, p, backupOf)
+	case protocol.KindCustomers:
+		items, total = page(inv.Customers, p, func(c core.Customer) protocol.Customer {
+			return protocol.Customer{Ref: c.Ref.String(), Name: c.Name, Email: c.Email}
+		})
+	case protocol.KindServices:
+		items, total = page(inv.Services, p, serviceOf)
+	case protocol.KindDomains:
+		items, total = page(domainsOf(inv), p, func(d protocol.Domain) protocol.Domain { return d })
+	case protocol.KindTunnels:
+		items, total = page(inv.Tunnels, p, func(t core.Tunnel) protocol.Tunnel {
+			return protocol.Tunnel{Ref: t.Ref.String(), Name: t.Name, Status: t.Status}
+		})
+	}
+	raw, err := json.Marshal(items)
+	if err != nil {
+		return nil, ses.unavailable(err)
+	}
+	return protocol.InventoryListResult{CollectedAt: inv.CollectedAt, Total: total, Items: raw}, nil
+}
+
+func page[T, U any](list []T, p protocol.InventoryListParams, f func(T) U) ([]U, int) {
+	from := min(p.Offset, len(list))
+	to := min(from+p.Limit, len(list))
+	out := make([]U, 0, to-from)
+	for _, x := range list[from:to] {
+		out = append(out, f(x))
+	}
+	return out, len(list)
+}
+
+// The owner's address is personal data: a server does not give it.
+func serverOf(s core.Server) protocol.Server {
+	out := protocol.Server{Ref: s.Ref.String(), Name: s.Name, NodeID: s.NodeID, Suspended: s.Suspended}
+	for _, ip := range s.IPs {
+		out.IPs = append(out.IPs, ip.String())
+	}
+	return out
+}
+
+func nodeOf(n core.Node) protocol.Node {
+	return protocol.Node{Ref: n.Ref.String(), Name: n.Name, FQDN: n.FQDN, Status: n.Status, Maintenance: n.Maintenance}
+}
+
+func backupOf(b core.Backup) protocol.Backup {
+	out := protocol.Backup{Ref: b.Ref.String(), Time: b.CreatedAt, Bytes: b.Size, Failed: b.Failed()}
+	if b.Target != nil {
+		out.Target = b.Target.String()
+	}
+	return out
+}
+
+func serviceOf(s core.Service) protocol.Service {
+	return protocol.Service{Ref: s.Ref.String(), CustomerEmail: s.CustomerEmail, Product: s.Product, Name: s.Name, Status: string(s.Status), DueDate: s.DueDate}
+}
+
+// domainsOf puts the address records and the others together.
+func domainsOf(inv *core.Inventory) []protocol.Domain {
+	var out []protocol.Domain
+	for _, r := range inv.IPs {
+		if r.Label == "" {
+			continue
+		}
+		typ := "A"
+		if r.Addr.Is6() {
+			typ = "AAAA"
+		}
+		out = append(out, protocol.Domain{Ref: r.Ref.String(), Name: r.Label, Type: typ, Target: r.Addr.String()})
+	}
+	for _, r := range inv.Records {
+		out = append(out, protocol.Domain{Ref: r.Ref.String(), Name: r.Name, Type: r.Type, Target: r.Target})
+	}
+	return out
+}
+
+func sourcesOf(inv *core.Inventory) []protocol.Source {
+	errs := map[string]string{}
+	for _, e := range inv.Errors {
+		errs[e.Source] = e.Err
+	}
+	out := []protocol.Source{}
+	for _, s := range inv.Sources {
+		out = append(out, protocol.Source{Name: s.Name, Type: s.System, Kind: string(s.Kind), OK: s.OK, Error: errs[s.Name]})
+	}
+	return out
+}
+
+func issuesOf(inv *core.Inventory) []protocol.Issue {
+	out := []protocol.Issue{}
+	for _, f := range drift.Analyze(inv).Findings {
+		if len(out) == 1000 {
+			break
+		}
+		out = append(out, issueOf(f))
+	}
+	return out
+}
+
+func issueOf(f drift.Finding) protocol.Issue {
+	i := protocol.Issue{Code: f.Code, Severity: string(f.Severity), Message: f.Message}
+	for _, r := range []*core.SourceRef{f.Service, f.Server, f.DNS, f.Node, f.Backup} {
+		if r != nil {
+			i.Target = r.String()
+			break
+		}
+	}
+	return i
+}
