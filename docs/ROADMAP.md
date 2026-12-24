@@ -16,6 +16,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 7 | E. Validation | `cairn-extension-example` et ses scénarios de test | Tous les scénarios passent | Testé |
 | 7 bis | Espace client | Isolation par client, espace client et API client dans un processus à part, connexion OpenID Connect ([PORTAL.md](PORTAL.md)) | Aucun accès croisé entre deux clients | Testé |
 | 7 ter | Expirations | Alertes avant la fin des domaines (RDAP) et des certificats, page, réglages, dates saisies | Aucune date devinée, réseau local non contacté | Testé |
+| 7 quater | Tickets de support | Tickets ClientXCMS et Discord en lecture, reliés aux clients ([TICKETS.md](TICKETS.md)) | Aucun ticket enregistré ni montré hors de la permission `tickets` | Testé |
 | 8 | B3. Sauvegarde de Cairn | Sauvegarder et restaurer Cairn, restauration vérifiée | Une restauration complète testée | À faire |
 | 9 | F1. Supervision | Métriques Prometheus, historique, seuils | | À faire |
 | 10 | F2. Adaptateurs | Autres panels, facturations, IPAM, sur de vraies réponses de test | | À faire |

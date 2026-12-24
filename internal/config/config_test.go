@@ -132,3 +132,24 @@ func TestDefaultPlaces(t *testing.T) {
 		t.Fatalf("got %+v, %v", c, err)
 	}
 }
+
+func TestDiscordSource(t *testing.T) {
+	env := func(string) string { return "token" }
+	for _, c := range []struct {
+		guild, channels string
+		ok              bool
+	}{
+		{"100000000000000001", "110000000000000001, 110000000000000002", true},
+		{"100000000000000001", "", false},
+		{"mon-serveur", "110000000000000001", false},
+		{"100000000000000001", "110000000000000001,../users", false},
+	} {
+		s := Source{Name: "d", Type: "discord", TokenEnv: "T", Guild: c.guild, Channels: c.channels}
+		if err := s.Resolve(env); (err == nil) != c.ok {
+			t.Errorf("%+v: %v", c, err)
+		}
+		if s.URL != DiscordAPI {
+			t.Errorf("url = %q", s.URL)
+		}
+	}
+}

@@ -27,6 +27,11 @@
     <label class="field"><span class="field-label">Région (facultatif)</span><input name="region" value="{{print $in.Region}}" maxlength="60"></label>
     <label class="field"><span class="field-label">Forme des adresses</span><select name="addressing"><option value="">Automatique</option><option value="path" {{if eq $in.Addressing "path"}}selected{{end}}>serveur/bucket</option><option value="virtual" {{if eq $in.Addressing "virtual"}}selected{{end}}>bucket.serveur</option></select></label>
     {{end}}
+    {{if $i.Has "discord"}}
+    <label class="field"><span class="field-label">Identifiant du serveur Discord</span><input name="guild" value="{{print $in.Guild}}" inputmode="numeric" maxlength="20" required></label>
+    <label class="field"><span class="field-label">Identifiants des catégories ou salons de tickets</span><input name="channels" value="{{print $in.Channels}}" maxlength="500" required></label>
+    <p class="hint field-full">{{icon "code"}}<span>Dans Discord, active le mode développeur (Paramètres, Avancés), puis fais un clic droit sur le serveur ou la catégorie et choisis « Copier l'identifiant ». Sépare plusieurs identifiants par des virgules.</span></p>
+    {{end}}
     {{if $i.Has "panel"}}<label class="field"><span class="field-label">Panel utilisé derrière (facultatif)</span><select name="panel_type"><option value="">Aucun ou plusieurs</option><option value="pterodactyl" {{if eq $in.PanelType "pterodactyl"}}selected{{end}}>Pterodactyl</option><option value="pelican" {{if eq $in.PanelType "pelican"}}selected{{end}}>Pelican</option>{{if and $in.PanelType (ne $in.PanelType "pterodactyl") (ne $in.PanelType "pelican")}}<option value="{{print $in.PanelType}}" selected>{{print $in.PanelType}}</option>{{end}}</select></label>{{end}}
     {{if $i.Has "account"}}<label class="field"><span class="field-label">Identifiant du compte (facultatif)</span><input name="account" value="{{print $in.Account}}" maxlength="64"></label>{{end}}
     {{if $i.Has "datastore"}}<label class="field"><span class="field-label">Datastore (vide : tous)</span><input name="datastore" value="{{print $in.Datastore}}" maxlength="100"></label>{{end}}

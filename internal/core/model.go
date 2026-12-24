@@ -200,6 +200,7 @@ type Partial struct {
 	Tunnels   []Tunnel
 	VMs       []VM
 	Backups   []Backup
+	Tickets   int // open tickets; their content is never collected
 	// Warnings: what the source refused without making the rest useless.
 	Warnings []string
 }
@@ -231,7 +232,8 @@ type SourceInfo struct {
 	// error. False when it answered but refused (token, rights).
 	Unreachable bool `json:"unreachable,omitempty"`
 	// MaxAge is the expected backup interval of a backup source (0: default).
-	MaxAge time.Duration `json:"max_age,omitempty"`
+	MaxAge  time.Duration `json:"max_age,omitempty"`
+	Tickets int           `json:"tickets,omitempty"` // open tickets of a support source
 }
 
 // Collector reads a system. It must never write to it.

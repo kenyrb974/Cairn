@@ -466,6 +466,7 @@ func demoConfiguration(t testing.TB, s *Server, st *memory.Store) {
 		{Name: "pve", Type: "proxmox", URL: "https://pve.example.net:8006", Token: "demo"},
 		{Name: "pbs", Type: "pbs", URL: "https://pbs.example.net:8007", Token: "demo"},
 		{Name: "wings", Type: "pterodactyl-backups", URL: "https://panel.example.net", Token: "demo"},
+		{Name: "discord", Type: "discord", URL: config.DiscordAPI, Token: "demo", Guild: "100000000000000001", Channels: "110000000000000001"},
 		{Name: "drive", Type: "gdrive", URL: config.GoogleAPI, Token: "demo", Folder: "demo"},
 	}}
 	ctx := context.Background()

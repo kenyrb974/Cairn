@@ -47,6 +47,9 @@ func Collect(ctx context.Context, collectors []Collector, mapping Mapping, now f
 		if m, ok := c.(BackupSource); ok {
 			info.MaxAge = m.MaxAge()
 		}
+		if r.err == nil && r.p != nil {
+			info.Tickets = r.p.Tickets
+		}
 		inv.Sources = append(inv.Sources, info)
 		if r.err != nil {
 			inv.Errors = append(inv.Errors, CollectError{Source: c.Name(), Err: r.err.Error()})

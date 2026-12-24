@@ -104,6 +104,7 @@ type Server struct {
 	bg           sync.WaitGroup
 	hadAccounts  atomic.Bool
 	extUpdates   extUpdates
+	ticketCache  ticketCache
 }
 
 // actionLock is held while an action touches the sources.
@@ -238,6 +239,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /systeme/comptes/{name}/mot-de-passe", s.writer(store.PermUsers, s.userReset))
 	mux.HandleFunc("POST /systeme/comptes/{name}/2fa/retirer", s.writer(store.PermUsers, s.userTOTPOff))
 
+	s.ticketRoutes(mux)   // Support
 	s.settingsRoutes(mux) // Configuration
 	s.statusRoutes(mux)   // Communication
 	s.extensionRoutes(mux)

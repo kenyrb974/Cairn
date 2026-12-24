@@ -25,6 +25,7 @@ description: Règles de sécurité de Cairn à appliquer pour tout changement to
 
 - `customers` montre clients et services, `finance` montre les montants. Une page ouverte au staff n'affiche aucun montant sans vérifier `finance`.
 - `CanRead("billing")` exige `customers` **et** `finance` : n'utilise pas cet ancien nom dans une nouvelle page.
+- `tickets` montre les messages des clients : ils ne sont ni enregistrés, ni mis dans l'inventaire, l'API, les extensions ou les journaux (`docs/TICKETS.md`).
 - Un contenu partagé (recherche, tableau de bord, API) filtre chaque bloc selon la permission. Masquer le lien ne suffit pas.
 - Ajoute chaque page et formulaire à `TestRolesOnEveryPage` dans `internal/web/roles_test.go`.
 - Espace client : toute donnée passe par `Index.View` de `internal/tenant`, et l'accès est relu en base à chaque requête. Le service d'un autre client répond 404.

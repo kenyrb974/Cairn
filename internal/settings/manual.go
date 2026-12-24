@@ -25,6 +25,7 @@ const (
 	machinePrefix  = "manual:machine:"
 	servicePrefix  = "manual:service:"
 	linkPrefix     = "link:"
+	ticketPrefix   = "ticket-link:"
 )
 
 // LinkKey is the setting that links a service, by its reference.
@@ -85,7 +86,7 @@ var (
 )
 
 func (st *State) manual(list []store.Setting, bad func(string, error)) {
-	st.Links = core.Mapping{}
+	st.Links, st.TicketLinks = core.Mapping{}, map[string]string{}
 	for _, v := range list {
 		if id, ok := strings.CutPrefix(v.Key, customerPrefix); ok {
 			st.Customers = readEntry(st.Customers, id, v, bad)
@@ -100,6 +101,13 @@ func (st *State) manual(list []store.Setting, bad func(string, error)) {
 				continue
 			}
 			st.Links[ref] = server
+		} else if key, ok := strings.CutPrefix(v.Key, ticketPrefix); ok {
+			var customer string
+			if err := json.Unmarshal([]byte(v.Value), &customer); err != nil {
+				bad(v.Key, err)
+				continue
+			}
+			st.TicketLinks[key] = customer
 		}
 	}
 	slices.SortStableFunc(st.Customers, func(a, b Entry[ManualCustomer]) int { return byName(a.V.Name, b.V.Name) })
@@ -279,6 +287,17 @@ func (m *Manager) RemoveService(ctx context.Context, id string) error {
 // SaveLink links a service of a billing system to a server, by hand; ""
 // gives the choice back to Cairn. The caller checked both references.
 func (m *Manager) SaveLink(ctx context.Context, service, server, by string) error {
+	return m.saveText(ctx, LinkKey(service), server, by)
+}
+
+// SaveTicketLink ties a ticket contact (core.Ticket.LinkKey) to a customer;
+// "" unties it. The caller checked both.
+func (m *Manager) SaveTicketLink(ctx context.Context, key, customer, by string) error {
+	return m.saveText(ctx, ticketPrefix+key, customer, by)
+}
+
+// saveText sets a one-text setting whatever its version, or removes it.
+func (m *Manager) saveText(ctx context.Context, key, text, by string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	version := 0
@@ -287,15 +306,15 @@ func (m *Manager) SaveLink(ctx context.Context, service, server, by string) erro
 		return err
 	}
 	for _, v := range list {
-		if v.Key == LinkKey(service) {
+		if v.Key == key {
 			version = v.Version
 		}
 	}
 	switch {
-	case server != "":
-		err = m.put(ctx, LinkKey(service), server, nil, version, by)
+	case text != "":
+		err = m.put(ctx, key, text, nil, version, by)
 	case version > 0:
-		err = m.Store.DeleteSetting(ctx, LinkKey(service))
+		err = m.Store.DeleteSetting(ctx, key)
 	}
 	if err != nil {
 		return err

@@ -17,6 +17,7 @@ import (
 
 	"github.com/kenyrb974/cairn/adapters/clientxcms"
 	"github.com/kenyrb974/cairn/adapters/cloudflare"
+	"github.com/kenyrb974/cairn/adapters/discord"
 	"github.com/kenyrb974/cairn/adapters/gdrive"
 	"github.com/kenyrb974/cairn/adapters/localdir"
 	"github.com/kenyrb974/cairn/adapters/pbs"
@@ -271,6 +272,8 @@ func buildCollector(s config.Source) (core.Collector, error) {
 		return collector(proxmox.New(s.Name, s.URL, s.Token, s.CA()))
 	case "cloudflare":
 		return cloudflare.New(s.Name, s.URL, s.Token, s.Account), nil
+	case "discord":
+		return discord.New(s.Name, s.URL, s.Token, s.Guild, s.ChannelIDs()), nil
 	case "proxmox-backups":
 		return collector(proxmox.NewBackups(s.Name, s.URL, s.Token, s.CA(), s.Storage, s.Link, s.MaxAge))
 	case "pbs":

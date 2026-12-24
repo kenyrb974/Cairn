@@ -13,6 +13,7 @@ import (
 const (
 	PermIssues    = "issues"    // drift findings, all areas together
 	PermCustomers = "customers" // customers and services; write: suspend, unsuspend
+	PermTickets   = "tickets"   // support tickets and their messages; write: tie one to a customer
 	PermFinance   = "finance"   // profitability, ledger, payments, machine costs; write: entries, import
 	PermInfra     = "infra"     // servers, nodes, VMs, backups; write: refresh, direct panel action
 	PermNetwork   = "network"   // DNS, tunnels; write: linking accounts
@@ -62,10 +63,10 @@ var Roles = slices.Concat(JobRoles, AreaRoles)
 // rolePerms is the whole access table. Admin is absent: it holds every
 // permission, those added later included.
 var rolePerms = map[string][]string{
-	RoleCEO: {PermIssues, PermCustomers + writeSuffix, PermFinance + writeSuffix, PermInfra, PermNetwork,
+	RoleCEO: {PermIssues, PermCustomers + writeSuffix, PermTickets + writeSuffix, PermFinance + writeSuffix, PermInfra, PermNetwork,
 		PermStatus + writeSuffix, PermAudit, PermSources, PermUsers, PermExtensions},
 	RoleAccountant: {PermCustomers, PermFinance + writeSuffix},
-	RoleStaff:      {PermIssues, PermCustomers + writeSuffix, PermInfra, PermNetwork, PermStatus + writeSuffix},
+	RoleStaff:      {PermIssues, PermCustomers + writeSuffix, PermTickets + writeSuffix, PermInfra, PermNetwork, PermStatus + writeSuffix},
 	RoleTech:       {PermIssues, PermInfra + writeSuffix, PermNetwork + writeSuffix, PermStatus + writeSuffix, PermSources},
 
 	RoleBilling: {PermIssues, PermCustomers + writeSuffix, PermFinance + writeSuffix},

@@ -27,6 +27,7 @@ Deux cas ont été préparés dans la base de données, et non par un usage norm
 
 - Les dossiers `cas-limites/` : cas absents des captures (factures en attente ou refusées,
   client absent, dates SQL, sauvegardes échouées ou en cours...).
+- `clientxcms/v1/cas-limites/ticket*.json`, d'après le code source de ClientXCMS, et `discord/`, d'après sa documentation.
 - Tous les fichiers des autres systèmes, d'après le code source des panels (`ServerData` de
   Pelican) ou la forme attendue des API.
 

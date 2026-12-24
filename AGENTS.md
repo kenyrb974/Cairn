@@ -83,6 +83,7 @@ La CI vérifie aussi `gofmt` avec la version de Go de `go.mod` ; une version plu
 | Page de statut, annonces, incidents | `docs/STATUS.md` |
 | Extensions | `docs/EXTENSIONS.md` |
 | Espace client et son API | `docs/PORTAL.md` |
+| Tickets de support | `docs/TICKETS.md` |
 | Rôles et permissions | `internal/store/perms.go` |
 | Menu de la console | `internal/web/nav.go` |
 | Installation et sécurité en production | `docs/INSTALL.md` |
