@@ -1,0 +1,124 @@
+package tasks
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/overdue"
+)
+
+// Config is tasks.json. A task that is absent or disabled does not run.
+type Config struct {
+	TimeZone     string       `json:"time_zone,omitempty"`   // default Europe/Paris
+	ReportsDir   string       `json:"reports_dir,omitempty"` // default "reports"
+	Inventory    *Spec        `json:"inventory,omitempty"`
+	FinanceSync  *Spec        `json:"finance_sync,omitempty"`
+	DriftReport  *Spec        `json:"drift_report,omitempty"`
+	WeeklyReport *Spec        `json:"weekly_report,omitempty"`
+	Overdue      *OverdueSpec `json:"overdue,omitempty"`
+
+	Loc *time.Location `json:"-"`
+}
+
+type Spec struct {
+	Schedule string `json:"schedule"`
+	Disabled bool   `json:"disabled,omitempty"`
+}
+
+// OverdueSpec is the overdue task: a schedule, a mode and a policy.
+type OverdueSpec struct {
+	Spec
+	// Mode is "simulation" (default: report only) or "apply".
+	Mode string `json:"mode,omitempty"`
+	overdue.Policy
+}
+
+const (
+	ModeSimulation = "simulation"
+	ModeApply      = "apply"
+)
+
+// Task names, as used in tasks.json, the audit log ("task.<name>") and
+// `cairn tasks run -name`.
+const (
+	NameInventory    = "inventory"
+	NameFinanceSync  = "finance_sync"
+	NameDriftReport  = "drift_report"
+	NameWeeklyReport = "weekly_report"
+	NameOverdue      = "overdue"
+)
+
+// LoadConfig reads and validates tasks.json.
+func LoadConfig(path string) (*Config, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read tasks: %w", err)
+	}
+	var c Config
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&c); err != nil {
+		return nil, fmt.Errorf("parse tasks %s: %w", path, err)
+	}
+	if err := c.validate(); err != nil {
+		return nil, fmt.Errorf("tasks %s: %w", path, err)
+	}
+	return &c, nil
+}
+
+func (c *Config) validate() error {
+	if c.TimeZone == "" {
+		c.TimeZone = "Europe/Paris"
+	}
+	if c.ReportsDir == "" {
+		c.ReportsDir = "reports"
+	}
+	loc, err := time.LoadLocation(c.TimeZone)
+	if err != nil {
+		return fmt.Errorf("time_zone %q: %w", c.TimeZone, err)
+	}
+	c.Loc = loc
+	var errs []error
+	for name, s := range c.specs() {
+		if _, err := ParseSchedule(s.Schedule, loc); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+		}
+	}
+	if o := c.Overdue; o != nil {
+		switch o.Mode {
+		case "", ModeSimulation:
+			o.Mode = ModeSimulation
+		case ModeApply:
+		default:
+			errs = append(errs, fmt.Errorf("overdue: mode %q: want %q or %q", o.Mode, ModeSimulation, ModeApply))
+		}
+		o.Policy.Apply = o.Mode == ModeApply
+		o.Policy.Defaults()
+		if err := o.Policy.Validate(); err != nil {
+			errs = append(errs, fmt.Errorf("overdue: %w", err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// specs returns the enabled tasks by name.
+func (c *Config) specs() map[string]Spec {
+	m := map[string]Spec{}
+	add := func(name string, s *Spec) {
+		if s != nil && !s.Disabled {
+			m[name] = *s
+		}
+	}
+	add(NameInventory, c.Inventory)
+	add(NameFinanceSync, c.FinanceSync)
+	add(NameDriftReport, c.DriftReport)
+	add(NameWeeklyReport, c.WeeklyReport)
+	if c.Overdue != nil {
+		add(NameOverdue, &c.Overdue.Spec)
+	}
+	return m
+}

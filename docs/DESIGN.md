@@ -201,6 +201,35 @@ Une règle dont une source a échoué est marquée « non évaluée ». Sortie e
 3. **Exécution** : Cairn agit d'abord sur la facturation, qui propage normalement vers le panel via son module. Il relit ensuite le panel ; si l'état n'a pas suivi, il propose (nouvelle confirmation) d'agir directement sur le panel.
 4. **Journal** : une entrée avant l'action (intention) et une après (résultat), voir section 6.
 
+### 5.4 Tâches planifiées (`cairn tasks`, `cairn web -tasks`)
+
+Fichier `tasks.json` (modèle `tasks.example.json`, ignoré par git), séparé de `cairn.json`. Une tâche absente ou `"disabled": true` ne tourne pas. Plannings : `every 15m` (au moins 1 min), `daily 06:00`, `weekly mon 07:00`, à l'heure de `time_zone` (heure d'été comprise).
+
+| Tâche | Effet |
+|---|---|
+| `inventory` | relit les sources et enregistre l'inventaire (fait double emploi avec `cairn web -refresh` : l'un ou l'autre) |
+| `finance_sync` | importe les factures payées dans le livre des recettes, sans doublon |
+| `drift_report` | inventaire puis rapport d'écarts, écrit dans `reports_dir` |
+| `weekly_report` | sources, écarts, recettes de la semaine et du mois, bilan du journal d'audit sur 7 jours |
+| `overdue` | suspension des impayés (5.5) |
+
+- Une tâche à la fois, sous le même verrou que les actions de la console : une tâche et une action ne touchent jamais les sources en même temps. Un passage manqué (machine en veille) est fait une fois, pas rattrapé.
+- Chaque passage est au journal : `actor` = `cairn:tasks`, `action` = `task.<nom>`, `step` = `done` ou `failed`, résumé en `detail`.
+- Les rapports sont des fichiers `<tâche>-<date>.txt` et `.json` (droits 0600 : ils nomment des clients). Ils passent par une interface `Publisher` : les alertes (webhook, Discord, e-mail) pourront s'y brancher, avec le drapeau `Alert` posé quand un humain doit regarder.
+- Un seul processus doit faire tourner les tâches (`cairn web -tasks` ou `cairn tasks serve`), sinon elles passent deux fois.
+
+### 5.5 Suspension des impayés (tâche `overdue`, paquet `internal/overdue`)
+
+Candidat : service `active`, avec une échéance, d'une source de facturation lue sans erreur, dont l'échéance est dépassée d'au moins `grace_days` jours. Les plus anciens passent en premier.
+
+- **Simulation par défaut** (`"mode": "simulation"`) : le rapport dit ce qui serait fait, rien n'est écrit nulle part. Seul `"mode": "apply"` agit ; aucun champ JSON `apply` n'existe. `cairn tasks run -name overdue -simulate` force la simulation.
+- **Plafond** : au plus `max_per_run` suspensions par passage (5 par défaut, 50 au plus) ; le reste est reporté au passage suivant. Un service sans lien sûr est ignoré et n'use pas le plafond.
+- **Disjoncteur** : au-delà de `abort_above` candidats (20 par défaut), rien n'est fait : c'est en général une erreur de facturation ou d'import.
+- **Exclusions** : `exclude_services`, `exclude_customers` (e-mail), `exclude_products`, `sources`, et `max_days_overdue` pour écarter les échéances trop anciennes (produits à vie, dates non tenues).
+- **Même chemin que 5.3** : plan sur lien sûr, facturation d'abord, relecture, journal avant et après chaque écriture (`actor` = `cairn:overdue`). La règle tient lieu de première confirmation. L'action directe sur le panel (seconde confirmation) n'a lieu que si `panel_fallback` est vrai ; sinon le service est noté « facturation seule » et apparaît en D02.
+- Un passage qui agit écrit `overdue.run` au journal (intention, puis résumé) et s'arrête au premier échec. Si le journal est injoignable, rien n'est fait.
+- La réactivation après paiement reste du ressort de la facturation (ClientXCMS, WHMCS réactivent le service payé) ; Cairn ne réactive rien tout seul.
+
 ## 6. Journal d'audit
 
 Collection `audit` dans le stockage (section 7), en ajout seul : le code n'expose aucune méthode de modification ni de suppression. Un document par événement :
@@ -259,6 +288,8 @@ cmd/cairn/            point d'entrée et sous-commandes
 internal/core/        modèle, fusion, rapprochement
 internal/drift/       règles d'écarts
 internal/action/      plan, confirmation, exécution
+internal/overdue/     suspension des impayés (simulation, plafond, disjoncteur)
+internal/tasks/       plannings, tâches planifiées, rapports
 internal/audit/       journal d'audit
 internal/store/       interface Store, mongo/ et memory/
 internal/config/      lecture de cairn.json et des variables d'environnement
