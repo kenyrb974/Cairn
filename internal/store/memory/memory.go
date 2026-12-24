@@ -18,6 +18,7 @@ import (
 
 type Store struct {
 	finance.MemoryLedger
+	finance.MemoryBills
 	status.MemoryStatus
 	mu     sync.Mutex
 	invs   []*core.Inventory

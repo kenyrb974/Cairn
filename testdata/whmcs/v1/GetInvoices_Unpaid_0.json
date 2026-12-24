@@ -1,0 +1,3 @@
+{"result": "success", "totalresults": "1", "startnumber": 0, "numreturned": 1, "invoices": {"invoice": [
+  {"id": "902", "invoicenum": "2026-0046", "userid": "1", "firstname": "Alice", "lastname": "Martin", "companyname": "", "date": "2026-03-02", "duedate": "2026-03-09", "datepaid": "0000-00-00 00:00:00", "subtotal": "20.00", "credit": "0.00", "tax": "0.00", "total": "20.00", "taxrate": "0.00", "status": "Unpaid", "paymentmethod": "stripe", "currencycode": "EUR"}
+]}}

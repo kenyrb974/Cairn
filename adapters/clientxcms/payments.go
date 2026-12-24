@@ -26,6 +26,8 @@ type invoice struct {
 	Paymethod     string         `json:"paymethod"`
 	PaidAt        *string        `json:"paid_at"`
 	UpdatedAt     *string        `json:"updated_at"`
+	DueDate       *string        `json:"due_date"`
+	Balance       *finance.Cents `json:"balance"` // left to pay, when the version gives it
 	CustomerID    int            `json:"customer_id"`
 	Customer      *customer      `json:"customer"`
 	Items         []invoiceItem  `json:"items"`
@@ -85,6 +87,39 @@ func (a *Adapter) Payments(ctx context.Context, since time.Time) ([]finance.Paym
 					out = append(out, r)
 				}
 			}
+		}
+	}
+	return out, nil
+}
+
+// Unpaid returns the invoices waiting for a payment: pending, and failed
+// (a payment was tried and refused). Same key ability as Payments.
+func (a *Adapter) Unpaid(ctx context.Context, loc *time.Location) ([]finance.OpenInvoice, error) {
+	var out []finance.OpenInvoice
+	for _, status := range []string{"pending", "failed"} {
+		invs, err := fetchAll[invoice](ctx, a, "/api/application/invoices", url.Values{
+			"filter[status]": {status}, "include": {"customer,items"}, "sort": {"id"},
+		})
+		if err != nil {
+			return nil, fmt.Errorf("invoices %s: %w", status, err)
+		}
+		for _, inv := range invs {
+			o := finance.OpenInvoice{Source: "clientxcms:" + a.name, ExternalID: strconv.Itoa(inv.ID), Party: a.party(inv),
+				Reference: inv.InvoiceNumber, Amount: inv.Total, Services: a.services(inv)}
+			if o.Reference == "" {
+				o.Reference = "ClientXCMS #" + strconv.Itoa(inv.ID)
+			}
+			if inv.Balance != nil && *inv.Balance > 0 {
+				o.Amount = *inv.Balance
+			}
+			if inv.DueDate != nil && *inv.DueDate != "" {
+				due, err := parseTime(*inv.DueDate)
+				if err != nil {
+					return nil, fmt.Errorf("invoice %d due_date: %w", inv.ID, err)
+				}
+				o.Due = finance.DayIn(due, loc)
+			}
+			out = append(out, o)
 		}
 	}
 	return out, nil

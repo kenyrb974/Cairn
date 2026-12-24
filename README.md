@@ -109,12 +109,22 @@ cp finance.example.json finance.json          # ignoré par git : tes chiffres r
 go run ./cmd/cairn finance sync               # importe les factures payées (sans doublon)
 go run ./cmd/cairn finance ledger             # livre des recettes ; -kind purchase pour les achats ; -csv
 go run ./cmd/cairn finance report -year 2026  # filtres : -node, -offer, -source, -category ; -csv, -json
+go run ./cmd/cairn finance dues               # ce qu'il faut payer (URSSAF, CFE, fournisseurs) et les clients en retard
 go run ./cmd/cairn finance add-purchase -date 2026-02-15 -amount 49,90 -supplier OVH -method card -ref FR-123 -category matériel
 go run ./cmd/cairn finance cancel -seq 12 -reason "doublon"   # écriture d'annulation, jamais de modification
 go run ./cmd/cairn finance verify             # vérifie que rien n'a été modifié
 ```
 
 Permissions en plus : `invoices:index` pour ClientXCMS, `GetInvoices` et `GetInvoice` pour WHMCS.
+
+Dans la console, trois pages suivent qui paye, quand et avec quoi :
+
+- **À payer** : échéances URSSAF et CFE calculées depuis `finance.json` (section `dues`), factures fournisseurs, une fois ou répétées.
+  « Noter le paiement » garde le moyen (CB, virement…), la carte ou le compte utilisé, et inscrit l'écriture dans le livre.
+- **Impayés clients** : factures en attente de ClientXCMS et WHMCS et paiements attendus saisis à la main, du plus gros retard au plus récent.
+- **Règlements** : tout ce qui est entré et sorti, par moyen de paiement et par compte.
+
+Cairn **note** les paiements, il n'envoie jamais d'argent. Les montants URSSAF et CFE sont des estimations.
 
 ## Sauvegardes
 
@@ -140,7 +150,7 @@ Ce qui est mesuré, calcul de la disponibilité et reverse proxy : [docs/STATUS.
 ## Tâches planifiées et suspension des impayés
 
 Cairn peut faire tourner seul l'inventaire, l'import des paiements, un rapport d'écarts quotidien, un rapport
-hebdomadaire et la suspension des services impayés. Tout se règle dans `tasks.json` (ignoré par git) :
+hebdomadaire, les rappels d'échéances à payer et la suspension des services impayés. Tout se règle dans `tasks.json` (ignoré par git) :
 
 ```sh
 cp tasks.example.json tasks.json
@@ -243,7 +253,8 @@ curl -X POST -H "Authorization: Bearer cairn_…" -H "Content-Type: application/
 | `POST /api/v1/services/{ref}/suspend`, `/unsuspend` | `billing:write` | `confirm` = identifiant du service ; `confirm_server` autorise l'action directe sur le panel si le jeton a aussi `infra:write` |
 | `POST /api/v1/finance/entries` | `billing:write` | inscrit une recette ou un achat |
 | `POST /api/v1/finance/entries/{seq}/cancel` | `billing:write` | contre-écriture, `confirm` = le numéro |
-| `POST /api/v1/finance/sync` | `billing:write` | importe les factures payées |
+| `POST /api/v1/finance/dues/{key}/pay` | `billing:write` | note le paiement d'une échéance (n'envoie pas d'argent) |
+| `POST /api/v1/finance/sync` | `billing:write` | importe les factures payées et relit les impayés |
 | `POST /api/v1/inventory/refresh` | `infra:write` | relit les sources, enregistre l'inventaire |
 
 La liste complète est dans la console (Système › Documentation API) et en OpenAPI 3.1 sur `/api/v1/openapi.json`,
@@ -259,6 +270,7 @@ Cairn prévient sur Discord, Telegram, par e-mail ou sur n'importe quel webhook 
 | Anomalie grave | `drift` | un écart de gravité haute apparaît (D01, D02, D09, D10), puis quand il est résolu |
 | Source injoignable | `source` | une source ne répond plus à l'actualisation, puis quand elle répond de nouveau |
 | Action échouée | `action` | une suspension ou réactivation échoue ou reste à moitié faite, un import de paiements ou une actualisation échoue, une tâche planifiée échoue, ou la suspension des impayés s'arrête d'elle-même (trop de candidats) |
+| Échéance à payer | `due` | 7, 3 et 1 jours avant la date limite, le jour même, puis chaque semaine de retard (tâche planifiée `dues_reminder`) |
 
 Les canaux se déclarent dans la section `alerts` de `cairn.json` (voir `cairn.example.json`). Comme pour les sources,
 le fichier ne contient aucun secret : il nomme la variable d'environnement qui contient l'adresse du webhook,

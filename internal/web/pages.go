@@ -1,6 +1,8 @@
 package web
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"sort"
@@ -48,6 +50,7 @@ type dashboardData struct {
 	Capacity  []capacityRow
 	Audit     []store.AuditEvent
 	Finance   *financeSummary
+	Dues      *duesSummary
 	HasLedger bool
 }
 
@@ -144,6 +147,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	if who.CanRead(store.RoleBilling) {
 		d.Finance, d.HasLedger = s.financeSummary(r)
+		d.Dues = s.duesSummary(r.Context())
 	}
 
 	s.render(w, r, http.StatusOK, "dashboard", view{Title: "Tableau de bord", Nav: "dashboard", Snapshot: snap, Data: d})
@@ -187,6 +191,48 @@ func (s *Server) financeSummary(r *http.Request) (*financeSummary, bool) {
 	}
 	sum.CeilingPct = pctCents(sum.YearTurn, sum.Ceiling)
 	return sum, true
+}
+
+// duesSummary is what is late or next, on both sides.
+type duesSummary struct {
+	Late      finance.Cents
+	LateCount int
+	Next      *finance.Due
+	Owed      finance.Cents // late customer invoices
+	Debtors   int
+}
+
+func (s *Server) duesSummary(ctx context.Context) *duesSummary {
+	set, err := s.loadDues(ctx)
+	if err != nil {
+		if !errors.Is(err, errNoBillStore) {
+			s.Logf("web: dues: %v", err)
+		}
+		return nil
+	}
+	sum := &duesSummary{}
+	for _, d := range set.Dues {
+		switch {
+		case d.Kind == finance.Receipt || !d.Open():
+		case d.Late():
+			sum.Late += d.Remaining
+			sum.LateCount++
+		case sum.Next == nil && !d.Running:
+			sum.Next = &d
+		}
+	}
+	bs, _ := s.billStore()
+	recv, err := bs.Receivables(ctx)
+	if err != nil {
+		s.Logf("web: receivables: %v", err)
+	}
+	for _, p := range finance.BuildDebtors(recv, set.Dues, set.Entries, s.today()) {
+		if p.Late > 0 {
+			sum.Owed += p.Late
+			sum.Debtors++
+		}
+	}
+	return sum
 }
 
 func pctCents(part, total finance.Cents) int {

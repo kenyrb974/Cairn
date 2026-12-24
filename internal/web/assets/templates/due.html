@@ -1,0 +1,79 @@
+{{define "content"}}
+{{$d := .Data}}{{$x := $d.Due}}{{$in := $d.In}}{{$open := or (eq (print $x.State) "open") (eq (print $x.State) "partial")}}
+<div class="grid grid-1-1">
+  <section class="card">
+    <header class="card-head"><h2>{{if $x.Origin}}{{$x.Party}}{{else}}{{print $x.Party}}{{end}}</h2>{{if $open}}<span class="badge badge-{{daysTone $x.Days}}">{{daysLabel $x.Days}}</span>{{else if eq (print $x.State) "paid"}}<span class="badge badge-ok">Payée</span>{{else}}<span class="badge badge-muted">Classée sans paiement</span>{{end}}</header>
+    <dl class="facts">
+      <div><dt>Pour quoi</dt><dd>{{if $x.Origin}}{{$x.Label}}{{else}}{{dash (print $x.Label)}}{{end}}</dd></div>
+      <div><dt>Date limite</dt><dd>{{day $x.Date}}{{with $x.Repeat}}<span class="sub">{{repeat .}}</span>{{end}}</dd></div>
+      <div><dt>Montant</dt><dd class="strong">{{if $x.Unknown}}à renseigner{{else}}{{money $x.Amount}}{{end}}{{if $x.Estimated}}<span class="sub">estimation</span>{{end}}</dd></div>
+      <div><dt>Déjà payé</dt><dd>{{money $x.Paid}}</dd></div>
+      {{with $x.Reason}}<div><dt>Motif</dt><dd>{{print .}}</dd></div>{{end}}
+    </dl>
+    {{if $d.History}}
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>N°</th><th>Date</th><th>Payé avec</th><th class="num">Montant</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>{{range $d.History}}<tr><td class="mono">{{.Seq}}</td><td>{{day .Date}}</td><td>{{template "paidWith" .}}</td><td class="num{{if neg .Amount}} neg{{end}}">{{money .Amount}}</td><td>{{if not .Cancels}}<a class="small" href="/facturation/livre/{{.Seq}}/annuler">Annuler</a>{{end}}</td></tr>{{end}}</tbody>
+    </table>
+    </div>
+    {{end}}
+  </section>
+
+  <section class="card">
+    {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    {{if and $open $x.Running}}
+    <p>La période n'est pas terminée : il n'y a encore rien à payer.</p>
+    {{else if $open}}
+    <header class="card-head"><h2>Noter le paiement</h2></header>
+    <form class="form form-grid" method="post" action="{{dueURL $x.Key}}/payer">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <input type="hidden" name="seen" value="{{$in.Seen}}">
+      <label class="field"><span class="field-label">Montant payé (€)</span><input name="amount" value="{{print $in.Amount}}" inputmode="decimal" required></label>
+      <label class="field"><span class="field-label">Date du paiement</span><input type="date" name="date" value="{{print $in.Date}}" max="{{print $d.Today}}" required></label>
+      <label class="field"><span class="field-label">Payé avec</span>
+        <select name="method" required>
+          <option value="">Choisir…</option>
+          {{range $d.Methods}}<option value="{{index . 0}}" {{if eq $in.Method (index . 0)}}selected{{end}}>{{index . 1}}</option>{{end}}
+        </select></label>
+      <label class="field"><span class="field-label">Carte ou compte</span><input name="account" value="{{print $in.Account}}" list="comptes" maxlength="200" placeholder="Shine, Vivid, carte perso…"></label>
+      <label class="field field-full"><span class="field-label">Pièce (n° de facture, reçu…)</span><input name="reference" value="{{print $in.Reference}}" maxlength="200"></label>
+      <label class="field field-full"><span class="field-label">Note</span><textarea name="note" rows="2" maxlength="1000">{{print $in.Note}}</textarea></label>
+      <label class="check field-full"><input type="checkbox" name="settles" value="1" {{if $in.Settles}}checked{{end}}><span>Tout est réglé, même si le montant diffère<span class="sub">Décoche pour un paiement partiel.</span></span></label>
+      {{template "accountList" $d.Accounts}}
+      <div class="toolbar field-full"><button class="btn" type="submit">{{icon "check"}}Enregistrer le paiement</button></div>
+    </form>
+    {{else if eq (print $x.State) "skipped"}}
+    <form class="form" method="post" action="{{dueURL $x.Key}}/rouvrir">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <p>Cette échéance est classée sans paiement.</p>
+      <div class="toolbar"><button class="btn" type="submit">{{icon "refresh"}}Remettre dans la liste</button></div>
+    </form>
+    {{else}}
+    <p>Cette échéance est réglée. Pour corriger un paiement, annule son écriture : l'échéance redeviendra à payer.</p>
+    {{end}}
+  </section>
+</div>
+{{if $open}}
+<div class="grid grid-1-1">
+  <section class="card">
+    <header class="card-head"><h2>Rien à payer cette fois ?</h2></header>
+    <form class="form" method="post" action="{{dueURL $x.Key}}/classer">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">Pourquoi (déjà payé avant Cairn, déclaration à zéro…)</span><input name="reason" maxlength="200" required></label>
+      <div class="toolbar"><button class="btn btn-ghost" type="submit">Classer sans paiement</button></div>
+    </form>
+  </section>
+  {{if $x.BillID}}
+  <section class="card">
+    <header class="card-head"><h2>{{if $x.Repeat}}Arrêter la répétition{{else}}Supprimer cette échéance{{end}}</h2></header>
+    <form class="form" method="post" action="{{dueURL $x.Key}}/arreter">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <p class="muted">{{if $x.Repeat}}Les échéances futures disparaissent. Celles déjà passées restent à payer.{{else}}Pour une échéance saisie par erreur. Les paiements déjà notés restent dans le livre.{{end}}</p>
+      <div class="toolbar"><button class="btn btn-danger" type="submit">{{if $x.Repeat}}Arrêter{{else}}Supprimer{{end}}</button></div>
+    </form>
+  </section>
+  {{end}}
+</div>
+{{end}}
+{{end}}

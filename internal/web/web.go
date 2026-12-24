@@ -145,6 +145,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /facturation/livre/nouvelle", s.writer(bill, s.entryAdd))
 	mux.HandleFunc("GET /facturation/livre/{seq}/annuler", s.writer(bill, s.cancelForm))
 	mux.HandleFunc("POST /facturation/livre/{seq}/annuler", s.writer(bill, s.cancelEntry))
+	s.billRoutes(mux) // à payer, impayés, règlements
 	mux.HandleFunc("POST /facturation/import", s.writer(bill, s.syncPayments))
 
 	// Infra.

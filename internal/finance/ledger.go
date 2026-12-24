@@ -15,6 +15,10 @@ type Kind string
 const (
 	Receipt  Kind = "receipt"  // livre des recettes
 	Purchase Kind = "purchase" // registre des achats
+	// Levy is a contribution or tax paid (URSSAF, CFE...). It is not a
+	// purchase, and the report leaves it out: it already counts these as
+	// estimates.
+	Levy Kind = "levy"
 )
 
 // Entry is one immutable line of the receipts book or purchases register.
@@ -34,6 +38,10 @@ type Entry struct {
 	Products   []string  `json:"products,omitempty" bson:"products,omitempty"`
 	Services   []string  `json:"services,omitempty" bson:"services,omitempty"`
 	Note       string    `json:"note,omitempty" bson:"note,omitempty"`
+	Account    string    `json:"account,omitempty" bson:"account,omitempty"` // card or bank account used
+	Bill       string    `json:"bill,omitempty" bson:"bill,omitempty"`       // Due.Key this entry pays
+	Settles    bool      `json:"settles,omitempty" bson:"settles,omitempty"` // nothing is left to pay, whatever the amount
+	Planned    string    `json:"planned,omitempty" bson:"planned,omitempty"` // charge of finance.json, already counted by the report
 	Cancels    int64     `json:"cancels,omitempty" bson:"cancels,omitempty"`
 	RecordedAt time.Time `json:"recorded_at" bson:"recorded_at"`
 	RecordedBy string    `json:"recorded_by" bson:"recorded_by"`
@@ -77,7 +85,7 @@ type Ledger struct {
 // Append validates, chains and writes an entry. Seq, PrevHash, Hash,
 // RecordedAt and RecordedBy are set here.
 func (l *Ledger) Append(ctx context.Context, e Entry) (Entry, error) {
-	if e.Kind != Receipt && e.Kind != Purchase {
+	if e.Kind != Receipt && e.Kind != Purchase && e.Kind != Levy {
 		return e, fmt.Errorf("invalid kind %q", e.Kind)
 	}
 	if e.Date.IsZero() || e.Amount == 0 {
@@ -86,8 +94,8 @@ func (l *Ledger) Append(ctx context.Context, e Entry) (Entry, error) {
 	if e.Kind == Receipt && (e.Party == "" || e.Method == "" || e.Reference == "") {
 		return e, errors.New("a receipt needs the client, the payment method and a reference (livre des recettes)")
 	}
-	if e.Kind == Purchase && (e.Party == "" || e.Method == "" || e.Reference == "") {
-		return e, errors.New("a purchase needs the supplier, the payment method and a reference")
+	if e.Kind != Receipt && (e.Party == "" || e.Method == "" || e.Reference == "") {
+		return e, errors.New("a purchase or a levy needs the payee, the payment method and a reference")
 	}
 	if l.Actor == "" {
 		return e, errors.New("actor required")

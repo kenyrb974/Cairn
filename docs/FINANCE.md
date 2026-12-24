@@ -62,7 +62,39 @@ de charge. Sortie tableau, JSON ou CSV.
 Par nœud : CA des services rattachés à ce nœud (via les liens service ↔ serveur ↔ nœud
 de l'inventaire) moins le coût du nœud et de sa licence : rentabilité par machine.
 
-## 5. Limites connues
+## 5. Échéances, impayés et règlements
+
+Cairn **note** les paiements, il n'en fait aucun : tu paies sur le site de l'URSSAF, des impôts ou du
+fournisseur, puis tu l'inscris avec « Noter le paiement ».
+
+```json
+"dues": {"contributions": "quarterly", "since": "2026-10-01", "method": "card", "account": "Shine", "cfe": true}
+```
+
+| Champ | Sens |
+|---|---|
+| `contributions` | `monthly` ou `quarterly`, selon ton choix à l'URSSAF ; vide = pas d'échéances URSSAF |
+| `since` | date à partir de laquelle Cairn suit : ce qui était à payer avant n'apparaît pas en retard |
+| `method`, `account` | proposés d'avance dans le formulaire de paiement |
+| `cfe` | suit l'échéance CFE du 15 décembre |
+
+- **URSSAF** : 30 avril, 31 juillet, 31 octobre et 31 janvier au trimestre ; dernier jour du mois suivant au mois.
+  Première déclaration après la création : elle regroupe le trimestre de création et le suivant (au mois : le mois
+  de création et les trois suivants). Le montant est l'estimation de la section 3 ; note celui que l'URSSAF a demandé
+  et coche « Tout est réglé ».
+- **Dates qui tombent un week-end** : les sources se contredisent sur un report, Cairn garde donc la date de base, la plus prudente.
+- **CB** : l'URSSAF accepte la carte bancaire ou le télépaiement SEPA ; les conditions dépendent de ton compte (mandat actif, déclaration mensuelle).
+- **Fournisseurs** : une fois, ou répété chaque mois, trimestre ou année. « Déjà prévue dans finance.json » évite de compter deux
+  fois un loyer ou une licence qui y figure.
+- Le paiement d'une cotisation ou d'un impôt est une écriture de type `levy` : visible dans le livre et les règlements, mais pas
+  déduite du résultat, qui contient déjà l'estimation.
+- Annuler l'écriture d'un paiement remet l'échéance à payer. Un formulaire envoyé deux fois n'inscrit qu'un paiement.
+- **Impayés clients** : ClientXCMS (`pending`, `failed`) et WHMCS (`Unpaid`), lus par `finance sync`, la tâche `finance_sync` ou
+  « Relire la facturation ». Si une source ne répond pas, la dernière liste lue reste affichée avec l'erreur.
+  Ces lectures suivent la documentation et le code publics ; elles n'ont pas été essayées sur une vraie installation.
+- Les pénalités de retard ne sont pas calculées : Cairn ne sait pas si un client est un professionnel.
+
+## 6. Limites connues
 
 - Remboursements WHMCS non importés : les saisir avec `cairn finance cancel` ou `add-receipt` négatif.
 - L'ordre des numéros suit l'ordre d'inscription ; l'affichage du livre est trié par date
@@ -73,7 +105,7 @@ de l'inventaire) moins le coût du nœud et de sa licence : rentabilité par mac
 - Plafond micro (services) 83 600 € et franchise TVA services 37 500 € (seuil majoré 41 250 €),
   d'après economie.gouv.fr : valeurs à garder à jour dans `finance.json`.
 
-## 6. Hors périmètre
+## 7. Hors périmètre
 
 Émission de factures, TVA collectée et déclarations : ce sont les rôles de la facturation et
 de l'URSSAF. Les statuts au réel (EI, SASU, EURL) demandent un autre modèle de calcul et

@@ -17,6 +17,7 @@
         <option value="">Choisir…</option>
         {{range $d.Methods}}<option value="{{index . 0}}" {{if eq $in.Method (index . 0)}}selected{{end}}>{{index . 1}}</option>{{end}}
       </select></label>
+    <label class="field"><span class="field-label">Carte ou compte</span><input name="account" value="{{print $in.Account}}" list="comptes" maxlength="200" placeholder="Shine, Vivid, carte perso…"></label>
     <label class="field"><span class="field-label">Pièce justificative (n° de facture…)</span><input name="reference" value="{{$in.Reference}}" maxlength="200" required></label>
     <label class="field"><span class="field-label">Machine (finance.json)</span>
       <select name="node">
@@ -25,6 +26,7 @@
       </select></label>
     <label class="field"><span class="field-label">Catégorie (achats : matériel, licence, domaine…)</span><input name="category" value="{{$in.Category}}" maxlength="200"></label>
     <label class="field field-full"><span class="field-label">Note</span><textarea name="note" rows="3" maxlength="1000">{{$in.Note}}</textarea></label>
+    {{template "accountList" $d.Accounts}}
     <div class="toolbar field-full">
       <button class="btn" type="submit">{{icon "plus"}}Inscrire l'écriture</button>
       <a class="btn btn-ghost" href="/facturation/livre{{if eq $in.Kind "purchase"}}?kind=purchase{{end}}">Annuler</a>

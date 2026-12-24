@@ -108,10 +108,16 @@ cp finance.example.json finance.json          # ignored by git: your figures sta
 go run ./cmd/cairn finance sync               # imports paid invoices (no duplicates)
 go run ./cmd/cairn finance ledger             # receipts ledger; -kind purchase for purchases; -csv
 go run ./cmd/cairn finance report -year 2026  # filters: -node, -offer, -source, -category; -csv, -json
+go run ./cmd/cairn finance dues               # what to pay (URSSAF, CFE, suppliers) and late customers
 go run ./cmd/cairn finance add-purchase -date 2026-02-15 -amount 49,90 -supplier OVH -method card -ref FR-123 -category hardware
 go run ./cmd/cairn finance cancel -seq 12 -reason "duplicate"   # cancelling entry, never an edit
 go run ./cmd/cairn finance verify             # checks that nothing was changed
 ```
+
+In the console, three pages follow who pays, when and with what: **To pay** (URSSAF and CFE deadlines computed from the `dues`
+section of `finance.json`, supplier bills, one-off or repeating), **Unpaid by customers** (pending invoices of ClientXCMS and WHMCS, and
+expected payments entered by hand) and **Payments made and received** (by method and by card or account).
+Cairn **records** payments and never sends money. URSSAF and CFE amounts are estimates.
 
 Additional permissions: `invoices:index` for ClientXCMS, `GetInvoices` and `GetInvoice` for WHMCS.
 
@@ -212,7 +218,8 @@ curl -X POST -H "Authorization: Bearer cairn_…" -H "Content-Type: application/
 | `POST /api/v1/services/{ref}/suspend`, `/unsuspend` | `billing:write` | `confirm` = service ID; `confirm_server` allows the direct action on the panel if the token also has `infra:write` |
 | `POST /api/v1/finance/entries` | `billing:write` | records a receipt or a purchase |
 | `POST /api/v1/finance/entries/{seq}/cancel` | `billing:write` | reversing entry, `confirm` = the number |
-| `POST /api/v1/finance/sync` | `billing:write` | imports paid invoices |
+| `POST /api/v1/finance/dues/{key}/pay` | `billing:write` | records the payment of a deadline (sends no money) |
+| `POST /api/v1/finance/sync` | `billing:write` | imports paid invoices and reads the unpaid ones |
 | `POST /api/v1/inventory/refresh` | `infra:write` | reads the sources again, saves the inventory |
 
 The full list is in the console (System › API documentation) and as OpenAPI 3.1 at `/api/v1/openapi.json`,
@@ -222,7 +229,7 @@ The audit log names the author `api:<token name>/<id>`. API error messages are i
 ## Alerts
 
 Cairn warns you on Discord, Telegram, by email or on any webhook when a serious issue appears (`drift`), a source stops
-answering (`source`), or an action or scheduled task fails (`action`), and again when issues and sources are back to normal.
+answering (`source`), or an action or scheduled task fails (`action`), or a bill of yours is due soon or late (`due`), and again when issues and sources are back to normal.
 Channels are declared in the `alerts` section of `cairn.json` (see `cairn.example.json`); secrets stay in environment variables.
 A problem is sent once, then again every `repeat` (6 h by default, `"0"` for never). Messages are in French for now.
 

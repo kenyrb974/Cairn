@@ -40,6 +40,18 @@ type Settings struct {
 	Recurring []Recurring `json:"recurring"`
 	// VariableCostPct is the share of turnover eaten by payment fees etc.
 	VariableCostPct float64 `json:"variable_cost_pct"`
+
+	// Dues adds the URSSAF and CFE deadlines to the bills to pay.
+	Dues *DuesSettings `json:"dues,omitempty"`
+}
+
+// DuesSettings: which official deadlines to follow, and from when.
+type DuesSettings struct {
+	Contributions string `json:"contributions"`     // "monthly", "quarterly", or "" to leave URSSAF out
+	Since         Date   `json:"since"`             // earlier periods are considered settled
+	Method        string `json:"method,omitempty"`  // how you usually pay: card, sepa...
+	Account       string `json:"account,omitempty"` // card or account used
+	CFE           bool   `json:"cfe"`
 }
 
 type ACRE struct {
@@ -134,6 +146,14 @@ func (s *Settings) Validate() error {
 	}
 	if s.CreationDate.IsZero() {
 		errs = append(errs, errors.New("creation_date is required (CFE exemptions depend on it)"))
+	}
+	if d := s.Dues; d != nil {
+		if d.Contributions != "" && d.Contributions != Monthly && d.Contributions != Quarterly {
+			errs = append(errs, fmt.Errorf("dues.contributions %q: use monthly or quarterly", d.Contributions))
+		}
+		if d.Since.IsZero() {
+			errs = append(errs, errors.New("dues.since is required: the first period to follow"))
+		}
 	}
 	seen := map[string]bool{}
 	for _, n := range s.Nodes {

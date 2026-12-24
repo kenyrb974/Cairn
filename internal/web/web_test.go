@@ -288,6 +288,7 @@ func TestDemoServe(t *testing.T) {
 	inv := demoInventory()
 	inv.CollectedAt = time.Now().Add(-time.Minute)
 	st.SaveInventory(context.Background(), inv)
+	demoBills(t, s, st, time.Now())
 	demoStatus(t, st, time.Now().UTC(), true) // the status page is on /statut
 	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {

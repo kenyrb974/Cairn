@@ -51,6 +51,7 @@ func data(body map[string]any) []any {
 
 func TestAPIEveryRoute(t *testing.T) {
 	s, st := demoServer(t)
+	s.limiter = newLimiter(1000, 1000) // more routes than one token may call at once
 	h := handler(t, s)
 	tok := newToken(t, st, store.Scopes...)
 	for _, rt := range s.apiRoutes() {

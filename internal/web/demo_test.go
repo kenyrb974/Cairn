@@ -147,6 +147,7 @@ const demoSettings = `{
   "micro_ceiling": "83600",
   "vat_franchise": "37500",
   "variable_cost_pct": 2.5,
+  "dues": {"contributions": "quarterly", "since": "2026-07-01", "method": "card", "account": "Shine", "cfe": true},
   "nodes": [
     {"name": "eu1", "inventory": "pterodactyl:eu:1", "panel": "pterodactyl", "rent": "64,99", "other": "5"},
     {"name": "eu2", "inventory": "pterodactyl:eu:2", "panel": "pterodactyl", "rent": "39,99"},

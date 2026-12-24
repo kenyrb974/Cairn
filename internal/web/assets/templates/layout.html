@@ -26,6 +26,9 @@
       <a href="/facturation/clients" {{if eq .Nav "customers"}}aria-current="page"{{end}}>{{icon "users"}}<span>Clients</span></a>
       <a href="/facturation/services" {{if eq .Nav "services"}}aria-current="page"{{end}}>{{icon "receipt"}}<span>Services</span></a>
       <a href="/facturation/rentabilite" {{if eq .Nav "finance"}}aria-current="page"{{end}}>{{icon "chart"}}<span>Rentabilité</span></a>
+      <a href="/facturation/a-payer" {{if eq .Nav "payables"}}aria-current="page"{{end}}>{{icon "clock"}}<span>À payer</span></a>
+      <a href="/facturation/impayes" {{if eq .Nav "debtors"}}aria-current="page"{{end}}>{{icon "alert"}}<span>Impayés clients</span></a>
+      <a href="/facturation/reglements" {{if eq .Nav "settlements"}}aria-current="page"{{end}}>{{icon "check"}}<span>Règlements</span></a>
       <a href="/facturation/livre" {{if eq .Nav "ledger"}}aria-current="page"{{end}}>{{icon "book"}}<span>Livre des recettes</span></a>
       {{end}}
       {{if .Viewer.CanRead "infra"}}
@@ -79,7 +82,7 @@
     </header>
 
     {{if not .Snapshot.Present}}
-      {{if not (eq .Nav "ledger" "finance" "audit" "api" "tokens" "users" "account" "notices")}}
+      {{if not (eq .Nav "ledger" "finance" "audit" "api" "tokens" "users" "account" "notices" "payables" "debtors" "settlements")}}
       <div class="banner banner-info">{{icon "clock"}}<div><strong>Aucun inventaire pour l'instant.</strong> Lance <code>cairn inventory -save</code>, ou démarre la console avec <code>cairn web -refresh 15m</code> pour qu'elle le collecte toute seule.</div></div>
       {{end}}
     {{else if .Snapshot.Stale}}
