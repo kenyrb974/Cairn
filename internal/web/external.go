@@ -227,7 +227,7 @@ func (s *Server) externalLinkStart(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusUnprocessableEntity, problem)
 		return
 	}
-	if home, err := url.Parse(set.URL); err != nil || !strings.EqualFold(home.Host, r.Host) {
+	if home, err := url.Parse(set.URL); err != nil || !strings.EqualFold(home.Host, r.Host) || home.Path != mountOf(r) {
 		refuse(http.StatusConflict, "Ouvre Cairn à l'adresse "+set.URL+" pour lier une connexion externe.")
 		return
 	}

@@ -285,7 +285,7 @@ func (s *Server) Handler() (http.Handler, error) {
 		return nil, err
 	}
 	root.Handle("/", console)
-	return securityHeaders(s.recoverer(root)), nil
+	return mounted(securityHeaders(s.recoverer(root))), nil
 }
 
 // legacyPaths: old address prefix -> new one.

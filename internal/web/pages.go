@@ -793,5 +793,5 @@ func (s *Server) apiDocs(w http.ResponseWriter, r *http.Request) {
 		scheme = "https"
 	}
 	s.render(w, r, http.StatusOK, "apidocs", view{Title: "Documentation de l'API", Nav: "api", Snapshot: snap, Crumbs: []crumb{{"Jetons d'API", "/systeme/jetons"}},
-		Data: apiDocsData{Routes: s.apiRoutes(), Base: scheme + "://" + r.Host}})
+		Data: apiDocsData{Routes: s.apiRoutes(), Base: scheme + "://" + r.Host + mountOf(r)}})
 }
