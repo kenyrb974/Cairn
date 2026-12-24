@@ -106,7 +106,7 @@ func buildCollectors(cfg *config.Config) ([]core.Collector, error) {
 	for _, s := range cfg.Sources {
 		switch s.Type {
 		case "pterodactyl", "pelican":
-			a, err := pterodactyl.New(s.Name, s.Type, s.URL, s.Token)
+			a, err := pterodactyl.New(s.Name, s.Type, s.URL, s.Token, s.CAFile)
 			if err != nil {
 				errs = append(errs, err)
 				continue
@@ -140,7 +140,7 @@ func buildCollectors(cfg *config.Config) ([]core.Collector, error) {
 			}
 			cs = append(cs, a)
 		case "pterodactyl-backups", "pelican-backups":
-			a, err := pterodactyl.NewBackups(s.Name, strings.TrimSuffix(s.Type, "-backups"), s.URL, s.Token, s.Link, s.MaxAge)
+			a, err := pterodactyl.NewBackups(s.Name, strings.TrimSuffix(s.Type, "-backups"), s.URL, s.Token, s.CAFile, s.Link, s.MaxAge)
 			if err != nil {
 				errs = append(errs, err)
 				continue

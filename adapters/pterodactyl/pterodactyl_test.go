@@ -61,7 +61,7 @@ func fakePanel(t *testing.T, dir string) (*httptest.Server, *[]string) {
 
 func newTestAdapter(t *testing.T, system, url string) *Adapter {
 	t.Helper()
-	a, err := New("eu", system, url, "test-token")
+	a, err := New("eu", system, url, "test-token", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,8 +139,19 @@ func TestCollectNoRetryOn403(t *testing.T) {
 	}
 }
 
+func TestCAFileMustContainPEM(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(f, []byte("not a cert"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := New("eu", "pterodactyl", "https://p.example.com", "t", f)
+	if err == nil || !strings.Contains(err.Error(), "PEM") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestNewRejectsUnknownSystem(t *testing.T) {
-	if _, err := New("x", "wisp", "https://p.example.com", "t"); err == nil {
+	if _, err := New("x", "wisp", "https://p.example.com", "t", ""); err == nil {
 		t.Fatal("expected error")
 	}
 }

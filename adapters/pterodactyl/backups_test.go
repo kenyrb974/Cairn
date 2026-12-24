@@ -41,7 +41,7 @@ func clientPanel(t *testing.T, adminAll bool) *httptest.Server {
 func TestBackupsFromClientAPI(t *testing.T) {
 	for _, admin := range []bool{true, false} {
 		srv := clientPanel(t, admin)
-		a, err := NewBackups("eu-sauv", "pterodactyl", srv.URL, "ptlc_x", "eu", 0)
+		a, err := NewBackups("eu-sauv", "pterodactyl", srv.URL, "ptlc_x", "", "eu", 0)
 		if err != nil {
 			t.Fatal(err)
 		}

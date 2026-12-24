@@ -25,7 +25,8 @@ type Source struct {
 	// PanelType tells which panel the services of a billing source live on,
 	// when the billing system does not say it (WHMCS).
 	PanelType string `json:"panel_type,omitempty"`
-	// CAFile is an extra PEM CA for this source (self-signed Proxmox).
+	// CAFile is an extra PEM CA for this source (Proxmox, PBS,
+	// Pterodactyl or Pelican with a self-signed or private certificate).
 	CAFile string `json:"ca_file,omitempty"`
 
 	// Backup sources (see docs/BACKUPS.md).
