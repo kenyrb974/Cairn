@@ -168,7 +168,7 @@ La console est découpée en espaces, chacun ouvert à un rôle :
 |---|---|---|---|
 | Vue d'ensemble | tout compte | tableau de bord, anomalies | |
 | Facturation | `billing` | clients, services, rentabilité, livre des recettes | suspendre / réactiver un service, saisir une recette ou un achat, annuler une écriture, importer les paiements |
-| Infra | `infra` | serveurs, nodes, VM, place restante (mémoire et disque) et node conseillé pour le prochain serveur | actualiser l'inventaire, action directe sur le panel quand il n'a pas suivi la facturation |
+| Infra | `infra` | serveurs, nodes, VM | actualiser l'inventaire, action directe sur le panel quand il n'a pas suivi la facturation |
 | Réseau | `network` | DNS, tunnels | (lecture seule pour l'instant) |
 | Système | `admin` | journal, sources, documentation API | comptes, jetons d'API |
 
@@ -177,6 +177,9 @@ l'identifiant concerné, puis s'inscrit au journal (intention avant, résultat a
 Les formulaires sont protégés (jeton CSRF, même origine), les sessions expirent après 2 h d'inactivité
 et se ferment quand le mot de passe change ou que le compte est désactivé.
 Rendu côté serveur, une seule feuille de style (thème clair et sombre), aucun JavaScript.
+
+**Place restante.** Infra › Place restante additionne la mémoire et le disque vendus sur chaque node Pterodactyl ou Pelican,
+dit combien de serveurs d'une taille donnée rentrent encore, et conseille le node du prochain.
 
 **Double authentification.** Chaque compte peut l'activer dans Mon compte : Cairn affiche un QR code
 à scanner avec une application d'authentification (Aegis, 2FAS, Google Authenticator, Bitwarden…),

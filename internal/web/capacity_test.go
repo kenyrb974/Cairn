@@ -1,10 +1,13 @@
 package web
 
 import (
+	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/store/memory"
 )
 
 func TestRoom(t *testing.T) {
@@ -59,5 +62,47 @@ func TestRoomRejectsBadSizes(t *testing.T) {
 	}
 	if d := ix.room(url.Values{"ram": {"0.0001"}, "disk": {"0.0001"}}); d.Error != "" {
 		t.Error("a tiny size must not divide by zero")
+	}
+}
+
+// The page in French and in English, and on an empty store.
+func TestRoomPageRenders(t *testing.T) {
+	s, _ := demoServer(t)
+	h := handler(t, s)
+	for path, want := range map[string][]string{
+		"/infra/capacite": {"eu1", "eu2", "58 / 64 Go", "Conseillé"},
+	} {
+		res, body := get(t, h, path)
+		if res.StatusCode != http.StatusOK || strings.Contains(body, "<script") {
+			t.Errorf("%s: status %d", path, res.StatusCode)
+		}
+		for _, w := range want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: missing %q", path, w)
+			}
+		}
+	}
+
+	s, _ = demoServer(t)
+	s.Lang = "en"
+	h = handler(t, s)
+	for path, want := range map[string]string{
+		"/infra/capacite":         "without a memory or disk limit",
+		"/infra/capacite?ram=900": "No node has room",
+		"/infra/capacite?ram=x":   "Enter sizes",
+	} {
+		_, body := get(t, h, path)
+		if !strings.Contains(body, want) {
+			t.Errorf("%s: missing %q", path, want)
+		}
+		for _, line := range strings.Split(tagRe.ReplaceAllString(body, "\n"), "\n") {
+			if isFrench(line) {
+				t.Errorf("%s: French left: %q", path, strings.TrimSpace(line))
+			}
+		}
+	}
+
+	if res, _ := get(t, handler(t, &Server{Store: memory.New(), Version: "test"}), "/infra/capacite"); res.StatusCode != http.StatusOK {
+		t.Errorf("empty store: %d", res.StatusCode)
 	}
 }

@@ -150,7 +150,7 @@ The console is split into spaces, each open to one role:
 |---|---|---|---|
 | Overview | any account | dashboard, issues | |
 | Billing | `billing` | customers, services, profitability, receipts ledger | suspend / unsuspend a service, record a receipt or a purchase, cancel an entry, import payments |
-| Infra | `infra` | servers, nodes, VMs, room left (memory and disk) and the recommended node for the next server | refresh the inventory, direct action on the panel when it did not follow billing |
+| Infra | `infra` | servers, nodes, VMs | refresh the inventory, direct action on the panel when it did not follow billing |
 | Network | `network` | DNS, tunnels | (read-only for now) |
 | System | `admin` | audit log, sources, API documentation | accounts, API tokens |
 
@@ -159,6 +159,9 @@ the ID involved, then goes to the audit log (intent before, result after, under 
 Forms are protected (CSRF token, same origin), sessions expire after 2 h of inactivity
 and close when the password changes or the account is disabled.
 Server-side rendering, a single stylesheet (light and dark theme), no JavaScript.
+
+**Room left.** Infra › Room left adds up the memory and disk sold on each Pterodactyl or Pelican node, says how many
+servers of a given size still fit, and recommends the node for the next one.
 
 **Two-factor login.** Each account can turn it on in My account: scan the QR code with an authenticator app, then
 sign-in asks for a 6-digit code after the password. Ten single-use recovery codes are shown once. Lost phone: another
