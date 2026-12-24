@@ -32,6 +32,7 @@
       <p class="nav-section">Infra</p>
       <a href="/infra/serveurs" {{if eq .Nav "servers"}}aria-current="page"{{end}}>{{icon "server"}}<span>Serveurs</span></a>
       <a href="/infra/nodes" {{if eq .Nav "infrastructure"}}aria-current="page"{{end}}>{{icon "cpu"}}<span>Nodes et VM</span></a>
+      <a href="/infra/capacite" {{if eq .Nav "capacity"}}aria-current="page"{{end}}>{{icon "chart"}}<span>Place restante</span></a>
       <a href="/infra/sauvegardes" {{if eq .Nav "backups"}}aria-current="page"{{end}}>{{icon "archive"}}<span>Sauvegardes</span></a>
       {{end}}
       {{if .Viewer.CanRead "network"}}

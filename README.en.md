@@ -150,7 +150,7 @@ The console is split into spaces, each open to one role:
 |---|---|---|---|
 | Overview | any account | dashboard, issues | |
 | Billing | `billing` | customers, services, profitability, receipts ledger | suspend / unsuspend a service, record a receipt or a purchase, cancel an entry, import payments |
-| Infra | `infra` | servers, nodes, VMs | refresh the inventory, direct action on the panel when it did not follow billing |
+| Infra | `infra` | servers, nodes, VMs, room left (memory and disk) and the recommended node for the next server | refresh the inventory, direct action on the panel when it did not follow billing |
 | Network | `network` | DNS, tunnels | (read-only for now) |
 | System | `admin` | audit log, sources, API documentation | accounts, API tokens |
 

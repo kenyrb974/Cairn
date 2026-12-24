@@ -168,7 +168,7 @@ La console est découpée en espaces, chacun ouvert à un rôle :
 |---|---|---|---|
 | Vue d'ensemble | tout compte | tableau de bord, anomalies | |
 | Facturation | `billing` | clients, services, rentabilité, livre des recettes | suspendre / réactiver un service, saisir une recette ou un achat, annuler une écriture, importer les paiements |
-| Infra | `infra` | serveurs, nodes, VM | actualiser l'inventaire, action directe sur le panel quand il n'a pas suivi la facturation |
+| Infra | `infra` | serveurs, nodes, VM, place restante (mémoire et disque) et node conseillé pour le prochain serveur | actualiser l'inventaire, action directe sur le panel quand il n'a pas suivi la facturation |
 | Réseau | `network` | DNS, tunnels | (lecture seule pour l'instant) |
 | Système | `admin` | journal, sources, documentation API | comptes, jetons d'API |
 
