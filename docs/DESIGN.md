@@ -215,7 +215,8 @@ Fichier `tasks.json` (modèle `tasks.example.json`, ignoré par git), séparé d
 
 - Une tâche à la fois, sous le même verrou que les actions de la console : une tâche et une action ne touchent jamais les sources en même temps. Un passage manqué (machine en veille) est fait une fois, pas rattrapé.
 - Chaque passage est au journal : `actor` = `cairn:tasks`, `action` = `task.<nom>`, `step` = `done` ou `failed`, résumé en `detail`.
-- Les rapports sont des fichiers `<tâche>-<date>.txt` et `.json` (droits 0600 : ils nomment des clients). Ils passent par une interface `Publisher` : les alertes (webhook, Discord, e-mail) pourront s'y brancher, avec le drapeau `Alert` posé quand un humain doit regarder.
+- Les rapports sont des fichiers `<tâche>-<date>.txt` et `.json` (droits 0600 : ils nomment des clients). Ils passent par une interface `Publisher`, avec le drapeau `Alert` posé quand un humain doit regarder.
+- Alertes (D9) : une tâche en échec, et un passage `overdue` arrêté par le disjoncteur ou resté en « facturation seule », partent en événement `action`. Chaque inventaire enregistré par une tâche passe par le même `Monitor` que la console. `cairn tasks run` n'envoie que les échecs, faute de mémoire d'un passage à l'autre.
 - Un seul processus doit faire tourner les tâches (`cairn web -tasks` ou `cairn tasks serve`), sinon elles passent deux fois.
 
 ### 5.5 Suspension des impayés (tâche `overdue`, paquet `internal/overdue`)

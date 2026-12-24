@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
@@ -34,6 +35,7 @@ type Scheduler struct {
 	Timeout time.Duration // per run; default 10m
 	Now     func() time.Time
 	Logf    func(format string, args ...any)
+	Alerts  *alert.Monitor // told about each failed run (nil: none)
 	// After is time.After; tests replace it.
 	After func(time.Duration) <-chan time.Time
 }
@@ -146,6 +148,9 @@ func (s *Scheduler) run(ctx context.Context, t Task) (string, error) {
 			detail = summary + " ; " + detail
 		}
 		s.Logf("tâche %s : échec : %s", t.Name, detail)
+		if ctx.Err() == nil { // not when Cairn is being stopped
+			s.Alerts.ActionFailed(ctx, Actor, "task."+t.Name, "tasks", detail)
+		}
 	} else {
 		s.Logf("tâche %s : %s (%s)", t.Name, summary, s.Now().Sub(start).Round(time.Second))
 	}

@@ -10,6 +10,8 @@ cairn.exe
 cairn.json
 finance.json
 mapping.json
+tasks.json
+reports
 cairn.env
 cairn.env.bat
 *.pem

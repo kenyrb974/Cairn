@@ -23,7 +23,7 @@ Cairn does not replace existing tools. It connects them:
 4. **Announcements and maintenance**: announcements, scheduled maintenance windows, incident updates and information banners.
 5. **Network and Cloudflare tunnels**: quick setup of Cloudflare tunnels, DNS tracking and detection of orphan IPs.
 6. **Synchronised and safe actions**: suspend / unsuspend with confirmation, role-based access (`billing`, `infra`, `network`, `admin`) and a complete audit log.
-7. **Alerts and integrations**: configurable notifications (webhooks, Discord, email), JSON REST API (`/api/v1`) with scoped tokens and OpenAPI documentation.
+7. **Alerts and integrations**: Discord, Telegram, email and webhook alerts (serious issue, failed action, unreachable source, then back to normal), JSON REST API (`/api/v1`) with scoped tokens and OpenAPI documentation.
 8. **Financial tracking and profitability**: receipts ledger, purchase register, costs per node, contributions and break-even point.
 
 ## Principles
@@ -115,6 +115,24 @@ go run ./cmd/cairn finance verify             # checks that nothing was changed
 
 Additional permissions: `invoices:index` for ClientXCMS, `GetInvoices` and `GetInvoice` for WHMCS.
 
+## Scheduled tasks and overdue suspension
+
+Cairn can run the inventory, the payment import, a daily drift report, a weekly report and the
+suspension of overdue services by itself. Everything is set in `tasks.json` (ignored by git):
+
+```sh
+cp tasks.example.json tasks.json
+go run ./cmd/cairn tasks list                                 # enabled tasks and their next run
+go run ./cmd/cairn tasks run -name overdue -simulate          # who would be suspended, touching nothing
+go run ./cmd/cairn web -tasks tasks.json                      # next to the console, or: cairn tasks serve
+```
+
+Schedules: `every 15m`, `daily 06:00`, `weekly mon 07:00`, in `time_zone`. Reports go to `reports/` and each run to the audit log.
+
+Overdue suspension is **a simulation by default**: only `"mode": "apply"` acts. Even then it suspends at most
+`max_per_run` services per run (5), does nothing above `abort_above` candidates (20), respects the exclusions,
+and follows the same path as `cairn suspend`. The direct action on the panel needs `panel_fallback`.
+
 ## Web console
 
 On Windows, double-click `start.bat`: it builds Cairn, loads your tokens from `cairn.env.bat`
@@ -141,6 +159,11 @@ the ID involved, then goes to the audit log (intent before, result after, under 
 Forms are protected (CSRF token, same origin), sessions expire after 2 h of inactivity
 and close when the password changes or the account is disabled.
 Server-side rendering, a single stylesheet (light and dark theme), no JavaScript.
+
+**Two-factor login.** Each account can turn it on in My account: scan the QR code with an authenticator app, then
+sign-in asks for a 6-digit code after the password. Ten single-use recovery codes are shown once. Lost phone: another
+administrator removes it in System › Accounts, or `cairn user 2fa-off -name NAME` on the server.
+`cairn web -require-2fa` makes it mandatory for every account.
 
 ```sh
 go run ./cmd/cairn user add -name admin -roles admin        # initial password drawn at random, shown once
@@ -195,6 +218,18 @@ curl -X POST -H "Authorization: Bearer cairn_…" -H "Content-Type: application/
 The full list is in the console (System › API documentation) and as OpenAPI 3.1 at `/api/v1/openapi.json`,
 generated from the same table as the router. Amounts as decimal strings (`"12.50"`), 10 requests per second.
 The audit log names the author `api:<token name>/<id>`. API error messages are in French for now.
+
+## Alerts
+
+Cairn warns you on Discord, Telegram, by email or on any webhook when a serious issue appears (`drift`), a source stops
+answering (`source`), or an action or scheduled task fails (`action`), and again when issues and sources are back to normal.
+Channels are declared in the `alerts` section of `cairn.json` (see `cairn.example.json`); secrets stay in environment variables.
+A problem is sent once, then again every `repeat` (6 h by default, `"0"` for never). Messages are in French for now.
+
+```sh
+go run ./cmd/cairn alert test                 # sends a test message to every channel
+go run ./cmd/cairn web -refresh 15m           # watches continuously
+```
 
 ## License
 

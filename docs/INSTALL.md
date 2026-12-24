@@ -27,7 +27,7 @@ chmod 600 deploy/.env deploy/cairn.env
 
 1. Dans `deploy/.env`, mets deux mots de passe longs et différents, par exemple tirés avec `openssl rand -base64 32 | tr -d '/+='`.
    `MONGO_ROOT_PASSWORD` ne sert qu'à l'administration de MongoDB ; Cairn utilise `CAIRN_MONGO_PASSWORD`, limité à la base `cairn`.
-2. Dans `deploy/cairn.json`, garde tes sources et laisse la section `store` telle quelle : Compose fournit `CAIRN_MONGO_URI`.
+2. Dans `deploy/cairn.json`, garde tes sources et tes canaux d'alerte (ou retire la section `alerts`) et laisse la section `store` telle quelle : Compose fournit `CAIRN_MONGO_URI`.
    Tout fichier cité par `cairn.json` ou `cairn.env` (finance.json, certificat Proxmox, clé Google Drive, dossier de sauvegardes) doit être monté
    dans le conteneur : décommente les lignes correspondantes de `deploy/compose.yaml`, chemins vus depuis le conteneur (`/etc/cairn/...`).
 3. Dans `deploy/cairn.env`, mets les jetons des sources déclarées (droits minimaux : voir le [README](../README.md#démarrer)).
@@ -141,6 +141,19 @@ Pour une console réservée à ton équipe, ajoute une restriction par IP ou un 
 
 Sans reverse proxy, Cairn peut servir TLS lui-même : `cairn web -listen 0.0.0.0:8443 -tls-cert cert.pem -tls-key key.pem`.
 
+## Tâches planifiées et alertes
+
+Les tâches (`tasks.json`, voir le [README](../README.md#tâches-planifiées-et-suspension-des-impayés)) tournent à côté de la console avec `-tasks`.
+Elles écrivent leurs rapports dans `reports_dir`, qui doit être accessible en écriture alors que le reste ne l'est pas :
+
+- **Compose** : `cp tasks.example.json deploy/tasks.json`, mets `"reports_dir": "/reports"`, puis
+  `mkdir deploy/reports && sudo chown 65532:65532 deploy/reports` (l'utilisateur du conteneur), et décommente les deux volumes et la ligne `command` de `deploy/compose.yaml`.
+- **systemd** : copie `tasks.example.json` en `/etc/cairn/tasks.json` (mêmes droits que `cairn.json`), mets `"reports_dir": "/var/lib/cairn/reports"`,
+  et ajoute `-tasks /etc/cairn/tasks.json` à `ExecStart` avec `sudo systemctl edit --full cairn`.
+
+`-refresh` et la tâche `inventory` font la même chose : garde l'un des deux. La suspension des impayés reste en simulation tant que `mode` n'est pas `apply`.
+Les secrets des [alertes](../README.md#alertes) vont dans le même fichier que les jetons des sources ; vérifie les canaux avec `cairn alert test`.
+
 ## Langue
 
 La console est en français par défaut. `cairn web -lang en` la met en anglais par défaut ; chacun peut changer
@@ -153,7 +166,7 @@ Ce que Cairn fait de lui-même :
 - **Pas d'exposition par accident** : `cairn web` refuse d'écouter sur une adresse réseau sans TLS (ou `-tls-proxy`) et sans au moins un compte.
   Tant qu'aucun compte n'existe, la console est en lecture seule et réservée à la machine locale.
 - **Comptes et rôles** : chaque compte n'ouvre que ses espaces (`billing`, `infra`, `network`, `admin`). Mots de passe de 12 caractères au moins,
-  hachés (PBKDF2-SHA256) ; 5 essais de connexion puis un toutes les 12 s ; sessions fermées après 2 h d'inactivité, au changement de mot de passe et à la désactivation.
+  hachés (PBKDF2-SHA256) ; double authentification par compte, obligatoire pour tous avec `-require-2fa` ; 5 essais de connexion puis un toutes les 12 s ; sessions fermées après 2 h d'inactivité, au changement de mot de passe et à la désactivation.
 - **Formulaires** : jeton CSRF, vérification de l'origine, cookies `HttpOnly` et `SameSite=Strict`.
 - **Navigateur** : aucun JavaScript, politique CSP stricte, pas d'affichage dans un cadre.
 - **API** : un jeton par outil, limité à ses droits, avec date d'expiration ; seule l'empreinte SHA-256 est stockée ; 10 requêtes par seconde.

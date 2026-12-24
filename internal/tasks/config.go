@@ -105,6 +105,18 @@ func (c *Config) validate() error {
 	return errors.Join(errs...)
 }
 
+// SavesInventory reports whether an enabled task refreshes the stored
+// inventory, which is what the alerts watch.
+func (c *Config) SavesInventory() bool {
+	m := c.specs()
+	for _, name := range []string{NameInventory, NameDriftReport, NameWeeklyReport} {
+		if _, ok := m[name]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 // specs returns the enabled tasks by name.
 func (c *Config) specs() map[string]Spec {
 	m := map[string]Spec{}

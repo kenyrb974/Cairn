@@ -251,7 +251,7 @@ Cairn prévient sur Discord, Telegram, par e-mail ou sur n'importe quel webhook 
 |---|---|---|
 | Anomalie grave | `drift` | un écart de gravité haute apparaît (D01, D02, D09, D10), puis quand il est résolu |
 | Source injoignable | `source` | une source ne répond plus à l'actualisation, puis quand elle répond de nouveau |
-| Action échouée | `action` | une suspension ou réactivation échoue ou reste à moitié faite, un import de paiements ou une actualisation échoue |
+| Action échouée | `action` | une suspension ou réactivation échoue ou reste à moitié faite, un import de paiements ou une actualisation échoue, une tâche planifiée échoue, ou la suspension des impayés s'arrête d'elle-même (trop de candidats) |
 
 Les canaux se déclarent dans la section `alerts` de `cairn.json` (voir `cairn.example.json`). Comme pour les sources,
 le fichier ne contient aucun secret : il nomme la variable d'environnement qui contient l'adresse du webhook,
@@ -277,7 +277,7 @@ le jeton du bot ou le mot de passe SMTP.
 - `events` limite un canal à certains événements (tous par défaut). `repeat` rappelle un problème qui dure (6 h par défaut, `"0"` pour ne jamais rappeler).
 
 Une anomalie ou une panne n'est envoyée qu'une fois, puis rappelée selon `repeat`, et un message signale son retour à la normale.
-La surveillance suit chaque actualisation de l'inventaire : lance la console avec `-refresh 15m` pour qu'elle tourne seule.
+La surveillance suit chaque actualisation de l'inventaire : lance la console avec `-refresh 15m`, ou avec une tâche planifiée `inventory`, pour qu'elle tourne seule.
 Un canal en échec est noté dans la sortie de `cairn web` et n'empêche pas les autres.
 
 ```sh

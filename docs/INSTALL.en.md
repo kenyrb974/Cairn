@@ -27,7 +27,7 @@ chmod 600 deploy/.env deploy/cairn.env
 
 1. In `deploy/.env`, set two long, different passwords, for example drawn with `openssl rand -base64 32 | tr -d '/+='`.
    `MONGO_ROOT_PASSWORD` is only for administering MongoDB; Cairn uses `CAIRN_MONGO_PASSWORD`, limited to the `cairn` database.
-2. In `deploy/cairn.json`, keep your sources and leave the `store` section as it is: Compose provides `CAIRN_MONGO_URI`.
+2. In `deploy/cairn.json`, keep your sources and your alert channels (or remove the `alerts` section) and leave the `store` section as it is: Compose provides `CAIRN_MONGO_URI`.
    Every file named in `cairn.json` or `cairn.env` (finance.json, Proxmox certificate, Google Drive key, backup folder) must be mounted
    into the container: uncomment the matching lines in `deploy/compose.yaml`, with paths as the container sees them (`/etc/cairn/...`).
 3. In `deploy/cairn.env`, set the tokens of the declared sources (minimum rights: see the [README](../README.en.md#getting-started)).
@@ -141,6 +141,19 @@ For a console reserved to your team, add an IP allow list or a VPN (WireGuard, T
 
 Without a reverse proxy, Cairn can serve TLS itself: `cairn web -listen 0.0.0.0:8443 -tls-cert cert.pem -tls-key key.pem`.
 
+## Scheduled tasks and alerts
+
+Tasks (`tasks.json`, see the [README](../README.en.md#scheduled-tasks-and-overdue-suspension)) run next to the console with `-tasks`.
+They write their reports in `reports_dir`, which must be writable while everything else is not:
+
+- **Compose**: `cp tasks.example.json deploy/tasks.json`, set `"reports_dir": "/reports"`, then
+  `mkdir deploy/reports && sudo chown 65532:65532 deploy/reports` (the container's user), and uncomment the two volumes and the `command` line of `deploy/compose.yaml`.
+- **systemd**: copy `tasks.example.json` to `/etc/cairn/tasks.json` (same permissions as `cairn.json`), set `"reports_dir": "/var/lib/cairn/reports"`,
+  and add `-tasks /etc/cairn/tasks.json` to `ExecStart` with `sudo systemctl edit --full cairn`.
+
+`-refresh` and the `inventory` task do the same thing: keep one of them. Overdue suspension stays a simulation until `mode` is `apply`.
+The secrets of the [alerts](../README.en.md#alerts) go in the same file as the sources' tokens; check the channels with `cairn alert test`.
+
 ## Language
 
 The console is in French by default. `cairn web -lang en` makes English the default; everyone can switch
@@ -153,7 +166,7 @@ What Cairn does by itself:
 - **No accidental exposure**: `cairn web` refuses to listen on a network address without TLS (or `-tls-proxy`) and at least one account.
   Until an account exists, the console is read-only and limited to the local machine.
 - **Accounts and roles**: each account opens only its spaces (`billing`, `infra`, `network`, `admin`). Passwords of at least 12 characters,
-  hashed (PBKDF2-SHA256); 5 sign-in attempts, then one every 12 s; sessions closed after 2 h of inactivity, on password change and on disabling.
+  hashed (PBKDF2-SHA256); two-factor login per account, mandatory for all with `-require-2fa`; 5 sign-in attempts, then one every 12 s; sessions closed after 2 h of inactivity, on password change and on disabling.
 - **Forms**: CSRF token, origin check, `HttpOnly` and `SameSite=Strict` cookies.
 - **Browser**: no JavaScript, strict CSP, no framing.
 - **API**: one token per tool, limited to its scopes, with an expiry date; only the SHA-256 fingerprint is stored; 10 requests per second.

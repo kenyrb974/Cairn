@@ -18,10 +18,15 @@ services:
     volumes:
       - ./cairn.json:/etc/cairn/cairn.json:ro
       # - ./finance.json:/etc/cairn/finance.json:ro
+      # Scheduled tasks ("reports_dir": "/reports" in tasks.json; the folder must
+      # belong to user 65532), with the "command" line below:
+      # - ./tasks.json:/etc/cairn/tasks.json:ro
+      # - ./reports:/reports
       # - ./pve-root-ca.pem:/etc/cairn/pve-root-ca.pem:ro
       # Backup sources (docs/BACKUPS.md):
       # - ./gdrive-sa.json:/etc/cairn/gdrive-sa.json:ro   # and CAIRN_GDRIVE_KEY=/etc/cairn/gdrive-sa.json in cairn.env
       # - /srv/backups:/backups:ro                        # a "dir" source with "path": "/backups"
+    # command: ["web", "-listen", "0.0.0.0:8080", "-tls-proxy", "-refresh", "15m", "-tasks", "tasks.json"]
     ports:
       - "127.0.0.1:8080:8080"
     read_only: true

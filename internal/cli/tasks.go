@@ -11,6 +11,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tasks"
 )
@@ -43,7 +44,7 @@ func (f *tasksFlags) bind(fs *flag.FlagSet) {
 
 // scheduler loads tasks.json and cairn.json, opens the store and builds
 // the tasks. The caller closes the store.
-func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, logf func(string, ...any)) (*tasks.Scheduler, store.Store, error) {
+func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, oneShot bool, logf func(string, ...any)) (*tasks.Scheduler, store.Store, error) {
 	s, err := f.open(env)
 	if err != nil {
 		return nil, nil, err
@@ -52,20 +53,23 @@ func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, 
 	if err != nil {
 		return nil, nil, err
 	}
-	list, err := tasks.Build(cfg, sessionDeps(s, st, f.settings, f.settle))
+	alerts := s.monitor(logf)
+	deps := sessionDeps(s, st, alerts, f.settings, f.settle)
+	deps.OneShot = oneShot
+	list, err := tasks.Build(cfg, deps)
 	if err != nil {
 		st.Close(ctx)
 		return nil, nil, err
 	}
-	return &tasks.Scheduler{Tasks: list, Store: st, Timeout: f.timeout, Logf: logf}, st, nil
+	return &tasks.Scheduler{Tasks: list, Store: st, Timeout: f.timeout, Logf: logf, Alerts: alerts}, st, nil
 }
 
 // sessionDeps gives the tasks the adapters of cairn.json.
-func sessionDeps(s *session, st store.Store, financePath string, settle time.Duration) tasks.Deps {
+func sessionDeps(s *session, st store.Store, alerts *alert.Monitor, financePath string, settle time.Duration) tasks.Deps {
 	op := liveOperator{s}
 	return tasks.Deps{
 		Store: st, Collect: op.Collect, Resolve: op.Adapter, PaymentSources: op.PaymentSources(),
-		FinancePath: financePath, Settle: settle,
+		FinancePath: financePath, Settle: settle, Alerts: alerts,
 	}
 }
 
@@ -123,7 +127,7 @@ func tasksRun(fs *flag.FlagSet) func(Env) error {
 		}
 		ctx, cancel := f.context()
 		defer cancel()
-		s, st, err := f.scheduler(ctx, env, cfg, func(format string, args ...any) {
+		s, st, err := f.scheduler(ctx, env, cfg, true, func(format string, args ...any) {
 			fmt.Fprintf(env.Err, format+"\n", args...)
 		})
 		if err != nil {
@@ -154,7 +158,7 @@ func tasksServe(fs *flag.FlagSet) func(Env) error {
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
-		s, st, err := f.scheduler(ctx, env, cfg, stampedLog(env))
+		s, st, err := f.scheduler(ctx, env, cfg, false, stampedLog(env))
 		if err != nil {
 			return err
 		}

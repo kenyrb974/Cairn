@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/overdue"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
 )
@@ -209,5 +211,78 @@ func TestExampleFileLoads(t *testing.T) {
 	}
 	if c.Overdue == nil || c.Overdue.Policy.Apply || c.Overdue.Mode != ModeSimulation {
 		t.Fatal("the example must stay in simulation")
+	}
+}
+
+type sink struct{ titles, lines []string }
+
+func (*sink) Name() string          { return "sink" }
+func (*sink) Wants(alert.Kind) bool { return true }
+func (s *sink) Send(_ context.Context, e alert.Event) error {
+	s.titles = append(s.titles, e.Title)
+	s.lines = append(s.lines, e.Lines...)
+	return nil
+}
+
+func TestTasksSendAlerts(t *testing.T) {
+	ref := func(sys, inst, id string) core.SourceRef { return core.SourceRef{System: sys, Instance: inst, ID: id} }
+	due := time.Now().AddDate(0, 0, -30)
+	inv := &core.Inventory{
+		Sources: []core.SourceInfo{{Name: "main", Kind: core.KindBilling, OK: true}, {Name: "eu", Kind: core.KindPanel, OK: true}},
+		Services: []core.Service{
+			{Ref: ref("clientxcms", "main", "1"), Status: core.StatusActive, DueDate: due},
+			{Ref: ref("clientxcms", "main", "2"), Status: core.StatusActive, DueDate: due}},
+		Servers: []core.Server{{Ref: ref("pterodactyl", "eu", "9"), Suspended: true}},
+		Links:   []core.Link{{Service: ref("clientxcms", "main", "1"), Server: ref("pterodactyl", "eu", "9"), Method: core.LinkExternalID}},
+	}
+	c := &Config{ReportsDir: t.TempDir(), Inventory: &Spec{Schedule: "every 15m"},
+		Overdue: &OverdueSpec{Spec: Spec{Schedule: "daily 09:00"}, Policy: overdue.Policy{MaxPerRun: 1, AbortAbove: 1}}}
+	if err := c.validate(); err != nil {
+		t.Fatal(err)
+	}
+	if !c.SavesInventory() {
+		t.Error("the inventory task saves the inventory")
+	}
+	scheduler := func(out *sink, oneShot bool) *Scheduler {
+		m := &alert.Monitor{Notifiers: []alert.Notifier{out}}
+		list, err := Build(c, Deps{Store: memory.New(), Collect: func(context.Context) *core.Inventory { return inv },
+			Resolve: func(string) (any, bool) { return nil, false }, Alerts: m, OneShot: oneShot})
+		if err != nil {
+			t.Fatal(err)
+		}
+		list = append(list, Task{Name: "broken", Schedule: every{time.Hour}, Run: func(context.Context) (string, error) { return "", errors.New("boom") }})
+		return &Scheduler{Store: memory.New(), Tasks: list, Alerts: m}
+	}
+	ctx := context.Background()
+
+	// The inventory feeds the monitor, which reports a problem once.
+	out := &sink{}
+	s := scheduler(out, false)
+	s.RunNow(ctx, NameInventory)
+	s.RunNow(ctx, NameInventory)
+	if len(out.titles) != 1 || !strings.Contains(out.lines[0], "D01") {
+		t.Fatalf("inventory alerts: %q %q", out.titles, out.lines)
+	}
+
+	// A single run from the command line reports failures only.
+	out = &sink{}
+	s = scheduler(out, true)
+	s.RunNow(ctx, NameInventory)
+	if len(out.titles) != 0 {
+		t.Fatalf("one-shot inventory: %q", out.titles)
+	}
+	s.RunNow(ctx, "broken")
+	if len(out.titles) != 1 || !strings.Contains(out.titles[0], "task.broken") || !strings.Contains(strings.Join(out.lines, "\n"), "boom") {
+		t.Fatalf("failed task: %q %q", out.titles, out.lines)
+	}
+
+	// The circuit breaker is not an error, but needs a human.
+	out = &sink{}
+	s = scheduler(out, false)
+	if _, err := s.RunNow(ctx, NameOverdue); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.titles) != 1 || !strings.Contains(strings.Join(out.lines, "\n"), "abort_above") {
+		t.Fatalf("circuit breaker: %q %q", out.titles, out.lines)
 	}
 }

@@ -98,11 +98,11 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			RequireTOTP: *require2FA, Alerts: sess.monitor(logf)}
 		var sched *tasks.Scheduler
 		if tasksCfg != nil {
-			list, err := tasks.Build(tasksCfg, sessionDeps(sess, st, *settings, 3*time.Second))
+			list, err := tasks.Build(tasksCfg, sessionDeps(sess, st, srv.Alerts, *settings, 3*time.Second))
 			if err != nil {
 				return err
 			}
-			sched = &tasks.Scheduler{Tasks: list, Store: st, Lock: busy, Timeout: 10 * time.Minute, Logf: logf}
+			sched = &tasks.Scheduler{Tasks: list, Store: st, Lock: busy, Timeout: 10 * time.Minute, Logf: logf, Alerts: srv.Alerts}
 		}
 		hasCtx, cancelHas := context.WithTimeout(context.Background(), 30*time.Second)
 		hasAccounts, err := srv.HasAccounts(hasCtx)
@@ -154,8 +154,8 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		logf("console Cairn sur %s://%s (Ctrl-C pour arrêter)", scheme, *listen)
 		if srv.Alerts.Enabled() {
 			logf("alertes : %d canal(aux) configuré(s)", len(srv.Alerts.Notifiers))
-			if *refresh == 0 {
-				logf("alertes : sans -refresh, seules les actualisations et actions faites dans la console les déclenchent")
+			if *refresh == 0 && (tasksCfg == nil || !tasksCfg.SavesInventory()) {
+				logf("alertes : sans -refresh ni tâche qui relit l'inventaire, seules les actualisations et actions faites dans la console les déclenchent")
 			}
 		}
 		if !hasAccounts {

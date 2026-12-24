@@ -34,7 +34,7 @@ jobs:
             CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
               -ldflags "-s -w -X github.com/kenyrb974/cairn/internal/cli.Version=${VERSION}" \
               -o "dist/$name/$bin" ./cmd/cairn
-            cp LICENSE NOTICE README.md README.en.md cairn.example.json finance.example.json "dist/$name/"
+            cp LICENSE NOTICE README.md README.en.md cairn.example.json finance.example.json tasks.example.json "dist/$name/"
             cp -r deploy "dist/$name/deploy"
             if [ "$os" = windows ]; then
               (cd dist && zip -qr "$name.zip" "$name")

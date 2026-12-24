@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/action"
+	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/drift"
 	"github.com/kenyrb974/cairn/internal/finance"
@@ -28,8 +29,15 @@ type Deps struct {
 	PaymentSources []finance.PaymentSource
 	FinancePath    string // finance.json
 	Publisher      Publisher
-	Settle         time.Duration // wait before checking that a panel followed
-	Now            func() time.Time
+	// Alerts receives each inventory a task saves, and the overdue runs
+	// that need a human although they did not fail (nil: none).
+	Alerts *alert.Monitor
+	// OneShot is a single run from the command line: its monitor has no
+	// memory, so the inventory is not compared (every lasting problem
+	// would be sent again at each run; `cairn drift -alert` does that).
+	OneShot bool
+	Settle  time.Duration // wait before checking that a panel followed
+	Now     func() time.Time
 }
 
 // Report is the output of a reporting task.
@@ -113,6 +121,9 @@ func (b builder) collectAndSave(ctx context.Context) (*core.Inventory, error) {
 	inv := b.d.Collect(ctx)
 	if err := b.d.Store.SaveInventory(ctx, inv); err != nil {
 		return inv, fmt.Errorf("save inventory: %w", err)
+	}
+	if !b.d.OneShot {
+		b.d.Alerts.Inventory(context.WithoutCancel(ctx), inv)
 	}
 	return inv, nil
 }
@@ -260,10 +271,13 @@ func (b builder) overdue(ctx context.Context, p overdue.Policy) (string, error) 
 	}
 	var t bytes.Buffer
 	res.WriteText(&t, b.loc)
-	alert := res.Aborted != "" || res.Count(overdue.Failed) > 0 || res.Count(overdue.BillingOnly) > 0
-	perr := b.d.Publisher.Publish(ctx, Report{Task: NameOverdue, Title: "Suspension des impayés", Time: res.Time, Text: t.String(), Data: res, Alert: alert})
+	attention := res.Aborted != "" || res.Count(overdue.Failed) > 0 || res.Count(overdue.BillingOnly) > 0
+	perr := b.d.Publisher.Publish(ctx, Report{Task: NameOverdue, Title: "Suspension des impayés", Time: res.Time, Text: t.String(), Data: res, Alert: attention})
 	if err == nil && res.Count(overdue.Failed) > 0 {
 		err = errors.New("au moins une suspension a échoué, voir le rapport")
+	}
+	if attention && err == nil && perr == nil { // an error is reported by the scheduler
+		b.d.Alerts.ActionFailed(context.WithoutCancel(ctx), Actor, "task."+NameOverdue, "tasks", res.Summary())
 	}
 	return res.Summary(), errors.Join(err, perr)
 }
