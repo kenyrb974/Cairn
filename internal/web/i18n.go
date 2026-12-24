@@ -23,6 +23,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -142,6 +143,24 @@ var (
 	langAttrRe    = regexp.MustCompile(`<html lang="fr">`)
 	compareRe     = regexp.MustCompile(`\b(eq|ne)\b`)
 )
+
+// translatedTemplates keeps the rewritten templates: the layout and the shared
+// parts are used by every page, and rewriting them is slow.
+var translatedTemplates sync.Map // lang + "\x00" + French source -> string
+
+func translatedTemplate(src, lang string) string {
+	c := catalogs[lang]
+	if c == nil {
+		return src
+	}
+	key := lang + "\x00" + src
+	if v, ok := translatedTemplates.Load(key); ok {
+		return v.(string)
+	}
+	out := translateTemplate(src, c, lang)
+	translatedTemplates.Store(key, out)
+	return out
+}
 
 // translateTemplate rewrites a French template source for catalog c.
 func translateTemplate(src string, c *catalog, lang string) string {
