@@ -23,6 +23,7 @@ type Adapter struct {
 	system  string // "pterodactyl" or "pelican"
 	baseURL string
 	http    *httpx.Client
+	power   *httpx.Client // Client API, nil without a client key
 }
 
 // New builds an adapter. system must be "pterodactyl" or "pelican".

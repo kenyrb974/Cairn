@@ -4,6 +4,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"time"
 )
@@ -57,6 +58,11 @@ type Service struct {
 	PanelType     string        `json:"panel_type,omitempty"`  // e.g. "pterodactyl"
 	ServerHint    string        `json:"server_hint,omitempty"` // native panel server id, if known
 	IPs           []netip.Addr  `json:"ips,omitempty"`
+
+	// Typed in the console only (see manual.go).
+	CustomerRef string `json:"customer_ref,omitempty"`
+	HostRef     string `json:"host_ref,omitempty"` // the server or the machine it runs on
+	Note        string `json:"note,omitempty"`
 }
 
 // Server is a panel or hypervisor workload.
@@ -83,6 +89,7 @@ type Node struct {
 	// Maintenance: the panel does not place new servers on this node.
 	Maintenance bool       `json:"maintenance,omitempty"`
 	Resources   *Resources `json:"resources,omitempty"` // panel nodes; nil: unknown
+	Machine     *Machine   `json:"machine,omitempty"`   // typed in the console
 }
 
 // Resources is what a panel node offers and what its servers were promised
@@ -233,6 +240,31 @@ type Collector interface {
 	Kind() Kind
 	Collect(ctx context.Context) (*Partial, error)
 }
+
+// PowerState is what the panel says of a server's process, now.
+type PowerState struct {
+	State  string        `json:"state"` // offline, starting, running, stopping
+	Uptime time.Duration `json:"uptime"`
+}
+
+// ErrNoPower: the source has no key that may start or stop servers.
+var ErrNoPower = errors.New("no key to restart servers on this source")
+
+// Restarter is implemented by the panels that can restart a server. Both
+// methods take the server as the panel gave it (its UUID is needed).
+type Restarter interface {
+	PowerState(ctx context.Context, srv Server) (PowerState, error)
+	Restart(ctx context.Context, srv Server) error
+}
+
+// PowerChecker says whether the key given to restart servers works, without
+// touching any server. ErrPowerKey: it is not an administrator's.
+type PowerChecker interface {
+	CheckPower(ctx context.Context) error
+}
+
+// ErrPowerKey: the key works, but only for the servers of its owner.
+var ErrPowerKey = errors.New("the client key does not belong to an administrator")
 
 // Suspender is implemented only by adapters that support actions.
 type Suspender interface {

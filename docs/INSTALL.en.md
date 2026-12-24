@@ -31,7 +31,7 @@ chmod 600 deploy/.env deploy/cairn.env
    Every file named in `cairn.json` or `cairn.env` (finance.json, Proxmox certificate, Google Drive key, backup folder) must be mounted
    into the container: uncomment the matching lines in `deploy/compose.yaml`, with paths as the container sees them (`/etc/cairn/...`).
 3. In `deploy/cairn.env`, set the tokens of the declared sources (minimum rights: see the [README](../README.en.md#getting-started)).
-   To link Cloudflare accounts from the console, add `CAIRN_SECRET_KEY` (from `openssl rand -base64 32`): the container is read-only and cannot create its key.
+   To connect systems or link Cloudflare accounts from the console, add `CAIRN_SECRET_KEY` (from `openssl rand -base64 32`): the container is read-only and cannot create its key.
 4. Create the administrator account, then start:
 
 ```sh
@@ -151,7 +151,9 @@ Without a reverse proxy, Cairn can serve TLS itself: `cairn web -listen 0.0.0.0:
 
 ## Scheduled tasks and alerts
 
-Tasks (`tasks.json`, see the [README](../README.en.md#scheduled-tasks-and-overdue-suspension)) run next to the console with `-tasks`.
+The simplest way: set the tasks in the console, Settings › Configuration. Nothing to mount or restart.
+
+Otherwise, tasks (`tasks.json`, see the [README](../README.en.md#scheduled-tasks-and-overdue-suspension)) run next to the console with `-tasks`.
 They write their reports in `reports_dir`, which must be writable while everything else is not:
 
 - **Compose**: `cp tasks.example.json deploy/tasks.json`, set `"reports_dir": "/reports"`, then
@@ -161,6 +163,21 @@ They write their reports in `reports_dir`, which must be writable while everythi
 
 `-refresh` and the `inventory` task do the same thing: keep one of them. Overdue suspension stays a simulation until `mode` is `apply`.
 The secrets of the [alerts](../README.en.md#alerts) go in the same file as the sources' tokens; check the channels with `cairn alert test`.
+
+## Extensions
+
+[Extensions](EXTENSIONS.md) (in French) need a folder that Cairn can write to, and that nobody else changes. Add to `cairn.json`:
+
+```json
+"extensions": { "dir": "/var/lib/cairn/extensions" }
+```
+
+- **Compose**: the `cairn-state` volume of `deploy/compose.yaml` is mounted there.
+- **systemd**: the provided unit creates `/var/lib/cairn`. An extension written for Node.js needs `MemoryDenyWriteExecute=yes` removed; others do not.
+- Secret settings of extensions are sealed with `CAIRN_SECRET_KEY`: set it in both cases.
+- Run `cairn extensions` commands with the account and environment of the service (`systemd-run` as above, or `docker compose ... run --rm cairn extensions list`).
+
+Linux 5.13 or newer with Landlock enabled (`cat /sys/kernel/security/lsm`) is required, and Cairn must not run as root: otherwise it refuses to start an extension.
 
 ## Language
 
@@ -176,7 +193,7 @@ What Cairn does by itself:
 - **Accounts and roles**: each account opens only what its role allows (`ceo`, `accountant`, `staff`, `tech`, `admin`, or `billing`, `infra`, `network`). Passwords of at least 12 characters,
   hashed (PBKDF2-SHA256); two-factor login per account, mandatory for all with `-require-2fa`; 5 sign-in attempts, then one every 12 s; sessions closed after 2 h of inactivity, on password change and on disabling.
 - **Forms**: CSRF token, origin check, `HttpOnly` and `SameSite=Strict` cookies.
-- **Browser**: no JavaScript, strict CSP, no framing.
+- **Browser**: a single script, served by Cairn, on the pages of logged-in accounts; none on the login or status page; strict CSP, no framing.
 - **API**: one token per tool, limited to its scopes, with an expiry date; only the SHA-256 fingerprint is stored; 10 requests per second.
 - **Actions**: plan shown, ID to retype, audit entry before and after each write; nothing is done if MongoDB cannot be reached.
 

@@ -1,0 +1,698 @@
+package web
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/extension"
+	"github.com/kenyrb974/cairn/internal/extension/sandbox"
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/sdk/protocol"
+)
+
+// Extensions: installing, approving and watching them, and the pages and
+// blocks they describe. Cairn draws those itself: nothing an extension
+// says is HTML, and an account only sees the pages of an extension when it
+// may read everything that extension reads.
+
+const extensionsPath = "/systeme/extensions"
+
+func (s *Server) extensionRoutes(mux *http.ServeMux) {
+	const p = store.PermExtensions
+	read := func(h http.HandlerFunc) http.HandlerFunc { return s.space(p, s.withExtensions(h)) }
+	write := func(h http.HandlerFunc) http.HandlerFunc { return s.writer(p, s.withExtensions(h)) }
+	mux.HandleFunc("GET "+extensionsPath, read(s.extensions))
+	mux.HandleFunc("POST "+extensionsPath, s.slowUpload(p, s.writerUpTo(extension.MaxArchive+maxFormBytes, p, s.withExtensions(s.extensionInstall))))
+	mux.HandleFunc("POST "+extensionsPath+"/mises-a-jour", write(s.extensionUpdates))
+	mux.HandleFunc("GET "+extensionsPath+"/{id}", read(s.extensionPage))
+	mux.HandleFunc("GET "+extensionsPath+"/{id}/approuver", write(s.extensionApproval))
+	mux.HandleFunc("POST "+extensionsPath+"/{id}/{op}", write(s.extensionAct))
+
+	mux.HandleFunc("GET /extensions/{id}", s.extensionScreen)
+	mux.HandleFunc("GET /extensions/{id}/{path...}", s.extensionScreen)
+}
+
+func (s *Server) withExtensions(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.Extensions == nil {
+			_, snap, _ := s.loadInventory(r.Context())
+			s.render(w, r, http.StatusOK, "error", view{Title: "Extensions", Nav: "extensions", Snapshot: snap, Data: errorData{
+				Message: "Cette console ne gère pas les extensions : elle a été lancée sans configuration."}})
+			return
+		}
+		h(w, r)
+	}
+}
+
+// slowUpload gives an administrator the time to send an archive over a
+// slow line; for anyone else the short limit of the server stays.
+func (s *Server) slowUpload(perm string, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if viewerOf(r).CanWrite(perm) {
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(3 * time.Minute))
+		}
+		h(w, r)
+	}
+}
+
+// --- list ------------------------------------------------------------------------
+
+type extensionRow struct {
+	store.Extension
+	Manifest *extension.Manifest
+	Status   store.ExtensionStatus
+	Alive    bool
+	State    string // label
+	Tone     string
+	Update   *extension.Release // newer version on GitHub
+	Checked  string             // why nobody knows whether there is one
+}
+
+type extensionsData struct {
+	Rows  []extensionRow
+	Error string
+	Repo  string
+}
+
+// extUpdates remembers the last answers of GitHub, until Cairn stops.
+type extUpdates struct {
+	mu sync.Mutex
+	m  map[string]extUpdate
+}
+
+type extUpdate struct {
+	from string // version installed when asked
+	rel  *extension.Release
+	err  string
+}
+
+func (u *extUpdates) set(id string, x extUpdate) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.m == nil {
+		u.m = map[string]extUpdate{}
+	}
+	u.m[id] = x
+}
+
+func (u *extUpdates) of(e store.Extension) extUpdate {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if x := u.m[e.ID]; x.from == cmp.Or(e.Pending, e.Version) {
+		return x
+	}
+	return extUpdate{}
+}
+
+func extensionTone(state string) string {
+	switch state {
+	case extension.StateRunning:
+		return "ok"
+	case extension.StateFailed, extension.StateIncompatible:
+		return "bad"
+	case extension.StateInstalled, extension.StateStarting, extension.StateStopping, extension.StateUpdating, extension.StateWaiting:
+		return "warn"
+	}
+	return "muted"
+}
+
+func (s *Server) extensionRow(e store.Extension, st store.ExtensionStatus) (extensionRow, error) {
+	m, err := extension.ManifestOf(e, e.Version)
+	if err != nil {
+		return extensionRow{}, err
+	}
+	now := time.Now() // like the supervisor, not the clock of the demo
+	state := extension.StateOf(e, st, now)
+	up := s.extUpdates.of(e)
+	return extensionRow{Extension: e, Manifest: m, Status: st, Alive: extension.Alive(st, now), State: extension.StateLabel(state),
+		Tone: extensionTone(state), Update: up.rel, Checked: up.err}, nil
+}
+
+func (s *Server) extensionRows(ctx context.Context) ([]extensionRow, error) {
+	if s.Extensions == nil {
+		return nil, nil
+	}
+	list, err := s.Extensions.Store.Extensions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sts, err := s.Extensions.Store.ExtensionStatuses(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []extensionRow
+	for _, e := range list {
+		row, err := s.extensionRow(e, sts[e.ID])
+		if err != nil {
+			s.Logf("web: extension %s: %v", e.ID, err)
+			continue
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
+func (s *Server) extensions(w http.ResponseWriter, r *http.Request) {
+	s.showExtensions(w, r, http.StatusOK, "", "")
+}
+
+func (s *Server) showExtensions(w http.ResponseWriter, r *http.Request, status int, repo, problem string) {
+	rows, err := s.extensionRows(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	_, snap, _ := s.loadInventory(r.Context())
+	s.render(w, r, status, "extensions", view{Title: "Extensions", Nav: "extensions", Snapshot: snap, Back: extensionsPath,
+		Data: extensionsData{Rows: rows, Error: problem, Repo: repo}})
+}
+
+func (s *Server) github() *extension.GitHub {
+	if s.GitHub != nil {
+		return s.GitHub
+	}
+	return &extension.GitHub{}
+}
+
+func (s *Server) extensionInstall(w http.ResponseWriter, r *http.Request) {
+	repoText := strings.TrimSpace(r.PostFormValue("repo"))
+	refuse := func(problem string) {
+		s.showExtensions(w, r, http.StatusUnprocessableEntity, repoText, problem)
+	}
+	unsigned := r.PostFormValue("unsigned") == "1"
+	actor := viewerOf(r).Name()
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	var in *extension.Installed
+	file, head, err := r.FormFile("archive")
+	switch {
+	case err == nil:
+		defer file.Close()
+		o := extension.Offer{Archive: file, Source: "fichier " + head.Filename, AllowUnsigned: unsigned, SHA256: strings.TrimSpace(r.PostFormValue("sha256"))}
+		if sig, _, serr := r.FormFile("signature"); serr == nil {
+			o.Signature, serr = io.ReadAll(io.LimitReader(sig, 4097))
+			sig.Close()
+			if serr != nil {
+				refuse("Signature illisible.")
+				return
+			}
+		}
+		in, err = s.Extensions.Install(ctx, actor, o)
+	case repoText != "":
+		repo, tag, ok := extension.ParseGitHub(repoText)
+		if !ok {
+			refuse("Dépôt GitHub attendu sous la forme propriétaire/dépôt, ou son adresse complète.")
+			return
+		}
+		in, err = s.Extensions.InstallGitHub(ctx, s.github(), actor, repo, tag, "", unsigned)
+	default:
+		refuse("Choisis une archive, ou indique un dépôt GitHub.")
+		return
+	}
+	if err != nil {
+		refuse(extensionError(err))
+		return
+	}
+	s.installed(w, r, in)
+}
+
+func extensionError(err error) string {
+	if errors.Is(err, extension.ErrUnsigned) {
+		return "Cette extension n'est pas signée : rien ne prouve qui l'a faite. Si tu fais confiance à cette archive, coche « Accepter sans signature »."
+	}
+	return "Rien n'a été fait : " + err.Error()
+}
+
+// installed sends to the next step after an installation or an update.
+func (s *Server) installed(w http.ResponseWriter, r *http.Request, in *extension.Installed) {
+	m, x := in.Manifest, in.Extension
+	to := extensionsPath + "/" + m.ID
+	switch {
+	case len(in.NewPermissions) > 0:
+		s.notify(r, &flash{Tone: "warn", Title: "La mise à jour demande plus de permissions qu'avant : elle attend ton accord. L'ancienne version continue."})
+		to += "/approuver"
+	case x.GrantedAt.IsZero():
+		s.notify(r, &flash{Tone: "ok", Title: "Extension installée. Elle ne tourne pas encore : lis ce qu'elle demande."})
+		to += "/approuver"
+	case x.Enabled:
+		s.notify(r, &flash{Tone: "ok", Title: "Mise à jour installée. Si elle ne marche pas, Cairn revient seul à la version d'avant."})
+	default:
+		s.notify(r, &flash{Tone: "ok", Title: "Mise à jour installée. L'extension reste désactivée."})
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
+}
+
+func (s *Server) extensionUpdates(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Extensions.Store.Extensions(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+	defer cancel()
+	found := 0
+	for _, e := range list {
+		x := extUpdate{from: cmp.Or(e.Pending, e.Version)}
+		if x.rel, err = s.github().Newer(ctx, e); err != nil {
+			x.err = err.Error()
+		}
+		if x.rel != nil {
+			found++
+		}
+		s.extUpdates.set(e.ID, x)
+	}
+	f := &flash{Tone: "ok", Title: "Aucune mise à jour trouvée."}
+	if found > 0 {
+		f.Title = fmt.Sprintf("%d mise(s) à jour disponible(s).", found)
+	}
+	s.notify(r, f)
+	http.Redirect(w, r, extensionsPath, http.StatusSeeOther)
+}
+
+// --- one extension -----------------------------------------------------------------
+
+type permissionRow struct {
+	extension.PermInfo
+	New bool
+}
+
+type settingRow struct {
+	extension.ConfigField
+	Value string // never a secret
+	Set   bool
+}
+
+type extensionData struct {
+	extensionRow
+	Permissions []permissionRow
+	Hosts       []string // labels of the settings that open an address
+	Settings    []settingRow
+	Package     store.ExtensionPackage
+	Fingerprint string
+	Confined    bool
+	MemoryMax   int64
+	CPUMax      int
+	Logs        []string
+	UsedBy      []string
+	DataCopy    bool // a rollback can restore the data
+	Error       string
+	// Approval only: the version to approve and exactly what it asks for.
+	Approve string
+	Asked   []string
+}
+
+func (s *Server) extensionData(ctx context.Context, id string) (*extensionData, error) {
+	rows, err := s.extensionRows(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(rows, func(x extensionRow) bool { return x.ID == id })
+	if i < 0 {
+		return nil, store.ErrNotFound
+	}
+	d := &extensionData{extensionRow: rows[i]}
+	m := d.Manifest
+	d.Package, _ = extension.Package(d.Extension, d.Version)
+	d.Fingerprint = extension.KeyFingerprint(d.Package.SignedBy)
+	d.Confined = d.Status.Confinement == string(sandbox.Confined)
+	d.MemoryMax, d.CPUMax = m.MemoryBytes(), m.CPUPercent()
+	d.DataCopy = d.Previous != "" && s.Extensions.HasDataCopy(d.Extension)
+	d.ask(m, nil)
+	settings := m
+	if d.Pending != "" {
+		if settings, err = extension.ManifestOf(d.Extension, d.Pending); err != nil {
+			return nil, err
+		}
+	}
+	for _, f := range settings.Config {
+		row := settingRow{ConfigField: f, Set: d.Config[f.Key] != ""}
+		if f.Type != "secret" {
+			row.Value = cmp.Or(d.Config[f.Key], f.Default)
+		}
+		d.Settings = append(d.Settings, row)
+	}
+	for _, x := range rows {
+		if slices.ContainsFunc(x.Manifest.Dependencies, func(dep extension.Dependency) bool { return dep.ID == id }) {
+			d.UsedBy = append(d.UsedBy, x.ID)
+		}
+	}
+	return d, nil
+}
+
+func (d *extensionData) ask(m *extension.Manifest, had []string) {
+	d.Permissions, d.Hosts = nil, nil
+	for _, p := range m.Permissions {
+		d.Permissions = append(d.Permissions, permissionRow{extension.DescribePermission(p), had != nil && !slices.Contains(had, p)})
+	}
+	for _, f := range m.Config {
+		if f.Type == "url" {
+			d.Hosts = append(d.Hosts, f.Label)
+		}
+	}
+}
+
+func (s *Server) loadExtension(w http.ResponseWriter, r *http.Request) *extensionData {
+	d, err := s.extensionData(r.Context(), r.PathValue("id"))
+	if errors.Is(err, store.ErrNotFound) {
+		s.notFound(w, r)
+		return nil
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return nil
+	}
+	return d
+}
+
+func (s *Server) renderExtension(w http.ResponseWriter, r *http.Request, status int, page string, d *extensionData) {
+	_, snap, _ := s.loadInventory(r.Context())
+	v := view{Title: d.Manifest.Name, Nav: "extensions", Snapshot: snap, Back: extensionsPath + "/" + d.ID, Crumbs: []crumb{{"Extensions", extensionsPath}}, Data: d}
+	if page == "extension_approve" {
+		v.Title, v.Back = "Approuver une extension", v.Back+"/approuver"
+	}
+	s.render(w, r, status, page, v)
+}
+
+func (s *Server) extensionPage(w http.ResponseWriter, r *http.Request) {
+	s.showExtension(w, r, http.StatusOK, "")
+}
+
+func (s *Server) showExtension(w http.ResponseWriter, r *http.Request, status int, problem string) {
+	d := s.loadExtension(w, r)
+	if d == nil {
+		return
+	}
+	d.Error = problem
+	var err error
+	if d.Logs, err = extension.ReadLog(s.Extensions.Dir, d.ID, 200); err != nil {
+		s.Logf("web: extension %s: %v", d.ID, err)
+	}
+	s.renderExtension(w, r, status, "extension", d)
+}
+
+func (s *Server) extensionApproval(w http.ResponseWriter, r *http.Request) {
+	s.showApproval(w, r, http.StatusOK, "")
+}
+
+func (s *Server) showApproval(w http.ResponseWriter, r *http.Request, status int, problem string) {
+	d := s.loadExtension(w, r)
+	if d == nil {
+		return
+	}
+	if d.Pending == "" && !d.GrantedAt.IsZero() && d.RevokedAt == nil && status == http.StatusOK {
+		http.Redirect(w, r, extensionsPath+"/"+d.ID, http.StatusSeeOther) // nothing to approve
+		return
+	}
+	d.Error, d.Approve = problem, d.Version
+	if d.Pending != "" {
+		m, err := extension.ManifestOf(d.Extension, d.Pending)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		d.Approve, d.Manifest = d.Pending, m
+		d.Package, _ = extension.Package(d.Extension, d.Pending)
+		d.Fingerprint = extension.KeyFingerprint(d.Package.SignedBy)
+		d.ask(m, d.Granted)
+	}
+	d.Asked = d.Manifest.Permissions
+	s.renderExtension(w, r, status, "extension_approve", d)
+}
+
+func (s *Server) extensionAct(w http.ResponseWriter, r *http.Request) {
+	id, op := r.PathValue("id"), r.PathValue("op")
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	actor, a := viewerOf(r).Name(), s.Extensions
+	e, err := a.Store.ExtensionByID(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		s.notFound(w, r)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	done := ""
+	to := extensionsPath + "/" + e.ID
+	switch op {
+	case "approuver":
+		if err := a.Enable(ctx, actor, id, r.PostFormValue("version"), r.PostForm["permission"]); err != nil {
+			s.showApproval(w, r, http.StatusUnprocessableEntity, extensionError(err))
+			return
+		}
+		done = "Permissions approuvées : l'extension démarre."
+	case "activer": // approved before, nothing new to read
+		m, merr := extension.ManifestOf(e, e.Version)
+		if merr != nil || e.GrantedAt.IsZero() || e.Pending != "" || e.RevokedAt != nil || len(extension.Missing(m.Permissions, e.Granted)) > 0 {
+			http.Redirect(w, r, to+"/approuver", http.StatusSeeOther)
+			return
+		}
+		err, done = a.Enable(ctx, actor, id, e.Version, m.Permissions), "Extension activée."
+	case "desactiver":
+		err, done = a.Disable(ctx, actor, id), "Extension désactivée. Ses réglages et ses données restent."
+	case "redemarrer":
+		err, done = a.Restart(ctx, actor, id), "Redémarrage demandé."
+	case "revoquer":
+		err, done = a.Revoke(ctx, actor, id), "Accès révoqué : l'extension ne peut plus rien lire et s'arrête."
+	case "revenir":
+		err, done = a.Rollback(ctx, actor, id, r.PostFormValue("donnees") == "1"), "Retour à la version précédente."
+	case "mettre-a-jour":
+		var in *extension.Installed
+		rel := s.extUpdates.of(e).rel
+		if rel == nil {
+			err = errors.New("cherche d'abord les mises à jour")
+			break
+		}
+		if in, err = a.InstallGitHub(ctx, s.github(), actor, rel.Repo, rel.Tag, id, r.PostFormValue("unsigned") == "1"); err == nil {
+			s.installed(w, r, in)
+			return
+		}
+	case "reglages":
+		m, merr := extension.ManifestOf(e, cmp.Or(e.Pending, e.Version))
+		if merr != nil {
+			s.fail(w, r, merr)
+			return
+		}
+		values := map[string]string{}
+		for _, f := range m.Config {
+			v := r.PostFormValue("reglage." + f.Key)
+			if f.Type == "bool" && v == "" {
+				v = "false" // a box left empty sends nothing
+			}
+			values[f.Key] = v
+		}
+		err, done = a.Configure(ctx, actor, id, values), "Réglages enregistrés."
+	case "desinstaller":
+		if strings.TrimSpace(r.PostFormValue("confirm")) != id {
+			err = errors.New("retape l'identifiant de l'extension pour confirmer")
+			break
+		}
+		err, done, to = a.Uninstall(ctx, actor, id), "Extension désinstallée, avec ses réglages et ses données.", extensionsPath
+	default:
+		s.notFound(w, r)
+		return
+	}
+	if err != nil {
+		s.showExtension(w, r, http.StatusUnprocessableEntity, extensionError(err))
+		return
+	}
+	s.notify(r, &flash{Tone: "ok", Title: done})
+	http.Redirect(w, r, to, http.StatusSeeOther)
+}
+
+// --- pages and blocks of the extensions ----------------------------------------------
+
+// screens lists what the running extensions show to this account.
+func (s *Server) screens(v *viewer) []extension.Screen {
+	if s.Running == nil || v == nil {
+		return nil
+	}
+	return slices.DeleteFunc(s.Running.Screens(), func(sc extension.Screen) bool {
+		return slices.ContainsFunc(sc.Needs, func(p string) bool { return !v.CanRead(p) })
+	})
+}
+
+func (s *Server) extensionNav(v *viewer) []navItem {
+	var out []navItem
+	for _, sc := range s.screens(v) {
+		if sc.Menu != "" {
+			out = append(out, navItem{Key: "ext:" + sc.ID, URL: "/extensions/" + sc.ID, Icon: "plug", Label: sc.Menu, Desc: sc.Name})
+		}
+	}
+	return out
+}
+
+type extensionScreenData struct {
+	ID, Name string
+	View     *protocol.View
+	Error    string
+}
+
+func (s *Server) extensionScreen(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	list := s.screens(viewerOf(r))
+	i := slices.IndexFunc(list, func(sc extension.Screen) bool { return sc.ID == id && sc.Menu != "" })
+	if i < 0 {
+		// Same answer whether it does not exist, is off or may not be seen.
+		_, snap, _ := s.loadInventory(r.Context())
+		s.render(w, r, http.StatusNotFound, "error", view{Title: "Page introuvable", Snapshot: snap, Data: errorData{
+			Message: "Aucune extension en marche n'affiche cette page, ou ton rôle ne permet pas de la voir."}})
+		return
+	}
+	sc := list[i]
+	d := extensionScreenData{ID: id, Name: sc.Name}
+	v, err := s.Running.Page(r.Context(), id, protocol.PageParams{Path: strings.Trim(r.PathValue("path"), "/"), Query: firstValues(r.URL.Query()), Lang: s.langOf(r)})
+	title, status := sc.Menu, http.StatusOK
+	var pe *protocol.Error
+	switch {
+	case errors.As(err, &pe) && pe.Code == protocol.CodeNotFound:
+		status, d.Error = http.StatusNotFound, "Cette page de l'extension n'existe pas."
+	case err != nil:
+		s.Logf("web: extension %s: %v", id, err)
+		status, d.Error = http.StatusBadGateway, "L'extension n'a pas pu afficher cette page. Le reste de Cairn n'est pas touché."
+	default:
+		d.View = v
+		title = cmp.Or(v.Title, title)
+	}
+	_, snap, _ := s.loadInventory(r.Context())
+	s.render(w, r, status, "extension_screen", view{Title: title, Nav: "ext:" + id, Snapshot: snap, Back: r.URL.Path, Data: d})
+}
+
+func firstValues(q url.Values) map[string]string {
+	out := map[string]string{}
+	for k, v := range q {
+		if len(out) < 20 && len(v) > 0 {
+			out[k] = v[0]
+		}
+	}
+	return out
+}
+
+type extensionWidget struct {
+	extensionScreenData
+	Title string
+	Page  bool
+}
+
+// widgets asks every extension at once: one that is slow or broken only
+// leaves its own block empty.
+func (s *Server) widgets(r *http.Request) []extensionWidget {
+	var out []extensionWidget
+	for _, sc := range s.screens(viewerOf(r)) {
+		if sc.Widget != "" {
+			out = append(out, extensionWidget{extensionScreenData: extensionScreenData{ID: sc.ID, Name: sc.Name}, Title: sc.Widget, Page: sc.Menu != ""})
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	for i := range out {
+		wg.Go(func() {
+			v, err := s.Running.Widget(ctx, out[i].ID, protocol.PageParams{Query: map[string]string{}, Lang: s.langOf(r)})
+			if err != nil {
+				s.Logf("web: extension %s: %v", out[i].ID, err)
+				out[i].Error = "Ce bloc n'a pas répondu à temps."
+				return
+			}
+			out[i].View = v
+		})
+	}
+	wg.Wait()
+	return out
+}
+
+// --- API --------------------------------------------------------------------------------
+
+type extensionOut struct {
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Version     string   `json:"version"`
+	Pending     string   `json:"pending,omitempty"`
+	Author      string   `json:"author"`
+	State       string   `json:"state"`
+	Detail      string   `json:"detail,omitempty"`
+	Permissions []string `json:"permissions"`
+	MemoryBytes int64    `json:"memory_bytes"`
+	CPUPercent  float64  `json:"cpu_percent"`
+}
+
+func (row extensionRow) out() extensionOut {
+	return extensionOut{ID: row.ID, Name: row.Manifest.Name, Version: row.Version, Pending: row.Pending, Author: row.Manifest.Author,
+		State: extension.StateOf(row.Extension, row.Status, time.Now()), Detail: row.Status.Detail,
+		Permissions: nonNil(row.Granted), MemoryBytes: row.Status.MemoryBytes, CPUPercent: row.Status.CPUPercent}
+}
+
+func (s *Server) apiExtensions(w http.ResponseWriter, r *http.Request, _ *apiCall) {
+	rows, err := s.extensionRows(r.Context())
+	if err != nil {
+		s.Logf("api: extensions: %v", err)
+		apiFail(w, r, http.StatusServiceUnavailable, "unavailable", "extensions indisponibles")
+		return
+	}
+	pageOf(w, r, mapSlice(rows, extensionRow.out))
+}
+
+func (s *Server) apiExtension(w http.ResponseWriter, r *http.Request, _ *apiCall) {
+	rows, err := s.extensionRows(r.Context())
+	if err != nil {
+		s.Logf("api: extensions: %v", err)
+		apiFail(w, r, http.StatusServiceUnavailable, "unavailable", "extensions indisponibles")
+		return
+	}
+	i := slices.IndexFunc(rows, func(x extensionRow) bool { return x.ID == r.PathValue("ref") })
+	if i < 0 {
+		apiFail(w, r, http.StatusNotFound, "not_found", "extension inconnue")
+		return
+	}
+	writeAPI(w, r, http.StatusOK, rows[i].out())
+}
+
+func (s *Server) apiExtensionData(w http.ResponseWriter, r *http.Request, c *apiCall) {
+	id := r.PathValue("ref")
+	missing := func() { apiFail(w, r, http.StatusNotFound, "not_found", "aucune extension en marche ne répond ici") }
+	if s.Running == nil {
+		missing()
+		return
+	}
+	needs, ok := s.Running.Needs(id)
+	if !ok {
+		missing()
+		return
+	}
+	for _, p := range needs {
+		if !c.token.Has(p) {
+			apiFail(w, r, http.StatusForbidden, "insufficient_scope", "cette extension lit "+p+" : ce jeton n'a pas ce droit")
+			return
+		}
+	}
+	raw, err := s.Running.API(r.Context(), id, protocol.APIParams{Path: strings.Trim(r.PathValue("path"), "/"), Query: firstValues(r.URL.Query())})
+	var pe *protocol.Error
+	switch {
+	case err == nil:
+		writeAPI(w, r, http.StatusOK, json.RawMessage(orNull(raw)))
+	case errors.Is(err, extension.ErrNotRunning), errors.Is(err, extension.ErrNoAPI), errors.As(err, &pe) && pe.Code == protocol.CodeNotFound:
+		missing()
+	default:
+		s.Logf("api: extension %s: %v", id, err)
+		apiFail(w, r, http.StatusBadGateway, "extension_error", "l'extension n'a pas pu répondre")
+	}
+}
+
+func orNull(raw json.RawMessage) []byte {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return []byte("null")
+	}
+	return raw
+}

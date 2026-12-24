@@ -27,6 +27,7 @@ lui seul est exposé à internet, la console reste privée.
    cairn portal -listen 127.0.0.1:8081 -tls-proxy
    ```
 
+   Sans fichier `cairn.json`, cette adresse suffit (base `cairn`).
    Sans `CAIRN_PORTAL_MONGO_URI`, il prend le compte de la console et le signale au démarrage : à éviter en production.
 4. Mets un reverse proxy avec TLS devant lui, comme pour la console ([INSTALL.md](INSTALL.md#reverse-proxy-et-tls)), avec un autre nom,
    par exemple `clients.example.com` vers `127.0.0.1:8081`. Il doit transmettre `Host` et `X-Forwarded-For`.
@@ -58,6 +59,8 @@ docker compose -f deploy/compose.yaml --profile portal up -d
   Un retrait vaut dès la requête suivante. Un service d'un autre client répond comme un service qui n'existe pas (404).
 - Un service appartient au client dont il porte le **numéro** dans la facturation. Un inventaire lu par un Cairn plus ancien n'a pas ce
   numéro : l'adresse e-mail sert alors, si un seul client l'a.
+- Un service saisi à la main va au client choisi dans sa fiche, et à lui seul. Il apparaît, change ou disparaît dans l'espace client à la
+  prochaine lecture de l'inventaire (toutes les 15 minutes par défaut). Les machines saisies à la main et les notes n'y sont jamais.
 - Le serveur et les sauvegardes ne s'affichent que si le lien avec le service est sûr. Un lien « probable » n'est jamais montré.
 - Un nom de domaine s'affiche si tu l'as rattaché à la main, s'il mène à l'adresse et au port du serveur, ou à une adresse que la
   facturation donne à ce seul service. Jamais d'après le nom du service, que le client choisit souvent lui-même.

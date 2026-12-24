@@ -9,12 +9,23 @@
     {{if $.Viewer.CanRead "finance"}}<div><dt>Encaissé</dt><dd>{{money $d.Paid}}</dd></div>{{end}}
     <div><dt>Anomalies</dt><dd>{{template "issues" $c}}</dd></div>
   </dl>
+  {{if $.Viewer.CanWrite "customers"}}<div class="toolbar">
+    <a class="btn" href="/facturation/services/nouveau?client={{$c.Ref}}&amp;retour={{$.Back}}">{{icon "plus"}}Ajouter un service</a>
+    {{if $.Viewer.CanWrite "infra"}}<a class="btn btn-ghost" href="/infra/nodes/nouvelle?client={{$c.Ref}}&amp;retour={{$.Back}}">{{icon "plus"}}Ajouter un VPS ou une machine</a>{{end}}
+    {{if $c.Ref.Manual}}<a class="btn btn-ghost" href="/facturation/clients/{{refURL $c.Ref}}/modifier">Modifier</a>{{end}}
+  </div>{{end}}
 </section>
 
 <section class="card flush">
   <header class="card-head"><h2>Services</h2></header>
   {{template "serviceTable" $d.Services}}
 </section>
+{{if $d.Machines}}
+<section class="card flush">
+  <header class="card-head"><h2>VPS et machines saisis à la main</h2></header>
+  {{template "machineTable" (dict "Rows" $d.Machines "View" $)}}
+</section>
+{{end}}
 {{if $d.Hosts}}
 <section class="card flush">
   <header class="card-head"><h2>Sous-domaines</h2><span class="muted small">{{len $d.Hosts}}</span></header>

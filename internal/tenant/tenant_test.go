@@ -259,3 +259,40 @@ func TestTokens(t *testing.T) {
 		t.Errorf("narrowed: %+v", n.Rights)
 	}
 }
+
+// What is typed in the console names its customer: nothing else, not even
+// a shared address, gives it to someone.
+func TestTypedInTheConsole(t *testing.T) {
+	jean, twin := core.ManualRef("jean"), core.ManualRef("twin")
+	typed := func(id, customer, host string) core.Service {
+		return core.Service{Ref: core.ManualRef(id), Name: id, CustomerRef: customer, HostRef: host, Note: "internal note", Status: core.StatusActive}
+	}
+	inv := core.WithManual(inventory(), core.Manual{
+		Customers: []core.Customer{{Ref: jean, Name: "Jean", Email: "alice@example.net"}, {Ref: twin, Name: "Twin", Email: "alice@example.net"}},
+		Services: []core.Service{typed("site-jean", jean.String(), ""), typed("extra-alice", "clientxcms:main:1", ""), typed("orphan", "", ""),
+			typed("vps-bob", "clientxcms:main:2", "pterodactyl:main:10")}, // the server of Alice, already linked by the billing system
+	})
+	inv.Services[len(inv.Services)-1].CustomerID = "1" // a number is not that of a typed service
+	ix := tenant.NewIndex(inv, nil)
+	for customer, want := range map[string]string{jean.String(): "site-jean", twin.String(): "", "clientxcms:main:1": "mc-alice extra-alice", "clientxcms:main:2": "mc-bob vps-bob"} {
+		a := owner("1")
+		a.Customer = customer
+		v, err := ix.View(a, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, s := range v.Services {
+			got = append(got, s.Name)
+			if s.Name == "vps-bob" && s.Server != nil {
+				t.Error("a typed service took the server of someone else")
+			}
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s sees %q, want %q", customer, got, want)
+		}
+		if out := dump(t, v); strings.Contains(out, "internal note") || strings.Contains(out, "manual:") {
+			t.Errorf("internal data in the view: %s", out)
+		}
+	}
+}

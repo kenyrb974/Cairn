@@ -1,0 +1,88 @@
+package core
+
+import (
+	"slices"
+	"time"
+)
+
+// What a person typed in the console, for what no connected system knows:
+// a customer without a billing system, a VPS rented elsewhere, a service
+// sold by hand. It is kept apart: its references always start with
+// "manual:", its source has a kind of its own, so no rule and no automatic
+// action takes it for what a billing system or a panel said.
+const KindManual Kind = "manual"
+
+const (
+	ManualSystem = "manual"
+	ManualSource = "saisie" // instance name; no other source may take it
+)
+
+// ManualRef is the reference of an entry.
+func ManualRef(id string) SourceRef { return SourceRef{ManualSystem, ManualSource, id} }
+
+// Manual reports whether the object was typed in the console.
+func (r SourceRef) Manual() bool { return r.System == ManualSystem }
+
+// Machine is what is only known of a machine typed in the console.
+type Machine struct {
+	Type        string    `json:"type"` // vps, dedicated, web, other
+	Provider    string    `json:"provider,omitempty"`
+	CustomerRef string    `json:"customer_ref,omitempty"` // it serves this customer only
+	Renewal     time.Time `json:"renewal"`                // zero: unknown
+	Backups     string    `json:"backups,omitempty"`      // where they are, as told: Cairn does not check
+	Note        string    `json:"note,omitempty"`
+}
+
+// Manual holds every entry.
+type Manual struct {
+	Customers []Customer
+	Services  []Service
+	Nodes     []Node
+}
+
+func (m Manual) Empty() bool { return len(m.Customers)+len(m.Services)+len(m.Nodes) == 0 }
+
+// WithManual returns the inventory with these entries, in place of those it
+// may already hold. inv is not changed. A service goes on the server or
+// the machine it names; a server already linked by a system keeps its link,
+// so that an entry never takes a server away from the billing system.
+func WithManual(inv *Inventory, m Manual) *Inventory {
+	out := *inv
+	out.Sources = without(inv.Sources, func(s SourceInfo) bool { return s.Kind == KindManual })
+	out.Customers = without(inv.Customers, func(c Customer) bool { return c.Ref.Manual() })
+	out.Services = without(inv.Services, func(s Service) bool { return s.Ref.Manual() })
+	out.Nodes = without(inv.Nodes, func(n Node) bool { return n.Ref.Manual() })
+	out.Links = without(inv.Links, func(l Link) bool { return l.Service.Manual() })
+	if m.Empty() {
+		return &out
+	}
+	out.Sources = append(out.Sources, SourceInfo{Name: ManualSource, System: ManualSystem, Kind: KindManual, OK: true})
+	out.Customers = append(out.Customers, m.Customers...)
+	out.Nodes = append(out.Nodes, m.Nodes...)
+
+	emails := map[string]string{}
+	for _, c := range out.Customers {
+		emails[c.Ref.String()] = c.Email
+	}
+	servers := map[string]SourceRef{}
+	for _, s := range out.Servers {
+		servers[s.Ref.String()] = s.Ref
+	}
+	for _, l := range out.Links {
+		delete(servers, l.Server.String())
+	}
+	for _, s := range m.Services {
+		s.CustomerEmail = emails[s.CustomerRef]
+		out.Services = append(out.Services, s)
+		if srv, ok := servers[s.HostRef]; ok {
+			out.Links = append(out.Links, Link{Service: s.Ref, Server: srv, Method: LinkMapping})
+			delete(servers, s.HostRef)
+		}
+	}
+	return &out
+}
+
+// without returns a new slice, even when nothing is removed.
+func without[T any](list []T, drop func(T) bool) []T {
+	return slices.DeleteFunc(slices.Clone(list), drop)
+}

@@ -1,0 +1,57 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "settings"}}
+{{template "settingsTabs" "home"}}
+{{range $d.Problems}}<div class="banner banner-bad">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+
+{{if $d.Files}}
+<section class="card">
+  <header class="card-head"><h2>Reprendre tes fichiers dans la console</h2></header>
+  <p>Ces réglages viennent encore de tes fichiers. Un clic les copie ici, jetons compris et chiffrés. Tes fichiers ne sont pas modifiés.</p>
+  <ul class="flash-lines">{{range $d.Files}}<li>{{.}}</li>{{end}}</ul>
+  {{if $write}}
+  <form method="post" action="/systeme/reglages/importer">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <div class="toolbar"><button class="btn" type="submit">{{icon "download"}}Tout reprendre dans la console</button></div>
+  </form>
+  {{end}}
+</section>
+{{end}}
+
+<section class="card flush">
+  <header class="card-head"><h2>Où en est Cairn</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Rubrique</th><th>État</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {{range $d.Steps}}
+    <tr>
+      <td><span class="strong">{{.Label}}</span></td>
+      <td class="wrap"><span class="badge badge-{{.Tone}}">{{.State}}</span></td>
+      <td><a class="btn btn-ghost btn-sm" href="{{.URL}}">Régler</a></td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<div class="grid grid-1-1">
+  <section class="card">
+    <header class="card-head"><h2>Console ou fichiers : qui gagne ?</h2></header>
+    <ul class="flash-lines">
+      <li>Ce que tu règles ici gagne toujours.</li>
+      <li>Ce que tu n'as pas réglé ici vient de tes fichiers, s'ils existent.</li>
+      <li>Cairn n'écrit jamais dans tes fichiers. Retirer un réglage de la console rend la main au fichier.</li>
+      <li>Un changement s'applique tout de suite, sans redémarrer Cairn.</li>
+    </ul>
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>Ce qui reste hors de la console</h2></header>
+    <ul class="flash-lines">
+      <li>L'adresse de la base MongoDB (<code>CAIRN_MONGO_URI</code>) : Cairn en a besoin pour ouvrir cette page.</li>
+      <li>La clé qui chiffre les secrets (fichier <code>cairn.key</code>, ou <code>CAIRN_SECRET_KEY</code>). Sauvegarde-la : sans elle, il faut retaper tous les jetons.</li>
+      {{if $d.OnlyFile}}<li>Les dossiers de sauvegarde de cette machine : {{names $d.OnlyFile}}. Ils viennent de <code>cairn.json</code>. Pour les régler ici, autorise-les sur la machine avec la variable <code>CAIRN_BACKUP_DIRS</code>.</li>{{end}}
+    </ul>
+  </section>
+</div>
+{{end}}

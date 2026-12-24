@@ -112,3 +112,13 @@ func hhmm(s string) (int, int, error) {
 	}
 	return t.Hour(), t.Minute(), nil
 }
+
+// Interval is the time between two runs of an "every" schedule, 0 for the
+// others.
+func Interval(spec string) time.Duration {
+	s, err := ParseSchedule(spec, time.UTC)
+	if e, ok := s.(every); err == nil && ok {
+		return e.d
+	}
+	return 0
+}

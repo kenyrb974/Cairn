@@ -1,0 +1,54 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "settings"}}
+{{template "settingsTabs" "alerts"}}
+{{if and $d.Channels (not $d.Reads)}}<div class="banner banner-warn inline">{{icon "clock"}}<div>Aucune lecture automatique n'est active : Cairn ne peut pas remarquer un problème tout seul. <a href="/systeme/reglages/taches">Activer les tâches</a></div></div>{{end}}
+<section class="card flush">
+  <header class="card-head"><h2>Où Cairn te prévient</h2></header>
+  {{if $d.Channels}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Nom</th><th>Quand</th><th>Réglé dans</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {{range $d.Channels}}
+    <tr>
+      <td><span class="strong">{{print .Name}}</span><span class="sub">{{.Label}}</span>{{with .Problem}}<span class="badge badge-bad">À corriger</span><span class="sub">{{.}}</span>{{end}}</td>
+      <td class="wrap small">{{join .Events ", "}}</td>
+      <td>{{template "originBadge" .Origin}}</td>
+      <td>{{if $write}}<div class="row-actions">
+        <a class="btn btn-ghost btn-sm" href="/systeme/reglages/alertes/{{pathEsc .Name}}">Régler</a>
+        {{if .Removable}}<form method="post" action="/systeme/reglages/alertes/{{pathEsc .Name}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}
+      </div>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <div class="empty">{{icon "megaphone"}}<p>Aucune alerte réglée : Cairn note les problèmes dans la console, mais ne t'écrit pas.</p></div>
+  {{end}}
+</section>
+
+{{if $write}}
+<section class="card flush">
+  <header class="card-head"><h2>Ajouter une alerte</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <tbody>
+    {{range $d.Types}}
+    <tr><td><span class="strong">{{.Label}}</span></td><td class="wrap">{{.Desc}}</td><td><div class="row-actions"><a class="btn btn-ghost btn-sm push" href="/systeme/reglages/alertes/nouveau?type={{.Type}}">{{icon "plus"}}Ajouter</a></div></td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+<section class="card">
+  <header class="card-head"><h2>Rappel</h2></header>
+  <form class="filters" method="post" action="/systeme/reglages/alertes">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="version" value="{{$d.Version}}">
+    <label class="field"><span class="field-label">Tant que le problème dure, le répéter</span><select name="repeat">{{template "options" $d.Repeats}}</select></label>
+    <button class="btn" type="submit">Enregistrer</button>
+  </form>
+</section>
+{{end}}
+{{end}}

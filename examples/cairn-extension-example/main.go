@@ -1,0 +1,246 @@
+// Command example is the demonstration extension of Cairn. Each function
+// shows one thing an extension can do; copy it to start yours.
+// docs/EXTENSION-SDK.md explains the whole kit.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/kenyrb974/cairn/sdk"
+	"github.com/kenyrb974/cairn/sdk/protocol"
+)
+
+func main() {
+	x := &example{}
+	sdk.Run(sdk.Extension{
+		Start:  x.start,
+		Event:  x.event,
+		Tasks:  map[string]func(context.Context, *sdk.Cairn) error{"check": x.check},
+		Page:   x.page,
+		Widget: x.widget,
+		API:    x.api,
+		Stop:   func(_ context.Context, c *sdk.Cairn) { c.Logf("goodbye") },
+	})
+}
+
+type example struct {
+	max int // setting max_suspended
+
+	mu sync.Mutex // events may come while a page is drawn
+}
+
+// start runs first. An error here is shown to the administrator.
+func (x *example) start(_ context.Context, c *sdk.Cairn) error {
+	n, err := strconv.ParseFloat(c.Config("max_suspended"), 64)
+	if err != nil || n < 0 {
+		return fmt.Errorf("max_suspended: a number of servers expected, not %q", c.Config("max_suspended"))
+	}
+	x.max = int(n)
+	c.Logf("version %s started, with %d permissions", c.Info.Version, len(c.Info.Permissions))
+	return nil
+}
+
+// --- events and storage ---------------------------------------------------------
+
+// seen is one line of the history kept in the extension's own storage.
+type seen struct {
+	Time time.Time `json:"time"`
+	Type string    `json:"type"`
+	What string    `json:"what"`
+}
+
+const keep = 50
+
+func (x *example) event(ctx context.Context, c *sdk.Cairn, e protocol.Event) error {
+	if e.Type == protocol.EventInventoryUpdated {
+		return x.check(ctx, c)
+	}
+	what := ""
+	switch e.Type {
+	case protocol.EventServerCreated, protocol.EventServerDeleted:
+		var s protocol.Server
+		if err := json.Unmarshal(e.Data, &s); err != nil {
+			return err // Cairn sends the event again, a few times
+		}
+		what = s.Name
+	case protocol.EventServerUpdated:
+		var d struct{ After protocol.Server }
+		if err := json.Unmarshal(e.Data, &d); err != nil {
+			return err
+		}
+		what = d.After.Name
+	case protocol.EventBackupFailed:
+		var b protocol.Backup
+		if err := json.Unmarshal(e.Data, &b); err != nil {
+			return err
+		}
+		what = b.Ref
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	var list []seen
+	if _, err := c.Get(ctx, "history", &list); err != nil {
+		return err
+	}
+	list = append([]seen{{e.Time, e.Type, what}}, list...)
+	return c.Set(ctx, "history", list[:min(len(list), keep)])
+}
+
+// --- task and alert ---------------------------------------------------------------
+
+// check warns once when too many servers are suspended, and once when it
+// is over.
+func (x *example) check(ctx context.Context, c *sdk.Cairn) error {
+	if x.max == 0 {
+		return nil
+	}
+	_, suspended, err := count(ctx, c)
+	if err != nil {
+		return err
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	var warned bool
+	if _, err := c.Get(ctx, "warned", &warned); err != nil {
+		return err
+	}
+	if over := suspended > x.max; over != warned {
+		a := protocol.AlertParams{Title: fmt.Sprintf("%d serveurs suspendus", suspended), Lines: []string{fmt.Sprintf("Seuil : %d", x.max)}, Resolved: !over}
+		if err := c.Alert(ctx, a); err != nil {
+			return err
+		}
+		return c.Set(ctx, "warned", over)
+	}
+	return nil
+}
+
+func count(ctx context.Context, c *sdk.Cairn) (all []protocol.Server, suspended int, err error) {
+	all, err = c.Servers(ctx)
+	for _, s := range all {
+		if s.Suspended {
+			suspended++
+		}
+	}
+	return all, suspended, err
+}
+
+// --- page and widget ----------------------------------------------------------------
+
+func (x *example) page(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {
+	switch p.Path {
+	case "":
+		return x.home(ctx, c, p)
+	case "history":
+		return x.history(ctx, c, p)
+	case "permissions":
+		return x.permissions(ctx, c, p)
+	}
+	return nil, sdk.ErrNotFound
+}
+
+// text picks the language of the reader.
+func text(p protocol.PageParams, fr, en string) string {
+	if p.Lang == "en" {
+		return en
+	}
+	return fr
+}
+
+func (x *example) home(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {
+	servers, suspended, err := count(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	rows := [][]string{}
+	slices.SortFunc(servers, func(a, b protocol.Server) int { return len(b.IPs) - len(a.IPs) })
+	for _, s := range servers[:min(len(servers), 20)] {
+		state := text(p, "en service", "running")
+		if s.Suspended {
+			state = text(p, "suspendu", "suspended")
+		}
+		rows = append(rows, []string{s.Name, s.Ref, state})
+	}
+	tone := "ok"
+	if suspended > 0 {
+		tone = "warn"
+	}
+	return &protocol.View{Title: text(p, "Exemple", "Example"), Blocks: []protocol.Block{
+		{Type: "text", Text: c.Config("greeting") + text(p, " ! Cette page vient d'une extension.", "! This page comes from an extension.")},
+		{Type: "stats", Stats: []protocol.Stat{
+			{Label: text(p, "Serveurs", "Servers"), Value: strconv.Itoa(len(servers))},
+			{Label: text(p, "Suspendus", "Suspended"), Value: strconv.Itoa(suspended), Tone: tone},
+		}},
+		{Type: "links", Links: []protocol.Link{
+			{Label: text(p, "Événements reçus", "Events received"), Path: "history"},
+			{Label: text(p, "Mes permissions", "My permissions"), Path: "permissions"},
+		}},
+		{Type: "heading", Text: text(p, "Serveurs", "Servers")},
+		{Type: "table", Columns: []string{text(p, "Nom", "Name"), text(p, "Référence", "Reference"), text(p, "État", "State")}, Rows: rows},
+	}}, nil
+}
+
+func (x *example) history(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {
+	var list []seen
+	if _, err := c.Get(ctx, "history", &list); err != nil {
+		return nil, err
+	}
+	v := &protocol.View{Title: text(p, "Événements reçus", "Events received")}
+	if len(list) == 0 {
+		v.Blocks = []protocol.Block{{Type: "text", Text: text(p, "Rien depuis l'installation.", "Nothing since the installation.")}}
+		return v, nil
+	}
+	rows := [][]string{}
+	for _, e := range list {
+		rows = append(rows, []string{e.Time.Format("2006-01-02 15:04"), e.Type, e.What})
+	}
+	v.Blocks = []protocol.Block{{Type: "table", Columns: []string{text(p, "Date (UTC)", "Date (UTC)"), text(p, "Événement", "Event"), text(p, "Quoi", "What")}, Rows: rows}}
+	return v, nil
+}
+
+// permissions shows that a refusal is an ordinary error, to handle.
+func (x *example) permissions(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {
+	_, err := c.Customers(ctx) // not in the manifest
+	refused := protocol.Block{Type: "notice", Tone: "ok", Text: text(p, "Lire les clients a été refusé, comme prévu : cette extension ne l'a pas demandé.",
+		"Reading the customers was refused, as expected: this extension did not ask for it.")}
+	switch {
+	case err == nil:
+		return nil, errors.New("the customers were readable without the permission")
+	case sdk.Code(err) != protocol.CodeForbidden:
+		return nil, err
+	}
+	return &protocol.View{Title: text(p, "Mes permissions", "My permissions"), Blocks: []protocol.Block{
+		{Type: "list", Items: c.Info.Permissions}, refused,
+	}}, nil
+}
+
+func (x *example) widget(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {
+	servers, suspended, err := count(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	return &protocol.View{Blocks: []protocol.Block{{Type: "stats", Stats: []protocol.Stat{
+		{Label: text(p, "Serveurs", "Servers"), Value: strconv.Itoa(len(servers))},
+		{Label: text(p, "Suspendus", "Suspended"), Value: strconv.Itoa(suspended)},
+	}}}}, nil
+}
+
+// --- API ------------------------------------------------------------------------------
+
+// api answers GET /api/v1/extensions/org.cairn.example/data/summary.
+func (x *example) api(ctx context.Context, c *sdk.Cairn, p protocol.APIParams) (any, error) {
+	if p.Path != "summary" {
+		return nil, sdk.ErrNotFound
+	}
+	servers, suspended, err := count(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]int{"servers": len(servers), "suspended": suspended}, nil
+}

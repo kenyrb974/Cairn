@@ -1,0 +1,27 @@
+{{define "content"}}
+{{$d := .Data}}{{$i := $d.Info}}{{$in := $d.In}}
+<section class="card form-card">
+  {{template "formError" $d.Error}}
+  {{if $d.FromFile}}<div class="banner banner-info inline">{{icon "book"}}<div>Cette alerte vient de <code>cairn.json</code>. En l'enregistrant ici, la console prend la main ; le fichier n'est pas modifié.</div></div>{{end}}
+  <form class="form form-grid" method="post" action="{{$d.Action}}" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="version" value="{{$d.Version}}">
+    {{if $d.New}}<input type="hidden" name="type" value="{{$i.Type}}">
+    <label class="field"><span class="field-label">Nom dans Cairn</span><input name="name" value="{{print $in.Name}}" maxlength="32" pattern="[a-z0-9][a-z0-9_\-]*" required></label>{{end}}
+    {{if eq $i.Type "email"}}
+    <label class="field"><span class="field-label">Serveur d'envoi et port</span><input name="smtp" value="{{print $in.SMTP}}" placeholder="smtp.example.com:587" maxlength="200" required></label>
+    <label class="field"><span class="field-label">Expéditeur</span><input name="from" value="{{print $in.From}}" maxlength="200" required></label>
+    <label class="field"><span class="field-label">Nom d'utilisateur (facultatif)</span><input name="username" value="{{print $in.Username}}" autocomplete="off" maxlength="200"></label>
+    {{end}}
+    <label class="field"><span class="field-label">{{$i.Secret}}</span><input type="password" name="secret" autocomplete="new-password" maxlength="2000" {{if $d.HasSecret}}placeholder="Enregistré. Laisse vide pour le garder"{{else if ne $i.Type "email"}}required{{end}}></label>
+    {{if eq $i.Type "telegram"}}<label class="field"><span class="field-label">Identifiant de la conversation</span><input name="chat_id" value="{{print $in.ChatID}}" maxlength="100" required></label>{{end}}
+    {{if eq $i.Type "email"}}<label class="field field-full"><span class="field-label">Destinataires (un par ligne)</span><textarea name="to" rows="3" required>{{print $d.To}}</textarea></label>{{end}}
+    <fieldset class="checks field-full"><legend class="field-label">Me prévenir pour</legend>
+      {{range $d.Events}}<label class="check"><input type="checkbox" name="event" value="{{.Kind}}" {{if .Checked}}checked{{end}}><span>{{.Label}}</span></label>{{end}}
+    </fieldset>
+    <p class="hint field-full">{{icon "book"}}<span>{{$i.Help}}</span></p>
+    <div class="toolbar field-full"><button class="btn" type="submit">{{icon "check"}}Envoyer un test et enregistrer</button><a class="btn btn-ghost" href="/systeme/reglages/alertes">Annuler</a></div>
+  </form>
+  <p class="hint">{{icon "lock"}}Le secret est chiffré avant d'être enregistré. Il n'est plus jamais affiché, et n'apparaît ni dans le journal ni dans l'historique.</p>
+</section>
+{{end}}

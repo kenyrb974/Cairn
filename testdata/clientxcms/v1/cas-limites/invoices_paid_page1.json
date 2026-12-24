@@ -1,0 +1,8 @@
+{
+  "data": [
+    {"id": 501, "customer_id": 1, "invoice_number": "CTX-2026-0001", "status": "paid", "total": "8.00", "subtotal": "8.00", "tax": "0.00", "currency": "EUR", "paymethod": "stripe", "paid_at": "2026-01-31T23:30:00.000000Z", "customer": {"id": 1, "email": "alice@example.com", "firstname": "Alice", "lastname": "Martin"}, "items": [{"type": "renewal", "related_id": 1234, "refunded_at": null}]},
+    {"id": 502, "customer_id": 2, "invoice_number": "CTX-2026-0002", "status": "paid", "total": 12.5, "paymethod": "", "paid_at": "2026-02-10 14:00:00", "customer": null, "items": []},
+    {"id": 503, "customer_id": 2, "invoice_number": "CTX-2026-0003", "status": "paid", "total": "4.00", "paymethod": "balance", "paid_at": null, "items": []}
+  ],
+  "links": {}, "meta": {"current_page": 1, "last_page": 1, "per_page": 100, "total": 3}
+}

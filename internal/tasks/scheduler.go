@@ -25,6 +25,12 @@ type Task struct {
 	Schedule Schedule
 	// Run does the work and returns a one-line summary for the audit log.
 	Run func(ctx context.Context) (string, error)
+	// AtOnce: when it never ran, the first run does not wait.
+	AtOnce bool
+	// NoCatchUp: a run missed while Cairn was stopped is skipped.
+	NoCatchUp bool
+	// Quiet: a success is not written to the audit log (frequent reads).
+	Quiet bool
 }
 
 // Scheduler runs tasks one at a time. Run it in a single process: two
@@ -41,12 +47,23 @@ type Scheduler struct {
 	Alerts  *alert.Monitor // told about each failed run (nil: none)
 	// After is time.After; tests replace it.
 	After func(time.Duration) <-chan time.Time
+	// Runs remembers the last run of each task across restarts (nil: no).
+	Runs store.TaskRunStore
+
+	once    sync.Once
+	mu      sync.Mutex // Tasks once the loop runs, and what follows
+	next    map[string]time.Time
+	running string
+	wake    chan struct{}
 }
 
 // Actor is the audit log author of scheduled runs.
 const Actor = "cairn:tasks"
 
-func (s *Scheduler) defaults() {
+func (s *Scheduler) defaults() { s.once.Do(s.setDefaults) }
+
+func (s *Scheduler) setDefaults() {
+	s.wake = make(chan struct{}, 1)
 	if s.Now == nil {
 		s.Now = time.Now
 	}
@@ -69,15 +86,22 @@ type Planned struct {
 	Name     string
 	Schedule string
 	Next     time.Time
+	Running  bool
 }
 
 // Plan lists the tasks with their next run after now, soonest first.
 func (s *Scheduler) Plan() []Planned {
 	s.defaults()
 	now := s.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	out := make([]Planned, 0, len(s.Tasks))
 	for _, t := range s.Tasks {
-		out = append(out, Planned{Name: t.Name, Schedule: t.Schedule.String(), Next: t.Schedule.Next(now)})
+		at, ok := s.next[t.Name]
+		if !ok {
+			at = t.Schedule.Next(now)
+		}
+		out = append(out, Planned{Name: t.Name, Schedule: t.Schedule.String(), Next: at, Running: s.running == t.Name})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Next.Before(out[j].Next) })
 	return out
@@ -88,51 +112,130 @@ var ErrUnknownTask = errors.New("unknown task")
 // RunNow runs one task by name, under the lock, and audits it.
 func (s *Scheduler) RunNow(ctx context.Context, name string) (string, error) {
 	s.defaults()
-	for _, t := range s.Tasks {
-		if t.Name == name {
-			return s.run(ctx, t)
-		}
+	if t, ok := s.task(name); ok {
+		return s.run(ctx, t)
 	}
 	return "", fmt.Errorf("%w %q", ErrUnknownTask, name)
+}
+
+func (s *Scheduler) task(name string) (Task, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, t := range s.Tasks {
+		if t.Name == name {
+			return t, true
+		}
+	}
+	return Task{}, false
+}
+
+// Set replaces the tasks of a running scheduler. A task whose schedule did
+// not change keeps its next run; one under way ends normally.
+func (s *Scheduler) Set(list []Task) {
+	s.defaults()
+	s.mu.Lock()
+	old := map[string]string{}
+	for _, t := range s.Tasks {
+		old[t.Name] = t.Schedule.String()
+	}
+	next := map[string]time.Time{}
+	for _, t := range list {
+		if at, ok := s.next[t.Name]; ok && old[t.Name] == t.Schedule.String() {
+			next[t.Name] = at
+			continue
+		}
+		next[t.Name] = t.Schedule.Next(s.Now())
+		if _, known := old[t.Name]; !known && t.AtOnce {
+			next[t.Name] = s.Now()
+		}
+	}
+	s.Tasks = list
+	if s.next != nil { // the loop runs
+		s.next = next
+	}
+	s.mu.Unlock()
+	select {
+	case s.wake <- struct{}{}:
+	default: // already told
+	}
+}
+
+// start sets the first run of each task. A run missed while Cairn was
+// stopped is done once, now, except for the tasks that act on customers:
+// they wait for their usual time.
+func (s *Scheduler) start(ctx context.Context) {
+	last := map[string]time.Time{}
+	if s.Runs != nil {
+		runs, err := s.Runs.TaskRuns(ctx)
+		if err != nil {
+			s.Logf("tâches : derniers passages illisibles : %v", err)
+		}
+		for _, r := range runs {
+			last[r.Task] = r.Start
+		}
+	}
+	now := s.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.next = map[string]time.Time{}
+	for _, t := range s.Tasks {
+		at := t.Schedule.Next(now)
+		if ran, ok := last[t.Name]; ok && !t.NoCatchUp {
+			if due := t.Schedule.Next(ran); due.Before(at) {
+				at = due
+			}
+		} else if !ok && t.AtOnce {
+			at = now
+		}
+		if at.Before(now) {
+			at = now
+		}
+		s.next[t.Name] = at
+		s.Logf("tâche %s : prochain passage %s", t.Name, at.Format("2006-01-02 15:04"))
+	}
+}
+
+func (s *Scheduler) soonest() (Task, time.Time, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var first Task
+	var at time.Time
+	for _, t := range s.Tasks {
+		if n := s.next[t.Name]; first.Run == nil || n.Before(at) {
+			first, at = t, n
+		}
+	}
+	return first, at, first.Run != nil
 }
 
 // Loop runs every task at its schedule until ctx ends. A run that is
 // missed (the machine slept, a long task) is done once, not caught up.
 func (s *Scheduler) Loop(ctx context.Context) {
 	s.defaults()
-	if len(s.Tasks) == 0 {
-		return
-	}
-	next := make([]time.Time, len(s.Tasks))
-	now := s.Now()
-	for i, t := range s.Tasks {
-		next[i] = t.Schedule.Next(now)
-		s.Logf("tâche %s : prochain passage %s", t.Name, next[i].Format("2006-01-02 15:04"))
-	}
-	for {
-		soonest := 0
-		for i := range next {
-			if next[i].Before(next[soonest]) {
-				soonest = i
-			}
-		}
-		if wait := next[soonest].Sub(s.Now()); wait > 0 {
-			select {
-			case <-ctx.Done():
-				return
-			case <-s.After(wait):
-			}
-			// Re-check: the clock may have jumped, or After fired early.
-			if s.Now().Before(next[soonest]) {
+	s.start(ctx)
+	for ctx.Err() == nil {
+		t, at, ok := s.soonest()
+		var timer <-chan time.Time
+		if ok {
+			wait := at.Sub(s.Now())
+			if wait <= 0 {
+				s.run(ctx, t)
+				s.mu.Lock()
+				// Unless Set removed it, or changed its schedule, meanwhile.
+				if s.next[t.Name].Equal(at) {
+					s.next[t.Name] = t.Schedule.Next(s.Now())
+				}
+				s.mu.Unlock()
 				continue
 			}
+			timer = s.After(wait)
 		}
-		if ctx.Err() != nil {
-			return
+		// Then look again: the clock may have jumped, or the tasks changed.
+		select {
+		case <-ctx.Done():
+		case <-timer:
+		case <-s.wake:
 		}
-		t := s.Tasks[soonest]
-		s.run(ctx, t)
-		next[soonest] = t.Schedule.Next(s.Now())
 	}
 }
 
@@ -153,6 +256,14 @@ func (s *Scheduler) run(ctx context.Context, t Task) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err // stopped while waiting for its turn
 	}
+	// The settings may have changed while it waited: a suspension that was
+	// just turned off must not run.
+	t, ok := s.task(t.Name)
+	if !ok {
+		return "", ErrUnknownTask
+	}
+	s.setRunning(t.Name)
+	defer s.setRunning("")
 	start := s.Now()
 	rctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	summary, err := runSafely(rctx, t)
@@ -176,6 +287,14 @@ func (s *Scheduler) run(ctx context.Context, t Task) (string, error) {
 	}
 	actx, acancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer acancel()
+	if s.Runs != nil {
+		if rerr := s.Runs.SaveTaskRun(actx, store.TaskRun{Task: t.Name, Start: start.UTC(), End: s.Now().UTC(), OK: err == nil, Summary: detail}); rerr != nil {
+			s.Logf("tâche %s : passage non enregistré : %v", t.Name, rerr)
+		}
+	}
+	if t.Quiet && err == nil {
+		return summary, nil
+	}
 	if aerr := s.Store.AppendAudit(actx, store.AuditEvent{
 		Time: s.Now(), Actor: Actor, Action: "task." + t.Name, Target: "tasks", Step: step,
 		OpID: t.Name + "-" + start.UTC().Format("20060102T150405"), Detail: detail,
@@ -186,4 +305,10 @@ func (s *Scheduler) run(ctx context.Context, t Task) (string, error) {
 		}
 	}
 	return summary, err
+}
+
+func (s *Scheduler) setRunning(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.running = name
 }

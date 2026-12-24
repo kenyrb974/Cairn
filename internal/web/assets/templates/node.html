@@ -1,5 +1,22 @@
 {{define "content"}}
 {{$d := .Data}}
+{{with $d.Node.Machine}}
+<section class="card">
+  <header class="card-head"><h2>Machine</h2><span class="badge badge-info">Saisi à la main</span></header>
+  <dl class="facts facts-wide">
+    <div><dt>Type</dt><dd>{{machineType .Type}}</dd></div>
+    <div><dt>Fournisseur</dt><dd>{{if .Provider}}{{print .Provider}}{{else}}—{{end}}</dd></div>
+    <div><dt>Adresse</dt><dd class="mono">{{if $d.Node.FQDN}}{{print $d.Node.FQDN}}{{else}}—{{end}}</dd></div>
+    <div><dt>Renouvellement</dt><dd>{{if .Renewal.IsZero}}—{{else}}{{date .Renewal}}{{end}}</dd></div>
+    <div><dt>Sauvegardes</dt><dd class="wrap">{{if .Backups}}{{print .Backups}}{{else}}<span class="muted">non renseigné</span>{{end}}</dd></div>
+    {{with .Note}}<div><dt>Note</dt><dd class="wrap">{{print .}}</dd></div>{{end}}
+  </dl>
+  {{if $.Viewer.CanWrite "infra"}}<div class="toolbar">
+    <a class="btn" href="/infra/nodes/{{refURL $d.Node.Ref}}/modifier">Modifier</a>
+    {{if $.Viewer.CanWrite "customers"}}<a class="btn btn-ghost" href="/facturation/services/nouveau?machine={{$d.Node.Ref}}&amp;retour={{$.Back}}">{{icon "plus"}}Ajouter un service dessus</a>{{end}}
+  </div>{{end}}
+</section>
+{{end}}
 {{template "kpis" $d.KPIs}}
 {{if $d.Host}}
 <section class="card">
@@ -27,7 +44,7 @@
     {{range $d.Rows}}
     <tr>
       <td>{{if .URL}}<a class="strong" href="{{.URL}}">{{print (or .Name .Email)}}</a><span class="sub">{{print .Email}}</span>{{else if .Name}}<span class="strong">{{print .Name}}</span><span class="sub">{{print .Email}}</span>{{else}}{{dash .Email}}{{end}}</td>
-      <td><a href="/infra/serveurs/{{refURL .Ref}}">{{print (or .Server.Name .Ref.ID)}}</a></td>
+      <td>{{if .Typed}}{{print .Server.Name}}<span class="sub">Saisi à la main</span>{{else}}<a href="/infra/serveurs/{{refURL .Ref}}">{{print (or .Server.Name .Ref.ID)}}</a>{{end}}</td>
       <td>{{with .Node}}{{print (or .Name .FQDN)}}{{end}}</td>
       <td>{{if .Suspended}}<span class="badge badge-warn">Suspendu</span>{{else}}<span class="badge badge-ok">En service</span>{{end}}</td>
       <td class="mono small">{{ips .IPs}}</td>

@@ -11,6 +11,9 @@
       <div><dt>Node</dt><dd>{{with $s.Node}}{{or .Name .FQDN}} <span class="muted">· {{.FQDN}}</span>{{else}}{{dash $s.NodeID}}{{end}}</dd></div>
       <div><dt>IP</dt><dd class="mono">{{ips $s.IPs}}</dd></div>
     </dl>
+    {{if and ($.Viewer.CanWrite "infra") (not $s.Suspended)}}
+    <div class="toolbar"><a class="btn" href="/infra/serveurs/{{refURL $s.Ref}}/redemarrer">{{icon "refresh"}}Redémarrer…</a></div>
+    {{end}}
   </section>
   <section class="card">
     <header class="card-head"><h2>Service de facturation</h2>{{template "link" $s.Link}}</header>

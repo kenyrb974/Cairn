@@ -17,7 +17,7 @@ func financeDues(fs *flag.FlagSet) func(Env) error {
 	var f financeFlags
 	f.bind(fs)
 	return func(env Env) error {
-		settings, err := finance.LoadSettings(f.settings)
+		settings, err := f.load(env)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}

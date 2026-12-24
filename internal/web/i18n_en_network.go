@@ -108,7 +108,6 @@ var networkEN = map[string]string{
 	"Vérifier et lier":       "Check and link",
 	"Le jeton est chiffré avant d'être enregistré et n'est plus jamais affiché. Cairn ne modifie rien chez Cloudflare.": "The token is encrypted before it is saved and never shown again. Cairn changes nothing at Cloudflare.",
 	"Nom invalide : 32 caractères au plus, en minuscules, chiffres, tirets ou soulignés.":                               "Invalid name: 32 characters at most, lower case letters, digits, hyphens or underscores.",
-	"Ce nom est déjà celui d'une source de cairn.json : choisis-en un autre.":                                           "This name is already used by a source of cairn.json: choose another one.",
 	"Un compte est déjà lié sous ce nom : retire-le d'abord, ou choisis un autre nom.":                                  "An account is already linked under this name: remove it first, or choose another name.",
 	"Colle le jeton créé chez Cloudflare.":                                                                              "Paste the token created at Cloudflare.",
 	"Cloudflare refuse ce jeton : vérifie qu'il est complet, actif, et qu'il a le droit Zone Read.":                     "Cloudflare refuses this token: check that it is complete, active, and has the Zone Read permission.",

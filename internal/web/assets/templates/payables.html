@@ -3,8 +3,8 @@
 {{if $w}}
 <div class="toolbar"><a class="btn" href="/facturation/echeances/nouvelle">{{icon "plus"}}Ajouter une échéance</a></div>
 {{end}}
-{{with $d.Problem}}<div class="banner banner-bad">{{icon "alert"}}<div><strong>finance.json est invalide :</strong> les échéances URSSAF et CFE manquent. {{.}}</div></div>{{end}}
-{{if $d.NoRules}}<div class="banner banner-info">{{icon "shield"}}<div><strong>Échéances URSSAF et CFE non suivies.</strong> Pour que Cairn les calcule, ajoute dans <code>finance.json</code> : <code>"dues": {"contributions": "quarterly", "since": "{{print $d.SinceTip}}", "method": "card", "cfe": true}</code> (<code>monthly</code> si tu déclares chaque mois).</div></div>{{end}}
+{{with $d.Problem}}<div class="banner banner-bad">{{icon "alert"}}<div><strong>La configuration des finances est invalide :</strong> les échéances URSSAF et CFE manquent. {{.}}</div></div>{{end}}
+{{if $d.NoRules}}<div class="banner banner-info">{{icon "shield"}}<div><strong>Échéances URSSAF et CFE non suivies.</strong> Cairn peut les calculer pour toi. {{if $.Viewer.CanWrite "settings"}}<a href="/systeme/reglages/finances">Régler les finances</a>{{else}}Un administrateur peut l'activer dans Réglages, Configuration, Finances.{{end}}</div></div>{{end}}
 <div class="kpis-money">{{template "kpis" $d.KPIs}}</div>
 
 <section class="card flush">

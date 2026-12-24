@@ -599,11 +599,11 @@ func (s *Server) apiFinanceInputs(w http.ResponseWriter, r *http.Request) (*fina
 	}
 	settings, err := s.settings()
 	if err != nil {
-		apiFail(w, r, http.StatusConflict, "finance_invalid", "finance.json est invalide : "+err.Error())
+		apiFail(w, r, http.StatusConflict, "finance_invalid", "la configuration des finances est invalide : "+err.Error())
 		return nil, nil, false
 	}
 	if settings == nil {
-		apiFail(w, r, http.StatusConflict, "finance_not_configured", "pas de finance.json : lance cairn web avec -finance finance.json")
+		apiFail(w, r, http.StatusConflict, "finance_not_configured", "finances non réglées : remplis Réglages, Configuration, Finances dans la console")
 		return nil, nil, false
 	}
 	entries, err := ls.Entries(r.Context(), finance.EntryFilter{})

@@ -1,15 +1,16 @@
 {{define "content"}}
 {{$d := .Data}}
 <form class="filters" method="get" action="/recherche" role="search">
-  <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{print $d.Q}}" placeholder="Nom, e-mail, domaine, adresse IP (avec ou sans port), plage 203.0.113.0/24, numéro ou UUID" autofocus></label>
+  <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" autocomplete="off" data-suggest value="{{print $d.Q}}" placeholder="Nom, e-mail, domaine, adresse IP (avec ou sans port), plage 203.0.113.0/24, numéro ou UUID" autofocus></label>
   <button class="btn" type="submit">Rechercher</button>
 </form>
+{{template "suggestScript" .}}
 
 {{if not $d.Q}}
 <div class="card empty">{{icon "search"}}<p>Un seul champ pour retrouver un client, un service, un serveur, une VM ou un domaine.</p><p class="muted small">Pour un signalement d'abus ou un ticket, colle l'adresse reçue : la page dit à qui elle est dans le dernier inventaire.</p></div>
 {{end}}
 
-{{if $d.IsAddr}}
+{{if and $d.IsAddr (or $d.Holders (not $d.Nodes))}}
 <section class="card flush">
   <header class="card-head"><h2>À qui est cette adresse ?</h2><span class="muted small">Dans le dernier inventaire</span></header>
   {{if $d.Holders}}
@@ -60,6 +61,25 @@
 {{end}}
 {{if $d.Services}}<section class="card flush"><header class="card-head"><h2>Services</h2>{{template "seeAll" (index $d.More "services")}}</header>{{template "serviceTable" $d.Services}}</section>{{end}}
 {{if $d.Servers}}<section class="card flush"><header class="card-head"><h2>Serveurs</h2>{{template "seeAll" (index $d.More "servers")}}</header>{{template "serverTable" $d.Servers}}</section>{{end}}
+{{if $d.Nodes}}
+<section class="card flush">
+  <header class="card-head"><h2>Machines</h2>{{template "seeAll" (index $d.More "nodes")}}</header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Nom</th><th>Adresse</th><th>Source</th></tr></thead>
+    <tbody>
+    {{range $d.Nodes}}
+    <tr>
+      <td><a class="strong" href="/infra/nodes/{{refURL .Ref}}">{{print (or .Name .FQDN .Ref.ID)}}</a></td>
+      <td class="mono small wrap">{{if .FQDN}}{{print .FQDN}}{{else}}—{{end}}</td>
+      <td><span class="muted">{{.Ref.Instance}}</span> · {{system .Ref.System}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
 {{if $d.VMs}}
 <section class="card flush">
   <header class="card-head"><h2>Machines virtuelles</h2>{{template "seeAll" (index $d.More "vms")}}</header>

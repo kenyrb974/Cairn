@@ -5,7 +5,7 @@ dans Communication › Page de statut. Publiée, elle se lit sans compte ; le re
 
 ## Mise en route
 
-1. Lance la console avec un rafraîchissement court : `cairn web -refresh 5m`. L'état suit cet inventaire.
+1. Dans Réglages › Configuration › Tâches automatiques, choisis un rythme court (toutes les 5 minutes) pour « Relire les systèmes ». L'état suit cet inventaire.
 2. Dans Communication › Page de statut, ajoute des composants. Tu écris le nom que voient les visiteurs, puis ce que Cairn vérifie pour connaître son état.
 3. Un nouveau composant est visible par défaut. Dans le tableau, « Masquer » et « Afficher » changent cela en un clic, et les flèches changent l'ordre.
 4. Regarde le résultat sur `/statut`, puis coche « Page publique ». Si la page est en ligne mais que rien n'y est affiché, la console te le signale.

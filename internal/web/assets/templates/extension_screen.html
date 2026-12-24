@@ -1,0 +1,7 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="card">
+  {{if $d.View}}{{template "extView" $d}}{{else}}<div class="empty">{{icon "alert"}}<p>{{$d.Error}}</p></div>{{end}}
+</section>
+<p class="hint">{{icon "plug"}}<span>Page fournie par l'extension « {{print $d.Name}} ». Cairn l'affiche mais n'en garantit pas le contenu.</span></p>
+{{end}}

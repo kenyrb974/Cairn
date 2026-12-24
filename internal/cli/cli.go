@@ -25,6 +25,9 @@ type Env struct {
 	Out    io.Writer
 	Err    io.Writer
 	Getenv func(string) string
+	// Args are the arguments that are not flags, for the commands that
+	// declare some.
+	Args []string
 	// OpenStore overrides the store backend (tests). Nil means MongoDB.
 	OpenStore func(context.Context, *config.Config) (store.Store, error)
 }
@@ -32,6 +35,8 @@ type Env struct {
 type command struct {
 	name    string
 	summary string
+	// args describes the arguments after the name, "" for none, e.g. "<id>".
+	args string
 	// setup declares flags and returns the function that runs the command.
 	setup func(fs *flag.FlagSet) func(env Env) error
 	// sub holds sub-commands (e.g. "finance report"); setup is then unused.
@@ -99,11 +104,24 @@ func Run(args []string, env Env) error {
 	fs := flag.NewFlagSet("cairn "+name, flag.ContinueOnError)
 	fs.SetOutput(env.Err)
 	run := c.setup(fs)
-	if err := fs.Parse(args[1:]); err != nil {
-		return err
+	if c.args != "" {
+		fs.Usage = func() {
+			fmt.Fprintf(fs.Output(), "Usage: cairn %s %s [flags]\n", name, c.args)
+			fs.PrintDefaults()
+		}
 	}
-	if fs.NArg() > 0 {
-		return fmt.Errorf("%s: unexpected argument %q", name, fs.Arg(0))
+	for args = args[1:]; ; {
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		if c.args == "" {
+			return fmt.Errorf("%s: unexpected argument %q", name, fs.Arg(0))
+		}
+		env.Args = append(env.Args, fs.Arg(0)) // flags may follow
+		args = fs.Args()[1:]
 	}
 	return run(env)
 }
@@ -131,6 +149,6 @@ func printSubUsage(w io.Writer, c command) {
 	sort.Strings(names)
 	fmt.Fprintf(w, "Usage: cairn %s <command> [flags]\n\nCommands:\n", c.name)
 	for _, n := range names {
-		fmt.Fprintf(w, "  %-13s %s\n", n, c.sub[n].summary)
+		fmt.Fprintf(w, "  %-13s %s\n", strings.TrimSpace(n+" "+c.sub[n].args), c.sub[n].summary)
 	}
 }

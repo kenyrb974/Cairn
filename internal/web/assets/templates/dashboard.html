@@ -1,14 +1,16 @@
 {{define "content"}}
 {{$d := .Data}}
-{{if not .Snapshot.Present}}
+{{if not .Snapshot.Kinds}}
 <section class="card onboarding">
   <h2>Bienvenue dans Cairn</h2>
-  <p class="muted">La console lit le dernier inventaire enregistré. Trois étapes pour la remplir :</p>
+  <p class="muted">Cairn marche dès maintenant, avec ou sans autre outil. Chaque système branché remplit de nouvelles pages.</p>
   <ol class="steps">
-    <li><strong>Déclarer tes sources</strong> dans <code>cairn.json</code> (modèle : <code>cairn.example.json</code>), jetons dans des variables d'environnement.</li>
-    <li><strong>Collecter</strong> avec <code>cairn inventory -save</code>, ou laisser la console le faire avec <code>cairn web -refresh 15m</code>.</li>
-    <li><strong>Suivre tes recettes</strong> avec <code>cairn finance sync</code> et un <code>finance.json</code>.</li>
+    <li><strong>Déjà utilisable :</strong> recettes et charges, échéances à payer, page de statut, annonces et comptes de l'équipe.</li>
+    <li><strong>Brancher tes outils :</strong> facturation, panel, hyperviseur, réseau ou sauvegardes, dans l'ordre que tu veux.</li>
+    <li><strong>Laisser Cairn travailler :</strong> lecture automatique, rapports, rappels et alertes.</li>
   </ol>
+  {{if $.Viewer.CanWrite "settings"}}<div class="toolbar"><a class="btn" href="/systeme/reglages">{{icon "sliders"}}Configurer Cairn</a></div>
+  {{else}}<p class="hint">{{icon "lock"}}La configuration demande un compte administrateur.</p>{{end}}
 </section>
 {{end}}
 
@@ -75,7 +77,7 @@
       {{end}}
     {{else}}
       {{if $d.HasLedger}}
-      <div class="empty"><p>Ajoute un <code>finance.json</code> et lance <code>cairn web -finance finance.json</code> pour suivre ta rentabilité ici.</p></div>
+      <div class="empty"><p>Remplis la page Finances de la configuration pour suivre ta rentabilité ici.</p>{{if $.Viewer.CanWrite "settings"}}<a class="btn btn-ghost btn-sm" href="/systeme/reglages/finances">Régler les finances</a>{{end}}</div>
       {{else}}
       <div class="empty"><p>Le suivi financier nécessite le stockage MongoDB.</p></div>
       {{end}}
@@ -91,6 +93,7 @@
   {{end}}
 </div>
 
+{{template "extWidgets" $d.Widgets}}
 {{if $.Viewer.CanRead "issues"}}
 <section class="card">
   <header class="card-head">

@@ -54,6 +54,7 @@ type dashboardData struct {
 	Finance   *financeSummary
 	Dues      *duesSummary
 	HasLedger bool
+	Widgets   []extensionWidget
 }
 
 type sevCount struct {
@@ -154,6 +155,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		d.Dues = s.duesSummary(r.Context())
 	}
 
+	d.Widgets = s.widgets(r)
 	s.render(w, r, http.StatusOK, "dashboard", view{Title: "Tableau de bord", Nav: "dashboard", Snapshot: snap, Data: d})
 }
 
@@ -278,7 +280,7 @@ func (ix *index) customerServices(c core.Customer) []core.Service {
 	var out []core.Service
 	key := emailKey(c.Ref, c.Email)
 	for _, s := range ix.inv.Services {
-		if emailKey(s.Ref, s.CustomerEmail) == key {
+		if s.CustomerRef == c.Ref.String() || s.CustomerRef == "" && c.Email != "" && emailKey(s.Ref, s.CustomerEmail) == key {
 			out = append(out, s)
 		}
 	}
@@ -310,7 +312,7 @@ func (s *Server) customers(w http.ResponseWriter, r *http.Request) {
 	src := r.URL.Query().Get("source")
 	all := ix.findCustomers(r.URL.Query())
 	p, lo, hi := paginate(r, len(all), pageSize)
-	d := customersData{Pager: p, Q: r.URL.Query().Get("q"), Sources: ix.sourceOptions(src, core.KindBilling)}
+	d := customersData{Pager: p, Q: r.URL.Query().Get("q"), Sources: ix.sourceOptions(src, core.KindBilling, core.KindManual)}
 	for _, c := range all[lo:hi] {
 		d.Rows = append(d.Rows, ix.customerRow(c))
 	}
@@ -320,6 +322,7 @@ func (s *Server) customers(w http.ResponseWriter, r *http.Request) {
 type customerData struct {
 	Row      customerRow
 	Services []serviceRow
+	Machines []machineRow // rented for this customer
 	Findings []findingRow
 	Receipts []finance.Entry
 	Paid     finance.Cents
@@ -339,7 +342,7 @@ func (s *Server) customer(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	d := customerData{Row: ix.customerRow(c)}
+	d := customerData{Row: ix.customerRow(c), Machines: ix.machines(s.today(), func(m core.Node) bool { return m.Machine.CustomerRef == c.Ref.String() })}
 	var fs []drift.Finding
 	refs := map[string]bool{}
 	for _, sv := range ix.customerServices(c) {
@@ -424,13 +427,14 @@ func (s *Server) services(w http.ResponseWriter, r *http.Request) {
 	d := servicesData{Rows: rows[lo:hi], Pager: p, Q: qv.Get("q"),
 		Statuses: options(status, "", "Tous les statuts", "active", "Actif", "suspended", "Suspendu", "pending", "En attente", "expired", "Expiré", "cancelled", "Résilié"),
 		Links:    options(link, "", "Tous les liens", "safe", "Lien fiable", "probable", "Lien probable", "none", "Sans serveur", "issues", "Avec anomalie"),
-		Sources:  ix.sourceOptions(src, core.KindBilling),
+		Sources:  ix.sourceOptions(src, core.KindBilling, core.KindManual),
 	}
 	s.render(w, r, http.StatusOK, "services", view{Title: "Services", Nav: "services", Snapshot: snap, Data: d})
 }
 
 type serviceData struct {
 	Row      serviceRow
+	Servers  []option // to link it by hand, administrators only
 	Findings []findingRow
 	Audit    []store.AuditEvent
 	Receipts []finance.Entry
@@ -451,6 +455,7 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := serviceData{Row: ix.serviceRow(sv), Findings: ix.findingRows(ix.findings[sv.Ref.String()])}
+	d.Servers = s.linkOptions(ix, sv)
 	d.Audit = s.auditFor(r, sv.Ref.String())
 	d.Hosts = s.hostsWhere(r, ix, func(h hostRow) bool { return h.Service != nil && *h.Service == sv.Ref })
 	d.Receipts, d.Paid = s.receiptsFor(r, map[string]bool{sv.Ref.String(): true})
@@ -548,6 +553,7 @@ type panelNodeRow struct {
 
 type infraData struct {
 	PanelNodes []panelNodeRow
+	Machines   []machineRow // typed in the console
 	HostNodes  []core.Node
 	VMs        []core.VM
 	Pager      pager
@@ -589,6 +595,9 @@ func (s *Server) infrastructure(w http.ResponseWriter, r *http.Request) {
 			d.HostNodes = append(d.HostNodes, n)
 			continue
 		}
+		if n.Ref.Manual() {
+			continue
+		}
 		p := pct(n.AllocationsUsed, n.AllocationsTotal)
 		row := panelNodeRow{capacityRow: capacityRow{Node: n, Servers: perNode[n.Ref.String()], Pct: p, Tone: capacityTone(p)}}
 		if c, ok := costs[n.Ref.String()]; ok {
@@ -600,6 +609,15 @@ func (s *Server) infrastructure(w http.ResponseWriter, r *http.Request) {
 		fs := ix.findings[n.Ref.String()]
 		row.Issues, row.Worst, row.Findings = len(fs), worst(fs), ix.findingRows(fs)
 		d.PanelNodes = append(d.PanelNodes, row)
+	}
+	d.Machines = ix.machines(s.today(), nil)
+	for i, m := range d.Machines {
+		if c, ok := costs[m.Ref.String()]; ok {
+			if viewerOf(r).CanRead(store.PermFinance) {
+				d.Machines[i].Cost = c.Monthly()
+			}
+			matched[c.Name] = true
+		}
 	}
 	if settings != nil {
 		for _, n := range settings.Nodes {

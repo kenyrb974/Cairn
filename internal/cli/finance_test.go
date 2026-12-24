@@ -17,7 +17,7 @@ import (
 )
 
 func TestFinanceEndToEnd(t *testing.T) {
-	bill := filepath.Join("..", "..", "testdata", "clientxcms", "v1")
+	bill := filepath.Join("..", "..", "testdata", "clientxcms", "v1", "cas-limites")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			t.Errorf("write attempted: %s %s", r.Method, r.URL)

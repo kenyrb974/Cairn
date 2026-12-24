@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,5 +62,33 @@ func TestPortalStoreConfig(t *testing.T) {
 	}
 	if _, err := load(nil); err == nil {
 		t.Error("no address accepted")
+	}
+}
+
+// Without cairn.json, an address is enough, as for the console.
+func TestPortalWithoutConfig(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want string // address given to the store
+	}{
+		"portal account":  {map[string]string{config.PortalURIEnv: "narrow", config.MongoEnv: "console"}, "narrow"},
+		"console account": {map[string]string{config.MongoEnv: "console"}, "console"},
+		"nothing":         {nil, ""},
+	} {
+		got, out := "", &strings.Builder{}
+		stop := errors.New("stop here")
+		err := Run([]string{"portal"}, Env{In: strings.NewReader(""), Out: out, Err: out, Getenv: func(k string) string { return tc.env[k] },
+			OpenStore: func(_ context.Context, c *config.Config) (store.Store, error) {
+				got = c.Store.URI + "/" + c.Store.Database
+				return nil, stop
+			}})
+		if tc.want == "" {
+			if err == nil || !strings.Contains(err.Error(), "read config") {
+				t.Errorf("%s: %v", name, err)
+			}
+		} else if !errors.Is(err, stop) || got != tc.want+"/cairn" {
+			t.Errorf("%s: %q, %v", name, got, err)
+		}
 	}
 }

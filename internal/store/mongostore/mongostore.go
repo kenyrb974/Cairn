@@ -6,7 +6,8 @@
 // (hashes only; revocation is the only update), users (PBKDF2 hashes;
 // password change and disabling are the only updates), the status page
 // (see status.go), the bills and unpaid invoices (see bills.go), the
-// network space (see network.go), the customer portal (see portal.go) and meta (schema version, see schema.go).
+// network space (see network.go), the console settings (see settings.go),
+// the customer portal (see portal.go), the extensions (see extensions.go) and meta (schema version, see schema.go).
 package mongostore
 
 import (
@@ -96,6 +97,12 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	}
 	if err == nil {
 		err = s.ensurePortalIndexes(ctx)
+	}
+	if err == nil {
+		err = s.ensureSettingsIndexes(ctx)
+	}
+	if err == nil {
+		err = s.ensureExtensionIndexes(ctx)
 	}
 	if err != nil {
 		_ = client.Disconnect(ctx)

@@ -1,0 +1,22 @@
+{{define "machineTable"}}{{$view := .View}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Machine</th><th>Fournisseur</th><th>Client</th><th>Renouvellement</th><th>Sauvegardes</th>{{if $view.Viewer.CanRead "finance"}}<th class="num">Par mois</th>{{end}}<th><span class="sr-only">Actions</span></th></tr></thead>
+  <tbody>
+  {{range .Rows}}
+  <tr>
+    <td>{{if $view.Viewer.CanRead "infra"}}<a class="strong" href="/infra/nodes/{{refURL .Ref}}">{{print .Name}}</a>{{else}}<span class="strong">{{print .Name}}</span>{{end}}<span class="sub">{{machineType .Machine.Type}}{{with .FQDN}} · {{print .}}{{end}}</span></td>
+    <td>{{if .Machine.Provider}}{{print .Machine.Provider}}{{else}}—{{end}}</td>
+    <td>{{template "whoseMachine" .}}</td>
+    <td>{{if .Machine.Renewal.IsZero}}—{{else}}{{date .Machine.Renewal}}<span class="sub"><span class="badge badge-{{daysTone .Days}}">{{daysLabel .Days}}</span></span>{{end}}</td>
+    <td class="wrap">{{if .Machine.Backups}}{{print .Machine.Backups}}{{else}}<span class="muted">non renseigné</span>{{end}}</td>
+    {{if $view.Viewer.CanRead "finance"}}<td class="num">{{if .Cost}}{{money .Cost}}{{else}}—{{end}}</td>{{end}}
+    <td>{{if $view.Viewer.CanWrite "infra"}}<a class="btn btn-ghost btn-sm" href="/infra/nodes/{{refURL .Ref}}/modifier">Modifier</a>{{end}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+
+{{define "whoseMachine"}}{{$url := .CustomerURL}}{{with .Customer}}{{if $url}}<a href="{{$url}}">{{print (or .Name .Email)}}</a>{{else}}{{print (or .Name .Email)}}{{end}}{{else}}—{{end}}{{if .Services}}<span class="sub">{{plural .Services "service posé dessus" "services posés dessus"}}</span>{{end}}{{end}}

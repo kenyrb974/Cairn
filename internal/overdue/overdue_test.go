@@ -233,3 +233,18 @@ func TestValidate(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A service typed in the console is never suspended, whatever its due date
+// and even linked to a real server.
+func TestTypedServiceIsNeverSelected(t *testing.T) {
+	inv, _ := fixture(0)
+	inv.Servers = append(inv.Servers, core.Server{Ref: core.SourceRef{System: "pterodactyl", Instance: "eu", ID: "900"}})
+	inv = core.WithManual(inv, core.Manual{Services: []core.Service{{Ref: core.ManualRef("a"), Name: "a", Status: core.StatusActive,
+		DueDate: now.AddDate(0, -2, 0), HostRef: "pterodactyl:eu:900"}}})
+	cands, _ := Select(inv, Policy{}, now)
+	for _, c := range cands {
+		if c.Service.Ref.Manual() {
+			t.Errorf("selected: %+v", c)
+		}
+	}
+}

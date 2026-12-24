@@ -30,8 +30,8 @@ chmod 600 deploy/.env deploy/cairn.env
 2. Dans `deploy/cairn.json`, garde tes sources et tes canaux d'alerte (ou retire la section `alerts`) et laisse la section `store` telle quelle : Compose fournit `CAIRN_MONGO_URI`.
    Tout fichier cité par `cairn.json` ou `cairn.env` (finance.json, certificat Proxmox, clé Google Drive, dossier de sauvegardes) doit être monté
    dans le conteneur : décommente les lignes correspondantes de `deploy/compose.yaml`, chemins vus depuis le conteneur (`/etc/cairn/...`).
-3. Dans `deploy/cairn.env`, mets les jetons des sources déclarées (droits minimaux : voir le [README](../README.md#démarrer)).
-   Pour lier des comptes Cloudflare depuis la console, ajoute `CAIRN_SECRET_KEY` (tirée avec `openssl rand -base64 32`) : le conteneur est en lecture seule et ne peut pas créer sa clé.
+3. Dans `deploy/cairn.env`, mets les jetons des sources déclarées (droits minimaux : voir le [README](../README.md#démarrer-en-ligne-de-commande)).
+   Pour brancher des systèmes ou lier des comptes Cloudflare depuis la console, ajoute `CAIRN_SECRET_KEY` (tirée avec `openssl rand -base64 32`) : le conteneur est en lecture seule et ne peut pas créer sa clé.
 4. Crée le compte administrateur, puis démarre :
 
 ```sh
@@ -153,7 +153,9 @@ Sans reverse proxy, Cairn peut servir TLS lui-même : `cairn web -listen 0.0.0.0
 
 ## Tâches planifiées et alertes
 
-Les tâches (`tasks.json`, voir le [README](../README.md#tâches-planifiées-et-suspension-des-impayés)) tournent à côté de la console avec `-tasks`.
+Le plus simple : règle les tâches dans la console, Réglages › Configuration. Rien à monter ni à redémarrer.
+
+Sinon, les tâches (`tasks.json`, voir le [README](../README.md#tâches-planifiées-et-suspension-des-impayés)) tournent à côté de la console avec `-tasks`.
 Elles écrivent leurs rapports dans `reports_dir`, qui doit être accessible en écriture alors que le reste ne l'est pas :
 
 - **Compose** : `cp tasks.example.json deploy/tasks.json`, mets `"reports_dir": "/reports"`, puis
@@ -163,6 +165,21 @@ Elles écrivent leurs rapports dans `reports_dir`, qui doit être accessible en 
 
 `-refresh` et la tâche `inventory` font la même chose : garde l'un des deux. La suspension des impayés reste en simulation tant que `mode` n'est pas `apply`.
 Les secrets des [alertes](../README.md#alertes) vont dans le même fichier que les jetons des sources ; vérifie les canaux avec `cairn alert test`.
+
+## Extensions
+
+Les [extensions](EXTENSIONS.md) ont besoin d'un dossier où Cairn peut écrire, que lui seul modifie. Ajoute à `cairn.json` :
+
+```json
+"extensions": { "dir": "/var/lib/cairn/extensions" }
+```
+
+- **Compose** : le volume `cairn-state` de `deploy/compose.yaml` est monté à cet endroit.
+- **systemd** : l'unité fournie crée `/var/lib/cairn`. Une extension écrite pour Node.js demande de retirer `MemoryDenyWriteExecute=yes` ; les autres non.
+- Les réglages secrets des extensions sont chiffrés avec `CAIRN_SECRET_KEY` : définis-la dans les deux cas.
+- Lance les commandes `cairn extensions` avec le compte et l'environnement du service (`systemd-run` comme plus haut, ou `docker compose ... run --rm cairn extensions list`).
+
+Il faut Linux 5.13 ou plus récent avec Landlock actif (`cat /sys/kernel/security/lsm`), et Cairn ne doit pas tourner en root : sinon il refuse de lancer une extension.
 
 ## Langue
 
@@ -178,7 +195,7 @@ Ce que Cairn fait de lui-même :
 - **Comptes et rôles** : chaque compte n'ouvre que ce que son rôle permet (`ceo`, `accountant`, `staff`, `tech`, `admin`, ou `billing`, `infra`, `network`). Mots de passe de 12 caractères au moins,
   hachés (PBKDF2-SHA256) ; double authentification par compte, obligatoire pour tous avec `-require-2fa` ; 5 essais de connexion puis un toutes les 12 s ; sessions fermées après 2 h d'inactivité, au changement de mot de passe et à la désactivation.
 - **Formulaires** : jeton CSRF, vérification de l'origine, cookies `HttpOnly` et `SameSite=Strict`.
-- **Navigateur** : aucun JavaScript, politique CSP stricte, pas d'affichage dans un cadre.
+- **Navigateur** : un seul script, servi par Cairn, sur les pages des comptes connectés ; aucun sur la connexion ni la page de statut ; politique CSP stricte, pas d'affichage dans un cadre.
 - **API** : un jeton par outil, limité à ses droits, avec date d'expiration ; seule l'empreinte SHA-256 est stockée ; 10 requêtes par seconde.
 - **Actions** : plan affiché, identifiant à retaper, entrée au journal avant et après chaque écriture ; rien n'est fait si MongoDB est injoignable.
 

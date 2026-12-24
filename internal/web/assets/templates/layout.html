@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex, nofollow">
 <title>{{.Title}} · Cairn</title>
-<link rel="stylesheet" href="/static/cairn.css?v={{.Version}}">
+<link rel="stylesheet" href="{{asset "cairn.css"}}">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -55,9 +55,11 @@
       </div>
     </header>
 
-    {{if not .Snapshot.Present}}
-      {{if not (eq .Nav "ledger" "finance" "audit" "api" "tokens" "users" "account" "notices" "payables" "debtors" "settlements")}}
-      <div class="banner banner-info">{{icon "clock"}}<div><strong>Aucun inventaire pour l'instant.</strong> Lance <code>cairn inventory -save</code>, ou démarre la console avec <code>cairn web -refresh 15m</code> pour qu'elle le collecte toute seule.</div></div>
+    {{if .Needs}}
+      <div class="banner banner-info">{{icon "plug"}}<div>{{.Needs}} {{if .Viewer.CanWrite "settings"}}<a href="/systeme/reglages/systemes">Brancher un système</a>{{else}}Un administrateur peut le faire dans Réglages, Configuration.{{end}}</div></div>
+    {{else if not .Snapshot.Present}}
+      {{if not (eq .Nav "home" "settings" "ledger" "finance" "audit" "api" "tokens" "users" "account" "notices" "payables" "debtors" "settlements")}}
+      <div class="banner banner-info">{{icon "clock"}}<div><strong>Aucun inventaire pour l'instant.</strong> Cairn lit tes systèmes au démarrage, puis tout seul à intervalle régulier : recharge la page dans un instant.</div></div>
       {{end}}
     {{else if .Snapshot.Stale}}
       <div class="banner banner-warn">{{icon "clock"}}<div><strong>Inventaire ancien</strong> (il y a {{.Snapshot.Age}}). Les chiffres peuvent ne plus refléter tes systèmes.</div></div>
@@ -77,6 +79,7 @@
     {{end}}
 
     <main id="contenu" class="content">
+      {{with .Adds}}<div class="toolbar">{{range .}}<a class="btn{{if not .Main}} btn-ghost{{end}}" href="{{.URL}}">{{icon "plus"}}{{.Label}}</a>{{end}}</div>{{end}}
       {{template "content" .}}
     </main>
     <footer class="footer">Cairn · Apache-2.0 · {{.Year}} · {{if .Viewer.Anonymous}}Console en lecture seule tant qu'aucun compte n'existe.{{else}}Chaque action est confirmée puis inscrite dans l'historique.{{end}}</footer>

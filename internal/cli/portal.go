@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"os/signal"
@@ -32,14 +33,14 @@ func portalBox(env Env, configPath string) *secret.Box {
 	return &secret.Box{Env: env.Getenv(secret.PortalKeyEnv), Path: filepath.Join(filepath.Dir(configPath), "portal.key"), Name: secret.PortalKeyEnv}
 }
 
-func portalSetup(fs *flag.FlagSet) func(Env) error {
-	path := fs.String("config", "cairn.json", "configuration file; only its \"store\" part is read, no source token is needed")
-	listen := fs.String("listen", "127.0.0.1:8081", "address to listen on; anything but localhost needs TLS")
-	certFile := fs.String("tls-cert", "", "TLS certificate (PEM)")
-	keyFile := fs.String("tls-key", "", "TLS private key (PEM)")
-	tlsProxy := fs.Bool("tls-proxy", false, "a reverse proxy in front of the portal terminates TLS: allow plain HTTP on a network address, mark cookies Secure and read the visitor's address from X-Forwarded-For")
-	tz := fs.String("tz", "Europe/Paris", "time zone used to display dates")
-	lang := fs.String("lang", "fr", "language when the browser asks for neither: fr or en")
+func portalSetup(flags *flag.FlagSet) func(Env) error {
+	path := flags.String("config", defaultConfig, "configuration file; only its \"store\" part is read, no source token is needed")
+	listen := flags.String("listen", "127.0.0.1:8081", "address to listen on; anything but localhost needs TLS")
+	certFile := flags.String("tls-cert", "", "TLS certificate (PEM)")
+	keyFile := flags.String("tls-key", "", "TLS private key (PEM)")
+	tlsProxy := flags.Bool("tls-proxy", false, "a reverse proxy in front of the portal terminates TLS: allow plain HTTP on a network address, mark cookies Secure and read the visitor's address from X-Forwarded-For")
+	tz := flags.String("tz", "Europe/Paris", "time zone used to display dates")
+	lang := flags.String("lang", "fr", "language when the browser asks for neither: fr or en")
 	return func(env Env) error {
 		useTLS := *certFile != "" || *keyFile != ""
 		switch {
@@ -61,6 +62,9 @@ func portalSetup(fs *flag.FlagSet) func(Env) error {
 			fmt.Fprintf(env.Err, "%s "+format+"\n", append([]any{time.Now().Format("2006-01-02 15:04:05")}, args...)...)
 		}
 		sc, err := config.LoadStore(*path, env.Getenv)
+		if errors.Is(err, fs.ErrNotExist) && *path == defaultConfig && (env.Getenv(config.PortalURIEnv) != "" || env.Getenv(config.MongoEnv) != "") {
+			sc, err = config.DefaultStore(env.Getenv)
+		}
 		if err != nil {
 			return err
 		}

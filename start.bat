@@ -1,6 +1,7 @@
 @echo off
 rem Cairn : compile et lance la console web sous Windows.
-rem   start.bat        console sur tes systemes (lit cairn.json)
+rem   start.bat        la console : tout se regle ensuite dedans, Reglages, Configuration
+rem                    (cairn.json, s'il existe, est encore lu)
 rem   start.bat demo   console avec des donnees fictives, sans aucun systeme reel
 rem   start.bat compte cree un compte administrateur pour agir depuis la console
 rem Variables facultatives : CAIRN_WEB_PORT (8080), CAIRN_REFRESH (15m).
@@ -14,11 +15,14 @@ if errorlevel 1 goto nogo
 
 if /i "%~1"=="demo" goto demo
 
-if not exist "cairn.json" goto noconfig
 if not exist "cairn.env.bat" goto noenv
+if not exist "cairn.json" goto env
 fc /b "cairn.json" "cairn.example.json" >nul 2>nul
 if not errorlevel 1 goto example
+
+:env
 call "cairn.env.bat"
+if not exist "cairn.json" if not defined CAIRN_MONGO_URI goto nomongo
 
 if /i "%~1"=="compte" goto account
 
@@ -66,33 +70,26 @@ goto end
 echo Go est introuvable. Installe Go 1.26 ou plus recent : https://go.dev/dl/
 goto pause
 
-:noconfig
-copy /y "cairn.example.json" "cairn.json" >nul
-if not exist "cairn.env.bat" copy /y "cairn.env.example.bat" "cairn.env.bat" >nul
-echo Premier lancement : j'ai cree cairn.json et cairn.env.bat a partir des modeles.
-echo  1. Dans cairn.json, garde seulement tes sources et mets leurs adresses.
-echo  2. Dans cairn.env.bat, mets tes jetons d'API et l'adresse MongoDB.
-echo Ces deux fichiers sont ignores par git. Relance ensuite start.bat.
+:noenv
+copy /y "cairn.env.example.bat" "cairn.env.bat" >nul
+echo Premier lancement : j'ai cree cairn.env.bat. Mets-y l'adresse de ta base MongoDB
+echo (CAIRN_MONGO_URI), puis relance start.bat. Ce fichier est ignore par git.
+echo Le reste (systemes, taches, alertes, finances) se regle dans la console.
 echo Pour voir la console tout de suite avec des donnees fictives : start.bat demo
-start "" notepad "cairn.json"
 start "" notepad "cairn.env.bat"
 goto pause
 
-:noenv
-copy /y "cairn.env.example.bat" "cairn.env.bat" >nul
-echo J'ai cree cairn.env.bat : mets-y tes jetons d'API et l'adresse MongoDB, puis relance start.bat.
-echo Ce fichier est ignore par git.
+:nomongo
+echo Il manque CAIRN_MONGO_URI dans cairn.env.bat : l'adresse de ta base MongoDB.
 start "" notepad "cairn.env.bat"
 goto pause
 
 :example
-echo cairn.json est encore le modele : il decrit 7 sources d'exemple
-echo (eu, new, main, old, cf, pve) qui ne sont pas les tiennes.
-echo  1. Dans cairn.json, garde seulement tes sources, avec leurs vraies adresses.
-echo  2. Dans cairn.env.bat, remplis les jetons de ces sources et CAIRN_MONGO_URI.
-echo Puis relance start.bat. Pour voir la console tout de suite : start.bat demo
+echo cairn.json est encore le modele : il decrit des sources d'exemple qui ne sont pas les tiennes.
+echo  - Le plus simple : renomme ou supprime cairn.json et relance start.bat.
+echo    Tes systemes se branchent ensuite dans la console, Reglages, Configuration.
+echo  - Ou garde le fichier : mets-y seulement tes sources, et leurs jetons dans cairn.env.bat.
 start "" notepad "cairn.json"
-start "" notepad "cairn.env.bat"
 goto pause
 
 :failed

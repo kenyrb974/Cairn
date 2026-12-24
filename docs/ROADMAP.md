@@ -9,9 +9,11 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 2 | B1. Défauts du noyau | Arrêt propre, isolation des pannes, console sans compte, redirections, import et livre, grands inventaires, alertes | Un test par défaut, tous verts | Testé |
 | 3 | B2. Fondations | Actions interrompues, version de schéma, `/readyz`, CI (accès concurrents, MongoDB, analyse, vulnérabilités, Windows) | Une base existante se met à jour sans perte | Testé |
 | 4 | Fonctions réunies avec le noyau | Statut public, style Granit, recherche, capacité, pannes, rôles, comptabilité, changements, Cloudflare, banque | Tous les tests passent ensemble | Testé |
-| 5 | C. Base des extensions | Processus séparés, contrat versionné, manifeste strict, identité, permissions, stockage isolé | Une extension en panne n'affecte pas Cairn | À faire |
-| 6 | D. SDK et événements | SDK Go, bus d'événements, API, commandes, section web | Contrats documentés et versionnés | À faire |
-| 7 | E. Validation | `cairn-extension-example` et ses scénarios de test | Tous les scénarios passent | À faire |
+| 4 bis | Configuration dans la console | Systèmes, tâches, alertes, finances, reprise des fichiers, démarrage sans `cairn.json` | Un Cairn vide se configure sans fichier | Testé |
+| 4 ter | Saisie à la main | Clients, services, VPS et machines ajoutés depuis les pages, boutons « Ajouter », dossiers de sauvegardes autorisés | Un hébergeur sans outil branché tient son parc dans Cairn | Testé |
+| 5 | C. Base des extensions | Processus séparés, contrat versionné, manifeste strict, identité, permissions, stockage isolé | Une extension en panne n'affecte pas Cairn | Testé |
+| 6 | D. SDK et événements | SDK Go, bus d'événements, API, commandes, section web | Contrats documentés et versionnés | Testé |
+| 7 | E. Validation | `cairn-extension-example` et ses scénarios de test | Tous les scénarios passent | Testé |
 | 7 bis | Espace client | Isolation par client, espace client et API client dans un processus à part, connexion OpenID Connect ([PORTAL.md](PORTAL.md)) | Aucun accès croisé entre deux clients | Testé |
 | 8 | B3. Sauvegarde de Cairn | Sauvegarder et restaurer Cairn, restauration vérifiée | Une restauration complète testée | À faire |
 | 9 | F1. Supervision | Métriques Prometheus, historique, seuils | | À faire |
@@ -24,12 +26,19 @@ Avant la prochaine release : SBOM et signature des binaires.
 
 - Fait : arrêt propre, pannes isolées, tâches de fond attendues, actions suivies jusqu'à leur résultat, version de schéma.
 - Fait : table unique des permissions (rôles), chiffrement des secrets enregistrés (Cloudflare).
-- À construire avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), API v1 stable.
+- Fait avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), contrat v1.
+
+## Extensions : prévu plus tard
+
+- Commandes `cairn` apportées par une extension, thèmes, fichiers de traduction, connecteurs de systèmes, fournisseurs d'identité.
+- Actions sur les systèmes connectés : aucune permission ne le permet aujourd'hui.
+- Effacer un réglage secret (aujourd'hui, il se remplace) et garder les événements en attente quand Cairn s'arrête.
+- Essai sur un vrai poste Windows : seuls les tests automatiques y ont tourné.
 
 ## Limites connues du noyau
 
 - Espace client : pas de double authentification ni d'e-mail ; connexion externe absente de la console de l'équipe.
-- Un seul `cairn web -tasks` ou `cairn tasks serve` par base : deux processus exécuteraient les tâches en double.
+- Un seul `cairn web` ou `cairn tasks serve` par base : deux processus exécuteraient les tâches en double.
 - Le secret de double authentification est en clair dans MongoDB.
 - Le journal d'audit de la console montre 1 000 lignes au plus, sans pagination.
 - L'import WHMCS relit chaque facture à chaque passage ; une suspension relit toutes les sources.

@@ -1,0 +1,54 @@
+{{define "content"}}
+{{$d := .Data}}{{$v := $d.V}}
+<section class="card form-card">
+  {{template "formError" $d.Error}}
+  <p class="muted">{{if eq $d.Kind "customer"}}Pour un client que ta facturation ne connaît pas.{{else if eq $d.Kind "service"}}Pour ce que tu vends sans passer par une facturation branchée. Cairn ne le suspend jamais tout seul.{{else}}Pour ce que tu loues ou possèdes et qu'aucun système branché ne montre. Cairn ne s'y connecte pas : ne note ici ni mot de passe, ni clé SSH.{{end}}</p>
+  <form class="form form-grid" method="post" action="{{$d.Action}}" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="version" value="{{$d.Version}}">
+    {{with $d.Back}}<input type="hidden" name="retour" value="{{print .}}">{{end}}
+    <label class="field"><span class="field-label">Nom</span><input name="name" value="{{$v.Get "name"}}" maxlength="150" required></label>
+    {{if eq $d.Kind "customer"}}
+    <label class="field"><span class="field-label">E-mail (facultatif)</span><input type="email" name="email" value="{{$v.Get "email"}}" maxlength="150"></label>
+    {{end}}
+    {{if eq $d.Kind "service"}}
+    <label class="field"><span class="field-label">Offre (facultatif)</span><input name="product" value="{{$v.Get "product"}}" maxlength="150"></label>
+    {{template "customerField" $d}}
+    {{if $d.Hosts}}<label class="field"><span class="field-label">Où il tourne</span><select name="host">{{template "options" $d.Hosts}}</select></label>{{end}}
+    <label class="field"><span class="field-label">Statut</span><select name="status">{{template "options" $d.Statuses}}</select></label>
+    <label class="field"><span class="field-label">Prochaine échéance (facultatif)</span><input type="date" name="due" value="{{$v.Get "due"}}"></label>
+    <label class="field"><span class="field-label">Adresses IP (facultatif)</span><input name="ips" value="{{$v.Get "ips"}}" placeholder="203.0.113.10" maxlength="400"></label>
+    {{end}}
+    {{if eq $d.Kind "machine"}}
+    <label class="field"><span class="field-label">Type</span><select name="type">{{template "options" $d.Types}}</select></label>
+    <label class="field"><span class="field-label">Fournisseur (facultatif)</span><input name="provider" value="{{$v.Get "provider"}}" placeholder="OVHcloud, Hetzner…" maxlength="150"></label>
+    <label class="field"><span class="field-label">Adresse IP ou nom (facultatif)</span><input name="address" value="{{$v.Get "address"}}" placeholder="203.0.113.10" maxlength="150"></label>
+    {{template "customerField" $d}}
+    <label class="field"><span class="field-label">Date de renouvellement (facultatif)</span><input type="date" name="renewal" value="{{$v.Get "renewal"}}"></label>
+    {{if $d.Cost}}
+    <label class="field"><span class="field-label">Coût par mois en € (facultatif)</span><input name="cost" value="{{$v.Get "cost"}}" inputmode="decimal" placeholder="12,50" maxlength="20"></label>
+    <label class="field"><span class="field-label">Compter ce coût à partir du</span><input type="date" name="since" value="{{$v.Get "since"}}"></label>
+    {{end}}
+    <label class="field field-full"><span class="field-label">Où sont ses sauvegardes (facultatif)</span><input name="backups" value="{{$v.Get "backups"}}" placeholder="Snapshots chez le fournisseur, NAS du bureau…" maxlength="150"></label>
+    {{end}}
+    {{if ne $d.Kind "customer"}}<label class="field field-full"><span class="field-label">Note (facultatif)</span><textarea name="note" rows="3" maxlength="900">{{$v.Get "note"}}</textarea></label>{{end}}
+    <div class="toolbar field-full">
+      <button class="btn" type="submit">{{icon "check"}}Enregistrer</button>
+      {{if $d.Back}}<a class="btn btn-ghost" href="{{$d.Back}}">Annuler</a>{{else}}<a class="btn btn-ghost" href="{{(index $.Crumbs 0).URL}}">Annuler</a>{{end}}
+    </div>
+  </form>
+  {{if $d.Cost}}<p class="hint">{{icon "chart"}}Le coût s'ajoute à ta rentabilité si les finances sont réglées. Une machine déjà inscrite sous ce nom dans les finances n'est pas comptée deux fois.</p>{{end}}
+</section>
+{{if $d.Remove}}
+<section class="card form-card">
+  <header class="card-head"><h2>Retirer de Cairn</h2></header>
+  <form class="form" method="post" action="{{$d.Remove}}">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <label class="check"><input type="checkbox" name="confirm" value="1"><span>Je confirme<span class="sub">Seule cette fiche disparaît. L'historique garde la trace de ce retrait.</span></span></label>
+    <div class="toolbar"><button class="btn btn-danger" type="submit">Retirer</button></div>
+  </form>
+</section>
+{{end}}
+{{end}}
+
+{{define "customerField"}}{{if .Customers}}<label class="field"><span class="field-label">Client (facultatif)</span><select name="customer">{{template "options" .Customers}}</select></label>{{end}}{{end}}

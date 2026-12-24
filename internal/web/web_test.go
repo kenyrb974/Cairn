@@ -13,7 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
 )
@@ -140,7 +142,7 @@ func TestEmptyStore(t *testing.T) {
 		t.Error("onboarding not shown on an empty store")
 	}
 	_, body = get(t, h, "/facturation/rentabilite")
-	if !strings.Contains(body, "Aucun fichier de paramètres financiers") {
+	if !strings.Contains(body, "Les finances ne sont pas encore réglées") {
 		t.Error("finance page should explain the missing settings")
 	}
 }
@@ -282,6 +284,25 @@ func TestStaticAssets(t *testing.T) {
 	}
 }
 
+// demoTyped adds a customer, their VPS and a service, as typed by hand.
+func demoTyped(t *testing.T, s *Server) {
+	ctx := context.Background()
+	day := s.today()
+	c, err := s.Settings.SaveCustomer(ctx, "", settings.ManualCustomer{Name: "Jean Démo", Email: "jean@example.org"}, 0, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := s.Settings.SaveMachine(ctx, "", settings.ManualMachine{Name: "vps-jean", Type: "vps", Provider: "Hébergeur Exemple", Address: "203.0.113.77",
+		Customer: core.ManualRef(c).String(), Cost: 1190, Since: day, Renewal: day, Backups: "NAS du bureau"}, 0, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Settings.SaveService(ctx, "", settings.ManualService{Name: "Site de Jean", Customer: core.ManualRef(c).String(), Host: core.ManualRef(m).String(),
+		Status: core.StatusActive}, 0, "demo"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestDemoServe serves the demo data so the console can be looked at
 // without real systems:
 //
@@ -302,6 +323,8 @@ func TestDemoServe(t *testing.T) {
 	inv.CollectedAt = time.Now().Add(-time.Minute)
 	st.SaveInventory(context.Background(), inv)
 	demoBills(t, s, st, time.Now())
+	demoConfiguration(t, s, st)
+	demoTyped(t, s)
 	demoStatus(t, st, time.Now().UTC(), true) // the status page is on /statut
 	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {
@@ -314,6 +337,7 @@ func TestDemoServe(t *testing.T) {
 			st.CreateUser(context.Background(), u)
 		}
 	}
+	demoExtension(t, s, st)
 	if portalAddr := os.Getenv("CAIRN_PORTAL_DEMO"); portalAddr != "" {
 		demoPortal(t, s, st, portalAddr)
 	}

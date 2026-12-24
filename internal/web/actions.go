@@ -270,6 +270,7 @@ func (s *Server) refreshQuietly() {
 		s.Logf("web: inventaire après action : %v", err)
 		return
 	}
+	s.suggestIndex.forget()
 	s.Alerts.Inventory(ctx, inv)
 }
 
@@ -291,6 +292,7 @@ func (s *Server) refreshInventory(ctx context.Context, actor string) (*core.Inve
 		})
 		return nil, err
 	}
+	s.suggestIndex.forget()
 	s.auditEvent(ctx, actor, "inventory.refresh", "inventory", store.StepDone,
 		fmt.Sprintf("%d services, %d serveurs, %d source(s) en erreur", len(inv.Services), len(inv.Servers), len(inv.Errors)))
 	s.background(func() { s.Alerts.Inventory(context.WithoutCancel(ctx), inv) })
@@ -366,7 +368,7 @@ func (in entryInput) entry(s *Server, settings *finance.Settings) (finance.Entry
 	}
 	if in.Node != "" {
 		if settings == nil || !slices.ContainsFunc(settings.Nodes, func(n finance.NodeCost) bool { return n.Name == in.Node }) {
-			return finance.Entry{}, fmt.Errorf("machine %q absente de finance.json", in.Node)
+			return finance.Entry{}, fmt.Errorf("machine %q absente de la configuration des finances", in.Node)
 		}
 	}
 	return finance.Entry{Kind: kind, Date: finance.Date{Time: d}, Amount: amt, Party: strings.TrimSpace(in.Party),
@@ -385,7 +387,7 @@ func (s *Server) ledgerFor(actor string) (*finance.Ledger, error) {
 func (s *Server) appendEntry(ctx context.Context, actor string, in entryInput) (finance.Entry, error) {
 	settings, err := s.settings()
 	if err != nil {
-		return finance.Entry{}, fmt.Errorf("finance.json : %w", err)
+		return finance.Entry{}, fmt.Errorf("configuration des finances : %w", err)
 	}
 	e, err := in.entry(s, settings)
 	if err != nil {
@@ -582,7 +584,7 @@ func (s *Server) importPayments(ctx context.Context, actor string) ([]syncOut, e
 	}
 	settings, err := s.settings()
 	if err != nil {
-		return nil, fmt.Errorf("finance.json : %w", err)
+		return nil, fmt.Errorf("configuration des finances : %w", err)
 	}
 	if settings == nil {
 		settings = &finance.Settings{}

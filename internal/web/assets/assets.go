@@ -3,7 +3,9 @@
 package assets
 
 import (
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"io/fs"
 )
 
@@ -17,4 +19,15 @@ func Files() fs.FS {
 		panic(err) // the folder is embedded
 	}
 	return sub
+}
+
+// URL is the address of one of them, with a mark of its content: browsers
+// keep it, and take the new one after an update.
+func URL(name string) (string, error) {
+	b, err := files.ReadFile("static/" + name)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return "/static/" + name + "?v=" + hex.EncodeToString(sum[:6]), nil
 }

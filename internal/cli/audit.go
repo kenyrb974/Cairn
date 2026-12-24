@@ -6,7 +6,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
@@ -15,20 +14,20 @@ func init() {
 		name:    "audit",
 		summary: "show the audit log (read-only)",
 		setup: func(fs *flag.FlagSet) func(Env) error {
-			cfgPath := fs.String("config", "cairn.json", "configuration file")
+			cfgPath := fs.String("config", defaultConfig, "configuration file")
 			asJSON := fs.Bool("json", false, "JSON output")
 			target := fs.String("target", "", "only this target, e.g. clientxcms:main:1234")
 			since := fs.Duration("since", 0, "only events newer than this, e.g. 24h")
 			limit := fs.Int("limit", 50, "maximum number of events")
 			return func(env Env) error {
-				cfg, err := config.Load(*cfgPath, env.Getenv)
+				f := collectFlags{config: *cfgPath, timeout: 30 * time.Second}
+				s, err := f.open(env)
 				if err != nil {
 					return err
 				}
-				f := collectFlags{timeout: 30 * time.Second}
 				ctx, cancel := f.context()
 				defer cancel()
-				st, err := openStore(ctx, env, cfg)
+				st, err := openStore(ctx, env, s.cfg)
 				if err != nil {
 					return err
 				}

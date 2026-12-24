@@ -1,0 +1,108 @@
+{{define "content"}}
+{{$d := .Data}}{{$v := $d.V}}{{$write := .Viewer.CanWrite "settings"}}
+{{template "settingsTabs" "finance"}}
+{{template "formError" $d.Error}}
+{{if eq $d.Origin "file"}}<div class="banner banner-info inline">{{icon "book"}}<div>Ces réglages viennent de <code>finance.json</code>. En les enregistrant ici, la console prend la main ; le fichier n'est pas modifié.</div></div>{{end}}
+<form class="form" method="post" action="/systeme/reglages/finances" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+  <input type="hidden" name="version" value="{{$d.Version}}">
+    {{with $d.Back}}<input type="hidden" name="retour" value="{{print .}}">{{end}}
+  <section class="card">
+    <header class="card-head"><h2>Ton activité</h2><span class="muted small">Micro-entreprise, le seul régime calculé pour l'instant</span></header>
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Activité</span><select name="activity">{{template "options" $d.Activities}}</select></label>
+      <label class="field"><span class="field-label">Date de création</span><input type="date" name="creation" value="{{$v.Get "creation"}}" required></label>
+      <label class="field"><span class="field-label">Taux de cotisation en % (vide : taux 2026)</span><input name="rate" value="{{$v.Get "rate"}}" inputmode="decimal"></label>
+      <label class="field"><span class="field-label">Part variable en % (frais de paiement…)</span><input name="variable" value="{{$v.Get "variable"}}" inputmode="decimal" placeholder="3"></label>
+      <label class="field"><span class="field-label">ACRE : taux réduit en %</span><input name="acre_rate" value="{{$v.Get "acre_rate"}}" inputmode="decimal"></label>
+      <label class="field"><span class="field-label">ACRE : jusqu'au</span><input type="date" name="acre_until" value="{{$v.Get "acre_until"}}"></label>
+      <label class="field"><span class="field-label">Plafond de chiffre d'affaires (€ par an)</span><input name="ceiling" value="{{$v.Get "ceiling"}}" inputmode="decimal"></label>
+      <label class="field"><span class="field-label">Seuil de TVA (€ par an)</span><input name="vat" value="{{$v.Get "vat"}}" inputmode="decimal"></label>
+      <label class="check field-full"><input type="checkbox" name="vl" value="1" {{if $v.Get "vl"}}checked{{end}}><span>Versement libératoire de l'impôt sur le revenu</span></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>CFE</h2><span class="muted small">Le dernier avis suffit ; sinon base et taux de ta commune</span></header>
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Montant du dernier avis (€)</span><input name="cfe_last" value="{{$v.Get "cfe_last"}}" inputmode="decimal"></label>
+      <label class="field"><span class="field-label">Base minimale (€)</span><input name="cfe_base" value="{{$v.Get "cfe_base"}}" inputmode="decimal"></label>
+      <label class="field"><span class="field-label">Taux de la commune (%)</span><input name="cfe_rate" value="{{$v.Get "cfe_rate"}}" inputmode="decimal"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Échéances à suivre dans « À payer »</h2></header>
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Déclaration URSSAF</span><select name="dues">{{template "options" $d.Every}}</select></label>
+      <label class="field"><span class="field-label">Suivre à partir du</span><input type="date" name="dues_since" value="{{$v.Get "dues_since"}}"></label>
+      <label class="field"><span class="field-label">Moyen de paiement habituel</span><select name="dues_method"><option value="">Je ne sais pas encore</option>{{range $d.Methods}}<option value="{{index . 0}}" {{if eq ($v.Get "dues_method") (index . 0)}}selected{{end}}>{{index . 1}}</option>{{end}}</select></label>
+      <label class="field"><span class="field-label">Carte ou compte</span><input name="dues_account" value="{{$v.Get "dues_account"}}" list="comptes" maxlength="200"></label>
+      <label class="check field-full"><input type="checkbox" name="dues_cfe" value="1" {{if $v.Get "dues_cfe"}}checked{{end}}><span>Suivre aussi la CFE</span></label>
+      {{template "accountList" $d.Accounts}}
+    </div>
+  </section>
+
+  <section class="card flush">
+    <header class="card-head"><h2 id="couts">Tes machines et leur coût par mois</h2></header>
+    <div class="table-wrap">
+    <table class="table table-form">
+      <thead><tr><th>Nom</th><th>Panel</th><th>Loyer (€)</th><th>Licence (€)</th><th>Autre (€)</th><th>Depuis</th><th>Jusqu'au</th><th>Machine lue par Cairn</th></tr></thead>
+      <tbody>
+      {{range $d.Nodes}}<tr>
+        <td><input name="node_name" value="{{index . "name" | print}}" aria-label="Nom" maxlength="100"></td>
+        <td><input name="node_panel" value="{{index . "panel" | print}}" aria-label="Panel" maxlength="60"></td>
+        <td><input name="node_rent" value="{{index . "rent" | print}}" aria-label="Loyer (€)" inputmode="decimal"></td>
+        <td><input name="node_license" value="{{index . "license" | print}}" aria-label="Licence (€)" inputmode="decimal"></td>
+        <td><input name="node_other" value="{{index . "other" | print}}" aria-label="Autre (€)" inputmode="decimal"></td>
+        <td><input type="date" name="node_since" value="{{index . "since" | print}}" aria-label="Depuis"></td>
+        <td><input type="date" name="node_until" value="{{index . "until" | print}}" aria-label="Jusqu'au"></td>
+        <td><input name="node_inventory" value="{{index . "inventory" | print}}" list="machines" aria-label="Machine lue par Cairn" maxlength="200"></td>
+      </tr>{{end}}
+      </tbody>
+    </table>
+    </div>
+    <datalist id="machines">{{range $d.Machines}}<option value="{{print .Value}}">{{print .Label}}</option>{{end}}</datalist>
+  </section>
+
+  <section class="card flush">
+    <header class="card-head"><h2>Tes offres</h2></header>
+    <div class="table-wrap">
+    <table class="table table-form">
+      <thead><tr><th>Nom</th><th>Prix par mois (€)</th><th>Machine</th><th>Références des produits (séparées par des virgules)</th></tr></thead>
+      <tbody>
+      {{range $d.Offers}}<tr>
+        <td><input name="offer_name" value="{{index . "name" | print}}" aria-label="Nom" maxlength="100"></td>
+        <td><input name="offer_price" value="{{index . "price" | print}}" aria-label="Prix par mois (€)" inputmode="decimal"></td>
+        <td><input name="offer_node" value="{{index . "node" | print}}" aria-label="Machine" maxlength="100"></td>
+        <td><input name="offer_products" value="{{index . "products" | print}}" aria-label="Références des produits" placeholder="clientxcms:main:3"></td>
+      </tr>{{end}}
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="card flush">
+    <header class="card-head"><h2>Tes autres charges de chaque mois</h2><span class="muted small">Domaine, assurance, logiciel…</span></header>
+    <div class="table-wrap">
+    <table class="table table-form">
+      <thead><tr><th>Nom</th><th>Catégorie</th><th>Par mois (€)</th><th>Depuis</th><th>Jusqu'au</th></tr></thead>
+      <tbody>
+      {{range $d.Recurring}}<tr>
+        <td><input name="rec_name" value="{{index . "name" | print}}" aria-label="Nom" maxlength="100"></td>
+        <td><input name="rec_category" value="{{index . "category" | print}}" aria-label="Catégorie" maxlength="60"></td>
+        <td><input name="rec_monthly" value="{{index . "monthly" | print}}" aria-label="Par mois (€)" inputmode="decimal"></td>
+        <td><input type="date" name="rec_since" value="{{index . "since" | print}}" aria-label="Depuis"></td>
+        <td><input type="date" name="rec_until" value="{{index . "until" | print}}" aria-label="Jusqu'au"></td>
+      </tr>{{end}}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  <p class="hint">{{icon "plus"}}Trois lignes vides sont toujours proposées : enregistre pour en avoir d'autres. Pour retirer une ligne, vide toutes ses cases.</p>
+  {{if $write}}<div class="toolbar">
+    <button class="btn" type="submit">{{icon "check"}}Enregistrer</button>
+    {{if eq $d.Origin "console"}}<button class="btn btn-ghost" type="submit" formnovalidate formaction="/systeme/reglages/finances/fichier">Retirer les réglages de la console</button>{{end}}
+  </div>{{end}}
+</form>
+{{end}}

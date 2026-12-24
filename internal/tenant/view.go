@@ -166,6 +166,10 @@ func (ix *Index) customer(ref string) (core.Customer, error) {
 // read by an earlier Cairn does not have it: the address then decides,
 // when no other customer of that system has it.
 func (ix *Index) owns(c core.Customer, s core.Service) bool {
+	// Typed in the console: it names its customer, of any system.
+	if s.Ref.Manual() || s.CustomerRef != "" {
+		return s.CustomerRef == c.Ref.String()
+	}
 	if s.Ref.System != c.Ref.System || s.Ref.Instance != c.Ref.Instance {
 		return false
 	}

@@ -1,0 +1,8 @@
+{
+  "data": [
+    {"id": 1234, "customer_id": 1, "uuid": "9b1d2c3e-aaaa-4bbb-8ccc-111122223333", "name": "Survie Alice", "type": "pterodactyl", "billing": "monthly", "server_id": 1, "product_id": 3, "status": "active", "expires_at": "2027-01-01T00:00:00.000000Z", "data": {"server_id": 5}, "customer": {"id": 1, "email": "alice@example.com", "firstname": "Alice", "lastname": "Martin"}},
+    {"id": 1235, "customer_id": 2, "uuid": "9b1d2c3e-aaaa-4bbb-8ccc-111122224444", "name": "Rust Bob", "type": "pterodactyl", "billing": "monthly", "server_id": 1, "product_id": 4, "status": "suspended", "expires_at": "2026-12-01 00:00:00", "data": {"server_id": "7"}, "customer": {"id": 2, "email": "bob@example.com", "firstname": "Bob", "lastname": "Durand"}}
+  ],
+  "links": {"first": null, "last": null, "prev": null, "next": "https://billing.example.com/api/application/services?page=2"},
+  "meta": {"current_page": 1, "from": 1, "last_page": 2, "path": "https://billing.example.com/api/application/services", "per_page": 2, "to": 2, "total": 3}
+}

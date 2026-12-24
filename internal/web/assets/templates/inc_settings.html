@@ -1,0 +1,13 @@
+{{define "settingsTabs"}}
+<nav class="tabs" aria-label="Rubriques de la configuration">
+  <a href="/systeme/reglages" {{if eq . "home"}}aria-current="page"{{end}}>Vue d'ensemble</a>
+  <a href="/systeme/reglages/systemes" {{if eq . "sources"}}aria-current="page"{{end}}>Systèmes</a>
+  <a href="/systeme/reglages/taches" {{if eq . "tasks"}}aria-current="page"{{end}}>Tâches automatiques</a>
+  <a href="/systeme/reglages/alertes" {{if eq . "alerts"}}aria-current="page"{{end}}>Alertes</a>
+  <a href="/systeme/reglages/finances" {{if eq . "finance"}}aria-current="page"{{end}}>Finances</a>
+</nav>
+{{end}}
+
+{{define "formError"}}{{with .}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}{{end}}
+
+{{define "originBadge"}}{{if eq . "Fichier"}}<span class="badge badge-info">{{.}}</span>{{else}}<span class="badge badge-muted">{{.}}</span>{{end}}{{end}}

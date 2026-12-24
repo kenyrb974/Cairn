@@ -14,6 +14,7 @@ import (
 // --- report ---------------------------------------------------------------
 
 type financeData struct {
+	Setup     bool   // the finance settings are missing or wrong
 	Problem   string // why the figures cannot be shown
 	Hint      string
 	Report    finance.Report
@@ -92,10 +93,10 @@ func (s *Server) financeInputs(r *http.Request) (*finance.Settings, []finance.En
 	}
 	settings, err := s.settings()
 	if err != nil {
-		return nil, nil, "Le fichier de paramètres financiers est invalide : " + err.Error(), "Corrige finance.json puis recharge la page."
+		return nil, nil, "La configuration des finances est invalide : " + err.Error(), "Un administrateur peut la corriger dans Réglages, Configuration, Finances."
 	}
 	if settings == nil {
-		return nil, nil, "Aucun fichier de paramètres financiers.", "Copie finance.example.json en finance.json, adapte-le, puis lance cairn web avec -finance finance.json."
+		return nil, nil, "Les finances ne sont pas encore réglées.", "Un administrateur les remplit dans Réglages, Configuration, Finances : activité, machines, offres et charges."
 	}
 	entries, err := ls.Entries(r.Context(), finance.EntryFilter{})
 	if err != nil {
@@ -115,7 +116,7 @@ func (s *Server) financeReport(w http.ResponseWriter, r *http.Request) {
 	d := financeData{}
 	settings, entries, problem, hint := s.financeInputs(r)
 	if problem != "" {
-		d.Problem, d.Hint = problem, hint
+		d.Problem, d.Hint, d.Setup = problem, hint, settings == nil && s.Settings != nil
 		v.Data = d
 		s.render(w, r, http.StatusOK, "finance", v)
 		return
@@ -272,7 +273,7 @@ func checkFilter(s *finance.Settings, f finance.Filter) error {
 			ok = ok || n.Name == f.Node
 		}
 		if !ok {
-			return fmt.Errorf("node %q inconnu dans finance.json", f.Node)
+			return fmt.Errorf("node %q inconnu dans la configuration des finances", f.Node)
 		}
 	}
 	if f.Offer != "" {
@@ -281,7 +282,7 @@ func checkFilter(s *finance.Settings, f finance.Filter) error {
 			ok = ok || o.Name == f.Offer
 		}
 		if !ok {
-			return fmt.Errorf("offre %q inconnue dans finance.json", f.Offer)
+			return fmt.Errorf("offre %q inconnue dans la configuration des finances", f.Offer)
 		}
 	}
 	return nil

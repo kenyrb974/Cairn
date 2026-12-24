@@ -14,9 +14,12 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/kenyrb974/cairn/internal/httpx"
 )
 
 // Config is the "alerts" section of cairn.json.
@@ -53,6 +56,9 @@ type Channel struct {
 	secret string // resolved URL, token or password
 }
 
+// Secret is the resolved address, token or password.
+func (c Channel) Secret() string { return c.secret }
+
 // Resolve reads the secrets and checks every channel.
 func (c *Config) Resolve(getenv func(string) string) error {
 	var errs []error
@@ -79,7 +85,7 @@ func (c *Config) Resolve(getenv func(string) string) error {
 		}
 		seen[ch.Name] = true
 		for _, k := range ch.Events {
-			if k != KindDrift && k != KindAction && k != KindSource {
+			if !slices.Contains(Kinds, k) {
 				errs = append(errs, fmt.Errorf("%s: unknown event %q (drift, action, source, due)", label, k))
 			}
 		}
@@ -157,7 +163,9 @@ func httpsOnly(raw string) error {
 // Notifiers builds the channels of a resolved configuration.
 func (c *Config) Notifiers() []Notifier {
 	var out []Notifier
-	client := &http.Client{Timeout: 15 * time.Second}
+	// The address holds a secret: it never follows a redirect.
+	client := &http.Client{Timeout: 15 * time.Second, Transport: httpx.Transport(),
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for _, ch := range c.Channels {
 		w := wants(ch.Events)
 		switch ch.Type {
@@ -204,7 +212,7 @@ func postJSON(ctx context.Context, client *http.Client, target string, body any)
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
 		msg, _ := io.ReadAll(io.LimitReader(res.Body, 300))
-		return fmt.Errorf("HTTP %d: %s", res.StatusCode, strings.TrimSpace(string(msg)))
+		return &httpx.StatusError{Code: res.StatusCode, URL: "POST", Body: strings.TrimSpace(string(msg))}
 	}
 	io.Copy(io.Discard, io.LimitReader(res.Body, 1<<16))
 	return nil
@@ -294,7 +302,7 @@ func (m *Email) Send(ctx context.Context, e Event) error {
 		return err
 	}
 	tlsConf := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
-	d := &net.Dialer{Timeout: 15 * time.Second}
+	d := httpx.Dialer(15 * time.Second)
 	var conn net.Conn
 	if port == "465" {
 		conn, err = (&tls.Dialer{NetDialer: d, Config: tlsConf}).DialContext(ctx, "tcp", m.addr)

@@ -108,6 +108,9 @@ func targetOptions(inv *core.Inventory) []targetOption {
 		}
 	}
 	for _, n := range inv.Nodes {
+		if n.Ref.Manual() {
+			continue // nothing measures it
+		}
 		label := "Node " + firstNonEmpty(n.Name, n.FQDN)
 		if n.Status == "" {
 			if vm, ok := core.NodeVM(n, inv.VMs); ok {

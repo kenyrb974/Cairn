@@ -369,7 +369,7 @@ func (in billInput) bill(st *finance.Settings, today finance.Date) (finance.Bill
 	}
 	if b.Planned != "" {
 		if b.Kind != finance.Purchase || !slices.Contains(plannedCharges(st), b.Planned) {
-			return b, errors.New("Cette charge n'est pas dans finance.json.")
+			return b, errors.New("Cette charge n'est pas dans la configuration des finances.")
 		}
 		if slices.ContainsFunc(st.Nodes, func(n finance.NodeCost) bool { return n.Name == b.Planned }) {
 			b.Node = b.Planned
@@ -611,7 +611,7 @@ func (s *Server) dueReopen(w http.ResponseWriter, r *http.Request) {
 func (s *Server) billClose(w http.ResponseWriter, r *http.Request) {
 	s.change(w, r, "bill.close", "Échéance arrêtée.", func(ctx context.Context, bs finance.BillStore, d finance.Due) error {
 		if d.BillID == "" {
-			return errors.New("Cette échéance vient de finance.json : modifie la section « dues ».")
+			return errors.New("Cette échéance vient de la configuration des finances : change-la dans Réglages, Configuration, Finances.")
 		}
 		err := bs.CloseBill(ctx, d.BillID, s.today())
 		if errors.Is(err, finance.ErrBillNotFound) {
