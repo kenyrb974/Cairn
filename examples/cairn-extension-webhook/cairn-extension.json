@@ -1,0 +1,33 @@
+{
+  "manifest_version": 1,
+  "id": "org.cairn.webhook",
+  "name": "Webhook",
+  "description": "Envoie les événements de Cairn à une adresse de ton choix, signés pour que tu puisses vérifier d'où ils viennent.",
+  "version": "1.0.0",
+  "author": "Cairn",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/kenyrb974/Cairn",
+  "compatibility": { "api_version": "v1" },
+  "runtime": {
+    "type": "process",
+    "protocol": "jsonrpc-stdio",
+    "commands": {
+      "linux/amd64": "bin/linux-amd64/webhook",
+      "linux/arm64": "bin/linux-arm64/webhook",
+      "windows/amd64": "bin/windows-amd64/webhook.exe"
+    },
+    "resources": { "memory_mb": 64, "cpu_percent": 25 }
+  },
+  "permissions": ["events:subscribe", "inventory:infra", "sources:read", "issues:read"],
+  "events": [
+    "source.unreachable", "source.recovered",
+    "server.created", "server.updated", "server.deleted",
+    "node.unavailable", "node.recovered",
+    "backup.failed", "backup.completed",
+    "drift.detected", "drift.resolved"
+  ],
+  "config": [
+    { "key": "url", "label": "Adresse qui reçoit les événements", "type": "url", "required": true },
+    { "key": "secret", "label": "Secret partagé", "help": "Il sert à signer chaque envoi. 16 caractères au moins.", "type": "secret", "required": true }
+  ]
+}

@@ -11,9 +11,9 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 4 | Fonctions réunies avec le noyau | Statut public, style Granit, recherche, capacité, pannes, rôles, comptabilité, changements, Cloudflare, banque | Tous les tests passent ensemble | Testé |
 | 4 bis | Configuration dans la console | Systèmes, tâches, alertes, finances, reprise des fichiers, démarrage sans `cairn.json` | Un Cairn vide se configure sans fichier | Testé |
 | 4 ter | Saisie à la main | Clients, services, VPS et machines ajoutés depuis les pages, boutons « Ajouter », dossiers de sauvegardes autorisés | Un hébergeur sans outil branché tient son parc dans Cairn | Testé |
-| 5 | C. Base des extensions | Processus séparés, contrat versionné, manifeste strict, identité, permissions, stockage isolé | Une extension en panne n'affecte pas Cairn | À faire |
-| 6 | D. SDK et événements | SDK Go, bus d'événements, API, commandes, section web | Contrats documentés et versionnés | À faire |
-| 7 | E. Validation | `cairn-extension-example` et ses scénarios de test | Tous les scénarios passent | À faire |
+| 5 | C. Base des extensions | Processus séparés, contrat versionné, manifeste strict, identité, permissions, stockage isolé | Une extension en panne n'affecte pas Cairn | Testé |
+| 6 | D. SDK et événements | SDK Go, bus d'événements, API, commandes, section web | Contrats documentés et versionnés | Testé |
+| 7 | E. Validation | `cairn-extension-example` et ses scénarios de test | Tous les scénarios passent | Testé |
 | 8 | B3. Sauvegarde de Cairn | Sauvegarder et restaurer Cairn, restauration vérifiée | Une restauration complète testée | À faire |
 | 9 | F1. Supervision | Métriques Prometheus, historique, seuils | | À faire |
 | 10 | F2. Adaptateurs | Autres panels, facturations, IPAM, sur de vraies réponses de test | | À faire |
@@ -25,7 +25,14 @@ Avant la prochaine release : SBOM et signature des binaires.
 
 - Fait : arrêt propre, pannes isolées, tâches de fond attendues, actions suivies jusqu'à leur résultat, version de schéma.
 - Fait : table unique des permissions (rôles), chiffrement des secrets enregistrés (Cloudflare).
-- À construire avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), API v1 stable.
+- Fait avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), contrat v1.
+
+## Extensions : prévu plus tard
+
+- Commandes `cairn` apportées par une extension, thèmes, fichiers de traduction, connecteurs de systèmes, fournisseurs d'identité.
+- Actions sur les systèmes connectés : aucune permission ne le permet aujourd'hui.
+- Effacer un réglage secret (aujourd'hui, il se remplace) et garder les événements en attente quand Cairn s'arrête.
+- Essai sur un vrai poste Windows : seuls les tests automatiques y ont tourné.
 
 ## Limites connues du noyau
 

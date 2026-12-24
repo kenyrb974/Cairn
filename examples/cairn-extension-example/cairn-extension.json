@@ -1,0 +1,37 @@
+{
+  "manifest_version": 1,
+  "id": "org.cairn.example",
+  "name": "Exemple Cairn",
+  "description": "Montre tout ce qu'une extension peut faire : lire l'inventaire, suivre les événements, afficher une page et un bloc, prévenir.",
+  "version": "1.0.0",
+  "author": "Cairn",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/kenyrb974/Cairn",
+  "compatibility": { "api_version": "v1" },
+  "runtime": {
+    "type": "process",
+    "protocol": "jsonrpc-stdio",
+    "commands": {
+      "linux/amd64": "bin/linux-amd64/example",
+      "linux/arm64": "bin/linux-arm64/example",
+      "windows/amd64": "bin/windows-amd64/example.exe"
+    },
+    "resources": { "memory_mb": 64, "cpu_percent": 25 }
+  },
+  "permissions": [
+    "inventory:infra",
+    "events:subscribe",
+    "tasks:schedule",
+    "alerts:publish",
+    "ui:page",
+    "ui:widget",
+    "api:serve"
+  ],
+  "events": ["inventory.updated", "server.created", "server.updated", "server.deleted", "backup.failed"],
+  "tasks": [{ "name": "check", "every": "1h" }],
+  "config": [
+    { "key": "greeting", "label": "Phrase d'accueil", "type": "string", "default": "Bonjour" },
+    { "key": "max_suspended", "label": "Prévenir au-delà de ce nombre de serveurs suspendus", "help": "0 pour ne jamais prévenir", "type": "number", "default": "0" }
+  ],
+  "ui": { "menu": "Exemple", "widget": "Exemple" }
+}

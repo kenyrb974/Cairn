@@ -11,7 +11,7 @@ ARG TARGETOS TARGETARCH
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags "-s -w -X github.com/kenyrb974/cairn/internal/cli.Version=${VERSION}" \
-    -o /out/cairn ./cmd/cairn
+    -o /out/cairn ./cmd/cairn && mkdir /out/state
 
 FROM gcr.io/distroless/static-debian12:nonroot
 LABEL org.opencontainers.image.title="Cairn" \
@@ -19,6 +19,8 @@ LABEL org.opencontainers.image.title="Cairn" \
       org.opencontainers.image.source="https://github.com/kenyrb974/Cairn" \
       org.opencontainers.image.licenses="Apache-2.0"
 COPY --from=build /out/cairn /usr/local/bin/cairn
+# Where extensions live, when a volume is mounted here (docs/INSTALL.md).
+COPY --from=build --chown=nonroot:nonroot /out/state /var/lib/cairn
 # cairn.json and finance.json are mounted here, read-only. Tokens come from
 # the environment, never from the image.
 WORKDIR /etc/cairn

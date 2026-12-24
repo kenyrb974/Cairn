@@ -29,10 +29,12 @@ const (
 	KindAction Kind = "action" // a suspension, import or refresh that failed
 	KindSource Kind = "source" // a source that does not answer
 	KindDue    Kind = "due"    // a bill of yours to pay soon, or late
-	KindTest   Kind = "test"   // `cairn alert test`, sent to every channel
+	// KindExtension: sent by an extension, or about one that stopped working.
+	KindExtension Kind = "extension"
+	KindTest      Kind = "test" // `cairn alert test`, sent to every channel
 )
 
-var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue}
+var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExtension}
 
 // Event is one message.
 type Event struct {
@@ -273,6 +275,14 @@ func (m *Monitor) Due(ctx context.Context, lines []string) {
 		title = fmt.Sprintf("%d échéances à payer", len(lines))
 	}
 	m.send(ctx, Event{Kind: KindDue, Title: title, Lines: lines, Time: m.now()})
+}
+
+// Extension sends a message written by an extension, or about it.
+func (m *Monitor) Extension(ctx context.Context, name, title string, lines []string, resolved bool) {
+	if !m.Enabled() {
+		return
+	}
+	m.send(ctx, Event{Kind: KindExtension, Title: "extension " + name + " : " + title, Lines: lines, Resolved: resolved, Time: m.now()})
 }
 
 // send delivers to every channel that wants the kind. A channel that

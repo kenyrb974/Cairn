@@ -1,6 +1,6 @@
 package web
 
-func init() { catalogs["en"] = newCatalog(catalogEN, networkEN) }
+func init() { catalogs["en"] = newCatalog(catalogEN, networkEN, extensionsEN) }
 
 // catalogEN translates the console into English. Keys are the French text
 // exactly as it appears in a template (a run of text between two tags, an

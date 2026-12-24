@@ -37,10 +37,11 @@ func channelInfoOf(typ string) (channelInfo, bool) {
 }
 
 var eventLabels = map[alert.Kind]string{
-	alert.KindSource: "Un système ne répond plus",
-	alert.KindDrift:  "Anomalie critique",
-	alert.KindAction: "Action ou tâche échouée",
-	alert.KindDue:    "Échéance à payer",
+	alert.KindSource:    "Un système ne répond plus",
+	alert.KindDrift:     "Anomalie critique",
+	alert.KindAction:    "Action ou tâche échouée",
+	alert.KindDue:       "Échéance à payer",
+	alert.KindExtension: "Message d'une extension",
 }
 
 type channelLine struct {

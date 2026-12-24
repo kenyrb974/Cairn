@@ -123,3 +123,12 @@ func TestClientToken(t *testing.T) {
 		t.Error("client_token_env must be refused outside a panel")
 	}
 }
+
+// Without cairn.json, what the file would place next to it is in the
+// current folder.
+func TestDefaultPlaces(t *testing.T) {
+	c, err := Default(func(k string) string { return map[string]string{MongoEnv: "mongodb://127.0.0.1/"}[k] })
+	if err != nil || c.KeyFile != "cairn.key" || c.Extensions.Dir != "extensions" {
+		t.Fatalf("got %+v, %v", c, err)
+	}
+}

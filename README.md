@@ -176,6 +176,14 @@ sur 90 jours, les incidents, les maintenances et les annonces. Elle est privée 
 et ne contient que les noms et textes marqués publics. Réglages dans Communication › Page de statut et Communication › Annonces et incidents.
 Ce qui est mesuré, calcul de la disponibilité et reverse proxy : [docs/STATUS.md](docs/STATUS.md).
 
+## Extensions
+
+Une extension ajoute à Cairn une page, un bloc du tableau de bord, une route d'API ou une réaction aux événements.
+C'est un programme à part, isolé, qui ne lit que ce que tu approuves et ne peut rien modifier dans tes systèmes par Cairn.
+Installation depuis la console (Réglages, Extensions) ou avec `cairn extensions`.
+
+Utiliser : [docs/EXTENSIONS.md](docs/EXTENSIONS.md). Écrire la sienne : [docs/EXTENSION-SDK.md](docs/EXTENSION-SDK.md).
+
 ## Tâches planifiées et suspension des impayés
 
 Cairn peut faire tourner seul l'inventaire, l'import des paiements, un rapport d'écarts quotidien, un rapport

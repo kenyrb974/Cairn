@@ -1,0 +1,18 @@
+{
+  "manifest_version": 1,
+  "id": "org.cairn.hello-python",
+  "name": "Bonjour Python",
+  "description": "La plus petite extension possible, sans SDK : une page qui compte les serveurs.",
+  "version": "1.0.0",
+  "author": "Cairn",
+  "license": "Apache-2.0",
+  "compatibility": { "api_version": "v1" },
+  "runtime": {
+    "type": "process",
+    "protocol": "jsonrpc-stdio",
+    "interpreter": "python3",
+    "commands": { "any": "main.py" }
+  },
+  "permissions": ["inventory:infra", "ui:page"],
+  "ui": { "menu": "Bonjour Python" }
+}

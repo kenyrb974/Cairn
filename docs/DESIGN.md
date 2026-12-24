@@ -281,7 +281,7 @@ type Store interface {
 }
 ```
 
-- Exception : les jetons des comptes Cloudflare liés dans la console sont en base, chiffrés (décision D13). La clé reste hors de la base : `cairn.key` à côté de `cairn.json` (`key_file` pour un autre chemin) ou `CAIRN_SECRET_KEY`.
+- Exception : les jetons des comptes Cloudflare liés dans la console sont en base, chiffrés (décision D13). La clé reste hors de la base : `cairn.key` à côté de `cairn.json` (`key_file` pour un autre chemin) ou `CAIRN_SECRET_KEY`. Les réglages secrets des extensions suivent la même règle (décision D17).
 - Au démarrage, Cairn refuse une URL en `http://` hors `localhost`.
 
 ## 9. Tests
@@ -308,11 +308,14 @@ internal/cflink/      comptes Cloudflare liés dans la console
 internal/audit/       journal d'audit
 internal/store/       interface Store, mongo/ et memory/
 internal/status/      page de statut, annonces, disponibilité
+internal/extension/   extensions : manifeste, installation, isolation, événements
+sdk/                  kit pour écrire une extension en Go, et son protocole
+examples/             extensions d'exemple
 internal/config/      lecture de cairn.json et des variables d'environnement
 adapters/pterodactyl/ premier adaptateur, réutilisé pour Pelican
 adapters/...          un dossier par système
 testdata/             fixtures des tests de contrat
-docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md
+docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, EXTENSIONS.md...
 ```
 
 ## 11. Décisions d'architecture
@@ -332,6 +335,7 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md
 - **D13. Réseau** (24/12/2026) : `core.ResolveHosts` part des enregistrements DNS et des routes de tunnel et cherche le service derrière chaque nom, dans cet ordre : choix manuel, nom du node, domaine ou nom du service, adresse et port, adresse seule, premier mot du nom. Un lien par l'adresse d'un node ou par le premier mot du nom est « à confirmer » ; si plusieurs serveurs conviennent, Cairn les liste sans choisir. Les comptes liés dans la console (`cloudflare_accounts`) s'ajoutent aux sources de `cairn.json` pour toute commande qui enregistre l'inventaire ; un compte illisible devient une source en erreur. Jeton chiffré en AES-256-GCM, lié au nom du compte. Liens manuels dans `host_links`.
 - **D14. Réglages dans la console** (24/12/2026) : sources, tâches, alertes et finances se règlent sur `/systeme/reglages` (permission `settings`, administrateurs seulement). Le paquet `internal/settings` superpose la base (`settings`) aux fichiers : la console gagne, clé par clé, les fichiers ne sont jamais écrits. Un changement remplace les adaptateurs, les canaux et les tâches sans redémarrage ; `cairn web` a toujours un planificateur, et `task_runs` garde le dernier passage pour rattraper une fois une tâche manquée (jamais la suspension des impayés). Secrets en AES-256-GCM, liés à la clé du réglage, jamais renvoyés au navigateur ; changer d'hôte ou de port oblige à les retaper. Contre les requêtes détournées : `httpx.Dialer` refuse, après résolution DNS, les adresses de lien local, de métadonnées et de multidiffusion ; les adresses privées restent permises, car les panels y vivent ; tests limités par compte et journalisés, réponses jamais affichées, refus et silence rendus par la même phrase. Aucun chemin de fichier libre ne vient de la console : `ca_file` et le chemin d'une clé Google restent dans `cairn.json`, et un dossier `dir` se choisit parmi ceux que la machine autorise (`CAIRN_BACKUP_DIRS`). Chaque réglage porte une version : un formulaire périmé est refusé.
 - **D15. Saisie à la main** (24/12/2026) : clients, services et machines peuvent être saisis dans la console, sans système branché. Ils vivent dans la collection `settings` (`manual:customer:`, `manual:machine:`, `manual:service:`), jamais dans les données d'un système, avec des références `manual:saisie:<id>` et un type de source propre : aucune règle d'écart ni suspension ne les prend pour des données de facturation. Ils sont ajoutés à l'inventaire à la lecture (`core.WithManual`, sans effet s'il est refait). Clients et services demandent `customers:write`, machines `infra:write` ; le coût n'est lu et modifié qu'avec `finance:write`, et compte dans la rentabilité. Une fiche encore utilisée ne se retire pas. Aucun mot de passe ni clé SSH n'est enregistré. Un lien service ↔ serveur fait dans la console (`link:<service>`) passe avant `mapping.json`.
+- **D17. Extensions** (24/12/2026) : une extension est un programme à part, lancé et surveillé par `cairn web`, qui échange des lignes JSON-RPC 2.0 sur son entrée et sa sortie standard (`sdk/protocol`, version `v1`). Préféré à HTTP ou gRPC : aucun port à ouvrir, donc le réseau de l'extension peut être fermé en entier, et n'importe quel langage convient sans bibliothèque. Préféré aux greffons Go et à du code chargé dans Cairn : une panne ou une faille y toucherait tout. Isolation par Landlock, seccomp et limites de ressources, dans `internal/extension/sandbox` ; sans elle, Cairn refuse de lancer l'extension, sauf `allow_unconfined`. Permissions en liste fermée et en lecture seule. Ce que veut l'administrateur est écrit en base (`Admin`), et `cairn web` l'applique (`Supervisor`) : console et commandes suivent le même chemin. L'extension décrit ses pages, Cairn les dessine. Détails : EXTENSIONS.md, EXTENSION-SDK.md, EXTENSION-SECURITY.md, EVENTS.md.
 
 Notes techniques sur les adaptateurs :
 

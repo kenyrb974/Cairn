@@ -1,0 +1,46 @@
+{{define "extView"}}
+{{$id := .ID}}
+{{range .View.Blocks}}
+{{if eq .Type "heading"}}<h3 class="sub-title">{{print .Text}}</h3>
+{{else if eq .Type "text"}}<p class="prose">{{print .Text}}</p>
+{{else if eq .Type "notice"}}<div class="banner banner-{{extTone .Tone}} inline">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>{{print .Text}}</div></div>
+{{else if eq .Type "stats"}}<dl class="facts">{{range .Stats}}<div><dt>{{print .Label}}</dt><dd class="big{{with .Tone}} tone-{{extTone .}}{{end}}">{{print .Value}}</dd></div>{{end}}</dl>
+{{else if eq .Type "list"}}<ul class="list">{{range .Items}}<li><span class="list-main">{{print .}}</span></li>{{end}}</ul>
+{{else if eq .Type "links"}}<div class="toolbar">{{range .Links}}<a class="btn btn-ghost btn-sm" href="/extensions/{{$id}}/{{extLink .Path}}">{{print .Label}}</a>{{end}}</div>
+{{else if eq .Type "table"}}<div class="table-wrap"><table class="table">
+  <thead><tr>{{range .Columns}}<th>{{print .}}</th>{{end}}</tr></thead>
+  <tbody>{{range .Rows}}<tr>{{range .}}<td class="wrap">{{print .}}</td>{{end}}</tr>{{end}}</tbody>
+</table></div>{{end}}
+{{end}}
+{{end}}
+
+{{define "extWidgets"}}
+{{if .}}
+<div class="grid grid-auto">
+  {{range .}}
+  <section class="card">
+    <header class="card-head"><h2>{{if .View}}{{print (or .View.Title .Title)}}{{else}}{{print .Title}}{{end}}</h2>{{if .Page}}<a class="muted small" href="/extensions/{{.ID}}">Ouvrir</a>{{else}}<span class="muted small">{{print .Name}}</span>{{end}}</header>
+    {{if .View}}{{template "extView" .}}{{else}}<div class="empty"><p>{{.Error}}</p></div>{{end}}
+  </section>
+  {{end}}
+</div>
+{{end}}
+{{end}}
+
+{{define "extPermissions"}}
+<ul class="list">
+  {{range .Permissions}}
+  <li>
+    <span class="list-main">{{.Label}}<span class="sub mono">{{.ID}}</span></span>
+    {{if .New}}<span class="badge badge-warn">Nouvelle</span>{{end}}
+    {{if .Sensitive}}<span class="badge badge-info" title="Données personnelles, ou données qui sortent de Cairn">Sensible</span>{{end}}
+  </li>
+  {{else}}<li><span class="muted">Aucune permission.</span></li>
+  {{end}}
+  {{range .Hosts}}
+  <li><span class="list-main">Échanger avec l'adresse que tu mets dans son réglage, même sur ton réseau local<span class="sub">{{print .}}</span></span></li>
+  {{end}}
+</ul>
+{{end}}
+
+{{define "extSigner"}}{{if .Fingerprint}}<span class="badge badge-ok">Signée</span><span class="sub mono">{{.Fingerprint}}</span>{{else}}<span class="badge badge-warn">Non signée</span><span class="sub">rien ne prouve qui l'a faite</span>{{end}}{{end}}

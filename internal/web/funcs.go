@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"fmt"
 	"html/template"
 	"net/netip"
@@ -70,6 +71,14 @@ func (s *Server) funcs() template.FuncMap {
 		"noticeKind":   func(k status.Kind) string { return kindLabels[k] },
 		"banners":      s.consoleBanners,
 		"names":        func(list []string) string { return strings.Join(list, ", ") }, // written by operators: never translated
+		// extensions: what they wrote is printed, never translated
+		"extTone": func(t string) string {
+			if t == "error" {
+				return "bad"
+			}
+			return cmp.Or(t, "info")
+		},
+		"extLink": func(p string) template.URL { return template.URL(p) }, // checked by extension.checkLink
 		// network
 		"viaLabel":     func(v string) string { return viaLabels[v] },
 		"powerLabel":   func(st string) string { return firstNonEmpty(powerLabels[st], st) },

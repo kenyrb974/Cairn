@@ -99,6 +99,17 @@ type Config struct {
 	// BackupDirs are the folders of this machine that the console may list
 	// as backup sources, from CAIRN_BACKUP_DIRS.
 	BackupDirs []string `json:"-"`
+	// Extensions says where the extensions are kept.
+	Extensions Extensions `json:"extensions,omitzero"`
+}
+
+type Extensions struct {
+	// Dir holds their programs and journals; default: the folder
+	// "extensions" next to this file. The account that runs Cairn owns it.
+	Dir string `json:"dir,omitempty"`
+	// AllowUnconfined runs them where the system cannot isolate them
+	// (Windows): they can then read what Cairn reads.
+	AllowUnconfined bool `json:"allow_unconfined,omitempty"`
 }
 
 // Load reads the file, resolves secrets from the environment and validates.
@@ -118,6 +129,9 @@ func Load(path string, getenv func(string) string) (*Config, error) {
 	}
 	if c.KeyFile == "" {
 		c.KeyFile = filepath.Join(filepath.Dir(path), "cairn.key")
+	}
+	if c.Extensions.Dir == "" {
+		c.Extensions.Dir = filepath.Join(filepath.Dir(path), "extensions")
 	}
 	return &c, nil
 }
@@ -233,7 +247,8 @@ const MongoEnv = "CAIRN_MONGO_URI"
 
 // Default is the configuration of an installation without cairn.json.
 func Default(getenv func(string) string) (*Config, error) {
-	c := &Config{Store: &Store{Type: "mongo", URIEnv: MongoEnv, Database: "cairn"}, KeyFile: "cairn.key"}
+	c := &Config{Store: &Store{Type: "mongo", URIEnv: MongoEnv, Database: "cairn"}, KeyFile: "cairn.key",
+		Extensions: Extensions{Dir: "extensions"}}
 	return c, c.resolve(getenv)
 }
 

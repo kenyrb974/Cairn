@@ -1,0 +1,425 @@
+// Package extension installs, runs and watches Cairn's extensions: separate
+// programs that talk to Cairn over their standard input and output (package
+// sdk/protocol) and only reach what an administrator approved.
+//
+// What an operator wants is written in the store (Admin). `cairn web`
+// applies it (Supervisor), so the console and the command line share one path.
+package extension
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"path"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/kenyrb974/cairn/sdk/protocol"
+)
+
+const (
+	ManifestFile    = "cairn-extension.json"
+	ManifestVersion = 1
+	maxManifest     = 64 << 10
+)
+
+// Manifest describes an extension. docs/extension-manifest.schema.json is
+// the same contract for editors.
+type Manifest struct {
+	Schema          string        `json:"$schema,omitempty"`
+	ManifestVersion int           `json:"manifest_version"`
+	ID              string        `json:"id"`
+	Name            string        `json:"name"`
+	Description     string        `json:"description"`
+	Version         string        `json:"version"`
+	Author          string        `json:"author"`
+	License         string        `json:"license"`
+	Homepage        string        `json:"homepage,omitempty"`
+	Repository      string        `json:"repository,omitempty"` // GitHub "owner/name", for updates
+	Compatibility   Compatibility `json:"compatibility"`
+	Runtime         Runtime       `json:"runtime"`
+	Permissions     []string      `json:"permissions,omitempty"`
+	Events          []string      `json:"events,omitempty"`
+	Dependencies    []Dependency  `json:"dependencies,omitempty"`
+	Config          []ConfigField `json:"config,omitempty"`
+	Tasks           []TaskDecl    `json:"tasks,omitempty"`
+	UI              *UI           `json:"ui,omitempty"`
+}
+
+type Compatibility struct {
+	APIVersion string `json:"api_version"`     // "v1"
+	Cairn      string `json:"cairn,omitempty"` // e.g. ">=0.3.0"
+}
+
+type Runtime struct {
+	Type     string `json:"type"`     // "process"
+	Protocol string `json:"protocol"` // "jsonrpc-stdio"
+	// Commands maps a platform ("linux/amd64", or "any") to the program,
+	// a file of the archive.
+	Commands map[string]string `json:"commands"`
+	// Interpreter runs the program: "python3" or "node". Empty: the
+	// program runs by itself.
+	Interpreter string    `json:"interpreter,omitempty"`
+	Resources   Resources `json:"resources,omitzero"`
+}
+
+type Resources struct {
+	MemoryMB   int `json:"memory_mb,omitempty"`   // default 128, at most 1024
+	CPUPercent int `json:"cpu_percent,omitempty"` // of one core over a minute; default 50, at most 100
+}
+
+type Dependency struct {
+	ID      string `json:"id"`
+	Version string `json:"version"` // constraint
+}
+
+// ConfigField is a setting the administrator fills in the console.
+type ConfigField struct {
+	Key      string `json:"key"`
+	Label    string `json:"label"`
+	Help     string `json:"help,omitempty"`
+	Type     string `json:"type"` // string, secret, number, bool, url
+	Default  string `json:"default,omitempty"`
+	Required bool   `json:"required,omitempty"`
+}
+
+type TaskDecl struct {
+	Name  string `json:"name"`
+	Every string `json:"every"` // Go duration, at least 1m
+}
+
+type UI struct {
+	Menu   string `json:"menu,omitempty"`   // label of the page; needs ui:page
+	Widget string `json:"widget,omitempty"` // title of the dashboard block; needs ui:widget
+}
+
+const (
+	defaultMemoryMB = 128
+	maxMemoryMB     = 1024
+	minMemoryMB     = 16
+	defaultCPU      = 50
+	maxCPU          = 100
+)
+
+var (
+	idRE     = regexp.MustCompile(`^[a-z][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*){2,}$`)
+	keyRE    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,40}$`)
+	repoRE   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$`)
+	platRE   = regexp.MustCompile(`^(linux|windows|darwin|freebsd)/(amd64|arm64)$`)
+	fieldTyp = []string{"string", "secret", "number", "bool", "url"}
+	interps  = []string{"python3", "node"}
+)
+
+// CheckID refuses anything but a reverse domain name: ids become folder
+// names, so nothing else may get in.
+func CheckID(id string) error {
+	if len(id) > 100 || !idRE.MatchString(id) || strings.HasSuffix(id, "-") {
+		return fmt.Errorf("identifiant %q invalide : attendu un nom inversé en minuscules, par exemple org.exemple.mon-extension", id)
+	}
+	return nil
+}
+
+// ParseManifest reads and checks a manifest. Unknown fields are refused:
+// a typo in "permissions" must not go unnoticed.
+func ParseManifest(raw []byte) (*Manifest, error) {
+	if len(raw) > maxManifest {
+		return nil, errors.New("manifeste trop grand")
+	}
+	if err := noDuplicateKeys(raw); err != nil {
+		return nil, fmt.Errorf("manifeste : %w", err)
+	}
+	var v struct {
+		ManifestVersion int `json:"manifest_version"`
+	}
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return nil, fmt.Errorf("manifeste illisible : %w", err)
+	}
+	if v.ManifestVersion != ManifestVersion {
+		return nil, fmt.Errorf("%w : manifest_version %d, cette version de Cairn lit la version %d", ErrIncompatible, v.ManifestVersion, ManifestVersion)
+	}
+	var m Manifest
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&m); err != nil {
+		return nil, fmt.Errorf("manifeste invalide : %w", err)
+	}
+	if err := m.Validate(); err != nil {
+		return nil, fmt.Errorf("manifeste invalide : %w", err)
+	}
+	return &m, nil
+}
+
+// noDuplicateKeys: two tools could read a different value of the same key.
+func noDuplicateKeys(raw []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	var walk func(depth int) error
+	walk = func(depth int) error {
+		if depth > 20 {
+			return errors.New("trop de niveaux")
+		}
+		t, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		d, ok := t.(json.Delim)
+		if !ok {
+			return nil
+		}
+		seen := map[string]bool{}
+		for dec.More() {
+			if d == '{' {
+				k, err := dec.Token()
+				if err != nil {
+					return err
+				}
+				if s := strings.ToLower(k.(string)); seen[s] { // encoding/json ignores case
+					return fmt.Errorf("champ %q en double", k)
+				} else {
+					seen[s] = true
+				}
+			}
+			if err := walk(depth + 1); err != nil {
+				return err
+			}
+		}
+		_, err = dec.Token()
+		return err
+	}
+	if err := walk(0); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return errors.New("un seul objet JSON attendu")
+	}
+	return nil
+}
+
+func (m *Manifest) Validate() error {
+	var errs []error
+	bad := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+	check := func(err error) {
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	text := func(name, s string, max int, required bool) {
+		switch {
+		case required && strings.TrimSpace(s) == "":
+			bad("%s manque", name)
+		case utf8.RuneCountInString(s) > max:
+			bad("%s dépasse %d caractères", name, max)
+		case strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) }):
+			bad("%s contient un caractère invisible", name)
+		}
+	}
+	check(CheckID(m.ID))
+	text("name", m.Name, 60, true)
+	text("description", m.Description, 300, true)
+	text("author", m.Author, 100, true)
+	text("license", m.License, 60, true)
+	_, err := ParseSemver(m.Version)
+	check(err)
+	if m.Homepage != "" && (!strings.HasPrefix(m.Homepage, "https://") || strings.ContainsAny(m.Homepage, " \"<>\\")) {
+		bad("homepage : adresse https attendue")
+	}
+	text("homepage", m.Homepage, 300, false)
+	if m.Repository != "" && (!repoRE.MatchString(m.Repository) || strings.Contains(m.Repository, "..")) {
+		bad("repository : attendu propriétaire/dépôt")
+	}
+
+	if m.Compatibility.APIVersion == "" {
+		bad("compatibility.api_version manque")
+	}
+	if m.Compatibility.Cairn != "" {
+		_, err := ParseConstraint(m.Compatibility.Cairn)
+		check(err)
+	}
+
+	r := m.Runtime
+	if r.Type != "process" {
+		bad("runtime.type : seul \"process\" existe")
+	}
+	if r.Protocol != "jsonrpc-stdio" {
+		bad("runtime.protocol : seul \"jsonrpc-stdio\" existe")
+	}
+	if r.Interpreter != "" && !slices.Contains(interps, r.Interpreter) {
+		bad("runtime.interpreter : attendu %s", strings.Join(interps, " ou "))
+	}
+	if len(r.Commands) == 0 {
+		bad("runtime.commands manque")
+	}
+	for plat, cmd := range r.Commands {
+		if plat != "any" && !platRE.MatchString(plat) {
+			bad("runtime.commands : plateforme %q inconnue", plat)
+		}
+		if plat == "any" && r.Interpreter == "" {
+			bad("runtime.commands : \"any\" demande un interpreter")
+		}
+		if err := checkRelPath(cmd); err != nil {
+			bad("runtime.commands : %w", err)
+		}
+	}
+	if q := r.Resources.MemoryMB; q != 0 && (q < minMemoryMB || q > maxMemoryMB) {
+		bad("runtime.resources.memory_mb : entre %d et %d", minMemoryMB, maxMemoryMB)
+	}
+	if q := r.Resources.CPUPercent; q < 0 || q > maxCPU {
+		bad("runtime.resources.cpu_percent : entre 1 et %d", maxCPU)
+	}
+
+	if len(m.Permissions) > 40 {
+		bad("trop de permissions")
+	}
+	seen := map[string]bool{}
+	once := func(kind, s string) {
+		if seen[kind+s] {
+			bad("%s %q en double", kind, s)
+		}
+		seen[kind+s] = true
+	}
+	for _, p := range m.Permissions {
+		check(CheckPermission(p))
+		once("permission", p)
+	}
+	need := func(perm, why string) {
+		if !slices.Contains(m.Permissions, perm) {
+			bad("%s demande la permission %s", why, perm)
+		}
+	}
+	for _, e := range m.Events {
+		if !slices.Contains(protocol.EventTypes, e) {
+			bad("événement %q inconnu", e)
+		}
+		once("événement", e)
+	}
+	if len(m.Events) > 0 {
+		need(PermEvents, "events")
+	}
+	for _, d := range m.Dependencies {
+		check(CheckID(d.ID))
+		if d.ID == m.ID {
+			bad("une extension ne peut pas dépendre d'elle-même")
+		}
+		_, err := ParseConstraint(d.Version)
+		check(err)
+		once("dépendance", d.ID)
+	}
+	if len(m.Dependencies) > 20 || len(m.Config) > 40 || len(m.Tasks) > 10 {
+		bad("trop de dépendances (20), de réglages (40) ou de tâches (10)")
+	}
+	for _, f := range m.Config {
+		if !keyRE.MatchString(f.Key) {
+			bad("réglage %q : clé invalide", f.Key)
+		}
+		once("réglage", f.Key)
+		text("label du réglage "+f.Key, f.Label, 80, true)
+		text("help du réglage "+f.Key, f.Help, 300, false)
+		if !slices.Contains(fieldTyp, f.Type) {
+			bad("réglage %q : type attendu parmi %s", f.Key, strings.Join(fieldTyp, ", "))
+			continue
+		}
+		if f.Default != "" && (f.Type == "secret" || f.Type == "url") {
+			bad("réglage %q : pas de valeur par défaut pour ce type, l'administrateur la choisit", f.Key)
+		} else if f.Default != "" {
+			if _, err := f.Check(f.Default); err != nil {
+				bad("réglage %q : %w", f.Key, err)
+			}
+		}
+	}
+	for _, t := range m.Tasks {
+		if !keyRE.MatchString(t.Name) {
+			bad("tâche %q : nom invalide", t.Name)
+		}
+		once("tâche", t.Name)
+		if d, err := time.ParseDuration(t.Every); err != nil || d < time.Minute || d > 31*24*time.Hour {
+			bad("tâche %q : every attendu entre 1m et 744h", t.Name)
+		}
+	}
+	if len(m.Tasks) > 0 {
+		need(PermTasks, "tasks")
+	}
+	if m.UI != nil {
+		text("ui.menu", m.UI.Menu, 30, false)
+		text("ui.widget", m.UI.Widget, 60, false)
+		if m.UI.Menu != "" {
+			need(PermPage, "ui.menu")
+		}
+		if m.UI.Widget != "" {
+			need(PermWidget, "ui.widget")
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// ErrIncompatible: the extension is well formed but not for this Cairn.
+var ErrIncompatible = errors.New("extension incompatible")
+
+// Compatible checks the protocol, the version of Cairn and the platform.
+// A development build of Cairn has no version to compare.
+func (m *Manifest) Compatible(cairn string) error {
+	if m.Compatibility.APIVersion != protocol.Version {
+		return fmt.Errorf("%w : elle parle le protocole %s, Cairn parle %s", ErrIncompatible, m.Compatibility.APIVersion, protocol.Version)
+	}
+	if c := m.Compatibility.Cairn; c != "" {
+		if v, err := ParseSemver(strings.TrimPrefix(cairn, "v")); err == nil {
+			want, err := ParseConstraint(c)
+			if err != nil {
+				return err
+			}
+			if !want.Allows(v) {
+				return fmt.Errorf("%w : elle demande Cairn %s, et c'est la version %s qui tourne", ErrIncompatible, c, v)
+			}
+		}
+	}
+	if m.Command() == "" {
+		return fmt.Errorf("%w : rien pour %s/%s", ErrIncompatible, runtime.GOOS, runtime.GOARCH)
+	}
+	return nil
+}
+
+// Command is the program for this platform, "" when there is none.
+func (m *Manifest) Command() string {
+	if c := m.Runtime.Commands[runtime.GOOS+"/"+runtime.GOARCH]; c != "" {
+		return c
+	}
+	return m.Runtime.Commands["any"]
+}
+
+func (m *Manifest) MemoryBytes() int64 {
+	mb := m.Runtime.Resources.MemoryMB
+	if mb == 0 {
+		mb = defaultMemoryMB
+	}
+	return int64(mb) << 20
+}
+
+func (m *Manifest) CPUPercent() int {
+	if p := m.Runtime.Resources.CPUPercent; p > 0 {
+		return p
+	}
+	return defaultCPU
+}
+
+// windowsReserved names open devices on Windows, whatever their folder.
+var windowsReserved = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$`)
+
+// checkRelPath accepts only plain relative slash paths that mean the same
+// file on every platform.
+func checkRelPath(p string) error {
+	if p == "" || len(p) > 240 || !utf8.ValidString(p) || path.IsAbs(p) || path.Clean(p) != p {
+		return fmt.Errorf("chemin %q refusé", p)
+	}
+	for part := range strings.SplitSeq(p, "/") {
+		if part == "." || part == ".." || windowsReserved.MatchString(part) || strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") ||
+			strings.ContainsAny(part, `\:*?"<>|`) || strings.ContainsFunc(part, unicode.IsControl) {
+			return fmt.Errorf("chemin %q refusé", p)
+		}
+	}
+	return nil
+}

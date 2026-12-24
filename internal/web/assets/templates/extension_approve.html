@@ -1,0 +1,28 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="grid grid-2-1">
+  <section class="card">
+    <header class="card-head"><h2>Ce qu'elle pourra faire</h2></header>
+    {{template "extPermissions" $d}}
+    <p class="hint">{{icon "lock"}}<span>Rien d'autre : elle n'a accès ni à la base de Cairn, ni aux jetons de tes systèmes, ni à la comptabilité, ni aux comptes. Elle ne peut rien modifier dans tes systèmes par Cairn.</span></p>
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>{{print $d.Manifest.Name}} {{print $d.Approve}}</h2></header>
+    {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    <p class="prose">{{print $d.Manifest.Description}}</p>
+    <dl class="facts facts-compact">
+      <div><dt>Auteur</dt><dd>{{print $d.Manifest.Author}}</dd></div>
+      <div><dt>Signature</dt><dd>{{template "extSigner" $d}}</dd></div>
+      <div><dt>Source</dt><dd>{{print $d.Package.Source}}</dd></div>
+      {{range $d.Manifest.Dependencies}}<div><dt>A besoin de</dt><dd class="mono">{{print .ID}} {{print .Version}}</dd></div>{{end}}
+    </dl>
+    <form class="form" method="post" action="/systeme/extensions/{{$d.ID}}/approuver">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <input type="hidden" name="version" value="{{$d.Approve}}">
+      {{range $d.Asked}}<input type="hidden" name="permission" value="{{.}}">{{end}}
+      <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Approuver et activer</button><a class="btn btn-ghost" href="/systeme/extensions/{{$d.ID}}">Pas maintenant</a></div>
+    </form>
+    {{if $d.Settings}}<p class="hint">{{icon "plug"}}<span>Cette extension a des réglages : si l'un d'eux est obligatoire, <a href="/systeme/extensions/{{$d.ID}}#reglages">remplis-le d'abord</a>.</span></p>{{end}}
+  </section>
+</div>
+{{end}}

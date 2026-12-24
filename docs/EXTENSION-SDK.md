@@ -1,0 +1,222 @@
+# Écrire une extension
+
+Il faut savoir écrire un petit programme, pas connaître Cairn. En Go, le paquet `sdk` fait le dialogue ;
+dans un autre langage, il suffit de lire et d'écrire des lignes JSON ([plus bas](#sans-le-sdk)).
+
+## La première, en Go
+
+Un dossier, deux fichiers.
+
+`cairn-extension.json`, ce qu'elle est et ce qu'elle demande :
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/kenyrb974/Cairn/main/docs/extension-manifest.schema.json",
+  "manifest_version": 1,
+  "id": "org.exemple.compteur",
+  "name": "Compteur",
+  "description": "Compte les serveurs.",
+  "version": "1.0.0",
+  "author": "Moi",
+  "license": "Apache-2.0",
+  "compatibility": { "api_version": "v1" },
+  "runtime": {
+    "type": "process",
+    "protocol": "jsonrpc-stdio",
+    "commands": { "linux/amd64": "bin/linux-amd64/compteur", "linux/arm64": "bin/linux-arm64/compteur" }
+  },
+  "permissions": ["inventory:infra", "ui:page"],
+  "ui": { "menu": "Compteur" }
+}
+```
+
+`main.go` :
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/kenyrb974/cairn/sdk"
+	"github.com/kenyrb974/cairn/sdk/protocol"
+)
+
+func main() {
+	sdk.Run(sdk.Extension{
+		Page: func(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {
+			servers, err := c.Servers(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return &protocol.View{Title: "Compteur", Blocks: []protocol.Block{
+				{Type: "text", Text: fmt.Sprintf("%d serveurs", len(servers))},
+			}}, nil
+		},
+	})
+}
+```
+
+Puis, dans ce dossier :
+
+```sh
+go mod init exemple.org/compteur && go get github.com/kenyrb974/cairn/sdk@main
+go run github.com/kenyrb974/cairn/sdk/cairn-build   # compile pour chaque plateforme, dans dist/
+cairn extensions validate dist                      # dit ce qui ne va pas
+cairn extensions pack dist                          # compteur-1.0.0.tar.gz
+cairn extensions install compteur-1.0.0.tar.gz -allow-unsigned
+cairn extensions enable org.exemple.compteur
+```
+
+La page est dans le menu, groupe Extensions. Pour aller plus loin, copie
+[`examples/cairn-extension-example`](../examples/cairn-extension-example/main.go) : chaque fonction y montre une possibilité.
+
+## Le manifeste
+
+Le schéma complet est dans [`extension-manifest.schema.json`](extension-manifest.schema.json) ; un éditeur comme VS Code le lit et propose les champs.
+Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
+
+| Champ | Rôle |
+|---|---|
+| `id` | nom inversé d'un domaine à toi, en minuscules, trois parties au moins. Il ne change jamais. |
+| `version` | `MAJEUR.MINEUR.CORRECTIF`. Une mise à jour doit être plus grande. |
+| `compatibility.api_version` | `v1` |
+| `compatibility.cairn` | versions de Cairn acceptées, par exemple `>=0.3.0` (facultatif) |
+| `repository` | `proprietaire/depot` sur GitHub, où chercher les mises à jour |
+| `runtime.commands` | un programme par plateforme, ou `any` |
+| `runtime.interpreter` | `python3` ou `node`, si le programme est un script ; il doit être installé sur la machine de Cairn |
+| `runtime.resources` | `memory_mb` (128 par défaut, 1024 au plus), `cpu_percent` d'un cœur en moyenne sur une minute (50, 100 au plus) |
+| `permissions` | voir ci-dessous. Demande le moins possible : l'administrateur accepte tout ou rien. |
+| `events` | types à recevoir, voir [EVENTS.md](EVENTS.md) |
+| `tasks` | `{"name": "check", "every": "1h"}`, une minute au moins |
+| `dependencies` | `{"id": "org.exemple.autre", "version": "^1.2.0"}` : l'autre doit être installée et démarre avant |
+| `config` | réglages remplis par l'administrateur : `string`, `secret`, `number`, `bool`, `url` |
+| `ui` | `menu`, nom de la page ; `widget`, titre du bloc du tableau de bord |
+
+## Les permissions
+
+| Permission | Donne |
+|---|---|
+| `inventory:infra` | `Servers`, `Nodes`, `Backups`, sans adresse e-mail |
+| `inventory:customers` | `Customers`, `Services`, avec noms et adresses e-mail |
+| `inventory:network` | `Domains`, `Tunnels` |
+| `sources:read` | `Sources` : état des systèmes connectés |
+| `issues:read` | `Issues` : anomalies |
+| `events:subscribe` | les événements des domaines qu'elle peut lire |
+| `tasks:schedule` | les tâches du manifeste |
+| `alerts:publish` | `Alert`, dix par heure |
+| `ui:page`, `ui:widget` | une page, un bloc du tableau de bord |
+| `api:serve` | répondre sous `/api/v1/extensions/<id>/data/` |
+| `network:api.exemple.org` | `Fetch` en HTTPS vers ce nom, s'il mène à une adresse publique |
+
+Il n'y en a pas d'autres. Rien ne donne accès à la comptabilité, aux comptes, aux jetons ni aux actions.
+Une personne ne voit la page d'une extension que si son rôle permet déjà de lire les mêmes domaines.
+
+Un refus est une erreur ordinaire : `sdk.Code(err) == protocol.CodeForbidden`.
+
+## Ce que Cairn appelle
+
+Toutes ces fonctions sont facultatives et peuvent être appelées en même temps.
+
+| Fonction | Quand | Délai |
+|---|---|---|
+| `Start` | une fois, en premier. Une erreur est montrée à l'administrateur : dis ce qu'il doit corriger. | 10 s |
+| `Event` | à chaque événement. Une erreur : Cairn le renvoie, quatre essais en tout. | 10 s |
+| `Tasks[nom]` | à l'intervalle prévu, une à la fois. Si Cairn était arrêté, au retour. | 5 min |
+| `Page`, `Widget` | quand quelqu'un regarde | 5 s |
+| `API` | à chaque question. Rends n'importe quelle valeur JSON, ou `sdk.ErrNotFound`. | 5 s |
+| `Health` | toutes les 15 s. Trois problèmes à la suite : redémarrage. | 5 s |
+| `Stop` | avant l'arrêt | 5 s |
+
+## Les pages
+
+L'extension décrit, Cairn dessine : pas de HTML, donc le thème clair, le thème sombre et le mobile sont gratuits.
+Une vue est une liste de blocs :
+
+| `Type` | Champs |
+|---|---|
+| `heading`, `text` | `Text` |
+| `notice` | `Text`, `Tone` (`ok`, `warn`, `error`, `info`) |
+| `stats` | `Stats` : `Label`, `Value`, `Tone` |
+| `table` | `Columns`, `Rows` |
+| `list` | `Items` |
+| `links` | `Links` : `Label`, `Path` vers une autre page de l'extension, par exemple `serveurs?page=2` |
+
+`PageParams.Path` vaut `""` pour la page principale, sinon ce qui suit ; `Query` porte les paramètres, `Lang` vaut `fr` ou `en`.
+Au plus 50 blocs, 500 lignes et 12 colonnes par tableau. Les pages servent à lire : il n'y a pas de formulaire.
+
+## Garder des données
+
+`c.Set(ctx, "clé", valeur)`, `c.Get`, `c.Delete`, `c.Keys(ctx, "préfixe")`. En JSON, 64 Kio par valeur, 10 Mio en tout, visibles de cette extension seule.
+Le disque est en lecture seule, limité au dossier de l'extension.
+
+Si une nouvelle version change la forme des données, convertis-les dans `Start`. Cairn en a fait une copie juste avant,
+et la remet si l'essai échoue. Garde un numéro : `c.Set(ctx, "schema", 2)`.
+
+## Parler à l'extérieur
+
+L'extension n'a pas de réseau. `c.Fetch` demande à Cairn de faire la requête, vers :
+
+- un nom approuvé par `network:...`, en HTTPS, port 443, adresse publique ;
+- l'adresse exacte (protocole, nom, port) que l'administrateur a mise dans un réglage de type `url`, même sur son réseau local.
+
+Corps de 512 Kio au plus, 20 s, redirections non suivies.
+
+## Réglages et secrets
+
+`c.Config("clé")`. Un changement relance l'extension. Un `secret` est chiffré en base et ne se relit jamais dans la console.
+N'écris pas un secret dans le journal, une page ou une erreur.
+
+## Journal
+
+`c.Logf(...)` ou la sortie d'erreur. La sortie standard sert au dialogue ; le SDK détourne `fmt.Println` vers le journal.
+
+## Essayer
+
+`sdk.Serve` fait tourner l'extension sur deux flux au choix, pour un test Go. Pour la voir, `start.bat demo` ou
+`CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0` ouvre une console aux données fictives, où tu peux installer ton archive.
+
+## Publier
+
+```sh
+cairn extensions keygen ma-cle      # une fois ; garde ce fichier secret et sauvegarde-le
+cairn extensions pack dist -key ma-cle
+```
+
+Mets l'archive et son `.sig` dans une version publiée (release) du dépôt GitHub, étiquetée `v1.0.0`. Une archive par plateforme est possible
+si son nom finit par `-linux-amd64.tar.gz`. Publie aussi l'empreinte de ta clé dans le README du dépôt : c'est elle que l'administrateur compare.
+Perdre la clé, c'est ne plus pouvoir mettre à jour : il faudra désinstaller puis réinstaller.
+
+## Sans le SDK
+
+Une ligne JSON par message, [JSON-RPC 2.0](https://www.jsonrpc.org/specification), 1 Mio au plus. Cairn écrit sur l'entrée standard, l'extension sur la sortie standard, et les deux posent des questions.
+[`examples/hello-python`](../examples/hello-python/main.py) est complet en moins de cent lignes ; tous les messages sont dans [`sdk/protocol`](../sdk/protocol/protocol.go).
+
+```
+Cairn      {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"api_version":"v1","token":"...","permissions":["inventory:infra"],"config":{}}}
+extension  {"jsonrpc":"2.0","id":1,"result":{"api_version":"v1"}}
+Cairn      {"jsonrpc":"2.0","id":2,"method":"page","params":{"path":"","query":{},"lang":"fr"}}
+extension  {"jsonrpc":"2.0","id":1,"method":"inventory.list","params":{"kind":"servers","limit":200},"token":"..."}
+Cairn      {"jsonrpc":"2.0","id":1,"result":{"collected_at":"...","total":2,"items":[...]}}
+extension  {"jsonrpc":"2.0","id":2,"result":{"title":"Compteur","blocks":[{"type":"text","text":"2 serveurs"}]}}
+```
+
+- Chaque côté numérote ses propres questions. Chaque question de l'extension porte le `token` reçu dans `initialize`.
+- À traiter : `initialize`, `health` (réponds `{"ok":true}`), `shutdown` (réponds puis quitte), et ce que le manifeste annonce : `event`, `task`, `page`, `widget`, `api`.
+- À appeler : `inventory.list`, `sources.list`, `issues.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `network.fetch`.
+- Pour le reste, réponds l'erreur `-32601`.
+
+| Code | Sens |
+|---|---|
+| -32001 | jeton absent, faux ou révoqué |
+| -32002 | permission absente |
+| -32003 | n'existe pas |
+| -32004 | trop grand, ou quota atteint |
+| -32005 | trop de demandes : attends |
+| -32006 | Cairn ne peut pas répondre maintenant : réessaie |
+
+## Ce qui est garanti
+
+Dans `v1`, des champs, des événements et des types de blocs peuvent s'ajouter ; rien n'est renommé ni retiré. Ignore ce que tu ne connais pas.
+Un changement incompatible s'appellera `v2`.

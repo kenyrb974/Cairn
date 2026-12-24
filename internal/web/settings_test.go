@@ -15,6 +15,7 @@ import (
 
 	"github.com/kenyrb974/cairn/adapters/clientxcms"
 	"github.com/kenyrb974/cairn/adapters/pterodactyl"
+	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/secret"
@@ -481,5 +482,13 @@ func demoConfiguration(t testing.TB, s *Server, st *memory.Store) {
 	}
 	if err := st.SaveTaskReport(ctx, store.TaskReport{Task: tasks.NameDriftReport, At: now, Text: "Rapport d'écarts de démonstration\n\nhaute 2, moyenne 4, basse 3, info 1"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestEveryAlertKindHasALabel(t *testing.T) {
+	for _, k := range alert.Kinds {
+		if eventLabels[k] == "" {
+			t.Errorf("no label for %q", k)
+		}
 	}
 }

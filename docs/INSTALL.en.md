@@ -164,6 +164,21 @@ They write their reports in `reports_dir`, which must be writable while everythi
 `-refresh` and the `inventory` task do the same thing: keep one of them. Overdue suspension stays a simulation until `mode` is `apply`.
 The secrets of the [alerts](../README.en.md#alerts) go in the same file as the sources' tokens; check the channels with `cairn alert test`.
 
+## Extensions
+
+[Extensions](EXTENSIONS.md) (in French) need a folder that Cairn can write to, and that nobody else changes. Add to `cairn.json`:
+
+```json
+"extensions": { "dir": "/var/lib/cairn/extensions" }
+```
+
+- **Compose**: the `cairn-state` volume of `deploy/compose.yaml` is mounted there.
+- **systemd**: the provided unit creates `/var/lib/cairn`. An extension written for Node.js needs `MemoryDenyWriteExecute=yes` removed; others do not.
+- Secret settings of extensions are sealed with `CAIRN_SECRET_KEY`: set it in both cases.
+- Run `cairn extensions` commands with the account and environment of the service (`systemd-run` as above, or `docker compose ... run --rm cairn extensions list`).
+
+Linux 5.13 or newer with Landlock enabled (`cat /sys/kernel/security/lsm`) is required, and Cairn must not run as root: otherwise it refuses to start an extension.
+
 ## Language
 
 The console is in French by default. `cairn web -lang en` makes English the default; everyone can switch

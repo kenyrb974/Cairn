@@ -150,6 +150,14 @@ Cairn **records** payments and never sends money. URSSAF and CFE amounts are est
 
 Additional permissions: `invoices:index` for ClientXCMS, `GetInvoices` and `GetInvoice` for WHMCS.
 
+## Extensions
+
+An extension adds a page, a dashboard block, an API route or a reaction to events. It is a separate, isolated program
+that only reads what you approve and cannot change your systems through Cairn.
+Install one from the console (Settings, Extensions) or with `cairn extensions`.
+
+Using them: [docs/EXTENSIONS.md](docs/EXTENSIONS.md). Writing one: [docs/EXTENSION-SDK.md](docs/EXTENSION-SDK.md) (both in French).
+
 ## Scheduled tasks and overdue suspension
 
 Cairn can run the inventory, the payment import, a daily drift report, a weekly report and the

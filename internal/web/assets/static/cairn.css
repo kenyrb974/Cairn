@@ -545,6 +545,7 @@ input:hover, select:hover { border-color: var(--muted); }
 
 /* Status page and notices */
 .prose { white-space: pre-line; overflow-wrap: anywhere; }
+.prose + .facts { margin-top: 12px; }
 .status { max-width: 960px; margin: 0 auto; padding: 40px 20px 32px; display: flex; flex-direction: column; gap: 10px; }
 .status-head { display: flex; flex-direction: column; gap: 6px; padding-bottom: 6px; }
 .status-head h1 { font-size: 24px; overflow-wrap: anywhere; }

@@ -102,6 +102,9 @@ func (s *Server) apiRoutes() []apiRoute {
 			Summary: "Importe les factures payées de la facturation dans le livre (sans doublon)", Handler: s.apiSync},
 		{Method: http.MethodPost, Path: "/api/v1/inventory/refresh", Scope: store.ScopeInfraWrite, Out: refreshOut{},
 			Summary: "Relit toutes les sources et enregistre l'inventaire", Handler: s.apiRefresh},
+		{Path: "/api/v1/extensions", Scope: store.PermExtensions, Summary: "Extensions installées, leur état et leurs permissions", List: true, Out: extensionOut{}, Handler: s.apiExtensions},
+		{Path: "/api/v1/extensions/{ref}", Scope: store.PermExtensions, Summary: "Une extension", Out: extensionOut{}, Handler: s.apiExtension},
+		{Path: "/api/v1/extensions/{ref}/data/{path...}", Scope: store.PermExtensions, Summary: "Réponse d'une extension, au format qu'elle choisit ; le jeton doit aussi avoir les droits de lecture qu'elle utilise", Handler: s.apiExtensionData},
 		{Path: "/api/v1/audit", Scope: store.ScopeAudit, Summary: "Journal des actions, du plus récent au plus ancien", List: true,
 			Params: []apiParam{{Name: "target", Desc: "cible exacte, ex. clientxcms:main:1234"}, {Name: "step", Desc: "étape", Enum: []string{"intent", "done", "failed", "unknown"}}, {Name: "since", Desc: "RFC 3339"}}, Out: store.AuditEvent{}, Handler: s.apiAudit},
 	}
@@ -136,6 +139,9 @@ func (s *Server) openAPI() obj {
 		if strings.Contains(rt.Path, "{seq}") {
 			params = append(params, obj{"name": "seq", "in": "path", "required": true,
 				"description": "numéro de l'écriture dans le livre", "schema": obj{"type": "integer", "minimum": 1}})
+		}
+		if strings.Contains(rt.Path, "{path...}") {
+			params = append(params, obj{"name": "path", "in": "path", "required": true, "description": "chemin défini par l'extension", "schema": obj{"type": "string"}})
 		}
 		if rt.In != nil {
 			name := reflect.TypeOf(rt.In).Name()
@@ -195,10 +201,11 @@ func (s *Server) openAPI() obj {
 			responses["404"] = errResp("absent du dernier inventaire")
 		}
 		op["responses"] = responses
-		item, _ := paths[rt.Path].(obj)
+		docPath := strings.Replace(rt.Path, "...}", "}", 1)
+		item, _ := paths[docPath].(obj)
 		if item == nil {
 			item = obj{}
-			paths[rt.Path] = item
+			paths[docPath] = item
 		}
 		item[strings.ToLower(rt.method())] = op
 	}
@@ -215,7 +222,7 @@ func (s *Server) openAPI() obj {
 
 func opID(method, path string) string {
 	p := strings.TrimPrefix(path, "/api/v1/")
-	p = strings.NewReplacer("/{ref}", "_by_ref", "/{seq}", "_by_seq", "/", "_", ".", "_").Replace(p)
+	p = strings.NewReplacer("/{ref}", "_by_ref", "/{seq}", "_by_seq", "/{path...}", "", "/", "_", ".", "_").Replace(p)
 	return strings.ToLower(method) + "_" + p
 }
 

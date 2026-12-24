@@ -37,6 +37,7 @@ type viewer struct {
 	User      store.User
 	CSRF      string
 	sessionID string
+	screens   []navItem // pages of extensions this account may open
 }
 
 func (v *viewer) Name() string {

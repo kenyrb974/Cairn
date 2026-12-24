@@ -1,0 +1,140 @@
+package memory
+
+import (
+	"context"
+	"encoding/json"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/kenyrb974/cairn/internal/store"
+)
+
+// extensions is an in-memory store.ExtensionStore.
+type extensions struct {
+	extMu    sync.Mutex
+	exts     map[string]store.Extension
+	statuses map[string]store.ExtensionStatus
+	data     map[string]map[string]json.RawMessage
+}
+
+func cloneExtension(e store.Extension) store.Extension {
+	e.Packages = slices.Clone(e.Packages)
+	e.Granted, e.PreviousGranted = slices.Clone(e.Granted), slices.Clone(e.PreviousGranted)
+	e.Config = maps.Clone(e.Config)
+	return e
+}
+
+func (s *extensions) Extensions(context.Context) ([]store.Extension, error) {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	var out []store.Extension
+	for _, id := range slices.Sorted(maps.Keys(s.exts)) {
+		out = append(out, cloneExtension(s.exts[id]))
+	}
+	return out, nil
+}
+
+func (s *extensions) ExtensionByID(_ context.Context, id string) (store.Extension, error) {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	e, ok := s.exts[id]
+	if !ok {
+		return e, store.ErrNotFound
+	}
+	return cloneExtension(e), nil
+}
+
+func (s *extensions) SaveExtension(_ context.Context, e store.Extension) (store.Extension, error) {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	if s.exts[e.ID].Rev != e.Rev {
+		return e, store.ErrConflict
+	}
+	if s.exts == nil {
+		s.exts = map[string]store.Extension{}
+	}
+	e.Rev++
+	s.exts[e.ID] = cloneExtension(e)
+	return e, nil
+}
+
+func (s *extensions) DeleteExtension(_ context.Context, id string) error {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	delete(s.exts, id)
+	delete(s.statuses, id)
+	delete(s.data, id)
+	return nil
+}
+
+func (s *extensions) ExtensionStatuses(context.Context) (map[string]store.ExtensionStatus, error) {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	return maps.Clone(s.statuses), nil
+}
+
+func (s *extensions) SetExtensionStatus(_ context.Context, st store.ExtensionStatus) error {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	if _, ok := s.exts[st.ID]; !ok {
+		return nil // uninstalled meanwhile
+	}
+	if s.statuses == nil {
+		s.statuses = map[string]store.ExtensionStatus{}
+	}
+	s.statuses[st.ID] = st
+	return nil
+}
+
+func (s *extensions) ExtensionData(_ context.Context, id, key string) (json.RawMessage, error) {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	v, ok := s.data[id][key]
+	if !ok {
+		return nil, store.ErrNotFound
+	}
+	return slices.Clone(v), nil
+}
+
+func (s *extensions) SetExtensionData(_ context.Context, id, key string, v json.RawMessage, max int) error {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	total := len(key) + len(v)
+	for k, x := range s.data[id] {
+		if k != key {
+			total += len(k) + len(x)
+		}
+	}
+	if total > max {
+		return store.ErrQuota
+	}
+	if s.data == nil {
+		s.data = map[string]map[string]json.RawMessage{}
+	}
+	if s.data[id] == nil {
+		s.data[id] = map[string]json.RawMessage{}
+	}
+	s.data[id][key] = slices.Clone(v)
+	return nil
+}
+
+func (s *extensions) DeleteExtensionData(_ context.Context, id, key string) error {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	delete(s.data[id], key)
+	return nil
+}
+
+func (s *extensions) ExtensionKeys(_ context.Context, id, prefix string, limit int) ([]string, error) {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(s.data[id])) {
+		if strings.HasPrefix(k, prefix) && len(out) < limit {
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}

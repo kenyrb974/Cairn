@@ -25,6 +25,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/cflink"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -75,6 +76,12 @@ type Server struct {
 	Scheduler *tasks.Scheduler
 	// Cloudflare links accounts from the network space (nil: it cannot).
 	Cloudflare *cflink.Linker
+	// Extensions installs and configures them; Running shows those that
+	// run. Nil: none.
+	Extensions *extension.Admin
+	Running    *extension.Supervisor
+	// GitHub publishes extensions (nil: api.github.com).
+	GitHub *extension.GitHub
 	// Base, when it ends, makes the actions stop at their next step: Cairn
 	// is being stopped. Nil: never.
 	Base context.Context
@@ -90,6 +97,7 @@ type Server struct {
 	suggestIndex suggestIndex
 	bg           sync.WaitGroup
 	hadAccounts  atomic.Bool
+	extUpdates   extUpdates
 }
 
 // actionLock is held while an action touches the sources.
@@ -221,6 +229,7 @@ func (s *Server) Handler() (http.Handler, error) {
 
 	s.settingsRoutes(mux) // Configuration
 	s.statusRoutes(mux)   // Communication
+	s.extensionRoutes(mux)
 
 	// Addresses of earlier versions, for bookmarks.
 	for old, now := range legacyPaths {
@@ -460,6 +469,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	if v.Viewer == nil {
 		v.Viewer = &viewer{Anonymous: true}
 	}
+	v.Viewer.screens = s.extensionNav(v.Viewer)
 	if v.Desc == "" && status == http.StatusOK {
 		v.Desc = navDesc(r.URL.Path)
 	}

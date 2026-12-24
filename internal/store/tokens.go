@@ -27,7 +27,7 @@ const (
 
 // The finer permissions (perms.go) are scopes too.
 var Scopes = []string{ScopeBilling, ScopeBillingWrite, PermCustomers, PermCustomers + writeSuffix, PermFinance, PermFinance + writeSuffix,
-	ScopeInfra, ScopeInfraWrite, ScopeNetwork, PermStatus, PermIssues, ScopeAudit}
+	ScopeInfra, ScopeInfraWrite, ScopeNetwork, PermStatus, PermIssues, ScopeAudit, PermExtensions}
 
 // scopePerms: the scopes that open more than their own name, as they did
 // before the finer ones existed.

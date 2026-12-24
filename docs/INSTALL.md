@@ -164,6 +164,21 @@ Elles écrivent leurs rapports dans `reports_dir`, qui doit être accessible en 
 `-refresh` et la tâche `inventory` font la même chose : garde l'un des deux. La suspension des impayés reste en simulation tant que `mode` n'est pas `apply`.
 Les secrets des [alertes](../README.md#alertes) vont dans le même fichier que les jetons des sources ; vérifie les canaux avec `cairn alert test`.
 
+## Extensions
+
+Les [extensions](EXTENSIONS.md) ont besoin d'un dossier où Cairn peut écrire, que lui seul modifie. Ajoute à `cairn.json` :
+
+```json
+"extensions": { "dir": "/var/lib/cairn/extensions" }
+```
+
+- **Compose** : le volume `cairn-state` de `deploy/compose.yaml` est monté à cet endroit.
+- **systemd** : l'unité fournie crée `/var/lib/cairn`. Une extension écrite pour Node.js demande de retirer `MemoryDenyWriteExecute=yes` ; les autres non.
+- Les réglages secrets des extensions sont chiffrés avec `CAIRN_SECRET_KEY` : définis-la dans les deux cas.
+- Lance les commandes `cairn extensions` avec le compte et l'environnement du service (`systemd-run` comme plus haut, ou `docker compose ... run --rm cairn extensions list`).
+
+Il faut Linux 5.13 ou plus récent avec Landlock actif (`cat /sys/kernel/security/lsm`), et Cairn ne doit pas tourner en root : sinon il refuse de lancer une extension.
+
 ## Langue
 
 La console est en français par défaut. `cairn web -lang en` la met en anglais par défaut ; chacun peut changer

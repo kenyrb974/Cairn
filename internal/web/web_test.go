@@ -335,6 +335,7 @@ func TestDemoServe(t *testing.T) {
 			st.CreateUser(context.Background(), u)
 		}
 	}
+	demoExtension(t, s, st)
 	h := handler(t, s)
 	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	fmt.Printf("Console de démonstration : http://%s  (comptes demo, ceo, comptable, staff, technicien ; mot de passe demo-cairn-2026 ; données et systèmes fictifs)\n", addr)
