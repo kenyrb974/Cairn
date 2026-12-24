@@ -375,8 +375,15 @@ func (p *Plan) Apply(ctx context.Context, step func(string)) (*Result, error) {
 	return res, nil
 }
 
-// swap puts next in place of path, whose former content is kept in old.
+// swap puts next in place of path, whose former content is kept in old, or
+// in old-2, old-3... when an earlier restore of the same second took it.
 func swap(path, next, old string) error {
+	for i, base := 2, old; ; i++ {
+		if _, err := os.Lstat(old); err != nil {
+			break
+		}
+		old = fmt.Sprintf("%s-%d", base, i)
+	}
 	err := os.Rename(path, old)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err

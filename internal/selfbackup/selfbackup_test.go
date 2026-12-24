@@ -239,3 +239,31 @@ func TestLeavesFilesToCairn(t *testing.T) {
 		}
 	}
 }
+
+// Names go by the second: two backups, or two restores, may share one.
+func TestTwoInTheSameSecond(t *testing.T) {
+	f := &Folder{Dir: t.TempDir()}
+	for range 3 {
+		if _, _, err := f.Create(context.Background(), recipient, testContent(t)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if list, err := f.List(); err != nil || len(list) != 3 {
+		t.Errorf("kept %d backups, %v", len(list), err)
+	}
+
+	dir := t.TempDir()
+	path, old := filepath.Join(dir, "key"), filepath.Join(dir, "key.avant-x")
+	_ = os.WriteFile(path, []byte("1"), 0o600)
+	for _, v := range []string{"2", "3", "4"} {
+		_ = os.WriteFile(path+".new", []byte(v), 0o600)
+		if err := swap(path, path+".new", old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, want := range map[string]string{path: "4", old: "1", old + "-2": "2", old + "-3": "3"} {
+		if got, _ := os.ReadFile(name); string(got) != want {
+			t.Errorf("%s = %q, want %q", filepath.Base(name), got, want)
+		}
+	}
+}

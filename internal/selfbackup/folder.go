@@ -74,10 +74,23 @@ func (f *Folder) create(ctx context.Context, to Recipient, c Content, tag string
 	}
 	now := f.now()
 	f.sweep(now)
-	name := "cairn-" + now.Format(stampFmt) + tag + ext
-	final := filepath.Join(f.Dir, name)
-	if _, err := os.Lstat(final); err == nil {
-		return Info{}, nil, ErrBusy // made in this very second
+	var name, final string
+	for try := 0; ; try++ {
+		name = "cairn-" + now.Format(stampFmt) + tag + ext
+		final = filepath.Join(f.Dir, name)
+		if _, err := os.Lstat(final); err != nil {
+			break
+		}
+		// One was made in this very second, and names go by the second.
+		if try == 3 {
+			return Info{}, nil, ErrBusy
+		}
+		select {
+		case <-ctx.Done():
+			return Info{}, nil, ctx.Err()
+		case <-time.After(now.Truncate(time.Second).Add(time.Second).Sub(now)):
+		}
+		now = f.now()
 	}
 	tmp, err := os.OpenFile(final+partial, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
