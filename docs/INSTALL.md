@@ -153,6 +153,21 @@ L'espace client (`cairn portal`) se place derrière le même proxy, sous un autr
 
 Sans reverse proxy, Cairn peut servir TLS lui-même : `cairn web -listen 0.0.0.0:8443 -tls-cert cert.pem -tls-key key.pem`.
 
+## Connexion de l'équipe par un fournisseur externe
+
+Facultatif. OpenID Connect uniquement : Discord et GitHub, qui n'ont que OAuth2, ne sont pas pris en charge.
+
+1. Dans **Réglages > Configuration > Connexion de l'équipe**, enregistre l'adresse que ton équipe tape pour ouvrir Cairn.
+2. Chez le fournisseur, crée une application web avec l'adresse de retour `https://cairn.example.com/connexion/externe/NOM/retour`.
+3. Ajoute le fournisseur dans Cairn avec le même NOM, son adresse exacte (« issuer »), l'identifiant et le secret. Cairn vérifie l'adresse, pas encore le secret.
+4. Chacun se connecte avec son mot de passe, puis lie sa connexion externe dans **Mon compte**. Commence par ton compte : c'est l'essai du secret.
+
+Le serveur Cairn doit pouvoir joindre le fournisseur ; le fournisseur n'a pas besoin de joindre Cairn. Ton reverse proxy doit transmettre l'en-tête `Host` d'origine.
+
+- **Panne ou mauvais réglage** : le mot de passe marche toujours. Mot de passe perdu : `cairn user passwd -name NOM` sur le serveur.
+- **Départ** : désactive le compte dans Cairn. Le retirer chez le fournisseur ne suffit pas, son mot de passe Cairn resterait valable et sa session ouverte continuerait.
+- **Secret à renouveler** : retire le fournisseur puis ajoute-le avec la même adresse. Les comptes restent liés, les sessions qu'il avait ouvertes sont fermées.
+
 ## Tâches planifiées et alertes
 
 Le plus simple : règle les tâches dans la console, Réglages › Configuration. Rien à monter ni à redémarrer.

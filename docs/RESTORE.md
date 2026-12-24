@@ -80,6 +80,7 @@ cairn selfbackup restore cairn-20270101-033000.cairnbak    # montre ce qui va ch
 - La suspension des impayés réglée dans la console revient en simulation, pour qu'une copie d'essai ne suspende personne. Réactive-la quand tout est vérifié.
 - Un `cairn.json` ou `finance.json` différent n'est jamais écrasé : celui de la sauvegarde est écrit à côté, en `.restaure`. L'ancienne clé et les anciennes
   extensions restent à côté, en `.avant-<date>` : supprime-les quand tout marche.
+- Le dossier d'une distribution personnalisée (`CAIRN_DISTRIBUTION`) n'est pas dans la sauvegarde : recopie-le sur une machine neuve.
 - L'historique des actions fait depuis la sauvegarde n'est plus que dans la copie d'avant restauration.
 
 ## Récupérer seulement les fichiers

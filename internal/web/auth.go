@@ -83,6 +83,7 @@ type session struct {
 	// pendingTOTP is the secret shown while the account turns on
 	// two-factor login, kept here until a first code confirms it.
 	pendingTOTP string
+	issuer      string // provider that opened the session, "" for a password
 }
 
 type sessions struct {
@@ -222,7 +223,7 @@ func (s *Server) localVisitor(r *http.Request) bool {
 // identify puts the viewer in the request context, or sends to the login.
 func (s *Server) identify(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/connexion" || r.URL.Path == "/connexion/code" ||
+		if r.URL.Path == "/connexion" || r.URL.Path == "/connexion/code" || strings.HasPrefix(r.URL.Path, "/connexion/externe/") ||
 			strings.HasPrefix(r.URL.Path, "/static/") || strings.HasPrefix(r.URL.Path, "/langue/") {
 			next.ServeHTTP(w, r)
 			return
@@ -382,6 +383,8 @@ type loginData struct {
 	// Challenge is set on the second step, when the password was right
 	// and the account has two-factor login.
 	Challenge string
+	External  []externalLink // providers offered next to the password
+	Continue  string         // signed in: the page to go on to
 }
 
 func safeNext(next string) string { return webkit.LocalPath(next) }
@@ -434,7 +437,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if u.HasTOTP() {
 		// The session only opens once the code is right.
-		c := s.challenges.create(u.Name, u.SessionStamp(), next, s.Now())
+		c := s.challenges.create(u.Name, u.SessionStamp(), next, "", s.Now())
 		s.renderBare(w, r, http.StatusOK, loginData{Next: next, Name: u.Name, Challenge: c})
 		return
 	}
@@ -479,6 +482,11 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
 		s.renderBare(w, r, http.StatusUnauthorized, loginData{Next: "/", Error: "Le compte a changé entre-temps : reprends depuis le mot de passe."})
 		return
 	}
+	if ch.issuer != "" && !s.knowsIssuer(ch.issuer) {
+		s.challenges.drop(id)
+		s.renderBare(w, r, http.StatusUnauthorized, loginData{Next: ch.next, Error: externalInterrupted})
+		return
+	}
 	how, good, err := s.checkSecondFactor(r.Context(), us, u, r.PostFormValue("code"))
 	if err != nil {
 		s.fail(w, r, err)
@@ -497,6 +505,7 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
 	s.challenges.drop(id)
 	s.auditEvent(r.Context(), u.Name, "login", "user:"+u.Name, store.StepDone, how+", ip "+ip)
 	sess := s.startSession(w, r, u)
+	s.sessions.setIssuer(sess.id, ch.issuer)
 	if how == "code de secours" {
 		left := len(u.RecoveryCodes) - 1
 		s.sessions.setFlash(sess.id, &flash{Tone: "warn", Title: fmt.Sprintf("Connexion avec un code de secours : il t'en reste %d. Pense à en générer de nouveaux dans Mon compte.", left)})
@@ -531,6 +540,7 @@ type challenge struct {
 	user    string
 	stamp   string
 	next    string
+	issuer  string // provider that stood for the password
 	created time.Time
 	misses  int
 }
@@ -545,7 +555,7 @@ type challenges struct {
 	m  map[string]*challenge
 }
 
-func (cs *challenges) create(user, stamp, next string, now time.Time) string {
+func (cs *challenges) create(user, stamp, next, issuer string, now time.Time) string {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	if cs.m == nil {
@@ -557,7 +567,7 @@ func (cs *challenges) create(user, stamp, next string, now time.Time) string {
 		}
 	}
 	id := randomToken()
-	cs.m[id] = &challenge{user: user, stamp: stamp, next: next, created: now}
+	cs.m[id] = &challenge{user: user, stamp: stamp, next: next, issuer: issuer, created: now}
 	return id
 }
 

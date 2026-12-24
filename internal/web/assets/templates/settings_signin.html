@@ -1,0 +1,70 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "settings"}}
+{{template "settingsTabs" "signin"}}
+<div class="grid grid-1-1">
+  <section class="card">
+    <header class="card-head"><h2>Adresse de la console</h2></header>
+    {{template "formError" $d.URLError}}
+    <form class="form" method="post" action="/systeme/reglages/connexion">
+      <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
+      <input type="hidden" name="version" value="{{$d.Version}}">
+      <label class="field"><span class="field-label">Adresse que ton équipe tape pour ouvrir Cairn</span><input type="url" name="url" value="{{print $d.URL}}" placeholder="https://cairn.example.com" maxlength="200"></label>
+      {{if $write}}<div><button class="btn" type="submit">Enregistrer</button></div>{{end}}
+    </form>
+    <p class="hint">{{icon "globe"}}Le fournisseur y renvoie après la connexion. Elle peut rester privée (VPN, réseau local) : seul le navigateur doit pouvoir l'ouvrir. Si elle change, corrige aussi l'adresse de retour chez le fournisseur.</p>
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>Qui peut entrer</h2></header>
+    <ul class="flash-lines">
+      <li>Seulement les comptes de la page Équipe et rôles. Avoir un compte chez le fournisseur ne suffit pas, même avec la même adresse e-mail.</li>
+      <li>Chacun se connecte d'abord avec son mot de passe, puis lie sa connexion externe dans Mon compte.</li>
+      <li>Le rôle vient toujours de Cairn, jamais du fournisseur.</li>
+      <li>Le mot de passe marche toujours : si le fournisseur est en panne, personne n'est bloqué dehors.</li>
+      <li>Quand quelqu'un quitte l'équipe, désactive aussi son compte Cairn : son mot de passe resterait valable.</li>
+    </ul>
+  </section>
+</div>
+
+<section class="card flush">
+  <header class="card-head"><h2>Fournisseurs</h2><span class="muted small">OpenID Connect : Google, Microsoft, Keycloak, Authentik…</span></header>
+  {{if $d.Providers}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Nom affiché</th><th>Adresse du fournisseur</th><th>Adresse de retour à lui donner</th><th>Comptes liés</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {{range $d.Providers}}<tr>
+      <td class="strong">{{print .Label}}<span class="sub">{{print .ID}}</span></td>
+      <td>{{print .Issuer}}{{if not .ClientSecret}}<span class="sub"><span class="badge badge-bad">Secret illisible : retire-le, puis ajoute-le à nouveau</span></span>{{end}}</td>
+      <td><code>{{print .Callback}}</code></td>
+      <td>{{.Linked}}</td>
+      <td>{{if $write}}<form method="post" action="/systeme/reglages/connexion/fournisseurs/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="version" value="{{$d.Version}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty">{{icon "key"}}<p>Aucun fournisseur : ton équipe se connecte avec un mot de passe.</p></div>{{end}}
+</section>
+
+{{if and $write $d.Ready}}
+<section class="card form-card">
+  <header class="card-head"><h2>Ajouter un fournisseur</h2></header>
+  {{template "formError" $d.AddError}}
+  <p class="muted">Crée d'abord une application chez le fournisseur, avec cette adresse de retour, où « nom » est le nom court choisi ci-dessous :</p>
+  <pre class="code-block">{{print $d.Ready}}/connexion/externe/nom/retour</pre>
+  <form class="form" method="post" action="/systeme/reglages/connexion/fournisseurs" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
+    <input type="hidden" name="version" value="{{$d.Version}}">
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Nom court</span><input name="id" value="{{print $d.New.ID}}" maxlength="32" pattern="[a-z0-9][a-z0-9\-]*" placeholder="google" required></label>
+      <label class="field"><span class="field-label">Nom affiché</span><input name="label" value="{{print $d.New.Label}}" maxlength="40" placeholder="Google" required></label>
+      <label class="field field-full"><span class="field-label">Adresse du fournisseur</span><input type="url" name="issuer" value="{{print $d.New.Issuer}}" placeholder="https://accounts.google.com" required></label>
+      <label class="field"><span class="field-label">Identifiant client</span><input name="client_id" value="{{print $d.New.ClientID}}" maxlength="256" required></label>
+      <label class="field"><span class="field-label">Secret client</span><input type="password" name="client_secret" autocomplete="off" required></label>
+    </div>
+    <div><button class="btn" type="submit">{{icon "plus"}}Vérifier et ajouter</button></div>
+  </form>
+  <p class="hint">{{icon "lock"}}Le secret est chiffré avant d'être enregistré et n'est plus jamais affiché.</p>
+  <p class="hint">{{icon "key"}}Pour changer un secret, retire le fournisseur puis ajoute-le avec la même adresse : les comptes restent liés.</p>
+</section>
+{{end}}
+{{end}}

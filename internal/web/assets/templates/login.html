@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex, nofollow">
-<title>Connexion · {{brandName}}</title>
+{{with .Data.Continue}}<meta http-equiv="refresh" content="0;url={{print .}}">
+{{end}}<title>Connexion · {{brandName}}</title>
 <link rel="stylesheet" href="{{asset "cairn.css"}}">
 {{brandHead}}
 </head>
@@ -23,6 +24,9 @@
     <pre class="code-block">cairn user add -name ton-nom -roles admin</pre>
     <p class="muted small">Sous Windows : <code>start.bat compte</code>. Le mot de passe initial s'affiche une seule fois.</p>
     <p><a class="btn" href="/">Ouvrir la console</a></p>
+    {{else if $d.Continue}}
+    <h1>Connexion réussie</h1>
+    <p><a class="btn" href="{{print $d.Continue}}">Continuer</a></p>
     {{else if $d.Challenge}}
     <h1>Code de vérification</h1>
     <p class="muted">Ouvre ton application d'authentification et tape le code à 6 chiffres de {{brandName}} pour <strong>{{$d.Name}}</strong>. Sans ton téléphone, un code de secours fonctionne aussi.</p>
@@ -42,6 +46,12 @@
       <label class="field"><span class="field-label">Mot de passe</span><input type="password" name="password" autocomplete="current-password" required></label>
       <button class="btn" type="submit">Se connecter</button>
     </form>
+    {{if $d.External}}
+    <div class="login-external">
+      <p class="muted small">Si ta connexion externe est liée à ton compte Cairn :</p>
+      {{range $d.External}}<a class="btn btn-ghost" href="{{print .URL}}">Se connecter avec {{print .Label}}</a>{{end}}
+    </div>
+    {{end}}
     {{end}}
   </section>
   <p class="muted small login-foot">Cairn {{.Version}} · Apache-2.0 · {{template "langSwitch" "/connexion"}}</p>

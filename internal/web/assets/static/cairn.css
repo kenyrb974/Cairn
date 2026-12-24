@@ -382,6 +382,8 @@ textarea:focus-visible { outline: none; box-shadow: var(--focus); }
 .login h1 { font-size: 18px; margin-bottom: 14px; }
 .login .card > p + p, .login .card > pre + p { margin-top: 10px; }
 .login-foot { text-align: center; }
+.external-list { display: grid; gap: 12px; margin-top: 14px; }
+.login-external { display: grid; gap: 8px; margin-top: 18px; }
 
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .field { display: flex; flex-direction: column; gap: 4px; position: relative; }

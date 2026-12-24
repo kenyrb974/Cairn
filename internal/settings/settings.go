@@ -42,6 +42,7 @@ const (
 	KeyAlerts     = "alerts"
 	KeyTasks      = "tasks"
 	KeyFinance    = "finance"
+	KeySignIn     = "signin"
 )
 
 func SourceKey(name string) string  { return sourcePrefix + name }
@@ -128,6 +129,9 @@ type State struct {
 	Links     core.Mapping // service -> server, set by an administrator
 	// TicketLinks ties a contact or a ticket to a customer, by hand.
 	TicketLinks map[string]string
+
+	SignIn     SignIn // external sign-in of the team
+	SignInMeta store.Setting
 
 	finance     *finance.Settings
 	FinanceMeta store.Setting
@@ -342,6 +346,13 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 			f = nil
 		}
 		st.finance, st.FinanceMeta = f, v
+	}
+	if v, ok := set[KeySignIn]; ok {
+		var err error
+		if st.SignIn, err = m.signIn(v); err != nil {
+			bad(KeySignIn, err)
+		}
+		st.SignInMeta = v
 	}
 	st.manual(list, bad)
 	st.selfBackup(set, bad)

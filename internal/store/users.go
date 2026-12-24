@@ -36,6 +36,29 @@ type User struct {
 	TOTPLastStep int64 `json:"-" bson:"totp_last_step,omitempty"`
 	// RecoveryCodes are SHA-256 hashes of single-use codes for a lost phone.
 	RecoveryCodes []string `json:"-" bson:"recovery_codes,omitempty"`
+
+	// Identities are the external sign-ins linked to the account. They
+	// replace the password, never the roles nor the second factor.
+	Identities []Identity `json:"identities,omitempty" bson:"identities,omitempty"`
+}
+
+// Identity is someone at an OpenID Connect provider. Issuer and Subject
+// name them for good; the address may change hands and is only shown.
+type Identity struct {
+	Issuer  string    `json:"issuer" bson:"issuer"`
+	Subject string    `json:"-" bson:"subject"`
+	Email   string    `json:"email,omitempty" bson:"email,omitempty"`
+	Since   time.Time `json:"since" bson:"since"`
+}
+
+// Identity finds the sign-in linked at a provider.
+func (u User) Identity(issuer string) (Identity, bool) {
+	for _, i := range u.Identities {
+		if i.Issuer == issuer {
+			return i, true
+		}
+	}
+	return Identity{}, false
 }
 
 // HasTOTP reports whether the account logs in with a second factor.
@@ -74,9 +97,17 @@ type UserStore interface {
 	UseTOTPStep(ctx context.Context, name string, step int64) (bool, error)
 	// UseRecoveryCode removes a recovery code hash; false if absent.
 	UseRecoveryCode(ctx context.Context, name, hash string) (bool, error)
+	UserByIdentity(ctx context.Context, issuer, subject string) (User, error) // ErrNotFound
+	// AddIdentity links an external sign-in: one per provider and account,
+	// and one account per identity, ErrIdentityTaken otherwise.
+	AddIdentity(ctx context.Context, name string, i Identity) error
+	RemoveIdentity(ctx context.Context, name, issuer string) error
 }
 
-var ErrUserExists = errors.New("this account already exists")
+var (
+	ErrUserExists    = errors.New("this account already exists")
+	ErrIdentityTaken = errors.New("this external sign-in is already linked")
+)
 
 var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,31}$`)
 

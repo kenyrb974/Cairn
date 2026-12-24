@@ -295,6 +295,11 @@ authentification ferme les autres sessions du compte. Téléphone perdu : un aut
 dans Réglages › Équipe et rôles, ou `cairn user 2fa-off` sur le serveur. Avec `cairn web -require-2fa`, un compte
 sans double authentification ne voit que la page qui l'active.
 
+**Connexion externe.** L'équipe peut se connecter par un fournisseur OpenID Connect (Google, Microsoft, Keycloak, Authentik…), à ajouter dans
+Réglages › Configuration › Connexion de l'équipe. Il remplace seulement le mot de passe d'un compte qui existe déjà et que son titulaire a lié
+dans Mon compte : il ne crée aucun compte, ne donne aucun rôle et ne dispense pas du code à 6 chiffres. Le mot de passe marche toujours,
+même si le fournisseur est en panne. Mise en route : [docs/INSTALL.md](docs/INSTALL.md#connexion-de-léquipe-par-un-fournisseur-externe).
+
 ```sh
 go run ./cmd/cairn user add -name admin -roles admin        # mot de passe initial tiré au hasard, affiché une fois
 go run ./cmd/cairn user add -name compta -roles accountant

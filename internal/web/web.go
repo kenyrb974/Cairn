@@ -107,6 +107,7 @@ type Server struct {
 	testLimiter  *limiter // tests of an address from the settings
 	sessions     sessions
 	challenges   challenges
+	external     external
 	busy         sync.Mutex // one action on the sources at a time
 	status       statusState
 	suggestIndex suggestIndex
@@ -156,6 +157,10 @@ func (s *Server) Handler() (http.Handler, error) {
 
 	if s.testLimiter == nil {
 		s.testLimiter = newLimiter(6.0/60, 10)
+	}
+
+	if s.external.client.Now == nil {
+		s.external.client.Now = s.Now
 	}
 
 	const (
@@ -252,6 +257,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /systeme/comptes/{name}/2fa/retirer", s.writer(store.PermUsers, s.userTOTPOff))
 
 	s.ticketRoutes(mux)   // Support
+	s.externalRoutes(mux) // connexion par un fournisseur
 	s.settingsRoutes(mux) // Configuration
 	s.appearanceRoutes(mux)
 	s.selfBackupRoutes(mux)
@@ -519,6 +525,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 
 // renderBare renders the login page.
 func (s *Server) renderBare(w http.ResponseWriter, r *http.Request, status int, d loginData) {
+	if !d.NoAccount && d.Challenge == "" && d.Continue == "" {
+		d.External = s.externalLinks(d.Next)
+	}
 	var buf bytes.Buffer
 	if err := s.pages[s.langOf(r)+"/login"].Execute(&buf, view{Title: "Connexion", Version: s.Version, Data: d}); err != nil {
 		s.Logf("web: render login: %v", err)
