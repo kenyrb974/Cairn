@@ -1,8 +1,121 @@
 {
   "data": [
-    {"id": 1234, "customer_id": 1, "uuid": "9b1d2c3e-aaaa-4bbb-8ccc-111122223333", "name": "Survie Alice", "type": "pterodactyl", "billing": "monthly", "server_id": 1, "product_id": 3, "status": "active", "expires_at": "2027-01-01T00:00:00.000000Z", "data": {"server_id": 5}, "customer": {"id": 1, "email": "alice@example.com", "firstname": "Alice", "lastname": "Martin"}},
-    {"id": 1235, "customer_id": 2, "uuid": "9b1d2c3e-aaaa-4bbb-8ccc-111122224444", "name": "Rust Bob", "type": "pterodactyl", "billing": "monthly", "server_id": 1, "product_id": 4, "status": "suspended", "expires_at": "2026-12-01 00:00:00", "data": {"server_id": "7"}, "customer": {"id": 2, "email": "bob@example.com", "firstname": "Bob", "lastname": "Durand"}}
+    {
+      "id": 1,
+      "customer_id": 1,
+      "uuid": "00000005-0000-4000-8000-000000000005",
+      "name": "texte-1",
+      "type": "pterodactyl",
+      "billing": "monthly",
+      "currency": "EUR",
+      "server_id": 1,
+      "product_id": 1,
+      "invoice_id": null,
+      "expires_at": "2027-01-24T03:59:21.000000Z",
+      "suspended_at": null,
+      "suspend_reason": null,
+      "cancelled_at": null,
+      "cancelled_reason": null,
+      "cancellation_reason_id": null,
+      "notes": null,
+      "delivery_errors": null,
+      "delivery_attempts": 3,
+      "renewals": 0,
+      "trial_ends_at": null,
+      "max_renewals": null,
+      "data": {
+        "server_id": 1
+      },
+      "is_cancelled": 0,
+      "created_at": "2026-12-24T03:59:21.000000Z",
+      "updated_at": "2026-12-24T04:00:59.000000Z",
+      "description": null,
+      "deleted_at": null,
+      "price_ttc": 0,
+      "status": "active",
+      "customer": {
+        "id": 1,
+        "firstname": "texte-11",
+        "lastname": "texte-12",
+        "email": "client1@example.com",
+        "avatar_path": null,
+        "company_name": null,
+        "customer_type": "texte-30",
+        "tax_subject_status": "texte-31",
+        "is_public_entity": false,
+        "chorus_service_code": null,
+        "chorus_commitment_number": null,
+        "legal_name": null,
+        "siren": null,
+        "siret": null,
+        "vat_number": null,
+        "tax_registration_number": null,
+        "rna_number": null,
+        "fiscal_profile_completed": false,
+        "billing_details": null,
+        "locale": "texte-32",
+        "phone": null,
+        "address": "texte-33",
+        "address2": null,
+        "city": "texte-34",
+        "country": "texte-35",
+        "region": "texte-36",
+        "zipcode": "texte-37",
+        "email_verified_at": "2026-12-24T03:59:12.000000Z",
+        "balance": "4.00",
+        "last_login": null,
+        "is_confirmed": 1,
+        "confirmation_token": null,
+        "is_deleted": 0,
+        "deleted_at": null,
+        "totp_secret": null,
+        "dark_mode": 0,
+        "notes": null,
+        "created_at": "2026-12-24T03:59:13.000000Z",
+        "gdpr_compliment": 0,
+        "security_question_id": null
+      }
+    }
   ],
-  "links": {"first": null, "last": null, "prev": null, "next": "https://billing.example.com/api/application/services?page=2"},
-  "meta": {"current_page": 1, "from": 1, "last_page": 2, "path": "https://billing.example.com/api/application/services", "per_page": 2, "to": 2, "total": 3}
+  "links": {
+    "first": "https://panel.example.com/?page=1",
+    "last": "https://panel.example.com/?page=2",
+    "prev": null,
+    "next": "https://panel.example.com/?page=2"
+  },
+  "meta": {
+    "current_page": 1,
+    "from": 1,
+    "last_page": 2,
+    "links": [
+      {
+        "url": null,
+        "label": "texte-38",
+        "page": null,
+        "active": false
+      },
+      {
+        "url": "https://panel.example.com/?page=1",
+        "label": "texte-39",
+        "page": 1,
+        "active": true
+      },
+      {
+        "url": "https://panel.example.com/?page=2",
+        "label": "texte-41",
+        "page": 2,
+        "active": false
+      },
+      {
+        "url": "https://panel.example.com/?page=2",
+        "label": "texte-40",
+        "page": 2,
+        "active": false
+      }
+    ],
+    "path": "https://panel.example.com/",
+    "per_page": 1,
+    "to": 1,
+    "total": 2
+  }
 }

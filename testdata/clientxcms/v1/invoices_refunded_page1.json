@@ -1,6 +1,158 @@
 {
   "data": [
-    {"id": 504, "customer_id": 1, "invoice_number": "CTX-2026-0004", "status": "refunded", "total": "8.00", "paymethod": "paypal", "paid_at": "2026-02-01T10:00:00.000000Z", "updated_at": "2026-02-20T10:00:00.000000Z", "customer": {"id": 1, "email": "alice@example.com", "firstname": "Alice", "lastname": "Martin"}, "items": [{"type": "service", "related_id": 1234, "refunded_at": "2026-02-03T09:00:00.000000Z"}]}
+    {
+      "id": 7,
+      "uuid": "00000009-0000-4000-8000-000000000009",
+      "due_date": "2026-12-30T23:00:00.000000Z",
+      "issued_at": "2026-12-24T03:59:21.000000Z",
+      "customer_id": 1,
+      "billing_address": [
+        "texte-43",
+        "client1@example.com",
+        "texte-44",
+        "texte-45",
+        "texte-46"
+      ],
+      "billing_snapshot": {
+        "seller": {
+          "legal_name": "texte-47",
+          "siren": null,
+          "siret": null,
+          "vat_number": null,
+          "address": {
+            "address": "texte-48",
+            "address2": null,
+            "zipcode": null,
+            "city": null,
+            "country": "texte-35"
+          }
+        },
+        "buyer": {
+          "type": "individual",
+          "legal_name": null,
+          "siren": null,
+          "siret": null,
+          "vat_number": null,
+          "tax_registration_number": null,
+          "rna_number": null,
+          "tax_subject_status": "texte-31",
+          "is_public_entity": false,
+          "chorus_service_code": null,
+          "chorus_commitment_number": null,
+          "additional_details": null,
+          "address": [],
+          "email": "client1@example.com"
+        },
+        "delivery": null,
+        "tax": {
+          "country": "texte-35",
+          "operation_category": "texte-49",
+          "vat_on_debits": false,
+          "electronic_routing": "texte-50"
+        },
+        "payment": {
+          "method": null,
+          "currency": "EUR",
+          "due_date": "2026-12-31"
+        },
+        "evidence": []
+      },
+      "total": "8.00",
+      "balance": "0.00",
+      "subtotal": "12.00",
+      "tax": "16.00",
+      "setupfees": "0.00",
+      "currency": "EUR",
+      "status": "refunded",
+      "payment_method_id": null,
+      "paid_at": "2026-12-24T03:59:21.000000Z",
+      "pdf_sha256": null,
+      "external_id": null,
+      "notes": "texte-51",
+      "paymethod": "balance",
+      "fees": "0.00",
+      "invoice_number": "texte-60",
+      "created_at": "2026-12-24T03:59:21.000000Z",
+      "updated_at": "2026-12-24T03:59:21.000000Z",
+      "deleted_at": null,
+      "customer": {
+        "id": 1,
+        "firstname": "texte-11",
+        "lastname": "texte-12",
+        "email": "client1@example.com",
+        "avatar_path": null,
+        "company_name": null,
+        "customer_type": "texte-30",
+        "tax_subject_status": "texte-31",
+        "is_public_entity": false,
+        "chorus_service_code": null,
+        "chorus_commitment_number": null,
+        "legal_name": null,
+        "siren": null,
+        "siret": null,
+        "vat_number": null,
+        "tax_registration_number": null,
+        "rna_number": null,
+        "fiscal_profile_completed": false,
+        "billing_details": null,
+        "locale": "texte-32",
+        "phone": null,
+        "address": "texte-33",
+        "address2": null,
+        "city": "texte-34",
+        "country": "texte-35",
+        "region": "texte-36",
+        "zipcode": "texte-37",
+        "email_verified_at": "2026-12-24T03:59:12.000000Z",
+        "balance": "4.00",
+        "last_login": null,
+        "is_confirmed": 1,
+        "confirmation_token": null,
+        "is_deleted": 0,
+        "deleted_at": null,
+        "totp_secret": null,
+        "dark_mode": 0,
+        "notes": null,
+        "created_at": "2026-12-24T03:59:13.000000Z",
+        "gdpr_compliment": 0,
+        "security_question_id": null
+      },
+      "items": []
+    }
   ],
-  "links": {}, "meta": {"current_page": 1, "last_page": 1, "per_page": 100, "total": 1}
+  "links": {
+    "first": "https://panel.example.com/?page=1",
+    "last": "https://panel.example.com/?page=1",
+    "prev": null,
+    "next": null
+  },
+  "meta": {
+    "current_page": 1,
+    "from": 1,
+    "last_page": 1,
+    "links": [
+      {
+        "url": null,
+        "label": "texte-38",
+        "page": null,
+        "active": false
+      },
+      {
+        "url": "https://panel.example.com/?page=1",
+        "label": "texte-39",
+        "page": 1,
+        "active": true
+      },
+      {
+        "url": null,
+        "label": "texte-40",
+        "page": null,
+        "active": false
+      }
+    ],
+    "path": "https://panel.example.com/",
+    "per_page": 1,
+    "to": 1,
+    "total": 1
+  }
 }

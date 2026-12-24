@@ -1,8 +1,285 @@
 {
   "object": "list",
   "data": [
-    {"object": "server", "attributes": {"server_owner": false, "identifier": "1a7ce997", "internal_id": 11, "uuid": "1a7ce997-259b-452e-8b4e-cecc464142ca", "name": "Survie", "node": "eu-1"}},
-    {"object": "server", "attributes": {"server_owner": false, "identifier": "5d2f4e1b", "internal_id": 12, "uuid": "5d2f4e1b-8c3a-4b2d-9e1f-0a1b2c3d4e5f", "name": "Créatif", "node": "eu-1"}}
+    {
+      "object": "server",
+      "attributes": {
+        "server_owner": false,
+        "identifier": "00000001",
+        "__deprecated_uuid_short": "texte-30",
+        "server_identifier": "texte-31",
+        "internal_id": 1,
+        "uuid": "00000001-0000-4000-8000-000000000001",
+        "name": "texte-1",
+        "node": "texte-27",
+        "is_node_under_maintenance": false,
+        "upload_size": 100,
+        "sftp_details": {
+          "ip": "203.0.113.1",
+          "port": 2022
+        },
+        "description": "texte-2",
+        "limits": {
+          "memory": 2048,
+          "swap": 0,
+          "disk": 5120,
+          "io": 500,
+          "cpu": 200,
+          "threads": null,
+          "oom_disabled": true
+        },
+        "invocation": "texte-32",
+        "docker_image": "texte-4",
+        "egg_features": [
+          "texte-33",
+          "texte-34",
+          "texte-35"
+        ],
+        "egg_tags": [
+          "texte-36"
+        ],
+        "feature_limits": {
+          "databases": 0,
+          "allocations": 0,
+          "backups": 0
+        },
+        "status": null,
+        "is_suspended": false,
+        "is_installing": false,
+        "is_transferring": false,
+        "skip_scripts": false,
+        "relationships": {
+          "allocations": {
+            "object": "list",
+            "data": [
+              {
+                "object": "allocation",
+                "attributes": {
+                  "id": 3,
+                  "ip": "203.0.113.1",
+                  "ip_alias": null,
+                  "port": 25570,
+                  "notes": null,
+                  "is_default": true
+                }
+              }
+            ]
+          },
+          "variables": {
+            "object": "list",
+            "data": [
+              {
+                "object": "egg_variable",
+                "attributes": {
+                  "name": "texte-37",
+                  "description": "texte-38",
+                  "env_variable": "texte-39",
+                  "default_value": "texte-5",
+                  "server_value": "texte-5",
+                  "is_editable": true,
+                  "rules": "texte-40"
+                }
+              },
+              {
+                "object": "egg_variable",
+                "attributes": {
+                  "name": "texte-41",
+                  "description": "texte-42",
+                  "env_variable": "texte-43",
+                  "default_value": "host1.example.com",
+                  "server_value": "host1.example.com",
+                  "is_editable": true,
+                  "rules": "texte-44"
+                }
+              },
+              {
+                "object": "egg_variable",
+                "attributes": {
+                  "name": "texte-45",
+                  "description": "texte-46",
+                  "env_variable": "texte-47",
+                  "default_value": "texte-5",
+                  "server_value": "texte-5",
+                  "is_editable": true,
+                  "rules": "texte-48"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "object": "server",
+      "attributes": {
+        "server_owner": false,
+        "identifier": "00000003",
+        "__deprecated_uuid_short": "texte-49",
+        "server_identifier": "texte-50",
+        "internal_id": 2,
+        "uuid": "00000003-0000-4000-8000-000000000003",
+        "name": "texte-14",
+        "node": "texte-27",
+        "is_node_under_maintenance": false,
+        "upload_size": 100,
+        "sftp_details": {
+          "ip": "203.0.113.1",
+          "port": 2022
+        },
+        "description": "texte-2",
+        "limits": {
+          "memory": 2048,
+          "swap": 0,
+          "disk": 8192,
+          "io": 500,
+          "cpu": 200,
+          "threads": null,
+          "oom_disabled": true
+        },
+        "invocation": "texte-51",
+        "docker_image": "texte-16",
+        "egg_features": null,
+        "egg_tags": [],
+        "feature_limits": {
+          "databases": 0,
+          "allocations": 0,
+          "backups": 1
+        },
+        "status": null,
+        "is_suspended": false,
+        "is_installing": false,
+        "is_transferring": false,
+        "skip_scripts": false,
+        "relationships": {
+          "allocations": {
+            "object": "list",
+            "data": [
+              {
+                "object": "allocation",
+                "attributes": {
+                  "id": 5,
+                  "ip": "203.0.113.1",
+                  "ip_alias": null,
+                  "port": 30125,
+                  "notes": null,
+                  "is_default": true
+                }
+              }
+            ]
+          },
+          "variables": {
+            "object": "list",
+            "data": [
+              {
+                "object": "egg_variable",
+                "attributes": {
+                  "name": "texte-52",
+                  "description": "texte-53",
+                  "env_variable": "texte-54",
+                  "default_value": "",
+                  "server_value": "texte-17",
+                  "is_editable": true,
+                  "rules": "texte-55"
+                }
+              },
+              {
+                "object": "egg_variable",
+                "attributes": {
+                  "name": "texte-56",
+                  "description": "texte-57",
+                  "env_variable": "texte-58",
+                  "default_value": "texte-18",
+                  "server_value": "texte-18",
+                  "is_editable": true,
+                  "rules": "texte-59"
+                }
+              },
+              {
+                "object": "egg_variable",
+                "attributes": {
+                  "name": "texte-60",
+                  "description": "texte-61",
+                  "env_variable": "texte-62",
+                  "default_value": "texte-19",
+                  "server_value": "texte-19",
+                  "is_editable": true,
+                  "rules": "texte-63"
+                }
+              },
+              {
+                "object": "egg_variable",
+                "attributes": {
+                  "name": "texte-64",
+                  "description": "texte-65",
+                  "env_variable": "texte-66",
+                  "default_value": "texte-20",
+                  "server_value": "texte-20",
+                  "is_editable": true,
+                  "rules": "texte-67"
+                }
+              },
+              {
+                "object": "egg_variable",
+                "attributes": {
+                  "name": "texte-68",
+                  "description": "texte-69",
+                  "env_variable": "texte-70",
+                  "default_value": "texte-21",
+                  "server_value": "texte-21",
+                  "is_editable": true,
+                  "rules": "texte-63"
+                }
+              },
+              {
+                "object": "egg_variable",
+                "attributes": {
+                  "name": "texte-71",
+                  "description": "texte-72",
+                  "env_variable": "texte-73",
+                  "default_value": "texte-22",
+                  "server_value": "texte-22",
+                  "is_editable": false,
+                  "rules": "texte-48"
+                }
+              },
+              {
+                "object": "egg_variable",
+                "attributes": {
+                  "name": "texte-74",
+                  "description": "texte-75",
+                  "env_variable": "texte-76",
+                  "default_value": "texte-23",
+                  "server_value": "texte-23",
+                  "is_editable": true,
+                  "rules": "texte-77"
+                }
+              },
+              {
+                "object": "egg_variable",
+                "attributes": {
+                  "name": "texte-78",
+                  "description": "texte-79",
+                  "env_variable": "texte-80",
+                  "default_value": "texte-24",
+                  "server_value": "texte-24",
+                  "is_editable": true,
+                  "rules": "texte-81"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
   ],
-  "meta": {"pagination": {"total": 2, "count": 2, "per_page": 100, "current_page": 1, "total_pages": 1, "links": {}}}
+  "meta": {
+    "pagination": {
+      "total": 2,
+      "count": 2,
+      "per_page": 100,
+      "current_page": 1,
+      "total_pages": 1,
+      "links": {}
+    }
+  }
 }

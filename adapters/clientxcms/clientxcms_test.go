@@ -10,9 +10,11 @@ import (
 	"time"
 )
 
-func fakeBilling(t *testing.T) *httptest.Server {
+// edgeCases holds the handwritten responses: cases the real ones lack.
+var edgeCases = filepath.Join("..", "..", "testdata", "clientxcms", "v1", "cas-limites")
+
+func fakeBilling(t *testing.T, dir string) *httptest.Server {
 	t.Helper()
-	dir := filepath.Join("..", "..", "testdata", "clientxcms", "v1")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			t.Errorf("unexpected write: %s %s", r.Method, r.URL)
@@ -46,8 +48,32 @@ func fakeBilling(t *testing.T) *httptest.Server {
 	return srv
 }
 
+// The responses come from a real ClientXCMS (see testdata/README.md).
 func TestCollectContract(t *testing.T) {
-	p, err := New("main", fakeBilling(t).URL, "test-token").Collect(context.Background())
+	dir := filepath.Join("..", "..", "testdata", "clientxcms", "v1")
+	p, err := New("main", fakeBilling(t, dir).URL, "test-token").Collect(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Customers) != 1 || p.Customers[0].Name != "texte-11 texte-12" || p.Customers[0].Email != "client1@example.com" {
+		t.Fatalf("customers = %+v", p.Customers)
+	}
+	if len(p.Services) != 2 {
+		t.Fatalf("services = %d, want 2 (pagination)", len(p.Services))
+	}
+	a, b := p.Services[0], p.Services[1]
+	if a.Ref.ID != "1" || a.Status != "active" || a.PanelType != "pterodactyl" || a.ServerHint != "1" ||
+		a.CustomerEmail != "client1@example.com" || a.Product != "1" ||
+		!a.DueDate.Equal(time.Date(2027, 1, 24, 3, 59, 21, 0, time.UTC)) {
+		t.Errorf("service 1 = %+v", a)
+	}
+	if b.Ref.ID != "2" || b.Status != "suspended" || b.ServerHint != "2" || b.Product != "2" {
+		t.Errorf("service 2 = %+v", b)
+	}
+}
+
+func TestCollectEdgeCases(t *testing.T) {
+	p, err := New("main", fakeBilling(t, edgeCases).URL, "test-token").Collect(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

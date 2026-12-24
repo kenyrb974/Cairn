@@ -6,12 +6,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/httpx"
 )
 
-func clientPanel(t *testing.T, adminAll bool) *httptest.Server {
+func clientPanel(t *testing.T, adminAll bool, backups string) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			t.Errorf("method %s", r.Method)
@@ -24,10 +25,10 @@ func clientPanel(t *testing.T, adminAll bool) *httptest.Server {
 				return
 			}
 			file = "servers.json"
-		case "/api/client/servers/1a7ce997/backups":
-			file = "backups_1a7ce997.json"
-		case "/api/client/servers/5d2f4e1b/backups":
-			file = "backups_5d2f4e1b.json"
+		case "/api/client/servers/00000001/backups":
+			file = "backups_00000001.json"
+		case "/api/client/servers/00000003/backups":
+			file = backups
 		default:
 			t.Errorf("unexpected %s", r.URL)
 			http.NotFound(w, r)
@@ -38,34 +39,55 @@ func clientPanel(t *testing.T, adminAll bool) *httptest.Server {
 	}))
 }
 
+// The responses come from a real panel (see testdata/README.md).
 func TestBackupsFromClientAPI(t *testing.T) {
 	for _, admin := range []bool{true, false} {
-		srv := clientPanel(t, admin)
-		a, err := NewBackups("eu-sauv", "pterodactyl", srv.URL, "ptlc_x", "", "eu", 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		a.WithClient(httpx.New(nil))
-		p, err := a.Collect(context.Background())
-		srv.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(p.Backups) != 3 {
+		a, p := collectBackups(t, admin, "backups_00000003.json")
+		if len(p.Backups) != 1 {
 			t.Fatalf("admin=%v backups = %+v", admin, p.Backups)
 		}
-		ok, failed, running := p.Backups[0], p.Backups[1], p.Backups[2]
-		if ok.Status != core.BackupOK || !ok.Protected || ok.Size != 524288000 || ok.Location != "Survie (1a7ce997)" {
+		ok := p.Backups[0]
+		if ok.Status != core.BackupOK || ok.Protected || ok.Size != 123109871 || ok.Location != "texte-14 (00000003)" ||
+			!ok.CreatedAt.Equal(time.Date(2026, 12, 24, 8, 43, 10, 0, time.UTC)) {
 			t.Errorf("ok = %+v", ok)
 		}
-		if ok.Hint != (core.BackupHint{Kind: core.HintServerUUID, ID: "1a7ce997-259b-452e-8b4e-cecc464142ca", Instance: "eu"}) {
+		if ok.Hint != (core.BackupHint{Kind: core.HintServerUUID, ID: "00000003-0000-4000-8000-000000000003", Instance: "eu"}) {
 			t.Errorf("hint = %+v", ok.Hint)
-		}
-		if failed.Status != core.BackupFailed || running.Status != core.BackupRunning {
-			t.Errorf("failed = %+v running = %+v", failed, running)
 		}
 		if ok.Ref.System != "pterodactyl-backups" || a.Kind() != core.KindBackup {
 			t.Errorf("ref = %+v", ok.Ref)
 		}
 	}
+}
+
+// Handwritten: the real panel had no locked, failed or running backup.
+func TestBackupStatuses(t *testing.T) {
+	_, p := collectBackups(t, true, "cas-limites/backups_statuts.json")
+	if len(p.Backups) != 3 {
+		t.Fatalf("backups = %+v", p.Backups)
+	}
+	ok, failed, running := p.Backups[0], p.Backups[1], p.Backups[2]
+	if ok.Status != core.BackupOK || !ok.Protected || ok.Size != 524288000 {
+		t.Errorf("ok = %+v", ok)
+	}
+	if failed.Status != core.BackupFailed || running.Status != core.BackupRunning {
+		t.Errorf("failed = %+v running = %+v", failed, running)
+	}
+}
+
+// collectBackups reads a panel whose server 00000003 has the given backups.
+func collectBackups(t *testing.T, admin bool, backups string) (*BackupAdapter, *core.Partial) {
+	t.Helper()
+	srv := clientPanel(t, admin, backups)
+	defer srv.Close()
+	a, err := NewBackups("eu-sauv", "pterodactyl", srv.URL, "ptlc_x", "", "eu", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.WithClient(httpx.New(nil))
+	p, err := a.Collect(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a, p
 }

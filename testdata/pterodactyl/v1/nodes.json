@@ -1,7 +1,45 @@
 {
   "object": "list",
   "data": [
-    {"object": "node", "attributes": {"id": 1, "uuid": "2c5b6a7e-1111-4222-8333-944455556666", "public": true, "name": "node-eu-1", "fqdn": "node1.example.com", "scheme": "https", "maintenance_mode": false, "memory": 65536, "memory_overallocate": 25, "disk": 512000, "disk_overallocate": -1, "allocated_resources": {"memory": 8192, "disk": 40960}}}
+    {
+      "object": "node",
+      "attributes": {
+        "id": 1,
+        "uuid": "00000004-0000-4000-8000-000000000004",
+        "public": true,
+        "name": "texte-27",
+        "description": "texte-28",
+        "location_id": 1,
+        "fqdn": "203.0.113.1",
+        "scheme": "http",
+        "behind_proxy": false,
+        "maintenance_mode": false,
+        "memory": 5000,
+        "memory_overallocate": 0,
+        "disk": 25000,
+        "disk_overallocate": 0,
+        "upload_size": 100,
+        "daemon_listen": 8080,
+        "daemon_sftp": 2022,
+        "daemon_base": "texte-29",
+        "created_at": "2026-12-24T03:55:23+00:00",
+        "updated_at": "2026-12-24T03:55:23+00:00",
+        "allocated_resources": {
+          "memory": 4096,
+          "disk": 13312
+        },
+        "relationships": []
+      }
+    }
   ],
-  "meta": {"pagination": {"total": 1, "count": 1, "per_page": 100, "current_page": 1, "total_pages": 1, "links": {}}}
+  "meta": {
+    "pagination": {
+      "total": 1,
+      "count": 1,
+      "per_page": 100,
+      "current_page": 1,
+      "total_pages": 1,
+      "links": {}
+    }
+  }
 }

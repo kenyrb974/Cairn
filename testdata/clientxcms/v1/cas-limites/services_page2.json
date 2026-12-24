@@ -1,0 +1,7 @@
+{
+  "data": [
+    {"id": 1236, "customer_id": 2, "uuid": "9b1d2c3e-aaaa-4bbb-8ccc-111122225555", "name": "Web Bob", "type": "none", "billing": "yearly", "server_id": null, "product_id": 9, "status": "pending", "expires_at": null, "data": [], "customer": null}
+  ],
+  "links": {"first": null, "last": null, "prev": "https://billing.example.com/api/application/services?page=1", "next": null},
+  "meta": {"current_page": 2, "from": 3, "last_page": 2, "path": "https://billing.example.com/api/application/services", "per_page": 2, "to": 3, "total": 3}
+}
