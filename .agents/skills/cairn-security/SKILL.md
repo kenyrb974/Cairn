@@ -54,6 +54,7 @@ description: Règles de sécurité de Cairn à appliquer pour tout changement to
 - MongoDB : filtres `bson.D` avec des valeurs typées. Jamais de nom de champ, d'opérateur ou de document venu d'une requête.
 - URL de source : `https` obligatoire hors machine locale. Une adresse saisie dans la console (permission `settings`) passe par `httpx.Dialer`,
   qui refuse les adresses de métadonnées, et par les messages neutres de `internal/settings/explain.go` : ne contourne ni l'un ni l'autre (SSRF).
+- Nom que personne n'a choisi dans Cairn (DNS, réponse d'un registre) : `httpx.PublicDialer`, qui ne joint que des adresses publiques.
 - Redirection d'une source : `internal/httpx` ne transmet jamais les identifiants à une autre adresse. Garde ce contrôle.
 - Redirection de la console : chemin local seulement, avec `safeNext`.
 - CSP `default-src 'none'` : `internal/web/assets/static/suggest.js` est le seul script, permis aux seuls comptes connectés (`cspSuggest`). Pas d'autre script, de style en ligne ni de ressource externe. N'élargis pas la CSP pour faire marcher une page.

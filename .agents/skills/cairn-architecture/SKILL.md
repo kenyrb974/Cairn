@@ -29,6 +29,7 @@ cairn.json (facultatif) + variables d'environnement
 | `internal/action` | plan, confirmation, exécution et relecture d'une suspension |
 | `internal/overdue` | politique des impayés : simulation, plafond, disjoncteur |
 | `internal/tasks` | tâches de `tasks.json` et rapports |
+| `internal/expiry` | fin des domaines (RDAP) et des certificats, rappels |
 | `internal/finance` | livre, achats, cotisations, rentabilité, échéances, impayés, relevés bancaires |
 | `internal/status` | page de statut, mesures, annonces, incidents |
 | `internal/settings` | sources, tâches, alertes, finances et fiches saisies dans la console |

@@ -15,6 +15,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 6 | D. SDK et événements | SDK Go, bus d'événements, API, commandes, section web | Contrats documentés et versionnés | Testé |
 | 7 | E. Validation | `cairn-extension-example` et ses scénarios de test | Tous les scénarios passent | Testé |
 | 7 bis | Espace client | Isolation par client, espace client et API client dans un processus à part, connexion OpenID Connect ([PORTAL.md](PORTAL.md)) | Aucun accès croisé entre deux clients | Testé |
+| 7 ter | Expirations | Alertes avant la fin des domaines (RDAP) et des certificats, page, réglages, dates saisies | Aucune date devinée, réseau local non contacté | Testé |
 | 8 | B3. Sauvegarde de Cairn | Sauvegarder et restaurer Cairn, restauration vérifiée | Une restauration complète testée | À faire |
 | 9 | F1. Supervision | Métriques Prometheus, historique, seuils | | À faire |
 | 10 | F2. Adaptateurs | Autres panels, facturations, IPAM, sur de vraies réponses de test | | À faire |
@@ -44,3 +45,4 @@ Avant la prochaine release : SBOM et signature des binaires.
 - L'import WHMCS relit chaque facture à chaque passage ; une suspension relit toutes les sources.
 - Les alertes déjà envoyées sont oubliées au redémarrage et renvoyées une fois.
 - Les réponses de test sont écrites à la main : aucun adaptateur n'est validé ici sur un vrai système.
+- Expirations : jamais essayé ici sur un vrai registre ; pas de date automatique pour les extensions sans RDAP ; Cairn doit joindre Internet sans proxy.

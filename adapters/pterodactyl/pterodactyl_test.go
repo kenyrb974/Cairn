@@ -95,7 +95,7 @@ func TestCollectContract(t *testing.T) {
 	if len(p.Nodes) != 1 {
 		t.Fatalf("nodes = %d", len(p.Nodes))
 	}
-	if n := p.Nodes[0]; n.AllocationsTotal != 17 || n.AllocationsUsed != 2 || n.FQDN != "203.0.113.1" {
+	if n := p.Nodes[0]; n.AllocationsTotal != 17 || n.AllocationsUsed != 2 || n.FQDN != "203.0.113.1" || n.TLSPort != 0 {
 		t.Errorf("node = %+v", n)
 	}
 	want := core.Resources{MemoryTotal: 5000, MemoryLimit: 5000, MemorySold: 4096, DiskTotal: 25000, DiskLimit: 25000, DiskSold: 13312}
@@ -134,7 +134,7 @@ func TestCollectContractPelican(t *testing.T) {
 	if len(p.Nodes) != 1 {
 		t.Fatalf("nodes = %d", len(p.Nodes))
 	}
-	if n := p.Nodes[0]; n.AllocationsTotal != 4 || n.AllocationsUsed != 3 || n.FQDN != "node1.example.com" {
+	if n := p.Nodes[0]; n.AllocationsTotal != 4 || n.AllocationsUsed != 3 || n.FQDN != "node1.example.com" || n.TLSPort != 443 {
 		t.Errorf("node = %+v", n)
 	}
 	want := core.Resources{MemoryTotal: 65536, MemoryLimit: 81920, MemorySold: 8192, DiskTotal: 512000, DiskLimit: 512000, DiskSold: 40960}

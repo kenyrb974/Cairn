@@ -20,7 +20,7 @@ import (
 func init() {
 	register(command{
 		name:    "tasks",
-		summary: "scheduled tasks: inventory, payments, drift and weekly reports, overdue suspension (see cairn tasks help)",
+		summary: "scheduled tasks: inventory, payments, drift and weekly reports, expiry dates, overdue suspension (see cairn tasks help)",
 		sub: map[string]command{
 			"list":  {name: "list", summary: "list the tasks of tasks.json and their next run", setup: tasksList},
 			"run":   {name: "run", summary: "run one task now (overdue: -simulate forces the simulation)", setup: tasksRun},
@@ -171,7 +171,7 @@ func tasksList(fs *flag.FlagSet) func(Env) error {
 func tasksRun(fs *flag.FlagSet) func(Env) error {
 	var f tasksFlags
 	f.bind(fs)
-	name := fs.String("name", "", "task to run: inventory, finance_sync, drift_report, weekly_report, dues_reminder, overdue (required)")
+	name := fs.String("name", "", "task to run: inventory, finance_sync, drift_report, weekly_report, dues_reminder, expiry, overdue (required)")
 	simulate := fs.Bool("simulate", false, "overdue: report what would be suspended, whatever the mode in tasks.json")
 	return func(env Env) error {
 		if *name == "" {

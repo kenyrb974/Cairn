@@ -36,6 +36,7 @@ type Store struct {
 	settings    []store.Setting
 	taskRuns    []store.TaskRun
 	taskReports []store.TaskReport
+	expiries    []store.Expiry
 }
 
 func New() *Store { return &Store{} }

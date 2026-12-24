@@ -58,6 +58,7 @@ func TestEveryPageRenders(t *testing.T) {
 		"/infra/serveurs": {"test-staff", "Suspendu"},
 		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:12"): {"bob-modded", "D01"},
 		"/infra/nodes":                      {"eu1.nodes.example.net", "92 %", "web1", "Plesk", "backup"},
+		"/reseau/expirations":               {"Aucune date lue"},
 		"/reseau":                           {"example.net", "play.example.net", "panel"},
 		"/infra/sauvegardes":                {"Sources de sauvegarde", "Proxmox Backup Server", "Vérification ratée", "En retard", "test-staff", "Dernière en échec", "Google Drive"},
 		"/infra/sauvegardes?state=running":  {"bob-creative", "En cours"},
@@ -325,6 +326,7 @@ func TestDemoServe(t *testing.T) {
 	demoBills(t, s, st, time.Now())
 	demoConfiguration(t, s, st)
 	demoTyped(t, s)
+	demoExpiries(t, st, time.Now().UTC())
 	demoStatus(t, st, time.Now().UTC(), true) // the status page is on /statut
 	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {

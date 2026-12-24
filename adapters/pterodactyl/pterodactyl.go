@@ -4,6 +4,7 @@
 package pterodactyl
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/netip"
@@ -108,6 +109,10 @@ type node struct {
 	Name string `json:"name"`
 	FQDN string `json:"fqdn"`
 
+	Scheme        string `json:"scheme"`         // http or https, of Wings
+	DaemonListen  int    `json:"daemon_listen"`  // its port
+	DaemonConnect int    `json:"daemon_connect"` // Pelican: the port seen from outside, when it differs
+
 	Maintenance        bool  `json:"maintenance_mode"`
 	Memory             int64 `json:"memory"`              // MiB
 	MemoryOverallocate int64 `json:"memory_overallocate"` // percent, -1: no check
@@ -170,6 +175,9 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 		}
 		cn := core.Node{Ref: a.ref(n.ID), Name: n.Name, FQDN: n.FQDN, AllocationsTotal: len(allocs),
 			Maintenance: n.Maintenance, Resources: n.resources(unlimited[n.ID])}
+		if n.Scheme == "https" {
+			cn.TLSPort = cmp.Or(n.DaemonConnect, n.DaemonListen)
+		}
 		for _, al := range allocs {
 			if al.Assigned {
 				cn.AllocationsUsed++

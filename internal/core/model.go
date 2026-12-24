@@ -88,6 +88,7 @@ type Node struct {
 	AllocationsUsed  int       `json:"allocations_used"`
 	// Maintenance: the panel does not place new servers on this node.
 	Maintenance bool       `json:"maintenance,omitempty"`
+	TLSPort     int        `json:"tls_port,omitempty"`  // panel nodes: where Wings answers in HTTPS
 	Resources   *Resources `json:"resources,omitempty"` // panel nodes; nil: unknown
 	Machine     *Machine   `json:"machine,omitempty"`   // typed in the console
 }

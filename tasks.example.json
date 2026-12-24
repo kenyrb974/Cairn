@@ -6,6 +6,7 @@
   "drift_report": { "schedule": "daily 06:00" },
   "weekly_report": { "schedule": "weekly mon 07:00" },
   "dues_reminder": { "schedule": "daily 08:00" },
+  "expiry": { "schedule": "daily 07:30", "domain_days": 30, "certificate_days": 14, "domains": [], "hosts": [], "ignore": [] },
   "overdue": {
     "schedule": "daily 09:00",
     "mode": "simulation",

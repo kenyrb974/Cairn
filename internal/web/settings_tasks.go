@@ -27,6 +27,7 @@ var taskInfos = []taskInfo{
 	{tasks.NameDriftReport, "Rapport d'anomalies", "Ce qui ne colle pas entre facturation, serveurs et réseau.", "daily 06:00"},
 	{tasks.NameWeeklyReport, "Bilan de la semaine", "Recettes, anomalies et actions des sept derniers jours.", "weekly mon 07:00"},
 	{tasks.NameDuesReminder, "Rappels d'échéances", "Envoie sur tes alertes ce que tu dois payer bientôt.", "daily 08:00"},
+	{tasks.NameExpiry, "Surveiller les expirations", "Lit la date de fin de tes noms de domaine et de tes certificats, et te prévient avant.", tasks.DefaultExpiry},
 	{tasks.NameOverdue, "Suspension des impayés", "Repère les services en retard de paiement et, seulement si tu le demandes, les suspend.", "daily 09:00"},
 }
 
@@ -66,6 +67,7 @@ type overdueForm struct {
 type taskListData struct {
 	Rows     []taskRow
 	Overdue  overdueForm
+	Expiry   expiryForm
 	TimeZone string
 	Version  int
 	Origin   settings.Origin
@@ -118,6 +120,10 @@ func specOf(c *tasks.Config, name string) *tasks.Spec {
 		return c.WeeklyReport
 	case tasks.NameDuesReminder:
 		return c.DuesReminder
+	case tasks.NameExpiry:
+		if c.Expiry != nil {
+			return &c.Expiry.Spec
+		}
 	case tasks.NameOverdue:
 		if c.Overdue != nil {
 			return &c.Overdue.Spec
@@ -138,6 +144,13 @@ func setSpec(c *tasks.Config, name string, sp tasks.Spec) {
 		c.WeeklyReport = &sp
 	case tasks.NameDuesReminder:
 		c.DuesReminder = &sp
+	case tasks.NameExpiry:
+		e := tasks.ExpirySpec{}
+		if c.Expiry != nil {
+			e = *c.Expiry
+		}
+		e.Spec = sp
+		c.Expiry = &e
 	case tasks.NameOverdue:
 		o := tasks.OverdueSpec{Mode: tasks.ModeSimulation}
 		if c.Overdue != nil {
@@ -192,6 +205,7 @@ func (s *Server) taskData(ctx context.Context, cfg *tasks.Config, version int, p
 		}
 		d.Rows = append(d.Rows, row)
 	}
+	d.Expiry = expiryFormOf(cfg)
 	o := tasks.OverdueSpec{}
 	if cfg.Overdue != nil {
 		o = *cfg.Overdue
@@ -245,6 +259,10 @@ func (s *Server) tasksSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		setSpec(&c, t.Name, tasks.Spec{Schedule: schedule, Disabled: r.PostFormValue("on_"+t.Name) == ""})
+	}
+	if msg := expiryFromForm(r.PostForm, &c.Expiry.Options); msg != "" {
+		refuse(msg)
+		return
 	}
 	o := c.Overdue // a copy made by setSpec
 	bad := false

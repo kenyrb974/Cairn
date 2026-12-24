@@ -37,6 +37,23 @@
     </div>
   </section>
 
+  {{with $d.Expiry}}
+  <section class="card" id="expirations">
+    <header class="card-head"><h2>Expirations</h2>{{if $.Viewer.CanRead "network"}}<a class="muted small" href="/reseau/expirations">Voir les dates</a>{{end}}</header>
+    <p>Pour les domaines, Cairn demande la date au registre public de chaque extension. Pour les certificats, il ouvre une connexion au site et regarde celui qu'il présente.</p>
+    <fieldset class="checks" {{if not $write}}disabled{{end}}>
+      <label class="check"><input type="checkbox" name="expiry_auto" value="1" {{if .Auto}}checked{{end}}><span>Surveiller ce que Cairn trouve dans ton DNS et tes panels<span class="sub">Les noms qui mènent à une adresse privée ne sont pas contactés. Pour en suivre un, écris-le plus bas.</span></span></label>
+    </fieldset>
+    <div class="form-grid sub-title">
+      <label class="field"><span class="field-label">Prévenir avant la fin d'un domaine (jours)</span><input type="number" name="expiry_domain_days" value="{{.DomainDays}}" min="1" max="365" required {{if not $write}}disabled{{end}}></label>
+      <label class="field"><span class="field-label">Prévenir avant la fin d'un certificat (jours)</span><input type="number" name="expiry_cert_days" value="{{.CertificateDays}}" min="1" max="365" required {{if not $write}}disabled{{end}}></label>
+      <label class="field"><span class="field-label">Autres domaines (un par ligne, date facultative)</span><textarea name="expiry_domains" rows="4" placeholder="exemple.fr&#10;exemple.gg 2027-03-01" {{if not $write}}disabled{{end}}>{{print .Domains}}</textarea><span class="sub">Ajoute la date quand le registre ne la publie pas, par exemple pour .eu, .io ou .gg.</span></label>
+      <label class="field"><span class="field-label">Autres certificats (un nom par ligne, port facultatif)</span><textarea name="expiry_hosts" rows="4" placeholder="panel.exemple.fr&#10;node1.exemple.fr:8080" {{if not $write}}disabled{{end}}>{{print .Hosts}}</textarea><span class="sub">Une machine de ton réseau local convient aussi.</span></label>
+      <label class="field"><span class="field-label">Noms à ignorer (un par ligne)</span><textarea name="expiry_ignore" rows="4" placeholder="ancien.exemple.fr&#10;*.test.exemple.fr" {{if not $write}}disabled{{end}}>{{print .Ignore}}</textarea></label>
+    </div>
+  </section>
+  {{end}}
+
   <section class="card">
     <header class="card-head"><h2>Suspension des impayés</h2>{{if $o.Apply}}<span class="badge badge-bad">Réelle</span>{{else}}<span class="badge badge-ok">Simulation</span>{{end}}</header>
     <fieldset class="checks" {{if not $write}}disabled{{end}}>

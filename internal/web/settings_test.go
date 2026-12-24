@@ -268,7 +268,7 @@ func TestTasksFromTheConsole(t *testing.T) {
 		t.Fatalf("recommended: %d", res.StatusCode)
 	}
 	c := s.Settings.State().Tasks
-	if len(c.EnabledTasks()) != 5 || c.Overdue != nil && !c.Overdue.Disabled {
+	if len(c.EnabledTasks()) != 6 || c.Overdue != nil && !c.Overdue.Disabled {
 		t.Fatalf("recommended = %v", c.EnabledTasks())
 	}
 	overdue := func() *tasks.OverdueSpec { return s.Settings.State().Tasks.Overdue }
