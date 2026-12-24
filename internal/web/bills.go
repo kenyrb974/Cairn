@@ -402,7 +402,7 @@ func (s *Server) billAdd(w http.ResponseWriter, r *http.Request) {
 	// Hex only: the id is part of addresses and of the deadlines' keys.
 	b.ID = fmt.Sprintf("%x", randomToken()[:8])
 	b.CreatedAt, b.CreatedBy = s.Now().UTC().Truncate(time.Millisecond), who
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	if err := s.audited(ctx, who, "bill.add", "bill:"+b.ID, fmt.Sprintf("%s %s %s", b.Party, b.Amount.Decimal(), b.Due.Format("2006-01-02")),
 		func() error { return bs.InsertBill(ctx, b) }); err != nil {
@@ -553,7 +553,7 @@ func (s *Server) duePay(w http.ResponseWriter, r *http.Request) {
 	in := payInput{Date: r.PostFormValue("date"), Amount: r.PostFormValue("amount"), Method: r.PostFormValue("method"), Account: r.PostFormValue("account"),
 		Reference: r.PostFormValue("reference"), Note: r.PostFormValue("note"), Settles: r.PostFormValue("settles") != "", Bank: r.PostFormValue("banque")}
 	in.Seen, _ = strconv.Atoi(r.PostFormValue("seen"))
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	e, err := s.payDue(ctx, viewerOf(r).Name(), d, in)
 	if err != nil {
@@ -576,7 +576,7 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request, act, done string
 		return
 	}
 	bs, _ := s.billStore()
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	reason := formText(r, "reason")
 	if err := s.audited(ctx, viewerOf(r).Name(), act, "due:"+d.Key, truncate(reason, 200), func() error { return fn(ctx, bs, d) }); err != nil {
@@ -698,7 +698,7 @@ func (s *Server) apiDuePay(w http.ResponseWriter, r *http.Request, c *apiCall) {
 		apiFail(w, r, http.StatusNotFound, "not_found", "échéance inconnue")
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	e, err := s.payDue(ctx, c.actor(), d, in)
 	if err != nil {

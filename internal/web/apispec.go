@@ -103,7 +103,7 @@ func (s *Server) apiRoutes() []apiRoute {
 		{Method: http.MethodPost, Path: "/api/v1/inventory/refresh", Scope: store.ScopeInfraWrite, Out: refreshOut{},
 			Summary: "Relit toutes les sources et enregistre l'inventaire", Handler: s.apiRefresh},
 		{Path: "/api/v1/audit", Scope: store.ScopeAudit, Summary: "Journal des actions, du plus récent au plus ancien", List: true,
-			Params: []apiParam{{Name: "target", Desc: "cible exacte, ex. clientxcms:main:1234"}, {Name: "step", Desc: "étape", Enum: []string{"intent", "done", "failed"}}, {Name: "since", Desc: "RFC 3339"}}, Out: store.AuditEvent{}, Handler: s.apiAudit},
+			Params: []apiParam{{Name: "target", Desc: "cible exacte, ex. clientxcms:main:1234"}, {Name: "step", Desc: "étape", Enum: []string{"intent", "done", "failed", "unknown"}}, {Name: "since", Desc: "RFC 3339"}}, Out: store.AuditEvent{}, Handler: s.apiAudit},
 	}
 }
 

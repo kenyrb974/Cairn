@@ -1,6 +1,6 @@
 # Cairn : document de conception (v1)
 
-> Statut : brouillon à valider. Rien n'est codé tant que ce document n'est pas accepté.
+> Statut : document de référence, tenu à jour avec le code. Avancement et suite : [ROADMAP.md](ROADMAP.md).
 > Langage retenu : **Go** (bibliothèque standard en priorité, binaire unique).
 
 ## 1. Objectif et périmètre
@@ -183,7 +183,7 @@ Part de l'inventaire et applique des règles simples, chacune avec un code stabl
 | `D03` | Serveur sans service lié | moyenne |
 | `D04` | Service actif sans serveur lié | moyenne |
 | `D05` | IP attribuée au service en facturation mais absente des allocations du serveur lié | moyenne |
-| `D06` | Allocation d'un nœud utilisée par un serveur sans service lié | basse |
+| `D06` | Allocation d'un nœud utilisée par un serveur sans service lié (non codée : D03 signale déjà ces serveurs) | basse |
 | `D07` | Enregistrement DNS qui pointe vers une IP de tes plages de serveurs (même /24 ou /64 qu'une allocation) qu'aucun serveur n'utilise. Les enregistrements hors de ces plages (site web, mail) ne sont pas jugés | basse |
 | `D08` | Lien seulement « probable » (règle 4) | info |
 | `D10` | Nœud de panel (Wings) hébergé sur une VM ou un conteneur Proxmox arrêté. Correspondance par nom : nom de la VM = nom du nœud ou premier label de son FQDN | haute |
@@ -240,7 +240,9 @@ Collection `audit` dans le stockage (section 7), en ajout seul : le code n'expos
 {"time":"2026-12-13T18:00:00+01:00","actor":"admin","action":"suspend","target":"clientxcms:main:1234","step":"intent","result":"","detail":""}
 ```
 
-Champs : `time`, `actor` (utilisateur système ou `--actor`), `action`, `target` (SourceRef), `step` (`intent`, `done`, `failed`), `result`, `detail`. Aucun secret ni corps de réponse complet n'y est écrit.
+Champs : `time`, `actor` (utilisateur système ou `--actor`), `action`, `target` (SourceRef), `step` (`intent`, `done`, `failed`, `unknown`), `op_id` (commun aux événements d'une opération), `detail`. Aucun secret ni corps de réponse complet n'y est écrit.
+
+`unknown` veut dire que le résultat n'est pas connu : la source n'a pas répondu et n'a pas pu être relue, ou Cairn a été coupé avant d'écrire le résultat. Dans ce second cas, l'événement est ajouté au démarrage suivant de `cairn web` ou `cairn tasks serve`, avec une alerte. Cairn ne relance jamais l'action de lui-même.
 
 ## 7. Stockage
 
@@ -256,6 +258,8 @@ type Store interface {
 ```
 
 - Collections : `inventories` (un document par collecte, avec une durée de rétention configurable par index TTL), `drifts` (résultats des rapports), `audit`.
+- Un inventaire de plus de 8 Mo est enregistré compressé (`gz` au lieu de `json`) : MongoDB refuse les documents de plus de 16 Mo.
+- `meta` : version du schéma. Les migrations (`internal/store/mongostore/schema.go`) s'exécutent à l'ouverture, dans l'ordre, chacune pouvant être rejouée sans risque. Un Cairn plus ancien que la base refuse de l'ouvrir.
 - Pilote officiel `go.mongodb.org/mongo-driver/v2` : seule dépendance externe du noyau, isolée dans `internal/store/mongo`.
 - Utilisateur MongoDB dédié avec le rôle `readWrite` sur la seule base `cairn`.
 - Une implémentation en mémoire (`internal/store/memory`) sert aux tests, pour qu'aucun test n'ait besoin d'une vraie base.
@@ -318,6 +322,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md
 - **D6. Pelican** : ses routes Application sont identiques à celles de Pterodactyl. Un seul adaptateur `pterodactyl` gère les deux, avec `"type": "pelican"` et des fixtures séparées dans `testdata/pelican/`.
 - **D7. Pagination ClientXCMS** : l'API utilise la pagination standard de Laravel (`data`, `links`, `meta.total`, `meta.last_page`).
 - **D8. Sauvegardes** (14/12/2026, à la demande de Keny) : Cairn liste les sauvegardes sans jamais en créer, restaurer ni supprimer. Une source par stockage (`proxmox-backups`, `pbs`, `pterodactyl-backups`, `pelican-backups`, `s3`, `gdrive`, `dir`), de genre `backup`, avec le modèle commun `core.Backup`. Le rattachement passe par un indice (VMID, UUID du serveur, ou nom vzdump / chemin Wings reconnu) résolu par `core.LinkBackups`, seulement s'il est unique. Signature S3 v4 et JWT Google écrits avec la bibliothèque standard ; SFTP passe par un montage (`dir`) pour éviter une dépendance. Règles D11 à D13. Détails : BACKUPS.md.
+- **D10. Pannes et arrêts** (24/12/2026) : une panne reste dans sa source ou sa tâche (panic compris) et n'arrête pas Cairn. La collecte garde une part du délai pour enregistrer ce qui a été lu. Une écriture envoyée est suivie jusqu'à son résultat, même pendant un arrêt : sans réponse claire, l'état est relu sur la source. À l'arrêt (Ctrl-C, SIGTERM), l'action en cours a 10 s pour finir normalement, puis s'arrête à son étape suivante, 60 s au plus en tout.
+- **D11. Redirections** (24/12/2026) : les identifiants ne suivent jamais une redirection vers une autre adresse, et une écriture n'en suit aucune. Une source qui redirige est signalée en erreur avec l'adresse à corriger.
 - **D9. Alertes** : paquet `internal/alert`, canaux Discord (webhook), Telegram (Bot API), e-mail (SMTP avec TLS ou STARTTLS) et webhook JSON, déclarés dans la section `alerts` de `cairn.json`, secrets en variables d'environnement. Un `Monitor` compare chaque inventaire enregistré au précédent : sources en erreur et écarts de gravité haute sont envoyés quand ils apparaissent, rappelés après `repeat`, et signalés quand ils disparaissent. Les actions échouées (suspension, import, actualisation) sont toujours envoyées. L'état est gardé en mémoire : un redémarrage renvoie les problèmes en cours.
 - **D10. Page de statut** (24/12/2026) : `/statut`, servie hors de la console, privée par défaut. Les états viennent de l'inventaire enregistré (aucune sonde) et des incidents déclarés ; dans le doute, « non mesuré ». `cairn web` les note chaque minute sous forme de périodes (`status_periods`). Le modèle est dans `internal/status` ; la page publique passe par un type à part (`publicPage`) qui ne porte ni mesure, ni identifiant, ni auteur. Détails : STATUS.md.
 - **D11. Réseau** (24/12/2026) : `core.ResolveHosts` part des enregistrements DNS et des routes de tunnel et cherche le service derrière chaque nom, dans cet ordre : choix manuel, nom du node, domaine ou nom du service, adresse et port, adresse seule, premier mot du nom. Un lien par l'adresse d'un node ou par le premier mot du nom est « à confirmer » ; si plusieurs serveurs conviennent, Cairn les liste sans choisir. Les comptes liés dans la console (`cloudflare_accounts`) s'ajoutent aux sources de `cairn.json` pour toute commande qui enregistre l'inventaire ; un compte illisible devient une source en erreur. Jeton chiffré en AES-256-GCM, lié au nom du compte. Liens manuels dans `host_links`.

@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/kenyrb974/cairn/adapters/clientxcms"
@@ -86,9 +87,13 @@ func (f *collectFlags) open(env Env) (*session, error) {
 	return s, nil
 }
 
-// context returns a context cancelled on Ctrl-C or after the timeout.
+// stopSignals ask Cairn to stop: Ctrl-C, and SIGTERM, sent by systemd and
+// Docker, so that an action under way is finished and written down.
+var stopSignals = []os.Signal{os.Interrupt, syscall.SIGTERM}
+
+// context returns a context cancelled on a stop signal or after the timeout.
 func (f *collectFlags) context() (context.Context, context.CancelFunc) {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 	ctx, cancel := context.WithTimeout(ctx, f.timeout)
 	return ctx, func() { cancel(); stop() }
 }

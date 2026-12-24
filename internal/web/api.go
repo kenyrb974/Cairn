@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -115,7 +116,7 @@ func (s *Server) bearer(scope string, h apiHandlerFunc) http.Handler {
 			apiFail(w, r, http.StatusServiceUnavailable, "unavailable", "ce stockage ne gère pas les jetons d'API")
 			return
 		}
-		if !s.limiter.allow("ip:"+clientIP(r), s.Now()) {
+		if !s.limiter.allow("ip:"+s.clientIP(r), s.Now()) {
 			tooMany(w, r)
 			return
 		}
@@ -162,8 +163,16 @@ func tooMany(w http.ResponseWriter, r *http.Request) {
 	apiFail(w, r, http.StatusTooManyRequests, "rate_limited", "trop de requêtes, ralentis")
 }
 
-// clientIP is the TCP peer. X-Forwarded-For is ignored: it can be forged.
-func clientIP(r *http.Request) string {
+// clientIP is the TCP peer. Behind the reverse proxy it is the address the
+// proxy itself added, the last of X-Forwarded-For: those before it come
+// from the client and can be forged.
+func (s *Server) clientIP(r *http.Request) string {
+	if s.BehindTLSProxy {
+		hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+		if ip, err := netip.ParseAddr(strings.TrimSpace(hops[len(hops)-1])); err == nil {
+			return ip.Unmap().String()
+		}
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr

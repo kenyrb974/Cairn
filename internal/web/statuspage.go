@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -153,16 +154,26 @@ func (s *Server) WatchStatus(ctx context.Context) {
 	t := time.NewTicker(statusTick)
 	defer t.Stop()
 	for {
-		c, cancel := context.WithTimeout(ctx, 30*time.Second)
-		if err := s.recordStatus(c); err != nil && ctx.Err() == nil {
-			s.Logf("statut : mesure non enregistrée : %v", err)
-		}
-		cancel()
+		s.measureStatus(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 		}
+	}
+}
+
+// measureStatus records one measure. A panic in it does not stop Cairn.
+func (s *Server) measureStatus(ctx context.Context) {
+	defer func() {
+		if v := recover(); v != nil {
+			s.Logf("statut : erreur interne : %v\n%s", v, debug.Stack())
+		}
+	}()
+	c, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := s.recordStatus(c); err != nil && ctx.Err() == nil {
+		s.Logf("statut : mesure non enregistrée : %v", err)
 	}
 }
 

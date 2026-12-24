@@ -1,6 +1,6 @@
-// Package httpx is a small JSON GET client with timeouts and bounded retries
-// on 429 and 5xx. It only exposes reads; writes live in each adapter's
-// action code so that Collect paths cannot write by accident.
+// Package httpx is a small JSON client with timeouts. Reads are retried a
+// few times on 429, 5xx and cut connections; writes (Post, PostFormWrite)
+// are sent once. Credentials never follow a redirect to another address.
 package httpx
 
 import (
@@ -9,8 +9,10 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	neturl "net/url"
 	"os"
@@ -28,11 +30,25 @@ type Client struct {
 
 func New(headers map[string]string) *Client {
 	return &Client{
-		HTTP:       &http.Client{Timeout: 30 * time.Second},
+		HTTP:       &http.Client{Timeout: 30 * time.Second, CheckRedirect: checkRedirect},
 		Headers:    headers,
 		MaxRetries: 3,
 		Backoff:    500 * time.Millisecond,
 	}
+}
+
+// checkRedirect follows a redirect only for a GET that stays on the same
+// address. Headers and forms carry credentials, and a redirected POST may
+// become a GET: the write would look done without being done.
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	first := via[0]
+	if first.Method != http.MethodGet || req.URL.Scheme != first.URL.Scheme || req.URL.Host != first.URL.Host {
+		return http.ErrUseLastResponse // reported by do as a StatusError
+	}
+	if len(via) >= 5 {
+		return errors.New("too many redirects")
+	}
+	return nil
 }
 
 // StatusError is returned for non-2xx responses. The body is truncated and
@@ -95,11 +111,7 @@ func (c *Client) PostFormWrite(ctx context.Context, url, label string, form netu
 		return err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	err = c.once(req, "POST "+url+" "+label, out)
-	if ra, ok := err.(*retryAfter); ok {
-		return ra.err
-	}
-	return err
+	return c.write(req, "POST "+url+" "+label, out)
 }
 
 func (c *Client) read(ctx context.Context, label string, newReq func() (*http.Request, error), out any) error {
@@ -117,8 +129,13 @@ func (c *Client) retry(ctx context.Context, attemptFn func() error) error {
 	for attempt := 0; attempt <= c.MaxRetries; attempt++ {
 		if attempt > 0 {
 			wait := c.Backoff * time.Duration(1<<(attempt-1))
-			if se, ok := lastErr.(*retryAfter); ok && se.d > 0 {
-				wait = se.d
+			wait += rand.N(wait/4 + 1) // sources do not retry in step
+			if ra, ok := lastErr.(*retryAfter); ok && ra.d > 0 {
+				wait = ra.d
+			}
+			// Waiting past the deadline would only hide the reason.
+			if end, ok := ctx.Deadline(); wait > maxWait || ok && time.Until(end) <= wait {
+				break
 			}
 			select {
 			case <-ctx.Done():
@@ -143,6 +160,10 @@ func (c *Client) retry(ctx context.Context, attemptFn func() error) error {
 	return lastErr
 }
 
+// maxWait is the longest Retry-After that is honoured.
+const maxWait = time.Minute
+
+// retryAfter marks an error worth another try, after d when it is set.
 type retryAfter struct {
 	err error
 	d   time.Duration
@@ -168,18 +189,24 @@ func (c *Client) once(req *http.Request, label string, out any) error {
 func (c *Client) do(req *http.Request, label string, decode func(io.Reader) error) error {
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
+		if transient(req.Context(), err) {
+			return &retryAfter{err: err}
+		}
 		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		var d time.Duration
-		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s >= 0 && s <= 60 {
+		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s >= 0 && s <= 86400 {
 			d = time.Duration(s) * time.Second
 		}
 		return &retryAfter{err: &StatusError{resp.StatusCode, label, string(body)}, d: d}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		if to, err := resp.Location(); err == nil {
+			return &StatusError{resp.StatusCode, label, "redirected to " + to.Scheme + "://" + to.Host + ", not followed: check the url of this source"}
+		}
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return &StatusError{resp.StatusCode, label, string(body)}
 	}
@@ -190,6 +217,14 @@ func (c *Client) do(req *http.Request, label string, decode func(io.Reader) erro
 		return fmt.Errorf("%s: decode: %w", label, err)
 	}
 	return nil
+}
+
+// transient reports a connection that was refused or cut. A timeout is not
+// retried: it already took its share of the caller's time.
+func transient(ctx context.Context, err error) bool {
+	var ue *neturl.Error
+	var ce *tls.CertificateVerificationError
+	return ctx.Err() == nil && errors.As(err, &ue) && !ue.Timeout() && !errors.As(err, &ce)
 }
 
 // maxBody bounds a decoded response (64 MiB).
@@ -211,27 +246,19 @@ func (c *Client) Post(ctx context.Context, url string, body any, out any) error 
 	if err != nil {
 		return err
 	}
-	for k, v := range c.Headers {
-		req.Header.Set(k, v)
-	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return err
+	return c.write(req, "POST "+url, out)
+}
+
+// write sends a request once.
+func (c *Client) write(req *http.Request, label string, out any) error {
+	err := c.once(req, label, out)
+	if ra, ok := err.(*retryAfter); ok {
+		return ra.err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return &StatusError{resp.StatusCode, "POST " + url, string(b)}
-	}
-	if out != nil && resp.StatusCode != http.StatusNoContent {
-		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-			return fmt.Errorf("POST %s: decode: %w", url, err)
-		}
-	}
-	return nil
+	return err
 }
 
 // WithCAFile trusts an extra PEM certificate authority on top of the

@@ -101,30 +101,56 @@ func (l *Ledger) Append(ctx context.Context, e Entry) (Entry, error) {
 	if l.Actor == "" {
 		return e, errors.New("actor required")
 	}
-	for attempt := 0; attempt < 5; attempt++ {
+	for range maxAttempts {
 		last, err := l.Store.LastEntry(ctx)
 		if err != nil {
 			return e, err
 		}
-		e.Seq, e.PrevHash = 1, ""
-		if last != nil {
-			e.Seq, e.PrevHash = last.Seq+1, last.Hash
-		}
-		// Millisecond UTC precision survives every storage round-trip.
-		e.RecordedAt = l.Now().UTC().Truncate(time.Millisecond)
-		e.RecordedBy = l.Actor
-		e.Hash = e.computeHash()
-		err = l.Store.InsertEntry(ctx, e)
+		e, err = l.insertAfter(ctx, last, e)
 		if errors.Is(err, ErrSeqTaken) {
 			continue // someone else appended meanwhile
 		}
 		return e, err
 	}
-	return e, errors.New("ledger busy, retry later")
+	return e, errBusy
+}
+
+const maxAttempts = 5
+
+var errBusy = errors.New("ledger busy, retry later")
+
+// insertAfter chains e to last (nil: empty book) and writes it. It fails
+// with ErrSeqTaken when last is no longer the last entry.
+func (l *Ledger) insertAfter(ctx context.Context, last *Entry, e Entry) (Entry, error) {
+	e.Seq, e.PrevHash = 1, ""
+	if last != nil {
+		e.Seq, e.PrevHash = last.Seq+1, last.Hash
+	}
+	// Millisecond UTC precision survives every storage round-trip.
+	e.RecordedAt = l.Now().UTC().Truncate(time.Millisecond)
+	e.RecordedBy = l.Actor
+	e.Hash = e.computeHash()
+	return e, l.Store.InsertEntry(ctx, e)
 }
 
 // Cancel writes the counter-entry of seq. The original stays untouched.
+// The counter-entry follows the very book that was checked: if anything
+// was added meanwhile, the check is done again, so that two requests at
+// the same time cannot cancel an entry twice.
 func (l *Ledger) Cancel(ctx context.Context, seq int64, reason string) (Entry, error) {
+	if l.Actor == "" {
+		return Entry{}, errors.New("actor required")
+	}
+	for range maxAttempts {
+		e, err := l.cancelOnce(ctx, seq, reason)
+		if !errors.Is(err, ErrSeqTaken) {
+			return e, err
+		}
+	}
+	return Entry{}, errBusy
+}
+
+func (l *Ledger) cancelOnce(ctx context.Context, seq int64, reason string) (Entry, error) {
 	all, err := l.Store.Entries(ctx, EntryFilter{})
 	if err != nil {
 		return Entry{}, err
@@ -149,7 +175,7 @@ func (l *Ledger) Cancel(ctx context.Context, seq int64, reason string) (Entry, e
 	c.Cancels = seq
 	c.ExternalID = ""
 	c.Note = "Annulation de l'écriture " + fmt.Sprint(seq) + " : " + reason
-	return l.Append(ctx, c)
+	return l.insertAfter(ctx, &all[len(all)-1], c)
 }
 
 // Verify checks the chain: consecutive seq and matching hashes.

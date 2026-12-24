@@ -156,6 +156,7 @@ type browser struct {
 	t      *testing.T
 	h      http.Handler
 	cookie string
+	local  bool // on the machine of Cairn
 }
 
 func (b *browser) do(method, path string, form url.Values) (*http.Response, string) {
@@ -171,6 +172,9 @@ func (b *browser) do(method, path string, form url.Values) (*http.Response, stri
 	}
 	if b.cookie != "" {
 		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: b.cookie})
+	}
+	if b.local {
+		local(req)
 	}
 	rec := httptest.NewRecorder()
 	b.h.ServeHTTP(rec, req)
@@ -315,7 +319,7 @@ func TestAnonymousConsoleIsReadOnly(t *testing.T) {
 	s, _ := demoServer(t)
 	s.Operator = fakeOperator{newFakeSources()}
 	h := handler(t, s)
-	b := &browser{t: t, h: h}
+	b := &browser{t: t, h: h, local: true}
 	if res, _ := b.get("/facturation/services"); res.StatusCode != 200 {
 		t.Fatal("no account yet: the console reads")
 	}

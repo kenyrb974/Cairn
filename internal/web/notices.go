@@ -161,7 +161,7 @@ func (s *Server) statusPageSave(w http.ResponseWriter, r *http.Request) {
 		s.showStatusAdmin(w, r, http.StatusUnprocessableEntity, statusAdminData{Page: p, PageError: err.Error()})
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	if err := s.audited(ctx, viewerOf(r).Name(), "status.page", "status:page", fmt.Sprintf("public=%t", p.Public), func() error {
 		return st.SaveStatusPage(ctx, p)
@@ -280,7 +280,7 @@ func (s *Server) componentSave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) saveComponent(w http.ResponseWriter, r *http.Request, st status.Store, c status.Component, act, done string) {
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	if err := s.audited(ctx, viewerOf(r).Name(), act, "status:component:"+c.ID, fmt.Sprintf("name=%s target=%s public=%t", c.Name, c.Target, c.Public), func() error {
 		return st.SaveStatusComponent(ctx, c)
@@ -461,7 +461,7 @@ func (s *Server) noticeCreate(w http.ResponseWriter, r *http.Request) {
 		s.showNoticeForm(w, r, http.StatusUnprocessableEntity, d)
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	if err := s.audited(ctx, n.CreatedBy, "notice.create", "notice:"+n.ID, fmt.Sprintf("kind=%s public=%t title=%s", n.Kind, n.Public, n.Title), func() error {
 		return st.InsertNotice(ctx, n)
@@ -538,7 +538,7 @@ func (s *Server) noticeUpdate(w http.ResponseWriter, r *http.Request) {
 		s.showNotice(w, r, http.StatusUnprocessableEntity, u.Body, bad.Error())
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	err = s.audited(ctx, u.By, "notice.update", "notice:"+n.ID, fmt.Sprintf("stage=%s closed=%t", change.Update.Stage, change.ClosedAt != nil), func() error {
 		return st.ChangeNotice(ctx, n.ID, change)

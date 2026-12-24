@@ -728,7 +728,7 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request) {
 	}
 	p, lo, hi := paginate(r, len(events), 100)
 	d := auditData{Rows: events[lo:hi], Pager: p, Target: target,
-		Steps: options(step, "", "Toutes les étapes", "intent", "Intention", "done", "Réussie", "failed", "Échec")}
+		Steps: options(step, "", "Toutes les étapes", "intent", "Intention", "done", "Réussie", "failed", "Échec", "unknown", "Résultat inconnu")}
 	s.render(w, r, http.StatusOK, "audit", view{Title: "Historique des actions", Nav: "audit", Snapshot: snap, Data: d})
 }
 

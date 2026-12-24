@@ -61,7 +61,7 @@ docker compose -f deploy/compose.yaml up -d      # console on 127.0.0.1:8080, be
 
 ## Getting started
 
-Requirements: Go 1.25 or newer. The only external dependency is the official MongoDB driver, isolated in `internal/store/mongostore`.
+Requirements: Go 1.26 or newer. The only external dependency is the official MongoDB driver, isolated in `internal/store/mongostore`.
 
 ```sh
 go test ./...                       # contract tests, without any real server

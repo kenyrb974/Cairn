@@ -12,6 +12,7 @@ services:
     image: ghcr.io/kenyrb974/cairn:latest
     build: ..
     restart: unless-stopped
+    stop_grace_period: 75s # Cairn ends the action under way before stopping (60 s at most)
     env_file: cairn.env
     environment:
       CAIRN_MONGO_URI: mongodb://cairn:${CAIRN_MONGO_PASSWORD:?set CAIRN_MONGO_PASSWORD in deploy/.env}@mongo:27017/cairn?authSource=cairn

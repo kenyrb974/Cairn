@@ -2,13 +2,21 @@ package core
 
 import (
 	"context"
+	"fmt"
+	"log"
+	"runtime/debug"
 	"sort"
 	"sync"
 	"time"
 )
 
+// maxReserve is the most Collect keeps of the caller's deadline.
+const maxReserve = 10 * time.Second
+
 // Collect runs every collector in parallel and merges the results.
-// A failing source is recorded in Errors and does not stop the others.
+// A source that fails or panics is recorded in Errors and does not stop
+// the others. When ctx has a deadline, the sources are cut a little before
+// it, so that the caller still has time to save what was read.
 func Collect(ctx context.Context, collectors []Collector, mapping Mapping, now func() time.Time) *Inventory {
 	type result struct {
 		idx int
@@ -16,12 +24,17 @@ func Collect(ctx context.Context, collectors []Collector, mapping Mapping, now f
 		err error
 	}
 	results := make([]result, len(collectors))
+	cctx, cancel := ctx, context.CancelFunc(func() {})
+	if end, ok := ctx.Deadline(); ok {
+		cctx, cancel = context.WithDeadline(ctx, end.Add(-min(time.Until(end)/5, maxReserve)))
+	}
+	defer cancel()
 	var wg sync.WaitGroup
 	for i, c := range collectors {
 		wg.Add(1)
 		go func(i int, c Collector) {
 			defer wg.Done()
-			p, err := c.Collect(ctx)
+			p, err := collectOne(cctx, c)
 			results[i] = result{i, p, err}
 		}(i, c)
 	}
@@ -62,4 +75,15 @@ func Collect(ctx context.Context, collectors []Collector, mapping Mapping, now f
 	})
 	LinkBackups(inv)
 	return inv
+}
+
+// collectOne turns a panic in an adapter into an error of its source.
+func collectOne(ctx context.Context, c Collector) (p *Partial, err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			log.Printf("source %s: panic: %v\n%s", c.Name(), v, debug.Stack())
+			p, err = nil, fmt.Errorf("internal error in the %s adapter: %v", c.System(), v)
+		}
+	}()
+	return c.Collect(ctx)
 }

@@ -180,7 +180,7 @@ func (s *Server) bankImport(w http.ResponseWriter, r *http.Request) {
 		t := &st.Txs[i]
 		t.Import, t.Format, t.ImportedAt, t.ImportedBy = id, st.Format, s.Now().UTC().Truncate(time.Millisecond), who
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	added := 0
 	if err := s.audited(ctx, who, "bank.import", "bank:"+id, fmt.Sprintf("%s %s, %d lignes", account, st.Format, len(st.Txs)), func() error {
@@ -224,7 +224,7 @@ func (s *Server) bankSet(w http.ResponseWriter, r *http.Request, act, reason, do
 		s.notFound(w, r)
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	if err := s.audited(ctx, viewerOf(r).Name(), act, "bank:"+key, reason, func() error { return bk.IgnoreBankTx(ctx, key, reason) }); err != nil {
 		s.fail(w, r, err)
@@ -250,7 +250,7 @@ func (s *Server) bankForget(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, errNoBillStore)
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	n := 0
 	id := r.PathValue("id")

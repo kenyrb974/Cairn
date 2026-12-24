@@ -104,6 +104,9 @@ L'unité fournie limite le service au strict nécessaire : système de fichiers 
 aucune capacité, appels système restreints, réseau IP seulement. `systemd-analyze security cairn` en donne le détail.
 
 Mettre à jour : remplace `/usr/local/bin/cairn` par le nouveau binaire puis `sudo systemctl restart cairn`.
+Sauvegarde la base avant (`mongodump`) : elle est mise à jour au démarrage, et les prochaines versions de Cairn refuseront une base plus récente qu'elles.
+
+Surveillance : `/healthz` répond quand Cairn tourne, `/readyz` seulement si MongoDB répond aussi (503 sinon).
 
 ## Reverse proxy et TLS
 
@@ -133,6 +136,7 @@ server {
     location / {
         proxy_pass http://127.0.0.1:8080;
         proxy_set_header Host $host;          # obligatoire : les formulaires vérifient l'origine
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;  # adresse du visiteur, pour la limite d'essais
         proxy_read_timeout 200s;              # une action relit les sources deux fois
     }
 }
@@ -188,7 +192,11 @@ Ce qui reste à ta charge :
    `cairn finance verify` contrôle que le livre n'a été ni modifié ni amputé.
 7. **Mises à jour** : suis les [releases](https://github.com/kenyrb974/Cairn/releases) et vérifie les sommes `SHA256SUMS` avant d'installer.
 
-Limite connue : derrière un reverse proxy, Cairn voit l'adresse du proxy et non celle du client. La limite d'essais de connexion
-et l'adresse notée au journal portent donc sur le proxy ; limite aussi le débit sur `/connexion` au niveau du proxy si la console est exposée.
+Avec `-tls-proxy`, l'adresse du visiteur (limite d'essais de connexion, journal) est la **dernière** de l'en-tête `X-Forwarded-For`,
+celle que ton proxy ajoute lui-même. Caddy et Traefik l'envoient d'office ; nginx a besoin de la ligne `proxy_set_header X-Forwarded-For` ci-dessus.
+Sans cet en-tête, tous les visiteurs partagent la même limite. Derrière deux proxys à la suite, c'est l'adresse du premier proxy qui compte.
+Tant qu'aucun compte n'existe, la console ne se lit que depuis la machine de Cairn, jamais à travers un proxy.
+
+**Arrêt** : `systemctl stop` et `docker compose stop` laissent finir l'action en cours (60 s au plus) et notent son résultat au journal.
 
 Une faille ? Écris au mainteneur par un canal privé (avis de sécurité GitHub du dépôt) plutôt qu'en issue publique.

@@ -155,7 +155,7 @@ func (b builder) financeSync(ctx context.Context) (string, error) {
 	var parts []string
 	var errs []error
 	for _, r := range finance.Sync(ctx, l, b.d.PaymentSources, inv, settings, time.Time{}, b.loc) {
-		parts = append(parts, fmt.Sprintf("%s %d ajoutée(s), %d déjà inscrite(s)", r.Source, r.Added, r.Skipped))
+		parts = append(parts, fmt.Sprintf("%s %d ajoutée(s), %d déjà inscrite(s), %d à 0 € ignorée(s)", r.Source, r.Added, r.Skipped, r.Zero))
 		if r.Err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", r.Source, r.Err))
 		}
@@ -289,7 +289,7 @@ func (b builder) weeklyReport(ctx context.Context) (string, error) {
 		switch e.Step {
 		case store.StepDone:
 			c.done++
-		case store.StepFailed:
+		case store.StepFailed, store.StepUnknown:
 			c.failed++
 		}
 	}

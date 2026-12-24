@@ -7,7 +7,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -186,14 +188,41 @@ func (s *Server) userStore() (store.UserStore, bool) {
 	return us, ok
 }
 
-// HasAccounts reports whether at least one account exists.
+// HasAccounts reports whether at least one account exists. Once one was
+// seen the answer stays yes: a database emptied or swapped while Cairn
+// runs must not open the console.
 func (s *Server) HasAccounts(ctx context.Context) (bool, error) {
 	us, ok := s.userStore()
 	if !ok {
 		return false, nil
 	}
+	if s.hadAccounts.Load() {
+		return true, nil
+	}
 	list, err := us.ListUsers(ctx)
+	if len(list) > 0 {
+		s.hadAccounts.Store(true)
+	}
 	return len(list) > 0, err
+}
+
+// localVisitor reports a browser on this very machine, which may read the
+// console before any account exists. Not one that comes through a reverse
+// proxy, nor a web site that points its own name at 127.0.0.1.
+func (s *Server) localVisitor(r *http.Request) bool {
+	if s.BehindTLSProxy || r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("Forwarded") != "" {
+		return false
+	}
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil || !peer.Addr().Unmap().IsLoopback() {
+		return false
+	}
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	ip, err := netip.ParseAddr(strings.Trim(host, "[]"))
+	return strings.EqualFold(host, "localhost") || err == nil && ip.IsLoopback()
 }
 
 // identify puts the viewer in the request context, or sends to the login.
@@ -211,10 +240,19 @@ func (s *Server) identify(next http.Handler) http.Handler {
 			return
 		}
 		if !has {
+			if !s.localVisitor(r) {
+				http.Error(w, "Aucun compte : la console ne se lit que depuis la machine de Cairn. Crée un compte avec « cairn user add -name ton-nom -roles admin ».", http.StatusForbidden)
+				return
+			}
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, &viewer{Anonymous: true})))
 			return
 		}
-		v := s.sessionViewer(r)
+		v, err := s.sessionViewer(r)
+		if err != nil {
+			s.Logf("web: accounts: %v", err)
+			http.Error(w, "comptes indisponibles", http.StatusServiceUnavailable)
+			return
+		}
 		if v == nil {
 			if r.Method == http.MethodGet || r.Method == http.MethodHead {
 				http.Redirect(w, r, "/connexion?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
@@ -241,25 +279,30 @@ func totpSetupPath(p string) bool {
 	return p == "/compte" || p == "/deconnexion" || strings.HasPrefix(p, "/compte/2fa") || strings.HasPrefix(p, "/langue/")
 }
 
-func (s *Server) sessionViewer(r *http.Request) *viewer {
+// sessionViewer returns nil without an open session. An error means the
+// accounts cannot be read: the session is kept for when they are back.
+func (s *Server) sessionViewer(r *http.Request) (*viewer, error) {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	sess, ok := s.sessions.get(c.Value, s.Now())
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	us, ok := s.userStore()
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	u, err := us.UserByName(r.Context(), sess.user)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
 	if err != nil || u.DisabledAt != nil || subtle.ConstantTimeCompare([]byte(u.SessionStamp()), []byte(sess.stamp)) != 1 {
 		s.sessions.drop(sess.id)
-		return nil
+		return nil, nil
 	}
-	return &viewer{User: u, CSRF: sess.csrf, sessionID: sess.id}
+	return &viewer{User: u, CSRF: sess.csrf, sessionID: sess.id}, nil
 }
 
 // space restricts a page to the accounts that may read an area.
@@ -368,7 +411,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 		s.renderBare(w, r, http.StatusOK, loginData{Next: "/", NoAccount: true})
 		return
 	}
-	if v := s.sessionViewer(r); v != nil {
+	if v, _ := s.sessionViewer(r); v != nil {
 		http.Redirect(w, r, safeNext(r.URL.Query().Get("next")), http.StatusSeeOther)
 		return
 	}
@@ -388,7 +431,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("name")))
 	password := r.PostFormValue("password")
 	next := safeNext(r.PostFormValue("next"))
-	ip := clientIP(r)
+	ip := s.clientIP(r)
 	if !s.loginLimiter.allow(ip, s.Now()) {
 		s.renderBare(w, r, http.StatusTooManyRequests, loginData{Next: next, Name: name, Error: "Trop de tentatives. Réessaie dans une minute."})
 		return
@@ -432,7 +475,7 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "formulaire invalide", http.StatusBadRequest)
 		return
 	}
-	ip := clientIP(r)
+	ip := s.clientIP(r)
 	id := r.PostFormValue("challenge")
 	ch, ok := s.challenges.get(id, s.Now())
 	if !ok {

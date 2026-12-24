@@ -2,7 +2,6 @@ package mongostore
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"time"
 
@@ -26,11 +25,7 @@ func (s *Store) InventoryAt(ctx context.Context, t time.Time) (*core.Inventory, 
 		if err != nil {
 			return nil, err
 		}
-		var inv core.Inventory
-		if err := json.Unmarshal([]byte(d.JSON), &inv); err != nil {
-			return nil, err
-		}
-		return &inv, nil
+		return d.inventory()
 	}
 	inv, err := find(bson.D{{Key: "collected_at", Value: bson.D{{Key: "$lte", Value: t}}}}, -1)
 	if errors.Is(err, store.ErrNotFound) {

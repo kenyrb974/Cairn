@@ -134,7 +134,6 @@ func (s *Server) fmtTime(t time.Time, layout string) string {
 }
 
 var monthsFR = []string{"", "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."}
-var monthsLongFR = []string{"", "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"}
 
 func monthLabel(t time.Time) string { return fmt.Sprintf("%s %d", monthsFR[t.Month()], t.Year()) }
 
@@ -261,18 +260,6 @@ func linkLabel(method string) string {
 
 // refURL makes a SourceRef usable as one path segment.
 func refURL(r core.SourceRef) string { return url.PathEscape(r.String()) }
-
-func parseRef(s string) (core.SourceRef, bool) {
-	system, rest, ok := strings.Cut(s, ":")
-	if !ok {
-		return core.SourceRef{}, false
-	}
-	instance, id, ok := strings.Cut(rest, ":")
-	if !ok || system == "" || instance == "" || id == "" {
-		return core.SourceRef{}, false
-	}
-	return core.SourceRef{System: system, Instance: instance, ID: id}, true
-}
 
 func joinIPs(ips []netip.Addr) string {
 	if len(ips) == 0 {

@@ -307,7 +307,7 @@ func TestStatusRolesAndAnonymousConsole(t *testing.T) {
 	s, st2 := demoServer(t)
 	demoStatus(t, st2, demoNow, false)
 	h = handler(t, s)
-	b = &browser{t: t, h: h}
+	b = &browser{t: t, h: h, local: true}
 	for p, want := range map[string]string{"/infra/statut": "Stockage interne", "/infra/annonces": "Disque pve1", "/infra/annonces/inc": "Un disque est en cause", "/statut": "Page privée"} {
 		if res, body := b.get(p); res.StatusCode != 200 || !strings.Contains(body, want) {
 			t.Errorf("%s: %d", p, res.StatusCode)

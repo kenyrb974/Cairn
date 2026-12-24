@@ -58,7 +58,7 @@ func (s *Server) apiAction(op action.Op) apiHandlerFunc {
 			apiFail(w, r, http.StatusUnprocessableEntity, "confirmation_required", "confirm doit contenir l'identifiant du service")
 			return
 		}
-		ctx, cancel := detached(r)
+		ctx, cancel := s.detached(r)
 		defer cancel()
 		res := s.runAction(ctx, op, r.PathValue("ref"), c.actor(), in.Confirm, in.ConfirmServer, c.token.Has(store.ScopeInfraWrite))
 		res.Output = nonNil(res.Output)
@@ -87,7 +87,7 @@ func (s *Server) apiEntryAdd(w http.ResponseWriter, r *http.Request, c *apiCall)
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	e, err := s.appendEntry(ctx, c.actor(), in)
 	if err != nil {
@@ -112,7 +112,7 @@ func (s *Server) apiEntryCancel(w http.ResponseWriter, r *http.Request, c *apiCa
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	e, err := s.cancelLedgerEntry(ctx, c.actor(), seq, in.Reason, in.Confirm)
 	switch {
@@ -130,7 +130,7 @@ type syncResponse struct {
 }
 
 func (s *Server) apiSync(w http.ResponseWriter, r *http.Request, c *apiCall) {
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	res, err := s.importPayments(ctx, c.actor())
 	switch {
@@ -155,7 +155,7 @@ type refreshOut struct {
 }
 
 func (s *Server) apiRefresh(w http.ResponseWriter, r *http.Request, c *apiCall) {
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	inv, err := s.refreshInventory(ctx, c.actor())
 	switch {

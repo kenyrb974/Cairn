@@ -27,6 +27,8 @@ StateDirectory=cairn
 StateDirectoryMode=0750
 Restart=on-failure
 RestartSec=5s
+# Cairn ends the action under way before stopping (60 s at most).
+TimeoutStopSec=75s
 
 # Hardening: Cairn only needs the network, to read /etc/cairn and to write
 # its reports in /var/lib/cairn.

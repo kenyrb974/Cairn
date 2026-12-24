@@ -61,7 +61,7 @@ go test ./internal/web -run TestDemoServe -count=1 -timeout 0 -v
 goto end
 
 :nogo
-echo Go est introuvable. Installe Go 1.25 ou plus recent : https://go.dev/dl/
+echo Go est introuvable. Installe Go 1.26 ou plus recent : https://go.dev/dl/
 goto pause
 
 :noconfig

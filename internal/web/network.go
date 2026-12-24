@@ -449,7 +449,7 @@ func (s *Server) hostAssign(w http.ResponseWriter, r *http.Request) {
 		refuse("Ce service n'est pas dans le dernier inventaire : choisis-le dans la liste.")
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	actor := viewerOf(r).Name()
 	f := &flash{Tone: "ok", Title: "Sous-domaine relié au service choisi."}
@@ -576,7 +576,7 @@ func (s *Server) cloudflareLink(w http.ResponseWriter, r *http.Request) {
 		s.renderCloudflare(w, r, http.StatusConflict, name, "Cette console ne peut pas lier de compte : elle a été lancée sans configuration.")
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	actor := viewerOf(r).Name()
 	check, stop := context.WithTimeout(ctx, 40*time.Second)
@@ -608,7 +608,7 @@ func (s *Server) cloudflareUnlink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.PathValue("name")
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	actor := viewerOf(r).Name()
 	err := s.audited(ctx, actor, "cloudflare.unlink", "cloudflare:"+name, "", func() error { return ns.DeleteCloudflareAccount(ctx, name) })

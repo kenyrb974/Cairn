@@ -8,12 +8,13 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/action"
 	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
@@ -97,6 +98,9 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		srv := &web.Server{Store: st, SettingsPath: *settings, Loc: loc, Version: Version, StaleAfter: *stale, RefreshEvery: *refresh,
 			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang,
 			RequireTOTP: *require2FA, Alerts: sess.monitor(logf), Cloudflare: sess.linker}
+		base, cancelBase := context.WithCancel(context.Background())
+		defer cancelBase()
+		srv.Base = base
 		var sched *tasks.Scheduler
 		if tasksCfg != nil {
 			list, err := tasks.Build(tasksCfg, sessionDeps(sess, st, srv.Alerts, *settings, 3*time.Second))
@@ -119,14 +123,16 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			return err
 		}
 
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		reportInterrupted(st, srv.Alerts, logf)
+		ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 		defer stop()
-		go srv.WatchStatus(ctx) // availability shown on the status page
+		var loops sync.WaitGroup
+		loops.Go(func() { srv.WatchStatus(ctx) }) // availability shown on the status page
 		if *refresh > 0 {
-			go refreshLoop(ctx, sess, st, srv.Alerts, *refresh, f.timeout, logf)
+			loops.Go(func() { refreshLoop(ctx, sess, st, srv.Alerts, *refresh, f.timeout, logf) })
 		}
 		if sched != nil {
-			go sched.Loop(ctx)
+			loops.Go(func() { sched.Loop(ctx) })
 		}
 
 		hs := &http.Server{
@@ -171,9 +177,61 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			return err
 		case <-ctx.Done():
 		}
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		stop() // a second signal stops at once
+		logf("arrêt demandé : fin des actions en cours")
+		// Actions first get the time to end normally, then stop at their
+		// next step. A write already sent is always followed to its result.
+		grace, cancel := context.WithTimeout(context.Background(), stopGrace)
+		err = hs.Shutdown(grace)
+		cancel()
+		cancelBase()
+		last, cancel := context.WithTimeout(context.Background(), stopMax-stopGrace)
 		defer cancel()
-		return hs.Shutdown(shutdown)
+		if err != nil {
+			err = hs.Shutdown(last)
+		}
+		srv.Wait(last)
+		waitFor(last, &loops)
+		if last.Err() != nil {
+			logf("arrêt forcé : une action ou une tâche ne s'est pas terminée à temps, vérifie le journal")
+		}
+		return err
+	}
+}
+
+// Stopping takes at most stopMax: the systemd unit and the Compose file
+// leave a little more before killing Cairn.
+const (
+	stopGrace = 10 * time.Second
+	stopMax   = 60 * time.Second
+)
+
+// reportInterrupted tells which actions a brutal stop left without a result.
+func reportInterrupted(st store.Store, alerts *alert.Monitor, logf func(string, ...any)) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	open, err := action.CloseInterrupted(ctx, st, time.Now())
+	if err != nil {
+		logf("actions interrompues : journal illisible : %v", err)
+	}
+	if len(open) == 0 {
+		return
+	}
+	var list []string
+	for _, e := range open {
+		list = append(list, e.Action+" "+e.Target)
+	}
+	detail := "Résultat inconnu, à vérifier à la main : " + strings.Join(list, ", ")
+	logf("%d action(s) interrompue(s) par un arrêt brutal. %s", len(open), detail)
+	alerts.ActionFailed(ctx, "cairn", "restart", fmt.Sprintf("%d action(s) interrompue(s)", len(open)), detail)
+}
+
+func waitFor(ctx context.Context, wg *sync.WaitGroup) {
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
 	}
 }
 
@@ -233,6 +291,11 @@ func (o liveOperator) PaymentSources() []finance.PaymentSource {
 // at each tick. Collecting only reads the sources.
 func refreshLoop(ctx context.Context, sess *session, st store.Store, alerts *alert.Monitor, every, timeout time.Duration, logf func(string, ...any)) {
 	run := func() {
+		defer func() {
+			if v := recover(); v != nil {
+				logf("actualisation : erreur interne : %v\n%s", v, debug.Stack())
+			}
+		}()
 		c, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		inv := sess.collect(c)

@@ -11,9 +11,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/httpx"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
@@ -55,6 +57,9 @@ var (
 	ErrNotCapable  = errors.New("adapter does not support actions")
 	ErrNotRequired = errors.New("nothing to do")
 	ErrAborted     = errors.New("aborted: confirmation did not match")
+	// ErrUnknownOutcome: the request may or may not have been applied, and
+	// the state could not be read back.
+	ErrUnknownOutcome = errors.New("unknown outcome, check the source before trying again")
 )
 
 // NewPlan finds the service and its server. Only safe links (mapping,
@@ -115,6 +120,9 @@ func (p *Plan) Describe(w io.Writer) {
 
 // Runner executes a plan. Every write is preceded by an "intent" audit
 // event; if that event cannot be written, nothing is done.
+//
+// Once a write is sent it is followed to its result, even if ctx ends
+// (Cairn is being stopped): only the steps that have not begun are given up.
 type Runner struct {
 	Store   store.Store
 	Actor   string
@@ -135,14 +143,23 @@ func (r *Runner) Run(ctx context.Context, p *Plan) error {
 
 	// 1. Billing.
 	target := p.Service.Ref.String()
-	if err := r.write(ctx, opID, target, p.Op, func() error { return r.call(ctx, p.billing, p.Op, p.Service.Ref.ID) }); err != nil {
+	want := map[Op]core.ServiceStatus{Suspend: core.StatusSuspended, Unsuspend: core.StatusActive}[p.Op]
+	err := r.write(ctx, opID, target, p.Op,
+		func(ctx context.Context) error { return r.call(ctx, p.billing, p.Op, p.Service.Ref.ID) },
+		func(ctx context.Context) (bool, error) {
+			svc, err := p.billing.Service(ctx, p.Service.Ref.ID)
+			return svc.Status == want, err
+		})
+	if err != nil {
 		return fmt.Errorf("billing: %w", err)
 	}
 
 	// 2. Verify billing, then panel.
-	want := map[Op]core.ServiceStatus{Suspend: core.StatusSuspended, Unsuspend: core.StatusActive}[p.Op]
-	svc, err := p.billing.Service(ctx, p.Service.Ref.ID)
+	vctx, cancel := followThrough(ctx)
+	defer cancel()
+	svc, err := p.billing.Service(vctx, p.Service.Ref.ID)
 	if err != nil {
+		r.audit(ctx, opID, target, p.Op, store.StepFailed, "verify: "+err.Error())
 		return fmt.Errorf("billing verification: %w", err)
 	}
 	if svc.Status != want {
@@ -155,12 +172,15 @@ func (r *Runner) Run(ctx context.Context, p *Plan) error {
 	if r.Settle > 0 {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			r.audit(ctx, opID, p.Server.Ref.String(), p.Op, store.StepFailed, "verify: stopped before checking the panel")
+			return fmt.Errorf("panel not checked: %w", ctx.Err())
 		case <-time.After(r.Settle):
 		}
 	}
+	ptarget := p.Server.Ref.String()
 	srv, err := p.panel.Server(ctx, p.Server.Ref.ID)
 	if err != nil {
+		r.audit(ctx, opID, ptarget, p.Op, store.StepFailed, "verify: "+err.Error())
 		return fmt.Errorf("panel verification: %w", err)
 	}
 	wantSusp := p.Op == Suspend
@@ -174,12 +194,21 @@ func (r *Runner) Run(ctx context.Context, p *Plan) error {
 	if !r.Confirm(fmt.Sprintf("Agir directement sur le panel ? Retape l'identifiant du serveur (%s) : ", srv.Ref.ID), srv.Ref.ID) {
 		return fmt.Errorf("panel not updated: %w", ErrAborted)
 	}
-	ptarget := srv.Ref.String()
-	if err := r.write(ctx, opID, ptarget, p.Op, func() error { return r.call(ctx, p.panel, p.Op, srv.Ref.ID) }); err != nil {
+	id := srv.Ref.ID
+	err = r.write(ctx, opID, ptarget, p.Op,
+		func(ctx context.Context) error { return r.call(ctx, p.panel, p.Op, id) },
+		func(ctx context.Context) (bool, error) {
+			srv, err := p.panel.Server(ctx, id)
+			return srv.Suspended == wantSusp, err
+		})
+	if err != nil {
 		return fmt.Errorf("panel: %w", err)
 	}
-	srv, err = p.panel.Server(ctx, srv.Ref.ID)
+	pctx, pcancel := followThrough(ctx)
+	defer pcancel()
+	srv, err = p.panel.Server(pctx, id)
 	if err != nil {
+		r.audit(ctx, opID, ptarget, p.Op, store.StepFailed, "verify: "+err.Error())
 		return fmt.Errorf("panel verification: %w", err)
 	}
 	if srv.Suspended != wantSusp {
@@ -191,21 +220,54 @@ func (r *Runner) Run(ctx context.Context, p *Plan) error {
 	return nil
 }
 
-// write records the intent, runs fn, records the result.
-func (r *Runner) write(ctx context.Context, opID, target string, op Op, fn func() error) error {
+// followTimeout bounds a write or a check that outlives its context.
+const followTimeout = 45 * time.Second
+
+func followThrough(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), followTimeout)
+}
+
+// refused reports an answer that says the request was not applied, unlike
+// a timeout, a cut connection or a 5xx, which prove nothing.
+func refused(err error) bool {
+	var se *httpx.StatusError
+	return errors.As(err, &se) && se.Code < 500
+}
+
+// write records the intent, runs fn, records the result. When the answer
+// proves nothing, applied reads the real state.
+func (r *Runner) write(ctx context.Context, opID, target string, op Op, fn func(context.Context) error, applied func(context.Context) (bool, error)) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("stopped, nothing was done: %w", err)
+	}
 	if err := r.audit(ctx, opID, target, op, store.StepIntent, ""); err != nil {
 		return fmt.Errorf("audit log unavailable, nothing was done: %w", err)
 	}
-	if err := fn(); err != nil {
-		r.audit(ctx, opID, target, op, store.StepFailed, err.Error())
-		return err
+	wctx, cancel := followThrough(ctx)
+	err := fn(wctx)
+	cancel()
+	if err == nil {
+		return r.audit(ctx, opID, target, op, store.StepDone, "")
 	}
-	return r.audit(ctx, opID, target, op, store.StepDone, "")
+	if !refused(err) {
+		cctx, cancel := followThrough(ctx)
+		ok, cerr := applied(cctx)
+		cancel()
+		switch {
+		case cerr != nil:
+			r.audit(ctx, opID, target, op, store.StepUnknown, err.Error()+"; state not readable: "+cerr.Error())
+			return fmt.Errorf("%w: %w", ErrUnknownOutcome, err)
+		case ok:
+			return r.audit(ctx, opID, target, op, store.StepDone, "answered with an error but the state read back is right: "+err.Error())
+		}
+	}
+	r.audit(ctx, opID, target, op, store.StepFailed, err.Error())
+	return err
 }
 
 func (r *Runner) audit(ctx context.Context, opID, target string, op Op, step store.AuditStep, detail string) error {
 	if len(detail) > 300 {
-		detail = detail[:300]
+		detail = strings.ToValidUTF8(detail[:300], "")
 	}
 	// The result entry must be written even if ctx was cancelled mid-way.
 	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)

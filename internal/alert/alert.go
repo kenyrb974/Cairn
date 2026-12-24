@@ -91,6 +91,7 @@ type Monitor struct {
 
 type problem struct {
 	kind  Kind
+	code  string // drift rule
 	text  string
 	since time.Time
 	sent  time.Time
@@ -133,7 +134,7 @@ func (m *Monitor) Inventory(ctx context.Context, inv *core.Inventory) {
 				key += ":" + r.String()
 			}
 		}
-		current[key] = &problem{kind: KindDrift, text: f.Code + " " + f.Message}
+		current[key] = &problem{kind: KindDrift, code: f.Code, text: f.Code + " " + f.Message}
 	}
 
 	now := m.now()
@@ -156,7 +157,7 @@ func (m *Monitor) Inventory(ctx context.Context, inv *core.Inventory) {
 		}
 	}
 	for key, p := range m.active {
-		if _, ok := current[key]; !ok {
+		if _, ok := current[key]; !ok && !unchecked(inv, p.code) {
 			delete(m.active, key)
 			out[p.kind].gone = append(out[p.kind].gone, p.text)
 		}
@@ -179,6 +180,23 @@ func (m *Monitor) Inventory(ctx context.Context, inv *core.Inventory) {
 			m.send(ctx, Event{Kind: kind, Title: t.pick(n, 2), Lines: b.gone, Resolved: true, Time: now})
 		}
 	}
+}
+
+// ruleSources are the kinds of source each high severity rule compares.
+var ruleSources = map[string][]core.Kind{
+	"D01": {core.KindBilling, core.KindPanel},
+	"D02": {core.KindBilling, core.KindPanel},
+	"D09": {core.KindBilling, core.KindPanel},
+	"D10": {core.KindPanel, core.KindHypervisor},
+	"D12": {core.KindPanel, core.KindHypervisor, core.KindBackup},
+}
+
+// unchecked reports whether a rule lacked a source this time: an anomaly
+// that disappears during an outage is not resolved.
+func unchecked(inv *core.Inventory, code string) bool {
+	return slices.ContainsFunc(inv.Sources, func(s core.SourceInfo) bool {
+		return !s.OK && slices.Contains(ruleSources[code], s.Kind)
+	})
 }
 
 // titles: new, still there, resolved; singular then plural.
