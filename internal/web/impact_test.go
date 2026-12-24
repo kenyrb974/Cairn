@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/kenyrb974/cairn/internal/store/memory"
 )
 
 func TestNodeImpact(t *testing.T) {
@@ -50,5 +52,49 @@ func TestNodeImpactCSV(t *testing.T) {
 	}
 	if res, _ := get(t, h, "/infra/nodes/"+url.PathEscape("pterodactyl:eu:99")); res.StatusCode != http.StatusNotFound {
 		t.Errorf("unknown node: %d", res.StatusCode)
+	}
+}
+
+// The page in French and in English, and on an empty store.
+func TestNodeImpactPageRenders(t *testing.T) {
+	s, _ := demoServer(t)
+	h := handler(t, s)
+	for path, want := range map[string][]string{
+		"/infra/nodes/pterodactyl:eu:1": {"Alice Martin", "alice@example.net, bob@example.net", "clients.csv"},
+		"/infra/nodes/proxmox:pve:pve1": {"chloe-smp", "eu1", "eu2"},
+		"/infra/nodes":                  {"Clients touchés"},
+	} {
+		res, body := get(t, h, path)
+		if res.StatusCode != http.StatusOK || strings.Contains(body, "<script") {
+			t.Errorf("%s: status %d", path, res.StatusCode)
+		}
+		for _, w := range want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: missing %q", path, w)
+			}
+		}
+	}
+
+	s, _ = demoServer(t)
+	s.Lang = "en"
+	h = handler(t, s)
+	for path, want := range map[string]string{
+		"/infra/nodes/pterodactyl:eu:1": "Cairn sends nothing",
+		"/infra/nodes/proxmox:pve:pve1": "Panel nodes on this host",
+		"/infra/nodes":                  "If it goes down",
+	} {
+		_, body := get(t, h, path)
+		if !strings.Contains(body, want) {
+			t.Errorf("%s: missing %q", path, want)
+		}
+		for _, line := range strings.Split(tagRe.ReplaceAllString(body, "\n"), "\n") {
+			if isFrench(line) {
+				t.Errorf("%s: French left: %q", path, strings.TrimSpace(line))
+			}
+		}
+	}
+
+	if res, _ := get(t, handler(t, &Server{Store: memory.New(), Version: "test"}), "/infra/nodes/pterodactyl:eu:1"); res.StatusCode != http.StatusNotFound {
+		t.Errorf("empty store: %d", res.StatusCode)
 	}
 }
