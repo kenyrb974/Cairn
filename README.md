@@ -22,7 +22,7 @@ Cairn ne remplace pas les outils existants. Il les relie :
 3. **Pages de statut (status pages)** : suivi de disponibilité en temps réel des nœuds, panels et services, historique des incidents et temps de fonctionnement (uptime).
 4. **Gestion des annonces et maintenances** : publication d'annonces, fenêtres de maintenance planifiées, mises à jour d'incidents et bandeaux d'information.
 5. **Réseau et tunnels Cloudflare** : mise en place rapide de tunnels Cloudflare, suivi DNS et détection d'IP orphelines.
-6. **Actions synchronisées et sécurisées** : suspension / réactivation avec confirmation, contrôle d'accès par rôles (`billing`, `infra`, `network`, `admin`) et journal d'audit complet.
+6. **Actions synchronisées et sécurisées** : suspension / réactivation avec confirmation, contrôle d'accès par rôles (CEO, comptable, staff, technicien, administrateur) et journal d'audit complet.
 7. **Alertes et intégrations** : alertes Discord, Telegram, e-mail et webhook (anomalie grave, action échouée, source injoignable, puis retour à la normale), API REST JSON (`/api/v1`) avec jetons à droits limités et documentation OpenAPI.
 8. **Suivi financier et rentabilité** : livre des recettes, registre des achats, charges par nœud, cotisations et seuil de rentabilité.
 9. **Sauvegardes** : liste de toutes les sauvegardes (Proxmox, Proxmox Backup Server, Pterodactyl/Pelican, S3 et compatibles, Google Drive, dossiers locaux ou montés), rattachées aux VM et serveurs, avec alerte quand une sauvegarde manque ou échoue.
@@ -134,7 +134,7 @@ go run ./cmd/cairn backups -coverage      # dernière sauvegarde de chaque VM et
 
 La page `/statut` montre l'état des composants que tu choisis (panel, facturation, nodes, VM, tunnels), leur disponibilité
 sur 90 jours, les incidents, les maintenances et les annonces. Elle est privée tant que tu ne la publies pas,
-et ne contient que les noms et textes marqués publics. Réglages dans Infra › Page de statut et Infra › Annonces et incidents.
+et ne contient que les noms et textes marqués publics. Réglages dans Communication › Page de statut et Communication › Annonces et incidents.
 Ce qui est mesuré, calcul de la disponibilité et reverse proxy : [docs/STATUS.md](docs/STATUS.md).
 
 ## Tâches planifiées et suspension des impayés
@@ -167,19 +167,29 @@ Sous Windows, double-clique sur `start.bat` : il compile Cairn, charge tes jeton
 (modèle : `cairn.env.example.bat`, ignoré par git), lance la console et ouvre le navigateur.
 Au premier lancement il crée `cairn.json` et `cairn.env.bat` à partir des modèles et les ouvre dans le Bloc-notes.
 `start.bat compte` crée ton compte administrateur. `start.bat demo` montre la console avec des données
-et des systèmes fictifs (compte `demo`, mot de passe `demo-cairn-2026`) : tu peux y tester les actions sans risque.
+et des systèmes fictifs (comptes `demo`, `ceo`, `comptable`, `staff` et `technicien`, mot de passe `demo-cairn-2026` : un par rôle) : tu peux y tester les actions sans risque.
 
-La console est découpée en espaces, chacun ouvert à un rôle :
+Chaque compte a un rôle, et ne voit dans le menu que ce qui le concerne. Le serveur vérifie les mêmes droits sur chaque page et chaque action :
 
-| Espace | Rôle | Lecture | Actions |
-|---|---|---|---|
-| Vue d'ensemble | tout compte | tableau de bord, anomalies | |
-| Facturation | `billing` | clients, services, rentabilité, livre des recettes | suspendre / réactiver un service, saisir une recette ou un achat, annuler une écriture, importer les paiements |
-| Infra | `infra` | serveurs, nodes, VM, page de statut, annonces | actualiser l'inventaire, action directe sur le panel quand il n'a pas suivi la facturation, publier la page de statut, annonces, maintenances et incidents |
-| Réseau | `network` | DNS, tunnels | (lecture seule pour l'instant) |
-| Système | `admin` | journal, sources, documentation API | comptes, jetons d'API |
+| Partie de la console | CEO (`ceo`) | Comptable (`accountant`) | Staff (`staff`) | Technicien (`tech`) |
+|---|---|---|---|---|
+| Anomalies | voir | | voir | voir |
+| Clients et services | voir, suspendre, réactiver | voir | voir, suspendre, réactiver | |
+| Comptabilité et chiffres | voir, écritures, import | voir, écritures, import | | |
+| Serveurs, machines, sauvegardes | voir | | voir | voir, actualiser, agir sur le panel |
+| Domaines et réseau | voir | | voir | voir et agir |
+| Page de statut et annonces | voir, publier | | voir, publier | voir, publier |
+| Historique des actions | voir | | | |
+| Systèmes connectés | voir | | | voir |
+| Équipe et rôles | voir | | | |
+| Jetons d'API | | | | |
 
-`admin` ouvre tous les espaces. Chaque action relit les sources, montre le plan, demande de retaper
+`admin` fait tout, y compris créer les comptes, changer les rôles et gérer les jetons d'API. Les montants (paiements, coût des
+machines) ne s'affichent qu'aux rôles qui ont la comptabilité. Un compte peut avoir plusieurs rôles : les droits s'additionnent.
+Les anciens rôles restent valables : `billing` (clients, services et comptabilité), `infra` (serveurs, page de statut) et
+`network` (réseau), chacun avec les anomalies.
+
+Chaque action relit les sources, montre le plan, demande de retaper
 l'identifiant concerné, puis s'inscrit au journal (intention avant, résultat après, au nom du compte).
 Les formulaires sont protégés (jeton CSRF, même origine), les sessions expirent après 2 h d'inactivité
 et se ferment quand le mot de passe change ou que le compte est désactivé.
@@ -191,13 +201,14 @@ puis la connexion demande, après le mot de passe, le code à 6 chiffres. Dix co
 unique s'affichent une seule fois à l'activation (seule leur empreinte est gardée). Un code n'est jamais
 accepté deux fois, et cinq codes faux renvoient au mot de passe. Activer ou retirer la double
 authentification ferme les autres sessions du compte. Téléphone perdu : un autre administrateur la retire
-dans Système › Comptes, ou `cairn user 2fa-off` sur le serveur. Avec `cairn web -require-2fa`, un compte
+dans Réglages › Équipe et rôles, ou `cairn user 2fa-off` sur le serveur. Avec `cairn web -require-2fa`, un compte
 sans double authentification ne voit que la page qui l'active.
 
 ```sh
 go run ./cmd/cairn user add -name admin -roles admin        # mot de passe initial tiré au hasard, affiché une fois
-go run ./cmd/cairn user add -name compta -roles billing
+go run ./cmd/cairn user add -name compta -roles accountant
 go run ./cmd/cairn user list
+go run ./cmd/cairn user roles -name compta -roles staff      # change le rôle, effet immédiat
 go run ./cmd/cairn user passwd -name compta                # nouveau mot de passe, affiché une fois
 go run ./cmd/cairn user disable -name compta               # désactivé, jamais supprimé (le journal garde qui a fait quoi)
 go run ./cmd/cairn user 2fa-off -name compta               # retire la double authentification (téléphone perdu)
@@ -221,8 +232,9 @@ Console de démonstration sans `start.bat` : `CAIRN_WEB_DEMO=127.0.0.1:8099 go t
 La console expose une API JSON sous `/api/v1` : lecture de tout ce que montre la console, avec les mêmes filtres,
 et les mêmes actions qu'elle. Chaque outil reçoit son propre jeton, limité à ses droits :
 `billing`, `infra`, `network`, `audit` en lecture, `billing:write` et `infra:write` pour agir.
+Plus fins : `customers` et `finance` (les deux moitiés de `billing`, avec `:write` pour agir), `status` et `issues` en lecture.
 Seule une empreinte SHA-256 du jeton est stockée ; création et révocation sont journalisées.
-Les jetons se gèrent dans Système › Jetons d'API, ou en ligne de commande :
+Les jetons se gèrent dans Réglages › Jetons d'API, ou en ligne de commande :
 
 ```sh
 go run ./cmd/cairn token create -name grafana -scopes billing,infra -days 365   # affiché une seule fois
@@ -246,7 +258,7 @@ curl -X POST -H "Authorization: Bearer cairn_…" -H "Content-Type: application/
 | `POST /api/v1/finance/sync` | `billing:write` | importe les factures payées |
 | `POST /api/v1/inventory/refresh` | `infra:write` | relit les sources, enregistre l'inventaire |
 
-La liste complète est dans la console (Système › Documentation API) et en OpenAPI 3.1 sur `/api/v1/openapi.json`,
+La liste complète est dans la console (Réglages › Documentation API) et en OpenAPI 3.1 sur `/api/v1/openapi.json`,
 généré depuis la même table que le routeur. Montants en chaînes décimales (`"12.50"`), 10 requêtes par seconde.
 Le journal nomme l'auteur `api:<nom du jeton>/<id>`.
 

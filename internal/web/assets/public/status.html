@@ -21,7 +21,7 @@
 </head>
 <body>
 <main class="status">
-  {{if .Private}}<div class="banner banner-info inline">{{icon "lock"}}<div><strong>Page privée.</strong> Elle demande un compte. Pour la publier : <a href="/infra/statut">Page de statut</a>.</div></div>{{end}}
+  {{if .Private}}<div class="banner banner-info inline">{{icon "lock"}}<div><strong>Page privée.</strong> Elle demande un compte.{{if .Manage}} Pour la publier : <a href="/infra/statut">Page de statut</a>.{{end}}</div></div>{{end}}
   <header class="status-head">
     <h1>{{print .Title}}</h1>
     {{with .Intro}}<p class="muted prose">{{print .}}</p>{{end}}

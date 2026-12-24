@@ -125,7 +125,7 @@ func (s *Server) runAction(ctx context.Context, op action.Op, ref, actor, confir
 		res.Status = "billing_only"
 		res.Error = "La facturation est à jour, mais le panel n'a pas suivi et l'action directe sur le panel n'a pas été confirmée"
 		if !panel {
-			res.Error += " (elle demande le rôle Infra)"
+			res.Error += " (elle demande le rôle Technicien)"
 		}
 		res.Error += "."
 	case errors.Is(err, action.ErrAborted):
@@ -173,7 +173,7 @@ func (s *Server) actionPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	ref := r.PathValue("ref")
 	_, snap, _ := s.loadInventory(r.Context())
-	d := actionPage{Op: op, Slug: opSlug(op), Ref: ref, CanPanel: viewerOf(r).CanWrite(store.RoleInfra),
+	d := actionPage{Op: op, Slug: opSlug(op), Ref: ref, CanPanel: viewerOf(r).CanWrite(store.PermInfra),
 		Verb: map[action.Op]string{action.Suspend: "Suspendre", action.Unsuspend: "Réactiver"}[op]}
 	ctx, cancel := context.WithTimeout(r.Context(), actionTimeout)
 	defer cancel()
@@ -187,7 +187,7 @@ func (s *Server) actionPlan(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusConflict
 	}
 	s.render(w, r, status, "action", view{Title: d.Verb + " un service", Nav: "services", Snapshot: snap,
-		Crumbs: []crumb{{"Facturation", "/facturation/services"}, {"Services", "/facturation/services"}, {ref, "/facturation/services/" + url.PathEscape(ref)}}, Data: d})
+		Crumbs: []crumb{{"Services", "/facturation/services"}, {ref, "/facturation/services/" + url.PathEscape(ref)}}, Data: d})
 }
 
 func (s *Server) actionRun(w http.ResponseWriter, r *http.Request) {
@@ -200,7 +200,7 @@ func (s *Server) actionRun(w http.ResponseWriter, r *http.Request) {
 	v := viewerOf(r)
 	ctx, cancel := detached(r)
 	defer cancel()
-	res := s.runAction(ctx, op, ref, v.Name(), r.PostFormValue("confirm_service"), r.PostFormValue("confirm_server"), v.CanWrite(store.RoleInfra))
+	res := s.runAction(ctx, op, ref, v.Name(), r.PostFormValue("confirm_service"), r.PostFormValue("confirm_server"), v.CanWrite(store.PermInfra))
 	f := &flash{Lines: res.Output}
 	verb := map[action.Op]string{action.Suspend: "Suspension", action.Unsuspend: "Réactivation"}[op]
 	switch res.Status {
@@ -406,7 +406,7 @@ func (s *Server) entryFormView(r *http.Request, in entryInput, problem string) v
 		title = "Nouvel achat"
 	}
 	_, snap, _ := s.loadInventory(r.Context())
-	return view{Title: title, Nav: "ledger", Snapshot: snap, Crumbs: []crumb{{"Facturation", "/facturation/livre"}, {"Livre", "/facturation/livre"}}, Data: d}
+	return view{Title: title, Nav: "ledger", Snapshot: snap, Crumbs: []crumb{{"Recettes et achats", "/facturation/livre"}}, Data: d}
 }
 
 func (s *Server) entryForm(w http.ResponseWriter, r *http.Request) {
@@ -464,7 +464,7 @@ func (s *Server) findEntry(r *http.Request) (finance.Entry, bool) {
 func (s *Server) cancelView(r *http.Request, e finance.Entry, problem string) view {
 	_, snap, _ := s.loadInventory(r.Context())
 	return view{Title: fmt.Sprintf("Annuler l'écriture n°%d", e.Seq), Nav: "ledger", Snapshot: snap,
-		Crumbs: []crumb{{"Facturation", "/facturation/livre"}, {"Livre", "/facturation/livre"}}, Data: cancelFormData{Entry: e, Error: problem}}
+		Crumbs: []crumb{{"Recettes et achats", "/facturation/livre"}}, Data: cancelFormData{Entry: e, Error: problem}}
 }
 
 func (s *Server) cancelForm(w http.ResponseWriter, r *http.Request) {

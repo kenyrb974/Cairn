@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$d := .Data}}
-<div class="grid grid-2-1">
+{{$write := $.Viewer.CanWrite "users"}}
   <section class="card flush">
     <header class="card-head"><h2>Comptes</h2></header>
     <div class="table-wrap">
@@ -14,8 +14,9 @@
         <td class="small">{{date .CreatedAt}}<span class="sub">{{.CreatedBy}}</span></td>
         <td>{{if .HasTOTP}}<span class="badge badge-ok">Oui</span>{{else}}<span class="badge badge-muted">Non</span>{{end}}</td>
         <td>{{if .DisabledAt}}<span class="badge badge-muted">Désactivé</span>{{else}}<span class="badge badge-ok">Actif</span>{{end}}</td>
-        <td>{{if and (not .Self) (not .DisabledAt)}}
+        <td>{{if and $write (not .Self) (not .DisabledAt)}}
           <div class="row-actions">
+            <a class="btn btn-ghost btn-sm" href="/systeme/comptes/{{.Name}}/roles">Changer le rôle</a>
             <form method="post" action="/systeme/comptes/{{.Name}}/mot-de-passe"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Nouveau mot de passe</button></form>
             {{if .HasTOTP}}<form method="post" action="/systeme/comptes/{{.Name}}/2fa/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer la 2FA</button></form>{{end}}
             <form method="post" action="/systeme/comptes/{{.Name}}/desactiver"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Désactiver</button></form>
@@ -28,18 +29,30 @@
     </div>
   </section>
 
+  {{if $write}}
   <section class="card">
     <header class="card-head"><h2>Nouveau compte</h2></header>
     {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
     <form class="form" method="post" action="/systeme/comptes">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
       <label class="field"><span class="field-label">Nom (minuscules, chiffres, . - _)</span><input name="name" value="{{$d.Name}}" pattern="[a-z0-9][a-z0-9._\-]{1,31}" autocapitalize="none" spellcheck="false" required></label>
-      <fieldset class="checks"><legend class="field-label">Espaces ouverts à ce compte</legend>
-        {{range $d.Roles}}<label class="check"><input type="checkbox" name="role" value="{{index . 0}}"><span>{{index . 1}}</span></label>{{end}}
-      </fieldset>
+      {{template "roleChecks" $d.Groups}}
       <div class="toolbar"><button class="btn" type="submit">{{icon "user"}}Créer le compte</button></div>
     </form>
-    <p class="hint">{{icon "lock"}}Un mot de passe initial est tiré au hasard et affiché une seule fois. Les comptes se désactivent, ils ne se suppriment pas : le journal garde qui a fait quoi.</p>
+    <p class="hint">{{icon "lock"}}Un mot de passe initial est tiré au hasard et affiché une seule fois. Les comptes se désactivent, ils ne se suppriment pas : l'historique garde qui a fait quoi.</p>
   </section>
-</div>
+  {{end}}
+
+<section class="card flush">
+  <header class="card-head"><h2>Qui peut faire quoi</h2><span class="muted small">Le serveur vérifie ces droits sur chaque page et chaque action</span></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Partie de Cairn</th>{{range $d.JobLabels}}<th>{{.}}</th>{{end}}</tr></thead>
+    <tbody>
+    {{range $d.Access}}<tr><td class="strong">{{.Label}}</td>{{range .Cells}}<td>{{template "access" .}}</td>{{end}}</tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
 {{end}}

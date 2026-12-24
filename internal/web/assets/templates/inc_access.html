@@ -1,0 +1,11 @@
+{{define "access"}}{{if eq . "write"}}<span class="badge badge-ok">Voir et agir</span>{{else if eq . "read"}}<span class="badge badge-info">Voir</span>{{else}}<span class="muted">—</span>{{end}}{{end}}
+
+{{define "roleChecks"}}{{/* . is a list of role groups */}}
+<div class="role-groups">
+{{range .}}
+<fieldset class="checks"><legend class="field-label">{{.Label}}</legend>
+  {{range .Roles}}<label class="check"><input type="checkbox" name="role" value="{{.ID}}"{{if .Checked}} checked{{end}}><span>{{.Label}}<span class="sub">{{.Desc}}</span></span></label>{{end}}
+</fieldset>
+{{end}}
+</div>
+{{end}}

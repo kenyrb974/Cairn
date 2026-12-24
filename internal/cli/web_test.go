@@ -99,6 +99,15 @@ func TestUserLifecycle(t *testing.T) {
 	if err != nil || !strings.Contains(list, "keny") || !strings.Contains(list, "compta") || strings.Contains(list, "pbkdf2") {
 		t.Fatalf("list:\n%s", list)
 	}
+	if _, _, err := run("", "user", "roles", "-config", cfg, "-name", "compta", "-roles", "accountant"); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := mem.UserByName(ctx, "compta"); !c.Can(store.PermFinance) || c.Can(store.Write(store.PermCustomers)) {
+		t.Fatalf("roles not changed: %v", c.Roles)
+	}
+	if _, _, err := run("", "user", "roles", "-config", cfg, "-name", "keny", "-roles", "ceo"); err == nil {
+		t.Fatal("the only administrator lost the role")
+	}
 	if _, _, err := run("", "user", "disable", "-config", cfg, "-name", "compta"); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +122,7 @@ func TestUserLifecycle(t *testing.T) {
 		}
 		actions[e.Action+" "+string(e.Step)]++
 	}
-	for _, want := range []string{"user.create done", "user.password done", "user.disable done", "user.create intent"} {
+	for _, want := range []string{"user.create done", "user.password done", "user.disable done", "user.roles done", "user.create intent"} {
 		if actions[want] == 0 {
 			t.Errorf("no %q in the audit log: %v", want, actions)
 		}

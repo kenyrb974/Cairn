@@ -171,6 +171,18 @@ func (s *Store) DisableUser(_ context.Context, name string, at time.Time) error 
 	return store.ErrNotFound
 }
 
+func (s *Store) SetRoles(_ context.Context, name string, roles []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.users {
+		if s.users[i].Name == name {
+			s.users[i].Roles = slices.Clone(roles)
+			return nil
+		}
+	}
+	return store.ErrNotFound
+}
+
 func (s *Store) SetTOTP(_ context.Context, name, secret string, since *time.Time, recovery []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

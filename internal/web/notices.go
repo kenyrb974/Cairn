@@ -14,23 +14,23 @@ import (
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
-// Infra › Statut and Infra › Annonces: what operators publish. Every
+// Page de statut and Annonces: what operators publish. Every
 // change is audited, like the other actions of the console.
 
 func (s *Server) statusRoutes(mux *http.ServeMux) {
-	const infr = store.RoleInfra
+	const stat = store.PermStatus
 	mux.HandleFunc("GET /statut", s.statusPreview)
-	mux.HandleFunc("GET /infra/statut", s.space(infr, s.statusAdmin))
-	mux.HandleFunc("POST /infra/statut/page", s.writer(infr, s.statusPageSave))
-	mux.HandleFunc("POST /infra/statut/composants", s.writer(infr, s.componentSave))
-	mux.HandleFunc("GET /infra/statut/composants/{id}", s.writer(infr, s.componentForm))
-	mux.HandleFunc("POST /infra/statut/composants/{id}", s.writer(infr, s.componentSave))
-	mux.HandleFunc("POST /infra/statut/composants/{id}/retirer", s.writer(infr, s.componentRemove))
-	mux.HandleFunc("GET /infra/annonces", s.space(infr, s.notices))
-	mux.HandleFunc("POST /infra/annonces", s.writer(infr, s.noticeCreate))
-	mux.HandleFunc("GET /infra/annonces/nouvelle", s.writer(infr, s.noticeForm))
-	mux.HandleFunc("GET /infra/annonces/{id}", s.space(infr, s.notice))
-	mux.HandleFunc("POST /infra/annonces/{id}", s.writer(infr, s.noticeUpdate))
+	mux.HandleFunc("GET /infra/statut", s.space(stat, s.statusAdmin))
+	mux.HandleFunc("POST /infra/statut/page", s.writer(stat, s.statusPageSave))
+	mux.HandleFunc("POST /infra/statut/composants", s.writer(stat, s.componentSave))
+	mux.HandleFunc("GET /infra/statut/composants/{id}", s.writer(stat, s.componentForm))
+	mux.HandleFunc("POST /infra/statut/composants/{id}", s.writer(stat, s.componentSave))
+	mux.HandleFunc("POST /infra/statut/composants/{id}/retirer", s.writer(stat, s.componentRemove))
+	mux.HandleFunc("GET /infra/annonces", s.space(stat, s.notices))
+	mux.HandleFunc("POST /infra/annonces", s.writer(stat, s.noticeCreate))
+	mux.HandleFunc("GET /infra/annonces/nouvelle", s.writer(stat, s.noticeForm))
+	mux.HandleFunc("GET /infra/annonces/{id}", s.space(stat, s.notice))
+	mux.HandleFunc("POST /infra/annonces/{id}", s.writer(stat, s.noticeUpdate))
 }
 
 // leakError refuses private data in a text meant for the public page.

@@ -4,7 +4,7 @@
   <strong>{{noticeKind .Kind}} : {{print .Title}}</strong>
   {{if eq .Kind "maintenance"}}<span class="muted small">du {{datetime .StartsAt}} au {{datetime .EndsAt}}</span>{{end}}
   <span class="sub prose">{{print .Body}}</span>
-  {{if $v.CanRead "infra"}}<a class="small" href="/infra/annonces/{{.ID}}">Voir le suivi</a>{{end}}
+  {{if $v.CanRead "status"}}<a class="small" href="/infra/annonces/{{.ID}}">Voir le suivi</a>{{end}}
 </div></div>
 {{end}}
 {{end}}

@@ -17,15 +17,28 @@ import (
 // API scopes follow the console spaces. A token only does what its scopes
 // allow ("droits minimaux"); ":write" scopes act on real systems.
 const (
-	ScopeBilling      = "billing"       // customers, services, finance, receipts book
+	ScopeBilling      = "billing"       // customers and finance together
 	ScopeBillingWrite = "billing:write" // suspend / unsuspend, ledger entries, payment import
-	ScopeInfra        = "infra"         // servers, nodes, VMs
+	ScopeInfra        = "infra"         // servers, nodes, VMs, backups, status page
 	ScopeInfraWrite   = "infra:write"   // inventory refresh, direct panel action
 	ScopeNetwork      = "network"       // DNS, tunnels
 	ScopeAudit        = "audit"         // audit log
 )
 
-var Scopes = []string{ScopeBilling, ScopeBillingWrite, ScopeInfra, ScopeInfraWrite, ScopeNetwork, ScopeAudit}
+// The finer permissions (perms.go) are scopes too.
+var Scopes = []string{ScopeBilling, ScopeBillingWrite, PermCustomers, PermCustomers + writeSuffix, PermFinance, PermFinance + writeSuffix,
+	ScopeInfra, ScopeInfraWrite, ScopeNetwork, PermStatus, PermIssues, ScopeAudit}
+
+// scopePerms: the scopes that open more than their own name, as they did
+// before the finer ones existed.
+var scopePerms = map[string][]string{
+	ScopeBilling:      {PermCustomers, PermFinance, PermIssues},
+	ScopeBillingWrite: {PermCustomers + writeSuffix, PermFinance + writeSuffix, PermIssues},
+	ScopeInfra:        {PermInfra, PermStatus, PermIssues},
+	ScopeInfraWrite:   {PermInfra + writeSuffix, PermStatus, PermIssues},
+	ScopeNetwork:      {PermNetwork, PermIssues},
+	ScopeAudit:        {PermAudit, PermIssues},
+}
 
 // APIToken is stored without its secret: only a SHA-256 of it is kept.
 type APIToken struct {
@@ -39,10 +52,18 @@ type APIToken struct {
 	RevokedAt *time.Time `json:"revoked_at,omitempty" bson:"revoked_at,omitempty"`
 }
 
-// Has reports whether the token carries a scope. A write scope implies
-// reading the same space.
-func (t APIToken) Has(scope string) bool {
-	return slices.Contains(t.Scopes, scope) || slices.Contains(t.Scopes, scope+":write")
+// Has reports whether the token's scopes give a permission. A write
+// scope implies reading the same area.
+func (t APIToken) Has(perm string) bool {
+	var held []string
+	for _, s := range t.Scopes {
+		if perms, ok := scopePerms[s]; ok {
+			held = append(held, perms...)
+		} else {
+			held = append(held, s)
+		}
+	}
+	return granted(held, perm)
 }
 
 // Active reports whether the token may be used at now.

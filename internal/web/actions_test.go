@@ -371,7 +371,7 @@ func TestPanelActionNeedsInfraRole(t *testing.T) {
 		t.Fatal("a billing account acted on the panel")
 	}
 	_, body := compta.get(page)
-	if !strings.Contains(body, "La facturation est à jour") || !strings.Contains(body, "rôle Infra") {
+	if !strings.Contains(body, "La facturation est à jour") || !strings.Contains(body, "rôle Technicien") {
 		t.Error("partial outcome not explained")
 	}
 

@@ -20,7 +20,7 @@
     <ol class="steps">
       <li><strong>{{$d.Verb}} dans la facturation</strong> ({{system .Service.Ref.System}}), qui prévient normalement le panel.</li>
       <li><strong>Vérifier</strong> le statut du service, puis l'état du serveur sur le panel.</li>
-      <li><strong>Si le panel n'a pas suivi</strong>, agir directement sur le panel, seulement si tu retapes aussi l'identifiant du serveur{{if not $d.CanPanel}} (rôle Infra nécessaire){{end}}.</li>
+      <li><strong>Si le panel n'a pas suivi</strong>, agir directement sur le panel, seulement si tu retapes aussi l'identifiant du serveur{{if not $d.CanPanel}} (rôle Technicien nécessaire){{end}}.</li>
     </ol>
   </section>
 
@@ -39,7 +39,7 @@
         <a class="btn btn-ghost" href="/facturation/services/{{pathEsc $d.Ref}}">Annuler</a>
       </div>
     </form>
-    <p class="hint">{{icon "history"}}L'intention puis le résultat sont inscrits au journal à ton nom, avant et après chaque écriture.</p>
+    <p class="hint">{{icon "history"}}L'intention puis le résultat sont inscrits dans l'historique à ton nom, avant et après chaque écriture.</p>
   </section>
 </div>
 {{end}}{{end}}

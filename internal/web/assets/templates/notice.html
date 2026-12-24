@@ -16,7 +16,7 @@
     </dl>
   </section>
 
-  {{if and $n.Open (.Viewer.CanWrite "infra")}}
+  {{if and $n.Open (.Viewer.CanWrite "status")}}
   <section class="card">
     <header class="card-head"><h2>Ajouter un suivi</h2></header>
     {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}

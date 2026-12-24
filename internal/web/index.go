@@ -9,6 +9,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/drift"
+	"github.com/kenyrb974/cairn/internal/store"
 )
 
 // index gives the pages quick access to an inventory and its drift report.
@@ -24,6 +25,16 @@ type index struct {
 	linkSvc   map[string]core.Link
 	linkSrv   map[string]core.Link
 	findings  map[string][]drift.Finding // by any ref the finding names
+	who       *viewer                    // whose links to show; nil (API): all
+}
+
+// link keeps an address only if the viewer may open it: the name then
+// shows as plain text instead of leading to "access denied".
+func (ix *index) link(perm, url string) string {
+	if ix.who != nil && !ix.who.CanRead(perm) {
+		return ""
+	}
+	return url
 }
 
 func newIndex(inv *core.Inventory) *index {
@@ -126,11 +137,12 @@ func sevRank(s drift.Severity) int {
 
 type serviceRow struct {
 	core.Service
-	Customer *core.Customer
-	Server   *core.Server
-	Link     *core.Link
-	Issues   int
-	Worst    drift.Severity
+	ServerURL string // "" when the viewer cannot open it
+	Customer  *core.Customer
+	Server    *core.Server
+	Link      *core.Link
+	Issues    int
+	Worst     drift.Severity
 }
 
 func (ix *index) serviceRow(s core.Service) serviceRow {
@@ -139,6 +151,7 @@ func (ix *index) serviceRow(s core.Service) serviceRow {
 		row.Link = &l
 		if srv, ok := ix.servers[l.Server.String()]; ok {
 			row.Server = &srv
+			row.ServerURL = ix.link(store.PermInfra, "/infra/serveurs/"+refURL(srv.Ref))
 		}
 	}
 	fs := ix.findings[s.Ref.String()]
@@ -148,11 +161,12 @@ func (ix *index) serviceRow(s core.Service) serviceRow {
 
 type serverRow struct {
 	core.Server
-	Service *core.Service
-	Link    *core.Link
-	Node    *core.Node
-	Issues  int
-	Worst   drift.Severity
+	ServiceURL string // "" when the viewer cannot open it
+	Service    *core.Service
+	Link       *core.Link
+	Node       *core.Node
+	Issues     int
+	Worst      drift.Severity
 }
 
 func (ix *index) serverRow(s core.Server) serverRow {
@@ -161,6 +175,7 @@ func (ix *index) serverRow(s core.Server) serverRow {
 		row.Link = &l
 		if svc, ok := ix.services[l.Service.String()]; ok {
 			row.Service = &svc
+			row.ServiceURL = ix.link(store.PermCustomers, "/facturation/services/"+refURL(svc.Ref))
 		}
 	}
 	fs := ix.findings[s.Ref.String()]
@@ -175,13 +190,19 @@ type findingRow struct {
 	ServerName  string
 	DNSName     string
 	NodeName    string
+	ServiceURL  string // these are "" when the viewer cannot open them
 	ServerURL   string // a VM (rule D10) has no server page
 	NodeURL     string
+	DNSURL      string
 }
 
 func (ix *index) findingRow(f drift.Finding) findingRow {
 	row := findingRow{Finding: f}
+	if f.DNS != nil {
+		row.DNSURL = ix.link(store.PermNetwork, "/reseau")
+	}
 	if f.Service != nil {
+		row.ServiceURL = ix.link(store.PermCustomers, "/facturation/services/"+refURL(*f.Service))
 		if s, ok := ix.services[f.Service.String()]; ok {
 			row.ServiceName = firstNonEmpty(s.Name, s.Product, f.Service.String())
 		}
@@ -189,21 +210,21 @@ func (ix *index) findingRow(f drift.Finding) findingRow {
 	if f.Server != nil {
 		if s, ok := ix.servers[f.Server.String()]; ok {
 			row.ServerName = firstNonEmpty(s.Name, f.Server.String())
-			row.ServerURL = "/infra/serveurs/" + refURL(*f.Server)
+			row.ServerURL = ix.link(store.PermInfra, "/infra/serveurs/"+refURL(*f.Server))
 		} else {
 			for _, vm := range ix.inv.VMs {
 				if vm.Ref == *f.Server {
 					row.ServerName = firstNonEmpty(vm.Name, vm.Ref.ID)
 				}
 			}
-			row.ServerURL = "/infra/nodes?q=" + url.QueryEscape(f.Server.ID)
+			row.ServerURL = ix.link(store.PermInfra, "/infra/nodes?q="+url.QueryEscape(f.Server.ID))
 		}
 	}
 	if f.Node != nil {
-		row.NodeURL = "/infra/nodes"
+		row.NodeURL = ix.link(store.PermInfra, "/infra/nodes")
 		if n, ok := ix.nodes[f.Node.String()]; ok {
 			row.NodeName = firstNonEmpty(n.Name, n.FQDN, f.Node.String())
-			row.NodeURL = "/infra/serveurs?node=" + url.QueryEscape(f.Node.String())
+			row.NodeURL = ix.link(store.PermInfra, "/infra/serveurs?node="+url.QueryEscape(f.Node.String()))
 		}
 	}
 	if f.DNS != nil {

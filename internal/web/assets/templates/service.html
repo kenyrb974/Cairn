@@ -12,7 +12,7 @@
       <div><dt>Panel attendu</dt><dd>{{system $s.PanelType}}</dd></div>
       <div><dt>Serveur indiqué par l'extension</dt><dd class="mono">{{dash $s.ServerHint}}</dd></div>
       <div><dt>IP</dt><dd class="mono">{{ips $s.IPs}}</dd></div>
-      <div><dt>Encaissé</dt><dd>{{money $d.Paid}}</dd></div>
+      {{if $.Viewer.CanRead "finance"}}<div><dt>Encaissé</dt><dd>{{money $d.Paid}}</dd></div>{{end}}
     </dl>
   </section>
 
@@ -20,7 +20,7 @@
     <header class="card-head"><h2>Serveur lié</h2>{{template "link" $s.Link}}</header>
     {{with $s.Server}}
     <dl class="facts">
-      <div><dt>Nom</dt><dd><a href="/infra/serveurs/{{refURL .Ref}}">{{or .Name .Ref.ID}}</a></dd></div>
+      <div><dt>Nom</dt><dd>{{if $s.ServerURL}}<a href="{{$s.ServerURL}}">{{or .Name .Ref.ID}}</a>{{else}}{{or .Name .Ref.ID}}{{end}}</dd></div>
       <div><dt>Panel</dt><dd>{{system .Ref.System}} <span class="muted">· {{.Ref.Instance}}</span></dd></div>
       <div><dt>État</dt><dd>{{if .Suspended}}<span class="badge badge-warn">Suspendu</span>{{else}}<span class="badge badge-ok">En service</span>{{end}}</dd></div>
       <div><dt>IP</dt><dd class="mono">{{ips .IPs}}</dd></div>
@@ -28,7 +28,7 @@
     {{else}}
     <div class="empty"><p>Aucun serveur relié à ce service.</p></div>
     {{end}}
-    {{if $.Viewer.CanWrite "billing"}}
+    {{if $.Viewer.CanWrite "customers"}}
     <div class="toolbar">
       {{if eq (print $s.Status) "suspended"}}
       <a class="btn" href="/facturation/services/{{refURL $s.Ref}}/reactiver">{{icon "play"}}Réactiver…</a>
@@ -38,23 +38,27 @@
       <a class="btn btn-ghost" href="/facturation/services/{{refURL $s.Ref}}/reactiver">{{icon "play"}}Réactiver…</a>
       {{end}}
     </div>
-    <p class="hint">{{icon "shield"}}Cairn relit les sources, affiche le plan et demande de retaper l'identifiant avant d'agir. Tout est inscrit au journal.</p>
+    <p class="hint">{{icon "shield"}}Cairn relit les sources, affiche le plan et demande de retaper l'identifiant avant d'agir. Tout est inscrit dans l'historique.</p>
     {{else}}
-    <p class="hint">{{icon "lock"}}<span>Suspendre ou réactiver demande un compte avec le rôle Facturation, ou en ligne de commande : <code>cairn suspend -service {{$s.Ref}}</code></span></p>
+    <p class="hint">{{icon "lock"}}<span>Suspendre ou réactiver demande un compte Staff, CEO ou Administrateur, ou en ligne de commande : <code>cairn suspend -service {{$s.Ref}}</code></span></p>
     {{end}}
   </section>
 </div>
 
+{{if $.Viewer.CanRead "issues"}}
 <section class="card flush">
   <header class="card-head"><h2>Anomalies</h2></header>
   {{template "findings" $d.Findings}}
 </section>
-<div class="grid grid-1-1">
+{{end}}
+<div class="grid {{if $.Viewer.CanRead "finance"}}grid-1-1{{end}}">
+  {{if $.Viewer.CanRead "finance"}}
   <section class="card flush">
     <header class="card-head"><h2>Paiements</h2></header>
     {{template "receipts" $d.Receipts}}
     {{if $d.More}}<footer class="card-foot">{{$d.More}} paiement{{if gt $d.More 1}}s{{end}} plus ancien{{if gt $d.More 1}}s{{end}}{{with $d.BookURL}} · <a href="{{.}}">Voir dans le livre des recettes {{icon "arrow"}}</a>{{end}}</footer>{{end}}
   </section>
+  {{end}}
   <section class="card flush">
     <header class="card-head"><h2>Actions sur ce service</h2></header>
     {{template "auditRows" $d.Audit}}

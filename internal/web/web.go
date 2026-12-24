@@ -1,6 +1,6 @@
 // Package web serves the Cairn console and its API: server-rendered HTML,
-// one stylesheet, no JavaScript. The console is split into spaces
-// (Facturation, Infra, Réseau, Système), each open to one role. Actions
+// one stylesheet, no JavaScript. Each page asks for a permission, which
+// the account's roles give or not (store/perms.go). Actions
 // need an account, a same-origin form with a CSRF token, and are written
 // to the audit log.
 package web
@@ -106,10 +106,10 @@ func (s *Server) Handler() (http.Handler, error) {
 	}
 
 	const (
-		bill = store.RoleBilling
-		infr = store.RoleInfra
-		netw = store.RoleNetwork
-		adm  = store.RoleAdmin
+		cust = store.PermCustomers
+		fin  = store.PermFinance
+		infr = store.PermInfra
+		netw = store.PermNetwork
 	)
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServerFS(static))))
@@ -126,26 +126,26 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /compte/2fa/desactiver", s.writer("", s.totpDisable))
 	mux.HandleFunc("POST /compte/2fa/codes", s.writer("", s.totpNewCodes))
 
-	// Vue d'ensemble: every account.
+	// Every account; each block of the dashboard asks for its permission.
 	mux.HandleFunc("GET /{$}", s.dashboard)
-	mux.HandleFunc("GET /anomalies", s.anomalies)
+	mux.HandleFunc("GET /anomalies", s.space(store.PermIssues, s.anomalies))
 
 	// Facturation.
-	mux.HandleFunc("GET /facturation/clients", s.space(bill, s.customers))
-	mux.HandleFunc("GET /facturation/clients/{ref}", s.space(bill, s.customer))
-	mux.HandleFunc("GET /facturation/services", s.space(bill, s.services))
-	mux.HandleFunc("GET /facturation/services/{ref}", s.space(bill, s.service))
-	mux.HandleFunc("GET /facturation/services/{ref}/{op}", s.writer(bill, s.actionPlan))
-	mux.HandleFunc("POST /facturation/services/{ref}/{op}", s.writer(bill, s.actionRun))
-	mux.HandleFunc("GET /facturation/rentabilite", s.space(bill, s.financeReport))
-	mux.HandleFunc("GET /facturation/rentabilite.csv", s.space(bill, s.financeReportCSV))
-	mux.HandleFunc("GET /facturation/livre", s.space(bill, s.ledger))
-	mux.HandleFunc("GET /facturation/livre.csv", s.space(bill, s.ledgerCSV))
-	mux.HandleFunc("GET /facturation/livre/nouvelle", s.writer(bill, s.entryForm))
-	mux.HandleFunc("POST /facturation/livre/nouvelle", s.writer(bill, s.entryAdd))
-	mux.HandleFunc("GET /facturation/livre/{seq}/annuler", s.writer(bill, s.cancelForm))
-	mux.HandleFunc("POST /facturation/livre/{seq}/annuler", s.writer(bill, s.cancelEntry))
-	mux.HandleFunc("POST /facturation/import", s.writer(bill, s.syncPayments))
+	mux.HandleFunc("GET /facturation/clients", s.space(cust, s.customers))
+	mux.HandleFunc("GET /facturation/clients/{ref}", s.space(cust, s.customer))
+	mux.HandleFunc("GET /facturation/services", s.space(cust, s.services))
+	mux.HandleFunc("GET /facturation/services/{ref}", s.space(cust, s.service))
+	mux.HandleFunc("GET /facturation/services/{ref}/{op}", s.writer(cust, s.actionPlan))
+	mux.HandleFunc("POST /facturation/services/{ref}/{op}", s.writer(cust, s.actionRun))
+	mux.HandleFunc("GET /facturation/rentabilite", s.space(fin, s.financeReport))
+	mux.HandleFunc("GET /facturation/rentabilite.csv", s.space(fin, s.financeReportCSV))
+	mux.HandleFunc("GET /facturation/livre", s.space(fin, s.ledger))
+	mux.HandleFunc("GET /facturation/livre.csv", s.space(fin, s.ledgerCSV))
+	mux.HandleFunc("GET /facturation/livre/nouvelle", s.writer(fin, s.entryForm))
+	mux.HandleFunc("POST /facturation/livre/nouvelle", s.writer(fin, s.entryAdd))
+	mux.HandleFunc("GET /facturation/livre/{seq}/annuler", s.writer(fin, s.cancelForm))
+	mux.HandleFunc("POST /facturation/livre/{seq}/annuler", s.writer(fin, s.cancelEntry))
+	mux.HandleFunc("POST /facturation/import", s.writer(fin, s.syncPayments))
 
 	// Infra.
 	mux.HandleFunc("GET /infra/serveurs", s.space(infr, s.servers))
@@ -158,19 +158,21 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /reseau", s.space(netw, s.network))
 
 	// Système.
-	mux.HandleFunc("GET /systeme/journal", s.space(adm, s.audit))
-	mux.HandleFunc("GET /systeme/sources", s.space(adm, s.sources))
-	mux.HandleFunc("GET /systeme/api", s.space(adm, s.apiDocs))
-	mux.HandleFunc("GET /systeme/jetons", s.space(adm, s.tokens))
-	mux.HandleFunc("POST /systeme/jetons", s.writer(adm, s.tokenCreate))
-	mux.HandleFunc("POST /systeme/jetons/{id}/revoquer", s.writer(adm, s.tokenRevoke))
-	mux.HandleFunc("GET /systeme/comptes", s.space(adm, s.users))
-	mux.HandleFunc("POST /systeme/comptes", s.writer(adm, s.userCreate))
-	mux.HandleFunc("POST /systeme/comptes/{name}/desactiver", s.writer(adm, s.userDisable))
-	mux.HandleFunc("POST /systeme/comptes/{name}/mot-de-passe", s.writer(adm, s.userReset))
-	mux.HandleFunc("POST /systeme/comptes/{name}/2fa/retirer", s.writer(adm, s.userTOTPOff))
+	mux.HandleFunc("GET /systeme/journal", s.space(store.PermAudit, s.audit))
+	mux.HandleFunc("GET /systeme/sources", s.space(store.PermSources, s.sources))
+	mux.HandleFunc("GET /systeme/api", s.space(store.PermTokens, s.apiDocs))
+	mux.HandleFunc("GET /systeme/jetons", s.space(store.PermTokens, s.tokens))
+	mux.HandleFunc("POST /systeme/jetons", s.writer(store.PermTokens, s.tokenCreate))
+	mux.HandleFunc("POST /systeme/jetons/{id}/revoquer", s.writer(store.PermTokens, s.tokenRevoke))
+	mux.HandleFunc("GET /systeme/comptes", s.space(store.PermUsers, s.users))
+	mux.HandleFunc("POST /systeme/comptes", s.writer(store.PermUsers, s.userCreate))
+	mux.HandleFunc("GET /systeme/comptes/{name}/roles", s.writer(store.PermUsers, s.userRoles))
+	mux.HandleFunc("POST /systeme/comptes/{name}/roles", s.writer(store.PermUsers, s.userSetRoles))
+	mux.HandleFunc("POST /systeme/comptes/{name}/desactiver", s.writer(store.PermUsers, s.userDisable))
+	mux.HandleFunc("POST /systeme/comptes/{name}/mot-de-passe", s.writer(store.PermUsers, s.userReset))
+	mux.HandleFunc("POST /systeme/comptes/{name}/2fa/retirer", s.writer(store.PermUsers, s.userTOTPOff))
 
-	s.statusRoutes(mux) // Infra › Statut, Infra › Annonces
+	s.statusRoutes(mux) // Communication
 
 	// Addresses of earlier versions, for bookmarks.
 	for old, now := range legacyPaths {
@@ -273,6 +275,7 @@ func cacheStatic(next http.Handler) http.Handler {
 // view is what every template receives.
 type view struct {
 	Title    string
+	Desc     string // one plain sentence under the title of a menu page
 	Nav      string // active menu entry
 	Crumbs   []crumb
 	Snapshot snapshotInfo
@@ -378,6 +381,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	if v.Viewer == nil {
 		v.Viewer = &viewer{Anonymous: true}
 	}
+	if v.Desc == "" && status == http.StatusOK {
+		v.Desc = navDesc(r.URL.Path)
+	}
 	if v.Viewer.sessionID != "" && v.Flash == nil {
 		v.Flash = s.sessions.takeFlash(v.Viewer.sessionID)
 	}
@@ -417,6 +423,7 @@ func (s *Server) renderBare(w http.ResponseWriter, r *http.Request, status int, 
 type errorData struct {
 	Message string
 	Hint    string
+	Roles   []string // roles that open the page
 }
 
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {

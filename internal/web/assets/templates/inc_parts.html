@@ -50,10 +50,10 @@
       <td><a class="code" href="/anomalies?code={{.Code}}">{{.Code}}</a></td>
       <td class="wrap" title="{{.Message}}">{{rule .Code}}</td>
       <td class="refs">
-        {{with .Service}}<a href="/facturation/services/{{refURL .}}">{{icon "receipt"}}{{or $f.ServiceName .ID}}</a>{{end}}
-        {{with .Server}}<a href="{{$f.ServerURL}}">{{icon "server"}}{{or $f.ServerName .ID}}</a>{{end}}
-        {{with .Node}}<a href="{{$f.NodeURL}}">{{icon "cpu"}}{{or $f.NodeName .ID}}</a>{{end}}
-        {{with .DNS}}<a href="/reseau">{{icon "globe"}}{{or $f.DNSName .ID}}</a>{{end}}
+        {{with .Service}}{{if $f.ServiceURL}}<a href="{{$f.ServiceURL}}">{{icon "receipt"}}{{or $f.ServiceName .ID}}</a>{{else}}<span>{{icon "receipt"}}{{or $f.ServiceName .ID}}</span>{{end}}{{end}}
+        {{with .Server}}{{if $f.ServerURL}}<a href="{{$f.ServerURL}}">{{icon "server"}}{{or $f.ServerName .ID}}</a>{{else}}<span>{{icon "server"}}{{or $f.ServerName .ID}}</span>{{end}}{{end}}
+        {{with .Node}}{{if $f.NodeURL}}<a href="{{$f.NodeURL}}">{{icon "cpu"}}{{or $f.NodeName .ID}}</a>{{else}}<span>{{icon "cpu"}}{{or $f.NodeName .ID}}</span>{{end}}{{end}}
+        {{with .DNS}}{{if $f.DNSURL}}<a href="{{$f.DNSURL}}">{{icon "globe"}}{{or $f.DNSName .ID}}</a>{{else}}<span>{{icon "globe"}}{{or $f.DNSName .ID}}</span>{{end}}{{end}}
       </td>
     </tr>
   {{end}}

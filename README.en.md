@@ -22,7 +22,7 @@ Cairn does not replace existing tools. It connects them:
 3. **Status pages**: real-time availability of nodes, panels and services, incident history and uptime.
 4. **Announcements and maintenance**: announcements, scheduled maintenance windows, incident updates and information banners.
 5. **Network and Cloudflare tunnels**: quick setup of Cloudflare tunnels, DNS tracking and detection of orphan IPs.
-6. **Synchronised and safe actions**: suspend / unsuspend with confirmation, role-based access (`billing`, `infra`, `network`, `admin`) and a complete audit log.
+6. **Synchronised and safe actions**: suspend / unsuspend with confirmation, role-based access (CEO, accountant, staff, technician, administrator) and a complete audit log.
 7. **Alerts and integrations**: Discord, Telegram, email and webhook alerts (serious issue, failed action, unreachable source, then back to normal), JSON REST API (`/api/v1`) with scoped tokens and OpenAPI documentation.
 8. **Financial tracking and profitability**: receipts ledger, purchase register, costs per node, contributions and break-even point.
 
@@ -139,22 +139,32 @@ On Windows, double-click `start.bat`: it builds Cairn, loads your tokens from `c
 (template: `cairn.env.example.bat`, ignored by git), starts the console and opens the browser.
 On first run it creates `cairn.json` and `cairn.env.bat` from the templates and opens them in Notepad.
 `start.bat compte` creates your administrator account. `start.bat demo` shows the console with fake data
-and fake systems (account `demo`, password `demo-cairn-2026`): you can try the actions there without risk.
+and fake systems (accounts `demo`, `ceo`, `comptable`, `staff` and `technicien`, password `demo-cairn-2026`: one per role): you can try the actions there without risk.
 
 The console is in French by default; `cairn web -lang en` makes English the default, and everyone can
 switch with the link at the bottom of the menu.
 
-The console is split into spaces, each open to one role:
+Each account has a role, and its menu only shows what concerns it. The server checks the same rights on every page and every action:
 
-| Space | Role | Read | Actions |
-|---|---|---|---|
-| Overview | any account | dashboard, issues | |
-| Billing | `billing` | customers, services, profitability, receipts ledger | suspend / unsuspend a service, record a receipt or a purchase, cancel an entry, import payments |
-| Infra | `infra` | servers, nodes, VMs | refresh the inventory, direct action on the panel when it did not follow billing |
-| Network | `network` | DNS, tunnels | (read-only for now) |
-| System | `admin` | audit log, sources, API documentation | accounts, API tokens |
+| Part of the console | CEO (`ceo`) | Accountant (`accountant`) | Staff (`staff`) | Technician (`tech`) |
+|---|---|---|---|---|
+| Issues | see | | see | see |
+| Customers and services | see, suspend, unsuspend | see | see, suspend, unsuspend | |
+| Accounting and figures | see, entries, import | see, entries, import | | |
+| Servers, machines, backups | see | | see | see, refresh, act on the panel |
+| Domains and network | see | | see | see and act |
+| Status page and notices | see, publish | | see, publish | see, publish |
+| Action history | see | | | |
+| Connected systems | see | | | see |
+| Team and roles | see | | | |
+| API tokens | | | | |
 
-`admin` opens every space. Each action reads the sources again, shows the plan, asks you to retype
+`admin` does everything, including creating accounts, changing roles and managing API tokens. Amounts (payments, machine costs)
+only show to roles that have accounting. An account can hold several roles: the rights add up.
+The former roles still work: `billing` (customers, services and accounting), `infra` (servers, status page) and
+`network` (network), each with the issues.
+
+Each action reads the sources again, shows the plan, asks you to retype
 the ID involved, then goes to the audit log (intent before, result after, under the account's name).
 Forms are protected (CSRF token, same origin), sessions expire after 2 h of inactivity
 and close when the password changes or the account is disabled.
@@ -162,13 +172,14 @@ Server-side rendering, a single stylesheet (light and dark theme), no JavaScript
 
 **Two-factor login.** Each account can turn it on in My account: scan the QR code with an authenticator app, then
 sign-in asks for a 6-digit code after the password. Ten single-use recovery codes are shown once. Lost phone: another
-administrator removes it in System › Accounts, or `cairn user 2fa-off -name NAME` on the server.
+administrator removes it in Settings › Team and roles, or `cairn user 2fa-off -name NAME` on the server.
 `cairn web -require-2fa` makes it mandatory for every account.
 
 ```sh
 go run ./cmd/cairn user add -name admin -roles admin        # initial password drawn at random, shown once
-go run ./cmd/cairn user add -name accounting -roles billing
+go run ./cmd/cairn user add -name accounting -roles accountant
 go run ./cmd/cairn user list
+go run ./cmd/cairn user roles -name accounting -roles staff      # changes the role, effective at once
 go run ./cmd/cairn user passwd -name accounting             # new password, shown once
 go run ./cmd/cairn user disable -name accounting            # disabled, never deleted (the audit log keeps who did what)
 go run ./cmd/cairn web -refresh 15m -finance finance.json   # http://127.0.0.1:8080
@@ -190,8 +201,9 @@ Demo console without `start.bat`: `CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./inter
 The console exposes a JSON API under `/api/v1`: read access to everything the console shows, with the same filters,
 and the same actions. Each tool gets its own token, limited to its scopes:
 `billing`, `infra`, `network`, `audit` to read, `billing:write` and `infra:write` to act.
+Finer ones: `customers` and `finance` (the two halves of `billing`, with `:write` to act), `status` and `issues` to read.
 Only a SHA-256 fingerprint of the token is stored; creation and revocation are logged.
-Tokens are managed in System › API tokens, or on the command line:
+Tokens are managed in Settings › API tokens, or on the command line:
 
 ```sh
 go run ./cmd/cairn token create -name grafana -scopes billing,infra -days 365   # shown only once
@@ -215,7 +227,7 @@ curl -X POST -H "Authorization: Bearer cairn_…" -H "Content-Type: application/
 | `POST /api/v1/finance/sync` | `billing:write` | imports paid invoices |
 | `POST /api/v1/inventory/refresh` | `infra:write` | reads the sources again, saves the inventory |
 
-The full list is in the console (System › API documentation) and as OpenAPI 3.1 at `/api/v1/openapi.json`,
+The full list is in the console (Settings › API documentation) and as OpenAPI 3.1 at `/api/v1/openapi.json`,
 generated from the same table as the router. Amounts as decimal strings (`"12.50"`), 10 requests per second.
 The audit log names the author `api:<token name>/<id>`. API error messages are in French for now.
 
