@@ -1,0 +1,86 @@
+# Cairn : guide pour les agents
+
+Cairn est une console open source (Go, MongoDB, Apache 2.0) qui relie les outils d'un hébergeur sans les remplacer :
+facturation (ClientXCMS, WHMCS), panels (Pterodactyl, Pelican), Proxmox, Cloudflare et sauvegardes.
+Il lit, compare, signale les écarts et, après confirmation, suspend ou réactive un service. Il tient aussi la comptabilité
+et publie une page de statut.
+
+## Avant de commencer
+
+1. `git status` et `git log -5` : ne touche pas à des changements qui ne sont pas les tiens.
+2. Charge **uniquement** les skills utiles à la tâche (tableau ci-dessous).
+3. Cherche le symbole ou la route (`grep -rn`), puis lis les fichiers trouvés. N'ouvre pas des dossiers entiers.
+4. Vérifie dans le code qu'une fonction existe : la documentation décrit aussi des choses prévues.
+
+| Tâche | Skill |
+|---|---|
+| Première prise en main, lancer Cairn, utiliser la CLI ou l'API | `cairn-core` |
+| Savoir où va un changement, modèle de données, stockage, ajouter une commande ou une règle d'écart | `cairn-architecture` |
+| Relier un nouveau système, corriger un adaptateur existant | `cairn-adapter-development` |
+| Système d'extensions (pas encore codé) | `cairn-extension-development` |
+| Comptes, rôles, jetons, secrets, formulaires, toute écriture vers un système | `cairn-security` |
+| Lancer, écrire ou réparer des tests | `cairn-testing` |
+| Page, menu, style, texte français et anglais de la console | `cairn-ui` |
+| README, docs, configuration d'exemple | `cairn-documentation` |
+| CI, version, image Docker, binaires | `cairn-release` |
+
+Chaque skill est dans `.agents/skills/<nom>/SKILL.md`. Si ton outil ne charge pas les skills tout seul, ouvre ce fichier.
+
+## Règles à ne jamais enfreindre
+
+- **Pas de système réel sans demande explicite.** Travaille avec les tests et la démo. Un `cairn.json` présent sur la
+  machine désigne de vrais systèmes : même une commande en lecture seule les contacte.
+- **Demande avant toute écriture réelle** : suspension, réactivation, livre des recettes, comptes, jetons, envoi d'alertes,
+  annonces publiques, tâches planifiées. Ne retape jamais une confirmation à la place de la personne.
+- **Aucun secret** dans le code, les tests, les journaux, les messages de commit ou tes réponses. N'ouvre pas `cairn.env.bat`,
+  `deploy/cairn.env`, `cairn.key` ni un autre fichier de secrets.
+- **Pas de push, de tag, de publication ni de déploiement** sans accord explicite. Un tag `v*` publie une version.
+- **Rien de propre à un hébergeur** : ni marque, ni produit, ni API privée, ni règle commerciale.
+- **Ne dis pas qu'une chose marche sans l'avoir essayée.** Pas de fausse donnée présentée comme réelle, pas de bouton sans effet.
+
+## Limites d'architecture
+
+- Go et MongoDB. La seule dépendance directe est le pilote MongoDB, isolé dans `internal/store/mongostore`.
+  Préfère la bibliothèque standard ; toute nouvelle dépendance se justifie et se valide avant.
+- Console rendue côté serveur, **sans JavaScript**.
+- `Collect` ne fait que lire. Une source en panne n'arrête pas les autres.
+- Le journal d'audit et le livre des recettes sont en ajout seul.
+- Les installations existantes doivent continuer à marcher : clés de `cairn.json`, routes, données MongoDB, codes d'écart.
+- Améliore l'existant avant d'ajouter. Ne supprime pas une fonction sans accord.
+
+## Vérifier un changement
+
+```sh
+go vet ./...
+go test ./internal/drift              # d'abord le paquet modifié
+go test ./...                         # puis tout, comme la CI
+```
+
+La CI vérifie aussi `gofmt` avec la version de Go de `go.mod` ; une version plus récente signale de faux écarts
+(voir `cairn-testing`).
+
+## Conventions
+
+- Code, commentaires et noms en anglais. Textes de la console, documentation, commits et pull requests en français.
+- Tout nouveau texte de la console a sa traduction anglaise.
+- Montants en centimes entiers (`finance.Cents`), jamais en nombre à virgule.
+- Décision technique importante : ajoute une entrée numérotée dans `docs/DESIGN.md`, section 11. Relis cette section avant de
+  rouvrir un choix.
+
+## Où regarder
+
+| Sujet | Fichier |
+|---|---|
+| Fonctions, droits des clés, exemples de commandes | `README.md` |
+| Conception, règles, décisions | `docs/DESIGN.md` |
+| Avancement, limites connues | `docs/ROADMAP.md` |
+| Livre des recettes, cotisations | `docs/FINANCE.md` |
+| Sauvegardes | `docs/BACKUPS.md` |
+| Page de statut, annonces, incidents | `docs/STATUS.md` |
+| Rôles et permissions | `internal/store/perms.go` |
+| Menu de la console | `internal/web/nav.go` |
+| Installation et sécurité en production | `docs/INSTALL.md` |
+| Modèle commun et interfaces | `internal/core/model.go` |
+| Routes de la console | `internal/web/web.go` |
+| Routes de l'API | `internal/web/apispec.go` |
+| Lien entre configuration et adaptateurs | `internal/cli/collect.go` |
