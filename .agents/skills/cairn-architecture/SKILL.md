@@ -34,6 +34,7 @@ cairn.json (facultatif) + variables d'environnement
 | `internal/settings` | sources, tâches, alertes, finances et fiches saisies dans la console |
 | `internal/cflink`, `internal/secret` | comptes Cloudflare liés dans la console, jetons chiffrés |
 | `internal/extension` | extensions : installation, surveillance, permissions, événements, isolation |
+| `internal/brand`, `internal/distribution` | nom, couleur, logos ; dossier de distribution. Ordre : console, fichiers, distribution, Cairn |
 | `sdk` | ce qu'importe l'auteur d'une extension : contrat public `v1`, sans dépendance à `internal` |
 | `internal/store` | interfaces ; `internal/store/mongostore` en production, `internal/store/memory` pour les tests |
 | `internal/cli` | sous-commandes |

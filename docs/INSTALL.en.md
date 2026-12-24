@@ -184,6 +184,11 @@ The secrets of the [alerts](../README.en.md#alerts) go in the same file as the s
 
 Linux 5.13 or newer with Landlock enabled (`cat /sys/kernel/security/lsm`) is required, and Cairn must not run as root: otherwise it refuses to start an extension.
 
+## Your name, logo and extensions
+
+The `CAIRN_DISTRIBUTION` variable gives the folder of a [custom distribution](DISTRIBUTION.md) (in French). Set it in the
+environment of the customer portal too. For the name, logo and colour alone, the Appearance page of the console is enough.
+
 ## Language
 
 The console is in French by default. `cairn web -lang en` makes English the default; everyone can switch

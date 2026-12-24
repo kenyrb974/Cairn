@@ -87,6 +87,7 @@ func TestEnglishConsole(t *testing.T) {
 		"/anomalies":                        {"Rules"},
 		"/facturation/rentabilite":          {"Revenue", "Break-even", "Dec 2026", "Estimated CFE"},
 		"/facturation/rentabilite?node=eu1": {"Filter active"},
+		appearancePath:                      {"Name, colour and logo", "Download my distribution", "the one of Cairn"},
 		"/facturation/livre":                {"Register intact"},
 		"/facturation/livre?kind=purchase":  {"Purchase register"},
 		"/systeme/journal":                  {"Succeeded"},

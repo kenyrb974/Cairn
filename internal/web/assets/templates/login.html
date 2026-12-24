@@ -5,16 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex, nofollow">
-<title>Connexion · Cairn</title>
+<title>Connexion · {{brandName}}</title>
 <link rel="stylesheet" href="{{asset "cairn.css"}}">
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+{{brandHead}}
 </head>
 <body class="login-body">
 {{$d := .Data}}
 <main class="login">
   <div class="brand login-brand">
-    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="25" rx="11" ry="4.5"/><ellipse cx="16" cy="16.5" rx="8" ry="3.8"/><ellipse cx="16" cy="9" rx="5" ry="3"/></svg>
-    <span class="brand-name">Cairn</span>
+    {{brandMark}}
+    <span class="brand-name">{{brandName}}</span>
   </div>
   <section class="card">
     {{if $d.NoAccount}}
@@ -25,7 +25,7 @@
     <p><a class="btn" href="/">Ouvrir la console</a></p>
     {{else if $d.Challenge}}
     <h1>Code de vérification</h1>
-    <p class="muted">Ouvre ton application d'authentification et tape le code à 6 chiffres de Cairn pour <strong>{{$d.Name}}</strong>. Sans ton téléphone, un code de secours fonctionne aussi.</p>
+    <p class="muted">Ouvre ton application d'authentification et tape le code à 6 chiffres de {{brandName}} pour <strong>{{$d.Name}}</strong>. Sans ton téléphone, un code de secours fonctionne aussi.</p>
     {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
     <form class="form" method="post" action="/connexion/code">
       <input type="hidden" name="challenge" value="{{$d.Challenge}}">

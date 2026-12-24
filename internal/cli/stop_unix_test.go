@@ -52,7 +52,7 @@ func TestSIGTERMStopsCleanly(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- Run([]string{"web", "-config", cfg, "-listen", "127.0.0.1:0", "-refresh", "1m"}, Env{
-			In: strings.NewReader(""), Out: log, Err: log, Getenv: func(string) string { return "x" },
+			In: strings.NewReader(""), Out: log, Err: log, Getenv: everyVar("x"),
 			OpenStore: func(context.Context, *config.Config) (store.Store, error) { return st, nil },
 		})
 	}()

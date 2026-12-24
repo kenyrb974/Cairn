@@ -188,6 +188,11 @@ Les [extensions](EXTENSIONS.md) ont besoin d'un dossier où Cairn peut écrire, 
 
 Il faut Linux 5.13 ou plus récent avec Landlock actif (`cat /sys/kernel/security/lsm`), et Cairn ne doit pas tourner en root : sinon il refuse de lancer une extension.
 
+## Ton nom, ton logo, tes extensions
+
+La variable `CAIRN_DISTRIBUTION` donne le dossier d'une [distribution personnalisée](DISTRIBUTION.md). Mets-la aussi dans
+l'environnement de l'espace client. Pour le nom, le logo et la couleur seuls, la page Apparence de la console suffit.
+
 ## Langue
 
 La console est en français par défaut. `cairn web -lang en` la met en anglais par défaut ; chacun peut changer

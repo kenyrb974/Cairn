@@ -2,7 +2,7 @@
 {{$d := .Data}}
 <div class="grid grid-1-1">
   <section class="card">
-    <header class="card-head"><h2>1. Ajoute Cairn dans ton application</h2></header>
+    <header class="card-head"><h2>1. Ajoute {{brandName}} dans ton application</h2></header>
     {{if $d.Required}}<div class="banner banner-warn inline" role="status">{{icon "alert"}}<div>Cette console exige la double authentification : active-la pour continuer.</div></div>{{end}}
     <p class="muted">Scanne ce code avec ton application d'authentification (Aegis, 2FAS, Google Authenticator, Microsoft Authenticator, Bitwarden…).</p>
     {{if $d.QR}}<div class="qr">{{$d.QR}}</div>{{end}}

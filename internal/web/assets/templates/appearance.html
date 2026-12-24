@@ -1,0 +1,45 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "settings"}}
+{{template "settingsTabs" "appearance"}}
+<div class="grid grid-1-1">
+  <section class="card form-card">
+    <header class="card-head"><h2>Nom, couleur et logo</h2></header>
+    {{template "formError" $d.Error}}
+    <p class="muted">Ils habillent cette console, la page de statut et l'espace client. Un champ vide garde {{if $d.Dist}}celui de la distribution{{else}}celui de Cairn{{end}}.</p>
+    {{if $write}}
+    <form class="form" method="post" action="/systeme/reglages/apparence" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">Nom</span><input name="name" value="{{print $d.Set.Name}}" maxlength="40" placeholder="{{print $d.Name}}"></label>
+      <label class="check"><input type="checkbox" name="own_color" value="1" {{if $d.Set.Color}}checked{{end}}><span>Utiliser ma couleur<span class="sub">Elle est éclaircie ou foncée s'il le faut, pour rester lisible en thème clair et en thème sombre.</span></span></label>
+      <label class="field"><span class="field-label">Couleur</span><input type="color" name="color" value="{{print $d.Color}}"></label>
+      <label class="field"><span class="field-label">Logo : SVG ou PNG, 256 Ko au plus</span><input type="file" name="logo" accept=".svg,.png"></label>
+      {{if $d.Set.Logo}}<label class="check"><input type="checkbox" name="no_logo" value="1"><span>Retirer le logo enregistré</span></label>{{end}}
+      <label class="field"><span class="field-label">Logo pour le thème sombre, facultatif</span><input type="file" name="logo_dark" accept=".svg,.png"></label>
+      {{if $d.Set.LogoDark}}<label class="check"><input type="checkbox" name="no_logo_dark" value="1"><span>Retirer le logo du thème sombre</span></label>{{end}}
+      <label class="field"><span class="field-label">Icône de l'onglet, facultative : le logo sinon</span><input type="file" name="icon" accept=".svg,.png"></label>
+      {{if $d.Set.Icon}}<label class="check"><input type="checkbox" name="no_icon" value="1"><span>Retirer l'icône enregistrée</span></label>{{end}}
+      <div><button class="btn" type="submit">Enregistrer</button></div>
+    </form>
+    {{end}}
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Distribution</h2>{{with $d.Dist}}<span class="badge badge-info">{{print .Name}} {{print .Version}}</span>{{end}}</header>
+    {{if $d.Dist}}
+    <p>Cette console est livrée avec une distribution : son apparence et ses réglages valent tant que tu n'en choisis pas d'autres ici.</p>
+    {{if $d.Exts}}
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Extension livrée</th><th>État</th></tr></thead>
+      <tbody>{{range $d.Exts}}<tr><td>{{print .ID}}</td><td class="wrap"><span class="badge badge-{{.Tone}}">{{.State}}</span></td></tr>{{end}}</tbody>
+    </table>
+    </div>
+    {{end}}
+    {{else}}
+    <p>Une distribution est un dossier qui garde ton nom, ton logo, tes extensions et tes réglages par défaut. Posé à côté du Cairn public, il en fait ta version, sans toucher au code : tu continues à recevoir les mises à jour.</p>
+    {{end}}
+    <p class="muted">Le fichier contient l'apparence en cours, la langue et les tâches automatiques. Il ne contient ni jeton, ni système, ni client, ni la suspension des impayés. Les extensions s'y ajoutent à la main.</p>
+    <p><a class="btn btn-ghost" href="/systeme/reglages/apparence/distribution.zip">{{icon "download"}}Télécharger ma distribution</a></p>
+  </section>
+</div>
+{{end}}

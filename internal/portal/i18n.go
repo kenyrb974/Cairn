@@ -3,6 +3,7 @@ package portal
 import (
 	"fmt"
 	"html/template"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -99,6 +100,7 @@ func (s *Server) parse() error {
 	s.pages = map[string]*template.Template{}
 	for _, lang := range languages {
 		funcs := s.funcs(lang)
+		maps.Copy(funcs, s.Brand.Funcs())
 		add := func(layout string, names []string) error {
 			for _, name := range names {
 				t, err := template.New(layout+".html").Funcs(funcs).ParseFS(templates, "templates/"+layout+".html", "templates/parts.html", "templates/"+name+".html")

@@ -21,7 +21,6 @@ import (
 // does the same from the command line.
 
 const (
-	totpIssuer    = "Cairn"
 	recoveryCount = 10
 )
 
@@ -41,7 +40,7 @@ func (s *Server) totpView(r *http.Request, status int, problem string) (view, in
 		s.sessions.setPendingTOTP(v.sessionID, secret)
 	}
 	d := totpSetupData{Secret: totp.Group(secret), Error: problem, Required: s.RequireTOTP}
-	if code, err := qr.Encode(totp.URI(totpIssuer, v.Name(), secret)); err == nil {
+	if code, err := qr.Encode(totp.URI(s.Brand.Name(), v.Name(), secret)); err == nil {
 		d.QR = template.HTML(code.SVG()) // built here from digits and fixed markup only
 	}
 	return view{Title: "Double authentification", Nav: "account", Snapshot: snap, Back: "/compte/2fa",

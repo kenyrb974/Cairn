@@ -68,6 +68,7 @@ func TestEveryPageRenders(t *testing.T) {
 		"/facturation/livre":               {"Registre intègre", "FAC-2026-001"},
 		"/facturation/livre?kind=purchase": {"Registre des achats", "ACH-001"},
 		"/systeme/journal":                 {"suspend", "Réussie"},
+		appearancePath:                     {"Nom, couleur et logo", "Télécharger ma distribution", "<title>Apparence · Cairn</title>"},
 		"/systeme/sources":                 {"ClientXCMS", "Liens fiables"},
 		"/healthz":                         {"ok"},
 		"/systeme/api":                     {"/api/v1/services", "cairn token create", "per_page"},

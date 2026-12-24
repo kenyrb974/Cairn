@@ -9,6 +9,7 @@
 package alert
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -43,7 +44,11 @@ type Event struct {
 	Lines    []string  `json:"lines,omitempty"`
 	Resolved bool      `json:"resolved"` // back to normal
 	Time     time.Time `json:"time"`
+	// App is the name the console was given, "Cairn" when empty.
+	App string `json:"-"`
 }
+
+func (e Event) app() string { return cmp.Or(e.App, "Cairn") }
 
 // maxLines keeps messages under the channels' limits (Discord: 2000
 // characters).
@@ -59,7 +64,7 @@ func (e Event) Text() string {
 		mark = "🔔"
 	}
 	oneLine := strings.NewReplacer("\r", " ", "\n", " ")
-	sb.WriteString(mark + " Cairn : " + oneLine.Replace(e.Title))
+	sb.WriteString(mark + " " + e.app() + " : " + oneLine.Replace(e.Title))
 	for i, l := range e.Lines {
 		if i == maxLines {
 			fmt.Fprintf(&sb, "\n… et %d autre(s)", len(e.Lines)-maxLines)
@@ -86,6 +91,8 @@ type Monitor struct {
 	Repeat time.Duration
 	Now    func() time.Time
 	Logf   func(format string, args ...any)
+	// App names the sender in the messages (nil: Cairn).
+	App func() string
 
 	mu     sync.Mutex
 	active map[string]*problem
@@ -104,6 +111,13 @@ func (m *Monitor) now() time.Time {
 		return m.Now()
 	}
 	return time.Now()
+}
+
+func (m *Monitor) app() string {
+	if m.App == nil {
+		return ""
+	}
+	return m.App()
 }
 
 func (m *Monitor) logf(format string, args ...any) {
@@ -288,6 +302,7 @@ func (m *Monitor) Extension(ctx context.Context, name, title string, lines []str
 // send delivers to every channel that wants the kind. A channel that
 // fails is logged and does not stop the others.
 func (m *Monitor) send(ctx context.Context, e Event) {
+	e.App = m.app()
 	for _, n := range m.channels() {
 		if !n.Wants(e.Kind) {
 			continue
@@ -306,7 +321,7 @@ func (m *Monitor) Test(ctx context.Context) map[string]error {
 	if m == nil {
 		return out
 	}
-	e := Event{Kind: KindTest, Title: "message de test", Lines: []string{"Les alertes de Cairn arrivent bien sur ce canal."}, Time: m.now()}
+	e := Event{Kind: KindTest, Title: "message de test", Lines: []string{"Les alertes de Cairn arrivent bien sur ce canal."}, Time: m.now(), App: m.app()}
 	for _, n := range m.channels() {
 		c, cancel := context.WithTimeout(ctx, 20*time.Second)
 		out[n.Name()] = n.Send(c, e)

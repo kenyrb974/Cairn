@@ -54,6 +54,18 @@ func portalSetup(flags *flag.FlagSet) func(Env) error {
 		if err := checkListen(*listen, useTLS || *tlsProxy, true); err != nil {
 			return err
 		}
+		dist, err := openDistribution(env)
+		if err != nil {
+			return err
+		}
+		given := map[string]bool{}
+		flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
+		if !given["tz"] {
+			*tz = dist.TimeZone(*tz)
+		}
+		if !given["lang"] {
+			*lang = dist.Lang(*lang)
+		}
 		loc, err := time.LoadLocation(*tz)
 		if err != nil {
 			return fmt.Errorf("time zone %q: %w", *tz, err)
@@ -77,7 +89,8 @@ func portalSetup(flags *flag.FlagSet) func(Env) error {
 		}
 		defer closeStore()
 
-		srv := &portal.Server{Store: st, Loc: loc, Version: Version, Lang: *lang, BehindTLSProxy: *tlsProxy, Box: portalBox(env, *path), Logf: logf}
+		srv := &portal.Server{Store: st, Loc: loc, Version: Version, Lang: *lang, BehindTLSProxy: *tlsProxy, Box: portalBox(env, *path), Logf: logf,
+			Brand: liveBrand(dist, st, logf)}
 		h, err := srv.Handler()
 		if err != nil {
 			return err

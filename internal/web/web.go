@@ -21,8 +21,10 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/cflink"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/distribution"
 	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/oidc"
@@ -82,6 +84,10 @@ type Server struct {
 	PortalBox *secret.Box
 	// PortalOIDC checks a provider before it is saved.
 	PortalOIDC *oidc.Client
+	// Brand is how the console looks (nil: Cairn as it comes), Distribution
+	// what this Cairn was packaged with (nil: nothing).
+	Brand        *brand.Live
+	Distribution *distribution.Distribution
 	// Extensions installs and configures them; Running shows those that
 	// run. Nil: none.
 	Extensions *extension.Admin
@@ -130,6 +136,9 @@ func (s *Server) Handler() (http.Handler, error) {
 	}
 	if s.Logf == nil {
 		s.Logf = func(string, ...any) {}
+	}
+	if bs, ok := s.Store.(brand.Store); ok && s.Brand == nil {
+		s.Brand = &brand.Live{Store: bs, Logf: s.Logf}
 	}
 	if err := s.parseTemplates(); err != nil {
 		return nil, err
@@ -238,7 +247,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /systeme/comptes/{name}/2fa/retirer", s.writer(store.PermUsers, s.userTOTPOff))
 
 	s.settingsRoutes(mux) // Configuration
-	s.statusRoutes(mux)   // Communication
+	s.appearanceRoutes(mux)
+	s.statusRoutes(mux) // Communication
 	s.extensionRoutes(mux)
 
 	// Addresses of earlier versions, for bookmarks.
@@ -256,6 +266,7 @@ func (s *Server) Handler() (http.Handler, error) {
 
 	root := http.NewServeMux()
 	root.Handle("/api/", s.apiHandler()) // bearer tokens, not console sessions
+	root.Handle("GET "+brand.Prefix, s.Brand.Handler())
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("ok\n"))
