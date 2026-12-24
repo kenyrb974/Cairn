@@ -12,6 +12,7 @@ description: Préparer une version de Cairn ou modifier la CI, les binaires, l'i
 | `.github/workflows/ci.yml` | sur `main` et les pull requests : `gofmt`, `go vet`, `go test -race` avec MongoDB, `staticcheck`, `govulncheck`, compilation Windows, image sans publication |
 | `.github/workflows/release.yml` | sur un tag `v*` : tests, binaires, `SHA256SUMS`, version GitHub, image sur ghcr.io |
 | `Dockerfile` | binaire statique, image distroless, utilisateur non root |
+| `internal/distribution/scaffold.go` | modèle du `Dockerfile` des distributions : il part de l'image publiée, donc garde son nom et `/usr/local/bin/cairn` |
 | `deploy/compose.yaml`, `deploy/systemd/cairn.service` | installation avec Docker ou systemd |
 
 Cibles : Linux amd64 et arm64, Windows amd64. `CGO_ENABLED=0`. La version est posée par `-ldflags` dans la variable `Version` de `internal/cli/cli.go`.

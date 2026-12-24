@@ -65,24 +65,37 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		if *refresh != 0 && *refresh < time.Minute {
 			return errors.New("-refresh must be at least 1m: the sources have rate limits")
 		}
-		loc, err := time.LoadLocation(*tz)
-		if err != nil {
-			return fmt.Errorf("time zone %q: %w", *tz, err)
-		}
+		given := map[string]bool{}
+		fs.Visit(func(fl *flag.Flag) { given[fl.Name] = true })
 		var tasksCfg *tasks.Config
+		var err error
 		if *tasksFile != "" {
 			if tasksCfg, err = tasks.LoadConfig(*tasksFile); err != nil {
 				return err
 			}
-			asked := false
-			fs.Visit(func(fl *flag.Flag) { asked = asked || fl.Name == "refresh" })
-			if asked && *refresh > 0 && tasksCfg.Inventory != nil && !tasksCfg.Inventory.Disabled {
+			if given["refresh"] && *refresh > 0 && tasksCfg.Inventory != nil && !tasksCfg.Inventory.Disabled {
 				return errors.New("-refresh and the inventory task of -tasks do the same thing: keep one")
 			}
 		}
 		sess, err := f.open(env)
 		if err != nil {
 			return err
+		}
+		if !given["tz"] {
+			*tz = sess.dist.TimeZone(*tz)
+		}
+		if !given["lang"] {
+			*lang = sess.dist.Lang(*lang)
+		}
+		loc, err := time.LoadLocation(*tz)
+		if err != nil {
+			return fmt.Errorf("time zone %q: %w", *tz, err)
+		}
+		if tasksCfg == nil {
+			// An option of the command wins over the distribution.
+			if tasksCfg = sess.dist.Tasks(); tasksCfg != nil && given["refresh"] {
+				tasksCfg.Inventory = nil
+			}
 		}
 		openCtx, cancelOpen := context.WithTimeout(context.Background(), 30*time.Second)
 		st, err := openStore(openCtx, env, sess.cfg)
@@ -111,7 +124,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		busy := &sync.Mutex{} // one action or task on the sources at a time
 		// The monitor and the scheduler always exist: a channel or a task may
 		// be added from the console at any time.
-		alerts := &alert.Monitor{Now: time.Now, Logf: logf}
+		alerts := &alert.Monitor{Now: time.Now, Logf: logf, App: sess.brand.Name}
 		runs, _ := st.(store.TaskRunStore)
 		sched := &tasks.Scheduler{Store: st, Lock: busy, Timeout: 10 * time.Minute, Logf: logf, Alerts: alerts, Runs: runs}
 		apply := func(_ context.Context, state *settings.State) error {
@@ -135,7 +148,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		srv := &web.Server{Store: st, Settings: sess.settings, Scheduler: sched, Loc: loc, Version: Version, StaleAfter: *stale,
 			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang,
 			RequireTOTP: *require2FA, Alerts: alerts, Cloudflare: sess.linker,
-			PortalBox: portalBox(env, f.config)}
+			PortalBox: portalBox(env, f.config), Brand: sess.brand, Distribution: sess.dist}
 		base, cancelBase := context.WithCancel(context.Background())
 		defer cancelBase()
 		srv.Base = base
@@ -146,6 +159,9 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 				Alerts: srv.Alerts, Logf: logf, Zone: *tz, AllowUnconfined: sess.cfg.Extensions.AllowUnconfined}
 			srv.Extensions.Wake, srv.Extensions.Cut = ext.Wake, ext.Cut
 			srv.Running = ext
+			instCtx, cancelInst := context.WithTimeout(context.Background(), 5*time.Minute)
+			sess.dist.Install(instCtx, srv.Extensions, logf)
+			cancelInst()
 		}
 		hasCtx, cancelHas := context.WithTimeout(context.Background(), 30*time.Second)
 		hasAccounts, err := srv.HasAccounts(hasCtx)

@@ -3,9 +3,9 @@
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="/static/cairn.css?v={{.}}">
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">{{end}}
+{{brandHead}}{{end}}
 
-{{define "mark"}}<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="25" rx="11" ry="4.5"/><ellipse cx="16" cy="16.5" rx="8" ry="3.8"/><ellipse cx="16" cy="9" rx="5" ry="3"/></svg>{{end}}
+{{define "mark"}}{{brandMark}}{{end}}
 
 {{define "langSwitch"}}{{if eq lang "en"}}<a href="/langue/fr?next={{.}}" hreflang="fr" lang="fr">Français</a>{{else}}<a href="/langue/en?next={{.}}" hreflang="en" lang="en">English</a>{{end}}{{end}}
 

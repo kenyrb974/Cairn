@@ -64,6 +64,10 @@ func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, 
 			st.Close(ctx)
 			return nil, nil, errConsoleTasks
 		}
+		if cfg == nil && s.dist.Tasks() != nil && !oneShot {
+			st.Close(ctx)
+			return nil, nil, errDistributionTasks
+		}
 		cfg = state.Tasks
 	}
 	if cfg == nil {
@@ -91,6 +95,8 @@ func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, 
 // errConsoleTasks: tasks set in the console are run by cairn web. A second
 // process would run them twice.
 var errConsoleTasks = errors.New("the tasks are set in the console: cairn web runs them, cairn tasks serve is not needed any more")
+
+var errDistributionTasks = errors.New("the tasks come from the distribution: cairn web runs them, cairn tasks serve is not needed")
 
 // file reads tasks.json; nil when the default one does not exist, since
 // the tasks may be set in the console.

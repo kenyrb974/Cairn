@@ -24,6 +24,7 @@ type Store struct {
 	status.MemoryStatus
 	tenant.MemoryStore
 	extensions
+	brands
 	mu     sync.Mutex
 	invs   []*core.Inventory
 	audit  []store.AuditEvent

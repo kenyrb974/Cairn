@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	branding "github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/oidc/oidctest"
 	"github.com/kenyrb974/cairn/internal/secret"
@@ -813,4 +814,24 @@ func TestHeaders(t *testing.T) {
 	if c := res.Header.Get("Set-Cookie"); !strings.Contains(c, "HttpOnly") || !strings.Contains(c, "SameSite=Lax") {
 		t.Errorf("cookie: %q", c)
 	}
+}
+
+// The portal wears the look of the hoster, before any sign-in, and keeps the
+// title chosen for customers.
+func TestBrand(t *testing.T) {
+	b := newBench(t)
+	const logo = `<svg xmlns="http://www.w3.org/2000/svg"/>`
+	b.must(b.st.SaveBrand(context.Background(), branding.Brand{Name: "Démo Cloud", Color: "#e4572e", Logo: &branding.Image{Type: branding.SVG, Data: []byte(logo)}}))
+	v := b.visitor()
+	_, body, _ := v.get("/connexion")
+	contains(t, "/connexion", body, "Chez Hébergeur", branding.Prefix+"logo?v=", branding.Prefix+"couleurs.css?v=")
+	if code, body, _ := v.get(branding.Prefix + "logo"); code != 200 || body != logo {
+		t.Errorf("logo: %d %s", code, body)
+	}
+	set, err := b.st.PortalSettings(context.Background())
+	b.must(err)
+	set.Title = ""
+	b.must(b.st.SavePortalSettings(context.Background(), set))
+	_, body, _ = v.get("/connexion")
+	contains(t, "without a title", body, "Démo Cloud")
 }

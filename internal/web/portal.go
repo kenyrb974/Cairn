@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -209,7 +210,7 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 	}
 	d := portalData{Set: set, CanSeal: s.PortalBox != nil}
 	if d.Set.Title == "" {
-		d.Set.Title = tenant.DefaultTitle
+		d.Set.Title = cmp.Or(s.Brand.Current().Name, tenant.DefaultTitle)
 	}
 	for _, p := range set.Providers {
 		d.Providers = append(d.Providers, portalProvider{p, set.CallbackURL(p.ID)})

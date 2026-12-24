@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"html/template"
+	"maps"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -118,6 +119,7 @@ func (s *Server) funcs() template.FuncMap {
 // in Go are translated, dates follow the language.
 func (s *Server) funcsFor(lang string) template.FuncMap {
 	m := s.funcs()
+	maps.Copy(m, s.Brand.Funcs())
 	c := catalogs[lang]
 	m["lang"] = func() string { return lang }
 	m["tr"] = func(v any) any { return v }

@@ -187,6 +187,12 @@ Ce qui est mesuré, calcul de la disponibilité et reverse proxy : [docs/STATUS.
 plus une API en lecture seule. Chacun ne voit que ce qui est à lui, et la console n'a pas besoin d'être publique.
 Connexion par mot de passe ou par un fournisseur OpenID Connect. Mise en route : [docs/PORTAL.md](docs/PORTAL.md).
 
+## Ta propre version
+
+Mets ton nom, ton logo et ta couleur dans la console (Réglages, Configuration, Apparence). Pour refaire la même installation ailleurs, avec
+tes extensions et tes réglages par défaut, garde le tout dans un dossier : une distribution. Le code de Cairn ne change pas, les mises à jour
+continuent. Guide : [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+
 ## Extensions
 
 Une extension ajoute à Cairn une page, un bloc du tableau de bord, une route d'API ou une réaction aux événements.

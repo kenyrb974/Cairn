@@ -152,6 +152,8 @@ code {
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 10px 10px; color: var(--text); }
 .brand:hover { text-decoration: none; color: var(--text); }
 .brand-mark { width: 22px; height: 22px; fill: var(--accent); }
+/* A logo of any width, on the line of the name. */
+.brand-logo { display: block; height: 24px; width: auto; max-width: 120px; object-fit: contain; }
 .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
 
 .nav { display: flex; flex-direction: column; gap: 1px; }

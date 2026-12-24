@@ -238,7 +238,7 @@ func (d *Discord) Name() string { return d.name }
 
 func (d *Discord) Send(ctx context.Context, e Event) error {
 	return postJSON(ctx, d.client, d.url, map[string]any{
-		"username":         "Cairn",
+		"username":         e.app(),
 		"content":          truncate(e.Text(), 2000),
 		"allowed_mentions": map[string]any{"parse": []string{}}, // never ping @everyone from source data
 	})
@@ -378,9 +378,9 @@ func addrOnly(s string) string {
 // message builds a plain text UTF-8 e-mail. Header values are encoded,
 // so source data cannot add headers.
 func (m *Email) message(e Event) []byte {
-	subject := "[Cairn] " + e.Title
+	subject := "[" + e.app() + "] " + e.Title
 	if e.Resolved {
-		subject = "[Cairn] Rétabli : " + e.Title
+		subject = "[" + e.app() + "] Rétabli : " + e.Title
 	}
 	body := strings.TrimPrefix(e.Text(), "⚠️ ")
 	body = strings.TrimPrefix(body, "✅ ")

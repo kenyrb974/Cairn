@@ -31,7 +31,7 @@ func (s *session) monitor(logf func(string, ...any)) *alert.Monitor {
 	if c == nil || len(c.Channels) == 0 {
 		return nil
 	}
-	return &alert.Monitor{Notifiers: c.Notifiers(), Repeat: c.RepeatEvery, Now: time.Now, Logf: logf}
+	return &alert.Monitor{Notifiers: c.Notifiers(), Repeat: c.RepeatEvery, Now: time.Now, Logf: logf, App: s.brand.Name}
 }
 
 func stderrLog(env Env) func(string, ...any) {

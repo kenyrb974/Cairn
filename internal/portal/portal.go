@@ -10,6 +10,7 @@ package portal
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"embed"
 	"errors"
@@ -22,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	branding "github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/oidc"
 	"github.com/kenyrb974/cairn/internal/secret"
@@ -58,6 +60,8 @@ type Server struct {
 	Box  *secret.Box
 	OIDC *oidc.Client
 	Logf func(format string, args ...any)
+	// Brand is how the portal looks (nil: Cairn as it comes).
+	Brand *branding.Live
 
 	pages    map[string]*template.Template // "fr/services"
 	sessions sessions
@@ -99,6 +103,9 @@ func (s *Server) Handler() (http.Handler, error) {
 	}
 	s.targets = webkit.NewLimiter(1.0/30, 20)
 	s.hashing = make(chan struct{}, 4)
+	if bs, ok := s.Store.(branding.Store); ok && s.Brand == nil {
+		s.Brand = &branding.Live{Store: bs, Logf: s.Logf}
+	}
 	if err := s.parse(); err != nil {
 		return nil, err
 	}
@@ -138,6 +145,7 @@ func (s *Server) Handler() (http.Handler, error) {
 
 	root := http.NewServeMux()
 	root.Handle("GET /static/", http.StripPrefix("/static/", cached(http.FileServerFS(static.Files()))))
+	root.Handle("GET "+branding.Prefix, s.Brand.Handler())
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, "ok") })
 	root.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
@@ -185,7 +193,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 				http.Error(w, "erreur interne", http.StatusInternalServerError)
 			}
 		}()
-		if !strings.HasPrefix(r.URL.Path, "/static/") && !s.visits.Allow(s.clientIP(r), s.Now()) {
+		if !strings.HasPrefix(r.URL.Path, "/static/") && !strings.HasPrefix(r.URL.Path, branding.Prefix) && !s.visits.Allow(s.clientIP(r), s.Now()) {
 			w.Header().Set("Retry-After", "1")
 			http.Error(w, "trop de requêtes, réessayez dans un instant", http.StatusTooManyRequests)
 			return
@@ -427,7 +435,7 @@ type flash struct {
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, code int, name string, v *visit, p page) {
-	p.Brand, p.Support, p.Version, p.CSRF, p.Path = brand(v.set), v.set.Support, s.Version, v.sess.csrf, r.URL.Path
+	p.Brand, p.Support, p.Version, p.CSRF, p.Path = s.brand(v.set), v.set.Support, s.Version, v.sess.csrf, r.URL.Path
 	p.Account, p.Owner, p.Menu, p.Spaces, p.View = v.acc, v.access.Owner, v.menu(), v.spaces, v.view
 	list, err := s.notices(r.Context(), v)
 	if err != nil {
@@ -476,7 +484,7 @@ type barePage struct {
 }
 
 func (s *Server) bare(w http.ResponseWriter, r *http.Request, code int, set tenant.Settings, name string, p barePage) {
-	p.Brand, p.Support, p.Version, p.Path, p.Providers = brand(set), set.Support, s.Version, r.URL.Path, set.Providers
+	p.Brand, p.Support, p.Version, p.Path, p.Providers = s.brand(set), set.Support, s.Version, r.URL.Path, set.Providers
 	s.execute(w, r, code, name, p)
 }
 
@@ -489,11 +497,10 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, set tenant.Setting
 	s.message(w, r, set, http.StatusServiceUnavailable, "Service indisponible", "Réessayez dans quelques instants.")
 }
 
-func brand(set tenant.Settings) string {
-	if set.Title == "" {
-		return tenant.DefaultTitle
-	}
-	return set.Title
+// brand is the name shown to customers: the title of the portal, otherwise
+// the name of the hoster.
+func (s *Server) brand(set tenant.Settings) string {
+	return cmp.Or(set.Title, s.Brand.Current().Name, tenant.DefaultTitle)
 }
 
 func (s *Server) redirect(w http.ResponseWriter, r *http.Request, v *visit, to string, f *flash) {
