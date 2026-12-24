@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"os/signal"
 	"sync"
 	"text/tabwriter"
@@ -156,7 +155,7 @@ func tasksServe(fs *flag.FlagSet) func(Env) error {
 		if err != nil {
 			return err
 		}
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 		defer stop()
 		s, st, err := f.scheduler(ctx, env, cfg, false, stampedLog(env))
 		if err != nil {
@@ -166,6 +165,7 @@ func tasksServe(fs *flag.FlagSet) func(Env) error {
 		if len(s.Tasks) == 0 {
 			return fmt.Errorf("no enabled task in %s", f.tasks)
 		}
+		reportInterrupted(st, s.Alerts, s.Logf)
 		s.Logf("tâches planifiées lancées (Ctrl-C pour arrêter)")
 		s.Loop(ctx)
 		return nil

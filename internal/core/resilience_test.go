@@ -26,7 +26,7 @@ func good(ctx context.Context) (*Partial, error) {
 func TestCollectSurvivesAPanickingAdapter(t *testing.T) {
 	inv := Collect(context.Background(), []Collector{
 		funcCollector{"good", good},
-		funcCollector{"broken", func(context.Context) (*Partial, error) { var m map[string]int; m["x"] = 1; return nil, nil }},
+		funcCollector{"broken", func(context.Context) (*Partial, error) { panic("boom") }},
 	}, nil, time.Now)
 	if len(inv.Servers) != 1 {
 		t.Fatalf("the healthy source was lost: %+v", inv)

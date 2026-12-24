@@ -8,7 +8,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
+	"runtime/debug"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -133,12 +136,26 @@ func (s *Scheduler) Loop(ctx context.Context) {
 	}
 }
 
+// runSafely turns a panic in a task into a failed run.
+func runSafely(ctx context.Context, t Task) (summary string, err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			log.Printf("task %s: panic: %v\n%s", t.Name, v, debug.Stack())
+			summary, err = "", fmt.Errorf("internal error: %v", v)
+		}
+	}()
+	return t.Run(ctx)
+}
+
 func (s *Scheduler) run(ctx context.Context, t Task) (string, error) {
 	s.Lock.Lock()
 	defer s.Lock.Unlock()
+	if err := ctx.Err(); err != nil {
+		return "", err // stopped while waiting for its turn
+	}
 	start := s.Now()
 	rctx, cancel := context.WithTimeout(ctx, s.Timeout)
-	summary, err := t.Run(rctx)
+	summary, err := runSafely(rctx, t)
 	cancel()
 	step, detail := store.StepDone, summary
 	if err != nil {
@@ -155,7 +172,7 @@ func (s *Scheduler) run(ctx context.Context, t Task) (string, error) {
 		s.Logf("tâche %s : %s (%s)", t.Name, summary, s.Now().Sub(start).Round(time.Second))
 	}
 	if len(detail) > 300 {
-		detail = detail[:300]
+		detail = strings.ToValidUTF8(detail[:300], "")
 	}
 	actx, acancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer acancel()
