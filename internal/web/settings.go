@@ -261,6 +261,7 @@ type sourceInfo struct {
 	Secret, Help       string
 	Identifier         string // label of the second value, "" when there is none
 	Fields             []string
+	Optional           bool   // the sign-in may be left empty
 	Page               string // where it is connected, when it has its own page
 }
 
@@ -271,10 +272,11 @@ const (
 	groupPanel   = "Panels et machines"
 	groupNetwork = "Réseau"
 	groupBackup  = "Sauvegardes"
+	groupLogs    = "Logs"
 )
 
 // groupSlugs name the groups in the address of the "add" buttons.
-var groupSlugs = map[string]string{"facturation": groupBilling, "machines": groupPanel, "sauvegardes": groupBackup}
+var groupSlugs = map[string]string{"facturation": groupBilling, "machines": groupPanel, "sauvegardes": groupBackup, "logs": groupLogs}
 
 var sourceInfos = []sourceInfo{
 	{Type: "clientxcms", Label: "ClientXCMS", Group: groupBilling, Adds: "Tes clients, leurs services, les échéances et les paiements.",
@@ -295,6 +297,9 @@ var sourceInfos = []sourceInfo{
 	{Type: "cloudflare", Label: "Cloudflare", Group: groupNetwork, Adds: "Tes noms de domaine, leurs adresses et tes tunnels.",
 		Secret: "Jeton d'API", Fields: []string{"account"},
 		Help: "Trois droits en lecture : Zone, DNS et Cloudflare Tunnel.", Page: cloudflarePath},
+	{Type: "loki", Label: "Loki", Group: groupLogs, Adds: "La recherche dans les logs de tes machines. Cairn les lit dans Loki au moment de la recherche et n'en garde aucune copie.",
+		Example: "http://127.0.0.1:3100", Identifier: "Utilisateur (facultatif)", Secret: "Mot de passe ou jeton (facultatif)", Fields: []string{"loki", "ca"}, Optional: true,
+		Help: "Laisse l'utilisateur et le mot de passe vides si Loki est sur la même machine que Cairn. Ailleurs, l'adresse doit être en https, protégée par un mot de passe. Installation pas à pas : docs/LOGS.md."},
 	{Type: "pterodactyl-backups", Label: "Sauvegardes Pterodactyl", Group: groupBackup, Adds: "Les sauvegardes faites par le panel pour chaque serveur.",
 		Example: "https://panel.example.com", Secret: "Clé client", Fields: []string{"backup", "ca"},
 		Help: "Clé « Client API » d'un compte administrateur du panel."},
@@ -427,7 +432,7 @@ func (s *Server) sourceProblem(err error) string {
 
 func sourceGroups() []sourceGroup {
 	var out []sourceGroup
-	for _, g := range []string{groupBilling, groupPanel, groupNetwork, groupBackup} {
+	for _, g := range []string{groupBilling, groupPanel, groupNetwork, groupLogs, groupBackup} {
 		sg := sourceGroup{Label: g}
 		for _, i := range sourceInfos {
 			if i.Group == g {
@@ -538,6 +543,7 @@ func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request) {
 	d.In.PanelType, d.In.Account = v("panel_type"), v("account")
 	d.In.Bucket, d.In.Prefix, d.In.Region, d.In.Addressing = v("bucket"), v("prefix"), v("region"), v("addressing")
 	d.In.Folder, d.In.Drive, d.In.Datastore, d.In.Storage = v("folder"), v("drive"), v("datastore"), v("storage")
+	d.In.Tenant, d.In.HostLabel, d.In.ServiceLabel = v("tenant"), v("host_label"), v("service_label")
 	d.In.Link, d.In.MaxAgeRaw, d.In.Path = v("link"), v("max_age"), v("path")
 	in := d.In
 	in.CAPEM, in.Token, in.Identifier = d.CA, r.PostFormValue("token"), r.PostFormValue("identifier")
@@ -642,6 +648,9 @@ func foundLines(x core.SourceStats) []string {
 	add(x.Zones, "%d domaine(s) lu(s)")
 	add(x.Tunnels, "%d tunnel(s) lu(s)")
 	add(x.Backups, "%d sauvegarde(s) lue(s)")
+	if len(out) == 0 && x.System == "loki" {
+		return []string{"Loki répond : la recherche est prête dans Technique › Logs."}
+	}
 	if len(out) == 0 {
 		out = []string{"Le système répond, mais il est encore vide."}
 	}
@@ -709,6 +718,7 @@ var pageNeeds = map[string]struct {
 	"capacity":       {[]core.Kind{core.KindPanel}, "Branche Pterodactyl ou Pelican pour savoir ici combien tu peux encore vendre sur chaque machine."},
 	"backups":        {[]core.Kind{core.KindBackup}, "Branche Proxmox Backup Server, un stockage S3 ou Google Drive pour vérifier ici que tout est sauvegardé."},
 	"network":        {[]core.Kind{core.KindNetwork}, "Branche Cloudflare pour voir ici tes domaines, leurs adresses et tes tunnels."},
+	"logs":           {[]core.Kind{core.KindLogs}, "Branche Loki, l'outil libre qui rassemble les logs de tes machines, pour chercher dedans ici."},
 	"anomalies":      {[]core.Kind{core.KindBilling, core.KindPanel, core.KindHypervisor, core.KindNetwork, core.KindBackup}, "Branche ta facturation et ton panel : Cairn les compare et montre ici ce qui ne colle pas."},
 	"status":         {[]core.Kind{core.KindBilling, core.KindPanel, core.KindHypervisor, core.KindNetwork}, "Tu peux publier la page et tes annonces dès maintenant. Branche un système pour que son état soit mesuré tout seul."},
 }

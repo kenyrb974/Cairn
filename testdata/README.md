@@ -23,6 +23,11 @@ Deux cas ont été préparés dans la base de données, et non par un usage norm
   le numéro et l'uuid ont été modifiés. Un vrai remboursement peut avoir une autre forme.
 - `pterodactyl/v1/servers_page1.json` : l'`external_id` du serveur a été vidé.
 
+### Vrai logiciel, lignes inventées
+
+- `loki/v3/*.json` : réponses d'un Loki 3.7.11 jetable, capturées le 24 décembre 2026. Les
+  lignes de log ont été écrites pour le test ; le mot de passe qu'on y voit est faux.
+
 ### Écrits à la main
 
 - Les dossiers `cas-limites/` : cas absents des captures (factures en attente ou refusées,

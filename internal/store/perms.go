@@ -24,6 +24,9 @@ const (
 	PermSettings  = "settings"  // configuration: sources, tasks, alerts, finance; administrators only
 	// Installed extensions; write: install, approve, configure, remove.
 	PermExtensions = "extensions"
+	// Search in the logs of the machines: they hold personal data, so this
+	// is apart from infra. Reading is all there is.
+	PermLogs = "logs"
 )
 
 const writeSuffix = ":write"
@@ -66,7 +69,7 @@ var rolePerms = map[string][]string{
 		PermStatus + writeSuffix, PermAudit, PermSources, PermUsers, PermExtensions},
 	RoleAccountant: {PermCustomers, PermFinance + writeSuffix},
 	RoleStaff:      {PermIssues, PermCustomers + writeSuffix, PermInfra, PermNetwork, PermStatus + writeSuffix},
-	RoleTech:       {PermIssues, PermInfra + writeSuffix, PermNetwork + writeSuffix, PermStatus + writeSuffix, PermSources},
+	RoleTech:       {PermIssues, PermInfra + writeSuffix, PermNetwork + writeSuffix, PermStatus + writeSuffix, PermSources, PermLogs},
 
 	RoleBilling: {PermIssues, PermCustomers + writeSuffix, PermFinance + writeSuffix},
 	RoleInfra:   {PermIssues, PermInfra + writeSuffix, PermStatus + writeSuffix},

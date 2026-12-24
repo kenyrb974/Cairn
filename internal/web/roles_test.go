@@ -39,6 +39,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/facturation/reglements":         {ceo, accountant, billing},
 		"/facturation/banque":             {ceo, accountant, billing},
 		"/facturation/echeances/nouvelle": {ceo, accountant, billing},
+		logsPath:                          {tech},
 		"/infra/capacite":                 {ceo, staff, tech, infra},
 		node:                              {ceo, staff, tech, infra},
 		node + "/clients.csv":             {ceo, staff, tech, infra},

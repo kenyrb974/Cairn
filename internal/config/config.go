@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +40,12 @@ type Source struct {
 
 	// CAPEM is that certificate itself, when it was pasted in the console.
 	CAPEM string `json:"ca_pem,omitempty"`
+
+	// Loki (see docs/LOGS.md). HostLabel and ServiceLabel name the labels
+	// that hold the machine and the service; empty: found by Cairn.
+	Tenant       string `json:"tenant,omitempty"`
+	HostLabel    string `json:"host_label,omitempty"`
+	ServiceLabel string `json:"service_label,omitempty"`
 
 	// Backup sources (see docs/BACKUPS.md).
 	Bucket     string `json:"bucket,omitempty"`     // s3
@@ -250,6 +257,12 @@ func (s *Source) Resolve(getenv func(string) string) error {
 	if err := checkURL(s.URL); err != nil {
 		errs = append(errs, fmt.Errorf("source %q: %w", s.Name, err))
 	}
+	if s.Type == "loki" {
+		errs = append(errs, s.CheckLabels())
+		if s.TokenEnv == "" && s.IdentifierEnv == "" {
+			return errors.Join(errs...) // Loki itself has no sign-in
+		}
+	}
 	if s.TokenEnv == "" {
 		return errors.Join(append(errs, fmt.Errorf("source %q: missing token_env", s.Name))...)
 	}
@@ -264,7 +277,7 @@ func (s *Source) Resolve(getenv func(string) string) error {
 			errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.ClientTokenEnv))
 		}
 	}
-	if s.NeedsIdentifier() {
+	if s.NeedsIdentifier() || s.Type == "loki" && s.IdentifierEnv != "" {
 		if s.IdentifierEnv == "" {
 			errs = append(errs, fmt.Errorf("source %q: %s needs identifier_env", s.Name, s.Type))
 		} else if s.Identifier = getenv(s.IdentifierEnv); s.Identifier == "" {
@@ -276,6 +289,22 @@ func (s *Source) Resolve(getenv func(string) string) error {
 
 // NeedsIdentifier: this type signs in with two values, not one token.
 func (s *Source) NeedsIdentifier() bool { return s.Type == "whmcs" || s.Type == "s3" }
+
+var labelRe = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,99}$`)
+
+// CheckLabels validates what only a Loki source has.
+func (s *Source) CheckLabels() error {
+	var errs []error
+	for _, l := range []string{s.HostLabel, s.ServiceLabel} {
+		if l != "" && !labelRe.MatchString(l) {
+			errs = append(errs, fmt.Errorf("source %q: invalid label name %q", s.Name, l))
+		}
+	}
+	if len(s.Tenant) > 150 || strings.ContainsFunc(s.Tenant, func(r rune) bool { return r <= ' ' || r > '~' }) {
+		errs = append(errs, fmt.Errorf("source %q: invalid tenant", s.Name))
+	}
+	return errors.Join(errs...)
+}
 
 // CanRestart: this type restarts servers once it has a client key.
 func (s *Source) CanRestart() bool { return s.Type == "pterodactyl" || s.Type == "pelican" }

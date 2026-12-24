@@ -231,6 +231,7 @@ var systemNames = map[string]string{
 	"gdrive":              "Google Drive",
 	"dir":                 "Dossier",
 	"cloudflare":          "Cloudflare",
+	"loki":                "Loki",
 	"plesk":               "Plesk",
 	"cpanel":              "cPanel",
 	"directadmin":         "DirectAdmin",
@@ -261,6 +262,8 @@ func kindLabel(k core.Kind) string {
 		return "Réseau"
 	case core.KindBackup:
 		return "Sauvegardes"
+	case core.KindLogs:
+		return "Logs"
 	case core.KindManual:
 		return "Saisie dans Cairn"
 	}

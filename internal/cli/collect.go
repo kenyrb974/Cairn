@@ -19,6 +19,7 @@ import (
 	"github.com/kenyrb974/cairn/adapters/cloudflare"
 	"github.com/kenyrb974/cairn/adapters/gdrive"
 	"github.com/kenyrb974/cairn/adapters/localdir"
+	"github.com/kenyrb974/cairn/adapters/loki"
 	"github.com/kenyrb974/cairn/adapters/pbs"
 	"github.com/kenyrb974/cairn/adapters/proxmox"
 	"github.com/kenyrb974/cairn/adapters/pterodactyl"
@@ -271,6 +272,9 @@ func buildCollector(s config.Source) (core.Collector, error) {
 		return collector(proxmox.New(s.Name, s.URL, s.Token, s.CA()))
 	case "cloudflare":
 		return cloudflare.New(s.Name, s.URL, s.Token, s.Account), nil
+	case "loki":
+		return collector(loki.New(loki.Options{Name: s.Name, URL: s.URL, User: s.Identifier, Token: s.Token, Tenant: s.Tenant,
+			HostLabel: s.HostLabel, ServiceLabel: s.ServiceLabel, CA: s.CA()}))
 	case "proxmox-backups":
 		return collector(proxmox.NewBackups(s.Name, s.URL, s.Token, s.CA(), s.Storage, s.Link, s.MaxAge))
 	case "pbs":

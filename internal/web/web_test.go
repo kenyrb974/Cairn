@@ -67,6 +67,7 @@ func TestEveryPageRenders(t *testing.T) {
 		"/facturation/rentabilite?from=2026-03&to=2026-05": {"mars 2026", "mai 2026"},
 		"/facturation/livre":               {"Registre intègre", "FAC-2026-001"},
 		"/facturation/livre?kind=purchase": {"Registre des achats", "ACH-001"},
+		logsPath:                           {"Logs", "demandent un compte"},
 		"/systeme/journal":                 {"suspend", "Réussie"},
 		"/systeme/sources":                 {"ClientXCMS", "Liens fiables"},
 		"/healthz":                         {"ok"},
@@ -324,6 +325,7 @@ func TestDemoServe(t *testing.T) {
 	st.SaveInventory(context.Background(), inv)
 	demoBills(t, s, st, time.Now())
 	demoConfiguration(t, s, st)
+	s.Operator = withLogs{s.Operator, demoLogs{s.Now}}
 	demoTyped(t, s)
 	demoStatus(t, st, time.Now().UTC(), true) // the status page is on /statut
 	go s.WatchStatus(context.Background())
