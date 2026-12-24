@@ -209,7 +209,7 @@ Forms are protected (CSRF token, same origin), sessions expire after 2 h of inac
 and close when the password changes or the account is disabled.
 Server-side rendering, a single stylesheet (light and dark theme), and one small dependency-free script for the search suggestions (the console works without it).
 
-**Search.** From two characters on, the field at the top of each page suggests the matching customers, services, servers, virtual machines and
+**Search.** From two characters on, the field at the top of each page suggests the matching customers, services, servers, machines (physical and virtual) and
 domains, by IP address too. Arrows to choose, Enter to open, Escape to close. Everyone only sees what their role may open.
 
 **Restart a server.** The "Restart…" button on a Pterodactyl or Pelican server's page (Technician or Administrator role) shows the

@@ -54,6 +54,15 @@
       all[current].scrollIntoView({ block: "nearest" });
     };
 
+    // The list may be wider than the field: slide it left rather than let it
+    // pass the right edge of the window.
+    const place = () => {
+      if (list.hidden) return;
+      list.style.left = "0";
+      const over = list.getBoundingClientRect().right + 16 - document.documentElement.clientWidth;
+      if (over > 0) list.style.left = -Math.min(over, Math.max(0, holder.getBoundingClientRect().left)) + "px";
+    };
+
     const show = (data) => {
       list.replaceChildren();
       current = -1;
@@ -85,6 +94,7 @@
       }
       status.textContent = data.status;
       list.hidden = !data.status;
+      place();
       input.setAttribute("aria-expanded", String(data.items.length > 0));
     };
 
@@ -129,6 +139,7 @@
     holder.addEventListener("focusout", (e) => {
       if (!holder.contains(e.relatedTarget)) close();
     });
+    window.addEventListener("resize", place);
     // Keep the focus in the field while the mouse is on the list.
     list.addEventListener("mousedown", (e) => e.preventDefault());
   };
