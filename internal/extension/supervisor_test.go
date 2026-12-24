@@ -691,7 +691,7 @@ func TestCheckAddr(t *testing.T) {
 	t.Parallel()
 	for ip, want := range map[string][2]bool{ // public name, address typed by an administrator
 		"93.184.216.34": {true, true}, "2606:2800:220:1::1": {true, true},
-		"127.0.0.1": {false, true}, "::1": {false, true}, "10.0.0.5": {false, true}, "192.168.1.97": {false, true}, "fd00::1": {false, true}, "100.64.0.1": {false, true},
+		"127.0.0.1": {false, true}, "::1": {false, true}, "10.0.0.5": {false, true}, "192.168.1.10": {false, true}, "fd00::1": {false, true}, "100.64.0.1": {false, true},
 		"::ffff:127.0.0.1": {false, true}, "64:ff9b::7f00:1": {false, true},
 		"169.254.169.254": {false, false}, "::ffff:169.254.169.254": {false, false}, "fe80::1": {false, false}, "0.0.0.0": {false, false}, "224.0.0.1": {false, false},
 	} {
