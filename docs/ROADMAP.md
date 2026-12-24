@@ -37,7 +37,7 @@ Avant la prochaine release : SBOM et signature des binaires.
 
 ## Limites connues du noyau
 
-- Espace client : pas de double authentification ni d'e-mail ; connexion externe absente de la console de l'équipe.
+- Espace client : pas de double authentification ni d'e-mail.
 - Un seul `cairn web` ou `cairn tasks serve` par base : deux processus exécuteraient les tâches en double.
 - Le secret de double authentification est en clair dans MongoDB.
 - Le journal d'audit de la console montre 1 000 lignes au plus, sans pagination.

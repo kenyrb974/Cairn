@@ -247,3 +247,46 @@ func (s *Store) UseRecoveryCode(_ context.Context, name, hash string) (bool, err
 	}
 	return false, store.ErrNotFound
 }
+
+func (s *Store) UserByIdentity(_ context.Context, issuer, subject string) (store.User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, u := range s.users {
+		if i, ok := u.Identity(issuer); ok && i.Subject == subject {
+			return u, nil
+		}
+	}
+	return store.User{}, store.ErrNotFound
+}
+
+func (s *Store) AddIdentity(_ context.Context, name string, id store.Identity) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	at := -1
+	for i, u := range s.users {
+		held, ok := u.Identity(id.Issuer)
+		if ok && (u.Name == name || held.Subject == id.Subject) {
+			return store.ErrIdentityTaken
+		}
+		if u.Name == name {
+			at = i
+		}
+	}
+	if at < 0 {
+		return store.ErrNotFound
+	}
+	s.users[at].Identities = append(slices.Clone(s.users[at].Identities), id)
+	return nil
+}
+
+func (s *Store) RemoveIdentity(_ context.Context, name, issuer string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.users {
+		if s.users[i].Name == name {
+			s.users[i].Identities = slices.DeleteFunc(slices.Clone(s.users[i].Identities), func(x store.Identity) bool { return x.Issuer == issuer })
+			return nil
+		}
+	}
+	return store.ErrNotFound
+}

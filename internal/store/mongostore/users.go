@@ -16,8 +16,12 @@ import (
 // users holds console accounts with PBKDF2 password hashes. Accounts are
 // disabled, never deleted.
 func (s *Store) ensureUserIndexes(ctx context.Context) error {
-	_, err := s.db.Collection("users").Indexes().CreateOne(ctx, mongo.IndexModel{
-		Keys: bson.D{{Key: "name", Value: 1}}, Options: options.Index().SetUnique(true).SetName("name_unique"),
+	_, err := s.db.Collection("users").Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{Keys: bson.D{{Key: "name", Value: 1}}, Options: options.Index().SetUnique(true).SetName("name_unique")},
+		// Partial: most accounts have no external sign-in.
+		{Keys: bson.D{{Key: "identities.issuer", Value: 1}, {Key: "identities.subject", Value: 1}},
+			Options: options.Index().SetUnique(true).SetName("identity_unique").
+				SetPartialFilterExpression(bson.D{{Key: "identities.subject", Value: bson.D{{Key: "$exists", Value: true}}}})},
 	})
 	if err != nil {
 		return fmt.Errorf("mongo index users: %w", err)
@@ -126,4 +130,44 @@ func (s *Store) UseRecoveryCode(ctx context.Context, name, hash string) (bool, e
 		return false, err
 	}
 	return res.MatchedCount == 1, nil
+}
+
+func (s *Store) UserByIdentity(ctx context.Context, issuer, subject string) (store.User, error) {
+	var u store.User
+	err := s.db.Collection("users").FindOne(ctx, bson.D{{Key: "identities", Value: bson.D{{Key: "$elemMatch",
+		Value: bson.D{{Key: "issuer", Value: issuer}, {Key: "subject", Value: subject}}}}}}).Decode(&u)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return u, store.ErrNotFound
+	}
+	return u, err
+}
+
+// AddIdentity: the filter keeps one identity per provider on the account,
+// the unique index keeps an identity on one account.
+func (s *Store) AddIdentity(ctx context.Context, name string, i store.Identity) error {
+	res, err := s.db.Collection("users").UpdateOne(ctx,
+		bson.D{{Key: "name", Value: name}, {Key: "identities.issuer", Value: bson.D{{Key: "$ne", Value: i.Issuer}}}},
+		bson.D{{Key: "$push", Value: bson.D{{Key: "identities", Value: i}}}})
+	if mongo.IsDuplicateKeyError(err) {
+		return store.ErrIdentityTaken
+	}
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		if _, err := s.UserByName(ctx, name); err != nil {
+			return err
+		}
+		return store.ErrIdentityTaken
+	}
+	return nil
+}
+
+func (s *Store) RemoveIdentity(ctx context.Context, name, issuer string) error {
+	res, err := s.db.Collection("users").UpdateOne(ctx, bson.D{{Key: "name", Value: name}},
+		bson.D{{Key: "$pull", Value: bson.D{{Key: "identities", Value: bson.D{{Key: "issuer", Value: issuer}}}}}})
+	if err == nil && res.MatchedCount == 0 {
+		return store.ErrNotFound
+	}
+	return err
 }

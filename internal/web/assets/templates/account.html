@@ -51,5 +51,30 @@
     <p><a class="btn" href="/compte/2fa">{{icon "shield"}}Activer</a></p>
     {{end}}
   </section>
+  {{if $d.External}}
+  <section class="card" id="externe">
+    <header class="card-head"><h2>Connexion externe</h2></header>
+    {{with $d.LinkError}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    <p class="muted">Une fois liée, elle remplace ton mot de passe à la connexion. Tes rôles et ton code à 6 chiffres ne changent pas, et ton mot de passe marche toujours.</p>
+    <div class="external-list">
+    {{range $d.External}}
+    {{if .Linked}}
+    <dl class="facts"><div><dt>{{print .Label}}</dt><dd>{{if .Email}}{{print .Email}}, {{end}}{{date .Since}}</dd></div></dl>
+    <form method="post" action="/compte/externe/retirer">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="issuer" value="{{print .Issuer}}">
+      <button class="btn btn-ghost btn-sm" type="submit">Retirer {{print .Label}}</button>
+    </form>
+    {{else}}
+    <form class="form" method="post" action="/compte/externe/lier">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="id" value="{{print .ID}}">
+      <input type="text" name="username" value="{{$d.User.Name}}" autocomplete="username" hidden>
+      <label class="field"><span class="field-label">Mot de passe Cairn</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <div class="toolbar"><button class="btn" type="submit">{{icon "link"}}Lier {{print .Label}}</button></div>
+    </form>
+    {{end}}
+    {{end}}
+    </div>
+  </section>
+  {{end}}
 </div>
 {{end}}

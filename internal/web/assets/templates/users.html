@@ -5,7 +5,7 @@
     <header class="card-head"><h2>Comptes</h2></header>
     <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>Compte</th><th>Rôles</th><th>Créé</th><th>2FA</th><th>État</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <thead><tr><th>Compte</th><th>Rôles</th><th>Créé</th><th>2FA</th>{{if $d.External}}<th>Connexion externe</th>{{end}}<th>État</th><th><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>
       {{range $d.Users}}
       <tr>
@@ -13,6 +13,8 @@
         <td class="wrap">{{join .Labels ", "}}</td>
         <td class="small">{{date .CreatedAt}}<span class="sub">{{.CreatedBy}}</span></td>
         <td>{{if .HasTOTP}}<span class="badge badge-ok">Oui</span>{{else}}<span class="badge badge-muted">Non</span>{{end}}</td>
+        {{if $d.External}}<td>{{range .External}}<span class="badge badge-info">{{print .}}</span> {{else}}<span class="badge badge-muted">Non</span>{{end}}
+          {{if and .External $write (not .Self)}}<form method="post" action="/systeme/comptes/{{.Name}}/externe/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit" aria-label="Retirer la connexion externe">Retirer</button></form>{{end}}</td>{{end}}
         <td>{{if .DisabledAt}}<span class="badge badge-muted">Désactivé</span>{{else}}<span class="badge badge-ok">Actif</span>{{end}}</td>
         <td>{{if and $write (not .Self) (not .DisabledAt)}}
           <div class="row-actions">

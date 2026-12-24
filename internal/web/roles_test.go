@@ -72,7 +72,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/systeme/extensions":          {ceo},
 		"/systeme/api":                 {},
 		settingsHome:                   {}, sourcesPath: {}, sourcesPath + "/main": {}, sourcesPath + "/nouveau?type=whmcs": {},
-		tasksPath: {}, alertsPath: {}, alertsPath + "/nouveau?type=email": {}, financePath: {},
+		tasksPath: {}, alertsPath: {}, alertsPath + "/nouveau?type=email": {}, financePath: {}, signInPath: {},
 	}
 	forms := map[string][]string{
 		"/facturation/banque":                   {ceo, accountant, billing},
@@ -103,6 +103,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		settingsHome + "/importer": {}, sourcesPath + "/nouveau": {}, sourcesPath + "/main": {}, sourcesPath + "/main/pause": {}, sourcesPath + "/main/retirer": {},
 		tasksPath: {}, tasksPath + "/conseil": {}, tasksPath + "/fichier": {}, tasksPath + "/inventory/lancer": {},
 		alertsPath: {}, alertsPath + "/nouveau": {}, alertsPath + "/x": {}, alertsPath + "/x/retirer": {}, financePath: {}, financePath + "/fichier": {},
+		signInPath: {}, signInPath + "/fournisseurs": {}, signInPath + "/fournisseurs/x/retirer": {}, "/systeme/comptes/ops/externe/retirer": {},
 		"/systeme/extensions": {}, "/systeme/extensions/mises-a-jour": {}, "/systeme/extensions/org.cairn.x/approuver": {},
 		"/systeme/comptes": {}, "/systeme/comptes/ops/roles": {}, "/systeme/comptes/ops/desactiver": {},
 		customer + "/espace/inviter": {ceo, staff, billing}, customer + "/espace/x/retirer": {ceo, staff, billing},
