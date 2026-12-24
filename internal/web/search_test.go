@@ -40,6 +40,13 @@ func TestParseTarget(t *testing.T) {
 	}
 }
 
+// sharedInventory puts bob-creative on alice's address, with its own port.
+func sharedInventory() *core.Inventory {
+	inv := demoInventory()
+	inv.Servers[4].IPs, inv.Servers[4].Endpoints = ips("203.0.113.10"), endpoints("203.0.113.10:25570")
+	return inv
+}
+
 func names(hs []holder) string {
 	var out []string
 	for _, h := range hs {
@@ -57,7 +64,7 @@ func names(hs []holder) string {
 }
 
 func TestSearchAddress(t *testing.T) {
-	inv := demoInventory()
+	inv := sharedInventory()
 	// A VPS known to billing only.
 	inv.Services = append(inv.Services, core.Service{Ref: ref("clientxcms", "main", "200"), CustomerEmail: "david@example.net", Name: "vps", Status: core.StatusActive, IPs: ips("198.51.100.50")})
 	ix := newIndex(inv)
@@ -163,7 +170,10 @@ func TestSearchPageRenders(t *testing.T) {
 		}
 	}
 
-	s, _ = demoServer(t)
+	s, st := demoServer(t)
+	if err := st.SaveInventory(t.Context(), sharedInventory()); err != nil {
+		t.Fatal(err)
+	}
 	s.Lang = "en"
 	h = handler(t, s)
 	for path, want := range map[string]string{
