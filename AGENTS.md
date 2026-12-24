@@ -3,7 +3,7 @@
 Cairn est une console open source (Go, MongoDB, Apache 2.0) qui relie les outils d'un hébergeur sans les remplacer :
 facturation (ClientXCMS, WHMCS), panels (Pterodactyl, Pelican), Proxmox, Cloudflare et sauvegardes.
 Il lit, compare, signale les écarts et, après confirmation, suspend ou réactive un service, ou redémarre un serveur. Il tient aussi la comptabilité
-et publie une page de statut.
+et publie une page de statut. Un espace client à part (`cairn portal`) montre à chaque client ses propres services, en lecture seule.
 
 ## Avant de commencer
 
@@ -33,7 +33,7 @@ Chaque skill est dans `.agents/skills/<nom>/SKILL.md`. Si ton outil ne charge pa
 - **Demande avant toute écriture réelle** : suspension, réactivation, redémarrage, réglages de la console, livre des recettes, comptes, jetons, envoi d'alertes,
   annonces publiques, tâches planifiées, installation ou approbation d'une extension. Ne retape jamais une confirmation à la place de la personne.
 - **Aucun secret** dans le code, les tests, les journaux, les messages de commit ou tes réponses. N'ouvre pas `cairn.env.bat`,
-  `deploy/cairn.env`, `cairn.key` ni un autre fichier de secrets.
+  `deploy/cairn.env`, `cairn.key`, `portal.key` ni un autre fichier de secrets.
 - **Pas de push, de tag, de publication ni de déploiement** sans accord explicite. Un tag `v*` publie une version.
 - **Rien de propre à un hébergeur** : ni marque, ni produit, ni API privée, ni règle commerciale.
 - **Ne dis pas qu'une chose marche sans l'avoir essayée.** Pas de fausse donnée présentée comme réelle, pas de bouton sans effet.
@@ -46,6 +46,7 @@ Chaque skill est dans `.agents/skills/<nom>/SKILL.md`. Si ton outil ne charge pa
 - Console rendue côté serveur. Un seul script, pour les suggestions de la recherche, et tout marche sans lui : **n'en ajoute pas**.
 - Les réglages faits dans la console passent avant les fichiers, qui ne sont jamais modifiés (`internal/settings`).
 - `Collect` ne fait que lire. Une source en panne n'arrête pas les autres.
+- L'espace client n'importe ni la console, ni les actions, ni un adaptateur. Un client ne voit que ce que donne `internal/tenant`.
 - Une extension est un programme isolé, en lecture seule : rien de ce qu'elle envoie n'est fiable, et sa panne n'arrête pas Cairn.
 - Le journal d'audit et le livre des recettes sont en ajout seul.
 - Les installations existantes doivent continuer à marcher : clés de `cairn.json`, routes, données MongoDB, codes d'écart.
@@ -81,6 +82,7 @@ La CI vérifie aussi `gofmt` avec la version de Go de `go.mod` ; une version plu
 | Sauvegardes | `docs/BACKUPS.md` |
 | Page de statut, annonces, incidents | `docs/STATUS.md` |
 | Extensions | `docs/EXTENSIONS.md` |
+| Espace client et son API | `docs/PORTAL.md` |
 | Rôles et permissions | `internal/store/perms.go` |
 | Menu de la console | `internal/web/nav.go` |
 | Installation et sécurité en production | `docs/INSTALL.md` |

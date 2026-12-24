@@ -38,6 +38,9 @@ cairn.json (facultatif) + variables d'environnement
 | `internal/store` | interfaces ; `internal/store/mongostore` en production, `internal/store/memory` pour les tests |
 | `internal/cli` | sous-commandes |
 | `internal/web` | console, API, sessions, traductions |
+| `internal/portal` | espace client et son API, processus à part (`cairn portal`) |
+| `internal/tenant` | ce qu'un client a le droit de voir : `Index.View`, seul point de passage |
+| `internal/oidc`, `internal/webkit` | connexion OpenID Connect ; éléments web communs |
 
 ## Invariants
 

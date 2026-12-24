@@ -65,6 +65,8 @@ Sans cette variable, le test est **ignoré** : un « ok » ne prouve alors rien 
 | `TestRolesOnEveryPage` | permission d'une page ou d'un formulaire différente de celle attendue |
 | `TestExampleConfigLoads` | `cairn.example.json` ne suit plus `internal/config/config.go` |
 | `TestAPIEveryRoute` | une nouvelle route GET ne répond pas avec les données de démonstration |
+| `TestPortalImports`, `TestCrossAccess` | l'espace client importe un paquet interdit, ou montre le service d'un autre client |
+| `TestEnglish` | texte de l'espace client sans traduction dans `internal/portal/english.go` |
 | `TestAgentDocs` | skill, copie `.claude` ou chemin cité à mettre à jour |
 
 Annonce les vrais résultats, tests ignorés compris.

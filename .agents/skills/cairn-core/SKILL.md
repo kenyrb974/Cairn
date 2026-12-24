@@ -23,6 +23,7 @@ CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -count=1
 
 Sous Windows : `start.bat demo`. Comptes `demo` (administrateur), `ceo`, `comptable`, `staff` et `technicien`,
 mot de passe `demo-cairn-2026`. Les actions y marchent, sur des systèmes fictifs.
+Avec `CAIRN_PORTAL_DEMO=127.0.0.1:8098` en plus, l'espace client de démonstration s'ouvre aussi.
 La commande ne rend pas la main : lance-la en arrière-plan. Sans argument, `start.bat` utilise les **vrais** systèmes.
 
 ## Commandes selon leur effet
@@ -41,6 +42,7 @@ Compile avec `go build -o cairn ./cmd/cairn`, ou remplace `cairn` par `go run ./
 | **Agit sur un service client** | `suspend`, `unsuspend`, `tasks run -name overdue`, `tasks serve`, `web` quand la tâche `overdue` est en mode `apply` |
 
 Au démarrage, `web` et `tasks serve` mettent la base à jour et notent au journal les actions interrompues.
+`cairn portal` sert l'espace client (`docs/PORTAL.md`) : lecture seule sur les systèmes, mais il écrit en base (comptes, accès, jetons, journal).
 `cairn web` ouvre une console d'où l'on peut agir sur les vrais systèmes. À partir de la deuxième ligne du tableau, il faut une demande
 explicite de la personne. Pour les extensions, l'envoi de messages et les actions, montre d'abord la commande exacte
 et attends son accord. Pour les impayés, commence par `cairn tasks run -name overdue -simulate` : aucun service n'est suspendu.
@@ -55,6 +57,7 @@ Base `/api/v1`, en-tête `Authorization: Bearer cairn_…`. Contrat complet : `G
 - Droits de lecture : `customers`, `finance`, `infra`, `network`, `status`, `issues`, `audit`, `extensions` ; `billing` réunit clients et finances.
   Droits d'écriture : `customers:write`, `finance:write`, `billing:write`, `infra:write`.
 - Demande le droit le plus étroit, en lecture et à durée courte. Prends un droit d'écriture seulement si la tâche l'exige.
+- L'espace client a sa propre API et ses propres jetons (`cairnc_…`) : ne les mélange pas avec ceux de la console.
 - Listes paginées (`page`, `per_page`), réponse `data` et `meta`. Limite : 10 requêtes par seconde.
 - `POST /api/v1/services/{ref}/suspend` exige `customers:write` et `confirm` = identifiant du service. `confirm_server` autorise en plus l'action directe sur
   le panel, avec `infra:write`. C'est à la personne de fournir ces valeurs.

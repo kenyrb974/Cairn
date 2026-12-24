@@ -52,6 +52,11 @@ Le style s'appelle « Granit » : compact et plat, surfaces séparées par le to
 
 Gabarit à part : `internal/web/assets/public/status.html`, sans menu ni compte. Fonctionnement et règles : `docs/STATUS.md`.
 
+## Espace client
+
+Pages dans `internal/portal/pages.go` et `internal/portal/templates`, anglais dans `internal/portal/english.go`. Même feuille de style, aucun script.
+Ce que Cairn ne mesure pas est annoncé comme tel, jamais simulé. Règles d'affichage : `docs/PORTAL.md`.
+
 ## Vérifier
 
 Lance la démo (`cairn-core`) et regarde la page avec chaque rôle concerné, en français, en anglais (`/langue/en`), en clair, en sombre et à 400 px de large.

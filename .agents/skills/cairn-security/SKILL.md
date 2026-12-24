@@ -27,6 +27,9 @@ description: Règles de sécurité de Cairn à appliquer pour tout changement to
 - `CanRead("billing")` exige `customers` **et** `finance` : n'utilise pas cet ancien nom dans une nouvelle page.
 - Un contenu partagé (recherche, tableau de bord, API) filtre chaque bloc selon la permission. Masquer le lien ne suffit pas.
 - Ajoute chaque page et formulaire à `TestRolesOnEveryPage` dans `internal/web/roles_test.go`.
+- Espace client : toute donnée passe par `Index.View` de `internal/tenant`, et l'accès est relu en base à chaque requête. Le service d'un autre client répond 404.
+  N'y montre ni lien « probable », ni adresse privée, ni machine. Une adresse e-mail identique ne lie jamais un compte existant. `cairn.key` ne lui est jamais donnée :
+  il a sa clé (`portal.key`) et son compte MongoDB réduit (`deploy/mongo-portal.js`, à adapter si une page lit une nouvelle collection).
 - `/statut` peut être public : ni client, ni adresse interne, ni identifiant, ni auteur. `TestPublicStatusPageLeaksNothing` le vérifie.
 
 ## Écrire vers un système
