@@ -178,4 +178,37 @@ func TestMongoStore(t *testing.T) {
 	if acc.HasTOTP() || acc.TOTPSince != nil || len(acc.RecoveryCodes) != 0 || acc.TOTPLastStep != 0 {
 		t.Fatalf("after 2FA off: %+v", acc)
 	}
+
+	// Network space: linked Cloudflare accounts and hostname links.
+	at := time.Now().UTC().Truncate(time.Millisecond)
+	acct := store.CloudflareAccount{Name: "cf", SealedToken: "v1:x", Accounts: []string{"A"}, Zones: []string{"example.com"}, Tunnels: true, CreatedAt: at, CreatedBy: "keny"}
+	if err := s.AddCloudflareAccount(ctx, acct); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddCloudflareAccount(ctx, acct); err != store.ErrAccountExists {
+		t.Fatalf("duplicate account: %v", err)
+	}
+	if list, err := s.CloudflareAccounts(ctx); err != nil || len(list) != 1 || list[0].SealedToken != "v1:x" || !list[0].CreatedAt.Equal(at) || len(list[0].Zones) != 1 {
+		t.Fatalf("accounts = %+v, %v", list, err)
+	}
+	if err := s.DeleteCloudflareAccount(ctx, "cf"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteCloudflareAccount(ctx, "cf"); err != store.ErrNotFound {
+		t.Fatalf("second delete: %v", err)
+	}
+	for _, svc := range []string{"clientxcms:main:1", "clientxcms:main:2"} { // the second replaces the first
+		if err := s.SetHostLink(ctx, store.HostLink{Host: "a.example.com", Service: svc, By: "keny", At: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if links, err := s.HostLinks(ctx); err != nil || len(links) != 1 || links[0].Service != "clientxcms:main:2" {
+		t.Fatalf("links = %+v, %v", links, err)
+	}
+	if err := s.DeleteHostLink(ctx, "a.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if links, _ := s.HostLinks(ctx); len(links) != 0 {
+		t.Fatalf("links after delete = %+v", links)
+	}
 }

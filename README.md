@@ -88,7 +88,7 @@ Droits minimaux des clés :
 | ClientXCMS | `customers:index`, `services:index` | `services:suspend`, `services:unsuspend` |
 | Pterodactyl / Pelican | clé Application en lecture sur servers, nodes, allocations, users | écriture sur servers |
 | WHMCS | rôle API limité à `GetClients`, `GetClientsProducts`, restreint par IP | `ModuleSuspend`, `ModuleUnsuspend` |
-| Cloudflare | `Zone Read`, `DNS Read`, et `Cloudflare Tunnel Read` si `account` est renseigné | — (aucune écriture DNS) |
+| Cloudflare | `Zone Read`, `DNS Read` et `Cloudflare Tunnel Read` ; `account` est facultatif, le compte se déduit des zones | — (aucune écriture chez Cloudflare) |
 | Proxmox VE | jeton API avec séparation des privilèges, rôle `PVEAuditor` sur `/` ; variable au format `user@realm!tokenid=secret` | — (aucune action en v1) |
 | MongoDB | — | utilisateur dédié, rôle `readWrite` sur la base `cairn` seulement |
 
@@ -176,7 +176,7 @@ La console est découpée en espaces, chacun ouvert à un rôle :
 | Vue d'ensemble | tout compte | tableau de bord, anomalies | |
 | Facturation | `billing` | clients, services, rentabilité, livre des recettes | suspendre / réactiver un service, saisir une recette ou un achat, annuler une écriture, importer les paiements |
 | Infra | `infra` | serveurs, nodes, VM, page de statut, annonces | actualiser l'inventaire, action directe sur le panel quand il n'a pas suivi la facturation, publier la page de statut, annonces, maintenances et incidents |
-| Réseau | `network` | DNS, tunnels | (lecture seule pour l'instant) |
+| Réseau | `network` | sous-domaines, tunnels, zones DNS | lier ou retirer un compte Cloudflare, relier un sous-domaine à un service |
 | Système | `admin` | journal, sources, documentation API | comptes, jetons d'API |
 
 `admin` ouvre tous les espaces. Chaque action relit les sources, montre le plan, demande de retaper
@@ -215,6 +215,24 @@ Derrière un reverse proxy qui ajoute TLS, garde `-listen 127.0.0.1:8080` et ajo
 La console est en français par défaut ; `-lang en` la met en anglais, et chacun peut changer avec le lien en bas du menu.
 Les anciennes adresses (`/clients`, `/finance`…) redirigent vers les nouvelles.
 Console de démonstration sans `start.bat` : `CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0`.
+
+### Sous-domaines, tunnels et comptes Cloudflare
+
+La page Réseau montre, pour chaque sous-domaine : le client et le service derrière, le chemin (tunnel Cloudflare,
+proxy, IP exposée), le tunnel emprunté et son état, la destination finale, et ce qui cloche (tunnel supprimé ou hors
+ligne, route absente, DNS manquant, service arrêté). Les fiches client, service et serveur listent leurs sous-domaines.
+
+Cairn relie un sous-domaine à un service par l'adresse et le port du serveur, le nom de domaine du service ou le nom
+du serveur. Un rattachement incertain est marqué « à confirmer » ; un choix fait à la main l'emporte toujours.
+
+Pour lier un compte : Réseau › Comptes Cloudflare, ouvre le lien de création de jeton, vérifie les trois droits en
+lecture (`Zone`, `DNS`, `Cloudflare Tunnel`), puis colle le jeton. Il est vérifié, chiffré (AES-256-GCM) et n'est plus
+jamais affiché. La clé est dans `cairn.key`, créé à côté de `cairn.json`, ou dans `CAIRN_SECRET_KEY` : sans elle, il
+faut lier les comptes à nouveau. Garde-la en lieu sûr, à part de la base.
+
+Limites : Cairn ne modifie rien chez Cloudflare. Les routes d'un tunnel réglé sur le serveur (`config.yml`) ne sont pas
+visibles par l'API. `cairn stats`, `cairn drift` et `cairn inventory` sans `-save` lisent seulement `cairn.json`,
+pas les comptes liés dans la console.
 
 ## API
 

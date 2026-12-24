@@ -275,6 +275,7 @@ type customerData struct {
 	Paid     finance.Cents
 	More     int    // receipts not shown
 	BookURL  string // the receipts book filtered on this customer
+	Hosts    []hostRow
 }
 
 func (s *Server) customer(w http.ResponseWriter, r *http.Request) {
@@ -296,6 +297,7 @@ func (s *Server) customer(w http.ResponseWriter, r *http.Request) {
 		refs[sv.Ref.String()] = true
 	}
 	d.Findings = ix.findingRows(fs)
+	d.Hosts = s.hostsWhere(r, ix, func(h hostRow) bool { return h.Service != nil && refs[h.Service.String()] })
 	d.Receipts, d.Paid = s.receiptsFor(r, refs)
 	d.Receipts, d.More = cut(d.Receipts, recentReceipts)
 	d.BookURL = "/facturation/livre?q=" + url.QueryEscape(firstNonEmpty(c.Name, c.Email))
@@ -378,6 +380,7 @@ type serviceData struct {
 	Paid     finance.Cents
 	More     int
 	BookURL  string
+	Hosts    []hostRow
 }
 
 func (s *Server) service(w http.ResponseWriter, r *http.Request) {
@@ -392,6 +395,7 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request) {
 	}
 	d := serviceData{Row: ix.serviceRow(sv), Findings: ix.findingRows(ix.findings[sv.Ref.String()])}
 	d.Audit = s.auditFor(r, sv.Ref.String())
+	d.Hosts = s.hostsWhere(r, ix, func(h hostRow) bool { return h.Service != nil && *h.Service == sv.Ref })
 	d.Receipts, d.Paid = s.receiptsFor(r, map[string]bool{sv.Ref.String(): true})
 	d.Receipts, d.More = cut(d.Receipts, recentReceipts)
 	if c := d.Row.Customer; c != nil {
@@ -449,6 +453,7 @@ type serverData struct {
 	Findings []findingRow
 	Audit    []store.AuditEvent
 	VM       *core.VM
+	Hosts    []hostRow
 }
 
 func (s *Server) server(w http.ResponseWriter, r *http.Request) {
@@ -466,6 +471,7 @@ func (s *Server) server(w http.ResponseWriter, r *http.Request) {
 		d.Customer = ix.customerOf(*d.Row.Service)
 	}
 	d.Audit = s.auditFor(r, sv.Ref.String())
+	d.Hosts = s.hostsWhere(r, ix, func(h hostRow) bool { return h.Server != nil && *h.Server == sv.Ref })
 	s.render(w, r, http.StatusOK, "server", view{Title: firstNonEmpty(sv.Name, sv.Ref.ID), Nav: "servers", Snapshot: snap,
 		Crumbs: []crumb{{"Serveurs", "/infra/serveurs"}}, Data: d})
 }
@@ -561,43 +567,6 @@ func (s *Server) infrastructure(w http.ResponseWriter, r *http.Request) {
 		d.VMHosts = append(d.VMHosts, option{Value: h, Label: h, Selected: h == host})
 	}
 	s.render(w, r, http.StatusOK, "infrastructure", view{Title: "Infrastructure", Nav: "infrastructure", Snapshot: snap, Data: d})
-}
-
-// --- network --------------------------------------------------------------
-
-type networkData struct {
-	Zones   []core.Zone
-	Tunnels []core.Tunnel
-	Records []dnsRow
-	Pager   pager
-	Q       string
-	ZoneOpt []option
-	Proxied []option
-}
-
-type dnsRow struct {
-	core.IPRecord
-	Issues int
-	Worst  drift.Severity
-}
-
-func (s *Server) network(w http.ResponseWriter, r *http.Request) {
-	ix, snap := s.load(w, r)
-	if ix == nil {
-		return
-	}
-	qv := r.URL.Query()
-	zone, prox := qv.Get("zone"), qv.Get("proxied")
-	d := networkData{Zones: ix.inv.Zones, Tunnels: ix.inv.Tunnels, Q: qv.Get("q")}
-	rows := ix.findDNS(qv)
-	p, lo, hi := paginate(r, len(rows), pageSize)
-	d.Records, d.Pager = rows[lo:hi], p
-	d.ZoneOpt = []option{{Value: "", Label: "Toutes les zones", Selected: zone == ""}}
-	for _, z := range ix.inv.Zones {
-		d.ZoneOpt = append(d.ZoneOpt, option{Value: z.Name, Label: z.Name, Selected: z.Name == zone})
-	}
-	d.Proxied = options(prox, "", "Proxy : tous", "yes", "Via Cloudflare", "no", "IP exposée")
-	s.render(w, r, http.StatusOK, "network", view{Title: "Réseau", Nav: "network", Snapshot: snap, Data: d})
 }
 
 // --- anomalies ------------------------------------------------------------

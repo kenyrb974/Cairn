@@ -282,8 +282,8 @@ func TestDemoServe(t *testing.T) {
 		t.Skip("set CAIRN_WEB_DEMO=127.0.0.1:8099 to browse the demo console")
 	}
 	s, st := demoServer(t)
-	s.Now = time.Now                            // sessions expire on the real clock
-	s.Operator = fakeOperator{newFakeSources()} // actions work, on fake systems only
+	s.Now = time.Now                       // sessions expire on the real clock
+	fakeCloudflare(t, s, newFakeSources()) // actions work, on fake systems only
 	s.Logf = t.Logf
 	inv := demoInventory()
 	inv.CollectedAt = time.Now().Add(-time.Minute)

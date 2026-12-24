@@ -29,6 +29,14 @@ func ips(s ...string) []netip.Addr {
 	return out
 }
 
+func endpoints(s ...string) []netip.AddrPort {
+	out := make([]netip.AddrPort, len(s))
+	for i, v := range s {
+		out[i] = netip.MustParseAddrPort(v)
+	}
+	return out
+}
+
 // demoInventory is a small hoster: ClientXCMS + Pterodactyl + Proxmox +
 // Cloudflare, with a few drifts on purpose.
 func demoInventory() *core.Inventory {
@@ -62,9 +70,9 @@ func demoInventory() *core.Inventory {
 			{Ref: cx("106"), CustomerEmail: "bob@example.net", Product: "Minecraft 4 Go", Name: "bob-creative", Status: core.StatusActive, DueDate: due, PanelType: "pterodactyl"},
 		},
 		Servers: []core.Server{
-			{Ref: pt("11"), UUID: "1a7ce997-259b-452e-8b4e-cecc464142ca", Name: "survie-alice", ExternalID: "101", OwnerEmail: "alice@example.net", NodeID: "1", IPs: ips("203.0.113.10")},
-			{Ref: pt("12"), UUID: "5d2f4e1b-8c3a-4b2d-9e1f-0a1b2c3d4e5f", Name: "bob-modded", ExternalID: "102", OwnerEmail: "bob@example.net", NodeID: "1", Suspended: true},
-			{Ref: pt("13"), UUID: "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b", Name: "chloe-smp", ExternalID: "103", OwnerEmail: "chloe@example.net", NodeID: "2"},
+			{Ref: pt("11"), UUID: "1a7ce997-259b-452e-8b4e-cecc464142ca", Name: "survie-alice", ExternalID: "101", OwnerEmail: "alice@example.net", NodeID: "1", IPs: ips("203.0.113.10"), Endpoints: endpoints("203.0.113.10:25565", "203.0.113.10:8123")},
+			{Ref: pt("12"), UUID: "5d2f4e1b-8c3a-4b2d-9e1f-0a1b2c3d4e5f", Name: "bob-modded", ExternalID: "102", OwnerEmail: "bob@example.net", NodeID: "1", Suspended: true, Endpoints: endpoints("10.0.0.1:25570")},
+			{Ref: pt("13"), UUID: "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b", Name: "chloe-smp", ExternalID: "103", OwnerEmail: "chloe@example.net", NodeID: "2", Endpoints: endpoints("10.0.0.2:8100")},
 			{Ref: pt("14"), UUID: "0f1e2d3c-4b5a-4968-8776-655443322110", Name: "test-staff", OwnerEmail: "admin@example.net", NodeID: "2"},
 			{Ref: pt("15"), UUID: "c0ffee00-1234-4abc-8def-0123456789ab", Name: "bob-creative", OwnerEmail: "bob@example.net", NodeID: "1"},
 		},
@@ -79,8 +87,24 @@ func demoInventory() *core.Inventory {
 			{Ref: ref("proxmox", "pve", "200"), Name: "backup", Kind: "lxc", NodeName: "pve1", Status: "stopped"},
 			{Ref: ref("proxmox", "pve", "9000"), Name: "debian-12", Kind: "qemu", NodeName: "pve1", Status: "stopped", Template: true},
 		},
-		Zones:   []core.Zone{{Ref: ref("cloudflare", "cf", "z1"), Name: "example.net", Status: "active"}},
-		Tunnels: []core.Tunnel{{Ref: ref("cloudflare", "cf", "t1"), Name: "panel", Status: "healthy"}},
+		Zones: []core.Zone{{Ref: ref("cloudflare", "cf", "z1"), Name: "example.net", Status: "active"}},
+		Tunnels: []core.Tunnel{
+			{Ref: ref("cloudflare", "cf", "t1"), Name: "panel", Status: "healthy", RoutesRead: true, Routes: []core.TunnelRoute{
+				{Hostname: "map.example.net", Service: "http://203.0.113.10:8123"},
+				{Hostname: "panel.example.net", Service: "http://localhost:80"},
+				{Hostname: "chloe.example.net", Service: "http://10.0.0.2:8100"},
+				{Hostname: "forgotten.example.net", Service: "http://localhost:9000"},
+			}},
+			{Ref: ref("cloudflare", "cf", "t2"), Name: "atelier", Status: "down", Local: true},
+		},
+		Records: []core.DNSRecord{
+			{Ref: ref("cloudflare", "cf", "c1"), Type: "CNAME", Name: "map.example.net", Target: "t1.cfargotunnel.com", Zone: "example.net", Proxied: true},
+			{Ref: ref("cloudflare", "cf", "c2"), Type: "CNAME", Name: "panel.example.net", Target: "t1.cfargotunnel.com", Zone: "example.net", Proxied: true},
+			{Ref: ref("cloudflare", "cf", "c3"), Type: "CNAME", Name: "chloe.example.net", Target: "t1.cfargotunnel.com", Zone: "example.net", Proxied: true},
+			{Ref: ref("cloudflare", "cf", "c4"), Type: "CNAME", Name: "david-rust.example.net", Target: "t2.cfargotunnel.com", Zone: "example.net", Proxied: true},
+			{Ref: ref("cloudflare", "cf", "c5"), Type: "CNAME", Name: "beta.example.net", Target: "gone.cfargotunnel.com", Zone: "example.net", Proxied: true},
+			{Ref: ref("cloudflare", "cf", "c6"), Type: "SRV", Name: "_minecraft._tcp.modded.example.net", Target: "eu1.nodes.example.net", Port: 25570, Zone: "example.net"},
+		},
 		IPs: []core.IPRecord{
 			{Ref: ref("cloudflare", "cf", "r1"), Addr: netip.MustParseAddr("203.0.113.10"), Assigned: true, Label: "play.example.net", Zone: "example.net"},
 			{Ref: ref("cloudflare", "cf", "r2"), Addr: netip.MustParseAddr("203.0.113.99"), Assigned: true, Label: "old.example.net", Zone: "example.net"},

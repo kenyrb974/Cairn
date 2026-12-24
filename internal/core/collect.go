@@ -47,6 +47,10 @@ func Collect(ctx context.Context, collectors []Collector, mapping Mapping, now f
 		inv.Servers = append(inv.Servers, r.p.Servers...)
 		inv.Nodes = append(inv.Nodes, r.p.Nodes...)
 		inv.IPs = append(inv.IPs, r.p.IPs...)
+		inv.Records = append(inv.Records, r.p.Records...)
+		for _, w := range r.p.Warnings {
+			inv.Warnings = append(inv.Warnings, CollectError{Source: c.Name(), Err: w})
+		}
 		inv.Zones = append(inv.Zones, r.p.Zones...)
 		inv.Tunnels = append(inv.Tunnels, r.p.Tunnels...)
 		inv.VMs = append(inv.VMs, r.p.VMs...)

@@ -524,6 +524,19 @@ details.card-foot > summary { cursor: pointer; color: var(--accent, inherit); fo
 details.card-foot[open] > summary { margin-bottom: 12px; }
 details.card-foot .table-wrap { margin: 0 -20px -12px; border-top: 1px solid var(--border); }
 
+/* Network: the way from a hostname to its server, one step per line. */
+.hops { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.hops li { position: relative; display: flex; gap: 12px; padding-bottom: 16px; }
+.hops li:last-child { padding-bottom: 0; }
+.hops li > .icon { margin-top: 2px; color: var(--muted); }
+.hops li:not(:last-child)::before { content: ""; position: absolute; left: 7px; top: 24px; bottom: 2px; width: 2px; background: var(--border); }
+.hops .field-label { display: block; }
+.hop-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; overflow-wrap: anywhere; }
+.host-form { margin-top: 16px; }
+.table td.host-target { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.filter-check { align-items: center; height: 32px; }
+.filter-check input { margin-top: 0; }
+
 /* Two-factor setup: the QR code stays dark on white in both themes. */
 .qr { width: 216px; max-width: 100%; margin: 12px 0; padding: 0; background: #fff; border-radius: var(--radius-sm); line-height: 0; }
 .qr svg { width: 100%; height: auto; display: block; }

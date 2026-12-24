@@ -31,6 +31,7 @@ chmod 600 deploy/.env deploy/cairn.env
    Tout fichier cité par `cairn.json` ou `cairn.env` (finance.json, certificat Proxmox, clé Google Drive, dossier de sauvegardes) doit être monté
    dans le conteneur : décommente les lignes correspondantes de `deploy/compose.yaml`, chemins vus depuis le conteneur (`/etc/cairn/...`).
 3. Dans `deploy/cairn.env`, mets les jetons des sources déclarées (droits minimaux : voir le [README](../README.md#démarrer)).
+   Pour lier des comptes Cloudflare depuis la console, ajoute `CAIRN_SECRET_KEY` (tirée avec `openssl rand -base64 32`) : le conteneur est en lecture seule et ne peut pas créer sa clé.
 4. Crée le compte administrateur, puis démarre :
 
 ```sh
@@ -86,6 +87,7 @@ sudoedit /etc/cairn/cairn.json /etc/cairn/cairn.env   # tes sources, tes jetons,
 
 Le fichier `/etc/cairn/cairn.env` appartient à root et n'est lisible que par le groupe `cairn` : l'utilisateur du service lit ses jetons sans pouvoir les modifier.
 Pour le suivi financier, ajoute `/etc/cairn/finance.json` avec les mêmes droits.
+Pour lier des comptes Cloudflare depuis la console, définis `CAIRN_SECRET_KEY` dans `cairn.env` (tirée avec `openssl rand -base64 32`) : le service ne peut pas écrire dans `/etc/cairn`.
 
 Crée le compte administrateur avec l'identité et l'environnement du service, puis active-le :
 
@@ -182,6 +184,7 @@ Ce qui reste à ta charge :
    Révoque un jeton d'API dès qu'un outil ne s'en sert plus ; préfère une durée de validité courte.
 5. **Réseau** : réserve la console à ton équipe (VPN ou liste d'IP sur le proxy) ; le serveur Cairn doit pouvoir joindre les API des sources, rien de plus.
 6. **Sauvegardes** : sauvegarde la base `cairn` (journal d'audit, livre des recettes, comptes, jetons) et vérifie de temps en temps la restauration.
+   Garde aussi `CAIRN_SECRET_KEY` (ou `cairn.key`), à part de la base : sans elle, les comptes Cloudflare liés dans la console sont à lier de nouveau.
    `cairn finance verify` contrôle que le livre n'a été ni modifié ni amputé.
 7. **Mises à jour** : suis les [releases](https://github.com/kenyrb974/Cairn/releases) et vérifie les sommes `SHA256SUMS` avant d'installer.
 

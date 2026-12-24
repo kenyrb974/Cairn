@@ -68,6 +68,8 @@ type Server struct {
 	NodeID     string       `json:"node_id,omitempty"`
 	Suspended  bool         `json:"suspended"`
 	IPs        []netip.Addr `json:"ips,omitempty"`
+	// Endpoints are the allocations with their port, public alias included.
+	Endpoints []netip.AddrPort `json:"endpoints,omitempty"`
 }
 
 type Node struct {
@@ -87,6 +89,18 @@ type IPRecord struct {
 	Label    string     `json:"label,omitempty"` // DNS name
 	Zone     string     `json:"zone,omitempty"`
 	Proxied  bool       `json:"proxied,omitempty"`
+}
+
+// DNSRecord is a record that names another host (CNAME) or a host and a
+// port (SRV). A and AAAA records are IPRecords.
+type DNSRecord struct {
+	Ref     SourceRef `json:"ref"`
+	Type    string    `json:"type"` // CNAME, SRV
+	Name    string    `json:"name"`
+	Target  string    `json:"target"`
+	Port    uint16    `json:"port,omitempty"` // SRV
+	Zone    string    `json:"zone,omitempty"`
+	Proxied bool      `json:"proxied,omitempty"`
 }
 
 // VM is a hypervisor workload (Proxmox VM or container). It is kept apart
@@ -111,6 +125,19 @@ type Tunnel struct {
 	Ref    SourceRef `json:"ref"`
 	Name   string    `json:"name"`
 	Status string    `json:"status"` // healthy, degraded, down, inactive
+	// Local: the routes live in a file next to cloudflared, Cloudflare does
+	// not know them.
+	Local bool `json:"local,omitempty"`
+	// RoutesRead: Routes is what Cloudflare holds, even when empty.
+	RoutesRead bool          `json:"routes_read,omitempty"`
+	Routes     []TunnelRoute `json:"routes,omitempty"`
+}
+
+// TunnelRoute sends a public hostname to an address behind the tunnel.
+type TunnelRoute struct {
+	Hostname string `json:"hostname"`
+	Path     string `json:"path,omitempty"`
+	Service  string `json:"service"` // e.g. http://10.0.0.5:8080
 }
 
 // Link methods, from most to least trusted.
@@ -142,10 +169,13 @@ type Partial struct {
 	Servers   []Server
 	Nodes     []Node
 	IPs       []IPRecord
+	Records   []DNSRecord
 	Zones     []Zone
 	Tunnels   []Tunnel
 	VMs       []VM
 	Backups   []Backup
+	// Warnings: what the source refused without making the rest useless.
+	Warnings []string
 }
 
 type Inventory struct {
@@ -156,12 +186,14 @@ type Inventory struct {
 	Servers     []Server       `json:"servers"`
 	Nodes       []Node         `json:"nodes"`
 	IPs         []IPRecord     `json:"ips"`
+	Records     []DNSRecord    `json:"records,omitempty"`
 	Zones       []Zone         `json:"zones"`
 	Tunnels     []Tunnel       `json:"tunnels"`
 	VMs         []VM           `json:"vms"`
 	Backups     []Backup       `json:"backups"`
 	Links       []Link         `json:"links"`
 	Errors      []CollectError `json:"errors"`
+	Warnings    []CollectError `json:"warnings,omitempty"`
 }
 
 type SourceInfo struct {

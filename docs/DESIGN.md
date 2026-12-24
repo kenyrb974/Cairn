@@ -28,7 +28,7 @@ Relevé fait le 13/12/2026 dans la documentation officielle ou le code source. L
 | **ClientXCMS** | `Authorization: Bearer <token>`, permissions par « ability » | `GET /api/application/customers`, `GET /api/application/services` (filtres `filter[status]`, `filter[customer_id]`, `include=customer,metadata`, `per_page` ≤ 100, réponse paginée avec total), `/services/{id}` ; Swagger sur `/api/documentation` | `POST /api/application/services/{id}/suspend` et `/unsuspend` | Abilities `customers:index`, `services:index`, `services:show` ; `services:suspend`, `services:unsuspend` si actions |
 | **WHMCS** | Identifiant + secret API, rattachés à un rôle API | `GetClients`, `GetClientsProducts` (`status`, `nextduedate`, `serverid`, `dedicatedip`, `assignedips`, pagination `limitstart`/`limitnum`) | `ModuleSuspend`, `ModuleUnsuspend` | Rôle API limité à ces actions, restriction IP |
 | **Proxmox VE** | `Authorization: PVEAPIToken=user@realm!tokenid=secret` | `GET /api2/json/cluster/resources` (nœuds, VM, conteneurs) | Hors v1 | Jeton avec séparation des privilèges, rôle `PVEAuditor` |
-| **Cloudflare** | Jeton API | Enregistrements DNS par zone, liste des tunnels du compte | Hors v1 (pas d'écriture DNS) | `Zone > DNS > Read`, `Account > Cloudflare Tunnel Read` |
+| **Cloudflare** | Jeton API | Zones, enregistrements DNS (A, AAAA, CNAME, SRV), tunnels et leurs routes ; comptes déduits des zones | Aucune écriture | `Zone > Zone > Read`, `Zone > DNS > Read`, `Account > Cloudflare Tunnel > Read` |
 | **IPAM** | — | Pas d'outil IPAM pour l'instant : les IP viennent des allocations des panels, de la facturation et du DNS | Hors v1 | Adaptateur prévu plus tard |
 | **nftables** | Accès au nœud | Règles du pare-feu | Reporté après la v1 | — |
 
@@ -274,6 +274,7 @@ type Store interface {
 }
 ```
 
+- Exception : les jetons des comptes Cloudflare liés dans la console sont en base, chiffrés (D11). La clé reste hors de la base : `cairn.key` à côté de `cairn.json` (`key_file` pour un autre chemin) ou `CAIRN_SECRET_KEY`.
 - Au démarrage, Cairn refuse une URL en `http://` hors `localhost`.
 
 ## 9. Tests
@@ -294,6 +295,8 @@ internal/tasks/       plannings, tâches planifiées, rapports
 internal/alert/       alertes Discord, Telegram, e-mail, webhook
 internal/totp/        codes à usage unique (double authentification)
 internal/qr/          QR code en SVG pour l'application d'authentification
+internal/secret/      chiffrement des jetons saisis dans la console
+internal/cflink/      comptes Cloudflare liés dans la console
 internal/audit/       journal d'audit
 internal/store/       interface Store, mongo/ et memory/
 internal/status/      page de statut, annonces, disponibilité
@@ -306,7 +309,7 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md
 
 ## 11. Décisions d'architecture
 
-- **D1. Interface** : CLI (`cairn`), console web (`cairn web`, paquet `internal/web`, rendu côté serveur `html/template`, aucun JavaScript, CSP `default-src 'none'`, écoute locale par défaut, TLS et compte requis pour écouter sur le réseau) et API JSON sous `/api/v1` (jetons avec empreinte SHA-256 en base, limite de débit, OpenAPI généré depuis la table des routes). Comptes (`cairn user`, PBKDF2-SHA256 600 000 itérations, désactivés jamais supprimés) avec rôles `billing`, `infra`, `network`, `admin` ; console découpée en espaces `/facturation`, `/infra`, `/reseau`, `/systeme`. Sessions en mémoire (cookie HttpOnly SameSite=Strict, 2 h d'inactivité, 12 h max), formulaires avec jeton CSRF et contrôle d'origine. Double authentification TOTP facultative par compte (RFC 6238, SHA-1, 6 chiffres, 30 s, ±1 pas ; QR code dessiné par `internal/qr`, sans dépendance ; dix codes de secours gardés en empreinte SHA-256 ; dernier pas accepté gardé en base pour refuser le rejeu ; `-require-2fa` pour l'imposer). Le secret TOTP est stocké en clair dans MongoDB, protégé comme la base elle-même. Actions confirmées et journalisées, une seule action sur les sources à la fois. Sans compte, la console reste en lecture seule et locale. Le réseau reste en lecture seule.
+- **D1. Interface** : CLI (`cairn`), console web (`cairn web`, paquet `internal/web`, rendu côté serveur `html/template`, aucun JavaScript, CSP `default-src 'none'`, écoute locale par défaut, TLS et compte requis pour écouter sur le réseau) et API JSON sous `/api/v1` (jetons avec empreinte SHA-256 en base, limite de débit, OpenAPI généré depuis la table des routes). Comptes (`cairn user`, PBKDF2-SHA256 600 000 itérations, désactivés jamais supprimés) avec rôles `billing`, `infra`, `network`, `admin` ; console découpée en espaces `/facturation`, `/infra`, `/reseau`, `/systeme`. Sessions en mémoire (cookie HttpOnly SameSite=Strict, 2 h d'inactivité, 12 h max), formulaires avec jeton CSRF et contrôle d'origine. Double authentification TOTP facultative par compte (RFC 6238, SHA-1, 6 chiffres, 30 s, ±1 pas ; QR code dessiné par `internal/qr`, sans dépendance ; dix codes de secours gardés en empreinte SHA-256 ; dernier pas accepté gardé en base pour refuser le rejeu ; `-require-2fa` pour l'imposer). Le secret TOTP est stocké en clair dans MongoDB, protégé comme la base elle-même. Actions confirmées et journalisées, une seule action sur les sources à la fois. Sans compte, la console reste en lecture seule et locale. Rien n'est écrit chez Cloudflare.
 - **D2. Stockage** : MongoDB, derrière l'interface `Store` (section 7).
 - **D3. IPAM** : les règles d'IP s'appuient sur les panels, la facturation et le DNS ; un adaptateur IPAM pourra être ajouté ultérieurement.
 - **D4. nftables** : prévu dans une version ultérieure.
@@ -316,6 +319,7 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md
 - **D8. Sauvegardes** (14/12/2026, à la demande de Keny) : Cairn liste les sauvegardes sans jamais en créer, restaurer ni supprimer. Une source par stockage (`proxmox-backups`, `pbs`, `pterodactyl-backups`, `pelican-backups`, `s3`, `gdrive`, `dir`), de genre `backup`, avec le modèle commun `core.Backup`. Le rattachement passe par un indice (VMID, UUID du serveur, ou nom vzdump / chemin Wings reconnu) résolu par `core.LinkBackups`, seulement s'il est unique. Signature S3 v4 et JWT Google écrits avec la bibliothèque standard ; SFTP passe par un montage (`dir`) pour éviter une dépendance. Règles D11 à D13. Détails : BACKUPS.md.
 - **D9. Alertes** : paquet `internal/alert`, canaux Discord (webhook), Telegram (Bot API), e-mail (SMTP avec TLS ou STARTTLS) et webhook JSON, déclarés dans la section `alerts` de `cairn.json`, secrets en variables d'environnement. Un `Monitor` compare chaque inventaire enregistré au précédent : sources en erreur et écarts de gravité haute sont envoyés quand ils apparaissent, rappelés après `repeat`, et signalés quand ils disparaissent. Les actions échouées (suspension, import, actualisation) sont toujours envoyées. L'état est gardé en mémoire : un redémarrage renvoie les problèmes en cours.
 - **D10. Page de statut** (24/12/2026) : `/statut`, servie hors de la console, privée par défaut. Les états viennent de l'inventaire enregistré (aucune sonde) et des incidents déclarés ; dans le doute, « non mesuré ». `cairn web` les note chaque minute sous forme de périodes (`status_periods`). Le modèle est dans `internal/status` ; la page publique passe par un type à part (`publicPage`) qui ne porte ni mesure, ni identifiant, ni auteur. Détails : STATUS.md.
+- **D11. Réseau** (24/12/2026) : `core.ResolveHosts` part des enregistrements DNS et des routes de tunnel et cherche le service derrière chaque nom, dans cet ordre : choix manuel, nom du node, domaine ou nom du service, adresse et port, adresse seule, premier mot du nom. Un lien par l'adresse d'un node ou par le premier mot du nom est « à confirmer » ; si plusieurs serveurs conviennent, Cairn les liste sans choisir. Les comptes liés dans la console (`cloudflare_accounts`) s'ajoutent aux sources de `cairn.json` pour toute commande qui enregistre l'inventaire ; un compte illisible devient une source en erreur. Jeton chiffré en AES-256-GCM, lié au nom du compte. Liens manuels dans `host_links`.
 
 Notes techniques sur les adaptateurs :
 

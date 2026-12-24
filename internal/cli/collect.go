@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,8 +20,10 @@ import (
 	"github.com/kenyrb974/cairn/adapters/pterodactyl"
 	"github.com/kenyrb974/cairn/adapters/s3"
 	"github.com/kenyrb974/cairn/adapters/whmcs"
+	"github.com/kenyrb974/cairn/internal/cflink"
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/mongostore"
 )
@@ -44,6 +47,23 @@ type session struct {
 	mapping  core.Mapping
 	adapters map[string]core.Collector
 	list     []core.Collector
+	// linker reads the accounts linked from the console. Nil until attach:
+	// a command that opens no store only knows cairn.json.
+	linker *cflink.Linker
+}
+
+// attach adds the Cloudflare accounts linked from the console to what the
+// session collects. Every command that saves an inventory must call it, or
+// their zones would vanish from the saved inventory.
+func (s *session) attach(st store.Store, env Env) {
+	ns, ok := st.(store.NetworkStore)
+	if !ok {
+		return
+	}
+	s.linker = &cflink.Linker{Store: ns, Box: &secret.Box{Env: env.Getenv(secret.KeyEnv), Path: s.cfg.KeyFile}}
+	for _, src := range s.cfg.Sources {
+		s.linker.Reserved = append(s.linker.Reserved, src.Name)
+	}
 }
 
 func (f *collectFlags) open(env Env) (*session, error) {
@@ -74,7 +94,11 @@ func (f *collectFlags) context() (context.Context, context.CancelFunc) {
 }
 
 func (s *session) collect(ctx context.Context) *core.Inventory {
-	return core.Collect(ctx, s.list, s.mapping, time.Now)
+	list := s.list
+	if s.linker != nil {
+		list = append(slices.Clone(list), s.linker.Collectors(ctx)...)
+	}
+	return core.Collect(ctx, list, s.mapping, time.Now)
 }
 
 // collect loads the configuration and reads every source.

@@ -86,6 +86,9 @@ func TestCollectContract(t *testing.T) {
 			if s.ExternalID != "1234" || s.OwnerEmail != "alice@example.com" || s.Suspended || s.NodeID != "1" {
 				t.Errorf("server 5 = %+v", s)
 			}
+			if len(s.Endpoints) != 2 {
+				t.Errorf("server 5 endpoints = %v (want both ports)", s.Endpoints)
+			}
 			if len(s.IPs) != 1 || s.IPs[0].String() != "203.0.113.10" {
 				t.Errorf("server 5 IPs = %v (want deduplicated)", s.IPs)
 			}

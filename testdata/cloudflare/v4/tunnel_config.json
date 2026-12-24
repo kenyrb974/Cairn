@@ -1,0 +1,27 @@
+{
+ "success": true,
+ "errors": [],
+ "messages": [],
+ "result": {
+  "account_id": "acc1",
+  "tunnel_id": "f70ff985-a4ef-4643-bbbc-4a0ed4fc8415",
+  "version": 3,
+  "source": "cloudflare",
+  "created_at": "2026-01-01T00:00:00Z",
+  "config": {
+   "ingress": [
+    {
+     "hostname": "map.example.com",
+     "service": "http://10.0.0.5:8123",
+     "originRequest": {}
+    },
+    {
+     "service": "http_status:404"
+    }
+   ],
+   "warp-routing": {
+    "enabled": false
+   }
+  }
+ }
+}

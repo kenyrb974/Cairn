@@ -170,6 +170,12 @@ func (ix *index) findDNS(qv url.Values) []dnsRow {
 	return rows
 }
 
+type dnsRow struct {
+	core.IPRecord
+	Issues int
+	Worst  drift.Severity
+}
+
 // findFindings: q, severity, code.
 func (ix *index) findFindings(qv url.Values) []drift.Finding {
 	q, sev, code := query(qv), qv.Get("severity"), qv.Get("code")

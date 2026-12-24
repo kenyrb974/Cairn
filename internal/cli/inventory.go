@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/store"
 )
 
 func init() {
@@ -22,13 +23,16 @@ func init() {
 				}
 				ctx, cancel := f.context()
 				defer cancel()
-				inv := s.collect(ctx)
+				var st store.Store
 				if *save {
-					st, err := openStore(ctx, env, s.cfg)
-					if err != nil {
+					if st, err = openStore(ctx, env, s.cfg); err != nil {
 						return err
 					}
 					defer st.Close(ctx)
+					s.attach(st, env)
+				}
+				inv := s.collect(ctx)
+				if *save {
 					if err := st.SaveInventory(ctx, inv); err != nil {
 						return fmt.Errorf("save inventory: %w", err)
 					}

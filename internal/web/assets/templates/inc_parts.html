@@ -53,7 +53,7 @@
         {{with .Service}}<a href="/facturation/services/{{refURL .}}">{{icon "receipt"}}{{or $f.ServiceName .ID}}</a>{{end}}
         {{with .Server}}<a href="{{$f.ServerURL}}">{{icon "server"}}{{or $f.ServerName .ID}}</a>{{end}}
         {{with .Node}}<a href="{{$f.NodeURL}}">{{icon "cpu"}}{{or $f.NodeName .ID}}</a>{{end}}
-        {{with .DNS}}<a href="/reseau">{{icon "globe"}}{{or $f.DNSName .ID}}</a>{{end}}
+        {{with .DNS}}<a href="/reseau?q={{$f.DNSName}}">{{icon "globe"}}{{or $f.DNSName .ID}}</a>{{end}}
       </td>
     </tr>
   {{end}}
