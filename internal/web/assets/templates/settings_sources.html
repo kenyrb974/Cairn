@@ -40,8 +40,8 @@
     {{range .Types}}
     <tr>
       <td><span class="strong">{{.Label}}</span></td>
-      <td class="wrap">{{.Adds}}</td>
-      <td>{{if and (eq .Type "dir") (not $d.Folders)}}<span class="sub">Demande d'abord, sur la machine de Cairn, la variable CAIRN_BACKUP_DIRS avec les dossiers permis. Sans cette liste, un compte de la console pourrait faire lire n'importe quel dossier.</span>{{else if $write}}<div class="row-actions"><a class="btn btn-ghost btn-sm push" href="/systeme/reglages/systemes/nouveau?type={{.Type}}{{with $d.Back}}&amp;retour={{.}}{{end}}">{{icon "plus"}}Brancher</a></div>{{end}}</td>
+      <td class="wrap">{{.Adds}}{{if and (eq .Type "dir") (not $d.Folders)}}<span class="sub">Demande d'abord, sur la machine de Cairn, la variable CAIRN_BACKUP_DIRS avec les dossiers permis. Sans cette liste, un compte de la console pourrait faire lire n'importe quel dossier.</span>{{end}}</td>
+      <td>{{if and $write (or $d.Folders (ne .Type "dir"))}}<div class="row-actions"><a class="btn btn-ghost btn-sm push" href="/systeme/reglages/systemes/nouveau?type={{.Type}}{{with $d.Back}}&amp;retour={{.}}{{end}}">{{icon "plus"}}Brancher</a></div>{{end}}</td>
     </tr>
     {{end}}
     </tbody>

@@ -13,7 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
 )
@@ -286,6 +288,26 @@ func TestStaticAssets(t *testing.T) {
 // without real systems:
 //
 //	CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0
+//
+// demoTyped adds a customer, their VPS and a service, as typed by hand.
+func demoTyped(t *testing.T, s *Server) {
+	ctx := context.Background()
+	day := s.today()
+	c, err := s.Settings.SaveCustomer(ctx, "", settings.ManualCustomer{Name: "Jean Démo", Email: "jean@example.org"}, 0, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := s.Settings.SaveMachine(ctx, "", settings.ManualMachine{Name: "vps-jean", Type: "vps", Provider: "Hébergeur Exemple", Address: "203.0.113.77",
+		Customer: core.ManualRef(c).String(), Cost: 1190, Since: day, Renewal: day, Backups: "NAS du bureau"}, 0, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Settings.SaveService(ctx, "", settings.ManualService{Name: "Site de Jean", Customer: core.ManualRef(c).String(), Host: core.ManualRef(m).String(),
+		Status: core.StatusActive}, 0, "demo"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDemoServe(t *testing.T) {
 	addr := os.Getenv("CAIRN_WEB_DEMO")
 	if addr == "" {
@@ -300,6 +322,7 @@ func TestDemoServe(t *testing.T) {
 	st.SaveInventory(context.Background(), inv)
 	demoBills(t, s, st, time.Now())
 	demoConfiguration(t, s, st)
+	demoTyped(t, s)
 	demoStatus(t, st, time.Now().UTC(), true) // the status page is on /statut
 	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {

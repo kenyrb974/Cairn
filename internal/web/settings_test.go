@@ -387,7 +387,7 @@ func TestNoSystemAtAll(t *testing.T) {
 	st := memory.New()
 	s := &Server{Store: st, Loc: mustLoc(t, "Europe/Paris"), Now: func() time.Time { return demoNow }, Version: "test"}
 	withConsoleSettings(t, s, st)
-	s.Settings.File, s.Settings.FinancePath = &config.Config{}, ""
+	s.Settings.File, s.Settings.FinancePath = &config.Config{BackupDirs: []string{"/srv/backups"}}, ""
 	if err := s.Settings.Reload(context.Background()); err != nil {
 		t.Fatal(err)
 	}

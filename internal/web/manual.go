@@ -69,14 +69,17 @@ func connectURL(group, page string) string {
 	return sourcesPath + "?groupe=" + group + "&retour=" + url.QueryEscape(page)
 }
 
-func financeURL(page string) string { return financePath + "?retour=" + url.QueryEscape(page) }
+func financeURL(page string) string { return backTo(financePath, page) }
+
+// backTo opens a form that comes back to the page.
+func backTo(form, page string) string { return form + "?retour=" + url.QueryEscape(page) }
 
 var pageButtons = map[string][]pageAdd{
-	customersPath: {{"Ajouter un client", customersPath + "/nouveau", store.PermCustomers, true},
+	customersPath: {{"Ajouter un client", backTo(customersPath+"/nouveau", customersPath), store.PermCustomers, true},
 		{"Brancher une facturation", connectURL("facturation", customersPath), store.PermSettings, false}},
-	servicesPath: {{"Ajouter un service", servicesPath + "/nouveau", store.PermCustomers, true},
+	servicesPath: {{"Ajouter un service", backTo(servicesPath+"/nouveau", servicesPath), store.PermCustomers, true},
 		{"Brancher une facturation", connectURL("facturation", servicesPath), store.PermSettings, false}},
-	machinesPath: {{"Ajouter un VPS ou une machine", machinesPath + "/nouvelle", store.PermInfra, true},
+	machinesPath: {{"Ajouter un VPS ou une machine", backTo(machinesPath+"/nouvelle", machinesPath), store.PermInfra, true},
 		{"Brancher un panel ou Proxmox", connectURL("machines", machinesPath), store.PermSettings, false},
 		{"Régler les coûts", financeURL(machinesPath), store.PermSettings, false}},
 	"/infra/serveurs":          {{"Brancher un panel", connectURL("machines", "/infra/serveurs"), store.PermSettings, true}},
