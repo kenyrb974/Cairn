@@ -17,7 +17,7 @@ et publie une page de statut.
 | Première prise en main, lancer Cairn, utiliser la CLI ou l'API | `cairn-core` |
 | Savoir où va un changement, modèle de données, stockage, ajouter une commande ou une règle d'écart | `cairn-architecture` |
 | Relier un nouveau système, corriger un adaptateur existant | `cairn-adapter-development` |
-| Système d'extensions (pas encore codé) | `cairn-extension-development` |
+| Écrire une extension, ou modifier le système d'extensions | `cairn-extension-development` |
 | Comptes, rôles, jetons, secrets, formulaires, toute écriture vers un système | `cairn-security` |
 | Lancer, écrire ou réparer des tests | `cairn-testing` |
 | Page, menu, style, texte français et anglais de la console | `cairn-ui` |
@@ -31,7 +31,7 @@ Chaque skill est dans `.agents/skills/<nom>/SKILL.md`. Si ton outil ne charge pa
 - **Pas de système réel sans demande explicite.** Travaille avec les tests et la démo. Un `cairn.json` présent sur la
   machine désigne de vrais systèmes : même une commande en lecture seule les contacte.
 - **Demande avant toute écriture réelle** : suspension, réactivation, livre des recettes, comptes, jetons, envoi d'alertes,
-  annonces publiques, tâches planifiées. Ne retape jamais une confirmation à la place de la personne.
+  annonces publiques, tâches planifiées, installation ou approbation d'une extension. Ne retape jamais une confirmation à la place de la personne.
 - **Aucun secret** dans le code, les tests, les journaux, les messages de commit ou tes réponses. N'ouvre pas `cairn.env.bat`,
   `deploy/cairn.env`, `cairn.key` ni un autre fichier de secrets.
 - **Pas de push, de tag, de publication ni de déploiement** sans accord explicite. Un tag `v*` publie une version.
@@ -40,10 +40,12 @@ Chaque skill est dans `.agents/skills/<nom>/SKILL.md`. Si ton outil ne charge pa
 
 ## Limites d'architecture
 
-- Go et MongoDB. La seule dépendance directe est le pilote MongoDB, isolé dans `internal/store/mongostore`.
+- Go et MongoDB. Deux dépendances directes : le pilote MongoDB, isolé dans `internal/store/mongostore`, et `golang.org/x/sys`,
+  pour l'isolation des extensions.
   Préfère la bibliothèque standard ; toute nouvelle dépendance se justifie et se valide avant.
 - Console rendue côté serveur, **sans JavaScript**.
 - `Collect` ne fait que lire. Une source en panne n'arrête pas les autres.
+- Une extension est un programme isolé, en lecture seule : rien de ce qu'elle envoie n'est fiable, et sa panne n'arrête pas Cairn.
 - Le journal d'audit et le livre des recettes sont en ajout seul.
 - Les installations existantes doivent continuer à marcher : clés de `cairn.json`, routes, données MongoDB, codes d'écart.
 - Améliore l'existant avant d'ajouter. Ne supprime pas une fonction sans accord.
@@ -77,6 +79,7 @@ La CI vérifie aussi `gofmt` avec la version de Go de `go.mod` ; une version plu
 | Livre des recettes, cotisations | `docs/FINANCE.md` |
 | Sauvegardes | `docs/BACKUPS.md` |
 | Page de statut, annonces, incidents | `docs/STATUS.md` |
+| Extensions | `docs/EXTENSIONS.md` |
 | Rôles et permissions | `internal/store/perms.go` |
 | Menu de la console | `internal/web/nav.go` |
 | Installation et sécurité en production | `docs/INSTALL.md` |

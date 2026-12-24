@@ -1,49 +1,99 @@
 ---
 name: cairn-extension-development
-description: État et exigences du futur système d'extensions de Cairn. À lire avant de concevoir ou coder le framework, un manifest, un SDK, le bus d'événements ou une extension. Rien n'est encore codé.
+description: Écrire, tester, signer ou installer une extension Cairn, ou modifier le framework d'extensions (manifeste, permissions, événements, SDK, isolation, superviseur). Pour relier un nouveau système externe, prendre plutôt cairn-adapter-development.
 ---
 
 # Extensions Cairn
 
-## État : rien n'est codé
+Une extension est un **programme à part**, dans n'importe quel langage. `cairn web` la lance, l'isole et la surveille. Les deux échangent
+des lignes JSON-RPC 2.0 sur l'entrée et la sortie standard (contrat `v1`). Elle lit ce que l'administrateur a approuvé et n'agit sur aucun système.
 
-Il n'existe ni gestionnaire, ni manifest, ni SDK, ni bus d'événements, ni commande `cairn extensions`. Vérifie :
+## Choisir la bonne voie
+
+| Besoin | Voie |
+|---|---|
+| Lire un nouveau panel, une facturation, un DNS | adaptateur (`cairn-adapter-development`) : une extension ne peut pas encore être une source |
+| Page, bloc du tableau de bord, réponse d'API, réaction à un événement, travail régulier | extension |
+| Suspendre, modifier un système, lire la comptabilité ou les comptes | impossible par extension : aucune permission n'existe |
+| Outil externe qui interroge Cairn | API `/api/v1` (`cairn-core`) |
+
+## Quoi lire
+
+Ouvre seulement la ligne utile. Ne recopie pas ces documents ailleurs.
+
+| Question | Fichier |
+|---|---|
+| Première extension, champs du manifeste, permissions, délais, blocs de page, codes d'erreur | `docs/EXTENSION-SDK.md` |
+| Types d'événements, contenu, livraison | `docs/EVENTS.md` |
+| Commandes, états, mise à jour | `docs/EXTENSIONS.md` |
+| Barrières, risques restants, test de chaque scénario | `docs/EXTENSION-SECURITY.md` |
+| Toutes les formes échangées | `sdk/protocol/protocol.go` |
+| Modèle à copier : complet, webhook signé, sans SDK | `examples/cairn-extension-example`, `examples/cairn-extension-webhook`, `examples/hello-python` |
+
+## Écrire une extension
+
+1. Pars d'un exemple. Une extension a son propre dossier ou dépôt : elle n'importe que `sdk` et `sdk/protocol`, jamais `internal/`.
+2. Remplis `cairn-extension.json`. L'`id` ne change plus jamais. Demande le moins de permissions possible : tout est accepté ou tout est refusé.
+3. Compile et vérifie, sans rien installer :
 
 ```sh
-grep -rniE "manifest_version|extensions" --include=*.go cmd internal adapters
+go run github.com/kenyrb974/cairn/sdk/cairn-build   # dans le dossier de l'extension, vers dist/
+cairn extensions validate dist
+cairn extensions pack dist
 ```
 
-Si la recherche ne trouve rien, **n'écris pas d'extension** et n'invente ni API ni format : dis que le framework manque. Pour relier un
-système aujourd'hui, écris un adaptateur (`cairn-adapter-development`). Pour un outil externe, utilise l'API `/api/v1`.
+4. Essaie-la dans la console de démonstration (`cairn-core`), jamais d'abord sur une vraie installation.
 
-## Exigences fixées pour la conception
+Pièges :
 
-- Extensions dans des **processus séparés**, avec un protocole versionné (HTTP, RPC ou gRPC, à trancher). Pas de dépendance exclusive aux
-  plugins Go `.so`. Docker reste facultatif.
-- Une extension en panne ou muette n'arrête jamais le noyau.
-- États : `installed`, `starting`, `running`, `stopping`, `disabled`, et `failed`, `incompatible`, `updating`.
-- Manifest versionné et validé strictement : identifiant unique, SemVer, compatibilité, dépendances, permissions, événements.
-- Permissions approuvées par l'administrateur avant activation, et de nouveau si une mise à jour en demande plus.
-- Jamais accordés d'office : administration, MongoDB, secrets des adaptateurs, jetons d'autres extensions, disque entier, socket Docker, root.
-- Un processus séparé n'est pas une isolation suffisante : limites de ressources, délais, réseau et fichiers contrôlés selon la plateforme.
-- Archives hostiles refusées : `..`, chemins absolus, liens symboliques, taille démesurée. Sommes de contrôle et signatures vérifiées.
-- Une interface d'extension n'injecte rien dans les pages d'administration.
-- Hors périmètre : marketplace, paiement, extensions métier complexes avant validation du framework.
+- La sortie standard appartient au dialogue. Journal : `c.Logf` ou la sortie d'erreur, sans secret ni donnée de client.
+- Pas de réseau, pas d'écriture sur le disque, pas d'autre programme. Données : `c.Set` ; requêtes HTTP : `c.Fetch`.
+- Un événement peut arriver deux fois, avec le même `id`, et ce qui change pendant un arrêt de Cairn n'est pas annoncé : relis la liste dans `Start`.
+- Les fonctions sont appelées en même temps : protège l'état partagé.
+- Une page est une liste de blocs, sans HTML ni formulaire.
+- Avec `inventory:customers` et `network:...`, des données personnelles peuvent sortir. Dis-le clairement à la personne.
 
-## Points d'appui existants
+**Installer, approuver, configurer ou retirer** une extension sur une vraie installation demande l'accord de la personne. C'est elle qui lit les
+permissions et retape l'identifiant. N'ajoute pas `-allow-unsigned` ni `allow_unconfined` de toi-même. La clé créée par `keygen` est un secret :
+ne l'affiche pas et ne la mets pas dans un dépôt. Publier une version sur GitHub demande aussi un accord.
 
-| Besoin | Code |
+## Modifier le framework
+
+| Partie | Code |
 |---|---|
-| Jetons révocables à droits limités | `internal/store/tokens.go` |
-| Contrat et contrôle des droits de l'API | `internal/web/apispec.go` |
-| Journal avant et après une opération | `internal/action/action.go`, `internal/store/store.go` |
-| Apparition et fin d'un problème, source d'événements possible | `internal/alert/alert.go` |
-| Permissions déclarées dans une seule table | `internal/store/perms.go` |
-| Secrets chiffrés | `internal/secret/secret.go` |
-| Sous-commandes | `internal/cli/cli.go` |
+| Manifeste et compatibilité | `internal/extension/manifest.go`, `docs/extension-manifest.schema.json` |
+| Liste fermée des permissions | `internal/extension/perms.go` |
+| Installation, approbation, réglages, retour arrière (`Admin`) | `internal/extension/admin.go` |
+| Lancement, pannes, essai d'une mise à jour (`Supervisor`) | `internal/extension/supervisor.go` |
+| Réponses aux demandes de l'extension | `internal/extension/host.go` |
+| Événements | `internal/extension/events.go` |
+| Contrôle des pages et des droits de qui regarde | `internal/extension/view.go`, `internal/web/extensions.go` |
+| Requêtes sortantes | `internal/extension/fetch.go` |
+| Archives et signatures | `internal/extension/archive.go`, `internal/extension/pack.go` |
+| Isolation par plateforme | `internal/extension/sandbox` |
+| Commandes, stockage | `internal/cli/extensions.go`, `internal/store/extensions.go` |
 
-## Avant de coder le framework
+Invariants :
 
-Lis d'abord `docs/ROADMAP.md` : ordre des lots et ce qui manque encore au noyau. Fais valider le protocole, le manifest, les permissions et l'isolation par plateforme, puis note la décision dans `docs/DESIGN.md`,
-section 11. Commence par le manifest et sa validation. **Réécris ce skill** dès que le premier contrat est codé : commandes réelles,
-schéma, SDK et extension d'exemple.
+- **`v1` ne fait que grandir** : on ajoute un champ, un événement ou un type de bloc, on ne renomme et on ne retire rien.
+- `Admin` écrit en base ce que veut l'administrateur ; `Supervisor`, dans `cairn web`, l'applique. Console et commandes passent par `Admin`.
+- Chaque demande vérifie le jeton **puis** la permission. Une donnée nouvelle a sa permission, sa phrase d'approbation et son droit de console (`consolePerms`).
+- Aucune permission d'écriture, de comptabilité, de compte ou de secret sans décision de la personne, notée dans `docs/DESIGN.md`.
+- Tout ce qui vient d'une extension est hostile : taille, nombre et délai bornés, texte seulement.
+- Sans isolation complète, Cairn refuse de lancer. Ne transforme pas ce refus en avertissement.
+- Un changement du manifeste touche le code Go, le schéma JSON, `docs/EXTENSION-SDK.md` et les exemples.
+
+Décision d'origine : « Extensions », dans `docs/DESIGN.md`, section 11. Prévu plus tard : `docs/ROADMAP.md`. Pas de marketplace.
+
+## Tester
+
+```sh
+go test ./internal/extension/... ./sdk/...
+go test ./internal/web ./internal/cli -run Extension
+CAIRN_TEST_SANDBOX=required go test ./internal/extension/...   # Linux avec Landlock, compte ordinaire
+```
+
+Sans `CAIRN_TEST_SANDBOX=required`, les tests d'isolation peuvent être **ignorés** : un « ok » ne prouve alors rien. Un changement de sécurité ajoute
+ou adapte le test de son scénario, listé dans `docs/EXTENSION-SECURITY.md`.
+
+**Pas encore essayé** : Windows, arm64, systemd et une vraie version publiée sur GitHub. Ne présente pas ces cas comme validés.

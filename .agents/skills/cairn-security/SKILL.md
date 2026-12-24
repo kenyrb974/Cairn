@@ -18,6 +18,7 @@ description: Règles de sécurité de Cairn à appliquer pour tout changement to
 | Mots de passe, sessions | `internal/store/users.go`, `internal/web/auth.go` | PBKDF2-SHA256 ; la session tombe si le mot de passe ou la 2FA change |
 | Jetons d'API | `internal/store/tokens.go` | empreinte SHA-256 seulement, secret montré une fois |
 | 2FA | `internal/web/twofactor.go`, `internal/totp` | un code n'est jamais accepté deux fois |
+| Code d'un tiers | `internal/extension` | processus isolé, permissions approuvées, lecture seule ; détails : `cairn-extension-development` |
 | Écriture externe | `action.Runner` | plan, confirmation, journal avant, action, relecture, journal après |
 
 ## Permissions : pièges

@@ -13,6 +13,7 @@ description: Écrire ou mettre à jour le README, les documents de docs/, les fi
 | Installation, sécurité en production | `docs/INSTALL.md` **et** `docs/INSTALL.en.md` |
 | Conception, règles, décisions | `docs/DESIGN.md` |
 | Avancement, limites connues | `docs/ROADMAP.md` |
+| Extensions : usage, écriture, sécurité, événements | `docs/EXTENSIONS.md`, `docs/EXTENSION-SDK.md`, `docs/EXTENSION-SECURITY.md`, `docs/EVENTS.md` |
 | Finance, sauvegardes, page de statut | `docs/FINANCE.md`, `docs/BACKUPS.md`, `docs/STATUS.md` |
 | Configuration | `cairn.example.json`, `tasks.example.json`, `finance.example.json`, `deploy/cairn.env.example` |
 | Règles communes aux agents | `AGENTS.md` |

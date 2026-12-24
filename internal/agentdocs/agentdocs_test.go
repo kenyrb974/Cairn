@@ -62,8 +62,9 @@ var (
 // Files named on purpose although git ignores them or they do not exist.
 var absent = map[string]bool{
 	"cairn.json": true, "tasks.json": true, "finance.json": true, // local configuration
-	"deploy/cairn.env": true, // local secrets
-	"internal/audit/":  true, // cited as missing from the code
+	"deploy/cairn.env":     true, // local secrets
+	"cairn-extension.json": true, // in the folder of each extension
+	"internal/audit/":      true, // cited as missing from the code
 }
 
 func TestAgentDocs(t *testing.T) {

@@ -1,6 +1,6 @@
 ---
 name: cairn-extension-development
-description: État et exigences du futur système d'extensions de Cairn. À lire avant de concevoir ou coder le framework, un manifest, un SDK, le bus d'événements ou une extension. Rien n'est encore codé.
+description: Écrire, tester, signer ou installer une extension Cairn, ou modifier le framework d'extensions (manifeste, permissions, événements, SDK, isolation, superviseur). Pour relier un nouveau système externe, prendre plutôt cairn-adapter-development.
 ---
 
 Lis `.agents/skills/cairn-extension-development/SKILL.md` depuis la racine du dépôt et suis ses instructions : ce fichier n'est qu'un renvoi.

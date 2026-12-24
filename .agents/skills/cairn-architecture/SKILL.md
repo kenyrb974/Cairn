@@ -31,6 +31,8 @@ cairn.json + variables d'environnement
 | `internal/finance` | livre, achats, cotisations, rentabilité, échéances, impayés, relevés bancaires |
 | `internal/status` | page de statut, mesures, annonces, incidents |
 | `internal/cflink`, `internal/secret` | comptes Cloudflare liés dans la console, jetons chiffrés |
+| `internal/extension` | extensions : installation, surveillance, permissions, événements, isolation |
+| `sdk` | ce qu'importe l'auteur d'une extension : contrat public `v1`, sans dépendance à `internal` |
 | `internal/store` | interfaces ; `internal/store/mongostore` en production, `internal/store/memory` pour les tests |
 | `internal/cli` | sous-commandes |
 | `internal/web` | console, API, sessions, traductions |
