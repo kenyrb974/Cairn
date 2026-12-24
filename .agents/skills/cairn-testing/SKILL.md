@@ -47,7 +47,7 @@ Sans cette variable, le test est **ignoré** : un « ok » ne prouve alors rien 
 | Navigateur de test avec cookies et CSRF | type `browser`, même fichier |
 | Faux compte Cloudflare | `fakeCloudflare` dans `internal/web/network_test.go` |
 | CLI sans processus | `cli.Run` avec un `Env` rempli à la main |
-| API externe | `httptest` et `testdata/` |
+| API externe | `httptest` et `testdata/` (réel ou écrit à la main : `testdata/README.md`) |
 
 ## Écrire
 

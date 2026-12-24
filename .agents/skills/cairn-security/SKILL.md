@@ -13,7 +13,7 @@ description: Règles de sécurité de Cairn à appliquer pour tout changement to
 | Lecture d'une page | `s.space(perm, h)` dans `internal/web/auth.go` | toute route de console ; tableau de bord, recherche et changements filtrent eux-mêmes leur contenu |
 | Page ou formulaire d'action | `s.writer(perm, h)` | permission d'écriture, même origine, jeton CSRF, corps limité à 64 Ko |
 | Envoi d'un fichier | `s.writerUpTo(limite, perm, h)` | mêmes contrôles, taille bornée |
-| Secret saisi dans la console | `internal/secret/secret.go` | chiffré ; la clé (`CAIRN_SECRET_KEY` ou `cairn.key`) n'est jamais en base |
+| Secret saisi dans la console | `internal/secret/secret.go`, `internal/settings` | chiffré, jamais renvoyé au navigateur, à retaper si l'adresse change ; la clé (`CAIRN_SECRET_KEY` ou `cairn.key`) n'est jamais en base |
 | API | `Scope` dans `internal/web/apispec.go` | lecture et écriture séparées |
 | Mots de passe, sessions | `internal/store/users.go`, `internal/web/auth.go` | PBKDF2-SHA256 ; la session tombe si le mot de passe ou la 2FA change |
 | Jetons d'API | `internal/store/tokens.go` | empreinte SHA-256 seulement, secret montré une fois |
@@ -49,10 +49,11 @@ description: Règles de sécurité de Cairn à appliquer pour tout changement to
 
 - Les données des sources (noms de clients, DNS) sont hostiles. Laisse `html/template` échapper ; pas de `template.HTML` sur une donnée externe.
 - MongoDB : filtres `bson.D` avec des valeurs typées. Jamais de nom de champ, d'opérateur ou de document venu d'une requête.
-- URL de source : `https` obligatoire hors machine locale. N'ajoute pas d'adresse libre saisie dans la console sans faire valider la conception (SSRF).
+- URL de source : `https` obligatoire hors machine locale. Une adresse saisie dans la console (permission `settings`) passe par `httpx.Dialer`,
+  qui refuse les adresses de métadonnées, et par les messages neutres de `internal/settings/explain.go` : ne contourne ni l'un ni l'autre (SSRF).
 - Redirection d'une source : `internal/httpx` ne transmet jamais les identifiants à une autre adresse. Garde ce contrôle.
 - Redirection de la console : chemin local seulement, avec `safeNext`.
-- CSP `default-src 'none'` : pas de script, de style en ligne ni de ressource externe. N'élargis pas la CSP pour faire marcher une page.
+- CSP `default-src 'none'` : `internal/web/assets/static/suggest.js` est le seul script, permis aux seuls comptes connectés (`cspSuggest`). Pas d'autre script, de style en ligne ni de ressource externe. N'élargis pas la CSP pour faire marcher une page.
 
 ## Limites connues
 

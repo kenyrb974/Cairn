@@ -8,9 +8,10 @@ description: Savoir où placer un changement dans le code Go de Cairn. Flux des 
 ## Flux
 
 ```
-cairn.json + variables d'environnement
+cairn.json (facultatif) + variables d'environnement
   -> internal/config            lecture et validation, secrets résolus
-  -> internal/cli/collect.go    un adaptateur par source (buildCollectors)
+  -> internal/settings          réglages de la console, prioritaires sur les fichiers
+  -> internal/cli/collect.go    un adaptateur par source (buildCollector)
   -> core.Collect               sources lues en parallèle, erreurs et panics rangées dans Inventory.Errors
   -> core.LinkServices          rapprochement service / serveur
   -> drift.Analyze              écarts
@@ -30,6 +31,7 @@ cairn.json + variables d'environnement
 | `internal/tasks` | tâches de `tasks.json` et rapports |
 | `internal/finance` | livre, achats, cotisations, rentabilité, échéances, impayés, relevés bancaires |
 | `internal/status` | page de statut, mesures, annonces, incidents |
+| `internal/settings` | sources, tâches, alertes, finances et fiches saisies dans la console |
 | `internal/cflink`, `internal/secret` | comptes Cloudflare liés dans la console, jetons chiffrés |
 | `internal/extension` | extensions : installation, surveillance, permissions, événements, isolation |
 | `sdk` | ce qu'importe l'auteur d'une extension : contrat public `v1`, sans dépendance à `internal` |
@@ -39,16 +41,17 @@ cairn.json + variables d'environnement
 
 ## Invariants
 
-- **Capacités par interface.** `core.Collector` lit. Seul un adaptateur qui sait agir implémente `core.Suspender`. Teste la capacité
+- **Capacités par interface.** `core.Collector` lit. Seul un adaptateur qui sait agir implémente `core.Suspender` ou `core.Restarter`. Teste la capacité
   (`x.(core.Suspender)`), jamais le nom du système.
-- **Stockage par interfaces optionnelles.** `store.Store` reste petit ; `store.UserStore`, `store.NetworkStore`, `finance.LedgerStore` et
+- **Stockage par interfaces optionnelles.** `store.Store` reste petit ; `store.UserStore`, `store.NetworkStore`, `store.SettingsStore`, `finance.LedgerStore` et
   `finance.BillStore` s'obtiennent par assertion. Une nouvelle famille de données suit ce modèle et s'écrit dans `mongostore` **et** `memory`.
 - **Une règle sans données fiables se tait** : elle passe par `skip` (« non évaluée ») au lieu d'inventer un écart.
 - **Un lien ambigu n'existe pas** : deux candidats, aucun lien.
 - **Une seule action à la fois sur les sources** : verrou partagé entre console et tâches (`Server.Busy`).
 - **Écriture jamais rejouée** : une expiration peut cacher une requête reçue. On relit l'objet pour savoir.
-- **Comptes liés dans la console** : une commande qui enregistre un inventaire appelle `session.attach` (`internal/cli/collect.go`).
-  Sinon, leurs zones disparaissent de l'inventaire enregistré.
+- **Réglages et comptes liés dans la console** : une commande qui enregistre un inventaire appelle `session.attach` (`internal/cli/collect.go`).
+  Sinon, leurs données disparaissent de l'inventaire enregistré.
+- **Un réglage change sans redémarrage** : `session.sources()` donne les adaptateurs du moment. Ne garde pas l'ancienne liste.
 - **Arrêt propre** : SIGTERM et Ctrl-C laissent finir l'écriture en cours. Dans `internal/web`, une action utilise `s.detached(r)`,
   un travail après la réponse `s.background(fn)`. Pas de `go func()` nu : il ne serait ni attendu ni protégé d'un panic.
 - `internal/web/web.go` n'a pas de logique métier : elle va dans son paquet, pour servir aussi la CLI et l'API.

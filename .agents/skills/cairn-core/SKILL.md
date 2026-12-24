@@ -7,7 +7,8 @@ description: Comprendre Cairn, le lancer en démonstration sans système réel, 
 
 ## Vocabulaire
 
-- **Source** : une instance déclarée dans `cairn.json` (`name`, `type`, `url`, `token_env`).
+- **Source** : un système branché, dans la console (Réglages › Configuration) ou dans `cairn.json`. La console gagne sur les fichiers.
+- **Saisi à la main** : client, service ou machine ajouté dans la console, référence `manual:saisie:<id>`. Ni écart de facturation ni suspension.
 - **Référence** : `système:instance:id`, par exemple `clientxcms:main:1234`. L'identifiant est celui du système, jamais inventé.
 - **Service** : abonnement côté facturation. **Serveur** : serveur de panel. **VM** : à part, une VM n'est pas un serveur client.
 - **Lien** : service relié à un serveur. *Sûr* (`mapping`, `external_id`, `server_hint`) ou *probable* (`email+name`), ce dernier étant interdit pour une action.
@@ -33,11 +34,11 @@ Compile avec `go build -o cairn ./cmd/cairn`, ou remplace `cairn` par `go run ./
 | Aucun contact extérieur | `cairn help`, `cairn version`, `cairn drift -rules`, `cairn <commande> -h`, `extensions validate`, `extensions keygen`, `extensions pack` |
 | Lit les vrais systèmes | `stats`, `inventory`, `drift`, `backups` |
 | Lit la base Cairn | `audit`, `finance ledger`, `finance report`, `finance dues`, `finance verify`, `token list`, `user list`, `extensions list`, `extensions info`, `extensions permissions`, `extensions logs` |
-| Écrit dans la base Cairn | `inventory -save`, `finance sync`, `finance add-receipt`, `finance add-purchase`, `finance cancel`, `user add`, `user roles`, `user passwd`, `user disable`, `user 2fa-off`, `token create`, `token revoke`, `tasks run` (selon la tâche), `web -refresh` |
+| Écrit dans la base Cairn | `inventory -save`, `finance sync`, `finance add-receipt`, `finance add-purchase`, `finance cancel`, `user add`, `user roles`, `user passwd`, `user disable`, `user 2fa-off`, `token create`, `token revoke`, `tasks run` (selon la tâche), `web` (toutes les 15 min, sauf `-refresh 0`) |
 | Interroge GitHub | `extensions updates`, `extensions update`, `extensions install github:…` |
 | **Change ou lance le code d'un tiers** | `extensions install`, `enable`, `restart`, `config`, `update`, `rollback`, `disable`, `revoke`, `uninstall` ; `web` lance celles qui sont approuvées |
-| Envoie des messages | `alert test`, `drift -alert`, et `web -refresh` ou une tâche en échec si des alertes sont configurées |
-| **Agit sur un service client** | `suspend`, `unsuspend`, `tasks run -name overdue`, `tasks serve`, `web -tasks` quand `overdue` est en mode `apply` |
+| Envoie des messages | `alert test`, `drift -alert`, et `web` ou une tâche en échec si des alertes sont configurées |
+| **Agit sur un service client** | `suspend`, `unsuspend`, `tasks run -name overdue`, `tasks serve`, `web` quand la tâche `overdue` est en mode `apply` |
 
 Au démarrage, `web` et `tasks serve` mettent la base à jour et notent au journal les actions interrompues.
 `cairn web` ouvre une console d'où l'on peut agir sur les vrais systèmes. À partir de la deuxième ligne du tableau, il faut une demande

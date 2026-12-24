@@ -1,11 +1,12 @@
 ---
 name: cairn-ui
-description: Créer ou modifier une page, un menu, un formulaire, le style ou les textes de la console web de Cairn. Rendu serveur sans JavaScript, thèmes clair et sombre, traduction anglaise obligatoire.
+description: Créer ou modifier une page, un menu, un formulaire, le style ou les textes de la console web de Cairn. Rendu serveur, sans nouveau JavaScript, thèmes clair et sombre, traduction anglaise obligatoire.
 ---
 
 # Console web de Cairn
 
-`html/template`, une seule feuille de style, **aucun JavaScript**, aucune ressource externe. Filtres, tri et pages passent par l'URL.
+`html/template`, une seule feuille de style, aucune ressource externe. Le seul script, `internal/web/assets/static/suggest.js`, propose des
+résultats de recherche et reste facultatif : **n'ajoute pas de JavaScript**. Filtres, tri et pages passent par l'URL.
 
 ## Ajouter une page
 
@@ -18,7 +19,7 @@ description: Créer ou modifier une page, un menu, un formulaire, le style ou le
 5. Anglais : voir plus bas.
 6. Ajoute la page à `TestEveryPageRenders`, `TestEnglishConsole` et `TestRolesOnEveryPage`, puis à `TestEmptyStore` si elle marche sans données.
 
-Une adresse publiée ne change pas sans redirection : `legacyPaths` dans `web.go`.
+Fichier statique : lien avec `{{asset "nom"}}`. Une adresse publiée ne change pas sans redirection : `legacyPaths` dans `web.go`.
 
 ## Formulaires
 
@@ -45,7 +46,7 @@ Le style s'appelle « Granit » : compact et plat, surfaces séparées par le to
 - Polices embarquées dans `internal/web/assets/static/fonts` ; aucune police externe.
 - Pas d'attribut `style` : la CSP le bloque.
 - Chaque champ a un libellé (`sr-only` s'il est masqué), chaque tableau large un `table-wrap`. La couleur ne porte jamais seule une information.
-- Prévois l'état vide, l'erreur, le texte très long et le petit écran.
+- Prévois l'état vide (bouton « Ajouter » ou « Brancher », table dans `internal/web/manual.go`), l'erreur, le texte très long et le petit écran.
 
 ## Page de statut publique
 

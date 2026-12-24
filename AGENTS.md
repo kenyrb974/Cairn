@@ -2,7 +2,7 @@
 
 Cairn est une console open source (Go, MongoDB, Apache 2.0) qui relie les outils d'un hébergeur sans les remplacer :
 facturation (ClientXCMS, WHMCS), panels (Pterodactyl, Pelican), Proxmox, Cloudflare et sauvegardes.
-Il lit, compare, signale les écarts et, après confirmation, suspend ou réactive un service. Il tient aussi la comptabilité
+Il lit, compare, signale les écarts et, après confirmation, suspend ou réactive un service, ou redémarre un serveur. Il tient aussi la comptabilité
 et publie une page de statut.
 
 ## Avant de commencer
@@ -28,9 +28,9 @@ Chaque skill est dans `.agents/skills/<nom>/SKILL.md`. Si ton outil ne charge pa
 
 ## Règles à ne jamais enfreindre
 
-- **Pas de système réel sans demande explicite.** Travaille avec les tests et la démo. Un `cairn.json` présent sur la
-  machine désigne de vrais systèmes : même une commande en lecture seule les contacte.
-- **Demande avant toute écriture réelle** : suspension, réactivation, livre des recettes, comptes, jetons, envoi d'alertes,
+- **Pas de système réel sans demande explicite.** Travaille avec les tests et la démo. Un `cairn.json` ou une variable `CAIRN_MONGO_URI`
+  présents sur la machine désignent de vrais systèmes : même une commande en lecture seule les contacte.
+- **Demande avant toute écriture réelle** : suspension, réactivation, redémarrage, réglages de la console, livre des recettes, comptes, jetons, envoi d'alertes,
   annonces publiques, tâches planifiées, installation ou approbation d'une extension. Ne retape jamais une confirmation à la place de la personne.
 - **Aucun secret** dans le code, les tests, les journaux, les messages de commit ou tes réponses. N'ouvre pas `cairn.env.bat`,
   `deploy/cairn.env`, `cairn.key` ni un autre fichier de secrets.
@@ -43,7 +43,8 @@ Chaque skill est dans `.agents/skills/<nom>/SKILL.md`. Si ton outil ne charge pa
 - Go et MongoDB. Deux dépendances directes : le pilote MongoDB, isolé dans `internal/store/mongostore`, et `golang.org/x/sys`,
   pour l'isolation des extensions.
   Préfère la bibliothèque standard ; toute nouvelle dépendance se justifie et se valide avant.
-- Console rendue côté serveur, **sans JavaScript**.
+- Console rendue côté serveur. Un seul script, pour les suggestions de la recherche, et tout marche sans lui : **n'en ajoute pas**.
+- Les réglages faits dans la console passent avant les fichiers, qui ne sont jamais modifiés (`internal/settings`).
 - `Collect` ne fait que lire. Une source en panne n'arrête pas les autres.
 - Une extension est un programme isolé, en lecture seule : rien de ce qu'elle envoie n'est fiable, et sa panne n'arrête pas Cairn.
 - Le journal d'audit et le livre des recettes sont en ajout seul.
