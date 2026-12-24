@@ -325,6 +325,7 @@ func TestDemoServe(t *testing.T) {
 	demoBills(t, s, st, time.Now())
 	demoConfiguration(t, s, st)
 	demoTyped(t, s)
+	demoGrowth(t, st, time.Now())
 	demoStatus(t, st, time.Now().UTC(), true) // the status page is on /statut
 	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {

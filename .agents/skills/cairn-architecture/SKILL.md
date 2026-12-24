@@ -30,6 +30,7 @@ cairn.json (facultatif) + variables d'environnement
 | `internal/overdue` | politique des impayés : simulation, plafond, disjoncteur |
 | `internal/tasks` | tâches de `tasks.json` et rapports |
 | `internal/finance` | livre, achats, cotisations, rentabilité, échéances, impayés, relevés bancaires |
+| `internal/growth` | relevés mensuels des clients et services, arrivées, départs, ancienneté, revenu récurrent |
 | `internal/status` | page de statut, mesures, annonces, incidents |
 | `internal/settings` | sources, tâches, alertes, finances et fiches saisies dans la console |
 | `internal/cflink`, `internal/secret` | comptes Cloudflare liés dans la console, jetons chiffrés |

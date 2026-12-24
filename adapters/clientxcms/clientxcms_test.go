@@ -64,7 +64,7 @@ func TestCollectContract(t *testing.T) {
 	a, b := p.Services[0], p.Services[1]
 	if a.Ref.ID != "1" || a.Status != "active" || a.PanelType != "pterodactyl" || a.ServerHint != "1" ||
 		a.CustomerEmail != "client1@example.com" || a.Product != "1" ||
-		!a.DueDate.Equal(time.Date(2027, 1, 24, 3, 59, 21, 0, time.UTC)) {
+		!a.DueDate.Equal(time.Date(2027, 1, 24, 3, 59, 21, 0, time.UTC)) || !a.CreatedAt.Equal(time.Date(2026, 12, 24, 3, 59, 21, 0, time.UTC)) {
 		t.Errorf("service 1 = %+v", a)
 	}
 	if b.Ref.ID != "2" || b.Status != "suspended" || b.ServerHint != "2" || b.Product != "2" {

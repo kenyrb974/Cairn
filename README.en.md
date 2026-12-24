@@ -234,6 +234,11 @@ Settings › Configuration › Systems, or in an environment variable named by `
 **Room left.** Technical › Room left adds up the memory and disk sold on each Pterodactyl or Pelican node, says how many
 servers of a given size still fit, and recommends the node for the next one.
 
+**Growth.** Customers › Growth shows, month by month, the customers and services that came and left, the share of customers kept, how
+long they have been here and the latest departures. Cairn keeps one count per month and billing system, even when `inventory_ttl` deletes the
+inventories: nothing is shown before the first count. Amounts (renewals, first payments), taken from the receipts book, need access to
+accounting.
+
 **Two-factor login.** Each account can turn it on in My account: scan the QR code with an authenticator app, then
 sign-in asks for a 6-digit code after the password. Ten single-use recovery codes are shown once. Lost phone: another
 administrator removes it in Settings › Team and roles, or `cairn user 2fa-off -name NAME` on the server.

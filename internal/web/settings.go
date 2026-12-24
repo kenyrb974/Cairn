@@ -702,6 +702,7 @@ var pageNeeds = map[string]struct {
 }{
 	"customers":      {[]core.Kind{core.KindBilling, core.KindManual}, "Ajoute tes clients à la main, ou branche ClientXCMS ou WHMCS pour les voir arriver seuls."},
 	"services":       {[]core.Kind{core.KindBilling, core.KindManual}, "Ajoute tes services à la main, ou branche ClientXCMS ou WHMCS pour les voir arriver seuls."},
+	"growth":         {[]core.Kind{core.KindBilling, core.KindManual}, "Branche ClientXCMS ou WHMCS, ou ajoute tes clients à la main : Cairn les comptera chaque mois."},
 	"debtors":        {[]core.Kind{core.KindBilling}, "Tu peux noter toi-même un paiement attendu. Branche ClientXCMS ou WHMCS pour que les factures en retard arrivent seules."},
 	"ledger":         {[]core.Kind{core.KindBilling}, "Tu peux inscrire toi-même recettes et achats. Branche ClientXCMS ou WHMCS pour que les paiements arrivent seuls."},
 	"servers":        {[]core.Kind{core.KindPanel}, "Branche Pterodactyl ou Pelican pour voir ici les serveurs de tes clients."},
