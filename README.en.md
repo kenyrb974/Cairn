@@ -148,7 +148,7 @@ The console is split into spaces, each open to one role:
 
 | Space | Role | Read | Actions |
 |---|---|---|---|
-| Overview | any account | dashboard, issues | |
+| Overview | any account | dashboard, issues, changes over 24 h, 7 or 30 days | |
 | Billing | `billing` | customers, services, profitability, receipts ledger | suspend / unsuspend a service, record a receipt or a purchase, cancel an entry, import payments |
 | Infra | `infra` | servers, nodes, VMs | refresh the inventory, direct action on the panel when it did not follow billing |
 | Network | `network` | DNS, tunnels | (read-only for now) |

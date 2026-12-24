@@ -98,6 +98,22 @@ func demoInventory() *core.Inventory {
 	return inv
 }
 
+// demoInventoryBefore is the same hoster a day earlier: bob-creative was
+// not sold yet, bob-modded ran on eu2, chloe-smp was paid, and a server
+// has been deleted since.
+func demoInventoryBefore() *core.Inventory {
+	inv := demoInventory()
+	inv.CollectedAt = inv.CollectedAt.Add(-25 * time.Hour)
+	inv.Services = inv.Services[:5] // without bob-creative
+	inv.Services[2].Status = core.StatusActive
+	inv.Servers = inv.Servers[:4]
+	inv.Servers[1].NodeID, inv.Servers[1].Suspended = "2", false
+	inv.Servers = append(inv.Servers, core.Server{Ref: ref("pterodactyl", "eu", "9"), Name: "ancien-cs2", OwnerEmail: "david@example.net", NodeID: "2"})
+	inv.IPs[0].Addr = netip.MustParseAddr("203.0.113.11")
+	inv.Links = inv.Links[:3]
+	return inv
+}
+
 // demoBackups: daily PBS snapshots, Wings backups and a Drive folder
 // that stopped receiving files.
 func demoBackups() []core.Backup {
@@ -166,8 +182,10 @@ func demoServer(t testing.TB) (*Server, *memory.Store) {
 	t.Helper()
 	st := memory.New()
 	ctx := context.Background()
-	if err := st.SaveInventory(ctx, demoInventory()); err != nil {
-		t.Fatal(err)
+	for _, inv := range []*core.Inventory{demoInventoryBefore(), demoInventory()} {
+		if err := st.SaveInventory(ctx, inv); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for i, e := range []store.AuditEvent{
 		{Actor: "keny", Action: "suspend", Target: "clientxcms:main:103", Step: store.StepIntent, OpID: "op1"},
