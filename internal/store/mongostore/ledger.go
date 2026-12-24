@@ -16,8 +16,7 @@ import (
 // The ledger collection is insert-only from Cairn's side. Unique indexes
 // enforce the sequence and the import idempotency.
 func (s *Store) ensureLedgerIndexes(ctx context.Context) error {
-	idx := s.db.Collection("ledger").Indexes()
-	_, err := idx.CreateMany(ctx, []mongo.IndexModel{
+	_, err := s.db.Collection("ledger").Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "seq", Value: 1}}, Options: options.Index().SetUnique(true).SetName("seq_unique")},
 		{
 			Keys: bson.D{{Key: "kind", Value: 1}, {Key: "source", Value: 1}, {Key: "external_id", Value: 1}},
@@ -27,10 +26,6 @@ func (s *Store) ensureLedgerIndexes(ctx context.Context) error {
 		{Keys: bson.D{{Key: "date.time", Value: 1}}}, // a finance.Date is stored as {time: ...}
 	})
 	if err != nil {
-		return fmt.Errorf("mongo index ledger: %w", err)
-	}
-	// Earlier versions indexed "date", which no query uses.
-	if err := idx.DropOne(ctx, "date_1"); err != nil && !hasCode(err, codeIndexNotFound) {
 		return fmt.Errorf("mongo index ledger: %w", err)
 	}
 	return nil

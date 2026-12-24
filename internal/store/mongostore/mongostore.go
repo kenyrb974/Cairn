@@ -4,7 +4,7 @@
 // Collections: inventories (optional TTL), audit (append-only from Cairn's
 // side: the code has no update or delete call on it), ledger, api_tokens
 // (hashes only; revocation is the only update), users (PBKDF2 hashes;
-// password change and disabling are the only updates).
+// password change and disabling are the only updates), meta (schema version).
 package mongostore
 
 import (
@@ -56,7 +56,10 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 		_ = client.Disconnect(ctx)
 		return nil, fmt.Errorf("mongo ping: %w", err)
 	}
-	err = s.ensureIndexes(ctx, o.InventoryTTL)
+	err = s.migrate(ctx)
+	if err == nil {
+		err = s.ensureIndexes(ctx, o.InventoryTTL)
+	}
 	if err == nil {
 		err = s.ensureLedgerIndexes(ctx)
 	}
@@ -100,6 +103,7 @@ func (s *Store) ensureIndexes(ctx context.Context, ttl time.Duration) error {
 
 // MongoDB error codes.
 const (
+	codeNamespaceNotFound    = 26
 	codeIndexNotFound        = 27
 	codeIndexOptionsConflict = 85
 )
@@ -204,5 +208,8 @@ func (s *Store) ListAudit(ctx context.Context, f store.AuditFilter) ([]store.Aud
 	}
 	return out, nil
 }
+
+// Ping reports whether the database answers.
+func (s *Store) Ping(ctx context.Context) error { return s.client.Ping(ctx, nil) }
 
 func (s *Store) Close(ctx context.Context) error { return s.client.Disconnect(ctx) }

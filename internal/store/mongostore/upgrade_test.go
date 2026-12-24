@@ -2,6 +2,7 @@ package mongostore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/kenyrb974/cairn/internal/core"
 )
@@ -130,3 +132,42 @@ func TestLedgerDateIndex(t *testing.T) {
 }
 
 func containsStage(plan, stage string) bool { return strings.Contains(plan, `"`+stage+`"`) }
+
+// A database of an earlier version is brought up to date once, keeps its
+// data, and an older Cairn refuses a newer one.
+func TestSchemaVersion(t *testing.T) {
+	ctx, o := testDB(t)
+	s, err := Open(ctx, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close(ctx)
+	// Back to what earlier versions left.
+	s.db.Collection("meta").Drop(ctx)
+	s.db.Collection("ledger").Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "date", Value: 1}}})
+	s.db.Collection("ledger").InsertOne(ctx, bson.D{{Key: "seq", Value: int64(1)}, {Key: "party", Value: "kept"}})
+	for range 2 {
+		again, err := Open(ctx, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again.Close(ctx)
+	}
+	if v, err := s.schemaVersion(ctx); err != nil || v != len(migrations) {
+		t.Fatalf("version %d %v", v, err)
+	}
+	specs, _ := s.db.Collection("ledger").Indexes().ListSpecifications(ctx)
+	for _, i := range specs {
+		if i.Name == "date_1" {
+			t.Error("old index still there")
+		}
+	}
+	if e, err := s.LastEntry(ctx); err != nil || e == nil || e.Party != "kept" {
+		t.Fatalf("data lost: %+v %v", e, err)
+	}
+	s.db.Collection("meta").UpdateOne(ctx, bson.D{}, bson.D{{Key: "$set", Value: bson.D{{Key: "version", Value: 99}}}})
+	if _, err := Open(ctx, o); !errors.Is(err, ErrNewerSchema) {
+		t.Fatalf("newer schema: %v", err)
+	}
+	s.db.Collection("meta").Drop(ctx) // let the cleanup open it
+}
