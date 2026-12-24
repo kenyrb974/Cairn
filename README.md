@@ -85,7 +85,7 @@ tout ce qui vient des fichiers. Ensuite, réduis `cairn.json` à sa section `sto
 des sources, leurs variables d'environnement restent obligatoires au démarrage. Un dossier de sauvegardes (`dir`)
 ne se choisit dans la console que parmi ceux autorisés par `CAIRN_BACKUP_DIRS` (voir [docs/BACKUPS.md](docs/BACKUPS.md)).
 
-Les secrets sont chiffrés avant d'être enregistrés et ne sont plus jamais affichés. Sauvegarde la clé (`cairn.key` ou `CAIRN_SECRET_KEY`).
+Les secrets sont chiffrés avant d'être enregistrés et ne sont plus jamais affichés. La [sauvegarde de Cairn](docs/RESTORE.md) contient aussi leur clé (`cairn.key` ou `CAIRN_SECRET_KEY`).
 
 ## Démarrer en ligne de commande
 
@@ -172,6 +172,17 @@ Configuration de chaque source : [docs/BACKUPS.md](docs/BACKUPS.md).
 ```sh
 go run ./cmd/cairn backups                # les 50 plus récentes ; -n 0, -source, -json
 go run ./cmd/cairn backups -coverage      # dernière sauvegarde de chaque VM et serveur
+```
+
+## Sauvegarder Cairn lui-même
+
+Réglages › Sauvegarde de Cairn : une copie chiffrée de la base, des clés, des fichiers et des extensions, chaque nuit et à la demande. Chaque copie est relue avant d'être gardée.
+La restauration vérifie le fichier, montre ce qui change et garde une copie de l'état actuel. Détails : [docs/RESTORE.md](docs/RESTORE.md).
+
+```sh
+go run ./cmd/cairn selfbackup create               # sauvegarde maintenant
+go run ./cmd/cairn selfbackup verify  <fichier>    # relit tout, ne change rien
+go run ./cmd/cairn selfbackup restore <fichier>    # Cairn arrêté ; montre le plan puis demande
 ```
 
 ## Page de statut et annonces

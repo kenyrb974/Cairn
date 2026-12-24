@@ -340,6 +340,7 @@ func TestDemoServe(t *testing.T) {
 			st.CreateUser(context.Background(), u)
 		}
 	}
+	withSelfBackup(t, s)
 	demoExtension(t, s, st)
 	x, d := demoTickets(time.Now())
 	s.Operator = ticketOperator{s.Operator, []core.TicketReader{x, d}}

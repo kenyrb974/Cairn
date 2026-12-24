@@ -49,8 +49,8 @@ L'image ne contient que le binaire statique, sur une base distroless, et tourne 
 
 Mettre à jour : `docker compose -f deploy/compose.yaml pull && docker compose -f deploy/compose.yaml up -d`.
 Pour utiliser les extensions sur une installation plus ancienne, il y a [deux réglages à ajouter](#extensions).
-Sauvegarder : la base vit dans le volume `cairn_mongo-data` ; par exemple
-`docker compose -f deploy/compose.yaml exec mongo mongodump --archive -u root -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --db cairn > cairn-$(date +%F).archive`.
+Sauvegarder : dans la console, Réglages › Sauvegarde de Cairn. Il faut un dossier où Cairn peut écrire : garde le volume `cairn-state` et la ligne
+`CAIRN_SELF_BACKUP_DIR=/var/lib/cairn/backups` de `deploy/cairn.env`. Tout est dans [RESTORE.md](RESTORE.md).
 
 Les autres commandes passent par le même conteneur, par exemple
 `docker compose -f deploy/compose.yaml run --rm cairn drift` ou `... run --rm cairn token create -name grafana -scopes billing,infra -days 365`.
@@ -106,7 +106,7 @@ aucune capacité, appels système restreints, réseau IP seulement. `systemd-ana
 
 Mettre à jour : remplace `/usr/local/bin/cairn` par le nouveau binaire puis `sudo systemctl restart cairn`.
 Pour utiliser les extensions sur une installation plus ancienne, il y a [deux réglages à ajouter](#extensions).
-Sauvegarde la base avant (`mongodump`) : elle est mise à jour au démarrage, et les prochaines versions de Cairn refuseront une base plus récente qu'elles.
+Sauvegarde Cairn avant (`cairn selfbackup create`, Cairn arrêté, voir [RESTORE.md](RESTORE.md)) : elle est mise à jour au démarrage, et les prochaines versions de Cairn refuseront une base plus récente qu'elles.
 Revenir en arrière : remets l'ancien binaire **et** la sauvegarde. Une version d'avant la première mise à jour de la base l'ouvre sans avertir,
 mais ne lit pas un gros inventaire compressé (plus de 8 Mo) et ne connaît pas les actions au « résultat inconnu ».
 
@@ -220,8 +220,8 @@ Ce qui reste à ta charge :
 4. **Accès** : un compte par personne, avec le rôle le plus étroit ; désactive les comptes des départs (ils restent dans le journal).
    Révoque un jeton d'API dès qu'un outil ne s'en sert plus ; préfère une durée de validité courte.
 5. **Réseau** : réserve la console à ton équipe (VPN ou liste d'IP sur le proxy) ; le serveur Cairn doit pouvoir joindre les API des sources, rien de plus.
-6. **Sauvegardes** : sauvegarde la base `cairn` (journal d'audit, livre des recettes, comptes, jetons) et vérifie de temps en temps la restauration.
-   Garde aussi `CAIRN_SECRET_KEY` (ou `cairn.key`), à part de la base : sans elle, les comptes Cloudflare liés dans la console sont à lier de nouveau.
+6. **Sauvegardes** : règle la [sauvegarde de Cairn](RESTORE.md), garde son mot de passe et une copie hors du serveur, et essaie une restauration de temps en temps.
+   Elle contient la base et les clés, mais pas `cairn.env` : garde-le à part.
    `cairn finance verify` contrôle que le livre n'a été ni modifié ni amputé.
 7. **Mises à jour** : suis les [releases](https://github.com/kenyrb974/Cairn/releases) et vérifie les sommes `SHA256SUMS` avant d'installer.
 

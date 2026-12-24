@@ -59,6 +59,9 @@ type Channel struct {
 // Secret is the resolved address, token or password.
 func (c Channel) Secret() string { return c.secret }
 
+// SecretNames are the variables the channel reads.
+func (c Channel) SecretNames() []string { return []string{c.URLEnv, c.TokenEnv, c.PasswordEnv} }
+
 // Resolve reads the secrets and checks every channel.
 func (c *Config) Resolve(getenv func(string) string) error {
 	var errs []error

@@ -24,6 +24,7 @@ type Config struct {
 	WeeklyReport *Spec        `json:"weekly_report,omitempty"`
 	DuesReminder *Spec        `json:"dues_reminder,omitempty"` // bills to pay; schedule it daily
 	Expiry       *ExpirySpec  `json:"expiry,omitempty"`        // domain names and certificates; schedule it daily
+	SelfBackup   *Spec        `json:"self_backup,omitempty"`   // Cairn itself
 	Overdue      *OverdueSpec `json:"overdue,omitempty"`
 
 	Loc *time.Location `json:"-"`
@@ -66,6 +67,7 @@ const (
 	NameWeeklyReport = "weekly_report"
 	NameDuesReminder = "dues_reminder"
 	NameExpiry       = "expiry"
+	NameSelfBackup   = "self_backup"
 	NameOverdue      = "overdue"
 )
 
@@ -167,6 +169,7 @@ func (c *Config) specs() map[string]Spec {
 	if c.Expiry != nil {
 		add(NameExpiry, &c.Expiry.Spec)
 	}
+	add(NameSelfBackup, c.SelfBackup)
 	if c.Overdue != nil {
 		add(NameOverdue, &c.Overdue.Spec)
 	}

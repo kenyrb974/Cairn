@@ -41,9 +41,11 @@ type Deps struct {
 	// memory, so the inventory is not compared (every lasting problem
 	// would be sent again at each run; `cairn drift -alert` does that).
 	OneShot bool
-	Expiry  expiry.Prober // reads the expiry dates; nil: the real registries and servers
-	Settle  time.Duration // wait before checking that a panel followed
-	Now     func() time.Time
+	// SelfBackup saves Cairn itself (nil: this process cannot).
+	SelfBackup func(ctx context.Context) (string, error)
+	Expiry     expiry.Prober // reads the expiry dates; nil: the real registries and servers
+	Settle     time.Duration // wait before checking that a panel followed
+	Now        func() time.Time
 }
 
 func (d Deps) finance() (*finance.Settings, error) {
@@ -140,6 +142,7 @@ func Build(c *Config, d Deps) ([]Task, error) {
 		NameDriftReport:  b.driftReport,
 		NameWeeklyReport: b.weeklyReport,
 		NameDuesReminder: b.duesReminder,
+		NameSelfBackup:   b.selfBackup,
 	}
 	if c.Expiry != nil {
 		opts := c.Expiry.Options
@@ -323,6 +326,13 @@ func (b builder) expiry(ctx context.Context, o expiry.Options) (string, error) {
 	perr := b.d.Publisher.Publish(ctx, Report{Task: NameExpiry, Title: "Expirations", Time: b.d.Now(), Text: r.Text(res), Data: res.Items,
 		Alert: res.Counts[expiry.Expired]+res.Counts[expiry.Soon] > 0})
 	return res.Summary(), errors.Join(err, perr)
+}
+
+func (b builder) selfBackup(ctx context.Context) (string, error) {
+	if b.d.SelfBackup == nil {
+		return "", errors.New("la base de ce Cairn ne sait pas être sauvegardée ainsi")
+	}
+	return b.d.SelfBackup(ctx)
 }
 
 func (b builder) driftReport(ctx context.Context) (string, error) {

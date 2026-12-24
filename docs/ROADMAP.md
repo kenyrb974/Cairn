@@ -18,7 +18,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 7 ter | Expirations | Alertes avant la fin des domaines (RDAP) et des certificats, page, réglages, dates saisies | Aucune date devinée, réseau local non contacté | Testé |
 | 7 quater | Tickets de support | Tickets ClientXCMS et Discord en lecture, reliés aux clients ([TICKETS.md](TICKETS.md)) | Aucun ticket enregistré ni montré hors de la permission `tickets` | Testé |
 | 7 quinquies | Distribution personnalisée | Nom, couleur et logo dans la console, dossier de distribution, extensions livrées, image Docker ([DISTRIBUTION.md](DISTRIBUTION.md)) | Un hébergeur a sa version sans modifier le code | Testé |
-| 8 | B3. Sauvegarde de Cairn | Sauvegarder et restaurer Cairn, restauration vérifiée | Une restauration complète testée | À faire |
+| 8 | B3. Sauvegarde de Cairn | Archive chiffrée (base, clés, fichiers, extensions), page de la console, tâche de nuit, restauration en ligne de commande ([RESTORE.md](RESTORE.md)) | Une restauration complète testée | Testé |
 | 9 | F1. Supervision | Métriques Prometheus, historique, seuils | | À faire |
 | 10 | F2. Adaptateurs | Autres panels, facturations, IPAM, sur de vraies réponses de test | | À faire |
 | 11 | F3. Continuité | RPO, RTO, tests de restauration | | À faire |

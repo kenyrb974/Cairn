@@ -80,6 +80,7 @@ La CI vérifie aussi `gofmt` avec la version de Go de `go.mod` ; une version plu
 | Avancement, limites connues | `docs/ROADMAP.md` |
 | Livre des recettes, cotisations | `docs/FINANCE.md` |
 | Sauvegardes | `docs/BACKUPS.md` |
+| Sauvegarder et restaurer Cairn lui-même | `docs/RESTORE.md` |
 | Page de statut, annonces, incidents | `docs/STATUS.md` |
 | Extensions | `docs/EXTENSIONS.md` |
 | Espace client et son API | `docs/PORTAL.md` |

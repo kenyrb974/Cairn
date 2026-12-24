@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -109,6 +111,10 @@ type Config struct {
 	// BackupDirs are the folders of this machine that the console may list
 	// as backup sources, from CAIRN_BACKUP_DIRS.
 	BackupDirs []string `json:"-"`
+	// SelfBackupDir is where Cairn keeps the backups of itself, from
+	// CAIRN_SELF_BACKUP_DIR; default: the folder "backups" next to that of
+	// the extensions, which Cairn can already write.
+	SelfBackupDir string `json:"-"`
 	// Extensions says where the extensions are kept.
 	Extensions Extensions `json:"extensions,omitzero"`
 }
@@ -143,7 +149,66 @@ func Load(path string, getenv func(string) string) (*Config, error) {
 	if c.Extensions.Dir == "" {
 		c.Extensions.Dir = filepath.Join(filepath.Dir(path), "extensions")
 	}
+	c.selfBackupDir(getenv)
 	return &c, nil
+}
+
+// SelfBackupDirEnv moves the backups of Cairn, e.g. to a mounted disk.
+const SelfBackupDirEnv = "CAIRN_SELF_BACKUP_DIR"
+
+func (c *Config) selfBackupDir(getenv func(string) string) {
+	c.SelfBackupDir = cmp.Or(strings.TrimSpace(getenv(SelfBackupDirEnv)), filepath.Join(filepath.Dir(c.Extensions.Dir), "backups"))
+}
+
+// Paths are what the restore of a backup needs to know of cairn.json. It
+// runs on a new machine, where the tokens of the sources may be missing.
+func Paths(path string, getenv func(string) string) (*Config, error) {
+	raw, err := os.ReadFile(path)
+	c := &Config{Store: defaultStore()}
+	if err != nil && (!errors.Is(err, fs.ErrNotExist) || getenv(MongoEnv) == "") {
+		return nil, fmt.Errorf("read config: %w (without it, set %s)", err, MongoEnv)
+	}
+	if err == nil {
+		c.Store = nil
+		if err := json.Unmarshal(raw, c); err != nil {
+			return nil, fmt.Errorf("parse config %s: %w", path, err)
+		}
+		if c.Store == nil {
+			return nil, fmt.Errorf(`no "store" in %s: there is no database to restore`, path)
+		}
+	}
+	if err := errors.Join(c.Store.resolve(getenv)...); err != nil {
+		return nil, err
+	}
+	c.KeyFile = cmp.Or(c.KeyFile, filepath.Join(filepath.Dir(path), "cairn.key"))
+	c.Extensions.Dir = cmp.Or(c.Extensions.Dir, filepath.Join(filepath.Dir(path), "extensions"))
+	c.selfBackupDir(getenv)
+	return c, nil
+}
+
+// SecretNames lists the variables this configuration reads, never their
+// values: after a restore on a new machine, they must be set again.
+func (c *Config) SecretNames() []string {
+	seen := map[string]bool{}
+	add := func(names ...string) {
+		for _, n := range names {
+			if n != "" {
+				seen[n] = true
+			}
+		}
+	}
+	if c.Store != nil {
+		add(c.Store.URIEnv)
+	}
+	for _, s := range c.Sources {
+		add(s.TokenEnv, s.ClientTokenEnv, s.IdentifierEnv)
+	}
+	if c.Alerts != nil {
+		for _, ch := range c.Alerts.Channels {
+			add(ch.SecretNames()...)
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
 }
 
 // BackupDirsEnv lists the folders the console may use, separated like PATH
@@ -325,6 +390,7 @@ const MongoEnv = "CAIRN_MONGO_URI"
 func Default(getenv func(string) string) (*Config, error) {
 	c := &Config{Store: defaultStore(), KeyFile: "cairn.key",
 		Extensions: Extensions{Dir: "extensions"}}
+	c.selfBackupDir(getenv)
 	return c, c.resolve(getenv)
 }
 

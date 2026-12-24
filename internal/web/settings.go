@@ -190,6 +190,9 @@ func (s *Server) settingsOverview(w http.ResponseWriter, r *http.Request) {
 		fin.Tone, fin.State = "muted", "À remplir pour voir ta rentabilité"
 	}
 	d.Steps = []settingsStep{sys, read, auto, al, fin}
+	if s.SelfBackup != nil {
+		d.Steps = append(d.Steps, s.selfBackupStep())
+	}
 	for _, k := range s.Settings.Importable() {
 		d.Files = append(d.Files, settingLabel(k))
 	}

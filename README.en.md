@@ -170,6 +170,17 @@ Install one from the console (Settings, Extensions) or with `cairn extensions`.
 
 Using them: [docs/EXTENSIONS.md](docs/EXTENSIONS.md). Writing one: [docs/EXTENSION-SDK.md](docs/EXTENSION-SDK.md) (both in French).
 
+## Backing up Cairn itself
+
+Settings › Cairn backup: an encrypted copy of the database, keys, files and extensions, every night and on demand. Each copy is read back before it is kept.
+A restore checks the file, shows what changes and keeps a copy of the current state. Details (in French): [docs/RESTORE.md](docs/RESTORE.md).
+
+```sh
+go run ./cmd/cairn selfbackup create             # back up now
+go run ./cmd/cairn selfbackup verify  <file>     # reads everything, changes nothing
+go run ./cmd/cairn selfbackup restore <file>     # Cairn stopped; shows the plan, then asks
+```
+
 ## Scheduled tasks and overdue suspension
 
 Cairn can run the inventory, the payment import, a daily drift report, a weekly report and the

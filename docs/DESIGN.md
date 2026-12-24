@@ -211,6 +211,7 @@ Fichier `tasks.json` (modèle `tasks.example.json`, ignoré par git), séparé d
 |---|---|
 | `inventory` | relit les sources et enregistre l'inventaire (faite toutes les 15 minutes par `cairn web`, sauf autre réglage) |
 | `finance_sync` | importe les factures payées dans le livre des recettes, sans doublon |
+| `self_backup` | copie chiffrée de Cairn lui-même, relue, puis suppression des plus anciennes (voir RESTORE.md) |
 | `dues_reminder` | échéances à payer et clients en retard, écrits dans `reports_dir` ; rappel (`due`) à 7, 3, 1 et 0 jours, puis chaque semaine de retard |
 | `expiry` | dates de fin des domaines et des certificats (5.6), sur le dernier inventaire enregistré ; faite chaque jour à 07:30 par `cairn web`, sauf autre réglage |
 | `drift_report` | inventaire puis rapport d'écarts, écrit dans `reports_dir` |
@@ -321,6 +322,7 @@ internal/portal/      espace client et API client (cairn portal), à part de la 
 internal/oidc/        connexion par un fournisseur OpenID Connect
 internal/webkit/      aides HTTP communes à la console et à l'espace client
 internal/icons/       icônes communes
+internal/selfbackup/  sauvegarde et restauration de Cairn lui-même
 internal/settings/    réglages de la console par-dessus les fichiers
 internal/cflink/      comptes Cloudflare liés dans la console
 internal/audit/       journal d'audit
@@ -360,6 +362,7 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
 - **D18. Tickets de support** (24/12/2026) : un adaptateur qui lit des tickets implémente `core.TicketReader`. Les tickets ne passent pas par l'inventaire, qui est enregistré, comparé et donné aux extensions : la console les lit à la demande et les garde une minute en mémoire. Discord est lu avec un bot propre à Cairn, sans dépendre du bot de tickets : un ticket est un salon où quelqu'un a été ajouté nommément, ou un fil. Le client vient du système ou d'un choix fait à la main (`ticket-link:` dans `settings`), jamais d'un nom ressemblant. Seul un ticket de la liste peut être ouvert, pour que l'adresse de la page ne serve pas à lire un autre salon. Lecture seule. Détails : [TICKETS.md](TICKETS.md).
 - **D19. Expirations** (24/12/2026) : RDAP plutôt que WHOIS, dont chaque registre a son propre format de texte : le lire reviendrait à deviner. Sans RDAP, la date est saisie à la main. Tâche active par défaut quand rien n'est réglé, car elle ne fait que lire ; elle fait connaître les noms de domaine à leur registre, et rien d'autre. Détails : section 5.6.
 - **D20. Distribution personnalisée** (24/12/2026) : un hébergeur fait sa version de Cairn avec un dossier (`distribution.json`, images, archives d'extensions), désigné par `CAIRN_DISTRIBUTION`, et non en modifiant ou en recompilant le code : il garde ainsi les mises à jour. Le paquet `internal/distribution` le lit strictement ; un dossier faux ou prévu pour une autre version arrête le démarrage, car une demi-distribution serait plus dure à comprendre. Ordre : console, fichiers et options, distribution, Cairn. Elle ne décide jamais à la place de l'administrateur : ses extensions restent éteintes jusqu'à leur approbation, et elle ne peut ni suspendre un client d'office, ni contenir une source ou un secret. L'apparence (`internal/brand`) se règle aussi seule dans la console ; elle est rangée dans `portal_settings`, que le compte MongoDB réduit de l'espace client lit déjà. Une seule couleur est demandée, et Cairn en tire des teintes au contraste suffisant. Un logo est servi avec une CSP qui interdit tout script. Détails : [DISTRIBUTION.md](DISTRIBUTION.md).
+- **D23. Sauvegarde de Cairn** (24/12/2026) : `internal/selfbackup`, à ne pas confondre avec les sauvegardes des clients (D8). Un fichier `.cairnbak` contient toute la base (BSON), les clés de scellement, les fichiers de configuration et les extensions, chiffrés par morceaux en AES-256-GCM. La clé du fichier vient d'un échange X25519 avec une clé publique tirée d'un mot de passe (PBKDF2) : Cairn ne garde que la partie publique, il écrit donc des sauvegardes seul sans pouvoir rouvrir les anciennes. Chaque fichier est relu en entier avant de recevoir son nom. La restauration se fait en ligne de commande, Cairn arrêté : une base en service ne peut pas être remplacée sous la console, et une machine neuve n'a pas encore de compte. Elle charge les collections à côté (`restauration_*`), les compte, puis les renomme ; une marque dans `meta` empêche d'ouvrir une base à moitié remplacée. La suspension réelle des impayés revient en simulation. Pas de `mongodump` : il faudrait l'installer partout, et il ne connaît ni les clés ni les extensions. Détails : RESTORE.md.
 
 Notes techniques sur les adaptateurs :
 
