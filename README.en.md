@@ -25,6 +25,7 @@ Cairn does not replace existing tools. It connects them:
 6. **Synchronised and safe actions**: suspend / unsuspend with confirmation, role-based access (`billing`, `infra`, `network`, `admin`) and a complete audit log.
 7. **Alerts and integrations**: Discord, Telegram, email and webhook alerts (serious issue, failed action, unreachable source, then back to normal), JSON REST API (`/api/v1`) with scoped tokens and OpenAPI documentation.
 8. **Financial tracking and profitability**: receipts ledger, purchase register, costs per node, contributions and break-even point.
+9. **Node outage**: customers and servers hit when a node or a Proxmox host stops, with the emails to notify (to copy, or as CSV; Cairn sends nothing).
 
 ## Principles
 

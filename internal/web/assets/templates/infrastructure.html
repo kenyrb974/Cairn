@@ -16,6 +16,7 @@
       <dl class="facts facts-compact">
         <div><dt>Panel</dt><dd>{{system .Node.Ref.System}} · {{.Node.Ref.Instance}}</dd></div>
         <div><dt>Serveurs</dt><dd><a href="/infra/serveurs?node={{.Node.Ref}}">{{.Servers}}</a></dd></div>
+        <div><dt>En cas de panne</dt><dd><a href="/infra/nodes/{{refURL .Node.Ref}}">Clients touchés</a></dd></div>
         {{with .Cost}}
         <div><dt>Coût mensuel</dt><dd><strong>{{money .Monthly}}</strong></dd></div>
         <div><dt>Dont licence</dt><dd>{{money .License}}</dd></div>
@@ -61,13 +62,14 @@
   <header class="card-head"><h2>Hyperviseurs</h2></header>
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Hôte</th><th>Source</th><th>État</th></tr></thead>
+    <thead><tr><th>Hôte</th><th>Source</th><th>État</th><th>En cas de panne</th></tr></thead>
     <tbody>
     {{range $d.HostNodes}}
     <tr>
       <td class="strong">{{or .Name .FQDN}}</td>
       <td>{{system .Ref.System}} · {{.Ref.Instance}}</td>
       <td>{{if eq .Status "online"}}<span class="badge badge-ok">En ligne</span>{{else}}<span class="badge badge-bad">{{dash .Status}}</span>{{end}}</td>
+      <td><a href="/infra/nodes/{{refURL .Ref}}">Clients touchés</a></td>
     </tr>
     {{end}}
     </tbody>

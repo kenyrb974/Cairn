@@ -1,0 +1,44 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "kpis" $d.KPIs}}
+{{if $d.Host}}
+<section class="card">
+  <header class="card-head"><h2>Nodes de panel sur cet hôte</h2></header>
+  {{if $d.Nodes}}<p>{{range $i, $n := $d.Nodes}}{{if $i}}, {{end}}<a href="/infra/nodes/{{refURL $n.Ref}}">{{print (or $n.Name $n.FQDN)}}</a>{{end}}</p>{{else}}<p>Aucun node de panel reconnu sur cet hôte.</p>{{end}}
+  <p class="muted small">Trouvés par le nom de leur VM ou conteneur. Un node dont la VM porte un autre nom manque dans cette liste.</p>
+</section>
+{{end}}
+<section class="card">
+  <header class="card-head"><h2>E-mails à prévenir</h2>{{if $d.Rows}}<a class="btn btn-ghost btn-sm" href="{{$d.CSV}}">{{icon "download"}}Télécharger en CSV</a>{{end}}</header>
+  {{if $d.Emails}}
+  <div class="form"><label class="field"><span class="sr-only">E-mails à prévenir</span><textarea readonly rows="3">{{print $d.Emails}}</textarea></label></div>
+  <p class="muted small">À coller en copie cachée (Cci). Cairn n'envoie rien. Les serveurs déjà suspendus ne sont pas comptés.</p>
+  {{else}}
+  <div class="empty"><p>Aucun client à prévenir.</p></div>
+  {{end}}
+</section>
+<section class="card flush">
+  <header class="card-head"><h2>{{if $d.Host}}Serveurs concernés{{else}}Serveurs sur ce node{{end}}</h2></header>
+  {{if $d.Rows}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Client</th><th>Serveur</th><th>Node</th><th>État</th><th>IP</th><th>Service</th></tr></thead>
+    <tbody>
+    {{range $d.Rows}}
+    <tr>
+      <td>{{if .URL}}<a class="strong" href="{{.URL}}">{{print (or .Name .Email)}}</a><span class="sub">{{print .Email}}</span>{{else}}{{dash .Email}}{{end}}</td>
+      <td><a href="/infra/serveurs/{{refURL .Ref}}">{{print (or .Server.Name .Ref.ID)}}</a></td>
+      <td>{{with .Node}}{{print (or .Name .FQDN)}}{{end}}</td>
+      <td>{{if .Suspended}}<span class="badge badge-warn">Suspendu</span>{{else}}<span class="badge badge-ok">En service</span>{{end}}</td>
+      <td class="mono small">{{ips .IPs}}</td>
+      <td>{{with .Service}}<a href="/facturation/services/{{refURL .Ref}}">{{print (or .Name .Product .Ref.ID)}}</a> {{template "statusBadge" .Status}}{{else}}<span class="muted">—</span>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <div class="empty">{{icon "server"}}<p>Aucun serveur ne correspond.</p></div>
+  {{end}}
+</section>
+{{end}}
