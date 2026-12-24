@@ -19,6 +19,7 @@ type impactRow struct {
 	Name  string // customer, from billing
 	Email string // billing email, else the owner in the panel
 	URL   string // customer page, "" when the viewer cannot open it
+	Typed bool   // a service or a machine typed in the console, not a panel server
 }
 
 type impactData struct {
@@ -95,6 +96,13 @@ func (ix *index) impact(n core.Node) impactData {
 		if row.Service == nil {
 			unbilled++
 		}
+		if row.Email != "" {
+			emails[strings.ToLower(row.Email)] = true
+		}
+	}
+	for _, row := range ix.typedOn(n, d.Nodes) {
+		d.Rows = append(d.Rows, row)
+		running++
 		if row.Email != "" {
 			emails[strings.ToLower(row.Email)] = true
 		}

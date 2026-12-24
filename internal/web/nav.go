@@ -55,9 +55,11 @@ var menu = []navGroup{
 		{"notices", "/infra/annonces", "megaphone", "Annonces et incidents", "Prévenir tes clients d'une panne, d'une maintenance ou d'une nouveauté.", store.PermStatus},
 	}},
 	{"Réglages", []navItem{
+		{"settings", "/systeme/reglages", "sliders", "Configuration", "Brancher tes outils, choisir ce que Cairn fait seul et où partent les alertes.", store.PermSettings},
 		{"users", "/systeme/comptes", "user", "Équipe et rôles", "Qui a accès à Cairn, et ce que chacun peut voir et faire.", store.PermUsers},
 		{"audit", "/systeme/journal", "history", "Historique des actions", "Qui a fait quoi, et quand.", store.PermAudit},
 		{"sources", "/systeme/sources", "plug", "Systèmes connectés", "Les outils que Cairn lit : facturation, panels, réseau, sauvegardes.", store.PermSources},
+		{"extensions", "/systeme/extensions", "plug", "Extensions", "Des programmes ajoutés à Cairn, isolés, qui ne voient que ce que tu approuves.", store.PermExtensions},
 		{"tokens", "/systeme/jetons", "key", "Jetons d'API", "Les accès donnés à d'autres logiciels.", store.PermTokens},
 		{"api", "/systeme/api", "code", "Documentation API", "Pour brancher un autre logiciel sur Cairn.", store.PermTokens},
 	}},
@@ -71,6 +73,9 @@ func (v *viewer) Menu() []navGroup {
 		if len(items) > 0 {
 			out = append(out, navGroup{g.Label, items})
 		}
+	}
+	if len(v.screens) > 0 {
+		out = append(out, navGroup{"Extensions", v.screens})
 	}
 	return out
 }
@@ -137,7 +142,9 @@ var areas = []struct{ Label, Perm string }{
 	{"Historique des actions", store.PermAudit},
 	{"Systèmes connectés", store.PermSources},
 	{"Équipe et rôles", store.PermUsers},
+	{"Extensions", store.PermExtensions},
 	{"Jetons d'API", store.PermTokens},
+	{"Configuration", store.PermSettings},
 }
 
 // Areas where there is nothing to act on: reading them is all there is.

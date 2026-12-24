@@ -29,7 +29,10 @@ type Deps struct {
 	Resolve        action.Resolver
 	PaymentSources []finance.PaymentSource
 	FinancePath    string // finance.json
-	Publisher      Publisher
+	// Finance replaces FinancePath (settings of the console). Its error is
+	// os.ErrNotExist when there are none.
+	Finance   func() (*finance.Settings, error)
+	Publisher Publisher // default: the store, and files in reports_dir
 	// Alerts receives each inventory a task saves, and the overdue runs
 	// that need a human although they did not fail (nil: none).
 	Alerts *alert.Monitor
@@ -39,6 +42,13 @@ type Deps struct {
 	OneShot bool
 	Settle  time.Duration // wait before checking that a panel followed
 	Now     func() time.Time
+}
+
+func (d Deps) finance() (*finance.Settings, error) {
+	if d.Finance != nil {
+		return d.Finance()
+	}
+	return finance.LoadSettings(d.FinancePath)
 }
 
 // Report is the output of a reporting task.
@@ -82,13 +92,44 @@ func (p DirPublisher) Publish(_ context.Context, r Report) error {
 	return os.WriteFile(base+".json", append(raw, '\n'), 0o600)
 }
 
+// StorePublisher keeps the last report of each task, for the console.
+type StorePublisher struct{ Store store.TaskRunStore }
+
+// maxReport bounds a report kept in the store.
+const maxReport = 256 << 10
+
+func (p StorePublisher) Publish(ctx context.Context, r Report) error {
+	text := r.Text
+	if len(text) > maxReport {
+		text = strings.ToValidUTF8(text[:maxReport], "") + "\n[...]\n"
+	}
+	return p.Store.SaveTaskReport(ctx, store.TaskReport{Task: r.Task, At: r.Time.UTC(), Text: text})
+}
+
+type publishers []Publisher
+
+func (ps publishers) Publish(ctx context.Context, r Report) error {
+	var errs []error
+	for _, p := range ps {
+		errs = append(errs, p.Publish(ctx, r))
+	}
+	return errors.Join(errs...)
+}
+
 // Build turns the configuration into tasks.
 func Build(c *Config, d Deps) ([]Task, error) {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
 	if d.Publisher == nil {
-		d.Publisher = DirPublisher{Dir: c.ReportsDir, Loc: c.Loc}
+		var ps publishers
+		if ts, ok := d.Store.(store.TaskRunStore); ok {
+			ps = append(ps, StorePublisher{ts})
+		}
+		if !c.NoFiles {
+			ps = append(ps, DirPublisher{Dir: c.ReportsDir, Loc: c.Loc})
+		}
+		d.Publisher = ps
 	}
 	b := builder{d: d, loc: c.Loc}
 	runs := map[string]func(context.Context) (string, error){
@@ -108,7 +149,8 @@ func Build(c *Config, d Deps) ([]Task, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Task{Name: name, Schedule: sch, Run: runs[name]})
+		out = append(out, Task{Name: name, Schedule: sch, Run: runs[name],
+			AtOnce: name == NameInventory, NoCatchUp: name == NameOverdue, Quiet: name == NameInventory && c.QuietInventory})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
@@ -139,7 +181,7 @@ func (b builder) inventory(ctx context.Context) (string, error) {
 }
 
 func (b builder) financeSync(ctx context.Context) (string, error) {
-	settings, err := finance.LoadSettings(b.d.FinancePath)
+	settings, err := b.d.finance()
 	if err != nil {
 		return "", err
 	}
@@ -179,7 +221,7 @@ func (b builder) duesReminder(ctx context.Context) (string, error) {
 		return "", errors.New("this store cannot hold the bills")
 	}
 	// Without finance.json, only the bills entered by hand are followed.
-	settings, err := finance.LoadSettings(b.d.FinancePath)
+	settings, err := b.d.finance()
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}

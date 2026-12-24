@@ -3,6 +3,7 @@
 package config
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +22,10 @@ type Source struct {
 	Type     string `json:"type"` // "pterodactyl", "pelican", ...
 	URL      string `json:"url"`
 	TokenEnv string `json:"token_env"`
+	// ClientTokenEnv names the variable with a client key (ptlc_, pacc_) of
+	// a panel administrator: Pterodactyl and Pelican only restart servers
+	// through their Client API. Optional; without it Cairn cannot restart.
+	ClientTokenEnv string `json:"client_token_env,omitempty"`
 	// Account is the Cloudflare account id, needed to list tunnels.
 	Account string `json:"account,omitempty"`
 	// IdentifierEnv holds the WHMCS API identifier (token_env holds the secret).
@@ -31,6 +36,9 @@ type Source struct {
 	// CAFile is an extra PEM CA for this source (Proxmox, PBS,
 	// Pterodactyl or Pelican with a self-signed or private certificate).
 	CAFile string `json:"ca_file,omitempty"`
+
+	// CAPEM is that certificate itself, when it was pasted in the console.
+	CAPEM string `json:"ca_pem,omitempty"`
 
 	// Backup sources (see docs/BACKUPS.md).
 	Bucket     string `json:"bucket,omitempty"`     // s3
@@ -45,9 +53,11 @@ type Source struct {
 	Link       string `json:"link,omitempty"`       // name of the source that owns the targets
 	MaxAgeRaw  string `json:"max_age,omitempty"`    // e.g. "48h", "8d"
 
-	Token      string        `json:"-"` // resolved from TokenEnv, never serialised
-	Identifier string        `json:"-"` // resolved from IdentifierEnv
-	MaxAge     time.Duration `json:"-"`
+	Token      string `json:"-"` // resolved from TokenEnv, never serialised
+	Identifier string `json:"-"` // resolved from IdentifierEnv
+	// ClientToken is resolved from ClientTokenEnv.
+	ClientToken string        `json:"-"`
+	MaxAge      time.Duration `json:"-"`
 }
 
 // BackupTypes are the source types that list backups.
@@ -86,6 +96,20 @@ type Config struct {
 	// KeyFile seals the tokens entered in the console; default: cairn.key
 	// next to this file. The CAIRN_SECRET_KEY variable replaces it.
 	KeyFile string `json:"key_file,omitempty"`
+	// BackupDirs are the folders of this machine that the console may list
+	// as backup sources, from CAIRN_BACKUP_DIRS.
+	BackupDirs []string `json:"-"`
+	// Extensions says where the extensions are kept.
+	Extensions Extensions `json:"extensions,omitzero"`
+}
+
+type Extensions struct {
+	// Dir holds their programs and journals; default: the folder
+	// "extensions" next to this file. The account that runs Cairn owns it.
+	Dir string `json:"dir,omitempty"`
+	// AllowUnconfined runs them where the system cannot isolate them
+	// (Windows): they can then read what Cairn reads.
+	AllowUnconfined bool `json:"allow_unconfined,omitempty"`
 }
 
 // Load reads the file, resolves secrets from the environment and validates.
@@ -106,11 +130,26 @@ func Load(path string, getenv func(string) string) (*Config, error) {
 	if c.KeyFile == "" {
 		c.KeyFile = filepath.Join(filepath.Dir(path), "cairn.key")
 	}
+	if c.Extensions.Dir == "" {
+		c.Extensions.Dir = filepath.Join(filepath.Dir(path), "extensions")
+	}
 	return &c, nil
 }
 
+// BackupDirsEnv lists the folders the console may use, separated like PATH
+// (":" on Linux, ";" on Windows). Only who runs Cairn can set it: an
+// account of the console never chooses a path of the machine.
+const BackupDirsEnv = "CAIRN_BACKUP_DIRS"
+
 func (c *Config) resolve(getenv func(string) string) error {
 	var errs []error
+	c.BackupDirs = nil
+	for _, d := range filepath.SplitList(getenv(BackupDirsEnv)) {
+		// Only the full path of a folder, never a whole disk.
+		if d = filepath.Clean(strings.TrimSpace(d)); filepath.IsAbs(d) && filepath.Dir(d) != d {
+			c.BackupDirs = append(c.BackupDirs, d)
+		}
+	}
 	seen := map[string]bool{}
 	for i := range c.Sources {
 		s := &c.Sources[i]
@@ -122,31 +161,7 @@ func (c *Config) resolve(getenv func(string) string) error {
 			errs = append(errs, fmt.Errorf("source %q: duplicate name", s.Name))
 		}
 		seen[s.Name] = true
-		errs = append(errs, s.checkBackup()...)
-		if s.Type == "dir" {
-			continue // a local folder: no url, no secret
-		}
-		if s.Type == "gdrive" && s.URL == "" {
-			s.URL = GoogleAPI
-		}
-		if err := checkURL(s.URL); err != nil {
-			errs = append(errs, fmt.Errorf("source %q: %w", s.Name, err))
-		}
-		if s.TokenEnv == "" {
-			errs = append(errs, fmt.Errorf("source %q: missing token_env", s.Name))
-			continue
-		}
-		s.Token = getenv(s.TokenEnv)
-		if s.Token == "" {
-			errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.TokenEnv))
-		}
-		if s.Type == "whmcs" || s.Type == "s3" {
-			if s.IdentifierEnv == "" {
-				errs = append(errs, fmt.Errorf("source %q: %s needs identifier_env", s.Name, s.Type))
-			} else if s.Identifier = getenv(s.IdentifierEnv); s.Identifier == "" {
-				errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.IdentifierEnv))
-			}
-		}
+		errs = append(errs, s.Resolve(getenv))
 	}
 	for _, s := range c.Sources {
 		if s.Link != "" && (!seen[s.Link] || s.Link == s.Name) {
@@ -179,6 +194,62 @@ func (c *Config) resolve(getenv func(string) string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// Resolve validates one source on its own and reads its secrets with getenv.
+func (s *Source) Resolve(getenv func(string) string) error {
+	errs := s.checkBackup()
+	if s.Type == "dir" {
+		return errors.Join(errs...) // a local folder: no url, no secret
+	}
+	if s.Type == "gdrive" && s.URL == "" {
+		s.URL = GoogleAPI
+	}
+	if err := checkURL(s.URL); err != nil {
+		errs = append(errs, fmt.Errorf("source %q: %w", s.Name, err))
+	}
+	if s.TokenEnv == "" {
+		return errors.Join(append(errs, fmt.Errorf("source %q: missing token_env", s.Name))...)
+	}
+	s.Token = getenv(s.TokenEnv)
+	if s.Token == "" {
+		errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.TokenEnv))
+	}
+	if s.ClientTokenEnv != "" {
+		if !s.CanRestart() {
+			errs = append(errs, fmt.Errorf("source %q: client_token_env is only for pterodactyl and pelican", s.Name))
+		} else if s.ClientToken = getenv(s.ClientTokenEnv); s.ClientToken == "" {
+			errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.ClientTokenEnv))
+		}
+	}
+	if s.NeedsIdentifier() {
+		if s.IdentifierEnv == "" {
+			errs = append(errs, fmt.Errorf("source %q: %s needs identifier_env", s.Name, s.Type))
+		} else if s.Identifier = getenv(s.IdentifierEnv); s.Identifier == "" {
+			errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.IdentifierEnv))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// NeedsIdentifier: this type signs in with two values, not one token.
+func (s *Source) NeedsIdentifier() bool { return s.Type == "whmcs" || s.Type == "s3" }
+
+// CanRestart: this type restarts servers once it has a client key.
+func (s *Source) CanRestart() bool { return s.Type == "pterodactyl" || s.Type == "pelican" }
+
+// CA is what the adapters trust on top of the system: a path or a PEM.
+func (s *Source) CA() string { return cmp.Or(s.CAPEM, s.CAFile) }
+
+// MongoEnv is enough to start without any cairn.json: everything else is
+// then set in the console.
+const MongoEnv = "CAIRN_MONGO_URI"
+
+// Default is the configuration of an installation without cairn.json.
+func Default(getenv func(string) string) (*Config, error) {
+	c := &Config{Store: &Store{Type: "mongo", URIEnv: MongoEnv, Database: "cairn"}, KeyFile: "cairn.key",
+		Extensions: Extensions{Dir: "extensions"}}
+	return c, c.resolve(getenv)
 }
 
 // checkBackup validates the backup options and parses max_age.

@@ -5,6 +5,7 @@
   {{icon "chart"}}
   <h2>{{$d.Problem}}</h2>
   {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
+  {{if and $d.Setup ($.Viewer.CanWrite "settings")}}<p><a class="btn" href="/systeme/reglages/finances">Régler les finances</a></p>{{end}}
   <p><a class="btn btn-ghost" href="/facturation/rentabilite">Revenir à l'année en cours</a></p>
 </section>
 {{else}}
@@ -108,10 +109,10 @@
     <dl class="facts">
       {{range $d.NodeCosts}}<div><dt>{{.Name}}{{with .Panel}} <span class="muted">· {{system .}}</span>{{end}}</dt><dd>{{money .Monthly}} / mois{{if .License}}<span class="sub">dont licence {{money .License}}</span>{{end}}</dd></div>{{end}}
     </dl>
-    {{else}}<p class="muted">Aucune machine déclarée dans finance.json.</p>{{end}}
+    {{else}}<p class="muted">Aucune machine déclarée dans la configuration des finances.</p>{{end}}
   </section>
 </div>
 {{range $d.Report.Notes}}<p class="hint">{{.}}</p>{{end}}
-<p class="hint">{{icon "shield"}}Estimations à partir de ton livre de recettes et de finance.json : elles ne remplacent ni la déclaration URSSAF ni l'avis de CFE. Taux 2026 vérifiés sur service-public.fr.</p>
+<p class="hint">{{icon "shield"}}Estimations à partir de ton livre de recettes et de la configuration des finances : elles ne remplacent ni la déclaration URSSAF ni l'avis de CFE. Taux 2026 vérifiés sur service-public.fr.</p>
 {{end}}
 {{end}}

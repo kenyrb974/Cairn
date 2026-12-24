@@ -21,6 +21,7 @@ type Store struct {
 	finance.MemoryBills
 	finance.MemoryBank
 	status.MemoryStatus
+	extensions
 	mu     sync.Mutex
 	invs   []*core.Inventory
 	audit  []store.AuditEvent
@@ -29,6 +30,10 @@ type Store struct {
 
 	cloudflare []store.CloudflareAccount
 	hostLinks  []store.HostLink
+
+	settings    []store.Setting
+	taskRuns    []store.TaskRun
+	taskReports []store.TaskReport
 }
 
 func New() *Store { return &Store{} }
@@ -47,6 +52,14 @@ func (s *Store) LatestInventory(context.Context) (*core.Inventory, error) {
 		return nil, store.ErrNotFound
 	}
 	return s.invs[len(s.invs)-1], nil
+}
+
+func (s *Store) InventoryTime(ctx context.Context) (time.Time, error) {
+	inv, err := s.LatestInventory(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return inv.CollectedAt, nil
 }
 
 func (s *Store) AppendAudit(_ context.Context, e store.AuditEvent) error {

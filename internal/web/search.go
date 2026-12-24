@@ -167,6 +167,7 @@ type searchData struct {
 	Customers  []customerRow
 	Services   []serviceRow
 	Servers    []serverRow
+	Nodes      []core.Node
 	VMs        []core.VM
 	DNS        []dnsRow
 	More       map[string]string // group -> page with every result
@@ -210,6 +211,35 @@ func (ix *index) search(q string, billing, infra, network bool) searchData {
 			d.Shared = d.Shared || t.Port == 0 && p.IsSingleIP() && len(hs) > 1
 		}
 	}
+	if d.IsAddr { // who a machine typed in the console serves
+		for _, n := range ix.findNodes(t, prefixes, false) {
+			if n.Machine == nil {
+				continue
+			}
+			for _, row := range ix.typedOn(n, nil) {
+				h := holder{Addrs: n.FQDN, Service: row.Service}
+				if row.Service != nil {
+					h.Customer = ix.customerOf(*row.Service)
+				} else {
+					h.Customer = ix.customerByRef(n.Machine.CustomerRef)
+				}
+				same := func(o holder) bool {
+					return h.Service != nil && o.Service != nil && o.Service.Ref == h.Service.Ref ||
+						h.Service == nil && h.Customer != nil && o.Customer != nil && o.Customer.Ref == h.Customer.Ref
+				}
+				if (h.Service != nil || h.Customer != nil) && !slices.ContainsFunc(d.Holders, same) {
+					d.Holders = append(d.Holders, h)
+				}
+			}
+		}
+	}
+	if infra {
+		nodes := ix.findNodes(t, prefixes, billing)
+		if len(nodes) > searchLimit {
+			d.More["nodes"], nodes = "/infra/nodes", nodes[:searchLimit]
+		}
+		d.Nodes = nodes
+	}
 	if t.Prefix.IsValid() {
 		if network {
 			for _, row := range ix.findDNS(url.Values{}) {
@@ -234,8 +264,42 @@ func (ix *index) search(q string, billing, infra, network bool) searchData {
 			d.DNS = firstRows(&d, "dns", "/reseau", qv, ix.findDNS(qv))
 		}
 	}
-	d.Empty = !d.IsAddr && len(d.Customers)+len(d.Services)+len(d.Servers)+len(d.VMs)+len(d.DNS) == 0
+	d.Empty = !d.IsAddr && len(d.Customers)+len(d.Services)+len(d.Servers)+len(d.Nodes)+len(d.VMs)+len(d.DNS) == 0
 	return d
+}
+
+// findNodes lists the machines with this name or one of these addresses.
+// A machine is known by an address or by a hostname, which the DNS records
+// of the inventory turn into addresses. With customers, a machine typed in
+// the console is also found by the name of the customer it is rented for.
+func (ix *index) findNodes(t target, prefixes []netip.Prefix, customers bool) []core.Node {
+	has := func(a netip.Addr) bool {
+		return slices.ContainsFunc(prefixes, func(p netip.Prefix) bool { return p.Contains(a.Unmap()) })
+	}
+	hosts := map[string]bool{} // hostnames that lead to a searched address
+	for _, rec := range ix.inv.IPs {
+		if has(rec.Addr) {
+			hosts[strings.ToLower(rec.Label)] = true
+		}
+	}
+	text := strings.ToLower(t.Text)
+	var out []core.Node
+	for _, n := range ix.inv.Nodes {
+		at := parseTarget(n.FQDN)
+		byAddr := at.Prefix.IsValid() && has(at.Prefix.Addr()) || at.Host != "" && hosts[at.Host]
+		hay := n.Name + " " + n.FQDN
+		if n.Machine != nil {
+			hay += " " + n.Machine.Provider
+			if c := ix.customerByRef(n.Machine.CustomerRef); c != nil && customers {
+				hay += " " + c.Name + " " + c.Email
+			}
+		}
+		if byAddr || !t.Prefix.IsValid() && (contains(hay, text) || strings.EqualFold(n.Ref.ID, text)) {
+			out = append(out, n)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b core.Node) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	return out
 }
 
 // firstRows keeps the first results of a group and links to the others.

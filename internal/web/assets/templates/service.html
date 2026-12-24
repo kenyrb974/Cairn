@@ -9,8 +9,12 @@
       <div><dt>Produit</dt><dd>{{dash $s.Product}}</dd></div>
       <div><dt>Client</dt><dd>{{with $s.Customer}}<a href="/facturation/clients/{{refURL .Ref}}">{{or .Name .Email}}</a>{{else}}{{dash $s.CustomerEmail}}{{end}}</dd></div>
       <div><dt>Échéance</dt><dd>{{date $s.DueDate}}</dd></div>
+      {{if $s.Ref.Manual}}
+      {{with $s.Note}}<div><dt>Note</dt><dd class="wrap">{{print .}}</dd></div>{{end}}
+      {{else}}
       <div><dt>Panel attendu</dt><dd>{{system $s.PanelType}}</dd></div>
       <div><dt>Serveur indiqué par l'extension</dt><dd class="mono">{{dash $s.ServerHint}}</dd></div>
+      {{end}}
       <div><dt>IP</dt><dd class="mono">{{ips $s.IPs}}</dd></div>
       {{if $.Viewer.CanRead "finance"}}<div><dt>Encaissé</dt><dd>{{money $d.Paid}}</dd></div>{{end}}
     </dl>
@@ -26,9 +30,22 @@
       <div><dt>IP</dt><dd class="mono">{{ips .IPs}}</dd></div>
     </dl>
     {{else}}
-    <div class="empty"><p>Aucun serveur relié à ce service.</p></div>
+    {{if $s.Machine}}<dl class="facts"><div><dt>Machine</dt><dd>{{if $s.MachineURL}}<a href="{{$s.MachineURL}}">{{print (or $s.Machine.Name $s.Machine.FQDN)}}</a>{{else}}{{print (or $s.Machine.Name $s.Machine.FQDN)}}{{end}}</dd></div></dl>
+    {{else}}<div class="empty"><p>Aucun serveur relié à ce service.</p></div>{{end}}
     {{end}}
-    {{if $.Viewer.CanWrite "customers"}}
+    {{if $d.Servers}}
+    <details><summary class="small muted">Choisir le serveur à la main</summary>
+    <form class="form" method="post" action="/facturation/services/{{refURL $s.Ref}}/lien">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">Serveur de ce service</span><select name="server">{{template "options" $d.Servers}}</select></label>
+      <p class="hint">{{icon "alert"}}<span>Vérifie bien : suspendre ce service suspendra ce serveur.</span></p>
+      <div class="toolbar"><button class="btn btn-ghost" type="submit">{{icon "link"}}Enregistrer le lien</button></div>
+    </form></details>
+    {{end}}
+    {{if $s.Ref.Manual}}
+    {{if $.Viewer.CanWrite "customers"}}<div class="toolbar"><a class="btn" href="/facturation/services/{{refURL $s.Ref}}/modifier">Modifier</a></div>{{end}}
+    <p class="hint">{{icon "shield"}}Service saisi à la main : Cairn ne le suspend pas. Change son statut ici, et agis toi-même sur le serveur.</p>
+    {{else if $.Viewer.CanWrite "customers"}}
     <div class="toolbar">
       {{if eq (print $s.Status) "suspended"}}
       <a class="btn" href="/facturation/services/{{refURL $s.Ref}}/reactiver">{{icon "play"}}Réactiver…</a>

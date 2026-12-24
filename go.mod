@@ -6,6 +6,7 @@ toolchain go1.26.12
 
 require (
 	go.mongodb.org/mongo-driver/v2 v2.11.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.44.0
 )
 

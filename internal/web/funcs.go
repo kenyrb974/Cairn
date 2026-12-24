@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"fmt"
 	"html/template"
 	"net/netip"
@@ -18,28 +19,37 @@ import (
 
 func (s *Server) funcs() template.FuncMap {
 	return template.FuncMap{
-		"money":     func(c finance.Cents) string { return c.String() },
-		"neg":       func(c finance.Cents) bool { return c < 0 },
-		"date":      func(t time.Time) string { return s.fmtTime(t, "02/01/2006") },
-		"datetime":  func(t time.Time) string { return s.fmtTime(t, "02/01/2006 15:04") },
-		"day":       func(d finance.Date) string { return d.Format("02/01/2006") },
-		"iso":       func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
-		"month":     monthLabel,
-		"status":    statusLabel,
-		"tone":      statusTone,
-		"sev":       sevLabel,
-		"sevTone":   sevTone,
-		"system":    systemLabel,
-		"kind":      kindLabel,
-		"linkLabel": linkLabel,
-		"refURL":    refURL,
-		"ips":       joinIPs,
-		"pct":       pct,
-		"rate":      rateLabel,
-		"icon":      icon,
-		"join":      strings.Join,
-		"negate":    func(c finance.Cents) finance.Cents { return -c },
-		"pathEsc":   url.PathEscape,
+		"money":       func(c finance.Cents) string { return c.String() },
+		"neg":         func(c finance.Cents) bool { return c < 0 },
+		"date":        func(t time.Time) string { return s.fmtTime(t, "02/01/2006") },
+		"datetime":    func(t time.Time) string { return s.fmtTime(t, "02/01/2006 15:04") },
+		"day":         func(d finance.Date) string { return d.Format("02/01/2006") },
+		"iso":         func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+		"month":       monthLabel,
+		"status":      statusLabel,
+		"tone":        statusTone,
+		"sev":         sevLabel,
+		"sevTone":     sevTone,
+		"system":      systemLabel,
+		"kind":        kindLabel,
+		"linkLabel":   linkLabel,
+		"refURL":      refURL,
+		"ips":         joinIPs,
+		"pct":         pct,
+		"rate":        rateLabel,
+		"icon":        icon,
+		"asset":       assetURL,
+		"join":        strings.Join,
+		"negate":      func(c finance.Cents) finance.Cents { return -c },
+		"pathEsc":     url.PathEscape,
+		"machineType": machineTypeLabel,
+		"dict": func(kv ...any) map[string]any {
+			m := map[string]any{}
+			for i := 0; i+1 < len(kv); i += 2 {
+				m[kv[i].(string)] = kv[i+1]
+			}
+			return m
+		},
 		"live":      func() bool { return s.Operator != nil },
 		"has":       func(list []string, v string) bool { return slices.Contains(list, v) },
 		"truncate":  truncate,
@@ -61,8 +71,17 @@ func (s *Server) funcs() template.FuncMap {
 		"noticeKind":   func(k status.Kind) string { return kindLabels[k] },
 		"banners":      s.consoleBanners,
 		"names":        func(list []string) string { return strings.Join(list, ", ") }, // written by operators: never translated
+		// extensions: what they wrote is printed, never translated
+		"extTone": func(t string) string {
+			if t == "error" {
+				return "bad"
+			}
+			return cmp.Or(t, "info")
+		},
+		"extLink": func(p string) template.URL { return template.URL(p) }, // checked by extension.checkLink
 		// network
 		"viaLabel":     func(v string) string { return viaLabels[v] },
+		"powerLabel":   func(st string) string { return firstNonEmpty(powerLabels[st], st) },
 		"hostMethod":   func(m string) string { return hostMethodLabels[m] },
 		"problemLabel": func(p string) string { return hostProblemLabels[p] },
 		"rule": func(code string) string {
@@ -104,7 +123,7 @@ func (s *Server) funcsFor(lang string) template.FuncMap {
 		return m
 	}
 	m["tr"] = c.value
-	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "stateLabel", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "hostMethod", "problemLabel"} {
+	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "stateLabel", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "powerLabel", "machineType", "hostMethod", "problemLabel"} {
 		if fn, ok := m[name]; ok {
 			m[name] = translated(fn, c)
 		}
@@ -213,7 +232,7 @@ var systemNames = map[string]string{
 	"plesk":               "Plesk",
 	"cpanel":              "cPanel",
 	"directadmin":         "DirectAdmin",
-	"manual":              "Saisie manuelle",
+	"manual":              "Saisi à la main",
 	"bank":                "Relevé bancaire",
 	"bill":                "Échéance",
 }
@@ -240,6 +259,8 @@ func kindLabel(k core.Kind) string {
 		return "Réseau"
 	case core.KindBackup:
 		return "Sauvegardes"
+	case core.KindManual:
+		return "Saisie dans Cairn"
 	}
 	return string(k)
 }
@@ -360,6 +381,7 @@ var iconPaths = map[string]string{
 	"megaphone": `<path d="M4 10v4a1 1 0 0 0 1 1h3l8 4.5v-15L8 9H5a1 1 0 0 0-1 1z"/><path d="M8 15v4.5h3V17M19.5 9.5a3.5 3.5 0 0 1 0 5"/>`,
 	"pulse":     `<path d="M2.5 12h4.5l2.5-7 5 14 2.5-7h4.5"/>`,
 	"refresh":   `<path d="M20 11a8 8 0 0 0-14.7-4.4L3 9M4 13a8 8 0 0 0 14.7 4.4L21 15"/><path d="M3 4v5h5M21 20v-5h-5"/>`,
+	"sliders":   `<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`,
 	"up":        `<path d="M12 19V5M6 11l6-6 6 6"/>`,
 	"down":      `<path d="M12 5v14M6 13l6 6 6-6"/>`,
 	"plus":      `<path d="M12 5v14M5 12h14"/>`,

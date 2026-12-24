@@ -20,6 +20,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		billing, infra, network             = store.RoleBilling, store.RoleInfra, store.RoleNetwork
 	)
 	s, st, f, h := liveServer(t)
+	withConsoleSettings(t, s, st)
 	s.loginLimiter = newLimiter(1000, 1000) // one login per role
 	service := "/facturation/services/" + url.PathEscape("clientxcms:main:101")
 	node := "/infra/nodes/" + url.PathEscape("pterodactyl:eu:1")
@@ -30,6 +31,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/changements":                    all,
 		"/recherche":                      all,
 		"/recherche?q=alice":              all,
+		"/recherche/suggestions?q=alice":  all,
 		"/recherche?q=203.0.113.10":       all,
 		"/facturation/a-payer":            {ceo, accountant, billing},
 		"/facturation/impayes":            {ceo, accountant, billing},
@@ -39,7 +41,9 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/infra/capacite":                 {ceo, staff, tech, infra},
 		node:                              {ceo, staff, tech, infra},
 		node + "/clients.csv":             {ceo, staff, tech, infra},
-		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:12"): {ceo, staff, tech, infra},
+		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:12"):                 {ceo, staff, tech, infra},
+		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:11") + "/redemarrer": {tech, infra},
+		customersPath + "/nouveau":                                               {ceo, staff, billing}, servicesPath + "/nouveau": {ceo, staff, billing}, machinesPath + "/nouvelle": {tech, infra},
 		"/reseau/cloudflare":                                    {ceo, staff, tech, network},
 		"/reseau/domaines/map.example.net":                      {ceo, staff, tech, network},
 		"/reseau/tunnels/" + url.PathEscape("cloudflare:cf:t2"): {ceo, staff, tech, network},
@@ -63,7 +67,10 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/systeme/comptes":             {ceo},
 		"/systeme/comptes/ops/roles":   {},
 		"/systeme/jetons":              {},
+		"/systeme/extensions":          {ceo},
 		"/systeme/api":                 {},
+		settingsHome:                   {}, sourcesPath: {}, sourcesPath + "/main": {}, sourcesPath + "/nouveau?type=whmcs": {},
+		tasksPath: {}, alertsPath: {}, alertsPath + "/nouveau?type=email": {}, financePath: {},
 	}
 	forms := map[string][]string{
 		"/facturation/banque":                   {ceo, accountant, billing},
@@ -79,16 +86,23 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/reseau/cloudflare":                    {tech, network},
 		"/reseau/cloudflare/x/retirer":          {tech, network},
 		service + "/suspendre":                  {ceo, staff, billing}, service + "/reactiver": {ceo, staff, billing},
-		"/facturation/livre/nouvelle":           {ceo, accountant, billing},
-		"/facturation/livre/1/annuler":          {ceo, accountant, billing},
-		"/facturation/import":                   {ceo, accountant, billing},
-		"/infra/actualiser":                     {tech, infra},
+		"/facturation/livre/nouvelle":  {ceo, accountant, billing},
+		"/facturation/livre/1/annuler": {ceo, accountant, billing},
+		"/facturation/import":          {ceo, accountant, billing},
+		"/infra/actualiser":            {tech, infra},
+		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:11") + "/redemarrer": {tech, infra},
 		"/infra/statut/page":                    {ceo, staff, tech, infra},
 		"/infra/statut/composants":              {ceo, staff, tech, infra},
-		"/infra/statut/composants/x/visibilite": {ceo, staff, tech, infra},
-		"/infra/statut/composants/x/deplacer":   {ceo, staff, tech, infra},
-		"/infra/annonces":                       {ceo, staff, tech, infra},
-		"/systeme/comptes":                      {}, "/systeme/comptes/ops/roles": {}, "/systeme/comptes/ops/desactiver": {},
+		"/infra/statut/composants/x/visibilite": {ceo, staff, tech, infra}, "/infra/statut/composants/x/deplacer": {ceo, staff, tech, infra},
+		"/infra/annonces":          {ceo, staff, tech, infra},
+		customersPath + "/nouveau": {ceo, staff, billing}, servicesPath + "/nouveau": {ceo, staff, billing}, machinesPath + "/nouvelle": {tech, infra},
+		customersPath + "/x/modifier": {ceo, staff, billing}, customersPath + "/x/retirer": {ceo, staff, billing}, service + "/modifier": {ceo, staff, billing}, service + "/retirer": {ceo, staff, billing},
+		service + "/lien": {}, machinesPath + "/x/modifier": {tech, infra}, machinesPath + "/x/retirer": {tech, infra},
+		settingsHome + "/importer": {}, sourcesPath + "/nouveau": {}, sourcesPath + "/main": {}, sourcesPath + "/main/pause": {}, sourcesPath + "/main/retirer": {},
+		tasksPath: {}, tasksPath + "/conseil": {}, tasksPath + "/fichier": {}, tasksPath + "/inventory/lancer": {},
+		alertsPath: {}, alertsPath + "/nouveau": {}, alertsPath + "/x": {}, alertsPath + "/x/retirer": {}, financePath: {}, financePath + "/fichier": {},
+		"/systeme/extensions": {}, "/systeme/extensions/mises-a-jour": {}, "/systeme/extensions/org.cairn.x/approuver": {},
+		"/systeme/comptes": {}, "/systeme/comptes/ops/roles": {}, "/systeme/comptes/ops/desactiver": {},
 		"/systeme/comptes/ops/mot-de-passe": {}, "/systeme/comptes/ops/2fa/retirer": {}, "/systeme/jetons": {},
 	}
 	records := map[string][]string{

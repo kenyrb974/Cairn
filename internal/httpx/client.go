@@ -30,7 +30,7 @@ type Client struct {
 
 func New(headers map[string]string) *Client {
 	return &Client{
-		HTTP:       &http.Client{Timeout: 30 * time.Second, CheckRedirect: checkRedirect},
+		HTTP:       &http.Client{Timeout: 30 * time.Second, Transport: sharedTransport, CheckRedirect: checkRedirect},
 		Headers:    headers,
 		MaxRetries: 3,
 		Backoff:    500 * time.Millisecond,
@@ -263,11 +263,17 @@ func (c *Client) write(req *http.Request, label string, out any) error {
 
 // WithCAFile trusts an extra PEM certificate authority on top of the
 // system pool (Proxmox self-signed certificates). TLS verification is
-// never disabled.
+// never disabled. path may also be the PEM text itself, for a certificate
+// pasted in the console.
 func (c *Client) WithCAFile(path string) error {
-	pem, err := os.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("read ca_file: %w", err)
+	pem := []byte(path)
+	if IsPEM(path) {
+		path = "(console)"
+	} else {
+		var err error
+		if pem, err = os.ReadFile(path); err != nil {
+			return fmt.Errorf("read ca_file: %w", err)
+		}
 	}
 	pool, err := x509.SystemCertPool()
 	if err != nil || pool == nil {
@@ -276,8 +282,11 @@ func (c *Client) WithCAFile(path string) error {
 	if !pool.AppendCertsFromPEM(pem) {
 		return fmt.Errorf("ca_file %s: no PEM certificate found", path)
 	}
-	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr := Transport()
 	tr.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	c.HTTP.Transport = tr
 	return nil
 }
+
+// IsPEM tells a pasted certificate from a path.
+func IsPEM(s string) bool { return strings.HasPrefix(strings.TrimSpace(s), "-----BEGIN ") }

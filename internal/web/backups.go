@@ -207,6 +207,7 @@ type backupsData struct {
 	TargetOpt []option
 	AgeOpt    []option
 	HasAny    bool
+	Told      []machineRow // machines typed in the console, with where their backups are said to be
 }
 
 func (s *Server) backups(w http.ResponseWriter, r *http.Request) {
@@ -216,7 +217,7 @@ func (s *Server) backups(w http.ResponseWriter, r *http.Request) {
 	}
 	qv := r.URL.Query()
 	d := backupsData{Sources: ix.backupSources(), Q: qv.Get("q")}
-	d.HasAny = len(d.Sources) > 0
+	d.HasAny, d.Told = len(d.Sources) > 0, ix.machines(s.today(), nil)
 
 	var total, recent, failed int
 	var bytes int64

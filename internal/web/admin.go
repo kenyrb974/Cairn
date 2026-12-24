@@ -130,6 +130,7 @@ var scopeLabels = [][2]string{
 	{store.PermStatus, "Page de statut et annonces : lecture"},
 	{store.PermIssues, "Anomalies : lecture"},
 	{store.ScopeAudit, "Journal : lecture"},
+	{store.PermExtensions, "Extensions : lecture. Pour interroger une extension, ajoute les droits de ce qu'elle lit"},
 }
 
 func (s *Server) tokensView(r *http.Request, problem string) (view, error) {

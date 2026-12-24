@@ -1,0 +1,44 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$write := $.Viewer.CanWrite "extensions"}}
+<section class="card flush">
+  <header class="card-head"><h2>Extensions installées</h2>
+    {{if and $write $d.Rows}}<form method="post" action="/systeme/extensions/mises-a-jour"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "refresh"}}Chercher les mises à jour</button></form>{{end}}
+  </header>
+  {{if $d.Rows}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Extension</th><th>Version</th><th>Auteur</th><th>État</th><th class="num">Mémoire</th><th class="num">Processeur</th></tr></thead>
+    <tbody>
+    {{range $d.Rows}}
+    <tr>
+      <td class="wrap"><a class="strong" href="/systeme/extensions/{{.ID}}">{{print .Manifest.Name}}</a><span class="sub">{{print .Manifest.Description}}</span></td>
+      <td>{{print .Version}}{{if .Pending}}<span class="badge badge-warn">{{print .Pending}} attend ton accord</span>{{end}}{{with .Update}}<span class="badge badge-info">{{print .Version}} disponible</span>{{end}}{{with .Checked}}<span class="sub wrap">{{.}}</span>{{end}}</td>
+      <td>{{print .Manifest.Author}}</td>
+      <td class="wrap"><span class="badge badge-{{.Tone}}">{{.State}}</span>{{with .Status.Detail}}<span class="sub">{{.}}</span>{{end}}</td>
+      <td class="num">{{if and .Alive .Status.MemoryBytes}}{{size .Status.MemoryBytes}}{{else}}—{{end}}</td>
+      <td class="num">{{if and .Alive .Status.MemoryBytes}}{{printf "%.0f" .Status.CPUPercent}} %{{else}}—{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty">{{icon "plug"}}<p>Aucune extension installée. Cairn fonctionne entièrement sans.</p></div>{{end}}
+</section>
+
+{{if $write}}
+<section class="card form-card">
+  <header class="card-head"><h2>Installer une extension</h2></header>
+  {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+  <form class="form form-grid" method="post" action="/systeme/extensions" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <label class="field"><span class="field-label">Archive (.tar.gz, 64 Mo au plus)</span><input type="file" name="archive" accept=".gz,.tgz"></label>
+    <label class="field"><span class="field-label">Sa signature (.sig)</span><input type="file" name="signature" accept=".sig"></label>
+    <label class="field field-full"><span class="field-label">Ou un dépôt GitHub public (dernière version publiée)</span><input name="repo" value="{{print $d.Repo}}" placeholder="proprietaire/depot" maxlength="300" autocapitalize="none" spellcheck="false"></label>
+    <label class="check field-full"><input type="checkbox" name="unsigned" value="1"><span>Accepter sans signature<span class="sub">Seulement si tu sais d'où vient l'archive.</span></span></label>
+    <div class="toolbar field-full"><button class="btn" type="submit">{{icon "download"}}Installer</button></div>
+  </form>
+  <p class="hint">{{icon "lock"}}<span>Installer ne lance rien : Cairn vérifie l'archive, puis te montre ce que l'extension demande avant de la démarrer.</span></p>
+</section>
+{{end}}
+{{end}}

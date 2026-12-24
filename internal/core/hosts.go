@@ -166,6 +166,9 @@ func newHostResolver(inv *Inventory) *hostResolver {
 	}
 	for i := range inv.Nodes {
 		n := &inv.Nodes[i]
+		if n.Ref.Manual() {
+			continue // it must not hide the node a panel gives
+		}
 		fqdn := CleanHost(n.FQDN)
 		if fqdn == "" {
 			continue

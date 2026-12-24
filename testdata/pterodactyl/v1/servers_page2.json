@@ -4,30 +4,107 @@
     {
       "object": "server",
       "attributes": {
-        "id": 6,
-        "external_id": null,
-        "uuid": "6b2f0a11-0d9e-4f3b-9a51-7f1c2d3e4f50",
-        "identifier": "6b2f0a11",
-        "name": "Serveur orphelin",
-        "description": "",
-        "status": null,
+        "id": 2,
+        "external_id": "2",
+        "uuid": "00000003-0000-4000-8000-000000000003",
+        "identifier": "00000003",
+        "name": "texte-14",
+        "description": "texte-2",
+        "status": "suspended",
         "suspended": true,
+        "limits": {
+          "memory": 2048,
+          "swap": 0,
+          "disk": 8192,
+          "io": 500,
+          "cpu": 200,
+          "threads": null,
+          "oom_disabled": true
+        },
+        "feature_limits": {
+          "databases": 0,
+          "allocations": 0,
+          "backups": 0
+        },
         "user": 2,
         "node": 1,
-        "allocation": 12,
-        "nest": 1,
-        "egg": 5,
+        "allocation": 5,
+        "egg": 6,
+        "container": {
+          "startup_command": "texte-15",
+          "image": "texte-16",
+          "installed": 1,
+          "environment": {
+            "CLE_10": "texte-17",
+            "CLE_11": "texte-18",
+            "CLE_12": "texte-19",
+            "CLE_13": "texte-20",
+            "CLE_14": "",
+            "CLE_15": "texte-21",
+            "CLE_16": "texte-22",
+            "CLE_17": "texte-23",
+            "CLE_18": "texte-24",
+            "CLE_19": "",
+            "CLE_20": "texte-25",
+            "CLE_5": "texte-15",
+            "CLE_6": "texte-7",
+            "CLE_7": "texte-26",
+            "CLE_8": 0
+          },
+          "skip_scripts": false
+        },
         "relationships": {
           "allocations": {
             "object": "list",
             "data": [
-              {"object": "allocation", "attributes": {"id": 12, "ip": "203.0.113.11", "alias": null, "port": 27015, "notes": null, "assigned": true}}
+              {
+                "object": "allocation",
+                "attributes": {
+                  "id": 5,
+                  "ip": "203.0.113.1",
+                  "alias": null,
+                  "port": 30125,
+                  "notes": null,
+                  "assigned": true
+                }
+              }
             ]
           },
-          "user": {"object": "user", "attributes": {"id": 2, "external_id": null, "username": "bob", "email": "bob@example.com"}}
-        }
+          "user": {
+            "object": "user",
+            "attributes": {
+              "id": 2,
+              "external_id": "texte-9",
+              "uuid": "00000002-0000-4000-8000-000000000002",
+              "username": "texte-10",
+              "email": "client1@example.com",
+              "first_name": "texte-11",
+              "last_name": "texte-12",
+              "language": "texte-13",
+              "root_admin": false,
+              "CLE_9": false,
+              "avatar": null,
+              "relationships": [],
+              "created_at": "2026-12-24T04:00:18+00:00",
+              "updated_at": "2026-12-24T04:01:00+00:00"
+            }
+          }
+        },
+        "updated_at": "2026-12-24T08:40:34+00:00",
+        "created_at": "2026-12-24T04:00:47+00:00"
       }
     }
   ],
-  "meta": {"pagination": {"total": 2, "count": 1, "per_page": 1, "current_page": 2, "total_pages": 2, "links": {}}}
+  "meta": {
+    "pagination": {
+      "total": 2,
+      "count": 1,
+      "per_page": 1,
+      "current_page": 2,
+      "total_pages": 2,
+      "links": {
+        "previous": "https://panel.example.com/?page=1"
+      }
+    }
+  }
 }

@@ -1,6 +1,8 @@
 {{define "searchBox"}}{{/* a console without accounts shows no form in its header */}}{{if and (ne .Nav "search") (not .Viewer.Anonymous)}}
 <form class="filters" method="get" action="/recherche" role="search">
-  <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" placeholder="Client, IP:port, domaine…"></label>
+  <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" autocomplete="off" data-suggest placeholder="Client, IP:port, domaine…"></label>
 </form>
+{{template "suggestScript" .}}
 {{end}}{{end}}
+{{define "suggestScript"}}{{if not .Viewer.Anonymous}}<script src="{{asset "suggest.js"}}" defer></script>{{end}}{{end}}
 {{define "seeAll"}}{{with .}}<a class="small" href="{{.}}">Tout voir</a>{{end}}{{end}}

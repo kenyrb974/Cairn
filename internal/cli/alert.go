@@ -21,13 +21,17 @@ func init() {
 	})
 }
 
-// monitor builds the alert monitor of cairn.json; nil when there is no
-// "alerts" section, which every caller accepts.
+// monitor builds the alert monitor of the console and cairn.json; nil when
+// there is no channel, which every caller accepts.
 func (s *session) monitor(logf func(string, ...any)) *alert.Monitor {
-	if s.cfg.Alerts == nil || len(s.cfg.Alerts.Channels) == 0 {
+	c := s.cfg.Alerts
+	if s.settings != nil {
+		c = s.settings.State().AlertConfig()
+	}
+	if c == nil || len(c.Channels) == 0 {
 		return nil
 	}
-	return &alert.Monitor{Notifiers: s.cfg.Alerts.Notifiers(), Repeat: s.cfg.Alerts.RepeatEvery, Now: time.Now, Logf: logf}
+	return &alert.Monitor{Notifiers: c.Notifiers(), Repeat: c.RepeatEvery, Now: time.Now, Logf: logf}
 }
 
 func stderrLog(env Env) func(string, ...any) {
@@ -42,12 +46,13 @@ func alertTest(fs *flag.FlagSet) func(Env) error {
 		if err != nil {
 			return err
 		}
-		m := s.monitor(stderrLog(env))
-		if m == nil {
-			return errors.New(`no channel: add an "alerts" section to cairn.json (see cairn.example.json)`)
-		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
+		defer s.withConsole(ctx, env, settingsFiles{})()
+		m := s.monitor(stderrLog(env))
+		if m == nil {
+			return errors.New(`no channel: add one in the console, or an "alerts" section in cairn.json (see cairn.example.json)`)
+		}
 		res := m.Test(ctx)
 		names := make([]string, 0, len(res))
 		for n := range res {

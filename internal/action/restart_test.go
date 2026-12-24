@@ -1,0 +1,93 @@
+package action
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/httpx"
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/store/memory"
+)
+
+// powerPanel answers the states in turn, then the last one for ever.
+type powerPanel struct {
+	fakePanel
+	states   []core.PowerState
+	reads    int
+	restarts int
+	err      error
+}
+
+func (p *powerPanel) PowerState(context.Context, core.Server) (core.PowerState, error) {
+	st := p.states[min(p.reads, len(p.states)-1)]
+	p.reads++
+	return st, nil
+}
+func (p *powerPanel) Restart(context.Context, core.Server) error { p.restarts++; return p.err }
+
+func TestRestart(t *testing.T) {
+	st := func(s string, up time.Duration) core.PowerState { return core.PowerState{State: s, Uptime: up} }
+	old := st("running", time.Hour)
+	cut := errors.New("connection reset")
+	for name, c := range map[string]struct {
+		states  []core.PowerState
+		sendErr error
+		want    error
+		step    store.AuditStep
+	}{
+		"old answer kept, stops, starts":     {[]core.PowerState{old, old, st("stopping", time.Hour), st("offline", 0), st("starting", time.Second)}, nil, nil, store.StepDone},
+		"already running again":              {[]core.PowerState{old, st("running", time.Second)}, nil, nil, store.StepDone},
+		"was off":                            {[]core.PowerState{st("offline", 0), st("offline", 0), st("running", 0)}, nil, nil, store.StepDone},
+		"never comes back":                   {[]core.PowerState{old, st("offline", 0)}, nil, ErrNotSeen, store.StepUnknown},
+		"nothing changes":                    {[]core.PowerState{old, st("running", time.Hour+time.Second)}, nil, ErrNotSeen, store.StepUnknown},
+		"answer lost, restarted":             {[]core.PowerState{old, st("running", time.Second)}, cut, nil, store.StepDone},
+		"answer lost, not seen":              {[]core.PowerState{old}, cut, ErrUnknownOutcome, store.StepUnknown},
+		"refused, no wait for a new process": {[]core.PowerState{old, st("running", 0)}, &httpx.StatusError{Code: 409}, &httpx.StatusError{Code: 409}, store.StepFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inv, _, _, _ := setup(core.LinkExternalID)
+			p := &powerPanel{states: c.states, err: c.sendErr}
+			plan, err := NewRestart(context.Background(), inv, "pterodactyl:eu:5", func(string) (any, bool) { return p, true })
+			if err != nil {
+				t.Fatal(err)
+			}
+			mem := memory.New()
+			r := &RestartRunner{Runner: *runner(mem, "5"), Watch: 40 * time.Millisecond, Every: time.Millisecond}
+			err = r.Run(context.Background(), plan)
+			var se *httpx.StatusError
+			if !errors.Is(err, c.want) && !(errors.As(c.want, &se) && errors.As(err, &se)) {
+				t.Errorf("err = %v, want %v", err, c.want)
+			}
+			ev, _ := mem.ListAudit(context.Background(), store.AuditFilter{})
+			if p.restarts != 1 || len(ev) != 2 || ev[0].Step != c.step || ev[1].Step != store.StepIntent {
+				t.Errorf("restarts %d, audit %+v", p.restarts, ev)
+			}
+		})
+	}
+}
+
+func TestRestartDoesNothingWithout(t *testing.T) {
+	inv, _, _, _ := setup(core.LinkExternalID)
+	p := &powerPanel{states: []core.PowerState{{State: "running", Uptime: time.Hour}}}
+	res := func(string) (any, bool) { return p, true }
+	ctx := context.Background()
+	plan, _ := NewRestart(ctx, inv, "pterodactyl:eu:5", res)
+	for name, r := range map[string]*Runner{"confirmation": runner(memory.New(), "6"), "audit log": runner(&brokenStore{memory.New()}, "5")} {
+		if err := (&RestartRunner{Runner: *r}).Run(ctx, plan); err == nil || p.restarts != 0 {
+			t.Errorf("without %s: err %v, restarts %d", name, err, p.restarts)
+		}
+	}
+	p.suspended = true
+	if _, err := NewRestart(ctx, inv, "pterodactyl:eu:5", res); !errors.Is(err, ErrSuspended) {
+		t.Errorf("suspended: %v", err)
+	}
+	if _, err := NewRestart(ctx, inv, "pterodactyl:eu:9", res); !errors.Is(err, ErrNoServer) {
+		t.Errorf("unknown: %v", err)
+	}
+	if _, err := NewRestart(ctx, inv, "pterodactyl:eu:5", func(string) (any, bool) { return &fakePanel{}, true }); !errors.Is(err, ErrNotCapable) {
+		t.Errorf("not capable: %v", err)
+	}
+}

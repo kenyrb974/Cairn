@@ -1,5 +1,5 @@
 // Package web serves the Cairn console and its API: server-rendered HTML,
-// one stylesheet, no JavaScript. Each page asks for a permission, which
+// one stylesheet, one small script for the search suggestions. Each page asks for a permission, which
 // the account's roles give or not (store/perms.go). Actions
 // need an account, a same-origin form with a CSRF token, and are written
 // to the audit log.
@@ -8,7 +8,9 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
@@ -23,8 +25,11 @@ import (
 	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/cflink"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tasks"
 )
 
 //go:embed assets
@@ -33,7 +38,7 @@ var assets embed.FS
 // Server holds what the pages read. It is safe for concurrent use.
 type Server struct {
 	Store        store.Store
-	SettingsPath string // finance.json; empty hides the finance pages' figures
+	SettingsPath string // finance.json, without Settings; empty hides the finance pages' figures
 	Loc          *time.Location
 	Now          func() time.Time
 	Version      string
@@ -42,6 +47,9 @@ type Server struct {
 	Operator Operator
 	// Settle is the wait before checking that a panel followed the billing.
 	Settle time.Duration
+	// RestartWatch is how long a restart is watched for; default 45 s,
+	// under the usual minute of a reverse proxy.
+	RestartWatch time.Duration
 	// StaleAfter marks the inventory as old in the header.
 	StaleAfter time.Duration
 	// RefreshEvery is shown in the header when a background refresh runs.
@@ -62,8 +70,18 @@ type Server struct {
 	RequireTOTP bool
 	// Alerts receives failed actions and each saved inventory (nil: none).
 	Alerts *alert.Monitor
+	// Settings changes the configuration (nil: only the files).
+	Settings *settings.Manager
+	// Scheduler runs the scheduled tasks (nil: none).
+	Scheduler *tasks.Scheduler
 	// Cloudflare links accounts from the network space (nil: it cannot).
 	Cloudflare *cflink.Linker
+	// Extensions installs and configures them; Running shows those that
+	// run. Nil: none.
+	Extensions *extension.Admin
+	Running    *extension.Supervisor
+	// GitHub publishes extensions (nil: api.github.com).
+	GitHub *extension.GitHub
 	// Base, when it ends, makes the actions stop at their next step: Cairn
 	// is being stopped. Nil: never.
 	Base context.Context
@@ -71,12 +89,15 @@ type Server struct {
 	pages        map[string]*template.Template
 	limiter      *limiter
 	loginLimiter *limiter
+	testLimiter  *limiter // tests of an address from the settings
 	sessions     sessions
 	challenges   challenges
 	busy         sync.Mutex // one action on the sources at a time
 	status       statusState
+	suggestIndex suggestIndex
 	bg           sync.WaitGroup
 	hadAccounts  atomic.Bool
+	extUpdates   extUpdates
 }
 
 // actionLock is held while an action touches the sources.
@@ -98,6 +119,9 @@ func (s *Server) Handler() (http.Handler, error) {
 	if s.StaleAfter == 0 {
 		s.StaleAfter = 24 * time.Hour
 	}
+	if s.RestartWatch == 0 {
+		s.RestartWatch = 45 * time.Second
+	}
 	if s.Logf == nil {
 		s.Logf = func(string, ...any) {}
 	}
@@ -113,6 +137,10 @@ func (s *Server) Handler() (http.Handler, error) {
 	}
 	if s.loginLimiter == nil {
 		s.loginLimiter = newLimiter(5.0/60, 5) // 5 attempts, then one every 12 s
+	}
+
+	if s.testLimiter == nil {
+		s.testLimiter = newLimiter(6.0/60, 10)
 	}
 
 	const (
@@ -140,6 +168,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /{$}", s.dashboard)
 	mux.HandleFunc("GET /changements", s.changes) // filtered by role
 	mux.HandleFunc("GET /recherche", s.search)    // results filtered by role
+	mux.HandleFunc("GET /recherche/suggestions", s.suggest)
 	mux.HandleFunc("GET /anomalies", s.space(store.PermIssues, s.anomalies))
 
 	// Facturation.
@@ -162,9 +191,12 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /facturation/import", s.writer(fin, s.syncPayments))
 
 	// Infra.
+	s.manualRoutes(mux)
 	mux.HandleFunc("GET /infra/capacite", s.space(infr, s.capacity))
 	mux.HandleFunc("GET /infra/serveurs", s.space(infr, s.servers))
 	mux.HandleFunc("GET /infra/serveurs/{ref}", s.space(infr, s.server))
+	mux.HandleFunc("GET /infra/serveurs/{ref}/redemarrer", s.writer(infr, s.restartPlan))
+	mux.HandleFunc("POST /infra/serveurs/{ref}/redemarrer", s.writer(infr, s.restartRun))
 	mux.HandleFunc("GET /infra/nodes", s.space(infr, s.infrastructure))
 	mux.HandleFunc("GET /infra/nodes/{ref}", s.space(infr, s.nodeImpact))
 	mux.HandleFunc("GET /infra/nodes/{ref}/clients.csv", s.space(infr, s.nodeImpactCSV))
@@ -195,7 +227,9 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /systeme/comptes/{name}/mot-de-passe", s.writer(store.PermUsers, s.userReset))
 	mux.HandleFunc("POST /systeme/comptes/{name}/2fa/retirer", s.writer(store.PermUsers, s.userTOTPOff))
 
-	s.statusRoutes(mux) // Communication
+	s.settingsRoutes(mux) // Configuration
+	s.statusRoutes(mux)   // Communication
+	s.extensionRoutes(mux)
 
 	// Addresses of earlier versions, for bookmarks.
 	for old, now := range legacyPaths {
@@ -267,11 +301,18 @@ func legacyRedirect(old, now string) http.Handler {
 	})
 }
 
+const csp = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+
+// cspSuggest also lets static/suggest.js run and ask Cairn. Only the pages
+// of a logged-in account have it: the login page, the status page and a
+// console without accounts run no script.
+const cspSuggest = csp + "; script-src 'self'; connect-src 'self'"
+
 // securityHeaders: no script may run, nothing may frame the console.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", csp)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
@@ -300,6 +341,17 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 	})
 }
 
+// assetURL is the address of a file of assets/static with a mark of its
+// content: browsers keep it, and take the new one after an update.
+func assetURL(name string) (string, error) {
+	b, err := assets.ReadFile("assets/static/" + name)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return "/static/" + name + "?v=" + hex.EncodeToString(sum[:6]), nil
+}
+
 func cacheStatic(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=3600")
@@ -313,6 +365,7 @@ func cacheStatic(next http.Handler) http.Handler {
 type view struct {
 	Title    string
 	Desc     string // one plain sentence under the title of a menu page
+	Needs    string // what connecting a system would add here, when none is
 	Nav      string // active menu entry
 	Crumbs   []crumb
 	Snapshot snapshotInfo
@@ -321,7 +374,8 @@ type view struct {
 	Year     int
 	Viewer   *viewer
 	Flash    *flash
-	Back     string // this page's path, for forms that come back to it
+	Adds     []pageAdd // what can be added from this page
+	Back     string    // this page's path, for forms that come back to it
 	Data     any
 }
 
@@ -344,6 +398,7 @@ type snapshotInfo struct {
 	Age     string
 	Stale   bool
 	Errors  int
+	Kinds   map[core.Kind]bool // areas with at least one source
 }
 
 func (s *Server) parseTemplates() error {
@@ -414,20 +469,28 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	if v.Viewer == nil {
 		v.Viewer = &viewer{Anonymous: true}
 	}
+	v.Viewer.screens = s.extensionNav(v.Viewer)
 	if v.Desc == "" && status == http.StatusOK {
 		v.Desc = navDesc(r.URL.Path)
+	}
+	if status == http.StatusOK {
+		v.Needs = s.needs(v.Nav, v.Snapshot.Kinds)
+		v.Adds = s.pageAdds(r.URL.Path, v.Viewer)
 	}
 	if v.Viewer.sessionID != "" && v.Flash == nil {
 		v.Flash = s.sessions.takeFlash(v.Viewer.sessionID)
 	}
-	if s.RefreshEvery > 0 {
-		v.Refresh = humanDuration(s.RefreshEvery)
+	if every := s.refreshEvery(); every > 0 {
+		v.Refresh = humanDuration(every)
 	}
 	var buf bytes.Buffer
 	if err := t.Execute(&buf, v); err != nil {
 		s.Logf("web: render %s: %v", page, err)
 		http.Error(w, "erreur interne", http.StatusInternalServerError)
 		return
+	}
+	if !v.Viewer.Anonymous {
+		w.Header().Set("Content-Security-Policy", cspSuggest)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -479,11 +542,12 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 func (s *Server) loadInventory(ctx context.Context) (*core.Inventory, snapshotInfo, error) {
 	inv, err := s.Store.LatestInventory(ctx)
 	if errors.Is(err, store.ErrNotFound) {
-		return &core.Inventory{}, snapshotInfo{}, nil
+		return s.withManual(&core.Inventory{}), snapshotInfo{}, nil
 	}
 	if err != nil {
 		return nil, snapshotInfo{}, err
 	}
+	inv = s.withManual(inv) // an entry shows at once, without reading the sources again
 	age := s.Now().Sub(inv.CollectedAt)
 	return inv, snapshotInfo{
 		Present: true,
@@ -491,7 +555,20 @@ func (s *Server) loadInventory(ctx context.Context) (*core.Inventory, snapshotIn
 		Age:     humanDuration(age),
 		Stale:   age > s.StaleAfter,
 		Errors:  len(inv.Errors),
+		Kinds:   kindsOf(inv),
 	}, nil
+}
+
+// refreshEvery is the interval between two readings of the sources; 0 when
+// it is not regular.
+func (s *Server) refreshEvery() time.Duration {
+	if s.Settings == nil {
+		return s.RefreshEvery
+	}
+	if inv := s.Settings.State().Tasks.Inventory; inv != nil && !inv.Disabled {
+		return tasks.Interval(inv.Schedule)
+	}
+	return 0
 }
 
 func (s *Server) ledgerStore() (finance.LedgerStore, bool) {
@@ -502,6 +579,16 @@ func (s *Server) ledgerStore() (finance.LedgerStore, bool) {
 // settings is read on each request so that edits to finance.json show
 // without a restart.
 func (s *Server) settings() (*finance.Settings, error) {
+	if s.Settings != nil {
+		f, err := s.Settings.Finance()
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return s.Settings.State().WithMachineCosts(f), nil
+	}
 	if s.SettingsPath == "" {
 		return nil, nil
 	}

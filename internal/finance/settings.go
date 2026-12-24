@@ -127,11 +127,16 @@ func LoadSettings(path string) (*Settings, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read finance settings: %w", err)
 	}
+	return ParseSettings(raw, path)
+}
+
+// ParseSettings reads and validates settings; name is for the errors.
+func ParseSettings(raw []byte, name string) (*Settings, error) {
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
 	dec.DisallowUnknownFields()
 	var s Settings
 	if err := dec.Decode(&s); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
+		return nil, fmt.Errorf("parse %s: %w", name, err)
 	}
 	return &s, s.Validate()
 }

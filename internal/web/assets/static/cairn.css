@@ -1,4 +1,4 @@
-/* Cairn console — one stylesheet, no framework, no JavaScript.
+/* Cairn console — one stylesheet, no framework.
    "Granit": compact and flat, dark or light with the system setting. Surfaces are told apart by tone, not by
    borders, and colour is kept for states and links.
    Design tokens first; every component below uses them only. */
@@ -347,6 +347,7 @@ a.kpi:hover { text-decoration: none; color: var(--text); background: var(--surfa
 .form-grid .field-full { grid-column: 1 / -1; }
 .form-card { max-width: 860px; }
 .form-card > .banner { margin-bottom: 14px; }
+.form-card > p.muted { margin: 0 0 14px; }
 .card > .banner.inline { margin-bottom: 14px; }
 textarea {
   padding: 8px 10px;
@@ -385,9 +386,23 @@ textarea:focus-visible { outline: none; box-shadow: var(--focus); }
 .field-label { font-size: 12px; font-weight: 500; color: var(--muted); }
 .field > .icon { position: absolute; left: 10px; bottom: 8px; color: var(--muted); pointer-events: none; }
 .field-grow input { padding-left: 34px; }
+.suggest-holder { position: relative; display: flex; flex: 1 1 260px; min-width: 0; }
+.suggest { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: max(100%, 420px); max-width: calc(100vw - 32px); max-height: 70vh; overflow-y: auto; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: 0 8px 24px rgb(0 0 0 / .28); }
+.suggest a { display: grid; grid-template-columns: 112px minmax(0, 1fr); column-gap: 10px; padding: 6px 8px; border-radius: var(--radius-sm); color: var(--text); text-decoration: none; }
+.suggest a:hover, .suggest a[aria-selected="true"] { background: var(--surface-2); }
+.suggest a[aria-selected="true"] { box-shadow: inset 2px 0 0 var(--accent); }
+.suggest-kind { font-size: 12px; line-height: 20px; color: var(--muted); }
+.suggest-label { font-weight: 600; overflow-wrap: anywhere; }
+.suggest-sub { grid-column: 2; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggest-sub:empty { display: none; }
+.suggest-none { padding: 8px; font-size: 13px; color: var(--muted); }
 input[type="file"] { padding: 3px 4px; color: var(--muted); }
 input[type="file"]::file-selector-button { height: 24px; margin-right: 10px; padding: 0 10px; border: 0; border-radius: 3px; font: 12px var(--font); color: var(--text); background: var(--surface-2); cursor: pointer; }
 input[type="month"], input[type="date"] { width: 150px; }
+input[type="time"] { width: 122px; }
+.table-form input { width: 100%; min-width: 90px; }
+.table-form input[type="date"] { min-width: 135px; }
+.form fieldset { min-width: 0; }
 .filters select { max-width: 220px; }
 input, select {
   height: 32px;
@@ -488,7 +503,7 @@ input:hover, select:hover { border-color: var(--muted); }
 .chart .breakeven-dot { fill: var(--surface); stroke: var(--chart-breakeven); stroke-width: 2; }
 
 /* tabs */
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border); }
 .tabs a { padding: 8px 14px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--text-2); font-weight: 500; }
 .tabs a:hover { color: var(--text); text-decoration: none; }
 .tabs a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
@@ -530,6 +545,7 @@ input:hover, select:hover { border-color: var(--muted); }
 
 /* Status page and notices */
 .prose { white-space: pre-line; overflow-wrap: anywhere; }
+.prose + .facts { margin-top: 12px; }
 .status { max-width: 960px; margin: 0 auto; padding: 40px 20px 32px; display: flex; flex-direction: column; gap: 10px; }
 .status-head { display: flex; flex-direction: column; gap: 6px; padding-bottom: 6px; }
 .status-head h1 { font-size: 24px; overflow-wrap: anywhere; }

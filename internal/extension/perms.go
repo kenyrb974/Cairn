@@ -1,0 +1,110 @@
+package extension
+
+import (
+	"fmt"
+	"net/netip"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/kenyrb974/cairn/internal/store"
+)
+
+// Permissions an extension may ask for. The list is closed and read-only:
+// administration, accounting, accounts, tokens, secrets and actions on the
+// connected systems have no permission, so nothing can grant them.
+const (
+	PermInfra     = "inventory:infra"
+	PermCustomers = "inventory:customers"
+	PermNetwork   = "inventory:network"
+	PermSources   = "sources:read"
+	PermIssues    = "issues:read"
+	PermEvents    = "events:subscribe"
+	PermAlerts    = "alerts:publish"
+	PermTasks     = "tasks:schedule"
+	PermPage      = "ui:page"
+	PermWidget    = "ui:widget"
+	PermAPI       = "api:serve"
+
+	netPrefix = "network:" // network:api.example.com
+)
+
+// PermInfo explains a permission to the administrator who approves it.
+type PermInfo struct {
+	ID        string
+	Label     string
+	Sensitive bool // personal data, or data leaving Cairn
+}
+
+var permInfos = []PermInfo{
+	{PermInfra, "Voir les serveurs, les machines et les sauvegardes, sans les adresses e-mail", false},
+	{PermCustomers, "Voir les clients et leurs services, avec leurs noms et adresses e-mail", true},
+	{PermNetwork, "Voir les noms de domaine et les tunnels", false},
+	{PermSources, "Voir l'état des systèmes connectés, sans leurs jetons", false},
+	{PermIssues, "Voir les anomalies", false},
+	{PermEvents, "Être prévenue de ce qui change, dans les domaines qu'elle peut voir", false},
+	{PermAlerts, "Envoyer des alertes sur les canaux de Cairn", false},
+	{PermTasks, "Travailler à intervalle régulier", false},
+	{PermPage, "Afficher une page dans la console", false},
+	{PermWidget, "Afficher un bloc sur le tableau de bord", false},
+	{PermAPI, "Répondre à d'autres logiciels par l'API de Cairn, avec un jeton qui a les mêmes droits de lecture", false},
+}
+
+// consolePerms: what an account must hold to look at the page of an
+// extension that reads an area. Without it, the page would leak the area.
+var consolePerms = map[string]string{
+	PermInfra: store.PermInfra, PermCustomers: store.PermCustomers, PermNetwork: store.PermNetwork,
+	PermSources: store.PermSources, PermIssues: store.PermIssues,
+}
+
+// ConsolePerms lists the console permissions needed to see what an
+// extension displays.
+func ConsolePerms(granted []string) []string {
+	var out []string
+	for _, p := range granted {
+		if c := consolePerms[p]; c != "" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+var hostRE = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$`)
+
+// CheckPermission refuses what is not in the list.
+func CheckPermission(p string) error {
+	if host, ok := strings.CutPrefix(p, netPrefix); ok {
+		if _, err := netip.ParseAddr(host); err == nil || len(host) > 253 || !hostRE.MatchString(host) {
+			return fmt.Errorf("permission %q : attendu un nom de domaine public en minuscules, sans port ni joker", p)
+		}
+		return nil
+	}
+	if slices.ContainsFunc(permInfos, func(i PermInfo) bool { return i.ID == p }) {
+		return nil
+	}
+	return fmt.Errorf("permission %q inconnue : une extension ne peut pas la recevoir", p)
+}
+
+// DescribePermission returns the sentence shown before approval.
+func DescribePermission(p string) PermInfo {
+	if host, ok := strings.CutPrefix(p, netPrefix); ok {
+		return PermInfo{p, "Échanger des données avec " + host + ", hors de Cairn", true}
+	}
+	for _, i := range permInfos {
+		if i.ID == p {
+			return i
+		}
+	}
+	return PermInfo{ID: p, Label: p, Sensitive: true}
+}
+
+// Missing lists the permissions of want that are not in have.
+func Missing(want, have []string) []string {
+	var out []string
+	for _, p := range want {
+		if !slices.Contains(have, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}

@@ -1,5 +1,7 @@
 # Cairn : sauvegardes
 
+> Ces sources se branchent aussi dans la console : Réglages › Configuration › Systèmes. Pour un dossier (`dir`), autorise-le d'abord sur la machine, voir [plus bas](#autoriser-un-dossier-dans-la-console).
+
 Cairn liste toutes les sauvegardes qu'il peut lire, où qu'elles soient, les rattache aux VM et aux
 serveurs de jeu, et signale ce qui n'est pas sauvegardé à temps.
 
@@ -74,6 +76,20 @@ Options par type :
   service, ou le chemin du fichier (garde-le hors du dépôt).
 - `dir` : `path` (obligatoire). Les fichiers et dossiers cachés sont ignorés, la profondeur est
   limitée à 6 niveaux.
+
+### Autoriser un dossier dans la console
+
+Un compte de la console ne peut pas choisir n'importe quel chemin : s'il était volé, il permettrait de parcourir le disque du
+serveur. La personne qui installe Cairn donne donc la liste des dossiers permis dans la variable `CAIRN_BACKUP_DIRS`, puis redémarre Cairn :
+
+```sh
+CAIRN_BACKUP_DIRS=/srv/backups:/mnt/nas          # Linux : séparés par « : »
+set "CAIRN_BACKUP_DIRS=D:\sauvegardes;Z:\nas"    # Windows, dans cairn.env.bat : séparés par « ; »
+```
+
+Il faut des chemins complets, et jamais un disque entier (`/`, `D:\`) : les autres valeurs sont ignorées. Avec Docker, c'est le chemin vu
+depuis le conteneur (`/backups`). La console propose ensuite ces dossiers dans une liste. Retirer un dossier de la variable
+arrête sa lecture au redémarrage suivant.
 
 ### Créer le compte de service Google Drive
 

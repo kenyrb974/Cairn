@@ -4,31 +4,100 @@
     {
       "object": "server",
       "attributes": {
-        "id": 5,
-        "external_id": "1234",
-        "uuid": "1a7ce997-259b-452e-8b4e-cecc464142ca",
-        "identifier": "1a7ce997",
-        "name": "Survie Alice",
-        "description": "Exp: 01/01/27",
+        "id": 1,
+        "external_id": null,
+        "uuid": "00000001-0000-4000-8000-000000000001",
+        "identifier": "00000001",
+        "name": "texte-1",
+        "description": "texte-2",
         "status": null,
         "suspended": false,
-        "user": 1,
+        "limits": {
+          "memory": 2048,
+          "swap": 0,
+          "disk": 5120,
+          "io": 500,
+          "cpu": 200,
+          "threads": null,
+          "oom_disabled": true
+        },
+        "feature_limits": {
+          "databases": 0,
+          "allocations": 0,
+          "backups": 0
+        },
+        "user": 2,
         "node": 1,
-        "allocation": 10,
-        "nest": 1,
-        "egg": 5,
+        "allocation": 3,
+        "egg": 4,
+        "container": {
+          "startup_command": "texte-3",
+          "image": "texte-4",
+          "installed": 1,
+          "environment": {
+            "CLE_1": "texte-5",
+            "CLE_2": "texte-6",
+            "CLE_3": "",
+            "CLE_4": "texte-5",
+            "CLE_5": "texte-3",
+            "CLE_6": "texte-7",
+            "CLE_7": "texte-8",
+            "CLE_8": 0
+          },
+          "skip_scripts": false
+        },
         "relationships": {
           "allocations": {
             "object": "list",
             "data": [
-              {"object": "allocation", "attributes": {"id": 10, "ip": "203.0.113.10", "alias": null, "port": 25565, "notes": null, "assigned": true}},
-              {"object": "allocation", "attributes": {"id": 11, "ip": "203.0.113.10", "alias": null, "port": 25566, "notes": null, "assigned": true}}
+              {
+                "object": "allocation",
+                "attributes": {
+                  "id": 3,
+                  "ip": "203.0.113.1",
+                  "alias": null,
+                  "port": 25570,
+                  "notes": null,
+                  "assigned": true
+                }
+              }
             ]
           },
-          "user": {"object": "user", "attributes": {"id": 1, "external_id": null, "username": "alice", "email": "alice@example.com"}}
-        }
+          "user": {
+            "object": "user",
+            "attributes": {
+              "id": 2,
+              "external_id": "texte-9",
+              "uuid": "00000002-0000-4000-8000-000000000002",
+              "username": "texte-10",
+              "email": "client1@example.com",
+              "first_name": "texte-11",
+              "last_name": "texte-12",
+              "language": "texte-13",
+              "root_admin": false,
+              "CLE_9": false,
+              "avatar": null,
+              "relationships": [],
+              "created_at": "2026-12-24T04:00:18+00:00",
+              "updated_at": "2026-12-24T04:01:00+00:00"
+            }
+          }
+        },
+        "updated_at": "2026-12-24T04:08:46+00:00",
+        "created_at": "2026-12-24T04:00:19+00:00"
       }
     }
   ],
-  "meta": {"pagination": {"total": 2, "count": 1, "per_page": 1, "current_page": 1, "total_pages": 2, "links": {}}}
+  "meta": {
+    "pagination": {
+      "total": 2,
+      "count": 1,
+      "per_page": 1,
+      "current_page": 1,
+      "total_pages": 2,
+      "links": {
+        "next": "https://panel.example.com/?page=2"
+      }
+    }
+  }
 }

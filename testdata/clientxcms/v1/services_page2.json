@@ -1,7 +1,121 @@
 {
   "data": [
-    {"id": 1236, "customer_id": 2, "uuid": "9b1d2c3e-aaaa-4bbb-8ccc-111122225555", "name": "Web Bob", "type": "none", "billing": "yearly", "server_id": null, "product_id": 9, "status": "pending", "expires_at": null, "data": [], "customer": null}
+    {
+      "id": 2,
+      "customer_id": 1,
+      "uuid": "00000006-0000-4000-8000-000000000006",
+      "name": "texte-14",
+      "type": "pterodactyl",
+      "billing": "monthly",
+      "currency": "EUR",
+      "server_id": 1,
+      "product_id": 2,
+      "invoice_id": null,
+      "expires_at": "2027-01-24T03:59:22.000000Z",
+      "suspended_at": "2026-12-24T08:40:34.000000Z",
+      "suspend_reason": "texte-42",
+      "cancelled_at": null,
+      "cancelled_reason": null,
+      "cancellation_reason_id": null,
+      "notes": null,
+      "delivery_errors": null,
+      "delivery_attempts": 3,
+      "renewals": 0,
+      "trial_ends_at": null,
+      "max_renewals": null,
+      "data": {
+        "server_id": 2
+      },
+      "is_cancelled": 0,
+      "created_at": "2026-12-24T03:59:22.000000Z",
+      "updated_at": "2026-12-24T08:40:34.000000Z",
+      "description": null,
+      "deleted_at": null,
+      "price_ttc": 0,
+      "status": "suspended",
+      "customer": {
+        "id": 1,
+        "firstname": "texte-11",
+        "lastname": "texte-12",
+        "email": "client1@example.com",
+        "avatar_path": null,
+        "company_name": null,
+        "customer_type": "texte-30",
+        "tax_subject_status": "texte-31",
+        "is_public_entity": false,
+        "chorus_service_code": null,
+        "chorus_commitment_number": null,
+        "legal_name": null,
+        "siren": null,
+        "siret": null,
+        "vat_number": null,
+        "tax_registration_number": null,
+        "rna_number": null,
+        "fiscal_profile_completed": false,
+        "billing_details": null,
+        "locale": "texte-32",
+        "phone": null,
+        "address": "texte-33",
+        "address2": null,
+        "city": "texte-34",
+        "country": "texte-35",
+        "region": "texte-36",
+        "zipcode": "texte-37",
+        "email_verified_at": "2026-12-24T03:59:12.000000Z",
+        "balance": "4.00",
+        "last_login": null,
+        "is_confirmed": 1,
+        "confirmation_token": null,
+        "is_deleted": 0,
+        "deleted_at": null,
+        "totp_secret": null,
+        "dark_mode": 0,
+        "notes": null,
+        "created_at": "2026-12-24T03:59:13.000000Z",
+        "gdpr_compliment": 0,
+        "security_question_id": null
+      }
+    }
   ],
-  "links": {"first": null, "last": null, "prev": "https://billing.example.com/api/application/services?page=1", "next": null},
-  "meta": {"current_page": 2, "from": 3, "last_page": 2, "path": "https://billing.example.com/api/application/services", "per_page": 2, "to": 3, "total": 3}
+  "links": {
+    "first": "https://panel.example.com/?page=1",
+    "last": "https://panel.example.com/?page=2",
+    "prev": "https://panel.example.com/?page=1",
+    "next": null
+  },
+  "meta": {
+    "current_page": 2,
+    "from": 2,
+    "last_page": 2,
+    "links": [
+      {
+        "url": "https://panel.example.com/?page=1",
+        "label": "texte-38",
+        "page": 1,
+        "active": false
+      },
+      {
+        "url": "https://panel.example.com/?page=1",
+        "label": "texte-39",
+        "page": 1,
+        "active": false
+      },
+      {
+        "url": "https://panel.example.com/?page=2",
+        "label": "texte-41",
+        "page": 2,
+        "active": true
+      },
+      {
+        "url": null,
+        "label": "texte-40",
+        "page": null,
+        "active": false
+      }
+    ],
+    "path": "https://panel.example.com/",
+    "per_page": 1,
+    "to": 2,
+    "total": 2
+  }
 }

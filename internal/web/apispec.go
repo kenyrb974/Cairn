@@ -41,7 +41,7 @@ func (rt apiRoute) method() string {
 
 var (
 	pQ      = apiParam{Name: "q", Desc: "recherche plein texte, insensible à la casse"}
-	pSource = apiParam{Name: "source", Desc: "nom de la source dans cairn.json, ex. main"}
+	pSource = apiParam{Name: "source", Desc: "nom du système dans Cairn, ex. main"}
 	pLink   = apiParam{Name: "link", Desc: "lien service ↔ serveur", Enum: []string{"safe", "probable", "none", "issues"}}
 )
 
@@ -81,7 +81,7 @@ func (s *Server) apiRoutes() []apiRoute {
 		{Path: "/api/v1/drift/rules", Scope: store.PermIssues, Summary: "Règles d'anomalies, constats et état d'évaluation", List: true, Out: ruleOut{}, Handler: s.apiRules},
 		{Path: "/api/v1/finance/report", Scope: store.PermFinance, Summary: "Rentabilité mois par mois : CA, URSSAF, CFE, charges, résultat, seuil",
 			Params: []apiParam{{Name: "year", Desc: "année civile (défaut : l'année en cours)"}, {Name: "from", Desc: "premier mois AAAA-MM, à la place de year"}, {Name: "to", Desc: "dernier mois AAAA-MM"},
-				{Name: "node", Desc: "machine de finance.json"}, {Name: "offer", Desc: "offre de finance.json"}, {Name: "source", Desc: "source de facturation, ex. clientxcms:main"}, {Name: "category", Desc: "catégorie de charges"}}, Out: reportOut{}, Handler: s.apiReport},
+				{Name: "node", Desc: "machine de la configuration des finances"}, {Name: "offer", Desc: "offre de la configuration des finances"}, {Name: "source", Desc: "source de facturation, ex. clientxcms:main"}, {Name: "category", Desc: "catégorie de charges"}}, Out: reportOut{}, Handler: s.apiReport},
 		{Path: "/api/v1/finance/ledger", Scope: store.PermFinance, Summary: "Livre des recettes ou registre des achats, dans l'ordre du livre", List: true,
 			Params: []apiParam{{Name: "kind", Desc: "registre", Enum: []string{"receipt", "purchase", "levy"}}, {Name: "from", Desc: "premier jour AAAA-MM-JJ"}, {Name: "to", Desc: "dernier jour AAAA-MM-JJ"}, pQ}, Out: finance.Entry{}, Handler: s.apiLedger},
 		{Path: "/api/v1/finance/dues", Scope: store.PermFinance, Summary: "Échéances : ce qu'il faut payer (URSSAF, CFE, fournisseurs) et les paiements attendus saisis dans Cairn", List: true,
@@ -102,6 +102,9 @@ func (s *Server) apiRoutes() []apiRoute {
 			Summary: "Importe les factures payées de la facturation dans le livre (sans doublon)", Handler: s.apiSync},
 		{Method: http.MethodPost, Path: "/api/v1/inventory/refresh", Scope: store.ScopeInfraWrite, Out: refreshOut{},
 			Summary: "Relit toutes les sources et enregistre l'inventaire", Handler: s.apiRefresh},
+		{Path: "/api/v1/extensions", Scope: store.PermExtensions, Summary: "Extensions installées, leur état et leurs permissions", List: true, Out: extensionOut{}, Handler: s.apiExtensions},
+		{Path: "/api/v1/extensions/{ref}", Scope: store.PermExtensions, Summary: "Une extension", Out: extensionOut{}, Handler: s.apiExtension},
+		{Path: "/api/v1/extensions/{ref}/data/{path...}", Scope: store.PermExtensions, Summary: "Réponse d'une extension, au format qu'elle choisit ; le jeton doit aussi avoir les droits de lecture qu'elle utilise", Handler: s.apiExtensionData},
 		{Path: "/api/v1/audit", Scope: store.ScopeAudit, Summary: "Journal des actions, du plus récent au plus ancien", List: true,
 			Params: []apiParam{{Name: "target", Desc: "cible exacte, ex. clientxcms:main:1234"}, {Name: "step", Desc: "étape", Enum: []string{"intent", "done", "failed", "unknown"}}, {Name: "since", Desc: "RFC 3339"}}, Out: store.AuditEvent{}, Handler: s.apiAudit},
 	}
@@ -136,6 +139,9 @@ func (s *Server) openAPI() obj {
 		if strings.Contains(rt.Path, "{seq}") {
 			params = append(params, obj{"name": "seq", "in": "path", "required": true,
 				"description": "numéro de l'écriture dans le livre", "schema": obj{"type": "integer", "minimum": 1}})
+		}
+		if strings.Contains(rt.Path, "{path...}") {
+			params = append(params, obj{"name": "path", "in": "path", "required": true, "description": "chemin défini par l'extension", "schema": obj{"type": "string"}})
 		}
 		if rt.In != nil {
 			name := reflect.TypeOf(rt.In).Name()
@@ -195,10 +201,11 @@ func (s *Server) openAPI() obj {
 			responses["404"] = errResp("absent du dernier inventaire")
 		}
 		op["responses"] = responses
-		item, _ := paths[rt.Path].(obj)
+		docPath := strings.Replace(rt.Path, "...}", "}", 1)
+		item, _ := paths[docPath].(obj)
 		if item == nil {
 			item = obj{}
-			paths[rt.Path] = item
+			paths[docPath] = item
 		}
 		item[strings.ToLower(rt.method())] = op
 	}
@@ -215,7 +222,7 @@ func (s *Server) openAPI() obj {
 
 func opID(method, path string) string {
 	p := strings.TrimPrefix(path, "/api/v1/")
-	p = strings.NewReplacer("/{ref}", "_by_ref", "/{seq}", "_by_seq", "/", "_", ".", "_").Replace(p)
+	p = strings.NewReplacer("/{ref}", "_by_ref", "/{seq}", "_by_seq", "/{path...}", "", "/", "_", ".", "_").Replace(p)
 	return strings.ToLower(method) + "_" + p
 }
 

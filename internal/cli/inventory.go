@@ -29,7 +29,12 @@ func init() {
 						return err
 					}
 					defer st.Close(ctx)
-					s.attach(st, env)
+					if err := s.attach(ctx, st, env, settingsFiles{}); err != nil {
+						return err
+					}
+				}
+				if !*save {
+					defer s.withConsole(ctx, env, settingsFiles{})()
 				}
 				inv := s.collect(ctx)
 				if *save {

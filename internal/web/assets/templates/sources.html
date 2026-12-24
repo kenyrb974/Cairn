@@ -1,6 +1,7 @@
 {{define "content"}}
 {{$d := .Data}}
 {{template "refresh" .}}
+{{if .Viewer.CanWrite "settings"}}<p class="hint">{{icon "sliders"}}<a href="/systeme/reglages/systemes">Brancher, régler ou mettre en pause un système</a></p>{{end}}
 <section class="card flush">
   {{if $d.Stats}}
   <div class="table-wrap">

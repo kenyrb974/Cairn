@@ -18,6 +18,8 @@ services:
       CAIRN_MONGO_URI: mongodb://cairn:${CAIRN_MONGO_PASSWORD:?set CAIRN_MONGO_PASSWORD in deploy/.env}@mongo:27017/cairn?authSource=cairn
     volumes:
       - ./cairn.json:/etc/cairn/cairn.json:ro
+      # Extensions ("extensions": {"dir": "/var/lib/cairn/extensions"} in cairn.json):
+      - cairn-state:/var/lib/cairn
       # - ./finance.json:/etc/cairn/finance.json:ro
       # Scheduled tasks ("reports_dir": "/reports" in tasks.json; the folder must
       # belong to user 65532), with the "command" line below:
@@ -26,7 +28,7 @@ services:
       # - ./pve-root-ca.pem:/etc/cairn/pve-root-ca.pem:ro
       # Backup sources (docs/BACKUPS.md):
       # - ./gdrive-sa.json:/etc/cairn/gdrive-sa.json:ro   # and CAIRN_GDRIVE_KEY=/etc/cairn/gdrive-sa.json in cairn.env
-      # - /srv/backups:/backups:ro                        # a "dir" source with "path": "/backups"
+      # - /srv/backups:/backups:ro                        # and CAIRN_BACKUP_DIRS=/backups in cairn.env
     # command: ["web", "-listen", "0.0.0.0:8080", "-tls-proxy", "-refresh", "15m", "-tasks", "tasks.json"]
     ports:
       - "127.0.0.1:8080:8080"
@@ -55,4 +57,5 @@ services:
       retries: 6
 
 volumes:
+  cairn-state:
   mongo-data:

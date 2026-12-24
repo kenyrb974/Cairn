@@ -6,10 +6,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"os/signal"
-	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -17,7 +18,9 @@ import (
 	"github.com/kenyrb974/cairn/internal/action"
 	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tasks"
 	"github.com/kenyrb974/cairn/internal/web"
@@ -35,13 +38,13 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 	var f collectFlags
 	f.bind(fs)
 	listen := fs.String("listen", "127.0.0.1:8080", "address to listen on; anything but localhost needs -tls-cert, -tls-key and at least one account (cairn user add)")
-	settings := fs.String("finance", "finance.json", "finance settings file (optional)")
+	financePath := fs.String("finance", "finance.json", "finance settings file (optional)")
 	tz := fs.String("tz", "Europe/Paris", "time zone used to display dates")
-	refresh := fs.Duration("refresh", 0, "collect and save the inventory at this interval, e.g. 15m (0: only read what `cairn inventory -save` stored)")
+	refresh := fs.Duration("refresh", 15*time.Minute, "collect and save the inventory at this interval, unless a scheduled task does (0: only read what `cairn inventory -save` stored)")
 	stale := fs.Duration("stale", 24*time.Hour, "warn when the inventory is older than this")
 	certFile := fs.String("tls-cert", "", "TLS certificate (PEM)")
 	keyFile := fs.String("tls-key", "", "TLS private key (PEM)")
-	tasksFile := fs.String("tasks", "", "run the scheduled tasks of this file (e.g. tasks.json) next to the console")
+	tasksFile := fs.String("tasks", "", "run the scheduled tasks of this file (e.g. tasks.json) next to the console; tasks set in the console win")
 	lang := fs.String("lang", "fr", "default language of the console: fr or en (each user can switch at the bottom of the menu)")
 	tlsProxy := fs.Bool("tls-proxy", false, "a reverse proxy in front of Cairn terminates TLS: allow plain HTTP on a network address (in a container, for example) and mark cookies Secure; accounts are still required")
 	require2FA := fs.Bool("require-2fa", false, "every account must turn on two-factor login (Mon compte) before using the console")
@@ -71,7 +74,9 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			if tasksCfg, err = tasks.LoadConfig(*tasksFile); err != nil {
 				return err
 			}
-			if *refresh > 0 && tasksCfg.Inventory != nil && !tasksCfg.Inventory.Disabled {
+			asked := false
+			fs.Visit(func(fl *flag.Flag) { asked = asked || fl.Name == "refresh" })
+			if asked && *refresh > 0 && tasksCfg.Inventory != nil && !tasksCfg.Inventory.Disabled {
 				return errors.New("-refresh and the inventory task of -tasks do the same thing: keep one")
 			}
 		}
@@ -86,7 +91,6 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			return err
 		}
 		defer st.Close(context.Background())
-		sess.attach(st, env)
 
 		logf := func(format string, args ...any) {
 			fmt.Fprintf(env.Err, "%s "+format+"\n", append([]any{time.Now().Format("2006-01-02 15:04:05")}, args...)...)
@@ -94,20 +98,53 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		if env.Getenv("CAIRN_WEB_PASSWORD") != "" {
 			logf("CAIRN_WEB_PASSWORD n'est plus utilisé : la console a des comptes (cairn user add).")
 		}
+		sess.logf = logf
+		loadCtx, cancelLoad := context.WithTimeout(context.Background(), 30*time.Second)
+		err = sess.attach(loadCtx, st, env, settingsFiles{tasks: tasksCfg, finance: *financePath, refresh: *refresh})
+		cancelLoad()
+		if err != nil {
+			return err
+		}
+		if sess.settings == nil {
+			return errors.New("this store cannot hold the settings of the console")
+		}
 		busy := &sync.Mutex{} // one action or task on the sources at a time
-		srv := &web.Server{Store: st, SettingsPath: *settings, Loc: loc, Version: Version, StaleAfter: *stale, RefreshEvery: *refresh,
-			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang,
-			RequireTOTP: *require2FA, Alerts: sess.monitor(logf), Cloudflare: sess.linker}
-		base, cancelBase := context.WithCancel(context.Background())
-		defer cancelBase()
-		srv.Base = base
-		var sched *tasks.Scheduler
-		if tasksCfg != nil {
-			list, err := tasks.Build(tasksCfg, sessionDeps(sess, st, srv.Alerts, *settings, 3*time.Second))
+		// The monitor and the scheduler always exist: a channel or a task may
+		// be added from the console at any time.
+		alerts := &alert.Monitor{Now: time.Now, Logf: logf}
+		runs, _ := st.(store.TaskRunStore)
+		sched := &tasks.Scheduler{Store: st, Lock: busy, Timeout: 10 * time.Minute, Logf: logf, Alerts: alerts, Runs: runs}
+		apply := func(_ context.Context, state *settings.State) error {
+			sess.apply(state)
+			c := state.AlertConfig()
+			alerts.Configure(c.Notifiers(), c.RepeatEvery)
+			for _, p := range state.Problems {
+				logf("réglage illisible : %s", p)
+			}
+			list, err := tasks.Build(state.Tasks, sessionDeps(sess, st, alerts, *financePath, 3*time.Second))
 			if err != nil {
 				return err
 			}
-			sched = &tasks.Scheduler{Tasks: list, Store: st, Lock: busy, Timeout: 10 * time.Minute, Logf: logf, Alerts: srv.Alerts}
+			sched.Set(list)
+			return nil
+		}
+		if err := apply(context.Background(), sess.settings.State()); err != nil {
+			return err
+		}
+		sess.settings.OnChange = apply
+		srv := &web.Server{Store: st, Settings: sess.settings, Scheduler: sched, Loc: loc, Version: Version, StaleAfter: *stale,
+			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang,
+			RequireTOTP: *require2FA, Alerts: alerts, Cloudflare: sess.linker}
+		base, cancelBase := context.WithCancel(context.Background())
+		defer cancelBase()
+		srv.Base = base
+		var ext *extension.Supervisor
+		if es, ok := st.(extension.Store); ok {
+			srv.Extensions = sess.extensionAdmin(es, env)
+			ext = &extension.Supervisor{Store: es, Dir: srv.Extensions.Dir, Version: Version, Secrets: srv.Extensions.Secrets,
+				Alerts: srv.Alerts, Logf: logf, Zone: *tz, AllowUnconfined: sess.cfg.Extensions.AllowUnconfined}
+			srv.Extensions.Wake, srv.Extensions.Cut = ext.Wake, ext.Cut
+			srv.Running = ext
 		}
 		hasCtx, cancelHas := context.WithTimeout(context.Background(), 30*time.Second)
 		hasAccounts, err := srv.HasAccounts(hasCtx)
@@ -128,11 +165,9 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		defer stop()
 		var loops sync.WaitGroup
 		loops.Go(func() { srv.WatchStatus(ctx) }) // availability shown on the status page
-		if *refresh > 0 {
-			loops.Go(func() { refreshLoop(ctx, sess, st, srv.Alerts, *refresh, f.timeout, logf) })
-		}
-		if sched != nil {
-			loops.Go(func() { sched.Loop(ctx) })
+		loops.Go(func() { sched.Loop(ctx) })
+		if ext != nil {
+			loops.Go(func() { ext.Run(ctx) })
 		}
 
 		hs := &http.Server{
@@ -160,9 +195,10 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			scheme = "https"
 		}
 		logf("console Cairn sur %s://%s (Ctrl-C pour arrêter)", scheme, *listen)
-		if srv.Alerts.Enabled() {
-			logf("alertes : %d canal(aux) configuré(s)", len(srv.Alerts.Notifiers))
-			if *refresh == 0 && (tasksCfg == nil || !tasksCfg.SavesInventory()) {
+		state := sess.settings.State()
+		if n := len(state.AlertConfig().Channels); n > 0 {
+			logf("alertes : %d canal(aux) configuré(s)", n)
+			if !state.Tasks.SavesInventory() {
 				logf("alertes : sans -refresh ni tâche qui relit l'inventaire, seules les actualisations et actions faites dans la console les déclenchent")
 			}
 		}
@@ -273,48 +309,18 @@ type liveOperator struct{ s *session }
 func (o liveOperator) Collect(ctx context.Context) *core.Inventory { return o.s.collect(ctx) }
 
 func (o liveOperator) Adapter(name string) (any, bool) {
-	a, ok := o.s.adapters[name]
+	a, ok := o.s.sources().adapters[name]
 	return a, ok
 }
 
 func (o liveOperator) PaymentSources() []finance.PaymentSource {
 	var out []finance.PaymentSource
-	for _, c := range o.s.list {
+	live := o.s.sources()
+	for _, name := range slices.Sorted(maps.Keys(live.adapters)) {
+		c := live.adapters[name]
 		if ps, ok := c.(finance.PaymentSource); ok {
 			out = append(out, ps)
 		}
 	}
 	return out
-}
-
-// refreshLoop collects every source and saves the inventory, now and then
-// at each tick. Collecting only reads the sources.
-func refreshLoop(ctx context.Context, sess *session, st store.Store, alerts *alert.Monitor, every, timeout time.Duration, logf func(string, ...any)) {
-	run := func() {
-		defer func() {
-			if v := recover(); v != nil {
-				logf("actualisation : erreur interne : %v\n%s", v, debug.Stack())
-			}
-		}()
-		c, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
-		inv := sess.collect(c)
-		if err := st.SaveInventory(c, inv); err != nil {
-			logf("actualisation : enregistrement impossible : %v", err)
-			return
-		}
-		logf("inventaire actualisé : %d services, %d serveurs, %d source(s) en erreur", len(inv.Services), len(inv.Servers), len(inv.Errors))
-		alerts.Inventory(c, inv)
-	}
-	run()
-	t := time.NewTicker(every)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			run()
-		}
-	}
 }

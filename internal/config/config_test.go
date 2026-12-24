@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -104,5 +105,30 @@ func TestBackupSourcesRejected(t *testing.T) {
 				t.Fatal("expected error")
 			}
 		})
+	}
+}
+
+func TestClientToken(t *testing.T) {
+	load := func(typ, name string) (*Config, error) {
+		body := fmt.Sprintf(`{"sources":[{"name":"a","type":%q,"url":"https://p.example.com","token_env":"T","client_token_env":%q}]}`, typ, name)
+		return Load(write(t, body), env(map[string]string{"T": "x", "C": "client"}))
+	}
+	if c, err := load("pelican", "C"); err != nil || c.Sources[0].ClientToken != "client" {
+		t.Errorf("client token: %v", err)
+	}
+	if _, err := load("pelican", "NOPE"); err == nil {
+		t.Error("an empty variable must be refused")
+	}
+	if _, err := load("clientxcms", "C"); err == nil {
+		t.Error("client_token_env must be refused outside a panel")
+	}
+}
+
+// Without cairn.json, what the file would place next to it is in the
+// current folder.
+func TestDefaultPlaces(t *testing.T) {
+	c, err := Default(func(k string) string { return map[string]string{MongoEnv: "mongodb://127.0.0.1/"}[k] })
+	if err != nil || c.KeyFile != "cairn.key" || c.Extensions.Dir != "extensions" {
+		t.Fatalf("got %+v, %v", c, err)
 	}
 }

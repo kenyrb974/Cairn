@@ -30,11 +30,12 @@ func init() {
 				}
 				ctx, cancel := f.context()
 				defer cancel()
+				defer s.withConsole(ctx, env, settingsFiles{})()
 				inv := s.collect(ctx)
 				if *sendAlerts {
 					m := s.monitor(stderrLog(env))
 					if m == nil {
-						return errors.New(`-alert: no "alerts" section in the configuration`)
+						return errors.New(`-alert: no alert channel in cairn.json or in the console`)
 					}
 					m.Inventory(ctx, inv) // a fresh monitor: everything is reported
 				}

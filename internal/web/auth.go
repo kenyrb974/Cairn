@@ -37,6 +37,7 @@ type viewer struct {
 	User      store.User
 	CSRF      string
 	sessionID string
+	screens   []navItem // pages of extensions this account may open
 }
 
 func (v *viewer) Name() string {
@@ -400,7 +401,7 @@ type loginData struct {
 }
 
 func safeNext(next string) string {
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") || strings.ContainsAny(next, "\t\r\n") {
 		return "/"
 	}
 	return next
