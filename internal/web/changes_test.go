@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 
@@ -86,5 +87,46 @@ func TestChangesFilters(t *testing.T) {
 	_, body := get(t, h, "/changements?kind=server&what=removed")
 	if !strings.Contains(body, "ancien-cs2") || strings.Contains(body, "bob-modded") || strings.Contains(body, "play.example.net") {
 		t.Error("filters ignored")
+	}
+}
+
+// The page in French and in English, and on an empty store.
+func TestChangesPageRenders(t *testing.T) {
+	s, _ := demoServer(t)
+	h := handler(t, s)
+	for path, want := range map[string][]string{
+		"/changements": {"bob-creative", "ancien-cs2", "Disparu", "eu2 → eu1", "Actif → Suspendu", "203.0.113.11 → 203.0.113.10"},
+	} {
+		res, body := get(t, h, path)
+		if res.StatusCode != http.StatusOK || strings.Contains(body, "<script") {
+			t.Errorf("%s: status %d", path, res.StatusCode)
+		}
+		for _, w := range want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: missing %q", path, w)
+			}
+		}
+	}
+
+	s, _ = demoServer(t)
+	s.Lang = "en"
+	h = handler(t, s)
+	for path, want := range map[string]string{
+		"/changements":          "Active → Suspended",
+		"/changements?since=7d": "does not go back that far",
+	} {
+		_, body := get(t, h, path)
+		if !strings.Contains(body, want) {
+			t.Errorf("%s: missing %q", path, want)
+		}
+		for _, line := range strings.Split(tagRe.ReplaceAllString(body, "\n"), "\n") {
+			if isFrench(line) {
+				t.Errorf("%s: French left: %q", path, strings.TrimSpace(line))
+			}
+		}
+	}
+
+	if res, _ := get(t, handler(t, &Server{Store: memory.New(), Version: "test"}), "/changements"); res.StatusCode != http.StatusOK {
+		t.Errorf("empty store: %d", res.StatusCode)
 	}
 }
