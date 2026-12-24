@@ -1,0 +1,18 @@
+{{define "head"}}<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="/static/cairn.css?v={{.}}">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">{{end}}
+
+{{define "mark"}}<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="25" rx="11" ry="4.5"/><ellipse cx="16" cy="16.5" rx="8" ry="3.8"/><ellipse cx="16" cy="9" rx="5" ry="3"/></svg>{{end}}
+
+{{define "langSwitch"}}{{if eq lang "en"}}<a href="/langue/fr?next={{.}}" hreflang="fr" lang="fr">Français</a>{{else}}<a href="/langue/en?next={{.}}" hreflang="en" lang="en">English</a>{{end}}{{end}}
+
+{{define "support"}}{{with .}}{{if mail .}}<a href="mailto:{{.}}">{{t "Nous contacter"}}</a>{{else}}<a href="{{.}}" rel="noopener noreferrer">{{t "Nous contacter"}}</a>{{end}}{{end}}{{end}}
+
+{{define "status"}}<span class="badge badge-{{tone .}}">{{status .}}</span>{{end}}
+
+{{define "noServices"}}<section class="card"><div class="empty">{{icon "server"}}<p>{{t "Aucun service à afficher ici."}}</p></div></section>{{end}}
+
+{{define "problem"}}{{with say .}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}{{end}}

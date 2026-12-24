@@ -1,0 +1,20 @@
+{{define "content"}}{{$s := .Data}}
+<section class="card">
+  <dl class="facts">
+    <div><dt>{{t "État"}}</dt><dd>{{template "status" $s.Status}}</dd></div>
+    <div><dt>{{t "Échéance"}}</dt><dd>{{if $s.Due.IsZero}}{{t "Aucune"}}{{else}}{{date $s.Due}}{{end}}</dd></div>
+    {{with $s.Product}}<div><dt>{{t "Formule"}}</dt><dd>{{.}}</dd></div>{{end}}
+    {{with $s.Server}}
+    <div><dt>{{t "Serveur"}}</dt><dd>{{.Name}}{{if .Suspended}} <span class="badge badge-bad">{{t "Suspendu"}}</span>{{end}}</dd></div>
+    {{with .Addresses}}<div><dt>{{t "Adresses"}}</dt><dd>{{range .}}<div class="mono">{{.}}</div>{{end}}</dd></div>{{end}}
+    {{end}}
+    {{with $s.Hosts}}<div><dt>{{t "Noms de domaine"}}</dt><dd>{{range .}}<div>{{.Name}}</div>{{end}}</dd></div>{{end}}
+  </dl>
+  {{if not $s.Server}}<p class="hint">{{icon "alert"}}{{t "Nous n'avons pas de serveur rattaché de façon certaine à ce service : ses adresses et ses sauvegardes ne sont pas affichées."}}</p>{{end}}
+</section>
+{{if and $s.Server (or $s.Backups $s.Protections)}}
+<section class="card">
+  <div class="card-head"><h2>{{t "Pour aller plus loin"}}</h2></div>
+  <div class="toolbar">{{if $s.Backups}}<a class="btn btn-ghost" href="/sauvegardes#{{$s.ID}}">{{icon "archive"}}{{t "Ses sauvegardes"}}</a>{{end}}{{if $s.Protections}}<a class="btn btn-ghost" href="/protections">{{icon "shield"}}{{t "Ses protections"}}</a>{{end}}</div>
+</section>{{end}}
+{{end}}

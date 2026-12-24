@@ -1,0 +1,13 @@
+{{define "content"}}
+{{range .Data}}
+<section class="card">
+  <div class="card-head"><h2>{{.Name}}</h2></div>
+  <ul class="list guard-list">
+  {{range .Hosts}}<li>{{if .Hidden}}<span class="badge badge-ok">{{t "Adresse masquée"}}</span>{{else if .Direct}}<span class="badge badge-warn">{{t "Adresse visible"}}</span>{{else}}<span class="badge badge-muted">{{t "Non déterminé"}}</span>{{end}}<span class="list-main"><strong>{{.Name}}</strong><span class="sub">{{if .Hidden}}{{t "Les visiteurs passent par Cloudflare, qui ne montre pas l'adresse du serveur."}}{{else if .Direct}}{{t "Ce nom mène directement à l'adresse du serveur."}}{{else}}{{t "Nous n'avons pas pu lire comment ce nom est servi."}}{{end}}</span></span></li>
+  {{else}}<li class="muted">{{t "Aucun nom de domaine suivi pour ce service."}}</li>{{end}}
+  <li>{{if not .Backups.Known}}<span class="badge badge-muted">{{t "Non suivies"}}</span>{{else if or .Backups.Late (not .Backups.LastOK)}}<span class="badge badge-warn">{{t "À vérifier"}}</span>{{else}}<span class="badge badge-ok">{{t "À jour"}}</span>{{end}}<span class="list-main"><strong>{{t "Sauvegardes"}}</strong><span class="sub">{{if not .Backups.Known}}{{t "Nous ne savons pas dire si ce service est sauvegardé."}}{{else if .Backups.LastOK}}{{t "Dernière réussie :"}} {{datetime .Backups.LastOK}}{{else}}{{t "Aucune sauvegarde réussie"}}{{end}}</span></span></li>
+  </ul>
+</section>
+{{else}}{{template "noServices"}}{{end}}
+<p class="hint">{{icon "shield"}}{{t "Les attaques reçues ou bloquées ne sont pas mesurées ici : cette page ne peut pas dire si vous en avez subi."}}</p>
+{{end}}

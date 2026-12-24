@@ -1,0 +1,10 @@
+{{define "content"}}
+{{if .Data}}
+{{if .Unread}}<form class="toolbar" method="post" action="/notifications"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn btn-ghost" type="submit">{{icon "check"}}{{t "Tout marquer comme lu"}}</button></form>{{end}}
+<section class="card"><ul class="list">
+{{range .Data}}<li><span class="dot dot-{{.Tone}}" aria-hidden="true"></span><span class="list-main">{{if .Read}}{{template "noticeText" .}}{{else}}<strong>{{template "noticeText" .}}</strong><span class="sr-only"> {{t "(non lue)"}}</span>{{end}}{{with .Body}}<span class="sub prose">{{.}}</span>{{end}}</span>{{if not .At.IsZero}}<time class="muted small nowrap" datetime="{{iso .At}}">{{date .At}}</time>{{end}}</li>
+{{end}}</ul></section>
+{{else}}<section class="card"><div class="empty">{{icon "check"}}<p>{{t "Rien à signaler."}}</p></div></section>{{end}}
+<p class="hint">{{icon "megaphone"}}{{t "Ces notifications s'affichent ici seulement : aucun e-mail n'est envoyé."}}</p>
+{{end}}
+{{define "noticeText"}}{{if .URL}}<a href="{{.URL}}">{{say .Text}}</a>{{else}}{{say .Text}}{{end}}{{end}}

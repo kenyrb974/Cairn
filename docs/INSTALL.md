@@ -147,6 +147,8 @@ server {
 Le proxy doit transmettre l'en-tête `Host` d'origine : Cairn refuse un formulaire dont l'origine ne correspond pas.
 Pour une console réservée à ton équipe, ajoute une restriction par IP ou un VPN (WireGuard, Tailscale) devant le proxy.
 
+L'espace client (`cairn portal`) se place derrière le même proxy, sous un autre nom et vers `127.0.0.1:8081` : voir [PORTAL.md](PORTAL.md).
+
 Sans reverse proxy, Cairn peut servir TLS lui-même : `cairn web -listen 0.0.0.0:8443 -tls-cert cert.pem -tls-key key.pem`.
 
 ## Tâches planifiées et alertes

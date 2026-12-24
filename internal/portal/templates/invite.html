@@ -1,0 +1,19 @@
+{{define "content"}}
+{{template "problem" .Error}}
+<p class="muted">{{t "Cette invitation est réservée à %s." .Email}}</p>
+{{if .CSRF}}
+<form class="form external" method="post" action="/invitation/{{.Invite}}"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn" type="submit">{{t "Accepter l'invitation"}}</button></form>
+<form class="form external" method="post" action="/deconnexion"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn btn-ghost" type="submit">{{t "Changer de compte"}}</button></form>
+{{else if .Exists}}
+<p>{{t "Vous avez déjà un compte : connectez-vous pour accepter."}}</p>
+<p><a class="btn" href="/connexion?next={{.Next}}">{{t "Se connecter"}}</a></p>
+{{else}}
+<form class="form external" method="post" action="/invitation/{{.Invite}}">
+  <label class="field"><span class="field-label">{{t "Votre nom"}}</span><input name="name" value="{{.Name}}" maxlength="80" autocomplete="name" required autofocus></label>
+  <label class="field"><span class="field-label">{{t "Mot de passe, 12 caractères au moins"}}</span><input type="password" name="new" autocomplete="new-password" minlength="12" required></label>
+  <label class="field"><span class="field-label">{{t "Encore une fois"}}</span><input type="password" name="again" autocomplete="new-password" minlength="12" required></label>
+  <button class="btn" type="submit">{{t "Créer mon compte"}}</button>
+</form>
+{{if .Providers}}<div class="form external">{{range .Providers}}<a class="btn btn-ghost" href="/connexion/externe/{{.ID}}?invitation={{$.Invite}}">{{icon "key"}}{{t "Continuer avec %s" .Label}}</a>{{end}}</div>{{end}}
+{{end}}
+{{end}}

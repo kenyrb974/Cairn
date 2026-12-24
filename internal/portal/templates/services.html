@@ -1,0 +1,12 @@
+{{define "content"}}
+{{if .Data}}
+<section class="card flush"><div class="table-wrap"><table class="table">
+<thead><tr><th>{{t "Service"}}</th><th>{{t "État"}}</th><th>{{t "Échéance"}}</th><th>{{t "Adresses"}}</th></tr></thead>
+<tbody>{{range .Data}}<tr>
+<td><a class="strong" href="/services/{{.ID}}">{{.Name}}</a>{{if and .Product (ne .Product .Name)}}<span class="sub">{{.Product}}</span>{{end}}</td>
+<td>{{template "status" .Status}}</td>
+<td>{{if .Due.IsZero}}<span class="muted">{{t "Aucune"}}</span>{{else}}{{date .Due}}{{end}}</td>
+<td>{{range .Hosts}}<div>{{.Name}}</div>{{end}}{{with .Server}}{{range .Addresses}}<div class="mono">{{.}}</div>{{end}}{{end}}</td>
+</tr>{{end}}</tbody></table></div></section>
+{{else}}{{template "noServices"}}{{end}}
+{{end}}

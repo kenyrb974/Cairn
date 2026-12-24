@@ -14,6 +14,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 5 | C. Base des extensions | Processus séparés, contrat versionné, manifeste strict, identité, permissions, stockage isolé | Une extension en panne n'affecte pas Cairn | Testé |
 | 6 | D. SDK et événements | SDK Go, bus d'événements, API, commandes, section web | Contrats documentés et versionnés | Testé |
 | 7 | E. Validation | `cairn-extension-example` et ses scénarios de test | Tous les scénarios passent | Testé |
+| 7 bis | Espace client | Isolation par client, espace client et API client dans un processus à part, connexion OpenID Connect ([PORTAL.md](PORTAL.md)) | Aucun accès croisé entre deux clients | Testé |
 | 8 | B3. Sauvegarde de Cairn | Sauvegarder et restaurer Cairn, restauration vérifiée | Une restauration complète testée | À faire |
 | 9 | F1. Supervision | Métriques Prometheus, historique, seuils | | À faire |
 | 10 | F2. Adaptateurs | Autres panels, facturations, IPAM, sur de vraies réponses de test | | À faire |
@@ -36,6 +37,7 @@ Avant la prochaine release : SBOM et signature des binaires.
 
 ## Limites connues du noyau
 
+- Espace client : pas de double authentification ni d'e-mail ; connexion externe absente de la console de l'équipe.
 - Un seul `cairn web` ou `cairn tasks serve` par base : deux processus exécuteraient les tâches en double.
 - Le secret de double authentification est en clair dans MongoDB.
 - Le journal d'audit de la console montre 1 000 lignes au plus, sans pagination.

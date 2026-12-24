@@ -1,0 +1,74 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "users"}}
+<div class="grid grid-1-1">
+  <section class="card">
+    <header class="card-head"><h2>Réglages</h2>{{if $d.Set.Open}}<span class="badge badge-ok">Ouvert</span>{{else}}<span class="badge badge-muted">Fermé</span>{{end}}</header>
+    {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    {{if $write}}
+    <form class="form" method="post" action="/systeme/espace-client">
+      <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">Titre affiché aux clients</span><input name="title" value="{{print $d.Set.Title}}" maxlength="60" required></label>
+      <label class="field"><span class="field-label">Adresse publique</span><input type="url" name="public_url" value="{{print $d.Set.PublicURL}}" placeholder="https://clients.example.com"></label>
+      <label class="field"><span class="field-label">Contact : une adresse e-mail ou un lien https</span><input name="support" value="{{print $d.Set.Support}}" maxlength="300"></label>
+      <label class="check"><input type="checkbox" name="open" value="1" {{if $d.Set.Open}}checked{{end}}><span>Ouvrir l'espace client<span class="sub">Fermé, il ne montre rien et ses jetons d'API ne marchent pas.</span></span></label>
+      <div><button class="btn" type="submit">Enregistrer</button></div>
+    </form>
+    {{else}}
+    <dl class="facts"><div><dt>Titre affiché aux clients</dt><dd>{{print $d.Set.Title}}</dd></div><div><dt>Adresse publique</dt><dd>{{dash $d.Set.PublicURL}}</dd></div></dl>
+    <p class="hint">{{icon "lock"}}Seul un administrateur peut changer ces réglages.</p>
+    {{end}}
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Comment ça marche</h2></header>
+    <ol class="steps">
+      <li>Lance l'espace client à part, avec la commande <code>cairn portal</code>. Lui seul doit être visible d'internet, jamais cette console.</li>
+      <li>Remplis l'adresse publique, puis ouvre-le ici.</li>
+      <li>Sur la fiche d'un client, clique sur « Créer un accès » et envoie-lui le lien.</li>
+    </ol>
+    <p class="hint">{{icon "lock"}}Chaque client ne voit que ses propres services. Il peut inviter lui-même ses collaborateurs.</p>
+  </section>
+</div>
+
+<section class="card flush">
+  <header class="card-head"><h2>Connexion par un fournisseur externe</h2><span class="muted small">OpenID Connect : Google, Microsoft, Keycloak, Authentik…</span></header>
+  {{if $d.Providers}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Nom affiché</th><th>Adresse du fournisseur</th><th>Adresse de retour à lui donner</th><th>Clients reconnus</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {{range $d.Providers}}<tr>
+      <td class="strong">{{print .Label}}<span class="sub">{{print .ID}}</span></td>
+      <td>{{print .Issuer}}</td>
+      <td><code>{{print .Callback}}</code></td>
+      <td>{{if .MatchEmail}}Par leur adresse vérifiée{{else}}Sur invitation{{end}}</td>
+      <td>{{if $write}}<form method="post" action="/systeme/espace-client/connexions/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty">{{icon "key"}}<p>Aucun fournisseur : les clients se connectent avec leur adresse e-mail et un mot de passe.</p></div>{{end}}
+</section>
+
+{{if and $write $d.CanSeal}}
+<section class="card form-card">
+  <header class="card-head"><h2>Ajouter un fournisseur</h2></header>
+  {{with $d.AddError}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+  <p class="muted">Crée d'abord une application chez le fournisseur, avec cette adresse de retour, où « nom » est le nom court choisi ci-dessous :</p>
+  <pre class="code-block">{{print (or $d.Set.PublicURL "https://clients.example.com")}}/connexion/externe/nom/retour</pre>
+  <form class="form" method="post" action="/systeme/espace-client/connexions" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Nom court</span><input name="id" value="{{print $d.New.ID}}" maxlength="32" pattern="[a-z0-9][a-z0-9\-]*" placeholder="google" required></label>
+      <label class="field"><span class="field-label">Nom affiché</span><input name="label" value="{{print $d.New.Label}}" maxlength="40" placeholder="Google" required></label>
+      <label class="field field-full"><span class="field-label">Adresse du fournisseur</span><input type="url" name="issuer" value="{{print $d.New.Issuer}}" placeholder="https://accounts.google.com" required></label>
+      <label class="field"><span class="field-label">Identifiant client</span><input name="client_id" value="{{print $d.New.ClientID}}" maxlength="256" required></label>
+      <label class="field"><span class="field-label">Secret client</span><input type="password" name="client_secret" autocomplete="off" required></label>
+    </div>
+    <label class="check"><input type="checkbox" name="match_email" value="1" {{if $d.New.MatchEmail}}checked{{end}}><span>Reconnaître les clients par leur adresse e-mail, sans invitation<span class="sub">Seulement si ce fournisseur vérifie lui-même les adresses. L'adresse doit être celle d'un seul client dans la facturation.</span></span></label>
+    <div><button class="btn" type="submit">{{icon "plus"}}Vérifier et ajouter</button></div>
+  </form>
+  <p class="hint">{{icon "lock"}}Le secret est chiffré avant d'être enregistré et n'est plus jamais affiché.</p>
+</section>
+{{end}}
+{{end}}

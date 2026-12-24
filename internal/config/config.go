@@ -168,25 +168,8 @@ func (c *Config) resolve(getenv func(string) string) error {
 			errs = append(errs, fmt.Errorf("source %q: link %q is not another source", s.Name, s.Link))
 		}
 	}
-	if st := c.Store; st != nil {
-		switch {
-		case st.Type != "mongo":
-			errs = append(errs, fmt.Errorf("store: unsupported type %q", st.Type))
-		case st.URIEnv == "":
-			errs = append(errs, errors.New("store: missing uri_env"))
-		default:
-			st.URI = getenv(st.URIEnv)
-			if st.URI == "" {
-				errs = append(errs, fmt.Errorf("store: environment variable %s is empty", st.URIEnv))
-			}
-		}
-		if st.InventoryTTL != "" {
-			d, err := time.ParseDuration(st.InventoryTTL)
-			if err != nil || d < 0 {
-				errs = append(errs, fmt.Errorf("store: invalid inventory_ttl %q", st.InventoryTTL))
-			}
-			st.TTL = d
-		}
+	if c.Store != nil {
+		errs = append(errs, c.Store.resolve(getenv)...)
 	}
 	if c.Alerts != nil {
 		if err := c.Alerts.Resolve(getenv); err != nil {
@@ -194,6 +177,65 @@ func (c *Config) resolve(getenv func(string) string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func (st *Store) resolve(getenv func(string) string) []error {
+	var errs []error
+	switch {
+	case st.Type != "mongo":
+		errs = append(errs, fmt.Errorf("store: unsupported type %q", st.Type))
+	case st.URIEnv == "":
+		errs = append(errs, errors.New("store: missing uri_env"))
+	default:
+		st.URI = getenv(st.URIEnv)
+		if st.URI == "" {
+			errs = append(errs, fmt.Errorf("store: environment variable %s is empty", st.URIEnv))
+		}
+	}
+	if st.InventoryTTL != "" {
+		d, err := time.ParseDuration(st.InventoryTTL)
+		if err != nil || d < 0 {
+			errs = append(errs, fmt.Errorf("store: invalid inventory_ttl %q", st.InventoryTTL))
+		}
+		st.TTL = d
+	}
+	return errs
+}
+
+// PortalURIEnv is the MongoDB address of the customer portal, with its own
+// user (deploy/mongo-portal.js). It wins over uri_env.
+const PortalURIEnv = "CAIRN_PORTAL_MONGO_URI"
+
+// LoadStore reads only the "store" part of the file. The customer portal
+// starts with it: it must not need, nor hold, the tokens of the sources.
+func LoadStore(path string, getenv func(string) string) (*Store, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read config: %w", err)
+	}
+	var c struct {
+		Store *Store `json:"store"`
+	}
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return nil, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	if c.Store == nil {
+		return nil, fmt.Errorf(`no "store" in %s: the portal needs MongoDB`, path)
+	}
+	return c.Store.forPortal(getenv)
+}
+
+// DefaultStore is that of an installation without cairn.json (see Default).
+func DefaultStore(getenv func(string) string) (*Store, error) {
+	return defaultStore().forPortal(getenv)
+}
+
+func defaultStore() *Store { return &Store{Type: "mongo", URIEnv: MongoEnv, Database: "cairn"} }
+
+func (st *Store) forPortal(getenv func(string) string) (*Store, error) {
+	return st, errors.Join(st.resolve(func(name string) string {
+		return cmp.Or(getenv(PortalURIEnv), getenv(name))
+	})...)
 }
 
 // Resolve validates one source on its own and reads its secrets with getenv.
@@ -247,7 +289,7 @@ const MongoEnv = "CAIRN_MONGO_URI"
 
 // Default is the configuration of an installation without cairn.json.
 func Default(getenv func(string) string) (*Config, error) {
-	c := &Config{Store: &Store{Type: "mongo", URIEnv: MongoEnv, Database: "cairn"}, KeyFile: "cairn.key",
+	c := &Config{Store: defaultStore(), KeyFile: "cairn.key",
 		Extensions: Extensions{Dir: "extensions"}}
 	return c, c.resolve(getenv)
 }

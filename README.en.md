@@ -150,6 +150,12 @@ Cairn **records** payments and never sends money. URSSAF and CFE amounts are est
 
 Additional permissions: `invoices:index` for ClientXCMS, `GetInvoices` and `GetInvoice` for WHMCS.
 
+## Customer portal
+
+`cairn portal` serves a separate site for your customers: their services, backups, protections, statistics, notifications and
+collaborators, plus a read-only API. Each customer only sees what is theirs, and the console never needs to be public.
+Sign-in by password or with an OpenID Connect provider. Setup: [docs/PORTAL.md](docs/PORTAL.md) (in French).
+
 ## Extensions
 
 An extension adds a page, a dashboard block, an API route or a reaction to events. It is a separate, isolated program

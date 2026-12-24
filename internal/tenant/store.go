@@ -1,0 +1,210 @@
+package tenant
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/store"
+)
+
+var (
+	ErrEmailTaken    = errors.New("Un compte existe déjà avec cette adresse")
+	ErrIdentityTaken = errors.New("Cette connexion externe est déjà liée à un compte")
+)
+
+// Store keeps the accounts of the portal, apart from those of the
+// console. Accesses, invites and tokens are closed, never deleted. A
+// missing record is store.ErrNotFound.
+type Store interface {
+	PortalSettings(ctx context.Context) (Settings, error) // zero value when never saved
+	SavePortalSettings(ctx context.Context, s Settings) error
+
+	CreateClient(ctx context.Context, a Account) error // ErrEmailTaken, ErrIdentityTaken
+	ClientByID(ctx context.Context, id string) (Account, error)
+	ClientByEmail(ctx context.Context, email string) (Account, error)
+	ClientByIdentity(ctx context.Context, provider, subject string) (Account, error)
+	SetClientPassword(ctx context.Context, id, hash string) error
+	AddClientIdentity(ctx context.Context, id string, i Identity) error // ErrIdentityTaken
+	RemoveClientIdentity(ctx context.Context, id, provider string) error
+	SetClientReadKeys(ctx context.Context, id string, keys []string) error
+
+	CreateClientAccess(ctx context.Context, a Access) error
+	ClientAccess(ctx context.Context, id string) (Access, error)
+	AccessesOfClient(ctx context.Context, account string) ([]Access, error) // oldest first
+	AccessesToCustomer(ctx context.Context, customer string) ([]Access, error)
+	RevokeClientAccess(ctx context.Context, id string, at time.Time) error
+
+	CreateClientInvite(ctx context.Context, i Invite) error
+	ClientInviteByHash(ctx context.Context, hash string) (Invite, error)
+	InvitesToCustomer(ctx context.Context, customer string) ([]Invite, error)
+	// CloseClientInvite uses or cancels an invite, in one atomic write;
+	// false when it was already closed.
+	CloseClientInvite(ctx context.Context, id string, at time.Time) (bool, error)
+
+	CreateClientToken(ctx context.Context, t Token) error
+	ClientTokenByHash(ctx context.Context, hash string) (Token, error)
+	TokensOfAccess(ctx context.Context, access string) ([]Token, error)
+	RevokeClientToken(ctx context.Context, id string, at time.Time) error
+}
+
+// Valid reports whether an access opens anything now. A collaborator's
+// access also needs that of the owner who gave it, for the same customer.
+func Valid(ctx context.Context, st Store, a Access, now time.Time) (bool, error) {
+	if !a.active(now) {
+		return false, nil
+	}
+	return parentValid(ctx, st, a.Parent, a.Customer, now)
+}
+
+func parentValid(ctx context.Context, st Store, parent, customer string, now time.Time) (bool, error) {
+	if parent == "" {
+		return true, nil
+	}
+	p, err := st.ClientAccess(ctx, parent)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && p.active(now) && p.Owner && p.Customer == customer, err
+}
+
+// ValidAccesses lists what an account may open now.
+func ValidAccesses(ctx context.Context, st Store, account string, now time.Time) ([]Access, error) {
+	all, err := st.AccessesOfClient(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	var out []Access
+	for _, a := range all {
+		ok, err := Valid(ctx, st, a, now)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+// OpenInvite finds a pending invite by the secret of its link.
+func OpenInvite(ctx context.Context, st Store, secret string, now time.Time) (Invite, error) {
+	i, err := st.ClientInviteByHash(ctx, Hash(secret))
+	if err != nil {
+		return Invite{}, err
+	}
+	ok, err := parentValid(ctx, st, i.Parent, i.Customer, now)
+	if err != nil {
+		return Invite{}, err
+	}
+	if !ok || !i.Pending(now) {
+		return Invite{}, store.ErrNotFound
+	}
+	return i, nil
+}
+
+// Member is someone who sees a customer, or was invited to.
+type Member struct {
+	Access  Access
+	Account Account
+}
+
+// Members lists the valid accesses to a customer and the pending invites.
+func Members(ctx context.Context, st Store, customer string, now time.Time) ([]Member, []Invite, error) {
+	accesses, err := st.AccessesToCustomer(ctx, customer)
+	if err != nil {
+		return nil, nil, err
+	}
+	var members []Member
+	for _, a := range accesses {
+		ok, err := Valid(ctx, st, a, now)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !ok {
+			continue
+		}
+		acc, err := st.ClientByID(ctx, a.Account)
+		if err != nil {
+			return nil, nil, err
+		}
+		members = append(members, Member{a, acc})
+	}
+	invites, err := st.InvitesToCustomer(ctx, customer)
+	if err != nil {
+		return nil, nil, err
+	}
+	var pending []Invite
+	for _, i := range invites {
+		ok, err := parentValid(ctx, st, i.Parent, i.Customer, now)
+		if err != nil {
+			return nil, nil, err
+		}
+		if ok && i.Pending(now) {
+			pending = append(pending, i)
+		}
+	}
+	return members, pending, nil
+}
+
+// Send keeps a new invite, unless the person already has an access or a
+// pending invite, or the customer has too many of them.
+func Send(ctx context.Context, st Store, i Invite, now time.Time) error {
+	members, pending, err := Members(ctx, st, i.Customer, now)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(members, func(m Member) bool { return m.Account.Email == i.Email }) {
+		return ErrMember
+	}
+	if slices.ContainsFunc(pending, func(p Invite) bool { return p.Email == i.Email }) {
+		return ErrInvited
+	}
+	if len(members)+len(pending) >= MaxInvites {
+		return ErrTooMany
+	}
+	return st.CreateClientInvite(ctx, i)
+}
+
+// Refusals shown as they are, in French.
+var (
+	ErrMember  = errors.New("Cette personne a déjà un accès : à retirer d'abord pour le changer")
+	ErrInvited = errors.New("Une invitation est déjà en attente pour cette adresse : à annuler d'abord")
+	ErrTooMany = errors.New("Nombre maximal d'accès atteint")
+	// ErrUsed: the link was used or cancelled in the meantime.
+	ErrUsed = errors.New("Cette invitation n'est plus valable")
+)
+
+// Accept turns an invite into an access for an account that exists.
+func Accept(ctx context.Context, st Store, i Invite, acc Account, now time.Time) (Access, error) {
+	if acc.Email != i.Email {
+		return Access{}, errors.New("Cette invitation est destinée à une autre adresse")
+	}
+	current, err := ValidAccesses(ctx, st, acc.ID, now)
+	if err != nil {
+		return Access{}, err
+	}
+	if slices.ContainsFunc(current, func(a Access) bool { return a.Customer == i.Customer }) {
+		return Access{}, ErrMember
+	}
+	ok, err := st.CloseClientInvite(ctx, i.ID, stamp(now))
+	if err != nil {
+		return Access{}, err
+	}
+	if !ok {
+		return Access{}, ErrUsed
+	}
+	a := i.Grant(acc.ID, now)
+	return a, st.CreateClientAccess(ctx, a)
+}
+
+// Join creates the account an invite is for, then accepts it.
+func Join(ctx context.Context, st Store, i Invite, name, passwordHash string, ids []Identity, now time.Time) (Account, Access, error) {
+	acc := Account{ID: NewID(), Email: i.Email, Name: name, PasswordHash: passwordHash, Identities: ids, CreatedAt: stamp(now)}
+	if err := st.CreateClient(ctx, acc); err != nil {
+		return Account{}, Access{}, err
+	}
+	a, err := Accept(ctx, st, i, acc, now)
+	return acc, a, err
+}

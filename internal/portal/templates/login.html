@@ -1,0 +1,11 @@
+{{define "content"}}
+{{template "problem" .Error}}
+<form class="form" method="post" action="/connexion">
+  <input type="hidden" name="next" value="{{.Next}}">
+  <label class="field"><span class="field-label">{{t "Adresse e-mail"}}</span><input type="email" name="email" value="{{.Email}}" autocomplete="username" required autofocus></label>
+  <label class="field"><span class="field-label">{{t "Mot de passe"}}</span><input type="password" name="password" autocomplete="current-password" required></label>
+  <button class="btn" type="submit">{{t "Se connecter"}}</button>
+</form>
+{{if .Providers}}<div class="form external">{{range .Providers}}<a class="btn btn-ghost" href="/connexion/externe/{{.ID}}?next={{$.Next}}">{{icon "key"}}{{t "Continuer avec %s" .Label}}</a>{{end}}</div>{{end}}
+<p class="muted small external">{{t "Première visite ? Ouvrez le lien d'invitation que nous vous avons donné. Mot de passe oublié : contactez-nous."}}</p>
+{{end}}

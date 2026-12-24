@@ -1,0 +1,169 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/kenyrb974/cairn/internal/oidc/oidctest"
+	"github.com/kenyrb974/cairn/internal/secret"
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
+)
+
+const (
+	alicePage = "/facturation/clients/clientxcms:main:1"
+	bobPage   = "/facturation/clients/clientxcms:main:2"
+	portalSet = "/systeme/espace-client"
+)
+
+func TestPortalSettings(t *testing.T) {
+	s, st, _, h := liveServer(t)
+	s.PortalBox = &secret.Box{Env: strings.Repeat("p", 40)}
+	ctx := context.Background()
+	boss := &browser{t: t, h: h}
+	boss.login("keny", testPassword)
+	for name, form := range map[string]url.Values{
+		"open without an address": {"open": {"1"}, "title": {"T"}},
+		"plain http":              {"public_url": {"http://clients.example.com"}},
+		"with a path":             {"public_url": {"https://example.com/clients"}},
+		"script as a contact":     {"support": {"javascript:alert(1)"}},
+	} {
+		if res, _ := boss.post(portalSet, portalSet, form); res.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("%s: %d", name, res.StatusCode)
+		}
+	}
+	boss.post(portalSet, portalSet, url.Values{"open": {"1"}, "title": {"Mes clients"}, "public_url": {"https://clients.example.com/"}, "support": {"aide@example.com"}})
+	if set, err := st.PortalSettings(ctx); err != nil || !set.Open || set.PublicURL != "https://clients.example.com" || set.Support != "aide@example.com" {
+		t.Fatalf("settings: %+v, %v", set, err)
+	}
+
+	sso := oidctest.New()
+	defer sso.Close()
+	good := url.Values{"id": {"sso"}, "label": {"Mon SSO"}, "issuer": {sso.URL}, "client_id": {"cairn"}, "client_secret": {"very-secret-value"}, "match_email": {"1"}}
+	with := func(k, v string) url.Values {
+		out := url.Values{}
+		for key, val := range good {
+			out[key] = val
+		}
+		out.Set(k, v)
+		return out
+	}
+	for name, form := range map[string]url.Values{
+		"name": with("id", "../x"), "address": with("issuer", "http://sso.example.com"), "wrong issuer": with("issuer", sso.URL+"/other"), "no secret": with("client_secret", " "),
+	} {
+		res, body := boss.post(portalSet, portalSet+"/connexions", form)
+		if res.StatusCode != http.StatusUnprocessableEntity || strings.Contains(body, "very-secret-value") {
+			t.Errorf("%s: %d", name, res.StatusCode)
+		}
+	}
+	boss.post(portalSet, portalSet+"/connexions", good)
+	set, _ := st.PortalSettings(ctx)
+	if len(set.Providers) != 1 || !set.Providers[0].MatchEmail || strings.Contains(set.Providers[0].SealedSecret, "very-secret") {
+		t.Fatalf("providers: %+v", set.Providers)
+	}
+	if plain, err := s.PortalBox.Open(set.Providers[0].SealedSecret, set.Providers[0].SecretContext()); err != nil || plain != "very-secret-value" {
+		t.Errorf("sealed secret: %q, %v", plain, err)
+	}
+	_, body := boss.get(portalSet)
+	if !strings.Contains(body, "https://clients.example.com/connexion/externe/sso/retour") || strings.Contains(body, "very-secret") || strings.Contains(body, set.Providers[0].SealedSecret) {
+		t.Error("the page lacks the return address, or shows the secret")
+	}
+	if res, _ := boss.post(portalSet, portalSet+"/connexions", good); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("same name twice: %d", res.StatusCode)
+	}
+	// Saving the first form keeps the providers.
+	boss.post(portalSet, portalSet, url.Values{"title": {"X"}, "public_url": {"https://clients.example.com"}})
+	if set, _ = st.PortalSettings(ctx); set.Open || len(set.Providers) != 1 {
+		t.Errorf("after closing: %+v", set)
+	}
+	boss.post(portalSet, portalSet+"/connexions/sso/retirer", url.Values{})
+	if set, _ = st.PortalSettings(ctx); len(set.Providers) != 0 {
+		t.Errorf("after removal: %+v", set)
+	}
+	ev, _ := st.ListAudit(ctx, store.AuditFilter{})
+	for _, e := range ev {
+		if strings.Contains(e.Detail, "very-secret") {
+			t.Error("the audit log holds the secret")
+		}
+	}
+}
+
+func TestPortalAccess(t *testing.T) {
+	s, st, _, h := liveServer(t)
+	ctx := context.Background()
+	boss := &browser{t: t, h: h}
+	boss.login("keny", testPassword)
+	if _, body := boss.get(alicePage); !strings.Contains(body, "Espace client") || strings.Contains(body, "Créer un accès") {
+		t.Error("an invitation is offered before the public address is set")
+	}
+	if err := st.SavePortalSettings(ctx, tenant.Settings{Open: true, PublicURL: "https://clients.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	// The address typed in the form is ignored: the billing decides.
+	boss.post(alicePage, alicePage+"/espace/inviter", url.Values{"email": {"thief@example.net"}})
+	_, body := boss.get(alicePage)
+	link := regexp.MustCompile(`https://clients\.example\.com/invitation/([A-Za-z0-9_-]+)`).FindStringSubmatch(body)
+	if link == nil {
+		t.Fatalf("no link: %s", body)
+	}
+	if _, body := boss.get(alicePage); strings.Contains(body, link[1]) {
+		t.Error("the link is shown twice")
+	}
+	i, err := tenant.OpenInvite(ctx, st, link[1], s.Now())
+	if err != nil || i.Email != "alice@example.net" || !i.Owner || i.Customer != "clientxcms:main:1" {
+		t.Fatalf("invite: %+v, %v", i, err)
+	}
+	// Through the page of another customer: not found.
+	if res, _ := boss.post(bobPage, bobPage+"/espace/"+i.ID+"/annuler", url.Values{}); res.StatusCode != http.StatusNotFound {
+		t.Errorf("invite of Alice cancelled from Bob: %d", res.StatusCode)
+	}
+	acc, access, err := tenant.Join(ctx, st, i, "Alice", "old-hash", nil, s.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"retirer", "mot-de-passe"} {
+		if res, _ := boss.post(bobPage, bobPage+"/espace/"+access.ID+"/"+action, url.Values{}); res.StatusCode != http.StatusNotFound {
+			t.Errorf("%s of Alice from Bob: %d", action, res.StatusCode)
+		}
+	}
+	boss.post(alicePage, alicePage+"/espace/"+access.ID+"/mot-de-passe", url.Values{})
+	_, body = boss.get(alicePage)
+	shown := regexp.MustCompile(`<code class="secret">([^<]+)</code>`).FindStringSubmatch(body)
+	acc, _ = st.ClientByID(ctx, acc.ID)
+	if shown == nil || !store.CheckPassword(acc.PasswordHash, shown[1]) {
+		t.Errorf("new password: %v", shown)
+	}
+	boss.post(alicePage, alicePage+"/espace/"+access.ID+"/retirer", url.Values{})
+	if a, _ := st.ClientAccess(ctx, access.ID); a.RevokedAt == nil {
+		t.Error("access not removed")
+	}
+}
+
+// What the forms answer exists in English too.
+func TestPortalAnswersInEnglish(t *testing.T) {
+	n := 0
+	for file, pattern := range map[string]string{
+		"portal.go":           `(?:Title: |Lines: +\[\]string\{|refuse\(|errors\.New\()"([^"]+[^": ])"`,
+		"../tenant/store.go":  `Err(?:Member|Invited|TooMany) += errors\.New\("([^"]+)"`,
+		"../tenant/access.go": `errors\.New\("((?:Titre|Contact|Adresse|Nom court|Nom affiché|Identifiant)[^"]+)"`,
+	} {
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile(pattern).FindAllStringSubmatch(string(src), -1) {
+			n++
+			if portalEN[m[1]] == "" && catalogs["en"].text(m[1]) == m[1] {
+				t.Errorf("%s: no English for %q", file, m[1])
+			}
+		}
+	}
+	if n < 22 {
+		t.Errorf("only %d texts found", n)
+	}
+}

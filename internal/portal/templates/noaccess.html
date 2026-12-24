@@ -1,0 +1,2 @@
+{{define "content"}}<p>{{t "Votre compte %s ne donne plus accès à aucun service. L'accès a été retiré ou a expiré." .Email}}</p>
+<form class="toolbar" method="post" action="/deconnexion"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn btn-ghost" type="submit">{{t "Déconnexion"}}</button></form>{{end}}

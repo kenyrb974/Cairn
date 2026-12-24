@@ -134,7 +134,8 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		sess.settings.OnChange = apply
 		srv := &web.Server{Store: st, Settings: sess.settings, Scheduler: sched, Loc: loc, Version: Version, StaleAfter: *stale,
 			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang,
-			RequireTOTP: *require2FA, Alerts: alerts, Cloudflare: sess.linker}
+			RequireTOTP: *require2FA, Alerts: alerts, Cloudflare: sess.linker,
+			PortalBox: portalBox(env, f.config)}
 		base, cancelBase := context.WithCancel(context.Background())
 		defer cancelBase()
 		srv.Base = base

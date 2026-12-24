@@ -79,3 +79,31 @@ func TestSIGTERMStopsCleanly(t *testing.T) {
 		t.Errorf("interrupted action not reported:\n%s", log)
 	}
 }
+
+// The portal stops the same way, and closes its store too.
+func TestPortalSIGTERM(t *testing.T) {
+	st := closeStore{memory.New(), make(chan struct{})}
+	log := &syncBuffer{}
+	done := make(chan error, 1)
+	go func() {
+		done <- Run([]string{"portal", "-config", portalConfig(t), "-listen", "127.0.0.1:0"}, Env{
+			In: strings.NewReader(""), Out: log, Err: log, Getenv: func(k string) string { return map[string]string{"M": "x"}[k] },
+			OpenStore: func(context.Context, *config.Config) (store.Store, error) { return st, nil },
+		})
+	}()
+	for end := time.Now().Add(20 * time.Second); !strings.Contains(log.String(), "espace client fermé"); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("not started:\n%s", log)
+		}
+	}
+	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatalf("still running:\n%s", log)
+	}
+	<-st.closed
+}

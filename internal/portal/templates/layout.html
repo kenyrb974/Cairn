@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<title>{{if .Literal}}{{.Title}}{{else}}{{t .Title}}{{end}} · {{.Brand}}</title>
+{{template "head" .Version}}
+</head>
+<body>
+<a class="skip" href="#contenu">{{t "Aller au contenu"}}</a>
+<div class="app portal">
+  <aside class="sidebar">
+    <a class="brand" href="/">{{template "mark"}}<span class="brand-name">{{.Brand}}</span></a>
+    <nav class="nav" aria-label="{{t "Navigation principale"}}">
+      {{range .Menu}}<a href="{{.URL}}" {{if eq $.Nav .Key}}aria-current="page"{{end}}>{{icon .Icon}}<span>{{t .Label}}</span>{{if and (eq .Key "notifications") $.Unread}}<span class="pill push"><span class="sr-only">{{t "Non lues :"}} </span>{{$.Unread}}</span>{{end}}</a>
+      {{end}}
+      <a class="nav-account" href="/compte" {{if eq .Nav "account"}}aria-current="page"{{end}}>{{icon "user"}}<span>{{t "Mon compte"}}</span></a>
+    </nav>
+    <div class="sidebar-foot">
+      <span class="small"><strong>{{.Account.Name}}</strong><span class="sub">{{if .Owner}}{{t "Titulaire"}}{{else}}{{t "Collaborateur"}}{{end}}</span></span>
+      <form method="post" action="/deconnexion"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "logout"}}{{t "Déconnexion"}}</button></form>
+      <span class="version">{{template "langSwitch" .Path}}</span>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h1>{{if .Literal}}{{.Title}}{{else}}{{t .Title}}{{end}}</h1>
+        {{with .Desc}}<p class="page-desc">{{t .}}</p>{{end}}
+      </div>
+      {{if gt (len .Spaces) 1}}
+      <form class="filters" method="post" action="/espace">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label class="field"><span class="field-label">{{t "Client affiché"}}</span><select name="access">{{range .Spaces}}<option value="{{.ID}}" {{if .Current}}selected{{end}}>{{with .Name}}{{.}}{{else}}{{t "Compte indisponible"}}{{end}}</option>{{end}}</select></label>
+        <button class="btn btn-ghost" type="submit">{{t "Changer"}}</button>
+      </form>
+      {{end}}
+    </header>
+
+    {{if not .View}}
+    <div class="banner banner-warn">{{icon "alert"}}<div>{{t "Vos services ne sont pas lisibles pour le moment. Ils ne sont pas supprimés pour autant : réessayez plus tard, ou contactez-nous si cela dure."}}</div></div>
+    {{else if .View.Partial}}
+    <div class="banner banner-warn">{{icon "alert"}}<div>{{t "Un de nos systèmes n'a pas répondu à la dernière lecture : des informations peuvent manquer."}}</div></div>
+    {{end}}
+    {{with .Flash}}
+    <div class="banner banner-{{.Tone}}" role="status">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>{{say .Text}}{{with .Secret}}<code class="secret">{{.}}</code>{{end}}</div></div>
+    {{end}}
+
+    <main id="contenu" class="content">
+      {{template "content" .}}
+    </main>
+    <footer class="footer">{{with .View}}{{t "Informations relevées le"}} <time datetime="{{iso .At}}">{{datetime .At}}</time>{{end}}{{if and .View .Support}} · {{end}}{{template "support" .Support}}</footer>
+  </div>
+</div>
+</body>
+</html>

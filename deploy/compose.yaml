@@ -16,6 +16,7 @@ services:
     env_file: cairn.env
     environment:
       CAIRN_MONGO_URI: mongodb://cairn:${CAIRN_MONGO_PASSWORD:?set CAIRN_MONGO_PASSWORD in deploy/.env}@mongo:27017/cairn?authSource=cairn
+      CAIRN_PORTAL_KEY: ${CAIRN_PORTAL_KEY:-} # same as the portal below
     volumes:
       - ./cairn.json:/etc/cairn/cairn.json:ro
       # Extensions ("extensions": {"dir": "/var/lib/cairn/extensions"} in cairn.json):
@@ -39,6 +40,28 @@ services:
       mongo:
         condition: service_healthy
 
+  # Customer portal, optional (docs/PORTAL.md): --profile portal. It gets none
+  # of the tokens of cairn.env. Put it behind the reverse proxy under its own name.
+  portal:
+    profiles: [portal]
+    image: ghcr.io/kenyrb974/cairn:latest
+    build: ..
+    command: ["portal", "-listen", "0.0.0.0:8081", "-tls-proxy"]
+    restart: unless-stopped
+    environment:
+      CAIRN_PORTAL_MONGO_URI: mongodb://cairn_portal:${CAIRN_PORTAL_MONGO_PASSWORD:-}@mongo:27017/cairn?authSource=cairn
+      CAIRN_PORTAL_KEY: ${CAIRN_PORTAL_KEY:-}
+    volumes:
+      - ./cairn.json:/etc/cairn/cairn.json:ro
+    ports:
+      - "127.0.0.1:8081:8081"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      mongo:
+        condition: service_healthy
+
   mongo:
     image: mongo:8
     restart: unless-stopped
@@ -46,9 +69,11 @@ services:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in deploy/.env}
       CAIRN_MONGO_PASSWORD: ${CAIRN_MONGO_PASSWORD}
+      CAIRN_PORTAL_MONGO_PASSWORD: ${CAIRN_PORTAL_MONGO_PASSWORD:-}
     volumes:
       - mongo-data:/data/db
       - ./mongo-init.js:/docker-entrypoint-initdb.d/cairn.js:ro
+      - ./mongo-portal.js:/mongo-portal.js:ro
     # No published port: only Cairn reaches MongoDB, on the compose network.
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]

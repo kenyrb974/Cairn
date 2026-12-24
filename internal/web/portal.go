@@ -1,0 +1,354 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/oidc"
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
+)
+
+// The console side of the customer portal: its settings, and who among
+// the customers may sign in. The portal itself is package portal, served
+// by another process.
+
+func (s *Server) portalStore() (tenant.Store, bool) {
+	ts, ok := s.Store.(tenant.Store)
+	return ts, ok
+}
+
+// --- on the page of a customer -------------------------------------------------
+
+type portalCard struct {
+	Open, Ready bool // Ready: links can be made
+	Email       string
+	HasOwner    bool
+	Members     []portalMember
+	Pending     []tenant.Invite
+}
+
+type portalMember struct {
+	ID, Name, Email string
+	Owner           bool
+	Until           *time.Time
+}
+
+func (s *Server) portalCard(ctx context.Context, c core.Customer) (*portalCard, error) {
+	ts, ok := s.portalStore()
+	if !ok {
+		return nil, nil
+	}
+	set, err := ts.PortalSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	members, pending, err := tenant.Members(ctx, ts, c.Ref.String(), s.Now())
+	if err != nil {
+		return nil, err
+	}
+	d := &portalCard{Open: set.Open, Ready: set.PublicURL != "", Email: c.Email, Pending: pending}
+	for _, m := range members {
+		d.HasOwner = d.HasOwner || m.Access.Owner
+		d.Members = append(d.Members, portalMember{m.Access.ID, m.Account.Name, m.Account.Email, m.Access.Owner, m.Access.ExpiresAt})
+	}
+	return d, nil
+}
+
+// portalChange runs one of the forms of that card. The customer comes from
+// the address; do must check that what it changes belongs to them.
+func (s *Server) portalChange(w http.ResponseWriter, r *http.Request, do func(ctx context.Context, ts tenant.Store, c core.Customer, actor string) (*flash, error)) {
+	ts, ok := s.portalStore()
+	ix, _ := s.load(w, r)
+	if ix == nil {
+		return
+	}
+	c, known := ix.customers[r.PathValue("ref")]
+	if !ok || !known {
+		s.notFound(w, r)
+		return
+	}
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	f, err := do(ctx, ts, c, viewerOf(r).Name())
+	if errors.Is(err, store.ErrNotFound) {
+		s.notFound(w, r)
+		return
+	}
+	if err != nil {
+		s.Logf("web: portal: %v", err)
+		f = &flash{Tone: "error", Title: "Rien n'a été changé.", Lines: []string{err.Error()}}
+	}
+	s.notify(r, f)
+	http.Redirect(w, r, "/facturation/clients/"+url.PathEscape(c.Ref.String()), http.StatusSeeOther)
+}
+
+func (s *Server) portalInvite(w http.ResponseWriter, r *http.Request) {
+	s.portalChange(w, r, func(ctx context.Context, ts tenant.Store, c core.Customer, actor string) (*flash, error) {
+		set, err := ts.PortalSettings(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if set.PublicURL == "" {
+			return nil, errors.New("L'adresse publique de l'espace client n'est pas encore réglée")
+		}
+		// Always the address of the billing system: a typed one could hand
+		// the services of a customer to someone else.
+		link, i, err := tenant.NewInvite(c.Email, c.Ref.String(), tenant.OwnerRights(), "", actor, s.Now())
+		if err != nil {
+			return nil, err
+		}
+		err = s.audited(ctx, actor, "portal.invite", c.Ref.String(), "invitation "+i.ID, func() error { return tenant.Send(ctx, ts, i, s.Now()) })
+		if err != nil {
+			return nil, err
+		}
+		return &flash{Tone: "ok", Title: "Invitation prête : envoie ce lien au client toi-même.", Secret: set.PublicURL + "/invitation/" + link,
+			Lines: []string{"Il ne sera plus affiché. Il sert une fois et expire dans 7 jours."}}, nil
+	})
+}
+
+// portalAccess finds an access to this very customer.
+func portalAccess(ctx context.Context, ts tenant.Store, c core.Customer, id string) (tenant.Access, error) {
+	a, err := ts.ClientAccess(ctx, id)
+	if err == nil && a.Customer != c.Ref.String() {
+		err = store.ErrNotFound
+	}
+	return a, err
+}
+
+func (s *Server) portalRevoke(w http.ResponseWriter, r *http.Request) {
+	s.portalChange(w, r, func(ctx context.Context, ts tenant.Store, c core.Customer, actor string) (*flash, error) {
+		a, err := portalAccess(ctx, ts, c, r.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		err = s.audited(ctx, actor, "portal.revoke", c.Ref.String(), "accès "+a.ID, func() error { return ts.RevokeClientAccess(ctx, a.ID, s.Now().UTC()) })
+		f := &flash{Tone: "ok", Title: "Accès retiré, avec effet immédiat."}
+		if a.Owner {
+			f.Lines = []string{"Les collaborateurs que cette personne avait invités perdent aussi leur accès."}
+		}
+		return f, err
+	})
+}
+
+func (s *Server) portalPassword(w http.ResponseWriter, r *http.Request) {
+	s.portalChange(w, r, func(ctx context.Context, ts tenant.Store, c core.Customer, actor string) (*flash, error) {
+		a, err := portalAccess(ctx, ts, c, r.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		ok, err := tenant.Valid(ctx, ts, a, s.Now())
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, store.ErrNotFound
+		}
+		password := store.GeneratePassword()
+		hash, err := store.HashPassword(password)
+		if err != nil {
+			return nil, err
+		}
+		err = s.audited(ctx, actor, "portal.password", c.Ref.String(), "compte "+a.Account, func() error { return ts.SetClientPassword(ctx, a.Account, hash) })
+		return &flash{Tone: "ok", Title: "Nouveau mot de passe de l'espace client, affiché une seule fois :", Secret: password,
+			Lines: []string{"Vérifie que la demande vient bien du client avant de le lui donner. Ses sessions sont fermées."}}, err
+	})
+}
+
+func (s *Server) portalUninvite(w http.ResponseWriter, r *http.Request) {
+	s.portalChange(w, r, func(ctx context.Context, ts tenant.Store, c core.Customer, actor string) (*flash, error) {
+		list, err := ts.InvitesToCustomer(ctx, c.Ref.String())
+		if err != nil {
+			return nil, err
+		}
+		i := slices.IndexFunc(list, func(i tenant.Invite) bool { return i.ID == r.PathValue("id") })
+		if i < 0 {
+			return nil, store.ErrNotFound
+		}
+		err = s.audited(ctx, actor, "portal.uninvite", c.Ref.String(), "invitation "+list[i].ID, func() error {
+			_, err := ts.CloseClientInvite(ctx, list[i].ID, s.Now().UTC())
+			return err
+		})
+		return &flash{Tone: "ok", Title: "Invitation annulée : son lien ne marche plus."}, err
+	})
+}
+
+// --- settings --------------------------------------------------------------------
+
+type portalData struct {
+	Set       tenant.Settings
+	Providers []portalProvider
+	New       tenant.Provider
+	Error     string // settings form
+	AddError  string // provider form
+	CanSeal   bool
+}
+
+type portalProvider struct {
+	tenant.Provider
+	Callback string
+}
+
+func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, change func(*portalData)) {
+	ts, ok := s.portalStore()
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	set, err := ts.PortalSettings(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	d := portalData{Set: set, CanSeal: s.PortalBox != nil}
+	if d.Set.Title == "" {
+		d.Set.Title = tenant.DefaultTitle
+	}
+	for _, p := range set.Providers {
+		d.Providers = append(d.Providers, portalProvider{p, set.CallbackURL(p.ID)})
+	}
+	if change != nil {
+		change(&d)
+	}
+	_, snap, _ := s.loadInventory(r.Context())
+	s.render(w, r, code, "portal", view{Title: "Espace client", Nav: "portal", Snapshot: snap, Data: d})
+}
+
+func (s *Server) portalPage(w http.ResponseWriter, r *http.Request) {
+	s.renderPortal(w, r, http.StatusOK, nil)
+}
+
+func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
+	ts, ok := s.portalStore()
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	set, err := ts.PortalSettings(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	set.Open, set.Title = r.PostFormValue("open") != "", r.PostFormValue("title")
+	set.PublicURL, set.Support = r.PostFormValue("public_url"), r.PostFormValue("support")
+	if err := set.Validate(); err != nil {
+		s.renderPortal(w, r, http.StatusUnprocessableEntity, func(d *portalData) { d.Set, d.Error = set, err.Error() })
+		return
+	}
+	state := "fermé"
+	if set.Open {
+		state = "ouvert"
+	}
+	err = s.audited(ctx, viewerOf(r).Name(), "portal.settings", "portal", state+", "+set.PublicURL, func() error { return ts.SavePortalSettings(ctx, set) })
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	f := &flash{Tone: "ok", Title: "Réglages de l'espace client enregistrés."}
+	if set.Open {
+		f.Lines = []string{"Il répond tant que « cairn portal » tourne."}
+	}
+	s.notify(r, f)
+	http.Redirect(w, r, "/systeme/espace-client", http.StatusSeeOther)
+}
+
+func (s *Server) portalAddProvider(w http.ResponseWriter, r *http.Request) {
+	ts, ok := s.portalStore()
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	p := tenant.Provider{ID: r.PostFormValue("id"), Label: r.PostFormValue("label"), Issuer: r.PostFormValue("issuer"), ClientID: r.PostFormValue("client_id"),
+		MatchEmail: r.PostFormValue("match_email") != ""}
+	refuse := func(text string) {
+		s.renderPortal(w, r, http.StatusUnprocessableEntity, func(d *portalData) { d.New, d.AddError = p, text })
+	}
+	if s.PortalBox == nil {
+		refuse("Cette console a été lancée sans configuration : elle ne peut pas enregistrer de fournisseur.")
+		return
+	}
+	secret := strings.TrimSpace(r.PostFormValue("client_secret"))
+	if err := p.Check(); err != nil {
+		refuse(err.Error())
+		return
+	}
+	if secret == "" {
+		refuse("Secret client : à remplir")
+		return
+	}
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	set, err := ts.PortalSettings(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if _, exists := set.Provider(p.ID); exists {
+		refuse("Ce nom court est déjà pris : retire d'abord l'ancien fournisseur.")
+		return
+	}
+	client := s.PortalOIDC
+	if client == nil {
+		client = &oidc.Client{}
+	}
+	check, stop := context.WithTimeout(ctx, 20*time.Second)
+	err = client.Check(check, p.Issuer)
+	stop()
+	if err != nil {
+		refuse("Le fournisseur ne répond pas comme prévu : " + err.Error())
+		return
+	}
+	if p.SealedSecret, err = s.PortalBox.Seal(secret, p.SecretContext()); err != nil {
+		s.Logf("web: portal key: %v", err)
+		refuse("Secret non enregistré : " + err.Error())
+		return
+	}
+	set.Providers = append(slices.Clone(set.Providers), p)
+	err = s.audited(ctx, viewerOf(r).Name(), "portal.provider", "portal:"+p.ID, fmt.Sprintf("ajout, %s, adresses reconnues=%t", p.Issuer, p.MatchEmail), func() error {
+		return ts.SavePortalSettings(ctx, set)
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.notify(r, &flash{Tone: "ok", Title: "Fournisseur ajouté.", Lines: []string{"Son adresse répond. Le secret, lui, n'est vérifié qu'à la première connexion : essaie-la."}})
+	http.Redirect(w, r, "/systeme/espace-client", http.StatusSeeOther)
+}
+
+func (s *Server) portalRemoveProvider(w http.ResponseWriter, r *http.Request) {
+	ts, ok := s.portalStore()
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	set, err := ts.PortalSettings(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	id := r.PathValue("id")
+	if _, ok := set.Provider(id); !ok {
+		s.notFound(w, r)
+		return
+	}
+	set.Providers = slices.DeleteFunc(slices.Clone(set.Providers), func(p tenant.Provider) bool { return p.ID == id })
+	err = s.audited(ctx, viewerOf(r).Name(), "portal.provider", "portal:"+id, "retrait", func() error { return ts.SavePortalSettings(ctx, set) })
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.notify(r, &flash{Tone: "ok", Title: "Fournisseur retiré, son secret est effacé de Cairn.",
+		Lines: []string{"Les clients qui n'ont pas de mot de passe ne peuvent plus se connecter : donne-leur-en un depuis leur fiche."}})
+	http.Redirect(w, r, "/systeme/espace-client", http.StatusSeeOther)
+}

@@ -1,0 +1,54 @@
+# Cairn customer portal as a systemd service, apart from the console. See docs/PORTAL.md.
+# It runs under its own account, which cannot read the tokens of the console.
+#   useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin cairn-portal
+#   install -d -m 0750 -o root -g cairn-portal /etc/cairn-portal
+#   install -m 0640 -o root -g cairn-portal cairn.json /etc/cairn-portal/cairn.json   # only "store" is needed
+#   install -m 0640 -o root -g cairn-portal deploy/systemd/cairn-portal.env.example /etc/cairn-portal/cairn-portal.env   # then fill it in
+#   cp deploy/systemd/cairn-portal.service /etc/systemd/system/ && systemctl daemon-reload
+#   systemctl enable --now cairn-portal
+[Unit]
+Description=Cairn customer portal
+Documentation=https://github.com/kenyrb974/Cairn
+After=network-online.target mongod.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cairn-portal
+Group=cairn-portal
+WorkingDirectory=/etc/cairn-portal
+EnvironmentFile=/etc/cairn-portal/cairn-portal.env
+ExecStart=/usr/local/bin/cairn portal -listen 127.0.0.1:8081 -tls-proxy
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+
+# Hardening: it only needs the network and to read its folder.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

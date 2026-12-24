@@ -1,0 +1,16 @@
+{{define "content"}}{{with .Data}}
+<section class="kpis">
+  <div class="kpi"><span class="kpi-value">{{.Active}}</span><span class="kpi-label">{{t "Services actifs"}}</span><span class="kpi-sub">{{t "sur"}} {{.Total}}</span></div>
+  <div class="kpi {{if .Stopped}}kpi-bad{{end}}"><span class="kpi-value">{{.Stopped}}</span><span class="kpi-label">{{t "Suspendus ou expirés"}}</span></div>
+  <div class="kpi"><span class="kpi-value">{{.Backups}}</span><span class="kpi-label">{{t "Sauvegardes réussies"}}</span><span class="kpi-sub">{{size .BackupBytes}}</span></div>
+</section>
+{{with .NextDue}}<p class="muted">{{t "Prochaine échéance :"}} <strong>{{date .}}</strong></p>{{end}}
+{{if .Rows}}
+<section class="card flush"><div class="table-wrap"><table class="table">
+<thead><tr><th>{{t "Service"}}</th><th>{{t "État"}}</th><th class="num">{{t "Sauvegardes réussies"}}</th><th class="num">{{t "Taille totale"}}</th><th>{{t "Dernière réussie"}}</th></tr></thead>
+<tbody>{{range .Rows}}<tr><td class="strong">{{.Service.Name}}</td><td>{{template "status" .Service.Status}}</td>
+{{if .Service.Backups.Known}}<td class="num">{{.Count}}</td><td class="num">{{size .Bytes}}</td><td>{{with .Service.Backups.LastOK}}{{datetime .}}{{else}}<span class="muted">{{t "Aucune"}}</span>{{end}}</td>
+{{else}}<td colspan="3" class="muted">{{t "Sauvegardes non suivies pour ce service"}}</td>{{end}}</tr>{{end}}</tbody></table></div></section>
+{{end}}
+<p class="hint">{{icon "chart"}}{{t "Le processeur, la mémoire, le disque, le réseau et les joueurs connectés ne sont pas mesurés ici : aucun chiffre n'est donc affiché."}}</p>
+{{end}}{{end}}
