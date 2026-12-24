@@ -11,11 +11,10 @@
 
 {{define "componentFields"}}{{/* . is componentFormData */}}
 <label class="field"><span class="field-label">Nom affiché aux visiteurs</span><input name="name" value="{{print .Component.Name}}" maxlength="120" placeholder="Serveurs de jeux Paris" required></label>
-<label class="field"><span class="field-label">Groupe (facultatif)</span><input name="group" value="{{print .Component.Group}}" maxlength="120" placeholder="Hébergement"></label>
+<label class="field"><span class="field-label">Groupe (facultatif)</span><input name="group" value="{{print .Component.Group}}" maxlength="120" placeholder="Hébergement"><span class="sub">Un titre pour ranger plusieurs composants ensemble.</span></label>
 {{$t := .Component.Target}}
-<label class="field"><span class="field-label">Mesure (jamais affichée aux visiteurs)</span><select name="target">{{range .Targets}}<option value="{{.Value}}"{{if eq .Value $t}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-<label class="field"><span class="field-label">Position</span><input type="number" name="position" value="{{.Component.Position}}" min="0" max="100000"></label>
-<label class="check"><input type="checkbox" name="public" value="1"{{if .Component.Public}} checked{{end}}><span>Visible sur la page de statut<span class="sub">Sinon, ce composant ne se voit que dans la console.</span></span></label>
+<label class="field"><span class="field-label">Ce que Cairn vérifie</span><select name="target">{{range .Targets}}{{if .Name}}<optgroup label="{{.Name}}">{{end}}{{range .Options}}<option value="{{.Value}}"{{if eq .Value $t}} selected{{end}}>{{.Label}}</option>{{end}}{{if .Name}}</optgroup>{{end}}{{end}}</select><span class="sub">Son état suivra ce choix, que les visiteurs ne voient pas. Avec « Rien », il ne change que si tu déclares un incident.</span></label>
+<label class="check"><input type="checkbox" name="public" value="1"{{if .Component.Public}} checked{{end}}><span>Visible sur la page de statut<span class="sub">Décoche pour le préparer sans le montrer aux visiteurs.</span></span></label>
 {{end}}
 
 {{define "noticeTable"}}

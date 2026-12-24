@@ -125,12 +125,10 @@ func (s *Server) readBoard(ctx context.Context, now time.Time) (*statusBoard, er
 // statusInputs reads what states depend on. The inventory is only read
 // when a component is measured.
 func (s *Server) statusInputs(ctx context.Context, st status.Store) ([]status.Component, []status.Notice, *core.Inventory, error) {
-	all, err := st.StatusComponents(ctx)
+	components, err := componentsInUse(ctx, st)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	components := slices.DeleteFunc(slices.Clone(all), func(c status.Component) bool { return c.RemovedAt != nil })
-	slices.SortStableFunc(components, func(a, b status.Component) int { return a.Position - b.Position })
 	notices, err := st.Notices(ctx)
 	if err != nil {
 		return nil, nil, nil, err
