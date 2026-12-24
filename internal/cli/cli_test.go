@@ -44,7 +44,7 @@ func TestStatsEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"pterodactyl (eu)", "serveurs 2 (suspendus 1)", "nœuds 1", "allocations 3 / 4"} {
+	for _, want := range []string{"pterodactyl (eu)", "serveurs 2 (suspendus 1)", "nœuds 1", "allocations 2 / 17"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output missing %q:\n%s", want, out.String())
 		}
@@ -70,9 +70,10 @@ func TestUnknownCommandAndHelp(t *testing.T) {
 	}
 }
 
-func TestDriftEndToEnd(t *testing.T) {
-	panelDir := filepath.Join("..", "..", "testdata", "pterodactyl", "v1")
-	billDir := filepath.Join("..", "..", "testdata", "clientxcms", "v1")
+// driftOutput runs "cairn drift" on a panel and a billing system that serve
+// the given folders.
+func driftOutput(t *testing.T, panelDir, billDir string) string {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			t.Errorf("write attempted: %s", r.Method)
@@ -101,16 +102,32 @@ func TestDriftEndToEnd(t *testing.T) {
 
 	var out, errOut bytes.Buffer
 	code := Main([]string{"drift", "-config", cfg}, nil, &out, &errOut, func(string) string { return "t" })
-	// Fixtures: service 1234 active <-> server 5 running (ok), server 6 orphan
-	// and suspended (D03), service 1235 suspended with hint 7 that does not
-	// exist (no link, not active: nothing), service 1236 pending, type none.
 	if code != 0 {
 		t.Fatalf("exit = %d, stderr = %s\n%s", code, errOut.String(), out.String())
 	}
-	if !strings.Contains(out.String(), "D03") || !strings.Contains(out.String(), "pterodactyl:eu:6") {
-		t.Errorf("expected D03 for server 6:\n%s", out.String())
+	return out.String()
+}
+
+// Real responses of a panel and a billing system that agree: each service
+// is linked to its server, one active and one suspended.
+func TestDriftEndToEnd(t *testing.T) {
+	out := driftOutput(t, filepath.Join("..", "..", "testdata", "pterodactyl", "v1"), filepath.Join("..", "..", "testdata", "clientxcms", "v1"))
+	if !strings.Contains(out, "Aucun écart détecté") {
+		t.Errorf("unexpected finding:\n%s", out)
 	}
-	if strings.Contains(out.String(), "D01") || strings.Contains(out.String(), "D02") {
-		t.Errorf("unexpected high finding:\n%s", out.String())
+}
+
+// Handwritten responses, with an orphan server. The Pelican files stand in
+// for the panel: both panels answer in the same form.
+func TestDriftOrphanEndToEnd(t *testing.T) {
+	out := driftOutput(t, filepath.Join("..", "..", "testdata", "pelican", "v1"), filepath.Join("..", "..", "testdata", "clientxcms", "v1", "cas-limites"))
+	// Fixtures: service 1234 active <-> server 5 running (ok), server 6 orphan
+	// and suspended (D03), service 1235 suspended with hint 7 that does not
+	// exist (no link, not active: nothing), service 1236 pending, type none.
+	if !strings.Contains(out, "D03") || !strings.Contains(out, "pterodactyl:eu:6") {
+		t.Errorf("expected D03 for server 6:\n%s", out)
+	}
+	if strings.Contains(out, "D01") || strings.Contains(out, "D02") {
+		t.Errorf("unexpected high finding:\n%s", out)
 	}
 }

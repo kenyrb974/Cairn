@@ -1,10 +1,202 @@
 {
   "object": "list",
   "data": [
-    {"object": "allocation", "attributes": {"id": 10, "ip": "203.0.113.10", "alias": null, "port": 25565, "notes": null, "assigned": true}},
-    {"object": "allocation", "attributes": {"id": 11, "ip": "203.0.113.10", "alias": null, "port": 25566, "notes": null, "assigned": true}},
-    {"object": "allocation", "attributes": {"id": 12, "ip": "203.0.113.11", "alias": null, "port": 27015, "notes": null, "assigned": true}},
-    {"object": "allocation", "attributes": {"id": 13, "ip": "203.0.113.11", "alias": null, "port": 27016, "notes": null, "assigned": false}}
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 1,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 25565,
+        "notes": null,
+        "assigned": false
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 2,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 25566,
+        "notes": null,
+        "assigned": false
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 7,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 25567,
+        "notes": null,
+        "assigned": false
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 8,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 25568,
+        "notes": null,
+        "assigned": false
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 4,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 25569,
+        "notes": null,
+        "assigned": false
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 3,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 25570,
+        "notes": null,
+        "assigned": true
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 9,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 25571,
+        "notes": null,
+        "assigned": false
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 10,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 25572,
+        "notes": null,
+        "assigned": false
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 11,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 25573,
+        "notes": null,
+        "assigned": false
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 12,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 25574,
+        "notes": null,
+        "assigned": false
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 13,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 25575,
+        "notes": null,
+        "assigned": false
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 14,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 30120,
+        "notes": null,
+        "assigned": false
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 15,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 30121,
+        "notes": null,
+        "assigned": false
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 16,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 30122,
+        "notes": null,
+        "assigned": false
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 6,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 30123,
+        "notes": null,
+        "assigned": false
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 17,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 30124,
+        "notes": null,
+        "assigned": false
+      }
+    },
+    {
+      "object": "allocation",
+      "attributes": {
+        "id": 5,
+        "ip": "203.0.113.1",
+        "alias": null,
+        "port": 30125,
+        "notes": null,
+        "assigned": true
+      }
+    }
   ],
-  "meta": {"pagination": {"total": 4, "count": 4, "per_page": 100, "current_page": 1, "total_pages": 1, "links": {}}}
+  "meta": {
+    "pagination": {
+      "total": 17,
+      "count": 17,
+      "per_page": 100,
+      "current_page": 1,
+      "total_pages": 1,
+      "links": {}
+    }
+  }
 }

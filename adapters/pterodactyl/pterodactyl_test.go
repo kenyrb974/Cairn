@@ -70,44 +70,76 @@ func newTestAdapter(t *testing.T, system, url string) *Adapter {
 	return a
 }
 
+// The responses come from a real panel (see testdata/README.md).
 func TestCollectContract(t *testing.T) {
-	for _, system := range []string{"pterodactyl", "pelican"} {
-		t.Run(system, func(t *testing.T) {
-			srv, _ := fakePanel(t, filepath.Join("..", "..", "testdata", system, "v1"))
-			p, err := newTestAdapter(t, system, srv.URL).Collect(context.Background())
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(p.Servers) != 2 {
-				t.Fatalf("servers = %d, want 2 (pagination)", len(p.Servers))
-			}
-			s := p.Servers[0]
-			if s.Ref.System != system || s.Ref.Instance != "eu" || s.Ref.ID != "5" {
-				t.Errorf("ref = %+v", s.Ref)
-			}
-			if s.ExternalID != "1234" || s.OwnerEmail != "alice@example.com" || s.Suspended || s.NodeID != "1" {
-				t.Errorf("server 5 = %+v", s)
-			}
-			if len(s.Endpoints) != 2 {
-				t.Errorf("server 5 endpoints = %v (want both ports)", s.Endpoints)
-			}
-			if len(s.IPs) != 1 || s.IPs[0].String() != "203.0.113.10" {
-				t.Errorf("server 5 IPs = %v (want deduplicated)", s.IPs)
-			}
-			if o := p.Servers[1]; !o.Suspended || o.ExternalID != "" {
-				t.Errorf("server 6 = %+v", o)
-			}
-			if len(p.Nodes) != 1 {
-				t.Fatalf("nodes = %d", len(p.Nodes))
-			}
-			if n := p.Nodes[0]; n.AllocationsTotal != 4 || n.AllocationsUsed != 3 || n.FQDN != "node1.example.com" {
-				t.Errorf("node = %+v", n)
-			}
-			want := core.Resources{MemoryTotal: 65536, MemoryLimit: 81920, MemorySold: 8192, DiskTotal: 512000, DiskLimit: 512000, DiskSold: 40960}
-			if r := p.Nodes[0].Resources; r == nil || *r != want {
-				t.Errorf("resources = %+v, want %+v", r, want)
-			}
-		})
+	srv, _ := fakePanel(t, filepath.Join("..", "..", "testdata", "pterodactyl", "v1"))
+	p, err := newTestAdapter(t, "pterodactyl", srv.URL).Collect(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Servers) != 2 {
+		t.Fatalf("servers = %d, want 2 (pagination)", len(p.Servers))
+	}
+	s := p.Servers[0]
+	if s.Ref != (core.SourceRef{System: "pterodactyl", Instance: "eu", ID: "1"}) || s.NodeID != "1" ||
+		s.UUID != "00000001-0000-4000-8000-000000000001" || s.ExternalID != "" || s.Suspended ||
+		s.OwnerEmail != "client1@example.com" {
+		t.Errorf("server 1 = %+v", s)
+	}
+	if len(s.IPs) != 1 || s.IPs[0].String() != "203.0.113.1" || len(s.Endpoints) != 1 {
+		t.Errorf("server 1 IPs = %v, endpoints = %v", s.IPs, s.Endpoints)
+	}
+	if o := p.Servers[1]; !o.Suspended || o.ExternalID != "2" {
+		t.Errorf("server 2 = %+v", o)
+	}
+	if len(p.Nodes) != 1 {
+		t.Fatalf("nodes = %d", len(p.Nodes))
+	}
+	if n := p.Nodes[0]; n.AllocationsTotal != 17 || n.AllocationsUsed != 2 || n.FQDN != "203.0.113.1" {
+		t.Errorf("node = %+v", n)
+	}
+	want := core.Resources{MemoryTotal: 5000, MemoryLimit: 5000, MemorySold: 4096, DiskTotal: 25000, DiskLimit: 25000, DiskSold: 13312}
+	if r := p.Nodes[0].Resources; r == nil || *r != want {
+		t.Errorf("resources = %+v, want %+v", r, want)
+	}
+}
+
+// The Pelican responses are handwritten. They also cover two ports on one
+// address and overallocation, for both panels.
+func TestCollectContractPelican(t *testing.T) {
+	srv, _ := fakePanel(t, filepath.Join("..", "..", "testdata", "pelican", "v1"))
+	p, err := newTestAdapter(t, "pelican", srv.URL).Collect(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Servers) != 2 {
+		t.Fatalf("servers = %d, want 2 (pagination)", len(p.Servers))
+	}
+	s := p.Servers[0]
+	if s.Ref.System != "pelican" || s.Ref.Instance != "eu" || s.Ref.ID != "5" {
+		t.Errorf("ref = %+v", s.Ref)
+	}
+	if s.ExternalID != "1234" || s.OwnerEmail != "alice@example.com" || s.Suspended || s.NodeID != "1" {
+		t.Errorf("server 5 = %+v", s)
+	}
+	if len(s.Endpoints) != 2 {
+		t.Errorf("server 5 endpoints = %v (want both ports)", s.Endpoints)
+	}
+	if len(s.IPs) != 1 || s.IPs[0].String() != "203.0.113.10" {
+		t.Errorf("server 5 IPs = %v (want deduplicated)", s.IPs)
+	}
+	if o := p.Servers[1]; !o.Suspended || o.ExternalID != "" {
+		t.Errorf("server 6 = %+v", o)
+	}
+	if len(p.Nodes) != 1 {
+		t.Fatalf("nodes = %d", len(p.Nodes))
+	}
+	if n := p.Nodes[0]; n.AllocationsTotal != 4 || n.AllocationsUsed != 3 || n.FQDN != "node1.example.com" {
+		t.Errorf("node = %+v", n)
+	}
+	want := core.Resources{MemoryTotal: 65536, MemoryLimit: 81920, MemorySold: 8192, DiskTotal: 512000, DiskLimit: 512000, DiskSold: 40960}
+	if r := p.Nodes[0].Resources; r == nil || *r != want {
+		t.Errorf("resources = %+v, want %+v", r, want)
 	}
 }
 
