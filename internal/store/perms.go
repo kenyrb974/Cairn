@@ -21,6 +21,8 @@ const (
 	PermSources   = "sources"   // state of the connected systems
 	PermUsers     = "users"     // console accounts; write: create, change roles, disable
 	PermTokens    = "tokens"    // API tokens and their documentation
+	// Installed extensions; write: install, approve, configure, remove.
+	PermExtensions = "extensions"
 )
 
 const writeSuffix = ":write"
@@ -60,7 +62,7 @@ var Roles = slices.Concat(JobRoles, AreaRoles)
 // permission, those added later included.
 var rolePerms = map[string][]string{
 	RoleCEO: {PermIssues, PermCustomers + writeSuffix, PermFinance + writeSuffix, PermInfra, PermNetwork,
-		PermStatus + writeSuffix, PermAudit, PermSources, PermUsers},
+		PermStatus + writeSuffix, PermAudit, PermSources, PermUsers, PermExtensions},
 	RoleAccountant: {PermCustomers, PermFinance + writeSuffix},
 	RoleStaff:      {PermIssues, PermCustomers + writeSuffix, PermInfra, PermNetwork, PermStatus + writeSuffix},
 	RoleTech:       {PermIssues, PermInfra + writeSuffix, PermNetwork + writeSuffix, PermStatus + writeSuffix, PermSources},

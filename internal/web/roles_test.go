@@ -63,6 +63,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/systeme/comptes":             {ceo},
 		"/systeme/comptes/ops/roles":   {},
 		"/systeme/jetons":              {},
+		"/systeme/extensions":          {ceo},
 		"/systeme/api":                 {},
 	}
 	forms := map[string][]string{
@@ -87,6 +88,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/infra/statut/composants":     {ceo, staff, tech, infra},
 		"/infra/annonces":              {ceo, staff, tech, infra},
 		"/systeme/comptes":             {}, "/systeme/comptes/ops/roles": {}, "/systeme/comptes/ops/desactiver": {},
+		"/systeme/extensions": {}, "/systeme/extensions/mises-a-jour": {}, "/systeme/extensions/org.cairn.x/approuver": {},
 		"/systeme/comptes/ops/mot-de-passe": {}, "/systeme/comptes/ops/2fa/retirer": {}, "/systeme/jetons": {},
 	}
 	records := map[string][]string{

@@ -224,13 +224,13 @@ func TestApproval(t *testing.T) {
 	if e.Version != "1.2.0" || e.Pending != "" || !slices.Contains(e.Granted, PermCustomers) {
 		t.Errorf("approved: %+v", e)
 	}
-	if err := a.Rollback(ctx, "keny", probeID); err != nil {
+	if err := a.Rollback(ctx, "keny", probeID, false); err != nil {
 		t.Fatal(err)
 	}
 	if e, _ = st.ExtensionByID(ctx, probeID); e.Version != "1.1.0" || slices.Contains(e.Granted, PermCustomers) {
 		t.Errorf("rollback keeps the wider permissions: %+v", e)
 	}
-	if err := a.Rollback(ctx, "keny", probeID); err == nil {
+	if err := a.Rollback(ctx, "keny", probeID, false); err == nil {
 		t.Error("second rollback accepted")
 	}
 

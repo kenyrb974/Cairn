@@ -31,6 +31,10 @@ type Extension struct {
 	// waits for an approval while Version keeps running.
 	Pending string `json:"pending,omitempty" bson:"pending,omitempty"`
 
+	// RestoreData: before the next start, put back the data saved when
+	// Version was replaced.
+	RestoreData bool `json:"restore_data,omitempty" bson:"restore_data,omitempty"`
+
 	// RevokedAt: its access was withdrawn. It cannot start until an
 	// administrator enables it again.
 	RevokedAt *time.Time `json:"revoked_at,omitempty" bson:"revoked_at,omitempty"`

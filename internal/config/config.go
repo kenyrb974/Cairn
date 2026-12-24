@@ -86,6 +86,17 @@ type Config struct {
 	// KeyFile seals the tokens entered in the console; default: cairn.key
 	// next to this file. The CAIRN_SECRET_KEY variable replaces it.
 	KeyFile string `json:"key_file,omitempty"`
+	// Extensions says where the extensions are kept.
+	Extensions Extensions `json:"extensions,omitzero"`
+}
+
+type Extensions struct {
+	// Dir holds their programs and journals; default: the folder
+	// "extensions" next to this file. The account that runs Cairn owns it.
+	Dir string `json:"dir,omitempty"`
+	// AllowUnconfined runs them where the system cannot isolate them
+	// (Windows): they can then read what Cairn reads.
+	AllowUnconfined bool `json:"allow_unconfined,omitempty"`
 }
 
 // Load reads the file, resolves secrets from the environment and validates.
@@ -105,6 +116,9 @@ func Load(path string, getenv func(string) string) (*Config, error) {
 	}
 	if c.KeyFile == "" {
 		c.KeyFile = filepath.Join(filepath.Dir(path), "cairn.key")
+	}
+	if c.Extensions.Dir == "" {
+		c.Extensions.Dir = filepath.Join(filepath.Dir(path), "extensions")
 	}
 	return &c, nil
 }

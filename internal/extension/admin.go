@@ -149,6 +149,8 @@ type Offer struct {
 	Signature []byte // content of the .sig file, nil when there is none
 	SHA256    string // expected, "" when unknown
 	Source    string // where it comes from, for the record
+	// ID, when set, is the extension this archive must hold.
+	ID string
 	// AllowUnsigned accepts an archive without signature.
 	AllowUnsigned bool
 }
@@ -206,6 +208,9 @@ func (a *Admin) Install(ctx context.Context, actor string, o Offer) (*Installed,
 	m, raw, err := loadTree(tree)
 	if err != nil {
 		return nil, err
+	}
+	if o.ID != "" && m.ID != o.ID {
+		return nil, fmt.Errorf("cette archive contient l'extension %s, pas %s", m.ID, o.ID)
 	}
 	if err := m.Compatible(a.Version); err != nil {
 		return nil, err
@@ -397,7 +402,7 @@ func (a *Admin) prepareDir() error {
 	if a.Dir == "" {
 		return errors.New("aucun dossier pour les extensions : règle \"extensions\": {\"dir\": \"...\"} dans cairn.json")
 	}
-	for _, d := range []string{a.Dir, filepath.Join(a.Dir, "packages"), filepath.Join(a.Dir, "logs")} {
+	for _, d := range []string{a.Dir, filepath.Join(a.Dir, "packages"), filepath.Join(a.Dir, "logs"), filepath.Join(a.Dir, "data-copies")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return fmt.Errorf("dossier des extensions : %w", err)
 		}
@@ -553,10 +558,21 @@ func (a *Admin) Restart(ctx context.Context, actor, id string) error {
 }
 
 // Rollback goes back to the version before the last update, with the
-// permissions it had. Its data stays as the newer version left it.
-func (a *Admin) Rollback(ctx context.Context, actor, id string) error {
-	return a.audited(ctx, actor, "rollback", id, "", func() error {
-		_, err := change(ctx, a.Store, id, func(e *store.Extension) error { return rollback(e) })
+// permissions it had. Its data stays as the newer version left it, unless
+// restore asks for the copy made just before the update.
+func (a *Admin) Rollback(ctx context.Context, actor, id string, restore bool) error {
+	detail := "données gardées"
+	if restore {
+		detail = "données d'avant la mise à jour"
+	}
+	return a.audited(ctx, actor, "rollback", id, detail, func() error {
+		_, err := change(ctx, a.Store, id, func(e *store.Extension) error {
+			if restore && !hasSnapshot(a.Dir, *e) {
+				return errors.New("aucune copie des données d'avant la mise à jour")
+			}
+			e.RestoreData = restore
+			return rollback(e)
+		})
 		return err
 	})
 }
@@ -600,7 +616,7 @@ func (a *Admin) Uninstall(ctx context.Context, actor, id string) error {
 		if err := a.Store.DeleteExtension(ctx, id); err != nil {
 			return err
 		}
-		for _, p := range []string{logPath(a.Dir, id), logPath(a.Dir, id) + ".1"} {
+		for _, p := range []string{logPath(a.Dir, id), logPath(a.Dir, id) + ".1", snapshotPath(a.Dir, id)} {
 			_ = os.Remove(p)
 		}
 		return nil
@@ -610,6 +626,41 @@ func (a *Admin) Uninstall(ctx context.Context, actor, id string) error {
 // Stale is the age after which a status no longer says anything: `cairn
 // web` is not running.
 const Stale = 30 * time.Second
+
+// StateWaiting: enabled, but no `cairn web` runs it.
+const StateWaiting = "waiting"
+
+// StateOf is what to show: what was decided, and what `cairn web` last saw.
+func StateOf(e store.Extension, st store.ExtensionStatus, now time.Time) string {
+	switch {
+	case !e.Enabled && Alive(st, now):
+		return StateStopping
+	case !e.Enabled && e.GrantedAt.IsZero():
+		return StateInstalled
+	case !e.Enabled:
+		return StateDisabled
+	case st.State == StateFailed || st.State == StateIncompatible:
+		return st.State
+	case now.Sub(st.SeenAt) >= Stale:
+		return StateWaiting
+	case st.State == StateInstalled || st.State == StateDisabled || st.State == "":
+		return StateStarting
+	}
+	return st.State
+}
+
+// StateLabel names a state for people.
+func StateLabel(state string) string {
+	if l := stateLabels[state]; l != "" {
+		return l
+	}
+	return state
+}
+
+var stateLabels = map[string]string{
+	StateInstalled: "À approuver", StateStarting: "Démarre", StateRunning: "En marche", StateStopping: "S'arrête", StateDisabled: "Désactivée",
+	StateFailed: "Arrêtée après une panne", StateIncompatible: "Incompatible", StateUpdating: "Mise à jour", StateWaiting: "Attend cairn web",
+}
 
 // Alive reports whether a program was running a moment ago.
 func Alive(st store.ExtensionStatus, now time.Time) bool {

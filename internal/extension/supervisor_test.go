@@ -3,6 +3,7 @@ package extension
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -181,10 +182,86 @@ func TestUpdateAndAutomaticRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.waitVersion(probeID, "1.3.0")
-	if err := b.a.Rollback(t.Context(), "keny", probeID); err != nil {
+	if err := b.a.Rollback(t.Context(), "keny", probeID, false); err != nil {
 		t.Fatal(err)
 	}
 	b.waitVersion(probeID, "1.2.0")
+}
+
+// Going back may bring back the data as the former version knew it.
+func TestRollbackRestoresData(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	b.running("")
+	set := func(k, v string) {
+		t.Helper()
+		if err := b.st.SetExtensionData(t.Context(), probeID, k, json.RawMessage(v), storageQuota); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func(k string) string {
+		v, _ := b.st.ExtensionData(t.Context(), probeID, k)
+		return string(v)
+	}
+	if err := b.a.Rollback(t.Context(), "keny", probeID, true); err == nil {
+		t.Error("nothing to restore, and yet")
+	}
+	set("x", `"old"`)
+	b.install(probeArchive(t, "", version("1.1.0")))
+	b.waitVersion(probeID, "1.1.0")
+	set("x", `"new"`)
+	set("y", `1`)
+	if err := b.a.Restart(t.Context(), "keny", probeID); err != nil { // the copy is made once
+		t.Fatal(err)
+	}
+	if err := b.a.Rollback(t.Context(), "keny", probeID, true); err != nil {
+		t.Fatal(err)
+	}
+	b.waitVersion(probeID, "1.0.0")
+	if get("x") != `"old"` || get("y") != "" {
+		t.Errorf("x = %s, y = %s", get("x"), get("y"))
+	}
+	if e, _ := b.st.ExtensionByID(t.Context(), probeID); e.RestoreData || hasSnapshot(b.a.Dir, e) {
+		t.Error("the copy is still there")
+	}
+	// An update that fails gives back the data without being asked.
+	b.install(probeArchive(t, "spoil", version("1.2.0")))
+	b.wait(probeID, "the rollback", func(store.ExtensionStatus) bool {
+		e, _ := b.st.ExtensionByID(t.Context(), probeID)
+		return e.Version == "1.0.0" && !e.RestoreData
+	})
+	b.waitVersion(probeID, "1.0.0")
+	if get("x") != `"old"` {
+		t.Errorf("after a failed update: x = %s", get("x"))
+	}
+}
+
+func TestAPI(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	b.running("", perms(PermInfra, PermAPI))
+	raw, err := b.sup.API(t.Context(), probeID, protocol.APIParams{Path: "hello", Query: map[string]string{"a": "1"}})
+	if err != nil || string(raw) != `{"a":"1","path":"hello"}` {
+		t.Errorf("%s, %v", raw, err)
+	}
+	if _, err := b.sup.API(t.Context(), probeID, protocol.APIParams{Path: "missing"}); codeOf(err) != protocol.CodeNotFound {
+		t.Errorf("missing: %v", err)
+	}
+	b.install(probeArchive(t, "", version("1.1.0"))) // asks for less
+	b.waitVersion(probeID, "1.1.0")
+	if _, err := b.sup.API(t.Context(), probeID, protocol.APIParams{Path: "hello"}); !errors.Is(err, ErrNoAPI) {
+		t.Errorf("without the permission: %v", err)
+	}
+}
+
+func codeOf(err error) int {
+	var pe *protocol.Error
+	if errors.As(err, &pe) {
+		return pe.Code
+	}
+	return 0
 }
 
 func TestChangedFilesDoNotRun(t *testing.T) {

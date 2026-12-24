@@ -63,6 +63,7 @@ const (
 	MethodTask       = "task"     // TaskParams
 	MethodPage       = "page"     // PageParams -> View
 	MethodWidget     = "widget"   // -> View
+	MethodAPI        = "api"      // APIParams -> any JSON
 )
 
 // Methods the extension calls on Cairn.
@@ -149,6 +150,13 @@ type PageParams struct {
 	Lang  string            `json:"lang"`  // "fr" or "en"
 }
 
+// APIParams is a GET on /api/v1/extensions/ID/data/PATH. Cairn has already
+// checked the caller's API token.
+type APIParams struct {
+	Path  string            `json:"path"`
+	Query map[string]string `json:"query"`
+}
+
 // View is a page or a widget. The extension describes it, Cairn draws it:
 // no HTML travels.
 type View struct {
@@ -158,7 +166,7 @@ type View struct {
 
 // Block is one element, chosen by Type.
 type Block struct {
-	Type string `json:"type"`           // heading, text, notice, stats, table, list
+	Type string `json:"type"`           // heading, text, notice, stats, table, list, links
 	Text string `json:"text,omitempty"` // heading, text, notice
 	Tone string `json:"tone,omitempty"` // notice, stats: ok, warn, error, info
 
@@ -166,6 +174,14 @@ type Block struct {
 	Columns []string   `json:"columns,omitempty"` // table
 	Rows    [][]string `json:"rows,omitempty"`    // table
 	Items   []string   `json:"items,omitempty"`   // list
+	Links   []Link     `json:"links,omitempty"`   // links
+}
+
+// Link leads to another page of the same extension. Path is relative, and
+// may hold a query: "servers?node=1".
+type Link struct {
+	Label string `json:"label"`
+	Path  string `json:"path"`
 }
 
 type Stat struct {

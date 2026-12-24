@@ -2,15 +2,21 @@ package extension
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
 // ErrNotRunning: the extension cannot show anything now.
 var ErrNotRunning = errors.New("cette extension ne tourne pas en ce moment")
+
+// ErrNoAPI: it does not serve the API.
+var ErrNoAPI = errors.New("cette extension n'a rien dans l'API")
 
 const (
 	maxBlocks = 50
@@ -67,6 +73,25 @@ func (s *Supervisor) Widget(ctx context.Context, id string, p protocol.PageParam
 	return s.view(ctx, id, PermWidget, protocol.MethodWidget, p)
 }
 
+// API asks an extension to answer a request of the API. The caller must
+// hold ConsolePerms of what was granted: the console checks it first.
+func (s *Supervisor) API(ctx context.Context, id string, p protocol.APIParams) (json.RawMessage, error) {
+	ses := s.session(id)
+	if ses == nil {
+		return nil, ErrNotRunning
+	}
+	if !ses.can(PermAPI) {
+		return nil, ErrNoAPI
+	}
+	c, cancel := context.WithTimeout(ctx, s.Timing.Call)
+	defer cancel()
+	var out json.RawMessage
+	if err := ses.conn.call(c, protocol.MethodAPI, p, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (s *Supervisor) view(ctx context.Context, id, perm, method string, p protocol.PageParams) (*protocol.View, error) {
 	ses := s.session(id)
 	if ses == nil {
@@ -85,6 +110,16 @@ func (s *Supervisor) view(ctx context.Context, id, perm, method string, p protoc
 		return nil, err
 	}
 	return &v, nil
+}
+
+// checkLink keeps a link inside the pages of the extension.
+func checkLink(p string) error {
+	u, err := url.Parse(p)
+	if err != nil || len(p) > 1000 || u.Scheme != "" || u.Host != "" || u.Opaque != "" || u.Fragment != "" || strings.HasPrefix(p, "/") ||
+		strings.ContainsAny(p, "\\\"<>") || slices.Contains(strings.Split(u.Path, "/"), "..") {
+		return fmt.Errorf("lien %q refusé : attendu un chemin relatif à la page", cut(p, 60))
+	}
+	return nil
 }
 
 // checkView keeps a page to a reasonable size and to known blocks. The
@@ -135,9 +170,29 @@ func checkView(v *protocol.View) error {
 			for j := range b.Items {
 				b.Items[j] = cut(b.Items[j], maxCell)
 			}
+		case "links":
+			if len(b.Links) > maxRows {
+				return fmt.Errorf("plus de %d liens dans un bloc", maxRows)
+			}
+			for j := range b.Links {
+				if err := checkLink(b.Links[j].Path); err != nil {
+					return err
+				}
+				b.Links[j].Label = cut(b.Links[j].Label, maxCell)
+			}
 		default:
 			return fmt.Errorf("bloc %q inconnu", cut(b.Type, 40))
 		}
 	}
 	return nil
+}
+
+// Needs lists the console permissions a caller must hold to see what a
+// running extension answers. False when it does not run.
+func (s *Supervisor) Needs(id string) ([]string, bool) {
+	ses := s.session(id)
+	if ses == nil {
+		return nil, false
+	}
+	return ConsolePerms(ses.granted), true
 }

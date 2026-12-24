@@ -41,6 +41,10 @@ func main() {
 	sdk.Run(sdk.Extension{
 		Start: func(ctx context.Context, c *sdk.Cairn) error {
 			c.Logf("started version %s", c.Info.Version)
+			if mode == "spoil" {
+				_ = c.Set(ctx, "x", "spoiled")
+				os.Exit(4)
+			}
 			if mode == "crash" {
 				go func() { time.Sleep(50 * time.Millisecond); panic("boom") }()
 			}
@@ -63,6 +67,12 @@ func main() {
 		},
 		Tasks: map[string]func(context.Context, *sdk.Cairn) error{
 			"tick": func(ctx context.Context, c *sdk.Cairn) error { return c.Set(ctx, "ticked", true) },
+		},
+		API: func(ctx context.Context, c *sdk.Cairn, p protocol.APIParams) (any, error) {
+			if p.Path != "hello" {
+				return nil, sdk.ErrNotFound
+			}
+			return map[string]string{"path": p.Path, "a": p.Query["a"]}, nil
 		},
 		Stop: func(ctx context.Context, c *sdk.Cairn) {
 			if mode == "stubborn" {

@@ -54,6 +54,7 @@ type dashboardData struct {
 	Finance   *financeSummary
 	Dues      *duesSummary
 	HasLedger bool
+	Widgets   []extensionWidget
 }
 
 type sevCount struct {
@@ -154,6 +155,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		d.Dues = s.duesSummary(r.Context())
 	}
 
+	d.Widgets = s.widgets(r)
 	s.render(w, r, http.StatusOK, "dashboard", view{Title: "Tableau de bord", Nav: "dashboard", Snapshot: snap, Data: d})
 }
 

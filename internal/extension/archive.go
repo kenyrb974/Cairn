@@ -63,6 +63,8 @@ func Sign(key ed25519.PrivateKey, archiveSHA256 string) ([]byte, error) {
 	}, "", "  ")
 }
 
+func encodeKey(pub ed25519.PublicKey) string { return base64.StdEncoding.EncodeToString(pub) }
+
 // KeyFingerprint is a short form of a public key, to compare by eye.
 func KeyFingerprint(key string) string {
 	if key == "" {

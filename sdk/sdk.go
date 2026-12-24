@@ -44,12 +44,18 @@ type Extension struct {
 	// Page and Widget describe what the console shows.
 	Page   func(ctx context.Context, c *Cairn, p protocol.PageParams) (*protocol.View, error)
 	Widget func(ctx context.Context, c *Cairn, p protocol.PageParams) (*protocol.View, error)
+	// API answers GET /api/v1/extensions/ID/data/... with any value that
+	// encoding/json accepts. ErrNotFound for an unknown path.
+	API func(ctx context.Context, c *Cairn, p protocol.APIParams) (any, error)
 	// Health returns what is wrong, or nil. Three problems in a row and
 	// Cairn restarts the extension.
 	Health func(ctx context.Context) error
 	// Stop runs before the program ends, for a few seconds at most.
 	Stop func(ctx context.Context, c *Cairn)
 }
+
+// ErrNotFound answers 404 to a caller of the API.
+var ErrNotFound error = &protocol.Error{Code: protocol.CodeNotFound, Message: "not found"}
 
 // Run talks to Cairn until it says to stop, then ends the program.
 func Run(e Extension) {
@@ -188,6 +194,15 @@ func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message,
 			return nil, unknown
 		}
 		return struct{}{}, f(ctx, c)
+	case protocol.MethodAPI:
+		var p protocol.APIParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, err
+		}
+		if e.API == nil {
+			return nil, unknown
+		}
+		return e.API(ctx, c, p)
 	case protocol.MethodPage, protocol.MethodWidget:
 		var p protocol.PageParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {

@@ -262,7 +262,7 @@ func (s *Supervisor) session(id string) *session {
 	if r == nil {
 		return nil
 	}
-	if ses := r.current(); ses != nil && ses.ready.Load() {
+	if ses := r.current(); ses != nil && ses.ready.Load() && !ses.revoked.Load() {
 		return ses
 	}
 	return nil
@@ -278,6 +278,8 @@ type runner struct {
 	done   chan struct{}
 	box    *mailbox
 	log    *logFile
+	// dataReady: prepareData is done for this version. Only run uses it.
+	dataReady bool
 
 	mu  sync.Mutex
 	ses *session
@@ -440,6 +442,7 @@ func (r *runner) rollBack(ctx context.Context, cause error) bool {
 		if !e.Trial || e.Version != failed {
 			return errors.New("changed meanwhile")
 		}
+		e.RestoreData = hasSnapshot(r.s.Dir, *e)
 		return rollback(e)
 	})
 	if err != nil {
@@ -503,6 +506,12 @@ func (r *runner) once(ctx context.Context) error {
 			return final(err)
 		}
 		spec.Args, spec.Path, spec.ReadPaths = []string{spec.Path}, path, read
+	}
+	if !r.dataReady {
+		if err := s.prepareData(ctx, e); err != nil {
+			return fmt.Errorf("copie de ses données : %w", err)
+		}
+		r.dataReady = true
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()

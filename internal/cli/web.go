@@ -17,6 +17,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/action"
 	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tasks"
@@ -101,6 +102,14 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		base, cancelBase := context.WithCancel(context.Background())
 		defer cancelBase()
 		srv.Base = base
+		var ext *extension.Supervisor
+		if es, ok := st.(extension.Store); ok {
+			srv.Extensions = sess.extensionAdmin(es, env)
+			ext = &extension.Supervisor{Store: es, Dir: srv.Extensions.Dir, Version: Version, Secrets: srv.Extensions.Secrets,
+				Alerts: srv.Alerts, Logf: logf, Zone: *tz, AllowUnconfined: sess.cfg.Extensions.AllowUnconfined}
+			srv.Extensions.Wake, srv.Extensions.Cut = ext.Wake, ext.Cut
+			srv.Running = ext
+		}
 		var sched *tasks.Scheduler
 		if tasksCfg != nil {
 			list, err := tasks.Build(tasksCfg, sessionDeps(sess, st, srv.Alerts, *settings, 3*time.Second))
@@ -130,6 +139,9 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		loops.Go(func() { srv.WatchStatus(ctx) }) // availability shown on the status page
 		if *refresh > 0 {
 			loops.Go(func() { refreshLoop(ctx, sess, st, srv.Alerts, *refresh, f.timeout, logf) })
+		}
+		if ext != nil {
+			loops.Go(func() { ext.Run(ctx) })
 		}
 		if sched != nil {
 			loops.Go(func() { sched.Loop(ctx) })

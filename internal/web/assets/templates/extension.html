@@ -1,0 +1,112 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$write := $.Viewer.CanWrite "extensions"}}
+{{with $d.Error}}<div class="banner banner-bad" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+{{if $d.Pending}}<div class="banner banner-warn">{{icon "alert"}}<div>La version {{print $d.Pending}} demande plus de permissions et attend ton accord. {{if $write}}<a href="/systeme/extensions/{{$d.ID}}/approuver">Lire ce qu'elle demande</a>{{end}}</div></div>{{end}}
+{{if and $d.Alive (not $d.Confined) $d.Status.Confinement}}<div class="banner banner-warn">{{icon "alert"}}<div>Ce système ne sait pas isoler une extension : elle peut lire ce que Cairn lit. N'active que celles dont tu connais l'auteur.</div></div>{{end}}
+<div class="grid grid-2-1">
+  <section class="card">
+    <header class="card-head"><h2>État</h2><span class="badge badge-{{$d.Tone}}">{{$d.State}}</span></header>
+    <p class="prose">{{print $d.Manifest.Description}}</p>
+    {{with $d.Status.Detail}}<p class="wrap">{{.}}</p>{{end}}
+    <dl class="facts">
+      <div><dt>Version</dt><dd>{{print $d.Version}}{{with $d.Previous}}<span class="sub">avant : {{print .}}</span>{{end}}</dd></div>
+      <div><dt>Auteur</dt><dd>{{print $d.Manifest.Author}}<span class="sub">{{print $d.Manifest.License}}</span></dd></div>
+      <div><dt>Signature</dt><dd>{{template "extSigner" $d}}</dd></div>
+      <div><dt>Installée</dt><dd>{{datetime $d.Package.InstalledAt}}<span class="sub">{{print $d.Package.InstalledBy}} · {{print $d.Package.Source}}</span></dd></div>
+      {{if $d.Alive}}
+      <div><dt>Mémoire</dt><dd>{{size $d.Status.MemoryBytes}}<span class="sub">{{size $d.MemoryMax}} au plus</span></dd></div>
+      <div><dt>Processeur</dt><dd>{{printf "%.0f" $d.Status.CPUPercent}} %<span class="sub">{{$d.CPUMax}} % d'un cœur au plus, en moyenne</span></dd></div>
+      <div><dt>Isolation</dt><dd>{{if $d.Confined}}<span class="badge badge-ok">Complète</span>{{else}}<span class="badge badge-warn">Partielle</span>{{end}}</dd></div>
+      {{end}}
+      {{with $d.Manifest.Homepage}}<div><dt>Site</dt><dd><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{print .}}</a></dd></div>{{end}}
+    </dl>
+    {{if or $d.Manifest.Dependencies $d.UsedBy}}
+    <dl class="facts">
+      {{range $d.Manifest.Dependencies}}<div><dt>A besoin de</dt><dd class="mono">{{print .ID}} {{print .Version}}</dd></div>{{end}}
+      {{range $d.UsedBy}}<div><dt>Utilisée par</dt><dd class="mono">{{print .}}</dd></div>{{end}}
+    </dl>
+    {{end}}
+    {{if $write}}
+    <div class="toolbar">
+      {{if $d.Enabled}}
+      <form method="post" action="/systeme/extensions/{{$d.ID}}/redemarrer">{{template "csrf" $}}<button class="btn btn-ghost" type="submit">{{icon "refresh"}}Redémarrer</button></form>
+      <form method="post" action="/systeme/extensions/{{$d.ID}}/desactiver">{{template "csrf" $}}<button class="btn btn-ghost" type="submit">{{icon "pause"}}Désactiver</button></form>
+      <form method="post" action="/systeme/extensions/{{$d.ID}}/revoquer">{{template "csrf" $}}<button class="btn btn-ghost" type="submit" title="Coupe tout de suite ses accès. Il faudra une nouvelle approbation.">{{icon "x"}}Révoquer l'accès</button></form>
+      {{else}}
+      <form method="post" action="/systeme/extensions/{{$d.ID}}/activer">{{template "csrf" $}}<button class="btn" type="submit">{{icon "play"}}Activer</button></form>
+      {{end}}
+    </div>
+    {{end}}
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Permissions</h2>{{if not $d.GrantedAt.IsZero}}<span class="muted small">approuvées par {{print $d.GrantedBy}}</span>{{end}}</header>
+    {{template "extPermissions" $d}}
+  </section>
+</div>
+
+{{if $write}}
+{{if or $d.Update $d.Previous}}
+<div class="grid grid-auto">
+  {{with $d.Update}}
+  <section class="card">
+    <header class="card-head"><h2>Version {{print .Version}} disponible</h2></header>
+    <p><a href="{{.Page}}" target="_blank" rel="noopener noreferrer">Lire ce qui change sur GitHub</a></p>
+    <form class="form" method="post" action="/systeme/extensions/{{$d.ID}}/mettre-a-jour">{{template "csrf" $}}
+      {{if not $d.Fingerprint}}<label class="check"><input type="checkbox" name="unsigned" value="1"><span>Accepter sans signature</span></label>{{end}}
+      <div class="toolbar"><button class="btn" type="submit">{{icon "download"}}Mettre à jour</button></div>
+    </form>
+  </section>
+  {{end}}
+  {{if $d.Previous}}
+  <section class="card">
+    <header class="card-head"><h2>Revenir à la version {{print $d.Previous}}</h2></header>
+    <form class="form" method="post" action="/systeme/extensions/{{$d.ID}}/revenir">{{template "csrf" $}}
+      {{if $d.DataCopy}}<label class="check"><input type="checkbox" name="donnees" value="1"><span>Remettre aussi ses données d'avant la mise à jour<span class="sub">Ce qu'elle a enregistré depuis sera perdu.</span></span></label>{{end}}
+      <div class="toolbar"><button class="btn btn-ghost" type="submit">{{icon "history"}}Revenir en arrière</button></div>
+    </form>
+  </section>
+  {{end}}
+</div>
+{{end}}
+
+{{if $d.Settings}}
+<section class="card form-card" id="reglages">
+  <header class="card-head"><h2>Réglages</h2></header>
+  <form class="form form-grid" method="post" action="/systeme/extensions/{{$d.ID}}/reglages" autocomplete="off">{{template "csrf" $}}
+    {{range $d.Settings}}
+    {{if eq .Type "bool"}}
+    <label class="check field-full"><input type="checkbox" name="reglage.{{.Key}}" value="true"{{if eq .Value "true"}} checked{{end}}><span>{{print .Label}}{{with .Help}}<span class="sub">{{print .}}</span>{{end}}</span></label>
+    {{else}}
+    <label class="field"><span class="field-label">{{print .Label}}{{if .Required}} *{{end}}</span>
+      {{if eq .Type "secret"}}<input type="password" name="reglage.{{.Key}}" autocomplete="new-password" placeholder="{{if .Set}}Enregistré : laisse vide pour le garder{{end}}"{{if and .Required (not .Set)}} required{{end}}>
+      {{else}}<input {{if eq .Type "number"}}inputmode="decimal"{{else if eq .Type "url"}}type="url" placeholder="https://"{{end}} name="reglage.{{.Key}}" value="{{print .Value}}"{{if .Required}} required{{end}}>{{end}}
+      {{with .Help}}<span class="sub">{{print .}}</span>{{end}}</label>
+    {{end}}
+    {{end}}
+    <div class="toolbar field-full"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>
+  </form>
+  <p class="hint">{{icon "lock"}}<span>Les secrets sont chiffrés avant d'être enregistrés et ne s'affichent plus jamais. Une extension active redémarre avec ses nouveaux réglages.</span></p>
+</section>
+{{end}}
+{{end}}
+
+<section class="card">
+  <header class="card-head"><h2>Journal de l'extension</h2></header>
+  {{if $d.Logs}}<pre class="code-block" tabindex="0">{{range $d.Logs}}{{print .}}
+{{end}}</pre>{{else}}<div class="empty"><p>Journal vide.</p></div>{{end}}
+</section>
+
+{{if and $write (not $d.Enabled)}}
+<section class="card form-card">
+  <header class="card-head"><h2>Désinstaller</h2></header>
+  <form class="form" method="post" action="/systeme/extensions/{{$d.ID}}/desinstaller">{{template "csrf" $}}
+    <label class="field"><span class="field-label">Ses réglages, ses données et son journal seront effacés. Retape son identifiant : <strong class="mono">{{print $d.ID}}</strong></span><input name="confirm" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+    <div class="toolbar"><button class="btn btn-danger" type="submit">Désinstaller</button></div>
+  </form>
+</section>
+{{end}}
+{{end}}
+
+{{define "csrf"}}<input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">{{end}}
