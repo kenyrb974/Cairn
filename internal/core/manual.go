@@ -10,10 +10,11 @@ import (
 // sold by hand. It is kept apart: its references always start with
 // "manual:", its source has a kind of its own, so no rule and no automatic
 // action takes it for what a billing system or a panel said.
+const KindManual Kind = "manual"
+
 const (
-	KindManual   Kind = "manual"
-	ManualSystem      = "manual"
-	ManualSource      = "saisie" // instance name; no other source may take it
+	ManualSystem = "manual"
+	ManualSource = "saisie" // instance name; no other source may take it
 )
 
 // ManualRef is the reference of an entry.
