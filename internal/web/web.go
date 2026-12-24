@@ -127,8 +127,8 @@ func (s *Server) Handler() (http.Handler, error) {
 
 	// Vue d'ensemble: every account.
 	mux.HandleFunc("GET /{$}", s.dashboard)
-	mux.HandleFunc("GET /anomalies", s.anomalies)
 	mux.HandleFunc("GET /changements", s.changes) // filtered by role
+	mux.HandleFunc("GET /anomalies", s.anomalies)
 
 	// Facturation.
 	mux.HandleFunc("GET /facturation/clients", s.space(bill, s.customers))
