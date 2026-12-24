@@ -85,6 +85,19 @@
   {{template "pager" $d.Pager}}
 </section>
 {{end}}
+{{if $d.Told}}
+<section class="card flush">
+  <header class="card-head"><h2>Sauvegardes indiquées à la main</h2><span class="muted small">Cairn ne les vérifie pas</span></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Machine</th><th>Où sont ses sauvegardes</th></tr></thead>
+    <tbody>{{range $d.Told}}
+    <tr><td><a class="strong" href="/infra/nodes/{{refURL .Ref}}">{{print .Name}}</a></td><td class="wrap">{{if .Machine.Backups}}{{print .Machine.Backups}}{{else}}<span class="muted">non renseigné</span>{{end}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
 {{end}}
 
 {{define "backupState"}}{{if eq .State "failed"}}<span class="badge badge-bad">{{if eq .Verified "failed"}}Vérification ratée{{else}}Échec{{end}}</span>{{else if eq .State "running"}}<span class="badge badge-info">En cours</span>{{else if eq .State "verified"}}<span class="badge badge-ok">{{icon "check"}}Vérifiée</span>{{else}}<span class="badge badge-ok">Réussie</span>{{end}}{{if .Protected}} <span class="badge badge-muted" title="Protégée contre la suppression">{{icon "lock"}}</span>{{end}}{{if .Encrypted}} <span class="badge badge-muted">chiffrée</span>{{end}}{{end}}

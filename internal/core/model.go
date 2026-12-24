@@ -57,6 +57,11 @@ type Service struct {
 	PanelType     string        `json:"panel_type,omitempty"`  // e.g. "pterodactyl"
 	ServerHint    string        `json:"server_hint,omitempty"` // native panel server id, if known
 	IPs           []netip.Addr  `json:"ips,omitempty"`
+
+	// Typed in the console only (see manual.go).
+	CustomerRef string `json:"customer_ref,omitempty"`
+	HostRef     string `json:"host_ref,omitempty"` // the server or the machine it runs on
+	Note        string `json:"note,omitempty"`
 }
 
 // Server is a panel or hypervisor workload.
@@ -83,6 +88,7 @@ type Node struct {
 	// Maintenance: the panel does not place new servers on this node.
 	Maintenance bool       `json:"maintenance,omitempty"`
 	Resources   *Resources `json:"resources,omitempty"` // panel nodes; nil: unknown
+	Machine     *Machine   `json:"machine,omitempty"`   // typed in the console
 }
 
 // Resources is what a panel node offers and what its servers were promised

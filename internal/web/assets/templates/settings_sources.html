@@ -1,6 +1,7 @@
 {{define "content"}}
 {{$d := .Data}}{{$write := .Viewer.CanWrite "settings"}}
 {{template "settingsTabs" "sources"}}
+{{if not $d.Only}}
 <section class="card flush">
   <header class="card-head"><h2>Systèmes branchés</h2></header>
   {{if $d.Sources}}
@@ -28,6 +29,7 @@
   <div class="empty">{{icon "plug"}}<p>Aucun système branché. Cairn marche aussi seul : comptabilité, échéances, page de statut, annonces et équipe sont déjà utilisables.</p></div>
   {{end}}
 </section>
+{{else}}<p><a href="/systeme/reglages/systemes">Voir tous les systèmes</a>{{with $d.Back}} · <a href="{{.}}">Revenir à la page</a>{{end}}</p>{{end}}
 
 {{range $d.Groups}}
 <section class="card flush">
@@ -39,7 +41,7 @@
     <tr>
       <td><span class="strong">{{.Label}}</span></td>
       <td class="wrap">{{.Adds}}</td>
-      <td>{{if $write}}<div class="row-actions"><a class="btn btn-ghost btn-sm push" href="/systeme/reglages/systemes/nouveau?type={{.Type}}">{{icon "plus"}}Brancher</a></div>{{end}}</td>
+      <td>{{if and (eq .Type "dir") (not $d.Folders)}}<span class="sub">Demande d'abord, sur la machine de Cairn, la variable CAIRN_BACKUP_DIRS avec les dossiers permis. Sans cette liste, un compte de la console pourrait faire lire n'importe quel dossier.</span>{{else if $write}}<div class="row-actions"><a class="btn btn-ghost btn-sm push" href="/systeme/reglages/systemes/nouveau?type={{.Type}}{{with $d.Back}}&amp;retour={{.}}{{end}}">{{icon "plus"}}Brancher</a></div>{{end}}</td>
     </tr>
     {{end}}
     </tbody>

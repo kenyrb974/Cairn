@@ -62,7 +62,8 @@ Filtres : période (`-from`, `-to`, `-year`), source de facturation, offre, nœu
 de charge. Sortie tableau, JSON ou CSV.
 
 Par nœud : CA des services rattachés à ce nœud (via les liens service ↔ serveur ↔ nœud
-de l'inventaire) moins le coût du nœud et de sa licence : rentabilité par machine.
+de l'inventaire) moins le coût du nœud et de sa licence : rentabilité par machine. Le coût d'un VPS ou d'une
+machine saisi à la main dans la console compte de la même façon : ne le déclare pas une seconde fois dans les réglages des finances.
 
 ## 5. Échéances, impayés et règlements
 

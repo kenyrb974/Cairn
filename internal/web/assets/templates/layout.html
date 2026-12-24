@@ -79,6 +79,7 @@
     {{end}}
 
     <main id="contenu" class="content">
+      {{with .Adds}}<div class="toolbar">{{range .}}<a class="btn{{if not .Main}} btn-ghost{{end}}" href="{{.URL}}">{{icon "plus"}}{{.Label}}</a>{{end}}</div>{{end}}
       {{template "content" .}}
     </main>
     <footer class="footer">Cairn · Apache-2.0 · {{.Year}} · {{if .Viewer.Anonymous}}Console en lecture seule tant qu'aucun compte n'existe.{{else}}Chaque action est confirmée puis inscrite dans l'historique.{{end}}</footer>

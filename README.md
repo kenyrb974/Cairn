@@ -76,10 +76,14 @@ go run ./cmd/cairn web                                 # http://127.0.0.1:8080
 - **Tâches automatiques** : Cairn relit les systèmes toutes les 15 minutes, et fait seul les rapports et rappels que tu actives. Après un arrêt, une tâche
   manquée est rattrapée une fois. La suspension des impayés reste en simulation tant qu'un administrateur ne confirme pas le contraire.
 - **Alertes** et **Finances** : ce que contenaient la section `alerts` de `cairn.json` et `finance.json`.
+- **Saisie à la main** : les boutons « Ajouter » des pages Clients, Services et Machines enregistrent un client, un service ou un VPS (fournisseur, adresse,
+  coût, client, renouvellement, emplacement des sauvegardes) sans système branché. Ces fiches portent la mention « Saisi à la main » et ne sont jamais
+  suspendues par Cairn. Aucun mot de passe ni clé SSH n'est demandé.
 
 **Console ou fichiers ?** Ce qui est réglé dans la console gagne ; les fichiers valent pour le reste et ne sont jamais modifiés. Un bouton reprend
 tout ce qui vient des fichiers. Ensuite, réduis `cairn.json` à sa section `store`, ou retire-le si `CAIRN_MONGO_URI` suffit : tant qu'il liste
-des sources, leurs variables d'environnement restent obligatoires au démarrage. Un dossier de sauvegardes (`dir`) ne se déclare que dans `cairn.json`.
+des sources, leurs variables d'environnement restent obligatoires au démarrage. Un dossier de sauvegardes (`dir`)
+ne se choisit dans la console que parmi ceux autorisés par `CAIRN_BACKUP_DIRS` (voir [docs/BACKUPS.md](docs/BACKUPS.md)).
 
 Les secrets sont chiffrés avant d'être enregistrés et ne sont plus jamais affichés. Sauvegarde la clé (`cairn.key` ou `CAIRN_SECRET_KEY`).
 

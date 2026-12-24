@@ -179,6 +179,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /facturation/import", s.writer(fin, s.syncPayments))
 
 	// Infra.
+	s.manualRoutes(mux)
 	mux.HandleFunc("GET /infra/capacite", s.space(infr, s.capacity))
 	mux.HandleFunc("GET /infra/serveurs", s.space(infr, s.servers))
 	mux.HandleFunc("GET /infra/serveurs/{ref}", s.space(infr, s.server))
@@ -342,7 +343,8 @@ type view struct {
 	Year     int
 	Viewer   *viewer
 	Flash    *flash
-	Back     string // this page's path, for forms that come back to it
+	Adds     []pageAdd // what can be added from this page
+	Back     string    // this page's path, for forms that come back to it
 	Data     any
 }
 
@@ -445,6 +447,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	}
 	if status == http.StatusOK {
 		v.Needs = s.needs(v.Nav, v.Snapshot.Kinds)
+		v.Adds = s.pageAdds(r.URL.Path, v.Viewer)
 	}
 	if v.Viewer.sessionID != "" && v.Flash == nil {
 		v.Flash = s.sessions.takeFlash(v.Viewer.sessionID)
@@ -508,11 +511,12 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 func (s *Server) loadInventory(ctx context.Context) (*core.Inventory, snapshotInfo, error) {
 	inv, err := s.Store.LatestInventory(ctx)
 	if errors.Is(err, store.ErrNotFound) {
-		return &core.Inventory{}, snapshotInfo{}, nil
+		return s.withManual(&core.Inventory{}), snapshotInfo{}, nil
 	}
 	if err != nil {
 		return nil, snapshotInfo{}, err
 	}
+	inv = s.withManual(inv) // an entry shows at once, without reading the sources again
 	age := s.Now().Sub(inv.CollectedAt)
 	return inv, snapshotInfo{
 		Present: true,
@@ -549,7 +553,10 @@ func (s *Server) settings() (*finance.Settings, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, nil
 		}
-		return f, err
+		if err != nil {
+			return nil, err
+		}
+		return s.Settings.State().WithMachineCosts(f), nil
 	}
 	if s.SettingsPath == "" {
 		return nil, nil

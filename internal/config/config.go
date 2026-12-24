@@ -96,6 +96,9 @@ type Config struct {
 	// KeyFile seals the tokens entered in the console; default: cairn.key
 	// next to this file. The CAIRN_SECRET_KEY variable replaces it.
 	KeyFile string `json:"key_file,omitempty"`
+	// BackupDirs are the folders of this machine that the console may list
+	// as backup sources, from CAIRN_BACKUP_DIRS.
+	BackupDirs []string `json:"-"`
 }
 
 // Load reads the file, resolves secrets from the environment and validates.
@@ -119,8 +122,20 @@ func Load(path string, getenv func(string) string) (*Config, error) {
 	return &c, nil
 }
 
+// BackupDirsEnv lists the folders the console may use, separated like PATH
+// (":" on Linux, ";" on Windows). Only who runs Cairn can set it: an
+// account of the console never chooses a path of the machine.
+const BackupDirsEnv = "CAIRN_BACKUP_DIRS"
+
 func (c *Config) resolve(getenv func(string) string) error {
 	var errs []error
+	c.BackupDirs = nil
+	for _, d := range filepath.SplitList(getenv(BackupDirsEnv)) {
+		// Only the full path of a folder, never a whole disk.
+		if d = filepath.Clean(strings.TrimSpace(d)); filepath.IsAbs(d) && filepath.Dir(d) != d {
+			c.BackupDirs = append(c.BackupDirs, d)
+		}
+	}
 	seen := map[string]bool{}
 	for i := range c.Sources {
 		s := &c.Sources[i]

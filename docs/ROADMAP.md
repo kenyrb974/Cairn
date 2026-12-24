@@ -10,6 +10,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 3 | B2. Fondations | Actions interrompues, version de schéma, `/readyz`, CI (accès concurrents, MongoDB, analyse, vulnérabilités, Windows) | Une base existante se met à jour sans perte | Testé |
 | 4 | Fonctions réunies avec le noyau | Statut public, style Granit, recherche, capacité, pannes, rôles, comptabilité, changements, Cloudflare, banque | Tous les tests passent ensemble | Testé |
 | 4 bis | Configuration dans la console | Systèmes, tâches, alertes, finances, reprise des fichiers, démarrage sans `cairn.json` | Un Cairn vide se configure sans fichier | Testé |
+| 4 ter | Saisie à la main | Clients, services, VPS et machines ajoutés depuis les pages, boutons « Ajouter », dossiers de sauvegardes autorisés | Un hébergeur sans outil branché tient son parc dans Cairn | Testé |
 | 5 | C. Base des extensions | Processus séparés, contrat versionné, manifeste strict, identité, permissions, stockage isolé | Une extension en panne n'affecte pas Cairn | À faire |
 | 6 | D. SDK et événements | SDK Go, bus d'événements, API, commandes, section web | Contrats documentés et versionnés | À faire |
 | 7 | E. Validation | `cairn-extension-example` et ses scénarios de test | Tous les scénarios passent | À faire |

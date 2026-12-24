@@ -115,8 +115,8 @@ func TestRefusedSources(t *testing.T) {
 		new  bool
 		want error
 	}{
-		"folder":        {config.Source{Name: "x", Type: "dir", Path: "/etc"}, true, ErrType},
-		"folder edit":   {config.Source{Name: "disk", Path: "/etc"}, false, ErrType},
+		"folder":        {config.Source{Name: "x", Type: "dir", Path: "/etc"}, true, ErrDir},
+		"folder edit":   {config.Source{Name: "disk", Path: "/etc"}, false, ErrDir},
 		"taken":         {config.Source{Name: "main", Type: "whmcs"}, true, ErrExists},
 		"name":          {config.Source{Name: "a:b", Type: "whmcs"}, true, ErrName},
 		"no token":      {config.Source{Name: "x", Type: "pelican", URL: "https://x.example.com"}, true, ErrSecret},

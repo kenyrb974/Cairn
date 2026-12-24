@@ -153,7 +153,7 @@ func (s *Server) settingsOverview(w http.ResponseWriter, r *http.Request) {
 		} else if !src.Paused {
 			active++
 		}
-		if src.Type == "dir" {
+		if src.Type == "dir" && src.Origin == settings.File {
 			d.OnlyFile = append(d.OnlyFile, src.Name)
 		}
 	}
@@ -263,6 +263,9 @@ const (
 	groupBackup  = "Sauvegardes"
 )
 
+// groupSlugs name the groups in the address of the "add" buttons.
+var groupSlugs = map[string]string{"facturation": groupBilling, "machines": groupPanel, "sauvegardes": groupBackup}
+
 var sourceInfos = []sourceInfo{
 	{Type: "clientxcms", Label: "ClientXCMS", Group: groupBilling, Adds: "Tes clients, leurs services, les échéances et les paiements.",
 		Example: "https://clients.example.com", Secret: "Clé d'API",
@@ -300,6 +303,9 @@ var sourceInfos = []sourceInfo{
 	{Type: "gdrive", Label: "Google Drive", Group: groupBackup, Adds: "Les fichiers de sauvegarde d'un dossier Google Drive.",
 		Secret: "Clé du compte de service (JSON)", Fields: []string{"backup", "gdrive"},
 		Help: "Colle le contenu du fichier JSON, puis partage le dossier en lecture avec l'adresse du compte de service."},
+	{Type: "dir", Label: "Dossier de cette machine", Group: groupBackup, Adds: "Les fichiers de sauvegarde d'un dossier : partage réseau, SFTP ou disque monté.",
+		Fields: []string{"backup", "dir"},
+		Help:   "Cairn liste les fichiers de ce dossier sans jamais les ouvrir. La liste des dossiers permis se règle sur la machine, avec la variable CAIRN_BACKUP_DIRS."},
 }
 
 func sourceInfoOf(typ string) (sourceInfo, bool) {
@@ -326,6 +332,9 @@ type sourceLine struct {
 type sourceListData struct {
 	Sources []sourceLine
 	Groups  []sourceGroup
+	Only    bool   // opened from a page, to connect one kind of system
+	Back    string // that page
+	Folders bool   // the machine allows at least one folder
 }
 
 func (s *Server) sourceList(w http.ResponseWriter, r *http.Request) {
@@ -342,12 +351,16 @@ func (s *Server) sourceList(w http.ResponseWriter, r *http.Request) {
 	for _, e := range inv.Errors {
 		failed[e.Source] = e.Err
 	}
-	d := sourceListData{Groups: sourceGroups()}
+	d := sourceListData{Groups: sourceGroups(), Back: backParam(r, ""), Folders: len(s.Settings.File.BackupDirs) > 0}
+	if only, ok := groupSlugs[r.URL.Query().Get("groupe")]; ok {
+		d.Only = true
+		d.Groups = slices.DeleteFunc(d.Groups, func(g sourceGroup) bool { return g.Label != only })
+	}
 	for _, src := range s.Settings.State().Sources {
 		info, _ := sourceInfoOf(src.Type)
 		l := sourceLine{Name: src.Name, Label: info.Label, Address: src.URL, Origin: originLabels[src.Origin], Paused: src.Paused,
 			Pausable: true, Removable: src.Origin == settings.Console}
-		if src.Type != "dir" {
+		if src.Type != "dir" || src.Origin == settings.Console {
 			l.URL = sourcesPath + "/" + url.PathEscape(src.Name)
 		}
 		x, read := stats[src.Name]
@@ -426,6 +439,8 @@ type sourceFormData struct {
 	FromFile  bool // it applies from cairn.json for now
 	Version   int
 	Links     []string
+	Folders   []string // of this machine, allowed by who runs Cairn
+	Back      string   // the page that asked for this system
 	Error     string
 	Force     bool // offer to save although the test failed
 	Action    string
@@ -434,7 +449,7 @@ type sourceFormData struct {
 func (s *Server) sourceFormData(r *http.Request) (sourceFormData, bool) {
 	name := r.PathValue("name")
 	st := s.Settings.State()
-	d := sourceFormData{New: name == "", Action: r.URL.Path}
+	d := sourceFormData{New: name == "", Action: r.URL.Path, Folders: s.Settings.File.BackupDirs, Back: backParam(r, "")}
 	for _, x := range st.Sources {
 		if x.Name != name && !config.IsBackup(x.Type) {
 			d.Links = append(d.Links, x.Name)
@@ -442,7 +457,7 @@ func (s *Server) sourceFormData(r *http.Request) (sourceFormData, bool) {
 	}
 	if d.New {
 		info, ok := sourceInfoOf(r.FormValue("type"))
-		if !ok {
+		if !ok || info.Type == "dir" && len(d.Folders) == 0 {
 			return d, false
 		}
 		d.Info, d.In.Type = info, info.Type
@@ -452,7 +467,7 @@ func (s *Server) sourceFormData(r *http.Request) (sourceFormData, bool) {
 		return d, true
 	}
 	src, ok := st.Source(name)
-	if !ok {
+	if !ok || src.Type == "dir" && src.Origin == settings.File {
 		return d, false
 	}
 	info, ok := sourceInfoOf(src.Type)
@@ -513,7 +528,7 @@ func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request) {
 	d.In.PanelType, d.In.Account = v("panel_type"), v("account")
 	d.In.Bucket, d.In.Prefix, d.In.Region, d.In.Addressing = v("bucket"), v("prefix"), v("region"), v("addressing")
 	d.In.Folder, d.In.Drive, d.In.Datastore, d.In.Storage = v("folder"), v("drive"), v("datastore"), v("storage")
-	d.In.Link, d.In.MaxAgeRaw = v("link"), v("max_age")
+	d.In.Link, d.In.MaxAgeRaw, d.In.Path = v("link"), v("max_age"), v("path")
 	in := d.In
 	in.CAPEM, in.Token, in.Identifier = d.CA, r.PostFormValue("token"), r.PostFormValue("identifier")
 	in.ClientToken = r.PostFormValue("client_token")
@@ -598,7 +613,7 @@ func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.collectAfter(ctx, actor, f)
 	s.notify(r, f)
-	http.Redirect(w, r, sourcesPath, http.StatusSeeOther)
+	http.Redirect(w, r, backParam(r, sourcesPath), http.StatusSeeOther)
 }
 
 // foundLines tells what a test could read.
@@ -675,12 +690,12 @@ var pageNeeds = map[string]struct {
 	Kinds []core.Kind
 	Text  string
 }{
-	"customers":      {[]core.Kind{core.KindBilling}, "Branche ClientXCMS ou WHMCS pour voir ici tes clients et ce qu'ils ont chez toi."},
-	"services":       {[]core.Kind{core.KindBilling}, "Branche ClientXCMS ou WHMCS pour voir ici ce que tu vends, les échéances et les suspensions."},
+	"customers":      {[]core.Kind{core.KindBilling, core.KindManual}, "Ajoute tes clients à la main, ou branche ClientXCMS ou WHMCS pour les voir arriver seuls."},
+	"services":       {[]core.Kind{core.KindBilling, core.KindManual}, "Ajoute tes services à la main, ou branche ClientXCMS ou WHMCS pour les voir arriver seuls."},
 	"debtors":        {[]core.Kind{core.KindBilling}, "Tu peux noter toi-même un paiement attendu. Branche ClientXCMS ou WHMCS pour que les factures en retard arrivent seules."},
 	"ledger":         {[]core.Kind{core.KindBilling}, "Tu peux inscrire toi-même recettes et achats. Branche ClientXCMS ou WHMCS pour que les paiements arrivent seuls."},
 	"servers":        {[]core.Kind{core.KindPanel}, "Branche Pterodactyl ou Pelican pour voir ici les serveurs de tes clients."},
-	"infrastructure": {[]core.Kind{core.KindPanel, core.KindHypervisor}, "Branche Pterodactyl, Pelican ou Proxmox VE pour voir ici tes machines et leur occupation."},
+	"infrastructure": {[]core.Kind{core.KindPanel, core.KindHypervisor, core.KindManual}, "Ajoute tes machines à la main, ou branche Pterodactyl, Pelican ou Proxmox VE pour voir aussi leur occupation."},
 	"capacity":       {[]core.Kind{core.KindPanel}, "Branche Pterodactyl ou Pelican pour savoir ici combien tu peux encore vendre sur chaque machine."},
 	"backups":        {[]core.Kind{core.KindBackup}, "Branche Proxmox Backup Server, un stockage S3 ou Google Drive pour vérifier ici que tout est sauvegardé."},
 	"network":        {[]core.Kind{core.KindNetwork}, "Branche Cloudflare pour voir ici tes domaines, leurs adresses et tes tunnels."},

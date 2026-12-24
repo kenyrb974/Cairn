@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/config"
+	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/httpx"
 	"github.com/kenyrb974/cairn/internal/store"
 )
@@ -18,10 +19,11 @@ import (
 // CloudflareAPI is the only address of a cloudflare source set here.
 const CloudflareAPI = "https://api.cloudflare.com/client/v4"
 
-// SourceTypes can be set in the console. "dir" is left out: it would let
-// an account of the console list the folders of the machine.
+// SourceTypes can be set in the console. A "dir" source only among the
+// folders of CAIRN_BACKUP_DIRS: an account of the console must not list any
+// folder of the machine.
 var SourceTypes = []string{"clientxcms", "whmcs", "pterodactyl", "pelican", "proxmox", "cloudflare",
-	"pterodactyl-backups", "pelican-backups", "proxmox-backups", "pbs", "s3", "gdrive"}
+	"pterodactyl-backups", "pelican-backups", "proxmox-backups", "pbs", "s3", "gdrive", "dir"}
 
 // fixedURL: these services have one address, the form does not ask for it.
 var fixedURL = map[string]string{"cloudflare": CloudflareAPI, "gdrive": config.GoogleAPI}
@@ -39,6 +41,9 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 	if isNew {
 		if !nameRe.MatchString(in.Name) {
 			return none, ErrName
+		}
+		if in.Name == core.ManualSource {
+			return none, ErrExists
 		}
 		if exists {
 			return none, ErrExists
@@ -62,6 +67,13 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 		return none, ErrType
 	}
 
+	if in.Type == "dir" && (exists && old.Origin == File || !slices.Contains(m.File.BackupDirs, in.Path)) {
+		return none, ErrDir
+	}
+	if in.Type != "dir" {
+		in.Path = ""
+	}
+
 	in.URL = strings.TrimSpace(in.URL)
 	if fixed := fixedURL[in.Type]; fixed != "" {
 		in.URL = fixed
@@ -69,7 +81,9 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 			in.URL = old.URL // another address can only come from cairn.json
 		}
 	}
-	if err := checkAddress(in.URL); err != nil {
+	if in.Type == "dir" {
+		in.URL = ""
+	} else if err := checkAddress(in.URL); err != nil {
 		return none, err
 	}
 
@@ -88,6 +102,10 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 		if d, err := config.ParseAge(in.MaxAgeRaw); err != nil || d < time.Hour {
 			return none, ErrMaxAge
 		}
+	}
+	if in.Type == "dir" { // nothing to sign in to
+		in.Token, in.Identifier, in.ClientToken, in.CAPEM = "", "", "", ""
+		return in, in.Resolve(secrets{}.get)
 	}
 	switch {
 	case in.Type == "s3" && in.Bucket == "":
@@ -167,6 +185,9 @@ func storedSource(s config.Source) config.Source {
 }
 
 func sourceSecrets(s config.Source) secrets {
+	if s.Type == "dir" {
+		return nil
+	}
 	out := secrets{"token": s.Token}
 	if s.Identifier != "" {
 		out["identifier"] = s.Identifier

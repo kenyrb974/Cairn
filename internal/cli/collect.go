@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/signal"
 	"slices"
@@ -66,6 +67,8 @@ type session struct {
 type sources struct {
 	adapters map[string]core.Collector
 	list     []core.Collector // what is collected: errors of console sources are explained
+	mapping  core.Mapping     // links set in the console, over those of mapping.json
+	manual   core.Manual      // typed in the console
 }
 
 func (s *session) sources() sources {
@@ -80,8 +83,8 @@ func (s *session) use(v sources) {
 	s.live = v
 }
 
-func newSources(list []core.Collector) sources {
-	v := sources{adapters: map[string]core.Collector{}, list: list}
+func newSources(list []core.Collector, mapping core.Mapping) sources {
+	v := sources{adapters: map[string]core.Collector{}, list: list, mapping: mapping}
 	for _, c := range list {
 		v.adapters[c.Name()] = c
 	}
@@ -118,8 +121,12 @@ type settingsFiles struct {
 
 // apply replaces the adapters by those of the settings in force.
 func (s *session) apply(state *settings.State) {
-	v := sources{adapters: map[string]core.Collector{}}
-	var names []string
+	v := sources{adapters: map[string]core.Collector{}, mapping: maps.Clone(s.mapping), manual: state.Manual()}
+	if v.mapping == nil {
+		v.mapping = core.Mapping{}
+	}
+	maps.Copy(v.mapping, state.Links)
+	names := []string{core.ManualSource}
 	for _, src := range state.Sources {
 		names = append(names, src.Name)
 		if src.Paused {
@@ -163,7 +170,7 @@ func (f *collectFlags) open(env Env) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &session{cfg: cfg, mapping: mapping, live: newSources(list)}, nil
+	return &session{cfg: cfg, mapping: mapping, live: newSources(list, mapping)}, nil
 }
 
 // defaultConfig may be missing: with CAIRN_MONGO_URI set, everything else
@@ -182,11 +189,12 @@ func (f *collectFlags) context() (context.Context, context.CancelFunc) {
 }
 
 func (s *session) collect(ctx context.Context) *core.Inventory {
-	list := s.sources().list
+	src := s.sources()
+	list := src.list
 	if s.linker != nil {
 		list = append(slices.Clone(list), s.linker.Collectors(ctx)...)
 	}
-	return core.Collect(ctx, list, s.mapping, time.Now)
+	return core.WithManual(core.Collect(ctx, list, src.mapping, time.Now), src.manual)
 }
 
 // collect loads the configuration and reads every source.

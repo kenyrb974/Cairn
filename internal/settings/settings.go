@@ -78,6 +78,7 @@ var (
 	ErrLink        = UserError("Le système lié n'existe pas.")
 	ErrMaxAge      = UserError("Âge maximal invalide : écris par exemple 48h ou 8d, une heure au moins.")
 	ErrBucket      = UserError("Il manque le nom du bucket.")
+	ErrDir         = UserError("Ce dossier n'est pas dans la liste autorisée sur la machine de Cairn (variable CAIRN_BACKUP_DIRS).")
 	ErrFolder      = UserError("Il manque l'identifiant du dossier Google Drive.")
 	ErrEvents      = UserError("Choisis au moins un type d'alerte.")
 	ErrChat        = UserError("Il manque l'identifiant de la conversation Telegram.")
@@ -118,6 +119,11 @@ type State struct {
 	Tasks       *tasks.Config // never nil
 	TasksOrigin Origin
 	TasksMeta   store.Setting
+
+	Customers []Entry[ManualCustomer] // typed in the console, sorted by name
+	Machines  []Entry[ManualMachine]
+	Services  []Entry[ManualService]
+	Links     core.Mapping // service -> server, set by an administrator
 
 	finance     *finance.Settings
 	FinanceMeta store.Setting
@@ -256,6 +262,9 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 		if err == nil {
 			err = s.Source.Resolve(sec.get)
 		}
+		if s.Type == "dir" && !slices.Contains(m.File.BackupDirs, s.Path) {
+			err = ErrDir // no longer allowed
+		}
 		s.Err = err
 		st.Sources = append(st.Sources, s)
 	}
@@ -327,6 +336,7 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 		}
 		st.finance, st.FinanceMeta = f, v
 	}
+	st.manual(list, bad)
 	return st, nil
 }
 

@@ -30,5 +30,7 @@ rem (celles de Pterodactyl utilisent la meme cle client) :
 rem set "CAIRN_PBS_TOKEN="
 rem set "CAIRN_B2_KEY_ID="
 rem set "CAIRN_B2_SECRET="
+rem Dossiers que la console peut lister, chemins complets separes par un point-virgule :
+rem set "CAIRN_BACKUP_DIRS=D:\sauvegardes;Z:\nas"
 rem Chemin de la cle JSON du compte de service Google, hors du dossier cairn :
 rem set "CAIRN_GDRIVE_KEY=C:\Users\toi\.cairn\gdrive-sa.json"

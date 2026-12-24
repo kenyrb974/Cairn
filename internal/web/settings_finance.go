@@ -34,6 +34,7 @@ type financeFormData struct {
 	Version    int
 	Origin     settings.Origin
 	Error      string
+	Back       string // the page that sent here
 }
 
 var (
@@ -286,13 +287,16 @@ func financeFromForm(v url.Values, base *finance.Settings) (*finance.Settings, e
 }
 
 func (s *Server) renderFinanceForm(w http.ResponseWriter, r *http.Request, status int, v url.Values, version int, problem string) {
-	d := financeFormData{V: v, Version: version, Origin: s.Settings.FinanceOrigin(), Error: problem, Methods: formMethods, Accounts: s.accounts(r.Context()),
+	d := financeFormData{V: v, Version: version, Origin: s.Settings.FinanceOrigin(), Error: problem, Back: backParam(r, ""), Methods: formMethods, Accounts: s.accounts(r.Context()),
 		Activities: options(v.Get("activity"), "bic_services", "Prestations de services (hébergement)", "bic_sales", "Vente de marchandises",
 			"bnc", "Profession libérale", "bnc_cipav", "Profession libérale, caisse Cipav"),
 		Every: options(v.Get("dues"), "", "Ne pas suivre", finance.Monthly, "Tous les mois", finance.Quarterly, "Tous les trimestres"),
 		Nodes: withBlanks(formRows(v, "node", nodeCols)), Offers: withBlanks(formRows(v, "offer", offerCols)), Recurring: withBlanks(formRows(v, "rec", recurringCols))}
 	if inv, _, err := s.loadInventory(r.Context()); err == nil {
 		for _, n := range inv.Nodes {
+			if n.Ref.Manual() {
+				continue // its cost is on its own page
+			}
 			label := n.Name
 			if label == "" {
 				label = n.FQDN
@@ -310,7 +314,20 @@ func (s *Server) financeSettings(w http.ResponseWriter, r *http.Request) {
 		s.Logf("web: finance: %v", err)
 		problem = "Les réglages actuels sont illisibles : remplis ce formulaire pour les remplacer."
 	}
-	s.renderFinanceForm(w, r, http.StatusOK, financeValues(f), s.Settings.State().FinanceMeta.Version, problem)
+	v := financeValues(f)
+	// "Add the cost" of a machine: its line is ready to be filled.
+	if ref := r.URL.Query().Get("machine"); ref != "" && !slices.Contains(v["node_inventory"], ref) {
+		if inv, _, err := s.loadInventory(r.Context()); err == nil {
+			for _, n := range inv.Nodes {
+				if n.Ref.String() == ref && !n.Ref.Manual() {
+					for _, c := range nodeCols {
+						v.Add("node_"+c, map[string]string{"name": firstNonEmpty(n.Name, n.FQDN), "panel": n.Ref.System, "inventory": ref}[c])
+					}
+				}
+			}
+		}
+	}
+	s.renderFinanceForm(w, r, http.StatusOK, v, s.Settings.State().FinanceMeta.Version, problem)
 }
 
 func (s *Server) financeSettingsSave(w http.ResponseWriter, r *http.Request) {
@@ -334,7 +351,7 @@ func (s *Server) financeSettingsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notify(r, &flash{Tone: "ok", Title: "Finances enregistrées."})
-	http.Redirect(w, r, financePath, http.StatusSeeOther)
+	http.Redirect(w, r, backParam(r, financePath), http.StatusSeeOther)
 }
 
 func (s *Server) financeSettingsReset(w http.ResponseWriter, r *http.Request) {

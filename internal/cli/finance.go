@@ -64,7 +64,11 @@ func (f *financeFlags) load(env Env) (*finance.Settings, error) {
 	defer cancel()
 	defer s.withConsole(ctx, env, settingsFiles{finance: f.settings})()
 	if s.settings != nil {
-		return s.settings.Finance()
+		set, err := s.settings.Finance()
+		if err != nil {
+			return nil, err
+		}
+		return s.settings.State().WithMachineCosts(set), nil
 	}
 	return finance.LoadSettings(f.settings)
 }

@@ -1,6 +1,13 @@
 {{define "content"}}
 {{$d := .Data}}
 {{template "refresh" .}}
+{{if $d.Machines}}
+<section class="card flush">
+  <header class="card-head"><h2>VPS et machines saisis à la main</h2><span class="muted small">Cairn ne s'y connecte pas : ce sont tes indications</span></header>
+  {{template "machineTable" (dict "Rows" $d.Machines "View" $)}}
+</section>
+{{end}}
+
 <section>
   <header class="section-head"><h2>Nodes des panels</h2><span class="muted small">Place occupée et serveurs hébergés</span></header>
   {{if $d.PanelNodes}}
@@ -21,7 +28,7 @@
         <div><dt>Coût mensuel</dt><dd><strong>{{money .Monthly}}</strong></dd></div>
         <div><dt>Dont licence</dt><dd>{{money .License}}</dd></div>
         {{else}}
-        <div><dt>Coût mensuel</dt><dd class="muted">non déclaré</dd></div>
+        <div><dt>Coût mensuel</dt><dd class="muted">{{if $.Viewer.CanWrite "settings"}}<a href="/systeme/reglages/finances?machine={{.Node.Ref}}&amp;retour=/infra/nodes#couts">Ajouter le coût</a>{{else}}non déclaré{{end}}</dd></div>
         {{end}}{{end}}
       </dl>
       {{range .Findings}}<p class="node-issue">{{template "sevBadge" .Severity}} <span title="{{.Message}}">{{rule .Code}}</span></p>{{end}}

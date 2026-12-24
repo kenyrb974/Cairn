@@ -18,28 +18,36 @@ import (
 
 func (s *Server) funcs() template.FuncMap {
 	return template.FuncMap{
-		"money":     func(c finance.Cents) string { return c.String() },
-		"neg":       func(c finance.Cents) bool { return c < 0 },
-		"date":      func(t time.Time) string { return s.fmtTime(t, "02/01/2006") },
-		"datetime":  func(t time.Time) string { return s.fmtTime(t, "02/01/2006 15:04") },
-		"day":       func(d finance.Date) string { return d.Format("02/01/2006") },
-		"iso":       func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
-		"month":     monthLabel,
-		"status":    statusLabel,
-		"tone":      statusTone,
-		"sev":       sevLabel,
-		"sevTone":   sevTone,
-		"system":    systemLabel,
-		"kind":      kindLabel,
-		"linkLabel": linkLabel,
-		"refURL":    refURL,
-		"ips":       joinIPs,
-		"pct":       pct,
-		"rate":      rateLabel,
-		"icon":      icon,
-		"join":      strings.Join,
-		"negate":    func(c finance.Cents) finance.Cents { return -c },
-		"pathEsc":   url.PathEscape,
+		"money":       func(c finance.Cents) string { return c.String() },
+		"neg":         func(c finance.Cents) bool { return c < 0 },
+		"date":        func(t time.Time) string { return s.fmtTime(t, "02/01/2006") },
+		"datetime":    func(t time.Time) string { return s.fmtTime(t, "02/01/2006 15:04") },
+		"day":         func(d finance.Date) string { return d.Format("02/01/2006") },
+		"iso":         func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+		"month":       monthLabel,
+		"status":      statusLabel,
+		"tone":        statusTone,
+		"sev":         sevLabel,
+		"sevTone":     sevTone,
+		"system":      systemLabel,
+		"kind":        kindLabel,
+		"linkLabel":   linkLabel,
+		"refURL":      refURL,
+		"ips":         joinIPs,
+		"pct":         pct,
+		"rate":        rateLabel,
+		"icon":        icon,
+		"join":        strings.Join,
+		"negate":      func(c finance.Cents) finance.Cents { return -c },
+		"pathEsc":     url.PathEscape,
+		"machineType": machineTypeLabel,
+		"dict": func(kv ...any) map[string]any {
+			m := map[string]any{}
+			for i := 0; i+1 < len(kv); i += 2 {
+				m[kv[i].(string)] = kv[i+1]
+			}
+			return m
+		},
 		"live":      func() bool { return s.Operator != nil },
 		"has":       func(list []string, v string) bool { return slices.Contains(list, v) },
 		"truncate":  truncate,
@@ -105,7 +113,7 @@ func (s *Server) funcsFor(lang string) template.FuncMap {
 		return m
 	}
 	m["tr"] = c.value
-	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "stateLabel", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "powerLabel", "hostMethod", "problemLabel"} {
+	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "stateLabel", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "powerLabel", "machineType", "hostMethod", "problemLabel"} {
 		if fn, ok := m[name]; ok {
 			m[name] = translated(fn, c)
 		}
@@ -214,7 +222,7 @@ var systemNames = map[string]string{
 	"plesk":               "Plesk",
 	"cpanel":              "cPanel",
 	"directadmin":         "DirectAdmin",
-	"manual":              "Saisie manuelle",
+	"manual":              "Saisi à la main",
 	"bank":                "Relevé bancaire",
 	"bill":                "Échéance",
 }
@@ -241,6 +249,8 @@ func kindLabel(k core.Kind) string {
 		return "Réseau"
 	case core.KindBackup:
 		return "Sauvegardes"
+	case core.KindManual:
+		return "Saisie dans Cairn"
 	}
 	return string(k)
 }

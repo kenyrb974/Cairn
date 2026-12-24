@@ -7,6 +7,7 @@
   <form class="form form-grid" method="post" action="{{$d.Action}}" autocomplete="off">
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
     <input type="hidden" name="version" value="{{$d.Version}}">
+    {{with $d.Back}}<input type="hidden" name="retour" value="{{print .}}">{{end}}
     {{if $d.New}}<input type="hidden" name="type" value="{{$i.Type}}">
     <label class="field"><span class="field-label">Nom dans Cairn</span><input name="name" value="{{print $in.Name}}" maxlength="32" pattern="[a-z0-9][a-z0-9_\-]*" required></label>{{end}}
     {{with $i.Example}}<label class="field"><span class="field-label">Adresse</span><input type="url" name="url" value="{{print $in.URL}}" placeholder="{{print .}}" maxlength="500" required></label>{{end}}
@@ -15,6 +16,8 @@
     <label class="field field-full"><span class="field-label">{{$i.Secret}}</span><textarea name="token" rows="5" spellcheck="false" autocomplete="off" {{if $d.HasSecret}}placeholder="Enregistré. Laisse vide pour le garder"{{else}}required{{end}}></textarea></label>
     <label class="field"><span class="field-label">Identifiant du dossier</span><input name="folder" value="{{print $in.Folder}}" maxlength="200" required></label>
     <label class="field"><span class="field-label">Drive partagé (facultatif)</span><input name="drive" value="{{print $in.Drive}}" maxlength="200"></label>
+    {{else if $i.Has "dir"}}
+    <label class="field"><span class="field-label">Dossier</span><select name="path" required>{{range $d.Folders}}<option value="{{print .}}" {{if eq $in.Path .}}selected{{end}}>{{print .}}</option>{{end}}</select></label>
     {{else}}
     <label class="field"><span class="field-label">{{$i.Secret}}</span><input type="password" name="token" autocomplete="new-password" maxlength="4000" {{if $d.HasSecret}}placeholder="Enregistré. Laisse vide pour le garder"{{else}}required{{end}}></label>
     {{end}}
@@ -48,9 +51,9 @@
     <div class="toolbar field-full">
       <button class="btn" type="submit" name="do" value="save">{{icon "check"}}Tester et enregistrer</button>
       {{if not $d.New}}<button class="btn btn-ghost" type="submit" name="do" value="test">{{icon "pulse"}}Tester seulement</button>{{end}}
-      <a class="btn btn-ghost" href="/systeme/reglages/systemes">Annuler</a>
+      <a class="btn btn-ghost" href="{{or $d.Back "/systeme/reglages/systemes"}}">Annuler</a>
     </div>
   </form>
-  <p class="hint">{{icon "lock"}}Le secret est chiffré avant d'être enregistré. Il n'est plus jamais affiché, et n'apparaît ni dans le journal ni dans l'historique.</p>
+  {{if not ($i.Has "dir")}}<p class="hint">{{icon "lock"}}Le secret est chiffré avant d'être enregistré. Il n'est plus jamais affiché, et n'apparaît ni dans le journal ni dans l'historique.</p>{{end}}
 </section>
 {{end}}

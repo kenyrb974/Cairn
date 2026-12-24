@@ -50,7 +50,7 @@
     <ul class="flash-lines">
       <li>L'adresse de la base MongoDB (<code>CAIRN_MONGO_URI</code>) : Cairn en a besoin pour ouvrir cette page.</li>
       <li>La clé qui chiffre les secrets (fichier <code>cairn.key</code>, ou <code>CAIRN_SECRET_KEY</code>). Sauvegarde-la : sans elle, il faut retaper tous les jetons.</li>
-      {{if $d.OnlyFile}}<li>Les dossiers de sauvegarde de cette machine : {{names $d.OnlyFile}}. Ils se déclarent dans <code>cairn.json</code>, pour qu'un compte de la console ne puisse pas faire lire n'importe quel dossier.</li>{{end}}
+      {{if $d.OnlyFile}}<li>Les dossiers de sauvegarde de cette machine : {{names $d.OnlyFile}}. Ils viennent de <code>cairn.json</code>. Pour les régler ici, autorise-les sur la machine avec la variable <code>CAIRN_BACKUP_DIRS</code>.</li>{{end}}
     </ul>
   </section>
 </div>

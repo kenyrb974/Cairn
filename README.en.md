@@ -75,10 +75,14 @@ go run ./cmd/cairn web                                 # http://127.0.0.1:8080
 - **Automatic tasks**: Cairn reads the systems every 15 minutes and makes the reports and reminders you turn on. After a stop, a missed task
   is done once. The suspension of late payers stays a simulation until an administrator confirms otherwise.
 - **Alerts** and **Finances**: what the `alerts` section of `cairn.json` and `finance.json` used to hold.
+- **Entered by hand**: the "Add" buttons of the Customers, Services and Machines pages save a customer, a service or a VPS (provider, address, cost,
+  customer, renewal, where its backups are) with no system connected. These entries are marked as entered by hand and Cairn never suspends them.
+  No password or SSH key is asked.
 
 **Console or files?** What is set in the console wins; the files apply to the rest and are never changed. One button copies everything that comes
 from the files. Then reduce `cairn.json` to its `store` section, or remove it when `CAIRN_MONGO_URI` is enough: as long as it lists sources, their
-environment variables are required at startup. A backup folder (`dir`) can only be declared in `cairn.json`.
+environment variables are required at startup. A backup folder (`dir`) can only be picked in
+the console among those allowed by `CAIRN_BACKUP_DIRS` (see [docs/BACKUPS.md](docs/BACKUPS.md)).
 
 Secrets are encrypted before being saved and never shown again. Back up the key (`cairn.key` or `CAIRN_SECRET_KEY`).
 

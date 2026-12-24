@@ -6,6 +6,7 @@
 <form class="form" method="post" action="/systeme/reglages/finances" autocomplete="off">
   <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
   <input type="hidden" name="version" value="{{$d.Version}}">
+    {{with $d.Back}}<input type="hidden" name="retour" value="{{print .}}">{{end}}
   <section class="card">
     <header class="card-head"><h2>Ton activité</h2><span class="muted small">Micro-entreprise, le seul régime calculé pour l'instant</span></header>
     <div class="form-grid">
@@ -43,7 +44,7 @@
   </section>
 
   <section class="card flush">
-    <header class="card-head"><h2>Tes machines et leur coût par mois</h2></header>
+    <header class="card-head"><h2 id="couts">Tes machines et leur coût par mois</h2></header>
     <div class="table-wrap">
     <table class="table table-form">
       <thead><tr><th>Nom</th><th>Panel</th><th>Loyer (€)</th><th>Licence (€)</th><th>Autre (€)</th><th>Depuis</th><th>Jusqu'au</th><th>Machine lue par Cairn</th></tr></thead>

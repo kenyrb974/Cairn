@@ -90,11 +90,21 @@ func emailKey(r core.SourceRef, email string) string {
 
 // customerOf finds the billing customer of a service.
 func (ix *index) customerOf(s core.Service) *core.Customer {
+	if s.CustomerRef != "" {
+		return ix.customerByRef(s.CustomerRef)
+	}
 	if s.CustomerEmail == "" {
 		return nil
 	}
 	if cs := ix.byEmail[emailKey(s.Ref, s.CustomerEmail)]; len(cs) == 1 {
 		return &cs[0]
+	}
+	return nil
+}
+
+func (ix *index) customerByRef(ref string) *core.Customer {
+	if c, ok := ix.customers[ref]; ok {
+		return &c
 	}
 	return nil
 }
@@ -137,12 +147,14 @@ func sevRank(s drift.Severity) int {
 
 type serviceRow struct {
 	core.Service
-	ServerURL string // "" when the viewer cannot open it
-	Customer  *core.Customer
-	Server    *core.Server
-	Link      *core.Link
-	Issues    int
-	Worst     drift.Severity
+	ServerURL  string // "" when the viewer cannot open it
+	Customer   *core.Customer
+	Server     *core.Server
+	Machine    *core.Node // it runs on it directly, without a panel server
+	MachineURL string
+	Link       *core.Link
+	Issues     int
+	Worst      drift.Severity
 }
 
 func (ix *index) serviceRow(s core.Service) serviceRow {
@@ -153,6 +165,9 @@ func (ix *index) serviceRow(s core.Service) serviceRow {
 			row.Server = &srv
 			row.ServerURL = ix.link(store.PermInfra, "/infra/serveurs/"+refURL(srv.Ref))
 		}
+	}
+	if n, ok := ix.nodes[s.HostRef]; ok {
+		row.Machine, row.MachineURL = &n, ix.link(store.PermInfra, "/infra/nodes/"+refURL(n.Ref))
 	}
 	fs := ix.findings[s.Ref.String()]
 	row.Issues, row.Worst = len(fs), worst(fs)
