@@ -26,19 +26,21 @@ type Adapter struct {
 }
 
 // New builds an adapter. system must be "pterodactyl" or "pelican".
-func New(name, system, baseURL, token string) (*Adapter, error) {
+// caFile may be empty; otherwise it is a PEM CA trusted for this source only.
+func New(name, system, baseURL, token, caFile string) (*Adapter, error) {
 	if system != "pterodactyl" && system != "pelican" {
 		return nil, fmt.Errorf("pterodactyl adapter: unsupported system %q", system)
 	}
-	return &Adapter{
-		name:    name,
-		system:  system,
-		baseURL: strings.TrimRight(baseURL, "/"),
-		http: httpx.New(map[string]string{
-			"Authorization": "Bearer " + token,
-			"Accept":        "application/json",
-		}),
-	}, nil
+	c := httpx.New(map[string]string{
+		"Authorization": "Bearer " + token,
+		"Accept":        "application/json",
+	})
+	if caFile != "" {
+		if err := c.WithCAFile(caFile); err != nil {
+			return nil, fmt.Errorf("%s %q: %w", system, name, err)
+		}
+	}
+	return &Adapter{name: name, system: system, baseURL: strings.TrimRight(baseURL, "/"), http: c}, nil
 }
 
 // WithClient replaces the HTTP client (tests).
