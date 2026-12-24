@@ -289,6 +289,25 @@ func TestChangedFilesDoNotRun(t *testing.T) {
 	}
 }
 
+// TestFirstCauseIsTold: when files change between two tries, the failure
+// before must not be hidden by that.
+func TestFirstCauseIsTold(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	timing := fast
+	timing.Backoff, timing.MaxBackoff = 500*time.Millisecond, 500*time.Millisecond
+	b := newBench(t, timing)
+	b.install(probeArchive(t, "exit"))
+	b.enable(probeID)
+	b.wait(probeID, "a first failure", func(st store.ExtensionStatus) bool { return st.Failures == 1 })
+	if err := os.WriteFile(filepath.Join(b.a.packageDir(probeID, "1.0.0"), "left-behind"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if st := b.waitState(probeID, StateFailed); !strings.Contains(st.Detail, "ont changé") || !strings.Contains(st.Detail, "goodbye") {
+		t.Errorf("detail %q", st.Detail)
+	}
+}
+
 func TestIncompatibleAfterCairnChanges(t *testing.T) {
 	t.Parallel()
 	b := newBench(t, fast)
@@ -499,6 +518,25 @@ func TestWithoutConfinement(t *testing.T) {
 	go b.sup.Run(ctx)
 	if st := b.waitState(probeID, StateFailed); !strings.Contains(st.Detail, "isoler") {
 		t.Error(st.Detail)
+	}
+}
+
+// TestWindowsEnvironment: what Windows needs is there, what Cairn knows is not.
+func TestWindowsEnvironment(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows only")
+	}
+	t.Setenv("CAIRN_SECRET_FOR_TEST", "adapter-token")
+	b := newBench(t, fast)
+	b.running("")
+	env := b.ask(probeID, "env", "")
+	for _, want := range []string{"SYSTEMROOT=", "SYSTEMDRIVE=", "PROGRAMDATA="} {
+		if !strings.Contains(env, want) {
+			t.Errorf("no %s in %s", want, env)
+		}
+	}
+	if strings.Contains(env, "adapter-token") {
+		t.Errorf("environment: %s", env)
 	}
 }
 

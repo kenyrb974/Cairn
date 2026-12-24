@@ -29,7 +29,7 @@ func Start(s Spec) (*Process, error) {
 	p := &Process{Level: LimitsOnly, done: make(chan struct{})}
 	p.cmd = exec.Command(s.Path, s.Args...)
 	p.cmd.Dir = s.Dir
-	p.cmd.Env = append([]string{"SYSTEMROOT=" + os.Getenv("SYSTEMROOT")}, s.Env...) // Windows programs do not start without it
+	p.cmd.Env = append(systemEnv(), s.Env...)
 	// Suspended until it is in the job: it cannot start anything before.
 	p.cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true,
 		CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NEW_PROCESS_GROUP | windows.BELOW_NORMAL_PRIORITY_CLASS}
@@ -58,6 +58,19 @@ func Start(s Spec) (*Process, error) {
 		windows.CloseHandle(job) // ends what is left in it
 	}()
 	return p, nil
+}
+
+// systemEnv copies what Windows itself needs, and more when asked, but
+// nothing of Cairn's. Without SYSTEMROOT programs do not start; without
+// SYSTEMDRIVE and PROGRAMDATA some system libraries create a folder really
+// named "%SystemDrive%" where they are, here among the extension's files.
+func systemEnv(more ...string) (env []string) {
+	for _, k := range append([]string{"SYSTEMROOT", "SYSTEMDRIVE", "PROGRAMDATA"}, more...) {
+		if v := os.Getenv(k); v != "" {
+			env = append(env, k+"="+v)
+		}
+	}
+	return env
 }
 
 func newJob(memory int64) (windows.Handle, error) {
@@ -146,14 +159,14 @@ func (p *Process) Usage() (Usage, error) {
 // Launch is only used on Linux.
 func Launch([]string) { os.Exit(126) }
 
+// Interpreter finds an interpreter. The usual Python of Windows is only
+// called "python".
 func Interpreter(name string) (string, []string, error) {
-	path, err := exec.LookPath(name)
-	if err != nil && name == "python3" {
-		path, err = exec.LookPath("python")
+	names := []string{name}
+	if name == "python3" {
+		names = append(names, "python")
 	}
-	if err != nil {
-		return "", nil, fmt.Errorf("%s n'est pas installé sur cette machine", name)
-	}
-	path, err = filepath.Abs(path)
+	env := systemEnv("PATH", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA")
+	path, err := findInterpreter(names, filepath.SplitList(os.Getenv("PATH")), env)
 	return path, nil, err
 }

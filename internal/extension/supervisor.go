@@ -364,6 +364,7 @@ func final(err error) error { return &finalError{StateFailed, err} }
 func (r *runner) run(ctx context.Context) {
 	t := r.s.Timing
 	var failures []time.Time
+	var last error
 	backoff := t.Backoff
 	for {
 		state := StateStarting
@@ -384,10 +385,14 @@ func (r *runner) run(ctx context.Context) {
 		}
 		var fe *finalError
 		if errors.As(err, &fe) {
+			if last != nil { // what came first may explain it
+				err = fmt.Errorf("%w. Panne précédente : %v", err, last)
+			}
 			r.setState(ctx, fe.state, err.Error())
 			r.alert(ctx, err)
 			return
 		}
+		last = err
 		if now.Sub(began) > t.FailureWindow {
 			backoff = t.Backoff
 		}
