@@ -410,6 +410,10 @@ func (s *Server) showApproval(w http.ResponseWriter, r *http.Request, status int
 	if d == nil {
 		return
 	}
+	if d.Pending == "" && !d.GrantedAt.IsZero() && d.RevokedAt == nil && status == http.StatusOK {
+		http.Redirect(w, r, extensionsPath+"/"+d.ID, http.StatusSeeOther) // nothing to approve
+		return
+	}
 	d.Error, d.Approve = problem, d.Version
 	if d.Pending != "" {
 		m, err := extension.ManifestOf(d.Extension, d.Pending)

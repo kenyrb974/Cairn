@@ -65,7 +65,6 @@ type Process struct {
 	Level  Level
 
 	cmd  *exec.Cmd
-	plat platformProcess
 	done chan struct{}
 	err  error
 }

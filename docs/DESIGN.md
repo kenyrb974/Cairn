@@ -279,7 +279,7 @@ type Store interface {
 }
 ```
 
-- Exception : les jetons des comptes Cloudflare liés dans la console sont en base, chiffrés (décision D13). La clé reste hors de la base : `cairn.key` à côté de `cairn.json` (`key_file` pour un autre chemin) ou `CAIRN_SECRET_KEY`.
+- Exception : les jetons des comptes Cloudflare liés dans la console sont en base, chiffrés (décision D13). La clé reste hors de la base : `cairn.key` à côté de `cairn.json` (`key_file` pour un autre chemin) ou `CAIRN_SECRET_KEY`. Les réglages secrets des extensions suivent la même règle (décision D17).
 - Au démarrage, Cairn refuse une URL en `http://` hors `localhost`.
 
 ## 9. Tests
@@ -305,11 +305,14 @@ internal/cflink/      comptes Cloudflare liés dans la console
 internal/audit/       journal d'audit
 internal/store/       interface Store, mongo/ et memory/
 internal/status/      page de statut, annonces, disponibilité
+internal/extension/   extensions : manifeste, installation, isolation, événements
+sdk/                  kit pour écrire une extension en Go, et son protocole
+examples/             extensions d'exemple
 internal/config/      lecture de cairn.json et des variables d'environnement
 adapters/pterodactyl/ premier adaptateur, réutilisé pour Pelican
 adapters/...          un dossier par système
 testdata/             fixtures des tests de contrat
-docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md
+docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, EXTENSIONS.md...
 ```
 
 ## 11. Décisions d'architecture
@@ -327,6 +330,7 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md
 - **D9. Alertes** : paquet `internal/alert`, canaux Discord (webhook), Telegram (Bot API), e-mail (SMTP avec TLS ou STARTTLS) et webhook JSON, déclarés dans la section `alerts` de `cairn.json`, secrets en variables d'environnement. Un `Monitor` compare chaque inventaire enregistré au précédent : sources en erreur et écarts de gravité haute sont envoyés quand ils apparaissent, rappelés après `repeat`, et signalés quand ils disparaissent. Les actions échouées (suspension, import, actualisation) sont toujours envoyées. L'état est gardé en mémoire : un redémarrage renvoie les problèmes en cours.
 - **D12. Page de statut** (24/12/2026) : `/statut`, servie hors de la console, privée par défaut. Les états viennent de l'inventaire enregistré (aucune sonde) et des incidents déclarés ; dans le doute, « non mesuré ». `cairn web` les note chaque minute sous forme de périodes (`status_periods`). Le modèle est dans `internal/status` ; la page publique passe par un type à part (`publicPage`) qui ne porte ni mesure, ni identifiant, ni auteur. Détails : STATUS.md.
 - **D13. Réseau** (24/12/2026) : `core.ResolveHosts` part des enregistrements DNS et des routes de tunnel et cherche le service derrière chaque nom, dans cet ordre : choix manuel, nom du node, domaine ou nom du service, adresse et port, adresse seule, premier mot du nom. Un lien par l'adresse d'un node ou par le premier mot du nom est « à confirmer » ; si plusieurs serveurs conviennent, Cairn les liste sans choisir. Les comptes liés dans la console (`cloudflare_accounts`) s'ajoutent aux sources de `cairn.json` pour toute commande qui enregistre l'inventaire ; un compte illisible devient une source en erreur. Jeton chiffré en AES-256-GCM, lié au nom du compte. Liens manuels dans `host_links`.
+- **D17. Extensions** (24/12/2026) : une extension est un programme à part, lancé et surveillé par `cairn web`, qui échange des lignes JSON-RPC 2.0 sur son entrée et sa sortie standard (`sdk/protocol`, version `v1`). Préféré à HTTP ou gRPC : aucun port à ouvrir, donc le réseau de l'extension peut être fermé en entier, et n'importe quel langage convient sans bibliothèque. Préféré aux greffons Go et à du code chargé dans Cairn : une panne ou une faille y toucherait tout. Isolation par Landlock, seccomp et limites de ressources, dans `internal/extension/sandbox` ; sans elle, Cairn refuse de lancer l'extension, sauf `allow_unconfined`. Permissions en liste fermée et en lecture seule. Ce que veut l'administrateur est écrit en base (`Admin`), et `cairn web` l'applique (`Supervisor`) : console et commandes suivent le même chemin. L'extension décrit ses pages, Cairn les dessine. Détails : EXTENSIONS.md, EXTENSION-SDK.md, EXTENSION-SECURITY.md, EVENTS.md.
 
 Notes techniques sur les adaptateurs :
 

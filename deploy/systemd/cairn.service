@@ -23,6 +23,9 @@ EnvironmentFile=/etc/cairn/cairn.env
 ExecStart=/usr/local/bin/cairn web -listen 127.0.0.1:8080 -tls-proxy -refresh 15m -finance /etc/cairn/finance.json
 # With scheduled tasks: add -tasks /etc/cairn/tasks.json, and set
 # "reports_dir": "/var/lib/cairn/reports" in that file.
+# With extensions: "extensions": {"dir": "/var/lib/cairn/extensions"} in
+# cairn.json. The one line to relax for those written for Node.js is
+# MemoryDenyWriteExecute, below.
 StateDirectory=cairn
 StateDirectoryMode=0750
 Restart=on-failure
@@ -31,7 +34,7 @@ RestartSec=5s
 TimeoutStopSec=75s
 
 # Hardening: Cairn only needs the network, to read /etc/cairn and to write
-# its reports in /var/lib/cairn.
+# its reports and extensions in /var/lib/cairn.
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

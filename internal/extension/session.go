@@ -23,7 +23,8 @@ type session struct {
 	granted   []string
 	config    map[string]string
 	tokenHash [sha256.Size]byte
-	revoked   atomic.Bool
+	revoked   atomic.Bool // the token no longer works
+	cut       atomic.Bool // because an administrator said so
 	ready     atomic.Bool
 	alerts    *bucket
 	storage   sync.Mutex // one write at a time, to count the quota

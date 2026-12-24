@@ -1,6 +1,6 @@
 // Package protocol is the contract between Cairn and an extension: JSON-RPC
 // 2.0 messages, one per line, on the extension's standard input and output.
-// docs/EXTENSIONS.md describes it for other languages.
+// docs/EXTENSION-SDK.md describes it for other languages.
 //
 // Both sides send requests and answer them. Everything here is part of the
 // v1 contract: fields may be added, never renamed or removed.

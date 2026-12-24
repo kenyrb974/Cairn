@@ -105,6 +105,7 @@ func (s *Supervisor) Cut(id string) {
 	s.mu.Unlock()
 	if r != nil {
 		if ses := r.current(); ses != nil {
+			ses.cut.Store(true)
 			ses.revoked.Store(true)
 		}
 	}
@@ -419,7 +420,7 @@ func (r *runner) run(ctx context.Context) {
 }
 
 func (r *runner) stopReason() string {
-	if ses := r.current(); ses != nil && ses.revoked.Load() {
+	if ses := r.current(); ses != nil && ses.cut.Load() {
 		return "accès révoqué"
 	}
 	return ""

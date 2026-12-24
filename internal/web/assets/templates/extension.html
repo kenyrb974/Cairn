@@ -15,8 +15,8 @@
       <div><dt>Signature</dt><dd>{{template "extSigner" $d}}</dd></div>
       <div><dt>Installée</dt><dd>{{datetime $d.Package.InstalledAt}}<span class="sub">{{print $d.Package.InstalledBy}} · {{print $d.Package.Source}}</span></dd></div>
       {{if $d.Alive}}
-      <div><dt>Mémoire</dt><dd>{{size $d.Status.MemoryBytes}}<span class="sub">{{size $d.MemoryMax}} au plus</span></dd></div>
-      <div><dt>Processeur</dt><dd>{{printf "%.0f" $d.Status.CPUPercent}} %<span class="sub">{{$d.CPUMax}} % d'un cœur au plus, en moyenne</span></dd></div>
+      {{if $d.Status.MemoryBytes}}<div><dt>Mémoire</dt><dd>{{size $d.Status.MemoryBytes}}<span class="sub">{{size $d.MemoryMax}} au plus</span></dd></div>
+      <div><dt>Processeur</dt><dd>{{printf "%.0f" $d.Status.CPUPercent}} %<span class="sub">{{$d.CPUMax}} % d'un cœur au plus, en moyenne</span></dd></div>{{end}}
       <div><dt>Isolation</dt><dd>{{if $d.Confined}}<span class="badge badge-ok">Complète</span>{{else}}<span class="badge badge-warn">Partielle</span>{{end}}</dd></div>
       {{end}}
       {{with $d.Manifest.Homepage}}<div><dt>Site</dt><dd><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{print .}}</a></dd></div>{{end}}

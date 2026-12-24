@@ -49,7 +49,9 @@ func TestLifeCycle(t *testing.T) {
 	if err := b.a.Disable(t.Context(), "keny", probeID); err != nil {
 		t.Fatal(err)
 	}
-	b.waitState(probeID, StateDisabled)
+	if st := b.waitState(probeID, StateDisabled); st.Detail != "" {
+		t.Errorf("detail %q", st.Detail)
+	}
 	if v, err := b.st.ExtensionData(t.Context(), probeID, "stopped"); err != nil || string(v) != "true" {
 		t.Errorf("not stopped in order: %s %v", v, err)
 	}
@@ -58,6 +60,15 @@ func TestLifeCycle(t *testing.T) {
 	}
 	if list, _ := b.st.Extensions(t.Context()); len(list) != 0 {
 		t.Error("still installed")
+	}
+	if keys, _ := b.st.ExtensionKeys(t.Context(), probeID, "", 10); len(keys) != 0 {
+		t.Errorf("data left: %v", keys)
+	}
+	if _, err := os.Stat(filepath.Join(b.a.Dir, "packages", probeID)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("programs left: %v", err)
+	}
+	if lines, _ := ReadLog(b.a.Dir, probeID, 10); len(lines) != 0 {
+		t.Errorf("journal left: %v", lines)
 	}
 }
 
@@ -347,9 +358,14 @@ func TestTokenAndRevocation(t *testing.T) {
 			t.Errorf("token %q: %s", token, got)
 		}
 	}
+	ses := b.sup.session(probeID)
 	b.sup.Cut(probeID) // what Revoke does first
-	if got := b.ask(probeID, "call", call); !strings.Contains(got, "-32001") {
-		t.Errorf("revoked: %s", got)
+	var v protocol.View
+	if err := ses.conn.call(t.Context(), protocol.MethodPage, protocol.PageParams{Path: "call", Query: map[string]string{"arg": call}}, &v); err != nil || !strings.Contains(v.Blocks[0].Text, "-32001") {
+		t.Errorf("revoked: %+v %v", v, err)
+	}
+	if _, err := b.sup.Page(t.Context(), probeID, protocol.PageParams{}); !errors.Is(err, ErrNotRunning) {
+		t.Errorf("page of a revoked extension: %v", err)
 	}
 	if err := b.a.Revoke(t.Context(), "keny", probeID); err != nil {
 		t.Fatal(err)

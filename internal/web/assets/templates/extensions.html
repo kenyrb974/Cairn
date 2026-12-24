@@ -16,8 +16,8 @@
       <td>{{print .Version}}{{if .Pending}}<span class="badge badge-warn">{{print .Pending}} attend ton accord</span>{{end}}{{with .Update}}<span class="badge badge-info">{{print .Version}} disponible</span>{{end}}{{with .Checked}}<span class="sub wrap">{{.}}</span>{{end}}</td>
       <td>{{print .Manifest.Author}}</td>
       <td class="wrap"><span class="badge badge-{{.Tone}}">{{.State}}</span>{{with .Status.Detail}}<span class="sub">{{.}}</span>{{end}}</td>
-      <td class="num">{{if .Alive}}{{size .Status.MemoryBytes}}{{else}}—{{end}}</td>
-      <td class="num">{{if .Alive}}{{printf "%.0f" .Status.CPUPercent}} %{{else}}—{{end}}</td>
+      <td class="num">{{if and .Alive .Status.MemoryBytes}}{{size .Status.MemoryBytes}}{{else}}—{{end}}</td>
+      <td class="num">{{if and .Alive .Status.MemoryBytes}}{{printf "%.0f" .Status.CPUPercent}} %{{else}}—{{end}}</td>
     </tr>
     {{end}}
     </tbody>

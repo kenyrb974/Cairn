@@ -1,0 +1,67 @@
+# Sécurité des extensions
+
+Une extension est du code écrit par quelqu'un d'autre. Cairn part du principe qu'elle peut être hostile, mal écrite ou remplacée.
+
+## Ce qu'elle ne reçoit jamais
+
+La base MongoDB, les jetons des systèmes connectés, `cairn.env`, `cairn.key`, la comptabilité, les comptes, les sessions, les jetons d'API,
+les réglages et les données d'une autre extension, le socket Docker, les droits root. Aucune permission ne les donne.
+Elle ne peut rien modifier dans tes systèmes par Cairn : toutes les permissions sont en lecture.
+
+## Les barrières
+
+1. **À l'installation.** Archive de 64 Mio et 256 Mio dépliée au plus, 5 000 fichiers ; chemins qui sortent du dossier, liens, fichiers spéciaux et doublons refusés. Somme de contrôle et signature Ed25519 vérifiées. Une mise à jour doit être signée par la même clé.
+2. **À l'approbation.** L'administrateur voit chaque permission en une phrase et accepte tout, pour cette version. Une version qui en demande plus attend un nouvel accord.
+3. **Au lancement.** Les fichiers sont comparés à ceux qui ont été installés ; s'ils ont changé, rien ne démarre. L'environnement est vide des variables de Cairn.
+4. **Pendant qu'elle tourne**, sous Linux :
+   - Landlock : lecture de son dossier et de l'interpréteur, aucune écriture ;
+   - seccomp : pas de réseau, pas d'autre programme, pas de signal ni d'inspection d'un autre processus ;
+   - limites de mémoire, de processeur et de fichiers ouverts. Elle s'arrête avec Cairn.
+5. **À chaque demande.** Jeton propre à ce démarrage, puis permission. Le nombre de demandes et leur taille sont limités.
+6. **Vers l'extérieur.** Cairn fait la requête et contrôle l'adresse réellement jointe : un nom public ne peut pas mener au réseau interne, et l'adresse des métadonnées des hébergeurs est toujours refusée.
+7. **À l'affichage.** Elle rend du texte, jamais du HTML. La console n'exécute aucun script.
+8. **Pour les personnes.** Une page ou une réponse d'API n'est montrée qu'à qui peut déjà lire les mêmes domaines.
+
+Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suite puis arrête le programme. Depuis la ligne de commande, `cairn web` le voit en deux secondes.
+
+## Ce qui reste possible
+
+- **Une extension approuvée peut mal se servir de ce que tu lui donnes.** Avec `inventory:customers` et un `network:...`, elle peut envoyer la liste des clients à ce nom. La console marque ces permissions « Sensible ».
+- **Une signature ne dit pas que le code est honnête**, seulement qu'il vient de la même clé.
+- **Une faille du noyau Linux** pourrait contourner l'isolation. Garde le système à jour.
+- **Sous Windows**, ou avec `allow_unconfined` là où Landlock manque, une extension peut lire tout ce que lit le compte de Cairn, réseau compris. Ne le fais qu'avec du code que tu as lu.
+- **Le compte qui lance Cairn** possède le dossier des extensions : qui a ce compte a déjà tout Cairn.
+- Les pages d'extension sont pour ton équipe : elles ne sont pas filtrées par client.
+- L'isolation a été essayée sous Linux amd64, dont dans un conteneur Docker sans droits et en lecture seule. Pas encore sous systemd, arm64 ni Windows.
+
+## Vérifier
+
+```sh
+cairn extensions info <id>          # Isolation : complète
+CAIRN_TEST_SANDBOX=required go test ./internal/extension/...   # avec un compte ordinaire
+```
+
+## Les scénarios et leurs tests
+
+| # | Scénario | Test |
+|---|---|---|
+| 1 | Installation valide | `TestInstallChecksSumAndSignature`, `TestPackSignInstall`, `TestExtensionCommands` |
+| 2 | Manifeste invalide refusé | `TestManifestRefused` |
+| 3 | Version incompatible refusée | `TestIncompatibleRefused`, `TestIncompatibleAfterCairnChanges` |
+| 4 | Archive malveillante refusée | `TestHostileArchives` |
+| 5 | Permission non autorisée refusée | `TestPermissionsAreEnforced`, `TestManifestRefused` |
+| 6 | Activation et désactivation | `TestLifeCycle` |
+| 7 | Redémarrage de Cairn | `TestReturnsAfterCairnRestarts` |
+| 8 | Panne sans effet sur Cairn | `TestFailures` |
+| 9 | Extension qui ne répond plus | `TestHangIsKilled`, `TestStubbornIsKilled` |
+| 10 | Limites de ressources dépassées | `TestResourceLimits` |
+| 11 | Jeton révoqué | `TestTokenAndRevocation` |
+| 12 | Mise à jour réussie | `TestUpdateAndAutomaticRollback`, `TestExtensionFromTheConsole` |
+| 13 | Mise à jour ratée, retour arrière | `TestUpdateAndAutomaticRollback`, `TestRollbackRestoresData` |
+| 14 | Permissions en plus à la mise à jour | `TestApproval`, `TestExtensionFromTheConsole` |
+| 15 | Désinstallation propre | `TestLifeCycle` |
+| 16 | Isolation entre deux extensions | `TestStorageIsIsolated`, `TestConfinement` |
+| 17 | Événements | `TestEventsAndTasks`, `TestDiff`, `TestExample` |
+| 18 | Secrets hors d'atteinte | `TestConfinement`, `TestConfigure` |
+| 19 | Fonctions existantes intactes | la suite complète, `TestRolesOnEveryPage` |
+| 20 | Environnement de démonstration | `TestExample`, `TestDemoServe` (à la main) |

@@ -18,8 +18,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-type platformProcess struct{}
-
 // Check reports how a program would be held here, and why not better.
 func Check() (Level, error) {
 	if os.Geteuid() == 0 {

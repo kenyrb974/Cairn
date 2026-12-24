@@ -27,6 +27,29 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
 
+  extensions:
+    name: Tests de compatibilité des extensions
+    runs-on: ubuntu-latest
+    env:
+      CAIRN_TEST_SANDBOX: required # missing isolation is a failure, not a skipped test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - run: go test ./internal/extension/... ./sdk/...
+      - run: go test ./internal/web ./internal/cli -run Extension
+      - name: Build, check and pack the examples as their author would
+        run: |
+          set -euo pipefail
+          go build -o /tmp/cairn ./cmd/cairn
+          for e in cairn-extension-example cairn-extension-webhook; do
+            (cd examples/$e && go run ../../sdk/cairn-build)
+            /tmp/cairn extensions pack examples/$e/dist -o /tmp/$e.tar.gz
+            /tmp/cairn extensions validate /tmp/$e.tar.gz
+          done
+          /tmp/cairn extensions validate examples/hello-python
+
   windows:
     runs-on: windows-latest
     steps:

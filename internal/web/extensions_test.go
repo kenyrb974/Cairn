@@ -457,3 +457,17 @@ func TestExtensionFromGitHub(t *testing.T) {
 		t.Error("the update is still offered")
 	}
 }
+
+// demoExtension installs the example in the demonstration console. Where
+// extensions cannot run, it stays installed and the console says why.
+func demoExtension(t *testing.T, s *Server, st *memory.Store) {
+	withExtensionManager(t, s, st)
+	raw, _ := exampleArchive(t, nil)
+	in, err := s.Extensions.Install(t.Context(), "demo", extension.Offer{Archive: bytes.NewReader(raw), Source: "example.tar.gz", AllowUnsigned: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Extensions.Enable(t.Context(), "demo", exampleID, in.Manifest.Version, in.Manifest.Permissions); err != nil {
+		t.Fatal(err)
+	}
+}

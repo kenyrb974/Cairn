@@ -1,0 +1,101 @@
+# Extensions
+
+Une extension ajoute quelque chose à Cairn sans toucher à son code : une page, un bloc du tableau de bord,
+une route d'API, une réaction à un événement, un travail régulier. C'est un programme à part, que Cairn lance, surveille et arrête.
+
+- Écrire la tienne : [EXTENSION-SDK.md](EXTENSION-SDK.md)
+- Les événements : [EVENTS.md](EVENTS.md)
+- Ce qui la retient, et ce qui ne la retient pas : [EXTENSION-SECURITY.md](EXTENSION-SECURITY.md)
+
+## Avant de commencer
+
+- Linux 5.13 ou plus récent avec Landlock actif, et Cairn lancé par un compte ordinaire (pas root).
+- MongoDB (section `store` de `cairn.json`).
+- Un dossier où Cairn peut écrire. Par défaut `extensions`, à côté de `cairn.json` :
+
+```json
+"extensions": { "dir": "/var/lib/cairn/extensions" }
+```
+
+- `CAIRN_SECRET_KEY` ou un `cairn.key` accessible en écriture, pour les réglages secrets.
+- `cairn web` en marche : c'est lui qui fait tourner les extensions. Un seul par base.
+
+Docker et systemd : voir [INSTALL.md](INSTALL.md#extensions).
+
+**Sous Windows**, Cairn sait limiter la mémoire et les processus d'une extension, mais pas ce qu'elle lit. Il refuse donc de la lancer,
+sauf avec `"extensions": {"allow_unconfined": true}`. Ce code compile mais n'a pas encore été essayé sur une vraie machine Windows.
+
+## Installer
+
+Dans la console : Réglages, Extensions. Choisis une archive `.tar.gz` et sa signature `.sig`, ou un dépôt GitHub public.
+Avec la commande :
+
+```sh
+cairn extensions install exemple-1.0.0.tar.gz          # prend exemple-1.0.0.tar.gz.sig s'il existe
+cairn extensions install github:proprietaire/depot      # dernière version publiée
+cairn extensions install github:proprietaire/depot@v1.2.0
+```
+
+Installer ne lance rien. Cairn vérifie l'archive, sa somme de contrôle, sa signature et sa compatibilité, puis montre ce que l'extension demande.
+Elle démarre quand tu l'approuves, en entier ou pas du tout : `cairn extensions enable org.exemple.outil`.
+
+Une extension sans signature est refusée, sauf si tu l'acceptes (`-allow-unsigned`, ou la case de la console).
+Une signature prouve que deux versions viennent du même auteur ; pour savoir qui il est, compare l'empreinte affichée avec celle qu'il publie.
+
+## Commandes
+
+| Commande | Effet |
+|---|---|
+| `cairn extensions list` | extensions installées et leur état |
+| `... info <id>` | version, état, isolation, ressources, signature |
+| `... permissions <id>` | ce qu'elle peut faire, et ce qu'une mise à jour demande en plus |
+| `... install <source>` | installe une archive ou une version publiée sur GitHub |
+| `... enable <id>` | approuve et lance (demande de retaper l'identifiant) |
+| `... disable <id>` | arrête ; réglages et données restent |
+| `... restart <id>` | arrête et relance |
+| `... revoke <id>` | retire l'accès tout de suite ; il faut approuver de nouveau |
+| `... config <id> [clé=valeur]` | montre ou change les réglages ; `-secret clé` lit un secret sur l'entrée standard |
+| `... updates` | demande à GitHub s'il y a plus récent |
+| `... update <id> [source]` | met à jour |
+| `... rollback <id>` | revient à la version précédente ; `-restore-data` remet aussi ses données |
+| `... uninstall <id>` | efface programme, réglages, données et journal |
+| `... logs <id>` | dernières lignes du journal |
+| `... validate <chemin>` | vérifie un dossier ou une archive sans l'installer |
+| `... keygen <fichier>`, `... pack <dossier>` | pour les auteurs : clé de signature, archive |
+
+Lance-les avec le même compte et le même environnement que `cairn web`. Chaque changement est écrit dans le journal d'audit.
+
+## États
+
+| État | Ce que ça veut dire |
+|---|---|
+| À approuver | installée, jamais lancée |
+| Attend cairn web | approuvée, mais `cairn web` ne tourne pas |
+| En marche | elle répond |
+| Démarre, S'arrête, Mise à jour | en cours |
+| Désactivée | arrêtée par quelqu'un, ou accès révoqué |
+| Arrêtée après une panne | cinq pannes en dix minutes : Cairn ne la relance plus et envoie une alerte ; lis son journal, puis `restart` |
+| Incompatible | cette version de Cairn ne sait pas la faire tourner |
+
+Une extension en panne n'arrête ni Cairn ni les autres. Cairn la relance après 1 s, puis de moins en moins vite.
+
+## Mettre à jour et revenir en arrière
+
+Cairn ne cherche des mises à jour que si tu le demandes. La nouvelle version doit porter la même signature que l'ancienne.
+
+1. Cairn copie les données de l'extension, puis lance la nouvelle version à l'essai pendant 30 secondes.
+2. Si elle s'arrête ou ne répond pas, il remet l'ancienne version et ses données, et envoie une alerte.
+3. Si elle demande plus de permissions, l'ancienne continue de tourner jusqu'à ton accord.
+
+Le retour en arrière à la main garde les données actuelles, sauf si tu demandes de remettre la copie :
+ce que l'extension a noté depuis la mise à jour est alors perdu.
+
+## API
+
+Un jeton avec le droit `extensions` lit la liste (`GET /api/v1/extensions`) et l'état d'une extension.
+`GET /api/v1/extensions/<id>/data/<chemin>` transmet la question à l'extension : le jeton doit aussi avoir les droits de lecture qu'elle utilise.
+
+## Exemples
+
+Dans [`examples/`](../examples) : `cairn-extension-example` montre tout, `cairn-extension-webhook` envoie les événements signés à une adresse,
+`hello-python` tient en une page sans bibliothèque. `start.bat demo` installe le premier dans la console de démonstration.

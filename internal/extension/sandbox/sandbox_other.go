@@ -8,8 +8,6 @@ import (
 	"runtime"
 )
 
-type platformProcess struct{}
-
 // Check: no confinement has been written for this system.
 func Check() (Level, error) {
 	return LimitsOnly, fmt.Errorf("%w : %s n'est pas pris en charge", ErrNotConfined, runtime.GOOS)

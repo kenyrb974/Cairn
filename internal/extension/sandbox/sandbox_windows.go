@@ -12,8 +12,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-type platformProcess struct{ job windows.Handle }
-
 // Check: a job object limits resources, but nothing closes the files and
 // the network of the account that runs Cairn.
 func Check() (Level, error) {
@@ -28,7 +26,7 @@ func Start(s Spec) (*Process, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Process{Level: LimitsOnly, done: make(chan struct{}), plat: platformProcess{job}}
+	p := &Process{Level: LimitsOnly, done: make(chan struct{})}
 	p.cmd = exec.Command(s.Path, s.Args...)
 	p.cmd.Dir = s.Dir
 	p.cmd.Env = append([]string{"SYSTEMROOT=" + os.Getenv("SYSTEMROOT")}, s.Env...) // Windows programs do not start without it
@@ -47,7 +45,7 @@ func Start(s Spec) (*Process, error) {
 		windows.CloseHandle(job)
 		return nil, err
 	}
-	if err := p.joinJob(); err != nil {
+	if err := p.joinJob(job); err != nil {
 		p.cmd.Process.Kill()
 		p.cmd.Wait()
 		p.closePipes()
@@ -81,14 +79,14 @@ func newJob(memory int64) (windows.Handle, error) {
 	return job, nil
 }
 
-func (p *Process) joinJob() error {
+func (p *Process) joinJob(job windows.Handle) error {
 	pid := uint32(p.cmd.Process.Pid)
 	h, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, pid)
 	if err != nil {
 		return fmt.Errorf("job: %w", err)
 	}
 	defer windows.CloseHandle(h)
-	if err := windows.AssignProcessToJobObject(p.plat.job, h); err != nil {
+	if err := windows.AssignProcessToJobObject(job, h); err != nil {
 		return fmt.Errorf("job: %w", err)
 	}
 	// exec.Cmd does not keep the thread handle: find the only thread.

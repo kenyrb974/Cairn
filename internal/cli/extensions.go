@@ -243,6 +243,8 @@ func extInfo(fs *flag.FlagSet) func(Env) error {
 		row("Détail", st.Detail)
 		if extension.Alive(st, now) {
 			row("Isolation", confinementLabel(st.Confinement))
+		}
+		if extension.Alive(st, now) && st.MemoryBytes > 0 { // measured
 			row("Mémoire", humanBytes(st.MemoryBytes)+" sur "+humanBytes(m.MemoryBytes()))
 			row("Processeur", fmt.Sprintf("%.0f %% d'un cœur, %d %% au plus en moyenne", st.CPUPercent, m.CPUPercent()))
 		}
