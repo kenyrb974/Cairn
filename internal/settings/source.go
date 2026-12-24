@@ -36,9 +36,10 @@ func FixedURL(typ string) bool { return fixedURL[typ] != "" }
 func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew bool) (config.Source, error) {
 	var none config.Source
 	st := m.State()
-	in.Name = strings.ToLower(strings.TrimSpace(in.Name))
-	old, exists := st.Source(in.Name)
+	old, exists := st.Source(in.Name) // a name from cairn.json may hold capitals
 	if isNew {
+		in.Name = strings.ToLower(strings.TrimSpace(in.Name))
+		exists = slices.ContainsFunc(st.Sources, func(s Source) bool { return strings.EqualFold(s.Name, in.Name) })
 		if !nameRe.MatchString(in.Name) {
 			return none, ErrName
 		}

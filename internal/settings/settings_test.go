@@ -258,3 +258,53 @@ func TestDefaults(t *testing.T) {
 		t.Fatalf("defaults: %+v", st.Tasks)
 	}
 }
+
+// cairn.json accepts capitals in names: such a source or channel is edited
+// under its own name, and none can be added that differs only by capitals.
+func TestNamesWithCapitals(t *testing.T) {
+	m, _ := newManager(t)
+	m.File.Sources = append(m.File.Sources, config.Source{Name: "Ptero-1", Type: "pterodactyl", URL: "https://panel.example.com", TokenEnv: "P", Token: "file-token-ptero"})
+	m.File.Alerts = &alert.Config{Channels: []alert.Channel{{Type: "webhook", Name: "Equipe-Tech", Events: []alert.Kind{alert.KindDrift}, URLEnv: "W"}}}
+	if err := m.File.Alerts.Resolve(func(string) string { return "https://hooks.example.com/abc" }); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	save(t, m, config.Source{Name: "Ptero-1", URL: "https://panel.example.com"}, false, 0)
+	if got, ok := m.State().Source("Ptero-1"); !ok || got.Origin != Console || got.Token != "file-token-ptero" {
+		t.Errorf("source: %+v", got)
+	}
+	ch, err := m.PrepareChannel(alert.Channel{Name: "Equipe-Tech", Events: []alert.Kind{alert.KindAction}}, "", false)
+	if err == nil {
+		err = m.SaveChannel(ctx, ch, 0, "keny")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := m.State().Channel("Equipe-Tech"); !ok || got.Origin != Console || got.Secret() != "https://hooks.example.com/abc" || got.Events[0] != alert.KindAction {
+		t.Errorf("channel: %+v", got)
+	}
+	if n := len(m.State().Sources) + len(m.State().Channels); n != 4 {
+		t.Errorf("%d settings: one was doubled", n)
+	}
+	if _, err := m.PrepareSource(ctx, config.Source{Name: "ptero-1", Type: "pterodactyl", URL: "https://b.example.com", Token: "x"}, true); !errors.Is(err, ErrExists) {
+		t.Errorf("same source name: %v", err)
+	}
+	if _, err := m.PrepareChannel(alert.Channel{Name: "equipe-tech", Type: "webhook"}, "https://hooks.example.com/b", true); !errors.Is(err, ErrExists) {
+		t.Errorf("same channel name: %v", err)
+	}
+
+	// Entries typed by hand point to such a source by its exact name.
+	server := "pterodactyl:Ptero-1:7"
+	if err := m.SaveLink(ctx, "clientxcms:ClientXCMS-test:3", server, "keny"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SaveService(ctx, "", ManualService{Name: "Site", Status: core.StatusActive, Customer: "clientxcms:ClientXCMS-test:1", Host: server}, 0, "keny"); err != nil {
+		t.Fatal(err)
+	}
+	st := m.State()
+	if v := st.Services[0].V; st.Links["clientxcms:ClientXCMS-test:3"] != server || v.Customer != "clientxcms:ClientXCMS-test:1" || v.Host != server {
+		t.Errorf("names changed: %+v %+v", st.Links, v)
+	}
+}

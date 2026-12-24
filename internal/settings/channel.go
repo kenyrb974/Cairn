@@ -17,8 +17,12 @@ var ChannelTypes = []string{"discord", "telegram", "email", "webhook"}
 // or saved. An empty secret keeps the stored one.
 func (m *Manager) PrepareChannel(in alert.Channel, secret string, isNew bool) (alert.Channel, error) {
 	var none alert.Channel
-	in.Name = strings.ToLower(strings.TrimSpace(in.Name))
-	old, exists := m.State().Channel(in.Name)
+	st := m.State()
+	old, exists := st.Channel(in.Name) // a name from cairn.json may hold capitals
+	if isNew {
+		in.Name = strings.ToLower(strings.TrimSpace(in.Name))
+		exists = slices.ContainsFunc(st.Channels, func(c Channel) bool { return strings.EqualFold(c.Name, in.Name) })
+	}
 	switch {
 	case isNew && !nameRe.MatchString(in.Name):
 		return none, ErrName
