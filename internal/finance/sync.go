@@ -36,6 +36,7 @@ type SyncResult struct {
 	Source   string
 	Added    int
 	Skipped  int // already in the ledger
+	Zero     int // free invoices: paid, but no receipt
 	Err      error
 	Unplaced int // payments whose node could not be found
 }
@@ -57,6 +58,10 @@ func Sync(ctx context.Context, l *Ledger, sources []PaymentSource, inv *core.Inv
 		}
 		sort.SliceStable(pays, func(i, j int) bool { return pays[i].Date.Before(pays[j].Date) })
 		for _, p := range pays {
+			if p.Amount == 0 {
+				res.Zero++
+				continue
+			}
 			node, products := att.place(p.Services)
 			if node == "" {
 				res.Unplaced++
