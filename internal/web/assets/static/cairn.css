@@ -291,6 +291,7 @@ a.kpi:hover { text-decoration: none; color: var(--text); background: var(--surfa
 .btn .icon { width: 15px; height: 15px; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .card .toolbar { margin-top: 14px; }
+.table .toolbar { margin-top: 0; flex-wrap: nowrap; }
 .row-actions { display: flex; gap: 6px; }
 
 .form { display: flex; flex-direction: column; gap: 14px; }
@@ -335,6 +336,8 @@ textarea:focus-visible { outline: none; box-shadow: var(--focus); }
 .field-label { font-size: 12px; font-weight: 500; color: var(--muted); }
 .field > .icon { position: absolute; left: 10px; bottom: 8px; color: var(--muted); pointer-events: none; }
 .field-grow input { padding-left: 34px; }
+input[type="file"] { padding: 3px 4px; color: var(--muted); }
+input[type="file"]::file-selector-button { height: 24px; margin-right: 10px; padding: 0 10px; border: 0; border-radius: 3px; font: 12px var(--font); color: var(--text); background: var(--surface-2); cursor: pointer; }
 input[type="month"], input[type="date"] { width: 150px; }
 .filters select { max-width: 220px; }
 input, select {

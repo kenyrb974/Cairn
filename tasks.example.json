@@ -5,6 +5,7 @@
   "finance_sync": { "schedule": "daily 05:30" },
   "drift_report": { "schedule": "daily 06:00" },
   "weekly_report": { "schedule": "weekly mon 07:00" },
+  "dues_reminder": { "schedule": "daily 08:00" },
   "overdue": {
     "schedule": "daily 09:00",
     "mode": "simulation",

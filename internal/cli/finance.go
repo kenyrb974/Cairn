@@ -26,6 +26,7 @@ func init() {
 			"report":       {name: "report", summary: "month by month: turnover, URSSAF, CFE, costs, result, break-even", setup: financeReport},
 			"add-receipt":  {name: "add-receipt", summary: "record a receipt that is not in the billing system", setup: financeAdd(finance.Receipt)},
 			"add-purchase": {name: "add-purchase", summary: "record a purchase in the purchases register", setup: financeAdd(finance.Purchase)},
+			"dues":         {name: "dues", summary: "what you have to pay (URSSAF, CFE, suppliers) and which customers are late", setup: financeDues},
 			"cancel":       {name: "cancel", summary: "cancel an entry with a counter-entry (asks for confirmation)", setup: financeCancel},
 			"verify":       {name: "verify", summary: "check that no entry was modified or removed", setup: financeVerify},
 		},
@@ -156,6 +157,12 @@ func financeSync(fs *flag.FlagSet) func(Env) error {
 				failed = true
 			}
 		}
+		if bs, ok := st.(finance.BillStore); ok {
+			for src, err := range finance.SyncUnpaid(ctx, bs, sources, time.Now(), loc) {
+				fmt.Fprintf(env.Out, "%s : impayés non lus : %v\n", src, err)
+				failed = true
+			}
+		}
 		if failed {
 			return &ExitError{Code: 1}
 		}
@@ -168,13 +175,13 @@ func financeSync(fs *flag.FlagSet) func(Env) error {
 func financeLedger(fs *flag.FlagSet) func(Env) error {
 	var f financeFlags
 	f.bind(fs)
-	kind := fs.String("kind", "receipt", "receipt (livre des recettes) or purchase (registre des achats)")
+	kind := fs.String("kind", "receipt", "receipt (livre des recettes), purchase (registre des achats) or levy (cotisations et impôts)")
 	from := fs.String("from", "", "first day YYYY-MM-DD")
 	to := fs.String("to", "", "last day YYYY-MM-DD")
 	asCSV := fs.Bool("csv", false, "CSV output (semicolon, French decimals) for archiving or a spreadsheet")
 	return func(env Env) error {
-		if *kind != string(finance.Receipt) && *kind != string(finance.Purchase) {
-			return fmt.Errorf("-kind must be receipt or purchase")
+		if k := finance.Kind(*kind); k != finance.Receipt && k != finance.Purchase && k != finance.Levy {
+			return fmt.Errorf("-kind must be receipt, purchase or levy")
 		}
 		fromT, err := parseDay(*from, nil)
 		if err != nil {
@@ -208,8 +215,8 @@ func financeLedger(fs *flag.FlagSet) func(Env) error {
 }
 
 func printLedger(w io.Writer, entries []finance.Entry, kind finance.Kind) {
-	title := map[finance.Kind]string{finance.Receipt: "Livre des recettes", finance.Purchase: "Registre des achats"}[kind]
-	party := map[finance.Kind]string{finance.Receipt: "CLIENT", finance.Purchase: "FOURNISSEUR"}[kind]
+	title := map[finance.Kind]string{finance.Receipt: "Livre des recettes", finance.Purchase: "Registre des achats", finance.Levy: "Cotisations et impôts"}[kind]
+	party := map[finance.Kind]string{finance.Receipt: "CLIENT", finance.Purchase: "FOURNISSEUR", finance.Levy: "ORGANISME"}[kind]
 	fmt.Fprintln(w, title)
 	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', tabwriter.AlignRight)
 	fmt.Fprintf(tw, "N°\tDATE\t%s\tMODE\tPIÈCE\tMONTANT\tSOURCE\tNŒUD\t\n", party)

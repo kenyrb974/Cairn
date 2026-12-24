@@ -77,6 +77,7 @@ func TestMongoStore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	testBills(t, ctx, s)
 	// Ledger: chain, idempotent import, round-trip keeps hashes valid.
 	l := &finance.Ledger{Store: s, Now: time.Now, Actor: "t"}
 	e := finance.Entry{Kind: finance.Receipt, Date: finance.DayIn(time.Now(), time.UTC), Amount: 800, Party: "A", Method: "card", Reference: "F1", Source: "x:y", ExternalID: "1"}

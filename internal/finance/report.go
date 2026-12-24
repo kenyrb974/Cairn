@@ -78,6 +78,9 @@ func BuildReport(entries []Entry, s *Settings, f Filter) Report {
 		return true
 	}
 	matchPurchase := func(e Entry) bool {
+		if e.Planned != "" {
+			return false // counted as a node or recurring cost already
+		}
 		if f.Category != "" && e.Category != f.Category {
 			return false
 		}
@@ -197,7 +200,7 @@ func CFEAnnual(s *Settings, year int, yearly map[int]Cents) (Cents, string) {
 		return *s.CFE.LastAmount, "montant du dernier avis de CFE"
 	}
 	if s.CFE.MinimumBase == nil || s.CFE.CommuneRate <= 0 {
-		return 0, "CFE non estimée : renseigne last_amount ou minimum_base + commune_rate"
+		return 0, cfeUnknown + " : renseigne last_amount ou minimum_base + commune_rate"
 	}
 	base := *s.CFE.MinimumBase
 	note := "base minimum × taux communal"
@@ -208,6 +211,9 @@ func CFEAnnual(s *Settings, year int, yearly map[int]Cents) (Cents, string) {
 	tax := base.MulPct(s.CFE.CommuneRate) + base.MulPct(1.12)
 	return tax + tax.MulPct(1), note
 }
+
+// cfeUnknown starts the note of CFEAnnual when the settings lack the figures.
+const cfeUnknown = "CFE non estimée"
 
 func cfeMonthly(s *Settings, year int, yearly map[int]Cents) Cents {
 	a, _ := CFEAnnual(s, year, yearly)

@@ -51,3 +51,38 @@ func TestPaymentsContract(t *testing.T) {
 		t.Errorf("since: %d payments", len(later))
 	}
 }
+
+func TestUnpaidContract(t *testing.T) {
+	dir := filepath.Join("..", "..", "testdata", "clientxcms", "v1")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/application/invoices" {
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+		b, err := os.ReadFile(filepath.Join(dir, "invoices_"+r.URL.Query().Get("filter[status]")+"_page"+r.URL.Query().Get("page")+".json"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write(b)
+	}))
+	defer srv.Close()
+	paris, err := time.LoadLocation("Europe/Paris")
+	if err != nil {
+		t.Skip(err)
+	}
+	inv, err := New("main", srv.URL, "t").Unpaid(context.Background(), paris)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inv) != 2 {
+		t.Fatalf("unpaid = %+v", inv)
+	}
+	// Half past eleven at night UTC is the next day in Paris.
+	if i := inv[0]; i.Source != "clientxcms:main" || i.ExternalID != "505" || i.Amount != 800 || i.Due.Format("2006-01-02") != "2026-03-02" ||
+		i.Party != "Alice Martin <alice@example.com>" || len(i.Services) != 1 {
+		t.Errorf("505 = %+v", i)
+	}
+	if i := inv[1]; i.Amount != 400 || !i.Due.IsZero() || i.Reference != "ClientXCMS #506" {
+		t.Errorf("506 = %+v", i)
+	}
+}

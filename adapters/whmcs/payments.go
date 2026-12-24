@@ -24,6 +24,7 @@ type invoicesResp struct {
 			Lastname      string        `json:"lastname"`
 			Company       string        `json:"companyname"`
 			DatePaid      string        `json:"datepaid"`
+			DueDate       string        `json:"duedate"`
 			Total         finance.Cents `json:"total"`
 			PaymentMethod string        `json:"paymentmethod"`
 		} `json:"invoice"`
@@ -45,7 +46,8 @@ func (r *invoicesResp) UnmarshalJSON(b []byte) error {
 
 type invoiceResp struct {
 	status
-	Items struct {
+	Balance *finance.Cents `json:"balance"`
+	Items   struct {
 		Item []struct {
 			Type  string  `json:"type"`
 			RelID flexInt `json:"relid"`
@@ -81,23 +83,8 @@ func (a *Adapter) Payments(ctx context.Context, since time.Time) ([]finance.Paym
 			if err := a.read(ctx, "GetInvoice", url.Values{"invoiceid": {strconv.Itoa(int(inv.ID))}}, &detail); err != nil {
 				return nil, fmt.Errorf("invoice %d: %w", inv.ID, err)
 			}
-			var services []string
-			for _, it := range detail.Items.Item {
-				if it.Type == "Hosting" && it.RelID > 0 {
-					services = append(services, a.ref(int(it.RelID)).String())
-				}
-			}
-			ref := inv.InvoiceNum
-			if ref == "" {
-				ref = "WHMCS #" + strconv.Itoa(int(inv.ID))
-			}
-			party := strings.TrimSpace(inv.Firstname + " " + inv.Lastname)
-			if party == "" {
-				party = inv.Company
-			}
-			if party == "" {
-				party = "Client WHMCS #" + strconv.Itoa(int(inv.UserID))
-			}
+			services := a.hosting(detail)
+			ref, party := invoiceRef(inv.InvoiceNum, inv.ID), invoiceParty(inv.Firstname, inv.Lastname, inv.Company, inv.UserID)
 			method := inv.PaymentMethod
 			if method == "" {
 				method = "non précisé"
@@ -112,4 +99,70 @@ func (a *Adapter) Payments(ctx context.Context, since time.Time) ([]finance.Paym
 		}
 	}
 	return out, nil
+}
+
+// Unpaid returns the invoices with status Unpaid (WHMCS files the overdue
+// ones under it), with what is left to pay after partial payments.
+func (a *Adapter) Unpaid(ctx context.Context, _ *time.Location) ([]finance.OpenInvoice, error) {
+	var out []finance.OpenInvoice
+	for start := 0; ; start += pageSize {
+		var r invoicesResp
+		if err := a.read(ctx, "GetInvoices", url.Values{
+			"status": {"Unpaid"}, "limitstart": {strconv.Itoa(start)}, "limitnum": {strconv.Itoa(pageSize)},
+			"orderby": {"id"}, "order": {"asc"},
+		}, &r); err != nil {
+			return nil, fmt.Errorf("unpaid invoices: %w", err)
+		}
+		for _, inv := range r.Invoices.Invoice {
+			var detail invoiceResp
+			if err := a.read(ctx, "GetInvoice", url.Values{"invoiceid": {strconv.Itoa(int(inv.ID))}}, &detail); err != nil {
+				return nil, fmt.Errorf("invoice %d: %w", inv.ID, err)
+			}
+			o := finance.OpenInvoice{Source: "whmcs:" + a.name, ExternalID: strconv.Itoa(int(inv.ID)), Amount: inv.Total,
+				Reference: invoiceRef(inv.InvoiceNum, inv.ID), Party: invoiceParty(inv.Firstname, inv.Lastname, inv.Company, inv.UserID), Services: a.hosting(detail)}
+			if detail.Balance != nil {
+				o.Amount = *detail.Balance
+			}
+			if inv.DueDate != "" && !strings.HasPrefix(inv.DueDate, "0000") {
+				due, err := time.Parse("2006-01-02", inv.DueDate[:min(10, len(inv.DueDate))])
+				if err != nil {
+					return nil, fmt.Errorf("invoice %d duedate: %w", inv.ID, err)
+				}
+				o.Due = finance.Date{Time: due}
+			}
+			out = append(out, o)
+		}
+		if len(r.Invoices.Invoice) == 0 || start+len(r.Invoices.Invoice) >= int(r.TotalResults) {
+			break
+		}
+	}
+	return out, nil
+}
+
+// hosting lists the services an invoice pays for.
+func (a *Adapter) hosting(d invoiceResp) []string {
+	var out []string
+	for _, it := range d.Items.Item {
+		if it.Type == "Hosting" && it.RelID > 0 {
+			out = append(out, a.ref(int(it.RelID)).String())
+		}
+	}
+	return out
+}
+
+func invoiceRef(num string, id flexInt) string {
+	if num == "" {
+		return "WHMCS #" + strconv.Itoa(int(id))
+	}
+	return num
+}
+
+func invoiceParty(first, last, company string, user flexInt) string {
+	if name := strings.TrimSpace(first + " " + last); name != "" {
+		return name
+	}
+	if company != "" {
+		return company
+	}
+	return "Client WHMCS #" + strconv.Itoa(int(user))
 }

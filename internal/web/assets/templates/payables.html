@@ -1,0 +1,56 @@
+{{define "content"}}
+{{$d := .Data}}{{$w := $.Viewer.CanWrite "billing"}}
+{{if $w}}
+<div class="toolbar"><a class="btn" href="/facturation/echeances/nouvelle">{{icon "plus"}}Ajouter une échéance</a></div>
+{{end}}
+{{with $d.Problem}}<div class="banner banner-bad">{{icon "alert"}}<div><strong>finance.json est invalide :</strong> les échéances URSSAF et CFE manquent. {{.}}</div></div>{{end}}
+{{if $d.NoRules}}<div class="banner banner-info">{{icon "shield"}}<div><strong>Échéances URSSAF et CFE non suivies.</strong> Pour que Cairn les calcule, ajoute dans <code>finance.json</code> : <code>"dues": {"contributions": "quarterly", "since": "{{print $d.SinceTip}}", "method": "card", "cfe": true}</code> (<code>monthly</code> si tu déclares chaque mois).</div></div>{{end}}
+<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>
+
+<section class="card flush">
+  <header class="card-head"><h2>Échéances à payer</h2></header>
+  {{if $d.Open}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Date limite</th><th>À qui</th><th>État</th><th>Paiement prévu</th><th class="num">Reste à payer</th>{{if $w}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range $d.Open}}
+    <tr>
+      <td class="nowrap">{{day .Date}}{{with .Repeat}}<span class="sub">{{repeat .}}</span>{{end}}</td>
+      <td>{{template "dueWho" .}}</td>
+      <td><span class="badge badge-{{daysTone .Days}}">{{daysLabel .Days}}</span>{{if .Running}}<span class="sub">période en cours</span>{{else if .Paid}}<span class="sub">déjà payé : {{money .Paid}}</span>{{end}}</td>
+      <td>{{template "paidWith" .}}</td>
+      <td class="num strong">{{if .Unknown}}à renseigner{{else}}{{money .Remaining}}{{end}}{{if .Estimated}}<span class="sub">estimation</span>{{end}}</td>
+      {{if $w}}<td>{{if .Running}}<span class="muted small">pas encore</span>{{else}}<a class="btn btn-ghost btn-sm" href="{{dueURL .Key}}">Noter le paiement</a>{{end}}</td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty">{{icon "check"}}<p>Rien à payer.</p></div>{{end}}
+</section>
+
+{{if $d.Done}}
+<section class="card flush">
+  <header class="card-head"><h2>Déjà réglées</h2><a class="muted small" href="/facturation/reglements?sens=out">Tous les règlements</a></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Date limite</th><th>À qui</th><th>État</th><th>Payé avec</th><th class="num">Payé</th>{{if $w}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range $d.Done}}
+    <tr>
+      <td class="nowrap">{{day .Date}}</td>
+      <td>{{template "dueWho" .}}</td>
+      <td>{{if eq (print .State) "skipped"}}<span class="badge badge-muted">Classée sans paiement</span><span class="sub">{{print .Reason}}</span>{{else}}<span class="badge badge-ok">Payée le {{day .PaidOn}}</span>{{end}}</td>
+      <td>{{if eq (print .State) "paid"}}{{template "paidWith" .}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td class="num">{{money .Paid}}</td>
+      {{if $w}}<td><a class="small" href="{{dueURL .Key}}">Détails</a></td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+<p class="hint">{{icon "lock"}}<span>Cairn note tes paiements, il n'envoie jamais d'argent : paie d'abord sur le site concerné. Les montants URSSAF et CFE sont des estimations, le montant à payer est celui de l'organisme.</span></p>
+{{end}}

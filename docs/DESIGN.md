@@ -209,6 +209,7 @@ Fichier `tasks.json` (modèle `tasks.example.json`, ignoré par git), séparé d
 |---|---|
 | `inventory` | relit les sources et enregistre l'inventaire (fait double emploi avec `cairn web -refresh` : l'un ou l'autre) |
 | `finance_sync` | importe les factures payées dans le livre des recettes, sans doublon |
+| `dues_reminder` | échéances à payer et clients en retard, écrits dans `reports_dir` ; rappel (`due`) à 7, 3, 1 et 0 jours, puis chaque semaine de retard |
 | `drift_report` | inventaire puis rapport d'écarts, écrit dans `reports_dir` |
 | `weekly_report` | sources, écarts, recettes de la semaine et du mois, bilan du journal d'audit sur 7 jours |
 | `overdue` | suspension des impayés (5.5) |

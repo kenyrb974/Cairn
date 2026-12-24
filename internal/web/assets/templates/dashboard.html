@@ -78,6 +78,13 @@
       <div class="empty"><p>Le suivi financier nécessite le stockage MongoDB.</p></div>
       {{end}}
     {{end}}
+    {{with $d.Dues}}
+    <dl class="facts facts-compact">
+      <div><dt>À payer en retard</dt><dd><a class="{{if .LateCount}}neg{{end}}" href="/facturation/a-payer">{{money .Late}}</a></dd></div>
+      <div><dt>Prochaine échéance</dt><dd>{{with .Next}}{{template "dueWho" .}}<span class="sub">{{daysLabel .Days}}</span>{{else}}—{{end}}</dd></div>
+      <div><dt>Clients en retard</dt><dd><a class="{{if .Debtors}}neg{{end}}" href="/facturation/impayes">{{money .Owed}}</a></dd></div>
+    </dl>
+    {{end}}
   </section>
   {{end}}
 </div>

@@ -1,0 +1,46 @@
+{{define "content"}}
+{{$d := .Data}}{{$w := $.Viewer.CanWrite "billing"}}
+{{if $w}}
+<div class="toolbar">
+  {{if $d.CanRead}}
+  <form method="post" action="/facturation/import">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="back" value="/facturation/impayes">
+    <button class="btn" type="submit">{{icon "refresh"}}Relire la facturation</button>
+  </form>
+  {{end}}
+  <a class="btn btn-ghost" href="/facturation/echeances/nouvelle?kind=receipt">{{icon "plus"}}Ajouter un paiement attendu</a>
+</div>
+{{end}}
+{{range $d.Sources}}{{if .Error}}<div class="banner banner-warn">{{icon "alert"}}<div><strong>{{source .Source}} : lecture des impayés impossible.</strong> {{print .Error}}</div></div>{{end}}{{end}}
+<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>
+
+<section class="card flush">
+  <header class="card-head"><h2>Qui doit payer</h2></header>
+  {{if $d.Rows}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Client</th><th>Facture</th><th>Date limite</th><th>État</th><th>Dernier paiement</th><th class="num">Reste à payer</th>{{if $w}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range $p := $d.Rows}}{{range $i, $x := $p.Debts}}
+    <tr>
+      <td>{{if eq $i 0}}<span class="strong">{{print $p.Party}}</span>{{if gt (len $p.Debts) 1}}<span class="sub">{{len $p.Debts}} factures, {{money $p.Total}}</span>{{end}}{{end}}</td>
+      <td>{{dash (print $x.Reference)}}{{with $x.Source}}<span class="sub">{{source .}}</span>{{end}}</td>
+      <td class="nowrap">{{if $x.Due.IsZero}}<span class="muted">inconnue</span>{{else}}{{day $x.Due}}{{end}}</td>
+      <td>{{if $x.DaysLate}}<span class="badge badge-bad">{{lateLabel $x.DaysLate}}</span>{{else}}<span class="badge badge-muted">à venir</span>{{end}}</td>
+      <td>{{if eq $i 0}}{{if $p.LastMethod}}{{method $p.LastMethod}}<span class="sub">le {{day $p.LastPaid}}</span>{{else}}<span class="muted">jamais payé</span>{{end}}{{end}}</td>
+      <td class="num strong">{{money $x.Amount}}</td>
+      {{if $w}}<td>{{with $x.DueKey}}<a class="btn btn-ghost btn-sm" href="{{dueURL .}}">Noter le paiement</a>{{end}}</td>{{end}}
+    </tr>
+    {{end}}{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty">{{icon "check"}}<p>Aucun impayé connu.</p></div>{{end}}
+</section>
+{{if $d.Sources}}
+<p class="hint">{{icon "clock"}}<span>{{range $i, $s := $d.Sources}}{{if $i}} · {{end}}{{source $s.Source}}{{if not $s.ReadAt.IsZero}} ({{datetime $s.ReadAt}}){{end}}{{end}}. Une facture payée sur ClientXCMS ou WHMCS quitte cette liste à la lecture suivante.</span></p>
+{{else}}
+<p class="hint">{{icon "clock"}}<span>Les factures impayées de ClientXCMS et WHMCS n'ont pas encore été lues. Elles le sont avec « Relire la facturation » ou la tâche planifiée <code>finance_sync</code>.</span></p>
+{{end}}
+{{end}}

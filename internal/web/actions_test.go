@@ -76,6 +76,17 @@ func (b fakeBilling) Payments(context.Context, time.Time) ([]finance.Payment, er
 	}, nil
 }
 
+func (b fakeBilling) Unpaid(context.Context, *time.Location) ([]finance.OpenInvoice, error) {
+	open := func(id, party, ref string, amount finance.Cents, days int) finance.OpenInvoice {
+		return finance.OpenInvoice{Source: "clientxcms:main", ExternalID: id, Party: party, Reference: ref, Amount: amount,
+			Due: finance.DayIn(demoNow.AddDate(0, 0, days), time.UTC), Services: []string{"clientxcms:main:103"}}
+	}
+	return []finance.OpenInvoice{
+		open("9101", "Chloé Dubois", "FAC-9101", 1600, -34), open("9102", "Chloé Dubois", "FAC-9102", 1600, -4),
+		open("9103", "David Petit", "FAC-9103", 1200, -9), open("9104", "Bob Leroy", "FAC-9104", 2400, 6),
+	}, nil
+}
+
 func (p fakePanel) setSusp(id string, v bool) error {
 	p.f.mu.Lock()
 	defer p.f.mu.Unlock()

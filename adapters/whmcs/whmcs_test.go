@@ -48,11 +48,20 @@ func (f *fake) server(t *testing.T) *httptest.Server {
 			}
 			w.Write(b)
 		case "GetInvoices":
+			if r.PostForm.Get("status") == "Unpaid" {
+				b, _ := os.ReadFile(filepath.Join(dir, "GetInvoices_Unpaid_"+r.PostForm.Get("limitstart")+".json"))
+				w.Write(b)
+				return
+			}
 			b, _ := os.ReadFile(filepath.Join(dir, "GetInvoices_"+r.PostForm.Get("limitstart")+".json"))
 			w.Write(b)
 		case "GetInvoice":
 			if r.PostForm.Get("invoiceid") == "900" {
 				w.Write([]byte(`{"result":"success","invoiceid":"900","items":{"item":[{"id":"1","type":"Hosting","relid":"42","description":"MC","amount":"8.00"},{"id":"2","type":"Hosting","relid":"0"}]}}`))
+				return
+			}
+			if r.PostForm.Get("invoiceid") == "902" {
+				w.Write([]byte(`{"result":"success","invoiceid":"902","total":"20.00","balance":"5.00","items":{"item":[{"id":"4","type":"Hosting","relid":"42"}]}}`))
 				return
 			}
 			w.Write([]byte(`{"result":"success","invoiceid":"901","items":{"item":[{"id":"3","type":"Domain","relid":"7"}]}}`))
@@ -155,5 +164,26 @@ func TestPaymentsContract(t *testing.T) {
 	later, _ := New("old", f.server(t).URL, "id", "sec", "").Payments(context.Background(), time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC))
 	if len(later) != 1 {
 		t.Errorf("since: %d", len(later))
+	}
+}
+
+func TestUnpaidContract(t *testing.T) {
+	f := &fake{}
+	inv, err := New("old", f.server(t).URL, "id", "sec", "").Unpaid(context.Background(), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range f.actions {
+		if !readActions[a] {
+			t.Errorf("Unpaid used non-read action %s", a)
+		}
+	}
+	if len(inv) != 1 {
+		t.Fatalf("unpaid = %+v", inv)
+	}
+	// 20 € invoiced, 15 € already paid: 5 € left.
+	if i := inv[0]; i.Source != "whmcs:old" || i.ExternalID != "902" || i.Amount != 500 || i.Reference != "2026-0046" ||
+		i.Due.Format("2006-01-02") != "2026-03-09" || len(i.Services) != 1 {
+		t.Errorf("902 = %+v", i)
 	}
 }

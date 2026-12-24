@@ -28,10 +28,11 @@ const (
 	KindDrift  Kind = "drift"  // high severity anomaly between billing and panels
 	KindAction Kind = "action" // a suspension, import or refresh that failed
 	KindSource Kind = "source" // a source that does not answer
+	KindDue    Kind = "due"    // a bill of yours to pay soon, or late
 	KindTest   Kind = "test"   // `cairn alert test`, sent to every channel
 )
 
-var Kinds = []Kind{KindDrift, KindAction, KindSource}
+var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue}
 
 // Event is one message.
 type Event struct {
@@ -228,6 +229,18 @@ func (m *Monitor) ActionFailed(ctx context.Context, actor, action, target, detai
 		lines = append(lines, detail)
 	}
 	m.send(ctx, Event{Kind: KindAction, Title: "action échouée : " + action + " " + target, Lines: lines, Time: m.now()})
+}
+
+// Due reminds of bills to pay. The caller decides when to repeat.
+func (m *Monitor) Due(ctx context.Context, lines []string) {
+	if !m.Enabled() || len(lines) == 0 {
+		return
+	}
+	title := "une échéance à payer"
+	if len(lines) > 1 {
+		title = fmt.Sprintf("%d échéances à payer", len(lines))
+	}
+	m.send(ctx, Event{Kind: KindDue, Title: title, Lines: lines, Time: m.now()})
 }
 
 // send delivers to every channel that wants the kind. A channel that

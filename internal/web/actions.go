@@ -281,7 +281,7 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 
 // entryInput is a new receipt or purchase, from a form or the API.
 type entryInput struct {
-	Kind      string `json:"kind"`   // receipt or purchase
+	Kind      string `json:"kind"`   // receipt, purchase or levy (URSSAF, taxes)
 	Date      string `json:"date"`   // AAAA-MM-JJ, day of payment
 	Amount    string `json:"amount"` // euros, "12.50" or "12,50"; negative for a refund
 	Party     string `json:"party"`  // client or supplier
@@ -289,13 +289,15 @@ type entryInput struct {
 	Reference string `json:"reference"`
 	Node      string `json:"node,omitempty"`
 	Category  string `json:"category,omitempty"`
+	Account   string `json:"account,omitempty"` // carte ou compte utilisé
 	Note      string `json:"note,omitempty"`
+	Bank      string `json:"-"` // bank line it comes from
 }
 
 func (in entryInput) entry(s *Server, settings *finance.Settings) (finance.Entry, error) {
 	kind := finance.Kind(in.Kind)
-	if kind != finance.Receipt && kind != finance.Purchase {
-		return finance.Entry{}, errors.New("le registre doit être receipt (recettes) ou purchase (achats)")
+	if kind != finance.Receipt && kind != finance.Purchase && kind != finance.Levy {
+		return finance.Entry{}, errors.New("le registre doit être receipt (recettes), purchase (achats) ou levy (cotisations et impôts)")
 	}
 	d, err := time.Parse("2006-01-02", strings.TrimSpace(in.Date))
 	if err != nil {
@@ -314,7 +316,7 @@ func (in entryInput) entry(s *Server, settings *finance.Settings) (finance.Entry
 			return finance.Entry{}, errors.New(name + " obligatoire")
 		}
 	}
-	for _, v := range []string{in.Party, in.Method, in.Reference, in.Node, in.Category} {
+	for _, v := range []string{in.Party, in.Method, in.Reference, in.Node, in.Category, in.Account} {
 		if utf8.RuneCountInString(v) > 200 {
 			return finance.Entry{}, errors.New("un champ dépasse 200 caractères")
 		}
@@ -329,7 +331,7 @@ func (in entryInput) entry(s *Server, settings *finance.Settings) (finance.Entry
 	}
 	return finance.Entry{Kind: kind, Date: finance.Date{Time: d}, Amount: amt, Party: strings.TrimSpace(in.Party),
 		Method: strings.TrimSpace(in.Method), Reference: strings.TrimSpace(in.Reference), Source: "manual",
-		Node: in.Node, Category: strings.TrimSpace(in.Category), Note: strings.TrimSpace(in.Note)}, nil
+		Node: in.Node, Category: strings.TrimSpace(in.Category), Account: strings.TrimSpace(in.Account), Note: strings.TrimSpace(in.Note)}, nil
 }
 
 func (s *Server) ledgerFor(actor string) (*finance.Ledger, error) {
@@ -352,6 +354,14 @@ func (s *Server) appendEntry(ctx context.Context, actor string, in entryInput) (
 	l, err := s.ledgerFor(actor)
 	if err != nil {
 		return e, err
+	}
+	if in.Bank != "" {
+		n, err := s.checkBank(ctx, in.Bank)
+		if err != nil {
+			return e, err
+		}
+		// The store refuses the same pair twice: a double click writes once.
+		e.Bank, e.Source, e.ExternalID = in.Bank, "bank", fmt.Sprintf("%s#%d", in.Bank, n)
 	}
 	e, err = l.Append(ctx, e)
 	if err != nil {
@@ -390,12 +400,14 @@ type entryFormData struct {
 	Nodes   []string
 	Methods [][2]string
 	Today   string
+	// Accounts suggests the cards and accounts already used.
+	Accounts []string
 }
 
 var formMethods = [][2]string{{"card", "Carte"}, {"transfer", "Virement"}, {"paypal", "PayPal"}, {"sepa", "Prélèvement SEPA"}, {"cash", "Espèces"}, {"cheque", "Chèque"}}
 
 func (s *Server) entryFormView(r *http.Request, in entryInput, problem string) view {
-	d := entryFormData{In: in, Error: problem, Methods: formMethods, Today: s.Now().In(s.Loc).Format("2006-01-02")}
+	d := entryFormData{In: in, Error: problem, Methods: formMethods, Today: s.Now().In(s.Loc).Format("2006-01-02"), Accounts: s.accounts(r.Context())}
 	if settings, err := s.settings(); err == nil && settings != nil {
 		for _, n := range settings.Nodes {
 			d.Nodes = append(d.Nodes, n.Name)
@@ -414,13 +426,17 @@ func (s *Server) entryForm(w http.ResponseWriter, r *http.Request) {
 	if kind != string(finance.Purchase) {
 		kind = string(finance.Receipt)
 	}
-	s.render(w, r, http.StatusOK, "entry", s.entryFormView(r, entryInput{Kind: kind, Date: s.Now().In(s.Loc).Format("2006-01-02")}, ""))
+	in := entryInput{Kind: kind, Date: s.Now().In(s.Loc).Format("2006-01-02")}
+	if t, err := s.bankTx(r.Context(), r.URL.Query().Get("banque")); err == nil {
+		in = entryFromBank(t)
+	}
+	s.render(w, r, http.StatusOK, "entry", s.entryFormView(r, in, ""))
 }
 
 func (s *Server) entryAdd(w http.ResponseWriter, r *http.Request) {
 	in := entryInput{}
 	for k, p := range map[string]*string{"kind": &in.Kind, "date": &in.Date, "amount": &in.Amount, "party": &in.Party, "method": &in.Method,
-		"reference": &in.Reference, "node": &in.Node, "category": &in.Category, "note": &in.Note} {
+		"reference": &in.Reference, "node": &in.Node, "category": &in.Category, "account": &in.Account, "note": &in.Note, "banque": &in.Bank} {
 		*p = r.PostFormValue(k)
 	}
 	ctx, cancel := detached(r)
@@ -432,8 +448,10 @@ func (s *Server) entryAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	s.notify(r, &flash{Tone: "ok", Title: fmt.Sprintf("Écriture n°%d inscrite : %s, %s, %s.", e.Seq, e.Date.Format("02/01/2006"), e.Party, e.Amount)})
 	back := "/facturation/livre"
-	if e.Kind == finance.Purchase {
-		back += "?kind=purchase"
+	if e.Bank != "" {
+		back = "/facturation/banque"
+	} else if e.Kind != finance.Receipt {
+		back += "?kind=" + string(e.Kind)
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
@@ -495,8 +513,8 @@ func (s *Server) cancelEntry(w http.ResponseWriter, r *http.Request) {
 	}
 	s.notify(r, &flash{Tone: "ok", Title: fmt.Sprintf("Écriture n°%d inscrite : elle annule le n°%d (%s).", c.Seq, e.Seq, c.Amount)})
 	back := "/facturation/livre"
-	if e.Kind == finance.Purchase {
-		back += "?kind=purchase"
+	if e.Kind != finance.Receipt {
+		back += "?kind=" + string(e.Kind)
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
@@ -509,6 +527,8 @@ type syncOut struct {
 	Skipped  int    `json:"skipped"`
 	Unplaced int    `json:"unplaced"`
 	Error    string `json:"error,omitempty"`
+	// UnpaidError: the payments were read, but not the unpaid invoices.
+	UnpaidError string `json:"unpaid_error,omitempty"`
 }
 
 func (s *Server) importPayments(ctx context.Context, actor string) ([]syncOut, error) {
@@ -535,9 +555,17 @@ func (s *Server) importPayments(ctx context.Context, actor string) ([]syncOut, e
 	}
 	defer s.actionLock().Unlock()
 	inv := s.Operator.Collect(ctx) // to place payments on nodes and offers
+	unpaid := map[string]error{}
 	var out []syncOut
-	for _, r := range finance.Sync(ctx, l, sources, inv, settings, time.Time{}, s.Loc) {
+	results := finance.Sync(ctx, l, sources, inv, settings, time.Time{}, s.Loc)
+	if bs, ok := s.billStore(); ok {
+		unpaid = finance.SyncUnpaid(ctx, bs, sources, s.Now(), s.Loc)
+	}
+	for _, r := range results {
 		o := syncOut{Source: r.Source, Added: r.Added, Skipped: r.Skipped, Unplaced: r.Unplaced}
+		if err := unpaid[r.Source]; err != nil {
+			o.UnpaidError = err.Error()
+		}
 		step := store.StepDone
 		if r.Err != nil {
 			o.Error, step = r.Err.Error(), store.StepFailed
@@ -564,8 +592,16 @@ func (s *Server) syncPayments(w http.ResponseWriter, r *http.Request) {
 				l += " ; erreur : " + o.Error
 			}
 			f.Lines = append(f.Lines, l)
+			if o.UnpaidError != "" {
+				f.Tone = "warn"
+				f.Lines = append(f.Lines, "Impayés non lus : "+o.UnpaidError)
+			}
 		}
 		s.notify(r, f)
 	}
-	http.Redirect(w, r, "/facturation/livre", http.StatusSeeOther)
+	back := "/facturation/livre"
+	if r.PostFormValue("back") == "/facturation/impayes" {
+		back = "/facturation/impayes"
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
 }

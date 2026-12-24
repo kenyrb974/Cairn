@@ -4,8 +4,8 @@
 // Collections: inventories (optional TTL), audit (append-only from Cairn's
 // side: the code has no update or delete call on it), ledger, api_tokens
 // (hashes only; revocation is the only update), users (PBKDF2 hashes;
-// password change and disabling are the only updates), and the status page
-// (see status.go).
+// password change and disabling are the only updates), the status page
+// (see status.go), and the bills and unpaid invoices (see bills.go).
 package mongostore
 
 import (
@@ -65,6 +65,12 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	}
 	if err == nil {
 		err = s.ensureStatusIndexes(ctx)
+	}
+	if err == nil {
+		err = s.ensureBillIndexes(ctx)
+	}
+	if err == nil {
+		err = s.ensureBankIndexes(ctx)
 	}
 	if err != nil {
 		_ = client.Disconnect(ctx)

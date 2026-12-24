@@ -1,0 +1,48 @@
+{{define "content"}}
+{{$d := .Data}}{{$in := $d.In}}{{$recv := eq $in.Kind "receipt"}}
+<section class="card form-card">
+  {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+  <form class="form form-grid" method="post" action="/facturation/echeances/nouvelle">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    {{if $recv}}<input type="hidden" name="kind" value="receipt">{{else}}
+    <label class="field field-full"><span class="field-label">Type</span>
+      <select name="kind">
+        <option value="purchase" {{if eq $in.Kind "purchase"}}selected{{end}}>Achat ou charge (hébergeur, licence, assurance…)</option>
+        <option value="levy" {{if eq $in.Kind "levy"}}selected{{end}}>Cotisation ou impôt (URSSAF, CFE, TVA…)</option>
+      </select></label>
+    {{end}}
+    <label class="field"><span class="field-label">{{if $recv}}Client{{else}}À qui{{end}}</span><input name="party" value="{{print $in.Party}}" maxlength="200" required></label>
+    <label class="field"><span class="field-label">Pour quoi</span><input name="label" value="{{print $in.Label}}" maxlength="200"></label>
+    <label class="field"><span class="field-label">Montant (€)</span><input name="amount" value="{{print $in.Amount}}" inputmode="decimal" placeholder="12,50" required></label>
+    <label class="field"><span class="field-label">Date limite</span><input type="date" name="due" value="{{print $in.Due}}" required></label>
+    <label class="field"><span class="field-label">Répétition</span>
+      <select name="repeat">
+        <option value="">Une seule fois</option>
+        <option value="monthly" {{if eq $in.Repeat "monthly"}}selected{{end}}>Tous les mois</option>
+        <option value="quarterly" {{if eq $in.Repeat "quarterly"}}selected{{end}}>Tous les trimestres</option>
+        <option value="yearly" {{if eq $in.Repeat "yearly"}}selected{{end}}>Tous les ans</option>
+      </select></label>
+    <label class="field"><span class="field-label">Pièce (n° de facture…)</span><input name="reference" value="{{print $in.Reference}}" maxlength="200"></label>
+    <label class="field"><span class="field-label">Moyen de paiement prévu</span>
+      <select name="method">
+        <option value="">Je ne sais pas encore</option>
+        {{range $d.Methods}}<option value="{{index . 0}}" {{if eq $in.Method (index . 0)}}selected{{end}}>{{index . 1}}</option>{{end}}
+      </select></label>
+    <label class="field"><span class="field-label">Carte ou compte</span><input name="account" value="{{print $in.Account}}" list="comptes" maxlength="200" placeholder="Shine, Vivid, carte perso…"></label>
+    {{if not $recv}}
+    <label class="field"><span class="field-label">Catégorie</span><input name="category" value="{{print $in.Category}}" maxlength="200"></label>
+    <label class="field"><span class="field-label">Déjà prévue dans finance.json ?</span>
+      <select name="planned">
+        <option value="">Non</option>
+        {{range $d.Planned}}<option value="{{print .}}" {{if eq $in.Planned .}}selected{{end}}>{{print .}}</option>{{end}}
+      </select></label>
+    {{end}}
+    {{template "accountList" $d.Accounts}}
+    <div class="toolbar field-full">
+      <button class="btn" type="submit">{{icon "plus"}}Ajouter</button>
+      <a class="btn btn-ghost" href="{{if $recv}}/facturation/impayes{{else}}/facturation/a-payer{{end}}">Annuler</a>
+    </div>
+  </form>
+  {{if not $recv}}<p class="hint">{{icon "chart"}}<span>Choisis la charge de finance.json quand le loyer ou l'abonnement y figure déjà : il ne sera pas compté deux fois dans la rentabilité. Les cotisations et impôts n'y sont pas ajoutés non plus, car elle contient déjà l'estimation URSSAF et CFE.</span></p>{{end}}
+</section>
+{{end}}

@@ -33,7 +33,7 @@ type Config struct {
 type Channel struct {
 	Type string `json:"type"`           // discord, telegram, email, webhook
 	Name string `json:"name,omitempty"` // defaults to the type
-	// Events limits the channel to some kinds: drift, action, source.
+	// Events limits the channel to some kinds: drift, action, source, due.
 	Events []Kind `json:"events,omitempty"`
 
 	// discord, webhook: the address holds the secret, so it is read from
@@ -80,7 +80,7 @@ func (c *Config) Resolve(getenv func(string) string) error {
 		seen[ch.Name] = true
 		for _, k := range ch.Events {
 			if k != KindDrift && k != KindAction && k != KindSource {
-				errs = append(errs, fmt.Errorf("%s: unknown event %q (drift, action, source)", label, k))
+				errs = append(errs, fmt.Errorf("%s: unknown event %q (drift, action, source, due)", label, k))
 			}
 		}
 		need := func(env, field string) string {
