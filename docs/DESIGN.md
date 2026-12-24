@@ -259,7 +259,7 @@ type Store interface {
 
 - Collections : `inventories` (un document par collecte, avec une durée de rétention configurable par index TTL), `drifts` (résultats des rapports), `audit`.
 - Un inventaire de plus de 8 Mo est enregistré compressé (`gz` au lieu de `json`) : MongoDB refuse les documents de plus de 16 Mo.
-- `meta` : version du schéma. Les migrations (`internal/store/mongostore/schema.go`) s'exécutent à l'ouverture, dans l'ordre, chacune pouvant être rejouée sans risque. Un Cairn plus ancien que la base refuse de l'ouvrir.
+- `meta` : version du schéma. Les migrations (`internal/store/mongostore/schema.go`) s'exécutent à l'ouverture, dans l'ordre, chacune pouvant être rejouée sans risque. Un Cairn plus ancien que la base refuse de l'ouvrir, sauf les versions d'avant ce numéro (jusqu'à la 4132d8d) : elles ne le lisent pas et ouvrent la base sans avertir.
 - Pilote officiel `go.mongodb.org/mongo-driver/v2` : seule dépendance externe du noyau, isolée dans `internal/store/mongo`.
 - Utilisateur MongoDB dédié avec le rôle `readWrite` sur la seule base `cairn`.
 - Une implémentation en mémoire (`internal/store/memory`) sert aux tests, pour qu'aucun test n'ait besoin d'une vraie base.
@@ -279,7 +279,7 @@ type Store interface {
 }
 ```
 
-- Exception : les jetons des comptes Cloudflare liés dans la console sont en base, chiffrés (D11). La clé reste hors de la base : `cairn.key` à côté de `cairn.json` (`key_file` pour un autre chemin) ou `CAIRN_SECRET_KEY`.
+- Exception : les jetons des comptes Cloudflare liés dans la console sont en base, chiffrés (décision D13). La clé reste hors de la base : `cairn.key` à côté de `cairn.json` (`key_file` pour un autre chemin) ou `CAIRN_SECRET_KEY`.
 - Au démarrage, Cairn refuse une URL en `http://` hors `localhost`.
 
 ## 9. Tests
@@ -325,8 +325,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md
 - **D10. Pannes et arrêts** (24/12/2026) : une panne reste dans sa source ou sa tâche (panic compris) et n'arrête pas Cairn. La collecte garde une part du délai pour enregistrer ce qui a été lu. Une écriture envoyée est suivie jusqu'à son résultat, même pendant un arrêt : sans réponse claire, l'état est relu sur la source. À l'arrêt (Ctrl-C, SIGTERM), l'action en cours a 10 s pour finir normalement, puis s'arrête à son étape suivante, 60 s au plus en tout.
 - **D11. Redirections** (24/12/2026) : les identifiants ne suivent jamais une redirection vers une autre adresse, et une écriture n'en suit aucune. Une source qui redirige est signalée en erreur avec l'adresse à corriger.
 - **D9. Alertes** : paquet `internal/alert`, canaux Discord (webhook), Telegram (Bot API), e-mail (SMTP avec TLS ou STARTTLS) et webhook JSON, déclarés dans la section `alerts` de `cairn.json`, secrets en variables d'environnement. Un `Monitor` compare chaque inventaire enregistré au précédent : sources en erreur et écarts de gravité haute sont envoyés quand ils apparaissent, rappelés après `repeat`, et signalés quand ils disparaissent. Les actions échouées (suspension, import, actualisation) sont toujours envoyées. L'état est gardé en mémoire : un redémarrage renvoie les problèmes en cours.
-- **D10. Page de statut** (24/12/2026) : `/statut`, servie hors de la console, privée par défaut. Les états viennent de l'inventaire enregistré (aucune sonde) et des incidents déclarés ; dans le doute, « non mesuré ». `cairn web` les note chaque minute sous forme de périodes (`status_periods`). Le modèle est dans `internal/status` ; la page publique passe par un type à part (`publicPage`) qui ne porte ni mesure, ni identifiant, ni auteur. Détails : STATUS.md.
-- **D11. Réseau** (24/12/2026) : `core.ResolveHosts` part des enregistrements DNS et des routes de tunnel et cherche le service derrière chaque nom, dans cet ordre : choix manuel, nom du node, domaine ou nom du service, adresse et port, adresse seule, premier mot du nom. Un lien par l'adresse d'un node ou par le premier mot du nom est « à confirmer » ; si plusieurs serveurs conviennent, Cairn les liste sans choisir. Les comptes liés dans la console (`cloudflare_accounts`) s'ajoutent aux sources de `cairn.json` pour toute commande qui enregistre l'inventaire ; un compte illisible devient une source en erreur. Jeton chiffré en AES-256-GCM, lié au nom du compte. Liens manuels dans `host_links`.
+- **D12. Page de statut** (24/12/2026) : `/statut`, servie hors de la console, privée par défaut. Les états viennent de l'inventaire enregistré (aucune sonde) et des incidents déclarés ; dans le doute, « non mesuré ». `cairn web` les note chaque minute sous forme de périodes (`status_periods`). Le modèle est dans `internal/status` ; la page publique passe par un type à part (`publicPage`) qui ne porte ni mesure, ni identifiant, ni auteur. Détails : STATUS.md.
+- **D13. Réseau** (24/12/2026) : `core.ResolveHosts` part des enregistrements DNS et des routes de tunnel et cherche le service derrière chaque nom, dans cet ordre : choix manuel, nom du node, domaine ou nom du service, adresse et port, adresse seule, premier mot du nom. Un lien par l'adresse d'un node ou par le premier mot du nom est « à confirmer » ; si plusieurs serveurs conviennent, Cairn les liste sans choisir. Les comptes liés dans la console (`cloudflare_accounts`) s'ajoutent aux sources de `cairn.json` pour toute commande qui enregistre l'inventaire ; un compte illisible devient une source en erreur. Jeton chiffré en AES-256-GCM, lié au nom du compte. Liens manuels dans `host_links`.
 
 Notes techniques sur les adaptateurs :
 
