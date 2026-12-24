@@ -1,0 +1,47 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if not $d.On}}
+<section class="card empty-state">
+  {{icon "bulb"}}
+  <h2>L'assistant est éteint</h2>
+  <p>Une fois allumé, il lit une erreur ou un journal que tu lui donnes, et propose des causes possibles et quoi vérifier. Il n'agit jamais.</p>
+  <p class="muted">Aucun texte ne part de Cairn tant qu'un administrateur n'a pas choisi un fournisseur d'IA.</p>
+  {{if .Viewer.CanWrite "settings"}}<a class="btn" href="/systeme/reglages/assistant">{{icon "sliders"}}Choisir un fournisseur</a>{{end}}
+</section>
+{{else if not $d.CanAsk}}
+<section class="card empty-state">{{icon "lock"}}<p>Ton compte ne permet pas de demander une explication.</p></section>
+{{else}}
+<div class="grid grid-2-1">
+  <section class="card">
+    {{template "formError" $d.Error}}
+    <form class="form form-grid" method="post" action="/assistant" enctype="multipart/form-data" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <label class="field field-full"><span class="field-label">De quoi s'agit-il ?</span><select name="objet">{{range $d.Targets}}<option value="{{print .Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <label class="field field-full"><span class="field-label">Que se passe-t-il ?</span><textarea name="question" rows="3" maxlength="2000" placeholder="Le serveur ne démarre plus depuis ce matin">{{print $d.Question}}</textarea></label>
+      <label class="field field-full"><span class="field-label">Erreur ou journal</span><textarea class="mono" name="log" rows="12" spellcheck="false">{{print $d.Log}}</textarea></label>
+      <label class="field field-full"><span class="field-label">Ou un fichier texte (1 Mo au plus)</span><input type="file" name="fichier" accept=".log,.txt,text/plain"></label>
+      <div class="toolbar field-full"><button class="btn" type="submit">{{icon "arrow"}}Voir ce qui sera envoyé</button><span class="muted small">Rien ne part à cette étape.</span></div>
+    </form>
+  </section>
+  <div class="stack">
+    <section class="card">
+      <header class="card-head"><h2>Comment ça marche</h2></header>
+      <ol class="steps">
+        <li>Cairn ajoute ce qu'il sait de l'objet choisi : son état, ses anomalies, ses changements depuis la veille.</li>
+        <li>Il masque les secrets et les données personnelles qu'il reconnaît.</li>
+        <li>Tu relis le texte exact, et tu confirmes l'envoi.</li>
+        <li>L'IA propose des causes possibles. À toi de vérifier : elle peut se tromper.</li>
+      </ol>
+      <p class="hint">{{icon "bulb"}}<span>Le texte est envoyé à <strong>{{print $d.Provider}}</strong>{{if $d.Self}}, sur la machine de Cairn{{end}}.</span></p>
+    </section>
+    {{if $d.Recent}}<section class="card">
+      <header class="card-head"><h2>Tes demandes récentes</h2></header>
+      <ul class="list">{{range $d.Recent}}<li><span class="list-main"><a href="/assistant/{{.ID}}">{{if .Object}}{{.Title}}{{else}}{{print .Title}}{{end}}</a><span class="sub">{{datetime .Created}}</span></span>{{template "explainState" .State}}</li>{{end}}</ul>
+      <p class="hint">{{icon "clock"}}Gardées une heure, en mémoire seulement. Toi seul les vois.</p>
+    </section>{{end}}
+  </div>
+</div>
+{{end}}
+{{end}}
+
+{{define "explainState"}}{{$s := print .}}{{if eq $s "draft"}}<span class="badge badge-muted">Pas envoyée</span>{{else if eq $s "running"}}<span class="badge badge-info">En cours</span>{{else if eq $s "done"}}<span class="badge badge-ok">Réponse reçue</span>{{else}}<span class="badge badge-bad">Échec</span>{{end}}{{end}}

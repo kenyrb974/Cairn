@@ -54,6 +54,7 @@
         {{with .Server}}{{if $f.ServerURL}}<a href="{{$f.ServerURL}}">{{icon "server"}}{{or $f.ServerName .ID}}</a>{{else}}<span>{{icon "server"}}{{or $f.ServerName .ID}}</span>{{end}}{{end}}
         {{with .Node}}{{if $f.NodeURL}}<a href="{{$f.NodeURL}}">{{icon "cpu"}}{{or $f.NodeName .ID}}</a>{{else}}<span>{{icon "cpu"}}{{or $f.NodeName .ID}}</span>{{end}}{{end}}
         {{with .DNS}}{{if $f.DNSURL}}<a href="{{$f.DNSURL}}">{{icon "globe"}}{{or $f.DNSName .ID}}</a>{{else}}<span>{{icon "globe"}}{{or $f.DNSName .ID}}</span>{{end}}{{end}}
+        {{with .ExplainURL}}<a href="{{.}}">{{icon "bulb"}}Expliquer</a>{{end}}
       </td>
     </tr>
   {{end}}

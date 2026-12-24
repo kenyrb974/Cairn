@@ -26,6 +26,7 @@ type index struct {
 	linkSrv   map[string]core.Link
 	findings  map[string][]drift.Finding // by any ref the finding names
 	who       *viewer                    // whose links to show; nil (API): all
+	explain   bool                       // offer "Expliquer" next to the findings
 }
 
 // link keeps an address only if the viewer may open it: the name then
@@ -209,6 +210,7 @@ type findingRow struct {
 	ServerURL   string // a VM (rule D10) has no server page
 	NodeURL     string
 	DNSURL      string
+	ExplainURL  string // AI assistant, when it is on
 }
 
 func (ix *index) findingRow(f drift.Finding) findingRow {
@@ -247,6 +249,7 @@ func (ix *index) findingRow(f drift.Finding) findingRow {
 		}
 		row.DNSURL = ix.link(store.PermNetwork, "/reseau?q="+url.QueryEscape(row.DNSName))
 	}
+	row.ExplainURL = ix.explainURL(f)
 	return row
 }
 

@@ -545,6 +545,12 @@ input:hover, select:hover { border-color: var(--muted); }
   .status-list .push { margin-left: auto; }
 }
 
+/* Explanations by the AI */
+.stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.code-wrap { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 520px; overflow-y: auto; }
+.causes { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 16px; }
+.causes p { margin: 0 0 4px; }
+
 /* Status page and notices */
 .prose { white-space: pre-line; overflow-wrap: anywhere; }
 .prose + .facts { margin-top: 12px; }

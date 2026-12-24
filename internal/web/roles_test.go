@@ -21,7 +21,8 @@ func TestRolesOnEveryPage(t *testing.T) {
 	)
 	s, st, f, h := liveServer(t)
 	withConsoleSettings(t, s, st)
-	s.loginLimiter = newLimiter(1000, 1000) // one login per role
+	turnOnAssistant(t, s, "http://localhost:1", 50) // its links show
+	s.loginLimiter = newLimiter(1000, 1000)         // one login per role
 	service := "/facturation/services/" + url.PathEscape("clientxcms:main:101")
 	customer := "/facturation/clients/" + url.PathEscape("clientxcms:main:1")
 	node := "/infra/nodes/" + url.PathEscape("pterodactyl:eu:1")
@@ -73,6 +74,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/systeme/api":                 {},
 		settingsHome:                   {}, sourcesPath: {}, sourcesPath + "/main": {}, sourcesPath + "/nouveau?type=whmcs": {},
 		tasksPath: {}, alertsPath: {}, alertsPath + "/nouveau?type=email": {}, financePath: {}, signInPath: {},
+		assistantPath: {ceo, staff, tech}, assistantSettings: {}, assistantSettings + "?fournisseur=mistral": {},
 	}
 	forms := map[string][]string{
 		"/facturation/banque":                   {ceo, accountant, billing},
@@ -104,6 +106,8 @@ func TestRolesOnEveryPage(t *testing.T) {
 		tasksPath: {}, tasksPath + "/conseil": {}, tasksPath + "/fichier": {}, tasksPath + "/inventory/lancer": {},
 		alertsPath: {}, alertsPath + "/nouveau": {}, alertsPath + "/x": {}, alertsPath + "/x/retirer": {}, financePath: {}, financePath + "/fichier": {},
 		signInPath: {}, signInPath + "/fournisseurs": {}, signInPath + "/fournisseurs/x/retirer": {}, "/systeme/comptes/ops/externe/retirer": {},
+		assistantPath: {ceo, staff, tech}, assistantPath + "/x/masquer": {ceo, staff, tech}, assistantPath + "/x/envoyer": {ceo, staff, tech}, assistantPath + "/x/effacer": {ceo, staff, tech},
+		assistantSettings: {}, assistantSettings + "/desactiver": {},
 		"/systeme/extensions": {}, "/systeme/extensions/mises-a-jour": {}, "/systeme/extensions/org.cairn.x/approuver": {},
 		"/systeme/comptes": {}, "/systeme/comptes/ops/roles": {}, "/systeme/comptes/ops/desactiver": {},
 		customer + "/espace/inviter": {ceo, staff, billing}, customer + "/espace/x/retirer": {ceo, staff, billing},

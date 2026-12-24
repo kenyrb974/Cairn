@@ -70,6 +70,7 @@ func TestEveryPageRenders(t *testing.T) {
 		"/systeme/journal":                 {"suspend", "Réussie"},
 		"/systeme/sources":                 {"ClientXCMS", "Liens fiables"},
 		"/healthz":                         {"ok"},
+		"/assistant":                       {"Expliquer une panne", "assistant est éteint"},
 		"/systeme/api":                     {"/api/v1/services", "cairn token create", "per_page"},
 	}
 	for path, want := range pages {
@@ -131,7 +132,7 @@ func TestSecurityHeadersAndReadOnly(t *testing.T) {
 func TestEmptyStore(t *testing.T) {
 	s := &Server{Store: memory.New(), Version: "test"}
 	h := handler(t, s)
-	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", "/reseau", "/anomalies", "/facturation/rentabilite", "/facturation/livre", "/systeme/journal", "/systeme/sources"} {
+	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", "/reseau", "/anomalies", "/facturation/rentabilite", "/facturation/livre", "/systeme/journal", "/systeme/sources", "/assistant"} {
 		res, body := get(t, h, p)
 		if res.StatusCode != http.StatusOK {
 			t.Errorf("%s: status %d\n%s", p, res.StatusCode, body)
@@ -325,6 +326,7 @@ func TestDemoServe(t *testing.T) {
 	demoBills(t, s, st, time.Now())
 	demoConfiguration(t, s, st)
 	demoTyped(t, s)
+	demoAssistant(t, s)                       // a simulated provider, with an answer written in advance
 	demoStatus(t, st, time.Now().UTC(), true) // the status page is on /statut
 	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {

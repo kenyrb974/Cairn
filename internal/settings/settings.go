@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/assistant"
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
@@ -131,6 +132,9 @@ type State struct {
 
 	finance     *finance.Settings
 	FinanceMeta store.Setting
+
+	Assistant     *assistant.Config // nil: off
+	AssistantMeta store.Setting
 
 	Problems []string // settings that could not be read
 }
@@ -346,6 +350,11 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 			bad(KeySignIn, err)
 		}
 		st.SignInMeta = v
+	}
+	if v, ok := set[KeyAssistant]; ok {
+		if err := m.readAssistant(st, v); err != nil {
+			bad(KeyAssistant, err)
+		}
 	}
 	st.manual(list, bad)
 	return st, nil

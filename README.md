@@ -26,7 +26,7 @@ Cairn ne remplace pas les outils existants. Il les relie :
 7. **Alertes et intégrations** : alertes Discord, Telegram, e-mail et webhook (anomalie grave, action échouée, source injoignable, puis retour à la normale), API REST JSON (`/api/v1`) avec jetons à droits limités et documentation OpenAPI.
 8. **Suivi financier et rentabilité** : livre des recettes, registre des achats, charges par nœud, cotisations et seuil de rentabilité.
 9. **Sauvegardes** : liste de toutes les sauvegardes (Proxmox, Proxmox Backup Server, Pterodactyl/Pelican, S3 et compatibles, Google Drive, dossiers locaux ou montés), rattachées aux VM et serveurs, avec alerte quand une sauvegarde manque ou échoue.
-10. **Panne d'un node** : clients et serveurs touchés par l'arrêt d'un node ou d'un hôte Proxmox, avec les e-mails à prévenir (à copier ou en CSV ; Cairn n'envoie rien).
+I. **Expliquer une panne** : un modèle d'IA de ton choix, local ou en ligne, propose des causes possibles à partir d'un journal ou d'une anomalie. Éteint par défaut, texte masqué et relu avant l'envoi, aucune action ([docs/ASSISTANT.md](docs/ASSISTANT.md)).
 
 ## Principes
 
@@ -235,6 +235,7 @@ Chaque compte a un rôle, et ne voit dans le menu que ce qui le concerne. Le ser
 | Historique des actions | voir | | | |
 | Systèmes connectés | voir | | | voir |
 | Équipe et rôles | voir | | | |
+| Explications par l'IA | demander | | demander | demander |
 | Jetons d'API | | | | |
 | Configuration | | | | |
 
