@@ -1,0 +1,35 @@
+# Roadmap de Cairn
+
+États : À faire, En cours, Implémenté (codé), Testé (tests automatiques verts), Validé (accepté par le mainteneur), Bloqué.
+Chaque lot attend que les fondations du précédent soient vérifiées.
+
+| Ordre | Lot | Contenu | Condition de sortie | État |
+| --- | --- | --- | --- | --- |
+| 1 | A. Audit | État des lieux du code, des tests et de la sécurité | Relu | Implémenté |
+| 2 | B1. Défauts du noyau | Arrêt propre, isolation des pannes, console sans compte, redirections, import et livre, grands inventaires, alertes | Un test par défaut, tous verts | Testé |
+| 3 | B2. Fondations | Actions interrompues, version de schéma, `/readyz`, CI (accès concurrents, MongoDB, analyse, vulnérabilités, Windows) | Une base existante se met à jour sans perte | Testé, sauf la CI : Implémenté |
+| 4 | Fonctions en attente de fusion | Statut public, style Granit, recherche, capacité, pannes, rôles, comptabilité, changements, Cloudflare, banque | Décision du mainteneur | Implémenté |
+| 5 | C. Base des extensions | Processus séparés, contrat versionné, manifeste strict, identité, permissions, stockage isolé | Une extension en panne n'affecte pas Cairn | À faire |
+| 6 | D. SDK et événements | SDK Go, bus d'événements, API, commandes, section web | Contrats documentés et versionnés | À faire |
+| 7 | E. Validation | `cairn-extension-example` et ses scénarios de test | Tous les scénarios passent | À faire |
+| 8 | B3. Sauvegarde de Cairn | Sauvegarder et restaurer Cairn, restauration vérifiée | Une restauration complète testée | À faire |
+| 9 | F1. Supervision | Métriques Prometheus, historique, seuils | | À faire |
+| 10 | F2. Adaptateurs | Autres panels, facturations, IPAM, sur de vraies réponses de test | | À faire |
+| 11 | F3. Continuité | RPO, RTO, tests de restauration | | À faire |
+
+Avant la prochaine release : SBOM et signature des binaires.
+
+## Ce que les extensions demandent au noyau
+
+- Fait : arrêt propre, pannes isolées, tâches de fond attendues, actions suivies jusqu'à leur résultat, version de schéma.
+- Dans des fonctions en attente de fusion : table unique des permissions (rôles), chiffrement des secrets enregistrés (Cloudflare).
+- À construire avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), API v1 stable.
+
+## Limites connues du noyau
+
+- Un seul `cairn web -tasks` ou `cairn tasks serve` par base : deux processus exécuteraient les tâches en double.
+- Le secret de double authentification est en clair dans MongoDB.
+- Le journal d'audit de la console montre 1 000 lignes au plus, sans pagination.
+- L'import WHMCS relit chaque facture à chaque passage ; une suspension relit toutes les sources.
+- Les alertes déjà envoyées sont oubliées au redémarrage et renvoyées une fois.
+- Les réponses de test sont écrites à la main : aucun adaptateur n'est validé ici sur un vrai système.
