@@ -521,6 +521,25 @@ func TestWithoutConfinement(t *testing.T) {
 	}
 }
 
+// TestWindowsEnvironment: what Windows needs is there, what Cairn knows is not.
+func TestWindowsEnvironment(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows only")
+	}
+	t.Setenv("CAIRN_SECRET_FOR_TEST", "adapter-token")
+	b := newBench(t, fast)
+	b.running("")
+	env := b.ask(probeID, "env", "")
+	for _, want := range []string{"SYSTEMROOT=", "SYSTEMDRIVE=", "PROGRAMDATA="} {
+		if !strings.Contains(env, want) {
+			t.Errorf("no %s in %s", want, env)
+		}
+	}
+	if strings.Contains(env, "adapter-token") {
+		t.Errorf("environment: %s", env)
+	}
+}
+
 func TestInterpreters(t *testing.T) {
 	t.Parallel()
 	needSandbox(t)

@@ -29,7 +29,7 @@ func Start(s Spec) (*Process, error) {
 	p := &Process{Level: LimitsOnly, done: make(chan struct{})}
 	p.cmd = exec.Command(s.Path, s.Args...)
 	p.cmd.Dir = s.Dir
-	p.cmd.Env = append([]string{"SYSTEMROOT=" + os.Getenv("SYSTEMROOT")}, s.Env...) // Windows programs do not start without it
+	p.cmd.Env = append(systemEnv(), s.Env...)
 	// Suspended until it is in the job: it cannot start anything before.
 	p.cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true,
 		CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NEW_PROCESS_GROUP | windows.BELOW_NORMAL_PRIORITY_CLASS}
@@ -58,6 +58,19 @@ func Start(s Spec) (*Process, error) {
 		windows.CloseHandle(job) // ends what is left in it
 	}()
 	return p, nil
+}
+
+// systemEnv copies what Windows itself needs, and more when asked, but
+// nothing of Cairn's. Without SYSTEMROOT programs do not start; without
+// SYSTEMDRIVE and PROGRAMDATA some system libraries create a folder really
+// named "%SystemDrive%" where they are, here among the extension's files.
+func systemEnv(more ...string) (env []string) {
+	for _, k := range append([]string{"SYSTEMROOT", "SYSTEMDRIVE", "PROGRAMDATA"}, more...) {
+		if v := os.Getenv(k); v != "" {
+			env = append(env, k+"="+v)
+		}
+	}
+	return env
 }
 
 func newJob(memory int64) (windows.Handle, error) {
@@ -153,10 +166,7 @@ func Interpreter(name string) (string, []string, error) {
 	if name == "python3" {
 		names = append(names, "python")
 	}
-	var env []string // enough to start, and nothing of Cairn's
-	for _, k := range []string{"SYSTEMROOT", "PATH", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA"} {
-		env = append(env, k+"="+os.Getenv(k))
-	}
+	env := systemEnv("PATH", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA")
 	path, err := findInterpreter(names, filepath.SplitList(os.Getenv("PATH")), env)
 	return path, nil, err
 }
