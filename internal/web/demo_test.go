@@ -29,7 +29,7 @@ func ips(s ...string) []netip.Addr {
 	return out
 }
 
-func ports(s ...string) []netip.AddrPort {
+func endpoints(s ...string) []netip.AddrPort {
 	out := make([]netip.AddrPort, len(s))
 	for i, v := range s {
 		out[i] = netip.MustParseAddrPort(v)
@@ -70,11 +70,11 @@ func demoInventory() *core.Inventory {
 			{Ref: cx("106"), CustomerEmail: "bob@example.net", Product: "Minecraft 4 Go", Name: "bob-creative", Status: core.StatusActive, DueDate: due, PanelType: "pterodactyl"},
 		},
 		Servers: []core.Server{
-			{Ref: pt("11"), UUID: "1a7ce997-259b-452e-8b4e-cecc464142ca", Name: "survie-alice", ExternalID: "101", OwnerEmail: "alice@example.net", NodeID: "1", IPs: ips("203.0.113.10"), Ports: ports("203.0.113.10:25565", "203.0.113.10:25566")},
-			{Ref: pt("12"), UUID: "5d2f4e1b-8c3a-4b2d-9e1f-0a1b2c3d4e5f", Name: "bob-modded", ExternalID: "102", OwnerEmail: "bob@example.net", NodeID: "1", Suspended: true},
-			{Ref: pt("13"), UUID: "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b", Name: "chloe-smp", ExternalID: "103", OwnerEmail: "chloe@example.net", NodeID: "2"},
+			{Ref: pt("11"), UUID: "1a7ce997-259b-452e-8b4e-cecc464142ca", Name: "survie-alice", ExternalID: "101", OwnerEmail: "alice@example.net", NodeID: "1", IPs: ips("203.0.113.10"), Endpoints: endpoints("203.0.113.10:25565", "203.0.113.10:8123")},
+			{Ref: pt("12"), UUID: "5d2f4e1b-8c3a-4b2d-9e1f-0a1b2c3d4e5f", Name: "bob-modded", ExternalID: "102", OwnerEmail: "bob@example.net", NodeID: "1", Suspended: true, Endpoints: endpoints("10.0.0.1:25570")},
+			{Ref: pt("13"), UUID: "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b", Name: "chloe-smp", ExternalID: "103", OwnerEmail: "chloe@example.net", NodeID: "2", Endpoints: endpoints("10.0.0.2:8100")},
 			{Ref: pt("14"), UUID: "0f1e2d3c-4b5a-4968-8776-655443322110", Name: "test-staff", OwnerEmail: "admin@example.net", NodeID: "2"},
-			{Ref: pt("15"), UUID: "c0ffee00-1234-4abc-8def-0123456789ab", Name: "bob-creative", OwnerEmail: "bob@example.net", NodeID: "1", IPs: ips("203.0.113.10"), Ports: ports("203.0.113.10:25570")},
+			{Ref: pt("15"), UUID: "c0ffee00-1234-4abc-8def-0123456789ab", Name: "bob-creative", OwnerEmail: "bob@example.net", NodeID: "1", IPs: ips("203.0.113.10"), Endpoints: endpoints("203.0.113.10:25570")},
 		},
 		Nodes: []core.Node{
 			{Ref: pt("1"), Name: "eu1", FQDN: "eu1.nodes.example.net", AllocationsTotal: 40, AllocationsUsed: 37},

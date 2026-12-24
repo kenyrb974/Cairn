@@ -83,7 +83,7 @@ func (ix *index) holders(p netip.Prefix, port uint16) (out []holder, portMissed 
 		var addrs []string
 		hasPort := false
 		listed := map[netip.Addr]bool{}
-		for _, ap := range srv.Ports {
+		for _, ap := range srv.Endpoints {
 			if a := ap.Addr().Unmap(); p.Contains(a) {
 				listed[a] = true
 				if port == 0 || ap.Port() == port {
@@ -102,7 +102,7 @@ func (ix *index) holders(p netip.Prefix, port uint16) (out []holder, portMissed 
 			continue
 		}
 		if len(addrs) == 0 { // the address, with other ports
-			addrs = append(addrs, joinPorts(srv.Ports, p))
+			addrs = append(addrs, joinPorts(srv.Endpoints, p))
 		}
 		row := ix.serverRow(srv)
 		h := holder{Addrs: strings.Join(addrs, ", "), Server: &row, Service: row.Service}

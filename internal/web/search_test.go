@@ -63,7 +63,7 @@ func TestSearchAddress(t *testing.T) {
 	ix := newIndex(inv)
 	for q, want := range map[string]string{
 		"203.0.113.10":           "survie-alice/Alice Martin bob-creative/Bob Leroy",
-		"203.0.113.10:25566":     "survie-alice/Alice Martin",
+		"203.0.113.10:8123":      "survie-alice/Alice Martin",
 		"203.0.113.10:25570":     "bob-creative/Bob Leroy",
 		"play.example.net:25570": "bob-creative/Bob Leroy",
 		"198.51.100.50":          "-/David Petit",
@@ -82,7 +82,7 @@ func TestSearchAddress(t *testing.T) {
 		t.Errorf("unknown port: missed = %v, holders = %d", d.PortMissed, len(d.Holders))
 	}
 	// Inventories saved before ports were collected still answer.
-	inv.Servers[0].Ports = nil
+	inv.Servers[0].Endpoints = nil
 	if hs, _ := newIndex(inv).holders(netip.MustParsePrefix("203.0.113.10/32"), 0); len(hs) != 2 {
 		t.Errorf("without ports: %d holders", len(hs))
 	}

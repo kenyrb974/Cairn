@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -157,14 +158,15 @@ func (a *Adapter) toServer(s server) core.Server {
 	if al := s.Relationships.Allocations; al != nil {
 		seen := map[netip.Addr]bool{}
 		for _, d := range al.Data {
+			for _, raw := range []string{d.Attributes.IP, d.Attributes.Alias} {
+				if ip, err := netip.ParseAddr(raw); err == nil && !ip.IsUnspecified() && d.Attributes.Port > 0 && d.Attributes.Port < 1<<16 {
+					if ep := netip.AddrPortFrom(ip, uint16(d.Attributes.Port)); !slices.Contains(out.Endpoints, ep) {
+						out.Endpoints = append(out.Endpoints, ep)
+					}
+				}
+			}
 			ip, err := netip.ParseAddr(d.Attributes.IP)
-			if err != nil {
-				continue
-			}
-			if p := d.Attributes.Port; p > 0 && p <= 65535 {
-				out.Ports = append(out.Ports, netip.AddrPortFrom(ip, uint16(p)))
-			}
-			if seen[ip] {
+			if err != nil || seen[ip] {
 				continue
 			}
 			seen[ip] = true
