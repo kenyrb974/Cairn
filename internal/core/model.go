@@ -4,6 +4,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"time"
 )
@@ -231,6 +232,22 @@ type Collector interface {
 	System() string
 	Kind() Kind
 	Collect(ctx context.Context) (*Partial, error)
+}
+
+// PowerState is what the panel says of a server's process, now.
+type PowerState struct {
+	State  string        `json:"state"` // offline, starting, running, stopping
+	Uptime time.Duration `json:"uptime"`
+}
+
+// ErrNoPower: the source has no key that may start or stop servers.
+var ErrNoPower = errors.New("no key to restart servers on this source")
+
+// Restarter is implemented by the panels that can restart a server. Both
+// methods take the server as the panel gave it (its UUID is needed).
+type Restarter interface {
+	PowerState(ctx context.Context, srv Server) (PowerState, error)
+	Restart(ctx context.Context, srv Server) error
 }
 
 // Suspender is implemented only by adapters that support actions.

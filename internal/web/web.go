@@ -42,6 +42,9 @@ type Server struct {
 	Operator Operator
 	// Settle is the wait before checking that a panel followed the billing.
 	Settle time.Duration
+	// RestartWatch is how long a restart is watched for; default 45 s,
+	// under the usual minute of a reverse proxy.
+	RestartWatch time.Duration
 	// StaleAfter marks the inventory as old in the header.
 	StaleAfter time.Duration
 	// RefreshEvery is shown in the header when a background refresh runs.
@@ -97,6 +100,9 @@ func (s *Server) Handler() (http.Handler, error) {
 	}
 	if s.StaleAfter == 0 {
 		s.StaleAfter = 24 * time.Hour
+	}
+	if s.RestartWatch == 0 {
+		s.RestartWatch = 45 * time.Second
 	}
 	if s.Logf == nil {
 		s.Logf = func(string, ...any) {}
@@ -165,6 +171,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /infra/capacite", s.space(infr, s.capacity))
 	mux.HandleFunc("GET /infra/serveurs", s.space(infr, s.servers))
 	mux.HandleFunc("GET /infra/serveurs/{ref}", s.space(infr, s.server))
+	mux.HandleFunc("GET /infra/serveurs/{ref}/redemarrer", s.writer(infr, s.restartPlan))
+	mux.HandleFunc("POST /infra/serveurs/{ref}/redemarrer", s.writer(infr, s.restartRun))
 	mux.HandleFunc("GET /infra/nodes", s.space(infr, s.infrastructure))
 	mux.HandleFunc("GET /infra/nodes/{ref}", s.space(infr, s.nodeImpact))
 	mux.HandleFunc("GET /infra/nodes/{ref}/clients.csv", s.space(infr, s.nodeImpactCSV))

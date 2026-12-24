@@ -19,9 +19,13 @@ rem set "CAIRN_DISCORD_WEBHOOK="
 rem set "CAIRN_TELEGRAM_TOKEN="
 rem set "CAIRN_SMTP_PASSWORD="
 
-rem Sauvegardes (docs\BACKUPS.md), seulement pour les sources declarees :
-rem set "CAIRN_PBS_TOKEN="
+rem Cle client (ptlc_) d'un administrateur, pour redemarrer les serveurs. Ajoute aussi
+rem   "client_token_env": "CAIRN_PTERO_CLIENT_TOKEN"   a la source dans cairn.json :
 rem set "CAIRN_PTERO_CLIENT_TOKEN="
+
+rem Sauvegardes (docs\BACKUPS.md), seulement pour les sources declarees
+rem (celles de Pterodactyl utilisent la meme cle client) :
+rem set "CAIRN_PBS_TOKEN="
 rem set "CAIRN_B2_KEY_ID="
 rem set "CAIRN_B2_SECRET="
 rem Chemin de la cle JSON du compte de service Google, hors du dossier cairn :

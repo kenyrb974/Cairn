@@ -136,6 +136,9 @@ func buildCollectors(cfg *config.Config) ([]core.Collector, error) {
 		switch s.Type {
 		case "pterodactyl", "pelican":
 			a, err := pterodactyl.New(s.Name, s.Type, s.URL, s.Token, s.CAFile)
+			if err == nil && s.ClientToken != "" {
+				err = a.AllowPower(s.ClientToken, s.CAFile)
+			}
 			if err != nil {
 				errs = append(errs, err)
 				continue

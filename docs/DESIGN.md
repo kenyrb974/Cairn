@@ -201,6 +201,8 @@ Une règle dont une source a échoué est marquée « non évaluée ». Sortie e
 3. **Exécution** : Cairn agit d'abord sur la facturation, qui propage normalement vers le panel via son module. Il relit ensuite le panel ; si l'état n'a pas suivi, il propose (nouvelle confirmation) d'agir directement sur le panel.
 4. **Journal** : une entrée avant l'action (intention) et une après (résultat), voir section 6.
 
+**Redémarrage** (console, droit `infra:write`) : lecture du serveur et de son état sur le panel, identifiant à retaper, intention au journal, `POST /api/client/servers/{uuid}/power` (`restart`) envoyé une seule fois, puis lecture de `/resources` pendant 45 s au plus. Le panel répond avant l'arrêt du serveur et garde l'état jusqu'à 20 s : seul un processus plus récent (durée de marche plus courte) prouve le redémarrage (`done`). Sinon le résultat est `unknown`, jamais `done`. Un serveur suspendu est refusé. La clé client est facultative (`client_token_env`).
+
 ### 5.4 Tâches planifiées (`cairn tasks`, `cairn web -tasks`)
 
 Fichier `tasks.json` (modèle `tasks.example.json`, ignoré par git), séparé de `cairn.json`. Une tâche absente ou `"disabled": true` ne tourne pas. Plannings : `every 15m` (au moins 1 min), `daily 06:00`, `weekly mon 07:00`, à l'heure de `time_zone` (heure d'été comprise).

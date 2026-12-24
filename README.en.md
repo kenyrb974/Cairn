@@ -182,6 +182,11 @@ Forms are protected (CSRF token, same origin), sessions expire after 2 h of inac
 and close when the password changes or the account is disabled.
 Server-side rendering, a single stylesheet (light and dark theme), no JavaScript.
 
+**Restart a server.** The "Restart…" button on a Pterodactyl or Pelican server's page (Technician or Administrator role) shows the
+current state, asks you to type the identifier again, sends the order once, then checks on the panel that the server is back.
+These panels only allow it with a **client** key (`ptlc_…` or `pacc_…`) of an administrator account: put it in an environment
+variable and add `"client_token_env": "CAIRN_PTERO_CLIENT_TOKEN"` to the source in `cairn.json`. Without it, Cairn restarts nothing.
+
 **Room left.** Technical › Room left adds up the memory and disk sold on each Pterodactyl or Pelican node, says how many
 servers of a given size still fit, and recommends the node for the next one.
 

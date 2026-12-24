@@ -21,6 +21,10 @@ type Source struct {
 	Type     string `json:"type"` // "pterodactyl", "pelican", ...
 	URL      string `json:"url"`
 	TokenEnv string `json:"token_env"`
+	// ClientTokenEnv names the variable with a client key (ptlc_, pacc_) of
+	// a panel administrator: Pterodactyl and Pelican only restart servers
+	// through their Client API. Optional; without it Cairn cannot restart.
+	ClientTokenEnv string `json:"client_token_env,omitempty"`
 	// Account is the Cloudflare account id, needed to list tunnels.
 	Account string `json:"account,omitempty"`
 	// IdentifierEnv holds the WHMCS API identifier (token_env holds the secret).
@@ -45,9 +49,11 @@ type Source struct {
 	Link       string `json:"link,omitempty"`       // name of the source that owns the targets
 	MaxAgeRaw  string `json:"max_age,omitempty"`    // e.g. "48h", "8d"
 
-	Token      string        `json:"-"` // resolved from TokenEnv, never serialised
-	Identifier string        `json:"-"` // resolved from IdentifierEnv
-	MaxAge     time.Duration `json:"-"`
+	Token      string `json:"-"` // resolved from TokenEnv, never serialised
+	Identifier string `json:"-"` // resolved from IdentifierEnv
+	// ClientToken is resolved from ClientTokenEnv.
+	ClientToken string        `json:"-"`
+	MaxAge      time.Duration `json:"-"`
 }
 
 // BackupTypes are the source types that list backups.
@@ -139,6 +145,13 @@ func (c *Config) resolve(getenv func(string) string) error {
 		s.Token = getenv(s.TokenEnv)
 		if s.Token == "" {
 			errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.TokenEnv))
+		}
+		if s.ClientTokenEnv != "" {
+			if s.Type != "pterodactyl" && s.Type != "pelican" {
+				errs = append(errs, fmt.Errorf("source %q: client_token_env is only for pterodactyl and pelican", s.Name))
+			} else if s.ClientToken = getenv(s.ClientTokenEnv); s.ClientToken == "" {
+				errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.ClientTokenEnv))
+			}
 		}
 		if s.Type == "whmcs" || s.Type == "s3" {
 			if s.IdentifierEnv == "" {
