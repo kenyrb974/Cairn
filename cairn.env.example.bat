@@ -14,6 +14,11 @@ set "CAIRN_WHMCS_SECRET="
 set "CAIRN_CF_TOKEN="
 set "CAIRN_PVE_TOKEN="
 
+rem Alertes (section "alerts" de cairn.json), seulement pour tes canaux :
+rem set "CAIRN_DISCORD_WEBHOOK="
+rem set "CAIRN_TELEGRAM_TOKEN="
+rem set "CAIRN_SMTP_PASSWORD="
+
 rem Sauvegardes (docs\BACKUPS.md), seulement pour les sources declarees :
 rem set "CAIRN_PBS_TOKEN="
 rem set "CAIRN_PTERO_CLIENT_TOKEN="

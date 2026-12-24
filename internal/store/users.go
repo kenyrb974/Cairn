@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"regexp"
@@ -37,6 +38,28 @@ type User struct {
 	CreatedAt    time.Time  `json:"created_at" bson:"created_at"`
 	CreatedBy    string     `json:"created_by" bson:"created_by"`
 	DisabledAt   *time.Time `json:"disabled_at,omitempty" bson:"disabled_at,omitempty"`
+
+	// Two-factor login (TOTP). The secret is empty while it is off.
+	TOTPSecret string     `json:"-" bson:"totp_secret,omitempty"`
+	TOTPSince  *time.Time `json:"totp_since,omitempty" bson:"totp_since,omitempty"`
+	// TOTPLastStep is the time step of the last code accepted: a code is
+	// never accepted twice.
+	TOTPLastStep int64 `json:"-" bson:"totp_last_step,omitempty"`
+	// RecoveryCodes are SHA-256 hashes of single-use codes for a lost phone.
+	RecoveryCodes []string `json:"-" bson:"recovery_codes,omitempty"`
+}
+
+// HasTOTP reports whether the account logs in with a second factor.
+func (u User) HasTOTP() bool { return u.TOTPSecret != "" }
+
+// SessionStamp changes when the password or the second factor changes,
+// which ends the sessions opened before.
+func (u User) SessionStamp() string {
+	st := u.PasswordHash
+	if u.TOTPSince != nil {
+		st += "|" + strconv.FormatInt(u.TOTPSince.UnixNano(), 10)
+	}
+	return st
 }
 
 // Can reports whether the user holds a role (admin holds them all).
@@ -52,6 +75,14 @@ type UserStore interface {
 	ListUsers(ctx context.Context) ([]User, error)
 	SetPassword(ctx context.Context, name, hash string) error
 	DisableUser(ctx context.Context, name string, at time.Time) error
+	// SetTOTP turns the second factor on (secret, since, recovery hashes)
+	// or off (empty secret, nil since, nil codes).
+	SetTOTP(ctx context.Context, name, secret string, since *time.Time, recovery []string) error
+	// UseTOTPStep records the step of an accepted code. It reports false
+	// when that step, or a later one, was already used (replay).
+	UseTOTPStep(ctx context.Context, name string, step int64) (bool, error)
+	// UseRecoveryCode removes a recovery code hash; false if absent.
+	UseRecoveryCode(ctx context.Context, name, hash string) (bool, error)
 }
 
 var ErrUserExists = errors.New("this account already exists")
@@ -148,4 +179,25 @@ func GeneratePassword() string {
 		sb.WriteByte(alphabet[int(c)%len(alphabet)])
 	}
 	return sb.String()
+}
+
+// NewRecoveryCodes returns n single-use codes (shown once) and their
+// SHA-256 hashes (stored). Each code holds about 50 bits.
+func NewRecoveryCodes(n int) (codes, hashes []string) {
+	for range n {
+		c := GeneratePassword()[:11] // "xxxxx-xxxxx"
+		codes = append(codes, c)
+		hashes = append(hashes, HashRecoveryCode(c))
+	}
+	return codes, hashes
+}
+
+// HashRecoveryCode normalises what was typed (case, spaces) and hashes it.
+func HashRecoveryCode(code string) string {
+	c := strings.ToLower(strings.Join(strings.Fields(code), ""))
+	if len(c) == 10 && !strings.Contains(c, "-") {
+		c = c[:5] + "-" + c[5:]
+	}
+	sum := sha256.Sum256([]byte(c))
+	return hex.EncodeToString(sum[:])
 }

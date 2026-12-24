@@ -57,7 +57,7 @@ Un texte publié ne se modifie pas, la suite s'écrit dans le suivi. Chaque chan
 - Cairn refuse d'enregistrer un texte public qui contient une adresse IP, le nom d'hôte d'un node ou l'e-mail d'un client.
   Il ne reconnaît pas les noms de personnes : relis-toi.
 
-Derrière un reverse proxy, n'ouvre au public que `/statut` et `/static/` :
+Derrière un reverse proxy, n'ouvre au public que `/statut`, `/static/` et `/langue/` (le lien Français / English) :
 
 ```nginx
 server {
@@ -65,11 +65,16 @@ server {
     location = / { return 302 /statut; }
     location = /statut { proxy_pass http://127.0.0.1:8080; proxy_set_header Host $host; }
     location /static/  { proxy_pass http://127.0.0.1:8080; }
+    location /langue/  { proxy_pass http://127.0.0.1:8080; }
     location / { return 404; }
 }
 ```
 
 La lecture est partagée entre visiteurs pendant 15 secondes : une foule ne charge pas MongoDB.
+
+## Langue
+
+La page suit la langue de la console (`-lang`), et chaque visiteur peut changer. Tes noms et textes ne sont jamais traduits.
 
 ## API
 

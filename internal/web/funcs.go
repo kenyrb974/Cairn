@@ -55,6 +55,7 @@ func (s *Server) funcs() template.FuncMap {
 		"stageLabel":   func(st status.Stage) string { return stageLabels[st] },
 		"noticeKind":   func(k status.Kind) string { return kindLabels[k] },
 		"banners":      s.consoleBanners,
+		"names":        func(list []string) string { return strings.Join(list, ", ") }, // written by operators: never translated
 		"rule": func(code string) string {
 			if t, ok := ruleTextFR[code]; ok {
 				return t
@@ -81,6 +82,39 @@ func (s *Server) funcs() template.FuncMap {
 			return barData{Pct: p, Tone: "accent"}
 		},
 	}
+}
+
+// funcsFor returns the template functions for one language: labels made
+// in Go are translated, dates follow the language.
+func (s *Server) funcsFor(lang string) template.FuncMap {
+	m := s.funcs()
+	c := catalogs[lang]
+	m["lang"] = func() string { return lang }
+	m["tr"] = func(v any) any { return v }
+	if c == nil {
+		return m
+	}
+	m["tr"] = c.value
+	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "stateLabel", "overallLabel", "stageLabel", "noticeKind"} {
+		if fn, ok := m[name]; ok {
+			m[name] = translated(fn, c)
+		}
+	}
+	m["join"] = func(list []string, sep string) string {
+		out := make([]string, len(list))
+		for i, v := range list {
+			out[i] = c.text(v)
+		}
+		return strings.Join(out, sep)
+	}
+	if lang == "en" {
+		m["date"] = func(t time.Time) string { return s.fmtTime(t, "2006-01-02") }
+		m["datetime"] = func(t time.Time) string { return s.fmtTime(t, "2006-01-02 15:04") }
+		m["day"] = func(d finance.Date) string { return d.Format("2006-01-02") }
+		m["month"] = func(t time.Time) string { return t.Format("Jan 2006") }
+		m["rate"] = func(r float64) string { return strconv.FormatFloat(r, 'f', 1, 64) + " %" }
+	}
+	return m
 }
 
 func (s *Server) fmtTime(t time.Time, layout string) string {

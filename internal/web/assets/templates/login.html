@@ -23,6 +23,16 @@
     <pre class="code-block">cairn user add -name ton-nom -roles admin</pre>
     <p class="muted small">Sous Windows : <code>start.bat compte</code>. Le mot de passe initial s'affiche une seule fois.</p>
     <p><a class="btn" href="/">Ouvrir la console</a></p>
+    {{else if $d.Challenge}}
+    <h1>Code de vérification</h1>
+    <p class="muted">Ouvre ton application d'authentification et tape le code à 6 chiffres de Cairn pour <strong>{{$d.Name}}</strong>. Sans ton téléphone, un code de secours fonctionne aussi.</p>
+    {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    <form class="form" method="post" action="/connexion/code">
+      <input type="hidden" name="challenge" value="{{$d.Challenge}}">
+      <label class="field"><span class="field-label">Code</span><input name="code" autocomplete="one-time-code" inputmode="text" autocapitalize="none" spellcheck="false" maxlength="32" required autofocus></label>
+      <button class="btn" type="submit">Vérifier</button>
+    </form>
+    <p class="muted small"><a href="/connexion">Recommencer</a></p>
     {{else}}
     <h1>Connexion</h1>
     {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
@@ -34,7 +44,7 @@
     </form>
     {{end}}
   </section>
-  <p class="muted small login-foot">Cairn {{.Version}} · Apache-2.0</p>
+  <p class="muted small login-foot">Cairn {{.Version}} · Apache-2.0 · {{template "langSwitch" "/connexion"}}</p>
 </main>
 </body>
 </html>

@@ -1,17 +1,17 @@
 {{define "noticeBanners"}}{{$v := .Viewer}}
 {{range banners}}
 <div class="banner banner-{{if eq .Kind "incident"}}{{if eq .Impact "down"}}bad{{else}}warn{{end}}{{else if eq .Kind "maintenance"}}warn{{else}}info{{end}}">{{icon "megaphone"}}<div>
-  <strong>{{noticeKind .Kind}} : {{.Title}}</strong>
+  <strong>{{noticeKind .Kind}} : {{print .Title}}</strong>
   {{if eq .Kind "maintenance"}}<span class="muted small">du {{datetime .StartsAt}} au {{datetime .EndsAt}}</span>{{end}}
-  <span class="sub prose">{{.Body}}</span>
+  <span class="sub prose">{{print .Body}}</span>
   {{if $v.CanRead "infra"}}<a class="small" href="/infra/annonces/{{.ID}}">Voir le suivi</a>{{end}}
 </div></div>
 {{end}}
 {{end}}
 
 {{define "componentFields"}}{{/* . is componentFormData */}}
-<label class="field"><span class="field-label">Nom affiché aux visiteurs</span><input name="name" value="{{.Component.Name}}" maxlength="120" placeholder="Serveurs de jeux Paris" required></label>
-<label class="field"><span class="field-label">Groupe (facultatif)</span><input name="group" value="{{.Component.Group}}" maxlength="120" placeholder="Hébergement"></label>
+<label class="field"><span class="field-label">Nom affiché aux visiteurs</span><input name="name" value="{{print .Component.Name}}" maxlength="120" placeholder="Serveurs de jeux Paris" required></label>
+<label class="field"><span class="field-label">Groupe (facultatif)</span><input name="group" value="{{print .Component.Group}}" maxlength="120" placeholder="Hébergement"></label>
 {{$t := .Component.Target}}
 <label class="field"><span class="field-label">Mesure (jamais affichée aux visiteurs)</span><select name="target">{{range .Targets}}<option value="{{.Value}}"{{if eq .Value $t}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
 <label class="field"><span class="field-label">Position</span><input type="number" name="position" value="{{.Component.Position}}" min="0" max="100000"></label>
@@ -25,7 +25,7 @@
   <tbody>
   {{range .}}
   <tr>
-    <td class="wrap"><a class="strong" href="/infra/annonces/{{.ID}}">{{.Title}}</a>{{with .Components}}<span class="sub">{{join . ", "}}</span>{{end}}</td>
+    <td class="wrap"><a class="strong" href="/infra/annonces/{{.ID}}">{{print .Title}}</a>{{with .Components}}<span class="sub">{{names .}}</span>{{end}}</td>
     <td>{{noticeKind .Kind}}</td>
     <td class="small">{{datetime .StartsAt}}</td>
     <td class="small">{{with .End}}{{datetime .}}{{else}}—{{end}}</td>

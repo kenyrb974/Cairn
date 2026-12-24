@@ -1,11 +1,11 @@
 {{define "notice"}}
 <article class="card status-notice">
-  <header class="card-head"><h3>{{.Title}}</h3>
+  <header class="card-head"><h3>{{print .Title}}</h3>
     {{if eq .Kind "incident"}}<span class="badge badge-{{if eq .Stage "resolved"}}ok{{else}}{{stateTone .Impact}}{{end}}">{{stageLabel .Stage}}</span>{{else if eq .Kind "maintenance"}}<span class="badge badge-info">Maintenance</span>{{end}}
   </header>
-  <p class="muted small">{{if .To}}Du {{datetime .From}} au {{datetime .To}}{{else}}Depuis le {{datetime .From}}{{end}}{{if .Components}} · {{join .Components ", "}}{{end}}</p>
-  <p class="prose">{{.Body}}</p>
-  {{if .Updates}}<ol class="timeline">{{range .Updates}}<li><span class="muted small">{{datetime .At}}{{with .Stage}} · {{stageLabel .}}{{end}}</span><p class="prose">{{.Body}}</p></li>{{end}}</ol>{{end}}
+  <p class="muted small">{{if .To}}Du {{datetime .From}} au {{datetime .To}}{{else}}Depuis le {{datetime .From}}{{end}}{{if .Components}} · {{names .Components}}{{end}}</p>
+  <p class="prose">{{print .Body}}</p>
+  {{if .Updates}}<ol class="timeline">{{range .Updates}}<li><span class="muted small">{{datetime .At}}{{with .Stage}} · {{stageLabel .}}{{end}}</span><p class="prose">{{print .Body}}</p></li>{{end}}</ol>{{end}}
 </article>
 {{end}}<!doctype html>
 <html lang="fr">
@@ -15,7 +15,7 @@
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="refresh" content="{{.Reload}}">
 {{if .Private}}<meta name="robots" content="noindex, nofollow">{{end}}
-<title>{{.Title}}</title>
+<title>{{print .Title}}</title>
 <link rel="stylesheet" href="/static/cairn.css">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 </head>
@@ -23,10 +23,10 @@
 <main class="status">
   {{if .Private}}<div class="banner banner-info inline">{{icon "lock"}}<div><strong>Page privée.</strong> Elle demande un compte. Pour la publier : <a href="/infra/statut">Page de statut</a>.</div></div>{{end}}
   <header class="status-head">
-    <h1>{{.Title}}</h1>
-    {{with .Intro}}<p class="muted prose">{{.}}</p>{{end}}
+    <h1>{{print .Title}}</h1>
+    {{with .Intro}}<p class="muted prose">{{print .}}</p>{{end}}
   </header>
-  {{range .Banners}}<div class="banner banner-info inline">{{icon "megaphone"}}<div><strong>{{.Title}}</strong><span class="sub prose">{{.Body}}</span>{{range .Updates}}<span class="sub prose">{{datetime .At}} : {{.Body}}</span>{{end}}</div></div>{{end}}
+  {{range .Banners}}<div class="banner banner-info inline">{{icon "megaphone"}}<div><strong>{{print .Title}}</strong><span class="sub prose">{{print .Body}}</span>{{range .Updates}}<span class="sub prose">{{datetime .At}} : {{print .Body}}</span>{{end}}</div></div>{{end}}
   {{if or .Groups .Current}}
   <div class="status-overall status-{{stateTone .Overall}}" role="status"><span class="dot dot-{{stateTone .Overall}}" aria-hidden="true"></span><strong>{{overallLabel .Overall}}</strong></div>
   {{end}}
@@ -35,12 +35,12 @@
 
   {{range .Groups}}
   <section class="card">
-    {{with .Name}}<header class="card-head"><h2>{{.}}</h2></header>{{end}}
+    {{with .Name}}<header class="card-head"><h2>{{print .}}</h2></header>{{end}}
     <ul class="list status-list">
     {{range .Components}}
       <li>
-        <div class="cap-head"><strong>{{.Name}}</strong><span class="badge badge-{{stateTone .State}} push">{{stateLabel .State}}</span></div>
-        <svg class="uptime" viewBox="0 0 359 28" preserveAspectRatio="none" role="img" aria-label="{{with .Uptime}}Disponibilité sur 90 jours : {{.}}{{else}}Disponibilité non mesurée{{end}}">{{range .Bars}}<rect class="day-{{.Tone}}" x="{{.X}}" width="3" height="28" rx="1"><title>{{.Label}}</title></rect>{{end}}</svg>
+        <div class="cap-head"><strong>{{print .Name}}</strong><span class="badge badge-{{stateTone .State}} push">{{stateLabel .State}}</span></div>
+        <svg class="uptime" viewBox="0 0 359 28" preserveAspectRatio="none" role="img" aria-label="{{with .Uptime}}Disponibilité sur 90 jours : {{.}}{{else}}Disponibilité non mesurée{{end}}">{{range .Bars}}<rect class="day-{{.Tone}}" x="{{.X}}" width="3" height="28" rx="1"><title>{{date .Date}} : {{.Text}}{{with .Span}}, {{.}}{{end}}</title></rect>{{end}}</svg>
         <div class="status-scale muted small"><span>il y a 90 jours</span><span>{{with .Uptime}}{{.}} de disponibilité{{else}}pas encore de mesure{{end}}</span><span>aujourd'hui</span></div>
       </li>
     {{end}}
@@ -53,7 +53,7 @@
   <section class="status-section"><h2>Incidents et maintenances passés</h2>
     {{range .History}}{{template "notice" .}}{{else}}<p class="muted">Rien à signaler sur les 90 derniers jours.</p>{{end}}
   </section>
-  <footer class="status-foot muted small"><span>Page lue le {{datetime .At}}, rechargée toutes les minutes</span><a href="https://github.com/kenyrb974/Cairn" rel="noopener noreferrer">Propulsé par Cairn</a></footer>
+  <footer class="status-foot muted small"><span>Page lue le {{datetime .At}}, rechargée toutes les minutes</span>{{template "langSwitch" "/statut"}}<a href="https://github.com/kenyrb974/Cairn" rel="noopener noreferrer">Propulsé par Cairn</a></footer>
 </main>
 </body>
 </html>

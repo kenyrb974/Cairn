@@ -57,7 +57,7 @@
       <a class="who" href="/compte" {{if eq .Nav "account"}}aria-current="page"{{end}}>{{icon "user"}}<span><strong>{{.Viewer.Name}}</strong><span class="sub">{{join .Viewer.RoleLabels ", "}}</span></span></a>
       <form method="post" action="/deconnexion"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "logout"}}Déconnexion</button></form>
       {{end}}
-      <span class="version">Cairn {{.Version}}</span>
+      <span class="version">Cairn {{.Version}} · {{template "langSwitch" .Back}}</span>
     </div>
   </aside>
 

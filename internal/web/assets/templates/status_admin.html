@@ -19,7 +19,7 @@
     <tbody>
     {{range $d.Components}}
     <tr>
-      <td><span class="strong">{{.Name}}</span>{{with .Group}}<span class="sub">{{.}}</span>{{end}}</td>
+      <td><span class="strong">{{print .Name}}</span>{{with .Group}}<span class="sub">{{print .}}</span>{{end}}</td>
       <td class="wrap small">{{.Target}}</td>
       <td><span class="badge badge-{{stateTone .State}}">{{stateLabel .State}}</span></td>
       <td>{{dash .Uptime}}</td>
@@ -55,8 +55,8 @@
     {{with $d.PageError}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
     <form class="form" method="post" action="/infra/statut/page">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
-      <label class="field"><span class="field-label">Titre</span><input name="title" value="{{$d.Page.Title}}" maxlength="120" required></label>
-      <label class="field"><span class="field-label">Introduction (facultatif)</span><textarea name="intro" rows="3" maxlength="4000">{{$d.Page.Intro}}</textarea></label>
+      <label class="field"><span class="field-label">Titre</span><input name="title" value="{{print $d.Page.Title}}" maxlength="120" required></label>
+      <label class="field"><span class="field-label">Introduction (facultatif)</span><textarea name="intro" rows="3" maxlength="4000">{{print $d.Page.Intro}}</textarea></label>
       <label class="check"><input type="checkbox" name="public" value="1"{{if $d.Page.Public}} checked{{end}}><span>Page publique<span class="sub">Lisible sans compte sur /statut. Le reste de la console demande toujours un compte.</span></span></label>
       <div class="toolbar"><button class="btn" type="submit">Enregistrer</button></div>
     </form>

@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -43,14 +44,37 @@ type Server struct {
 	StaleAfter time.Duration
 	// RefreshEvery is shown in the header when a background refresh runs.
 	RefreshEvery time.Duration
-	Logf         func(format string, args ...any)
+	// Busy, when set, is shared with the scheduled tasks so that a task and
+	// an action never touch the sources at the same time.
+	Busy *sync.Mutex
+	// BehindTLSProxy: a reverse proxy terminates TLS in front of Cairn, so
+	// cookies are marked Secure although the request arrives in plain HTTP.
+	BehindTLSProxy bool
+	// Lang is the default language of the console, "fr" when empty; each
+	// user can switch with the link at the bottom of the menu.
+	Lang string
+	Logf func(format string, args ...any)
+	// RequireTOTP sends every account without two-factor login to the
+	// page that turns it on, and refuses everything else until it is on.
+	RequireTOTP bool
+	// Alerts receives failed actions and each saved inventory (nil: none).
+	Alerts *alert.Monitor
 
 	pages        map[string]*template.Template
 	limiter      *limiter
 	loginLimiter *limiter
 	sessions     sessions
+	challenges   challenges
 	busy         sync.Mutex // one action on the sources at a time
 	status       statusState
+}
+
+// actionLock is held while an action touches the sources.
+func (s *Server) actionLock() *sync.Mutex {
+	if s.Busy != nil {
+		return s.Busy
+	}
+	return &s.busy
 }
 
 // Handler builds the HTTP handler. It fails if a template does not parse.
@@ -92,8 +116,15 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /connexion", s.loginPage)
 	mux.HandleFunc("POST /connexion", s.login)
 	mux.HandleFunc("POST /deconnexion", s.logout)
+	mux.HandleFunc("GET /langue/{lang}", s.setLang)
 	mux.HandleFunc("GET /compte", s.writer("", s.account))
 	mux.HandleFunc("POST /compte", s.writer("", s.changePassword))
+	mux.HandleFunc("POST /connexion/code", s.loginCode)
+	mux.HandleFunc("GET /compte/2fa", s.writer("", s.totpSetup))
+	mux.HandleFunc("POST /compte/2fa/nouveau", s.writer("", s.totpNew))
+	mux.HandleFunc("POST /compte/2fa/activer", s.writer("", s.totpEnable))
+	mux.HandleFunc("POST /compte/2fa/desactiver", s.writer("", s.totpDisable))
+	mux.HandleFunc("POST /compte/2fa/codes", s.writer("", s.totpNewCodes))
 
 	// Vue d'ensemble: every account.
 	mux.HandleFunc("GET /{$}", s.dashboard)
@@ -137,6 +168,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /systeme/comptes", s.writer(adm, s.userCreate))
 	mux.HandleFunc("POST /systeme/comptes/{name}/desactiver", s.writer(adm, s.userDisable))
 	mux.HandleFunc("POST /systeme/comptes/{name}/mot-de-passe", s.writer(adm, s.userReset))
+	mux.HandleFunc("POST /systeme/comptes/{name}/2fa/retirer", s.writer(adm, s.userTOTPOff))
 
 	s.statusRoutes(mux) // Infra › Statut, Infra › Annonces
 
@@ -280,30 +312,58 @@ func (s *Server) parseTemplates() error {
 	if err != nil {
 		return err
 	}
+	sources := map[string]string{}
 	for _, path := range entries {
-		name := strings.TrimSuffix(strings.TrimPrefix(path, "assets/templates/"), ".html")
-		if name == "layout" || strings.HasPrefix(name, "inc_") {
-			continue
-		}
-		if name == "login" { // standalone page, without the sidebar
-			t, err := template.New("login.html").Funcs(s.funcs()).ParseFS(assets, path)
-			if err != nil {
-				return fmt.Errorf("template %s: %w", name, err)
-			}
-			s.pages[name] = t
-			continue
-		}
-		t, err := template.New("layout.html").Funcs(s.funcs()).ParseFS(assets, "assets/templates/layout.html", "assets/templates/inc_*.html", path)
+		b, err := fs.ReadFile(assets, path)
 		if err != nil {
-			return fmt.Errorf("template %s: %w", name, err)
+			return err
 		}
-		s.pages[name] = t
+		sources[strings.TrimPrefix(path, "assets/templates/")] = string(b)
+	}
+	for _, lang := range languages {
+		c := catalogs[lang]
+		parse := func(t *template.Template, file string) error {
+			src := sources[file]
+			if c != nil {
+				src = translateTemplate(src, c, lang)
+			}
+			if t.Name() != file {
+				t = t.New(file)
+			}
+			_, err := t.Parse(src)
+			return err
+		}
+		for _, path := range entries {
+			file := strings.TrimPrefix(path, "assets/templates/")
+			name := strings.TrimSuffix(file, ".html")
+			if name == "layout" || strings.HasPrefix(name, "inc_") {
+				continue
+			}
+			files := []string{"layout.html"}
+			if name == "login" { // standalone page, without the sidebar
+				files = []string{file, "inc_lang.html"}
+			} else {
+				for f := range sources {
+					if strings.HasPrefix(f, "inc_") {
+						files = append(files, f)
+					}
+				}
+				files = append(files, file)
+			}
+			t := template.New(files[0]).Funcs(s.funcsFor(lang))
+			for _, f := range files {
+				if err := parse(t, f); err != nil {
+					return fmt.Errorf("template %s (%s): %w", name, lang, err)
+				}
+			}
+			s.pages[lang+"/"+name] = t
+		}
 	}
 	return nil
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page string, v view) {
-	t, ok := s.pages[page]
+	t, ok := s.pages[s.langOf(r)+"/"+page]
 	if !ok {
 		s.Logf("web: no template %q", page)
 		http.Error(w, "erreur interne", http.StatusInternalServerError)
@@ -341,7 +401,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 // renderBare renders the login page.
 func (s *Server) renderBare(w http.ResponseWriter, r *http.Request, status int, d loginData) {
 	var buf bytes.Buffer
-	if err := s.pages["login"].Execute(&buf, view{Title: "Connexion", Version: s.Version, Data: d}); err != nil {
+	if err := s.pages[s.langOf(r)+"/login"].Execute(&buf, view{Title: "Connexion", Version: s.Version, Data: d}); err != nil {
 		s.Logf("web: render login: %v", err)
 		http.Error(w, "erreur interne", http.StatusInternalServerError)
 		return

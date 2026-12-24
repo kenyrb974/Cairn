@@ -1,0 +1,21 @@
+{
+  "time_zone": "Europe/Paris",
+  "reports_dir": "reports",
+  "inventory": { "schedule": "every 15m", "disabled": true },
+  "finance_sync": { "schedule": "daily 05:30" },
+  "drift_report": { "schedule": "daily 06:00" },
+  "weekly_report": { "schedule": "weekly mon 07:00" },
+  "overdue": {
+    "schedule": "daily 09:00",
+    "mode": "simulation",
+    "grace_days": 7,
+    "max_per_run": 5,
+    "abort_above": 20,
+    "max_days_overdue": 90,
+    "sources": [],
+    "exclude_services": [],
+    "exclude_customers": [],
+    "exclude_products": [],
+    "panel_fallback": false
+  }
+}

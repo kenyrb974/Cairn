@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -73,6 +74,9 @@ func actionSetup(op action.Op) func(fs *flag.FlagSet) func(Env) error {
 				},
 			}
 			if err := r.Run(ctx, plan); err != nil {
+				if !errors.Is(err, action.ErrAborted) {
+					s.monitor(stderrLog(env)).ActionFailed(context.WithoutCancel(ctx), who, string(op), *service, err.Error())
+				}
 				return err
 			}
 			fmt.Fprintln(env.Out, "Terminé. L'opération est dans le journal d'audit (cairn audit).")

@@ -24,6 +24,7 @@ type fakeWorld struct {
 	mu            sync.Mutex
 	serviceStatus string
 	serverSusp    bool
+	expiresAt     string // service due date, empty for none
 	writes        []string
 }
 
@@ -51,6 +52,9 @@ func (w *fakeWorld) handler(t *testing.T) http.Handler {
 		service := map[string]any{"id": 1234, "customer_id": 1, "name": "Survie Alice", "type": "pterodactyl", "status": w.serviceStatus, "data": map[string]any{"server_id": 5}}
 		one := func(v any) map[string]any {
 			return map[string]any{"data": []any{v}, "meta": map[string]any{"current_page": 1, "last_page": 1, "total": 1, "pagination": map[string]any{"current_page": 1, "total_pages": 1}}}
+		}
+		if w.expiresAt != "" {
+			service["expires_at"] = w.expiresAt
 		}
 		var body any
 		switch r.URL.Path {

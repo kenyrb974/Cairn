@@ -408,3 +408,97 @@ func TestStatusAPI(t *testing.T) {
 		t.Errorf("billing token: %d", code)
 	}
 }
+
+// The public page and the operator pages are in English too; what
+// operators wrote is never translated.
+func TestEnglishStatus(t *testing.T) {
+	s, st, _, h := liveServer(t)
+	s.Lang = "en"
+	demoStatus(t, st, demoNow, true)
+	ctx := context.Background()
+	// "Réseau", "Connexion" and "Annonces" are in the catalog.
+	st.SaveStatusComponent(ctx, status.Component{ID: "net", Name: "Réseau", Group: "Connexion", Target: "tunnel:cloudflare:cf:gone", Public: true})
+	st.InsertNotice(ctx, status.Notice{ID: "own", Kind: status.KindIncident, Title: "Annonces", Body: "Connexion", Components: []string{"net"}, Impact: status.Down, Stage: status.Monitoring, Public: true, StartsAt: demoNow})
+
+	_, body := (&browser{t: t, h: h}).get("/statut")
+	for _, want := range []string{`<html lang="en">`, "Outage in progress", "Scheduled maintenance", "Past incidents and maintenance", "Cause identified", "From 2026-12-15 19:30 to 2026-12-15 20:30", ": outage, 50 min", ">Réseau<", ">Connexion<", "<h3>Annonces</h3>", "Powered by Cairn"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("public page: missing %q", want)
+		}
+	}
+	own := []string{"État des services Exemple", "Suivi de nos services.", "Hébergement", "Réseau", "Connexion", "Annonces", "Français"}
+	for _, c := range must(st.StatusComponents(ctx)) {
+		own = append(own, c.Name)
+	}
+	for _, n := range must(st.Notices(ctx)) {
+		own = append(own, n.Title, n.Body)
+		for _, u := range n.Updates {
+			own = append(own, u.Body)
+		}
+	}
+	french := func(page, body string) {
+		t.Helper()
+		for _, line := range strings.Split(tagRe.ReplaceAllString(body, "\n"), "\n") {
+			line = strings.TrimSpace(strings.ReplaceAll(line, "&#39;", "'"))
+			for _, o := range own {
+				line = strings.ReplaceAll(line, o, "")
+			}
+			if line != "" && isFrench(line) {
+				t.Errorf("%s: French left: %q", page, line)
+			}
+		}
+	}
+	french("/statut", body)
+
+	b := &browser{t: t, h: h}
+	b.login("ops", testPassword)
+	for _, p := range []string{"/infra/statut", "/infra/statut/composants/net", "/infra/annonces", "/infra/annonces/inc", "/infra/annonces/nouvelle?kind=incident", "/infra/annonces/nouvelle?kind=maintenance", "/infra/annonces/nouvelle"} {
+		res, body := b.get(p)
+		if res.StatusCode != 200 {
+			t.Errorf("%s: %d", p, res.StatusCode)
+		}
+		french(p, body)
+	}
+	// Saving a form in English must not rename anything.
+	if _, body = b.get("/infra/statut/composants/net"); !strings.Contains(body, `name="name" value="Réseau"`) || !strings.Contains(body, `name="group" value="Connexion"`) {
+		t.Error("the form holds a translated name")
+	}
+	for name, form := range map[string]url.Values{
+		"empty": {"kind": {"maintenance"}},
+		"leak":  {"kind": {"announcement"}, "title": {"x"}, "body": {"10.0.0.4"}, "public": {"1"}},
+	} {
+		_, body = b.post("/infra/annonces/nouvelle", "/infra/annonces", form)
+		if !strings.Contains(body, `role="alert"`) {
+			t.Errorf("%s: no error", name)
+		}
+		french(name, body)
+	}
+	b.post("/infra/statut", "/infra/statut/page", url.Values{"title": {"x"}, "public": {"1"}})
+	_, body = b.get("/infra/statut")
+	if !strings.Contains(body, "Page saved and public") {
+		t.Error("outcome not translated")
+	}
+
+	// A visitor without account can switch language.
+	res, _ := (&browser{t: t, h: h}).get("/langue/fr?next=/statut")
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/statut" {
+		t.Errorf("language switch: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+// TestCatalogCoversTemplates only reads the console's templates.
+func TestCatalogCoversPublicPage(t *testing.T) {
+	raw := must(assets.ReadFile("assets/public/status.html"))
+	for _, u := range uncovered(string(raw), catalogs["en"]) {
+		if !strings.HasPrefix(u, "run\t") && !strings.Contains(u, "{{") && !strings.HasPrefix(u, "/") && isFrench(u) {
+			t.Errorf("no English for %q", u)
+		}
+	}
+}

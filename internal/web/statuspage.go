@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"net/http"
 	"slices"
 	"strconv"
@@ -37,7 +38,7 @@ type statusState struct {
 	mu     sync.Mutex
 	cached *statusBoard
 	until  time.Time
-	page   *template.Template
+	pages  map[string]*template.Template // by language
 }
 
 // statusBoard is everything about the status page at one moment.
@@ -207,9 +208,10 @@ type publicComponent struct {
 }
 
 type dayBar struct {
-	X     int
-	Tone  string
-	Label string
+	X          int
+	Tone       string
+	Date       time.Time
+	Text, Span string
 }
 
 type publicNotice struct {
@@ -294,22 +296,17 @@ func uptimeLabel(days []status.Day) string {
 func dayBars(days []status.Day) []dayBar {
 	out := make([]dayBar, len(days))
 	for i, d := range days {
-		bar := dayBar{X: i * 4, Tone: "none", Label: d.Date.Format("02/01/2006") + " : "}
+		bar := dayBar{X: i * 4, Tone: "none", Date: d.Date, Text: "non mesuré"}
 		switch {
 		case d.Measured() == 0 && d.Maintenance > 0:
-			bar.Tone = "maintenance"
-			bar.Label += "maintenance"
+			bar.Tone, bar.Text = "maintenance", "maintenance"
 		case d.Measured() == 0:
-			bar.Label += "non mesuré"
 		case d.Down > 0:
-			bar.Tone = "down"
-			bar.Label += "panne, " + humanDuration(d.Down)
+			bar.Tone, bar.Text, bar.Span = "down", "panne", humanDuration(d.Down)
 		case d.Degraded > 0:
-			bar.Tone = "degraded"
-			bar.Label += "perturbé, " + humanDuration(d.Degraded)
+			bar.Tone, bar.Text, bar.Span = "degraded", "perturbé", humanDuration(d.Degraded)
 		default:
-			bar.Tone = "up"
-			bar.Label += "aucune panne"
+			bar.Tone, bar.Text = "up", "aucune panne"
 		}
 		out[i] = bar
 	}
@@ -363,11 +360,24 @@ var phaseLabels = map[status.Phase][2]string{ // label, tone
 // statusHandler answers /statut when the page is public. Otherwise the
 // request goes on to the console, which asks for an account.
 func (s *Server) statusHandler(next http.Handler) (http.Handler, error) {
-	t, err := template.New("status.html").Funcs(s.funcs()).ParseFS(assets, "assets/public/status.html")
-	if err != nil {
-		return nil, fmt.Errorf("template status: %w", err)
+	s.status.pages = map[string]*template.Template{}
+	for _, lang := range languages {
+		t := template.New("status.html").Funcs(s.funcsFor(lang))
+		for _, file := range []string{"public/status.html", "templates/inc_lang.html"} {
+			raw, err := fs.ReadFile(assets, "assets/"+file)
+			if err != nil {
+				return nil, err
+			}
+			src := string(raw)
+			if c := catalogs[lang]; c != nil {
+				src = translateTemplate(src, c, lang)
+			}
+			if _, err := t.Parse(src); err != nil {
+				return nil, fmt.Errorf("template %s (%s): %w", file, lang, err)
+			}
+		}
+		s.status.pages[lang] = t
 	}
-	s.status.page = t
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/statut" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 			if _, ok := s.statusStore(); ok {
@@ -399,7 +409,7 @@ func (s *Server) statusPreview(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) renderStatus(w http.ResponseWriter, r *http.Request, b *statusBoard) {
 	var buf bytes.Buffer
-	if err := s.status.page.Execute(&buf, b.public(s.Loc)); err != nil {
+	if err := s.status.pages[s.langOf(r)].Execute(&buf, b.public(s.Loc)); err != nil {
 		s.Logf("web: render status: %v", err)
 		http.Error(w, "erreur interne", http.StatusInternalServerError)
 		return
