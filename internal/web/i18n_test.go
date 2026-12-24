@@ -51,7 +51,7 @@ func TestCatalogPatterns(t *testing.T) {
 	for in, want := range map[string]string{
 		"Tableau de bord": "Dashboard",
 		"  Annuler ":      "  Cancel ",
-		"Cet espace est réservé au rôle « Réseau ».":           "This space is for the “Network” role.",
+		"Rôles de « alice » changés, avec effet immédiat.":     "Roles of “alice” changed, effective immediately.",
 		"Écriture n°12 inscrite : 2026-03-01, Alice, 12,50 €.": "Entry no. 12 recorded: 2026-03-01, Alice, 12,50 €.",
 		"3 jours": "3 days",
 		"déc. 2026 : CA 10 €, résultat 2 €, seuil 8 €": "Dec 2026: revenue 10 €, profit 2 €, break-even 8 €",
@@ -78,8 +78,12 @@ func TestEnglishConsole(t *testing.T) {
 		"/facturation/services/" + url.PathEscape("clientxcms:main:101"): {"cairn suspend -service clientxcms:main:101"},
 		"/infra/serveurs": {"Suspended"},
 		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:12"): {"D01"},
-		"/infra/nodes":                      {"92 %"},
-		"/reseau":                           {"DNS zones"},
+		"/infra/nodes":                     {"92 %"},
+		"/reseau":                          {"DNS zones", "Subdomains", "Unknown tunnel"},
+		"/reseau/domaines/map.example.net": {"Server address and port"},
+		"/reseau/domaines/old.example.net": {"No service found"},
+		"/reseau/tunnels/" + url.PathEscape("cloudflare:cf:t2"): {"On the tunnel"},
+		"/reseau/cloudflare":                {"Linked accounts"},
 		"/anomalies":                        {"Rules"},
 		"/facturation/rentabilite":          {"Revenue", "Break-even", "Dec 2026", "Estimated CFE"},
 		"/facturation/rentabilite?node=eu1": {"Filter active"},
@@ -133,7 +137,7 @@ func TestLanguageSwitch(t *testing.T) {
 		}
 	}
 	// The cookie switches the console to English; French stays the default.
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := local(httptest.NewRequest(http.MethodGet, "/", nil))
 	req.AddCookie(&http.Cookie{Name: langCookie, Value: "en"})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)

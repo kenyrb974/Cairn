@@ -1,0 +1,3 @@
+{"success": true, "errors": [], "messages": [], "result": [
+  {"id": "372e67954025e0ba6aaa6d586b9e0b63", "type": "CNAME", "name": "map.example.com", "content": "f70ff985-a4ef-4643-bbbc-4a0ed4fc8415.cfargotunnel.com", "proxied": true, "ttl": 1}
+], "result_info": {"page": 1, "per_page": 100, "count": 1, "total_count": 1, "total_pages": 1}}

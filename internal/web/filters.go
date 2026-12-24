@@ -98,7 +98,7 @@ func (ix *index) findServers(qv url.Values) []serverRow {
 		if !matchLink(link, row.Link, row.Issues) {
 			continue
 		}
-		if q != "" && !contains(sv.Name+" "+sv.OwnerEmail+" "+sv.Ref.ID+" "+sv.ExternalID+" "+joinIPs(sv.IPs), q) {
+		if q != "" && !contains(sv.Name+" "+sv.OwnerEmail+" "+sv.Ref.ID+" "+sv.ExternalID+" "+sv.UUID+" "+joinIPs(sv.IPs), q) {
 			continue
 		}
 		rows = append(rows, row)
@@ -168,6 +168,12 @@ func (ix *index) findDNS(qv url.Values) []dnsRow {
 		return rows[i].Label < rows[j].Label
 	})
 	return rows
+}
+
+type dnsRow struct {
+	core.IPRecord
+	Issues int
+	Worst  drift.Severity
 }
 
 // findFindings: q, severity, code.

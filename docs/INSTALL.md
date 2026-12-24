@@ -31,6 +31,7 @@ chmod 600 deploy/.env deploy/cairn.env
    Tout fichier cité par `cairn.json` ou `cairn.env` (finance.json, certificat Proxmox, clé Google Drive, dossier de sauvegardes) doit être monté
    dans le conteneur : décommente les lignes correspondantes de `deploy/compose.yaml`, chemins vus depuis le conteneur (`/etc/cairn/...`).
 3. Dans `deploy/cairn.env`, mets les jetons des sources déclarées (droits minimaux : voir le [README](../README.md#démarrer)).
+   Pour lier des comptes Cloudflare depuis la console, ajoute `CAIRN_SECRET_KEY` (tirée avec `openssl rand -base64 32`) : le conteneur est en lecture seule et ne peut pas créer sa clé.
 4. Crée le compte administrateur, puis démarre :
 
 ```sh
@@ -86,6 +87,7 @@ sudoedit /etc/cairn/cairn.json /etc/cairn/cairn.env   # tes sources, tes jetons,
 
 Le fichier `/etc/cairn/cairn.env` appartient à root et n'est lisible que par le groupe `cairn` : l'utilisateur du service lit ses jetons sans pouvoir les modifier.
 Pour le suivi financier, ajoute `/etc/cairn/finance.json` avec les mêmes droits.
+Pour lier des comptes Cloudflare depuis la console, définis `CAIRN_SECRET_KEY` dans `cairn.env` (tirée avec `openssl rand -base64 32`) : le service ne peut pas écrire dans `/etc/cairn`.
 
 Crée le compte administrateur avec l'identité et l'environnement du service, puis active-le :
 
@@ -102,6 +104,9 @@ L'unité fournie limite le service au strict nécessaire : système de fichiers 
 aucune capacité, appels système restreints, réseau IP seulement. `systemd-analyze security cairn` en donne le détail.
 
 Mettre à jour : remplace `/usr/local/bin/cairn` par le nouveau binaire puis `sudo systemctl restart cairn`.
+Sauvegarde la base avant (`mongodump`) : elle est mise à jour au démarrage, et les prochaines versions de Cairn refuseront une base plus récente qu'elles.
+
+Surveillance : `/healthz` répond quand Cairn tourne, `/readyz` seulement si MongoDB répond aussi (503 sinon).
 
 ## Reverse proxy et TLS
 
@@ -131,6 +136,7 @@ server {
     location / {
         proxy_pass http://127.0.0.1:8080;
         proxy_set_header Host $host;          # obligatoire : les formulaires vérifient l'origine
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;  # adresse du visiteur, pour la limite d'essais
         proxy_read_timeout 200s;              # une action relit les sources deux fois
     }
 }
@@ -165,7 +171,7 @@ Ce que Cairn fait de lui-même :
 
 - **Pas d'exposition par accident** : `cairn web` refuse d'écouter sur une adresse réseau sans TLS (ou `-tls-proxy`) et sans au moins un compte.
   Tant qu'aucun compte n'existe, la console est en lecture seule et réservée à la machine locale.
-- **Comptes et rôles** : chaque compte n'ouvre que ses espaces (`billing`, `infra`, `network`, `admin`). Mots de passe de 12 caractères au moins,
+- **Comptes et rôles** : chaque compte n'ouvre que ce que son rôle permet (`ceo`, `accountant`, `staff`, `tech`, `admin`, ou `billing`, `infra`, `network`). Mots de passe de 12 caractères au moins,
   hachés (PBKDF2-SHA256) ; double authentification par compte, obligatoire pour tous avec `-require-2fa` ; 5 essais de connexion puis un toutes les 12 s ; sessions fermées après 2 h d'inactivité, au changement de mot de passe et à la désactivation.
 - **Formulaires** : jeton CSRF, vérification de l'origine, cookies `HttpOnly` et `SameSite=Strict`.
 - **Navigateur** : aucun JavaScript, politique CSP stricte, pas d'affichage dans un cadre.
@@ -182,10 +188,15 @@ Ce qui reste à ta charge :
    Révoque un jeton d'API dès qu'un outil ne s'en sert plus ; préfère une durée de validité courte.
 5. **Réseau** : réserve la console à ton équipe (VPN ou liste d'IP sur le proxy) ; le serveur Cairn doit pouvoir joindre les API des sources, rien de plus.
 6. **Sauvegardes** : sauvegarde la base `cairn` (journal d'audit, livre des recettes, comptes, jetons) et vérifie de temps en temps la restauration.
+   Garde aussi `CAIRN_SECRET_KEY` (ou `cairn.key`), à part de la base : sans elle, les comptes Cloudflare liés dans la console sont à lier de nouveau.
    `cairn finance verify` contrôle que le livre n'a été ni modifié ni amputé.
 7. **Mises à jour** : suis les [releases](https://github.com/kenyrb974/Cairn/releases) et vérifie les sommes `SHA256SUMS` avant d'installer.
 
-Limite connue : derrière un reverse proxy, Cairn voit l'adresse du proxy et non celle du client. La limite d'essais de connexion
-et l'adresse notée au journal portent donc sur le proxy ; limite aussi le débit sur `/connexion` au niveau du proxy si la console est exposée.
+Avec `-tls-proxy`, l'adresse du visiteur (limite d'essais de connexion, journal) est la **dernière** de l'en-tête `X-Forwarded-For`,
+celle que ton proxy ajoute lui-même. Caddy et Traefik l'envoient d'office ; nginx a besoin de la ligne `proxy_set_header X-Forwarded-For` ci-dessus.
+Sans cet en-tête, tous les visiteurs partagent la même limite. Derrière deux proxys à la suite, c'est l'adresse du premier proxy qui compte.
+Tant qu'aucun compte n'existe, la console ne se lit que depuis la machine de Cairn, jamais à travers un proxy.
+
+**Arrêt** : `systemctl stop` et `docker compose stop` laissent finir l'action en cours (60 s au plus) et notent son résultat au journal.
 
 Une faille ? Écris au mainteneur par un canal privé (avis de sécurité GitHub du dépôt) plutôt qu'en issue publique.

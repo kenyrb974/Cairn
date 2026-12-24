@@ -51,6 +51,7 @@ func data(body map[string]any) []any {
 
 func TestAPIEveryRoute(t *testing.T) {
 	s, st := demoServer(t)
+	s.limiter = newLimiter(1000, 1000) // more routes than one token may call at once
 	h := handler(t, s)
 	tok := newToken(t, st, store.Scopes...)
 	for _, rt := range s.apiRoutes() {
@@ -83,6 +84,8 @@ func TestAPIEveryRoute(t *testing.T) {
 		"/api/v1/vms?state=template":                 1,
 		"/api/v1/nodes?kind=panel":                   2,
 		"/api/v1/dns/records?proxied=yes":            1,
+		"/api/v1/hostnames?via=tunnel":               5,
+		"/api/v1/hostnames?owner=linked":             4,
 		"/api/v1/finance/ledger?kind=purchase":       12,
 		"/api/v1/audit?step=done":                    1,
 		"/api/v1/finance/ledger?per_page=10&page=23": 8,
@@ -111,6 +114,25 @@ func TestAPIEveryRoute(t *testing.T) {
 	_, body = apiGet(t, h, tok, "/api/v1/nodes?kind=panel")
 	if n := data(body)[0].(map[string]any); n["monthly_cost"] == nil {
 		t.Error("a finance token should see node costs")
+	}
+}
+
+// A network token sees which service is behind a hostname, not whose it is.
+func TestAPIHostnamesCustomer(t *testing.T) {
+	s, st := demoServer(t)
+	h := handler(t, s)
+	for _, tc := range []struct {
+		scopes []string
+		want   bool
+	}{{[]string{store.ScopeNetwork}, false}, {[]string{store.ScopeNetwork, store.ScopeBilling}, true}} {
+		code, body := apiGet(t, h, newToken(t, st, tc.scopes...), "/api/v1/hostnames?q=map.example.net")
+		if code != 200 || len(data(body)) != 1 {
+			t.Fatalf("%v: %d %v", tc.scopes, code, body)
+		}
+		row := data(body)[0].(map[string]any)
+		if _, ok := row["customer"]; ok != tc.want || row["service"] == nil || row["tunnel"] == nil {
+			t.Errorf("%v: %v", tc.scopes, row)
+		}
 	}
 }
 

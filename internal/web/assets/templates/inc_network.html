@@ -1,0 +1,35 @@
+{{define "tunnelStatus"}}{{if eq . "healthy"}}<span class="badge badge-ok">Sain</span>{{else if eq . "degraded"}}<span class="badge badge-warn">Dégradé</span>{{else if eq . "down"}}<span class="badge badge-bad">Hors ligne</span>{{else if eq . "inactive"}}<span class="badge badge-muted">Jamais connecté</span>{{else}}<span class="badge badge-muted">{{dash .}}</span>{{end}}{{end}}
+
+{{define "via"}}<span class="badge badge-{{if eq . "tunnel"}}ok{{else if eq . "proxy"}}info{{else if eq . "direct"}}warn{{else}}muted{{end}}">{{viaLabel .}}</span>{{end}}
+
+{{define "hostTable"}}
+{{if .}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Sous-domaine</th><th>Client</th><th>Service</th><th>Chemin</th><th>Destination</th><th>À vérifier</th></tr></thead>
+  <tbody>
+  {{range .}}{{$h := .}}
+  <tr>
+    <td>{{if .Network}}<a class="strong" href="/reseau/domaines/{{pathEsc .Name}}">{{print .Name}}</a>{{else}}<span class="strong">{{print .Name}}</span>{{end}}{{with .Zone}}<span class="sub">{{print .}}</span>{{end}}</td>
+    <td>{{if .Cust}}{{if .Billing}}<a href="/facturation/clients/{{refURL .Cust.Ref}}">{{print (or .Cust.Name .Cust.Email)}}</a>{{else}}{{print (or .Cust.Name .Cust.Email)}}{{end}}{{else if .Svc}}<span class="muted">{{print (dash .Svc.CustomerEmail)}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+    <td>
+      {{if .Svc}}{{if .Billing}}<a href="/facturation/services/{{refURL .Svc.Ref}}">{{print (or .Svc.Name .Svc.Product .Svc.Ref.ID)}}</a>{{else}}{{print (or .Svc.Name .Svc.Product .Svc.Ref.ID)}}{{end}}{{if .Probable}}<span class="sub tone-warn">à confirmer</span>{{else if .Svc.Product}}<span class="sub">{{print .Svc.Product}}</span>{{end}}
+      {{else if .Nod}}<span class="muted">Node {{print (or .Nod.Name .Nod.FQDN)}}</span>
+      {{else if .Srv}}{{if .Infra}}<a href="/infra/serveurs/{{refURL .Srv.Ref}}">{{print (or .Srv.Name .Srv.Ref.ID)}}</a>{{else}}{{print (or .Srv.Name .Srv.Ref.ID)}}{{end}}<span class="sub">serveur sans service</span>
+      {{else if .Candidates}}<span class="muted">IP partagée</span><span class="sub">{{len .Candidates}} serveurs possibles</span>
+      {{else}}<span class="muted">—</span>{{end}}
+    </td>
+    <td>{{template "via" .Via}}{{with .Tun}}<span class="sub">{{if $h.Network}}<a href="/reseau/tunnels/{{refURL .Ref}}">{{print .Name}}</a>{{else}}{{print .Name}}{{end}}</span>{{end}}</td>
+    <td class="mono host-target">{{if .Routes}}{{print (index .Routes 0).Service}}{{else if .TunnelID}}<span class="muted">—</span>{{else}}{{print (dash .Lead)}}{{end}}</td>
+    <td>{{range .Problems}}<span class="badge badge-bad">{{problemLabel .}}</span><br>{{end}}{{if .Issues}}{{template "issues" .}}{{else if not .Problems}}<span class="muted">—</span>{{end}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<div class="empty">{{icon "globe"}}<p>Aucun sous-domaine ne correspond.</p></div>
+{{end}}
+{{end}}
+
+{{define "networkWarnings"}}{{range .}}<div class="banner banner-warn">{{icon "alert"}}<div><strong>{{print .Source}}</strong> : {{.Err}}</div></div>{{end}}{{end}}

@@ -476,8 +476,8 @@ type ledgerData struct {
 func (s *Server) ledgerQuery(r *http.Request) (finance.EntryFilter, string, error) {
 	qv := r.URL.Query()
 	f := finance.EntryFilter{Kind: finance.Receipt}
-	if qv.Get("kind") == string(finance.Purchase) {
-		f.Kind = finance.Purchase
+	if k := finance.Kind(qv.Get("kind")); k == finance.Purchase || k == finance.Levy {
+		f.Kind = k
 	}
 	for _, p := range []struct {
 		key string
@@ -500,7 +500,7 @@ func filterEntries(entries []finance.Entry, q string) []finance.Entry {
 	}
 	out := entries[:0:0]
 	for _, e := range entries {
-		if contains(e.Party+" "+e.Reference+" "+e.Method+" "+e.Note+" "+e.Node+" "+e.Category+" "+e.Source, q) {
+		if contains(e.Party+" "+e.Reference+" "+e.Method+" "+e.Account+" "+e.Note+" "+e.Node+" "+e.Category+" "+e.Source, q) {
 			out = append(out, e)
 		}
 	}
@@ -531,6 +531,9 @@ func (s *Server) ledger(w http.ResponseWriter, r *http.Request) {
 	}
 	if f.Kind == finance.Purchase {
 		v.Title = "Registre des achats"
+	}
+	if f.Kind == finance.Levy {
+		v.Title = "Cotisations et impôts"
 	}
 	all, err := ls.Entries(r.Context(), finance.EntryFilter{})
 	if err != nil {
@@ -597,6 +600,9 @@ func (s *Server) ledgerCSV(w http.ResponseWriter, r *http.Request) {
 	name := "cairn-livre-des-recettes.csv"
 	if f.Kind == finance.Purchase {
 		name = "cairn-registre-des-achats.csv"
+	}
+	if f.Kind == finance.Levy {
+		name = "cairn-cotisations-et-impots.csv"
 	}
 	csvHeaders(w, name)
 	if r.Method == http.MethodHead {

@@ -1,0 +1,45 @@
+{{define "gauge"}}<span class="cap-head"><span class="small nowrap">{{.Label}}</span><span class="cap-pct tone-{{.Bar.Tone}}">{{.Pct}} %</span></span>{{template "bar" .Bar}}{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{template "refresh" .}}
+<form class="filters" method="get" action="/infra/capacite">
+  <label class="field"><span class="field-label">Mémoire du serveur (Go)</span><input type="text" inputmode="decimal" name="ram" value="{{print $d.RAM}}"></label>
+  <label class="field"><span class="field-label">Disque du serveur (Go)</span><input type="text" inputmode="decimal" name="disk" value="{{print $d.Size}}"></label>
+  <button class="btn" type="submit">Où le mettre ?</button>
+</form>
+{{with $d.Error}}<div class="banner banner-warn">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+{{if $d.Rows}}
+{{template "kpis" $d.KPIs}}
+{{if $d.NoRoom}}<div class="banner banner-warn">{{icon "alert"}}<div>Aucun node n'a la place pour un serveur de cette taille.</div></div>{{end}}
+<section class="card flush">
+  <header class="card-head"><h2>{{if $d.Title}}{{$d.Title}}{{else}}Place restante{{end}}</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Node</th><th>Mémoire vendue</th><th>Disque vendu</th><th class="num">Allocations libres</th><th class="num">Il en rentre</th></tr></thead>
+    <tbody>
+    {{range $d.Rows}}
+    <tr>
+      <td><a class="strong" href="/infra/serveurs?node={{.Node.Ref}}">{{print (or .Node.Name .Node.FQDN)}}</a>{{if .Best}} <span class="badge badge-ok">Conseillé</span>{{end}}{{if .Node.Maintenance}} <span class="badge badge-warn">Node en maintenance</span>{{end}}<span class="sub">{{system .Node.Ref.System}} · {{.Node.Ref.Instance}}</span></td>
+      {{if .Known}}
+      <td>{{template "gauge" .Memory}}</td>
+      <td>{{template "gauge" .Disk}}</td>
+      {{else}}
+      <td class="muted">inconnue</td><td class="muted">inconnue</td>
+      {{end}}
+      <td class="num">{{num .FreePorts}}</td>
+      <td class="num strong">{{if .Known}}{{num .Fits}}{{else}}—{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  <div class="card-foot muted">
+    <p>« Vendu » additionne les limites données aux serveurs dans le panel, pas leur consommation réelle. La place tient compte de la surallocation réglée sur chaque node.</p>
+    {{with $d.Unlimited}}<p>{{.}}</p>{{end}}
+    {{if $d.Unknown}}<p>Une place « inconnue » veut dire que le panel ne donne pas ces chiffres, ou que l'inventaire est plus ancien que cette page : actualise-le.</p>{{end}}
+  </div>
+</section>
+{{else}}
+<div class="card empty"><p>Aucun node de panel dans l'inventaire.</p></div>
+{{end}}
+{{end}}

@@ -62,7 +62,60 @@ de charge. Sortie tableau, JSON ou CSV.
 Par nœud : CA des services rattachés à ce nœud (via les liens service ↔ serveur ↔ nœud
 de l'inventaire) moins le coût du nœud et de sa licence : rentabilité par machine.
 
-## 5. Limites connues
+## 5. Échéances, impayés et règlements
+
+Cairn **note** les paiements, il n'en fait aucun : tu paies sur le site de l'URSSAF, des impôts ou du
+fournisseur, puis tu l'inscris avec « Noter le paiement ».
+
+```json
+"dues": {"contributions": "quarterly", "since": "2026-10-01", "method": "card", "account": "Shine", "cfe": true}
+```
+
+| Champ | Sens |
+|---|---|
+| `contributions` | `monthly` ou `quarterly`, selon ton choix à l'URSSAF ; vide = pas d'échéances URSSAF |
+| `since` | date à partir de laquelle Cairn suit : ce qui était à payer avant n'apparaît pas en retard |
+| `method`, `account` | proposés d'avance dans le formulaire de paiement |
+| `cfe` | suit l'échéance CFE du 15 décembre |
+
+- **URSSAF** : 30 avril, 31 juillet, 31 octobre et 31 janvier au trimestre ; dernier jour du mois suivant au mois.
+  Première déclaration après la création : elle regroupe le trimestre de création et le suivant (au mois : le mois
+  de création et les trois suivants). Le montant est l'estimation de la section 3 ; note celui que l'URSSAF a demandé
+  et coche « Tout est réglé ».
+- **Dates qui tombent un week-end** : les sources se contredisent sur un report, Cairn garde donc la date de base, la plus prudente.
+- **CB** : l'URSSAF accepte la carte bancaire ou le télépaiement SEPA ; les conditions dépendent de ton compte (mandat actif, déclaration mensuelle).
+- **Fournisseurs** : une fois, ou répété chaque mois, trimestre ou année. « Déjà prévue dans finance.json » évite de compter deux
+  fois un loyer ou une licence qui y figure.
+- Le paiement d'une cotisation ou d'un impôt est une écriture de type `levy` : visible dans le livre et les règlements, mais pas
+  déduite du résultat, qui contient déjà l'estimation.
+- Annuler l'écriture d'un paiement remet l'échéance à payer. Un formulaire envoyé deux fois n'inscrit qu'un paiement.
+- **Impayés clients** : ClientXCMS (`pending`, `failed`) et WHMCS (`Unpaid`), lus par `finance sync`, la tâche `finance_sync` ou
+  « Relire la facturation ». Si une source ne répond pas, la dernière liste lue reste affichée avec l'erreur.
+  Ces lectures suivent la documentation et le code publics ; elles n'ont pas été essayées sur une vraie installation.
+- Les pénalités de retard ne sont pas calculées : Cairn ne sait pas si un client est un professionnel.
+
+## 6. Relevés bancaires (Shine, Vivid Business)
+
+Cairn ne se connecte à aucune banque : tu exportes un relevé, tu l'importes dans **Comptabilité › Banque**.
+
+| Banque | Où l'exporter | Format |
+|---|---|---|
+| Shine | Comptabilité › Générer un export comptable | OFX |
+| Vivid Business | Transactions › Export › Statements | CAMT.053 (XML) |
+
+Ces deux formats sont des standards, donc ceux d'autres banques devraient passer aussi. Ils ont été testés avec des fichiers
+fictifs écrits d'après les normes, pas encore avec un vrai export de Shine ou de Vivid.
+
+- Une opération est **dans le livre** quand une écriture a le même montant, à 5 jours près. Pour une recette payée par carte ou
+  PayPal, il faut aussi le nom du client : ces paiements arrivent groupés, et les mêmes prix reviennent souvent.
+- Sinon Cairn propose l'échéance ou la facture probable. « Noter le paiement » et « Inscrire » ouvrent le formulaire déjà
+  rempli (montant, date, moyen, compte) ; rien n'est écrit dans le livre sans ta validation.
+- « Ignorer » sert aux virements entre tes comptes et aux versements groupés (Stripe, PayPal).
+- Importer deux fois la même période n'ajoute rien. « Retirer » enlève les lignes d'un relevé, jamais les écritures du livre.
+- Ni le fichier ni l'IBAN ne sont conservés. Les opérations en attente ou dans une autre devise que l'euro sont laissées de côté.
+- Fichier de 5 Mo et 20 000 opérations au plus.
+
+## 7. Limites connues
 
 - Remboursements WHMCS non importés : les saisir avec `cairn finance cancel` ou `add-receipt` négatif.
 - L'ordre des numéros suit l'ordre d'inscription ; l'affichage du livre est trié par date
@@ -73,7 +126,7 @@ de l'inventaire) moins le coût du nœud et de sa licence : rentabilité par mac
 - Plafond micro (services) 83 600 € et franchise TVA services 37 500 € (seuil majoré 41 250 €),
   d'après economie.gouv.fr : valeurs à garder à jour dans `finance.json`.
 
-## 6. Hors périmètre
+## 8. Hors périmètre
 
 Émission de factures, TVA collectée et déclarations : ce sont les rôles de la facturation et
 de l'URSSAF. Les statuts au réel (EI, SASU, EURL) demandent un autre modèle de calcul et

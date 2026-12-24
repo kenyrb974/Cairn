@@ -19,6 +19,7 @@ type Config struct {
 	FinanceSync  *Spec        `json:"finance_sync,omitempty"`
 	DriftReport  *Spec        `json:"drift_report,omitempty"`
 	WeeklyReport *Spec        `json:"weekly_report,omitempty"`
+	DuesReminder *Spec        `json:"dues_reminder,omitempty"` // bills to pay; schedule it daily
 	Overdue      *OverdueSpec `json:"overdue,omitempty"`
 
 	Loc *time.Location `json:"-"`
@@ -49,6 +50,7 @@ const (
 	NameFinanceSync  = "finance_sync"
 	NameDriftReport  = "drift_report"
 	NameWeeklyReport = "weekly_report"
+	NameDuesReminder = "dues_reminder"
 	NameOverdue      = "overdue"
 )
 
@@ -129,6 +131,7 @@ func (c *Config) specs() map[string]Spec {
 	add(NameFinanceSync, c.FinanceSync)
 	add(NameDriftReport, c.DriftReport)
 	add(NameWeeklyReport, c.WeeklyReport)
+	add(NameDuesReminder, c.DuesReminder)
 	if c.Overdue != nil {
 		add(NameOverdue, &c.Overdue.Spec)
 	}

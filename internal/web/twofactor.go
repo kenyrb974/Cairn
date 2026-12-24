@@ -108,7 +108,7 @@ func (s *Server) totpEnable(w http.ResponseWriter, r *http.Request) {
 	// MongoDB keeps milliseconds: a finer time would change the session stamp
 	// once read back, and close this session before the codes are shown.
 	since := s.Now().UTC().Truncate(time.Millisecond)
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	if err := s.audited(ctx, v.Name(), "user.2fa.on", "user:"+v.Name(), "", func() error {
 		if err := us.SetTOTP(ctx, v.Name(), secret, &since, hashes); err != nil {
@@ -152,7 +152,7 @@ func (s *Server) totpChange(w http.ResponseWriter, r *http.Request, newCodes boo
 		s.render(w, r, http.StatusUnprocessableEntity, "account", s.accountView(r, "", problem))
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	_, good, err := s.checkSecondFactor(ctx, us, v.User, r.PostFormValue("code"))
 	if err != nil {
@@ -202,7 +202,7 @@ func (s *Server) userTOTPOff(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	if err := s.audited(ctx, viewerOf(r).Name(), "user.2fa.off", "user:"+name, "retirée par un administrateur", func() error {
 		return us.SetTOTP(ctx, name, "", nil, nil)

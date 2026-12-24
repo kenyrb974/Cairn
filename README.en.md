@@ -17,14 +17,15 @@ Cairn does not replace existing tools. It connects them:
 
 ## Features
 
-1. **Unified inventory**: one view of customers, services, servers, nodes, VMs and allocations.
+1. **Unified inventory**: one view of customers, services, servers, nodes, VMs and allocations, with a single search (name, email, domain, `IP:port`) that says who holds an address.
 2. **Monitoring and error handling**: issue detection, drift report between billing, panels and network, and health of the sources.
 3. **Status pages**: real-time availability of nodes, panels and services, incident history and uptime.
 4. **Announcements and maintenance**: announcements, scheduled maintenance windows, incident updates and information banners.
 5. **Network and Cloudflare tunnels**: quick setup of Cloudflare tunnels, DNS tracking and detection of orphan IPs.
-6. **Synchronised and safe actions**: suspend / unsuspend with confirmation, role-based access (`billing`, `infra`, `network`, `admin`) and a complete audit log.
+6. **Synchronised and safe actions**: suspend / unsuspend with confirmation, role-based access (CEO, accountant, staff, technician, administrator) and a complete audit log.
 7. **Alerts and integrations**: Discord, Telegram, email and webhook alerts (serious issue, failed action, unreachable source, then back to normal), JSON REST API (`/api/v1`) with scoped tokens and OpenAPI documentation.
 8. **Financial tracking and profitability**: receipts ledger, purchase register, costs per node, contributions and break-even point.
+9. **Node outage**: customers and servers hit when a node or a Proxmox host stops, with the emails to notify (to copy, or as CSV; Cairn sends nothing).
 
 ## Principles
 
@@ -60,7 +61,7 @@ docker compose -f deploy/compose.yaml up -d      # console on 127.0.0.1:8080, be
 
 ## Getting started
 
-Requirements: Go 1.25 or newer. The only external dependency is the official MongoDB driver, isolated in `internal/store/mongostore`.
+Requirements: Go 1.26 or newer. The only external dependency is the official MongoDB driver, isolated in `internal/store/mongostore`.
 
 ```sh
 go test ./...                       # contract tests, without any real server
@@ -87,7 +88,7 @@ Minimum key rights:
 | ClientXCMS | `customers:index`, `services:index` | `services:suspend`, `services:unsuspend` |
 | Pterodactyl / Pelican | Application key with read on servers, nodes, allocations, users | write on servers |
 | WHMCS | API role limited to `GetClients`, `GetClientsProducts`, restricted by IP | `ModuleSuspend`, `ModuleUnsuspend` |
-| Cloudflare | `Zone Read`, `DNS Read`, and `Cloudflare Tunnel Read` if `account` is set | — (no DNS write) |
+| Cloudflare | `Zone Read`, `DNS Read` and `Cloudflare Tunnel Read`; `account` is optional, the account is found from the zones | — (nothing is written to Cloudflare) |
 | Proxmox VE | API token with privilege separation, `PVEAuditor` role on `/`; variable in the form `user@realm!tokenid=secret` | — (no action in v1) |
 | MongoDB | — | dedicated user, `readWrite` role on the `cairn` database only |
 
@@ -108,10 +109,17 @@ cp finance.example.json finance.json          # ignored by git: your figures sta
 go run ./cmd/cairn finance sync               # imports paid invoices (no duplicates)
 go run ./cmd/cairn finance ledger             # receipts ledger; -kind purchase for purchases; -csv
 go run ./cmd/cairn finance report -year 2026  # filters: -node, -offer, -source, -category; -csv, -json
+go run ./cmd/cairn finance dues               # what to pay (URSSAF, CFE, suppliers) and late customers
 go run ./cmd/cairn finance add-purchase -date 2026-02-15 -amount 49,90 -supplier OVH -method card -ref FR-123 -category hardware
 go run ./cmd/cairn finance cancel -seq 12 -reason "duplicate"   # cancelling entry, never an edit
 go run ./cmd/cairn finance verify             # checks that nothing was changed
 ```
+
+In the console, four pages follow who pays, when and with what: **To pay** (URSSAF and CFE deadlines computed from the `dues`
+section of `finance.json`, supplier bills, one-off or repeating), **Unpaid by customers** (pending invoices of ClientXCMS and WHMCS, and
+expected payments entered by hand), **Payments made and received** (by method and by card or account) and **Bank** (Shine OFX and Vivid Business CAMT.053 statements,
+compared with the ledger).
+Cairn **records** payments and never sends money. URSSAF and CFE amounts are estimates.
 
 Additional permissions: `invoices:index` for ClientXCMS, `GetInvoices` and `GetInvoice` for WHMCS.
 
@@ -139,36 +147,54 @@ On Windows, double-click `start.bat`: it builds Cairn, loads your tokens from `c
 (template: `cairn.env.example.bat`, ignored by git), starts the console and opens the browser.
 On first run it creates `cairn.json` and `cairn.env.bat` from the templates and opens them in Notepad.
 `start.bat compte` creates your administrator account. `start.bat demo` shows the console with fake data
-and fake systems (account `demo`, password `demo-cairn-2026`): you can try the actions there without risk.
+and fake systems (accounts `demo`, `ceo`, `comptable`, `staff` and `technicien`, password `demo-cairn-2026`: one per role): you can try the actions there without risk.
 
 The console is in French by default; `cairn web -lang en` makes English the default, and everyone can
 switch with the link at the bottom of the menu.
 
-The console is split into spaces, each open to one role:
+Each account has a role, and its menu only shows what concerns it. The server checks the same rights on every page and every action:
 
-| Space | Role | Read | Actions |
-|---|---|---|---|
-| Overview | any account | dashboard, issues | |
-| Billing | `billing` | customers, services, profitability, receipts ledger | suspend / unsuspend a service, record a receipt or a purchase, cancel an entry, import payments |
-| Infra | `infra` | servers, nodes, VMs | refresh the inventory, direct action on the panel when it did not follow billing |
-| Network | `network` | DNS, tunnels | (read-only for now) |
-| System | `admin` | audit log, sources, API documentation | accounts, API tokens |
+| Part of the console | CEO (`ceo`) | Accountant (`accountant`) | Staff (`staff`) | Technician (`tech`) |
+|---|---|---|---|---|
+| Issues | see | | see | see |
+| Customers and services | see, suspend, unsuspend | see | see, suspend, unsuspend | |
+| Accounting and figures | see, entries, import | see, entries, import | | |
+| Servers, machines, backups | see | | see | see, refresh, act on the panel |
+| Domains and network | see | | see | see and act |
+| Status page and notices | see, publish | | see, publish | see, publish |
+| Action history | see | | | |
+| Connected systems | see | | | see |
+| Team and roles | see | | | |
+| API tokens | | | | |
 
-`admin` opens every space. Each action reads the sources again, shows the plan, asks you to retype
+Search and the Changes page are open to every account, but only show what the role may see.
+Deadlines, unpaid invoices, payments and the bank follow accounting; room left and the customers hit
+by an outage follow the servers; Cloudflare accounts follow the network.
+
+`admin` does everything, including creating accounts, changing roles and managing API tokens. Amounts (payments, machine costs)
+only show to roles that have accounting. An account can hold several roles: the rights add up.
+The former roles still work: `billing` (customers, services and accounting), `infra` (servers, status page) and
+`network` (network), each with the issues.
+
+Each action reads the sources again, shows the plan, asks you to retype
 the ID involved, then goes to the audit log (intent before, result after, under the account's name).
 Forms are protected (CSRF token, same origin), sessions expire after 2 h of inactivity
 and close when the password changes or the account is disabled.
 Server-side rendering, a single stylesheet (light and dark theme), no JavaScript.
 
+**Room left.** Technical › Room left adds up the memory and disk sold on each Pterodactyl or Pelican node, says how many
+servers of a given size still fit, and recommends the node for the next one.
+
 **Two-factor login.** Each account can turn it on in My account: scan the QR code with an authenticator app, then
 sign-in asks for a 6-digit code after the password. Ten single-use recovery codes are shown once. Lost phone: another
-administrator removes it in System › Accounts, or `cairn user 2fa-off -name NAME` on the server.
+administrator removes it in Settings › Team and roles, or `cairn user 2fa-off -name NAME` on the server.
 `cairn web -require-2fa` makes it mandatory for every account.
 
 ```sh
 go run ./cmd/cairn user add -name admin -roles admin        # initial password drawn at random, shown once
-go run ./cmd/cairn user add -name accounting -roles billing
+go run ./cmd/cairn user add -name accounting -roles accountant
 go run ./cmd/cairn user list
+go run ./cmd/cairn user roles -name accounting -roles staff      # changes the role, effective at once
 go run ./cmd/cairn user passwd -name accounting             # new password, shown once
 go run ./cmd/cairn user disable -name accounting            # disabled, never deleted (the audit log keeps who did what)
 go run ./cmd/cairn web -refresh 15m -finance finance.json   # http://127.0.0.1:8080
@@ -185,13 +211,32 @@ Behind a reverse proxy that adds TLS, keep `-listen 127.0.0.1:8080` and add `-tl
 Old addresses (`/clients`, `/finance`…) redirect to the new ones.
 Demo console without `start.bat`: `CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0`.
 
+### Subdomains, tunnels and Cloudflare accounts
+
+The Network page shows, for each subdomain: the customer and service behind it, the path (Cloudflare tunnel, proxy,
+exposed IP), the tunnel it goes through and its state, the final target, and what is wrong (tunnel deleted or down,
+missing route, missing DNS, stopped service). Customer, service and server pages list their subdomains.
+
+Cairn links a subdomain to a service by the server's address and port, the service's domain name or the server's name.
+An uncertain link is marked "to confirm"; a link made by hand always wins.
+
+To link an account: Technical › Cloudflare accounts, open the token creation link, check the three read rights
+(`Zone`, `DNS`, `Cloudflare Tunnel`), then paste the token. It is checked, encrypted (AES-256-GCM) and never shown
+again. The key is in `cairn.key`, created next to `cairn.json`, or in `CAIRN_SECRET_KEY`: without it, the accounts
+have to be linked again. Keep it safe, apart from the database.
+
+Limits: Cairn changes nothing at Cloudflare. The routes of a tunnel configured on the server (`config.yml`) are not
+visible through the API. `cairn stats`, `cairn drift` and `cairn inventory` without `-save` only read `cairn.json`,
+not the accounts linked in the console.
+
 ## API
 
 The console exposes a JSON API under `/api/v1`: read access to everything the console shows, with the same filters,
 and the same actions. Each tool gets its own token, limited to its scopes:
 `billing`, `infra`, `network`, `audit` to read, `billing:write` and `infra:write` to act.
+Finer ones: `customers` and `finance` (the two halves of `billing`, with `:write` to act), `status` and `issues` to read.
 Only a SHA-256 fingerprint of the token is stored; creation and revocation are logged.
-Tokens are managed in System › API tokens, or on the command line:
+Tokens are managed in Settings › API tokens, or on the command line:
 
 ```sh
 go run ./cmd/cairn token create -name grafana -scopes billing,infra -days 365   # shown only once
@@ -212,17 +257,18 @@ curl -X POST -H "Authorization: Bearer cairn_…" -H "Content-Type: application/
 | `POST /api/v1/services/{ref}/suspend`, `/unsuspend` | `billing:write` | `confirm` = service ID; `confirm_server` allows the direct action on the panel if the token also has `infra:write` |
 | `POST /api/v1/finance/entries` | `billing:write` | records a receipt or a purchase |
 | `POST /api/v1/finance/entries/{seq}/cancel` | `billing:write` | reversing entry, `confirm` = the number |
-| `POST /api/v1/finance/sync` | `billing:write` | imports paid invoices |
+| `POST /api/v1/finance/dues/{key}/pay` | `billing:write` | records the payment of a deadline (sends no money) |
+| `POST /api/v1/finance/sync` | `billing:write` | imports paid invoices and reads the unpaid ones |
 | `POST /api/v1/inventory/refresh` | `infra:write` | reads the sources again, saves the inventory |
 
-The full list is in the console (System › API documentation) and as OpenAPI 3.1 at `/api/v1/openapi.json`,
+The full list is in the console (Settings › API documentation) and as OpenAPI 3.1 at `/api/v1/openapi.json`,
 generated from the same table as the router. Amounts as decimal strings (`"12.50"`), 10 requests per second.
 The audit log names the author `api:<token name>/<id>`. API error messages are in French for now.
 
 ## Alerts
 
 Cairn warns you on Discord, Telegram, by email or on any webhook when a serious issue appears (`drift`), a source stops
-answering (`source`), or an action or scheduled task fails (`action`), and again when issues and sources are back to normal.
+answering (`source`), or an action or scheduled task fails (`action`), or a bill of yours is due soon or late (`due`), and again when issues and sources are back to normal.
 Channels are declared in the `alerts` section of `cairn.json` (see `cairn.example.json`); secrets stay in environment variables.
 A problem is sent once, then again every `repeat` (6 h by default, `"0"` for never). Messages are in French for now.
 

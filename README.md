@@ -17,15 +17,16 @@ Cairn ne remplace pas les outils existants. Il les relie :
 
 ## Fonctionnalités
 
-1. **Inventaire unifié** : vue centralisée des clients, services, serveurs, nœuds, VM et allocations.
+1. **Inventaire unifié** : vue centralisée des clients, services, serveurs, nœuds, VM et allocations, avec une recherche unique (nom, e-mail, domaine, `IP:port`) qui dit à qui est une adresse.
 2. **Supervision et gestion des erreurs** : détection d'anomalies, rapport d'écarts entre facturation, panels et réseau, et suivi de la santé des sources.
 3. **Pages de statut (status pages)** : suivi de disponibilité en temps réel des nœuds, panels et services, historique des incidents et temps de fonctionnement (uptime).
 4. **Gestion des annonces et maintenances** : publication d'annonces, fenêtres de maintenance planifiées, mises à jour d'incidents et bandeaux d'information.
 5. **Réseau et tunnels Cloudflare** : mise en place rapide de tunnels Cloudflare, suivi DNS et détection d'IP orphelines.
-6. **Actions synchronisées et sécurisées** : suspension / réactivation avec confirmation, contrôle d'accès par rôles (`billing`, `infra`, `network`, `admin`) et journal d'audit complet.
+6. **Actions synchronisées et sécurisées** : suspension / réactivation avec confirmation, contrôle d'accès par rôles (CEO, comptable, staff, technicien, administrateur) et journal d'audit complet.
 7. **Alertes et intégrations** : alertes Discord, Telegram, e-mail et webhook (anomalie grave, action échouée, source injoignable, puis retour à la normale), API REST JSON (`/api/v1`) avec jetons à droits limités et documentation OpenAPI.
 8. **Suivi financier et rentabilité** : livre des recettes, registre des achats, charges par nœud, cotisations et seuil de rentabilité.
 9. **Sauvegardes** : liste de toutes les sauvegardes (Proxmox, Proxmox Backup Server, Pterodactyl/Pelican, S3 et compatibles, Google Drive, dossiers locaux ou montés), rattachées aux VM et serveurs, avec alerte quand une sauvegarde manque ou échoue.
+10. **Panne d'un node** : clients et serveurs touchés par l'arrêt d'un node ou d'un hôte Proxmox, avec les e-mails à prévenir (à copier ou en CSV ; Cairn n'envoie rien).
 
 ## Principes
 
@@ -61,7 +62,7 @@ docker compose -f deploy/compose.yaml up -d      # console sur 127.0.0.1:8080, d
 
 ## Démarrer
 
-Prérequis : Go 1.25 ou plus récent. Seule dépendance externe : le pilote officiel MongoDB, isolé dans `internal/store/mongostore`.
+Prérequis : Go 1.26 ou plus récent. Seule dépendance externe : le pilote officiel MongoDB, isolé dans `internal/store/mongostore`.
 
 ```sh
 go test ./...                       # tests de contrat, sans aucun serveur réel
@@ -88,11 +89,11 @@ Droits minimaux des clés :
 | ClientXCMS | `customers:index`, `services:index` | `services:suspend`, `services:unsuspend` |
 | Pterodactyl / Pelican | clé Application en lecture sur servers, nodes, allocations, users | écriture sur servers |
 | WHMCS | rôle API limité à `GetClients`, `GetClientsProducts`, restreint par IP | `ModuleSuspend`, `ModuleUnsuspend` |
-| Cloudflare | `Zone Read`, `DNS Read`, et `Cloudflare Tunnel Read` si `account` est renseigné | — (aucune écriture DNS) |
+| Cloudflare | `Zone Read`, `DNS Read` et `Cloudflare Tunnel Read` ; `account` est facultatif, le compte se déduit des zones | — (aucune écriture chez Cloudflare) |
 | Proxmox VE | jeton API avec séparation des privilèges, rôle `PVEAuditor` sur `/` ; variable au format `user@realm!tokenid=secret` | — (aucune action en v1) |
 | MongoDB | — | utilisateur dédié, rôle `readWrite` sur la base `cairn` seulement |
 
-Proxmox utilise souvent un certificat auto-signé : copie `/etc/pve/pve-root-ca.pem` du serveur et indique-le dans `ca_file`. La vérification TLS n'est jamais désactivée.
+Proxmox utilise souvent un certificat auto-signé : copie `/etc/pve/pve-root-ca.pem` du serveur et indique-le dans `ca_file`. `ca_file` fonctionne aussi pour Pterodactyl et Pelican (et leurs sauvegardes) quand le panel a un certificat auto-signé ou signé par ta propre autorité ; le certificat doit couvrir l'adresse utilisée dans `url` (nom ou IP). La vérification TLS n'est jamais désactivée.
 
 Une action suit toujours le même chemin : plan affiché, identifiant du service à retaper, action dans la facturation, vérification en relisant la facturation puis le panel, et action directe sur le panel seulement après une seconde confirmation. Une entrée d'audit est écrite avant et après chaque écriture ; si MongoDB est injoignable, rien n'est fait.
 La conception complète est dans [docs/DESIGN.md](docs/DESIGN.md).
@@ -109,12 +110,23 @@ cp finance.example.json finance.json          # ignoré par git : tes chiffres r
 go run ./cmd/cairn finance sync               # importe les factures payées (sans doublon)
 go run ./cmd/cairn finance ledger             # livre des recettes ; -kind purchase pour les achats ; -csv
 go run ./cmd/cairn finance report -year 2026  # filtres : -node, -offer, -source, -category ; -csv, -json
+go run ./cmd/cairn finance dues               # ce qu'il faut payer (URSSAF, CFE, fournisseurs) et les clients en retard
 go run ./cmd/cairn finance add-purchase -date 2026-02-15 -amount 49,90 -supplier OVH -method card -ref FR-123 -category matériel
 go run ./cmd/cairn finance cancel -seq 12 -reason "doublon"   # écriture d'annulation, jamais de modification
 go run ./cmd/cairn finance verify             # vérifie que rien n'a été modifié
 ```
 
 Permissions en plus : `invoices:index` pour ClientXCMS, `GetInvoices` et `GetInvoice` pour WHMCS.
+
+Dans la console, quatre pages suivent qui paye, quand et avec quoi :
+
+- **À payer** : échéances URSSAF et CFE calculées depuis `finance.json` (section `dues`), factures fournisseurs, une fois ou répétées.
+  « Noter le paiement » garde le moyen (CB, virement…), la carte ou le compte utilisé, et inscrit l'écriture dans le livre.
+- **Impayés clients** : factures en attente de ClientXCMS et WHMCS et paiements attendus saisis à la main, du plus gros retard au plus récent.
+- **Règlements** : tout ce qui est entré et sorti, par moyen de paiement et par compte.
+- **Banque** : import des relevés Shine (OFX) et Vivid Business (CAMT.053), comparés au livre ; ce qui manque s'inscrit en deux clics.
+
+Cairn **note** les paiements, il n'envoie jamais d'argent. Les montants URSSAF et CFE sont des estimations.
 
 ## Sauvegardes
 
@@ -130,10 +142,17 @@ go run ./cmd/cairn backups                # les 50 plus récentes ; -n 0, -sourc
 go run ./cmd/cairn backups -coverage      # dernière sauvegarde de chaque VM et serveur
 ```
 
+## Page de statut et annonces
+
+La page `/statut` montre l'état des composants que tu choisis (panel, facturation, nodes, VM, tunnels), leur disponibilité
+sur 90 jours, les incidents, les maintenances et les annonces. Elle est privée tant que tu ne la publies pas,
+et ne contient que les noms et textes marqués publics. Réglages dans Communication › Page de statut et Communication › Annonces et incidents.
+Ce qui est mesuré, calcul de la disponibilité et reverse proxy : [docs/STATUS.md](docs/STATUS.md).
+
 ## Tâches planifiées et suspension des impayés
 
 Cairn peut faire tourner seul l'inventaire, l'import des paiements, un rapport d'écarts quotidien, un rapport
-hebdomadaire et la suspension des services impayés. Tout se règle dans `tasks.json` (ignoré par git) :
+hebdomadaire, les rappels d'échéances à payer et la suspension des services impayés. Tout se règle dans `tasks.json` (ignoré par git) :
 
 ```sh
 cp tasks.example.json tasks.json
@@ -160,23 +179,40 @@ Sous Windows, double-clique sur `start.bat` : il compile Cairn, charge tes jeton
 (modèle : `cairn.env.example.bat`, ignoré par git), lance la console et ouvre le navigateur.
 Au premier lancement il crée `cairn.json` et `cairn.env.bat` à partir des modèles et les ouvre dans le Bloc-notes.
 `start.bat compte` crée ton compte administrateur. `start.bat demo` montre la console avec des données
-et des systèmes fictifs (compte `demo`, mot de passe `demo-cairn-2026`) : tu peux y tester les actions sans risque.
+et des systèmes fictifs (comptes `demo`, `ceo`, `comptable`, `staff` et `technicien`, mot de passe `demo-cairn-2026` : un par rôle) : tu peux y tester les actions sans risque.
 
-La console est découpée en espaces, chacun ouvert à un rôle :
+Chaque compte a un rôle, et ne voit dans le menu que ce qui le concerne. Le serveur vérifie les mêmes droits sur chaque page et chaque action :
 
-| Espace | Rôle | Lecture | Actions |
-|---|---|---|---|
-| Vue d'ensemble | tout compte | tableau de bord, anomalies | |
-| Facturation | `billing` | clients, services, rentabilité, livre des recettes | suspendre / réactiver un service, saisir une recette ou un achat, annuler une écriture, importer les paiements |
-| Infra | `infra` | serveurs, nodes, VM | actualiser l'inventaire, action directe sur le panel quand il n'a pas suivi la facturation |
-| Réseau | `network` | DNS, tunnels | (lecture seule pour l'instant) |
-| Système | `admin` | journal, sources, documentation API | comptes, jetons d'API |
+| Partie de la console | CEO (`ceo`) | Comptable (`accountant`) | Staff (`staff`) | Technicien (`tech`) |
+|---|---|---|---|---|
+| Anomalies | voir | | voir | voir |
+| Clients et services | voir, suspendre, réactiver | voir | voir, suspendre, réactiver | |
+| Comptabilité et chiffres | voir, écritures, import | voir, écritures, import | | |
+| Serveurs, machines, sauvegardes | voir | | voir | voir, actualiser, agir sur le panel |
+| Domaines et réseau | voir | | voir | voir et agir |
+| Page de statut et annonces | voir, publier | | voir, publier | voir, publier |
+| Historique des actions | voir | | | |
+| Systèmes connectés | voir | | | voir |
+| Équipe et rôles | voir | | | |
+| Jetons d'API | | | | |
 
-`admin` ouvre tous les espaces. Chaque action relit les sources, montre le plan, demande de retaper
+La recherche et la page Changements sont ouvertes à tous les comptes, mais ne montrent que ce que le rôle peut voir.
+Les échéances, les impayés, les règlements et la banque suivent la comptabilité ; la place restante et les clients touchés
+par une panne suivent les serveurs ; les comptes Cloudflare suivent le réseau.
+
+`admin` fait tout, y compris créer les comptes, changer les rôles et gérer les jetons d'API. Les montants (paiements, coût des
+machines) ne s'affichent qu'aux rôles qui ont la comptabilité. Un compte peut avoir plusieurs rôles : les droits s'additionnent.
+Les anciens rôles restent valables : `billing` (clients, services et comptabilité), `infra` (serveurs, page de statut) et
+`network` (réseau), chacun avec les anomalies.
+
+Chaque action relit les sources, montre le plan, demande de retaper
 l'identifiant concerné, puis s'inscrit au journal (intention avant, résultat après, au nom du compte).
 Les formulaires sont protégés (jeton CSRF, même origine), les sessions expirent après 2 h d'inactivité
 et se ferment quand le mot de passe change ou que le compte est désactivé.
-Rendu côté serveur, une seule feuille de style (thème clair et sombre), aucun JavaScript.
+Rendu côté serveur, une seule feuille de style (thèmes clair et sombre selon le système, polices embarquées), aucun JavaScript.
+
+**Place restante.** Technique › Place restante additionne la mémoire et le disque vendus sur chaque node Pterodactyl ou Pelican,
+dit combien de serveurs d'une taille donnée rentrent encore, et conseille le node du prochain.
 
 **Double authentification.** Chaque compte peut l'activer dans Mon compte : Cairn affiche un QR code
 à scanner avec une application d'authentification (Aegis, 2FAS, Google Authenticator, Bitwarden…),
@@ -184,13 +220,14 @@ puis la connexion demande, après le mot de passe, le code à 6 chiffres. Dix co
 unique s'affichent une seule fois à l'activation (seule leur empreinte est gardée). Un code n'est jamais
 accepté deux fois, et cinq codes faux renvoient au mot de passe. Activer ou retirer la double
 authentification ferme les autres sessions du compte. Téléphone perdu : un autre administrateur la retire
-dans Système › Comptes, ou `cairn user 2fa-off` sur le serveur. Avec `cairn web -require-2fa`, un compte
+dans Réglages › Équipe et rôles, ou `cairn user 2fa-off` sur le serveur. Avec `cairn web -require-2fa`, un compte
 sans double authentification ne voit que la page qui l'active.
 
 ```sh
 go run ./cmd/cairn user add -name admin -roles admin        # mot de passe initial tiré au hasard, affiché une fois
-go run ./cmd/cairn user add -name compta -roles billing
+go run ./cmd/cairn user add -name compta -roles accountant
 go run ./cmd/cairn user list
+go run ./cmd/cairn user roles -name compta -roles staff      # change le rôle, effet immédiat
 go run ./cmd/cairn user passwd -name compta                # nouveau mot de passe, affiché une fois
 go run ./cmd/cairn user disable -name compta               # désactivé, jamais supprimé (le journal garde qui a fait quoi)
 go run ./cmd/cairn user 2fa-off -name compta               # retire la double authentification (téléphone perdu)
@@ -209,13 +246,32 @@ La console est en français par défaut ; `-lang en` la met en anglais, et chacu
 Les anciennes adresses (`/clients`, `/finance`…) redirigent vers les nouvelles.
 Console de démonstration sans `start.bat` : `CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0`.
 
+### Sous-domaines, tunnels et comptes Cloudflare
+
+La page Réseau montre, pour chaque sous-domaine : le client et le service derrière, le chemin (tunnel Cloudflare,
+proxy, IP exposée), le tunnel emprunté et son état, la destination finale, et ce qui cloche (tunnel supprimé ou hors
+ligne, route absente, DNS manquant, service arrêté). Les fiches client, service et serveur listent leurs sous-domaines.
+
+Cairn relie un sous-domaine à un service par l'adresse et le port du serveur, le nom de domaine du service ou le nom
+du serveur. Un rattachement incertain est marqué « à confirmer » ; un choix fait à la main l'emporte toujours.
+
+Pour lier un compte : Technique › Comptes Cloudflare, ouvre le lien de création de jeton, vérifie les trois droits en
+lecture (`Zone`, `DNS`, `Cloudflare Tunnel`), puis colle le jeton. Il est vérifié, chiffré (AES-256-GCM) et n'est plus
+jamais affiché. La clé est dans `cairn.key`, créé à côté de `cairn.json`, ou dans `CAIRN_SECRET_KEY` : sans elle, il
+faut lier les comptes à nouveau. Garde-la en lieu sûr, à part de la base.
+
+Limites : Cairn ne modifie rien chez Cloudflare. Les routes d'un tunnel réglé sur le serveur (`config.yml`) ne sont pas
+visibles par l'API. `cairn stats`, `cairn drift` et `cairn inventory` sans `-save` lisent seulement `cairn.json`,
+pas les comptes liés dans la console.
+
 ## API
 
 La console expose une API JSON sous `/api/v1` : lecture de tout ce que montre la console, avec les mêmes filtres,
 et les mêmes actions qu'elle. Chaque outil reçoit son propre jeton, limité à ses droits :
 `billing`, `infra`, `network`, `audit` en lecture, `billing:write` et `infra:write` pour agir.
+Plus fins : `customers` et `finance` (les deux moitiés de `billing`, avec `:write` pour agir), `status` et `issues` en lecture.
 Seule une empreinte SHA-256 du jeton est stockée ; création et révocation sont journalisées.
-Les jetons se gèrent dans Système › Jetons d'API, ou en ligne de commande :
+Les jetons se gèrent dans Réglages › Jetons d'API, ou en ligne de commande :
 
 ```sh
 go run ./cmd/cairn token create -name grafana -scopes billing,infra -days 365   # affiché une seule fois
@@ -236,10 +292,11 @@ curl -X POST -H "Authorization: Bearer cairn_…" -H "Content-Type: application/
 | `POST /api/v1/services/{ref}/suspend`, `/unsuspend` | `billing:write` | `confirm` = identifiant du service ; `confirm_server` autorise l'action directe sur le panel si le jeton a aussi `infra:write` |
 | `POST /api/v1/finance/entries` | `billing:write` | inscrit une recette ou un achat |
 | `POST /api/v1/finance/entries/{seq}/cancel` | `billing:write` | contre-écriture, `confirm` = le numéro |
-| `POST /api/v1/finance/sync` | `billing:write` | importe les factures payées |
+| `POST /api/v1/finance/dues/{key}/pay` | `billing:write` | note le paiement d'une échéance (n'envoie pas d'argent) |
+| `POST /api/v1/finance/sync` | `billing:write` | importe les factures payées et relit les impayés |
 | `POST /api/v1/inventory/refresh` | `infra:write` | relit les sources, enregistre l'inventaire |
 
-La liste complète est dans la console (Système › Documentation API) et en OpenAPI 3.1 sur `/api/v1/openapi.json`,
+La liste complète est dans la console (Réglages › Documentation API) et en OpenAPI 3.1 sur `/api/v1/openapi.json`,
 généré depuis la même table que le routeur. Montants en chaînes décimales (`"12.50"`), 10 requêtes par seconde.
 Le journal nomme l'auteur `api:<nom du jeton>/<id>`.
 
@@ -252,6 +309,7 @@ Cairn prévient sur Discord, Telegram, par e-mail ou sur n'importe quel webhook 
 | Anomalie grave | `drift` | un écart de gravité haute apparaît (D01, D02, D09, D10), puis quand il est résolu |
 | Source injoignable | `source` | une source ne répond plus à l'actualisation, puis quand elle répond de nouveau |
 | Action échouée | `action` | une suspension ou réactivation échoue ou reste à moitié faite, un import de paiements ou une actualisation échoue, une tâche planifiée échoue, ou la suspension des impayés s'arrête d'elle-même (trop de candidats) |
+| Échéance à payer | `due` | 7, 3 et 1 jours avant la date limite, le jour même, puis chaque semaine de retard (tâche planifiée `dues_reminder`) |
 
 Les canaux se déclarent dans la section `alerts` de `cairn.json` (voir `cairn.example.json`). Comme pour les sources,
 le fichier ne contient aucun secret : il nomme la variable d'environnement qui contient l'adresse du webhook,

@@ -5,7 +5,7 @@
     <header class="card-head"><h2>Écriture n°{{$e.Seq}}</h2></header>
     <dl class="facts">
       <div><dt>Date</dt><dd>{{day $e.Date}}</dd></div>
-      <div><dt>{{if eq (print $e.Kind) "purchase"}}Fournisseur{{else}}Client{{end}}</dt><dd>{{$e.Party}}</dd></div>
+      <div><dt>{{if eq (print $e.Kind) "purchase"}}Fournisseur{{else if eq (print $e.Kind) "levy"}}Organisme{{else}}Client{{end}}</dt><dd>{{$e.Party}}</dd></div>
       <div><dt>Montant</dt><dd class="strong">{{money $e.Amount}}</dd></div>
       <div><dt>Mode</dt><dd>{{method $e.Method}}</dd></div>
       <div><dt>Pièce</dt><dd>{{dash $e.Reference}}</dd></div>

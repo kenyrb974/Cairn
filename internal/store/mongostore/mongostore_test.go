@@ -50,6 +50,9 @@ func TestMongoStore(t *testing.T) {
 	if _, err := s.LatestInventory(ctx); err != store.ErrNotFound {
 		t.Fatalf("empty store: err = %v", err)
 	}
+	if _, err := s.InventoryAt(ctx, time.Now()); err != store.ErrNotFound {
+		t.Fatalf("empty history: err = %v", err)
+	}
 	inv := &core.Inventory{CollectedAt: time.Now().UTC().Truncate(time.Millisecond), Servers: []core.Server{{Name: "a"}}}
 	if err := s.SaveInventory(ctx, inv); err != nil {
 		t.Fatal(err)
@@ -58,6 +61,15 @@ func TestMongoStore(t *testing.T) {
 	if err != nil || len(got.Servers) != 1 || !got.CollectedAt.Equal(inv.CollectedAt) {
 		t.Fatalf("latest = %+v, %v", got, err)
 	}
+	older := &core.Inventory{CollectedAt: inv.CollectedAt.Add(-48 * time.Hour), Servers: []core.Server{{Name: "old"}}}
+	if err := s.SaveInventory(ctx, older); err != nil {
+		t.Fatal(err)
+	}
+	for ago, want := range map[time.Duration]string{0: "a", time.Hour: "old", 48 * time.Hour: "old", 720 * time.Hour: "old"} {
+		if got, err := s.InventoryAt(ctx, inv.CollectedAt.Add(-ago)); err != nil || got.Servers[0].Name != want {
+			t.Errorf("inventory %s ago = %+v, %v, want %s", ago, got, err, want)
+		}
+	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	for i, step := range []store.AuditStep{store.StepIntent, store.StepDone} {
 		e := store.AuditEvent{Time: now.Add(time.Duration(i) * time.Second), Actor: "t", Action: "suspend", Target: "x:y:1", Step: step, OpID: "op"}
@@ -65,6 +77,7 @@ func TestMongoStore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	testBills(t, ctx, s)
 	// Ledger: chain, idempotent import, round-trip keeps hashes valid.
 	l := &finance.Ledger{Store: s, Now: time.Now, Actor: "t"}
 	e := finance.Entry{Kind: finance.Receipt, Date: finance.DayIn(time.Now(), time.UTC), Amount: 800, Party: "A", Method: "card", Reference: "F1", Source: "x:y", ExternalID: "1"}
@@ -133,6 +146,15 @@ func TestMongoStore(t *testing.T) {
 	if err := s.SetPassword(ctx, "keny", h2); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.SetRoles(ctx, "keny", []string{store.RoleAccountant, store.RoleTech}); err != nil {
+		t.Fatal(err)
+	}
+	if acc, _ := s.UserByName(ctx, "keny"); acc.Can(store.RoleAdmin) || !acc.Can(store.PermFinance) || !acc.Can(store.PermNetwork) {
+		t.Errorf("roles after the change: %v", acc.Roles)
+	}
+	if err := s.SetRoles(ctx, "nobody", []string{store.RoleTech}); err != store.ErrNotFound {
+		t.Errorf("roles of an unknown account: %v", err)
+	}
 	if err := s.DisableUser(ctx, "keny", time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -177,5 +199,38 @@ func TestMongoStore(t *testing.T) {
 	acc, _ = s.UserByName(ctx, "keny")
 	if acc.HasTOTP() || acc.TOTPSince != nil || len(acc.RecoveryCodes) != 0 || acc.TOTPLastStep != 0 {
 		t.Fatalf("after 2FA off: %+v", acc)
+	}
+
+	// Network space: linked Cloudflare accounts and hostname links.
+	at := time.Now().UTC().Truncate(time.Millisecond)
+	acct := store.CloudflareAccount{Name: "cf", SealedToken: "v1:x", Accounts: []string{"A"}, Zones: []string{"example.com"}, Tunnels: true, CreatedAt: at, CreatedBy: "keny"}
+	if err := s.AddCloudflareAccount(ctx, acct); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddCloudflareAccount(ctx, acct); err != store.ErrAccountExists {
+		t.Fatalf("duplicate account: %v", err)
+	}
+	if list, err := s.CloudflareAccounts(ctx); err != nil || len(list) != 1 || list[0].SealedToken != "v1:x" || !list[0].CreatedAt.Equal(at) || len(list[0].Zones) != 1 {
+		t.Fatalf("accounts = %+v, %v", list, err)
+	}
+	if err := s.DeleteCloudflareAccount(ctx, "cf"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteCloudflareAccount(ctx, "cf"); err != store.ErrNotFound {
+		t.Fatalf("second delete: %v", err)
+	}
+	for _, svc := range []string{"clientxcms:main:1", "clientxcms:main:2"} { // the second replaces the first
+		if err := s.SetHostLink(ctx, store.HostLink{Host: "a.example.com", Service: svc, By: "keny", At: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if links, err := s.HostLinks(ctx); err != nil || len(links) != 1 || links[0].Service != "clientxcms:main:2" {
+		t.Fatalf("links = %+v, %v", links, err)
+	}
+	if err := s.DeleteHostLink(ctx, "a.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if links, _ := s.HostLinks(ctx); len(links) != 0 {
+		t.Fatalf("links after delete = %+v", links)
 	}
 }

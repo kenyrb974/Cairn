@@ -1,6 +1,8 @@
 package web
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"sort"
@@ -24,7 +26,9 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) (*index, snapshotI
 		s.fail(w, r, err)
 		return nil, info
 	}
-	return newIndex(inv), info
+	ix := newIndex(inv)
+	ix.who = viewerOf(r)
+	return ix, info
 }
 
 // --- dashboard -------------------------------------------------------------
@@ -48,6 +52,7 @@ type dashboardData struct {
 	Capacity  []capacityRow
 	Audit     []store.AuditEvent
 	Finance   *financeSummary
+	Dues      *duesSummary
 	HasLedger bool
 }
 
@@ -99,15 +104,17 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		alertTone, alertSub = "warn", "à vérifier"
 	}
 	who := viewerOf(r)
-	if who.CanRead(store.RoleBilling) {
+	if who.CanRead(store.PermCustomers) {
 		d.KPIs = append(d.KPIs,
 			kpi{Label: "Clients", Value: num(len(inv.Customers)), Sub: "toutes facturations", Icon: "users", URL: "/facturation/clients"},
 			kpi{Label: "Services actifs", Value: num(active), Sub: num(suspended) + " suspendu" + plural(suspended) + " · " + num(len(inv.Services)) + " au total", Icon: "receipt", URL: "/facturation/services?status=active"})
 	}
-	if who.CanRead(store.RoleInfra) {
+	if who.CanRead(store.PermInfra) {
 		d.KPIs = append(d.KPIs, kpi{Label: "Serveurs", Value: num(len(inv.Servers)), Sub: num(srvSusp) + " suspendu" + plural(srvSusp), Icon: "server", URL: "/infra/serveurs"})
 	}
-	d.KPIs = append(d.KPIs, kpi{Label: "Anomalies", Value: num(len(ix.drift.Findings)), Sub: alertSub, Tone: alertTone, Icon: "alert", URL: "/anomalies"})
+	if who.CanRead(store.PermIssues) {
+		d.KPIs = append(d.KPIs, kpi{Label: "Anomalies", Value: num(len(ix.drift.Findings)), Sub: alertSub, Tone: alertTone, Icon: "alert", URL: "/anomalies"})
+	}
 	for _, sev := range []drift.Severity{drift.High, drift.Medium, drift.Low, drift.Info} {
 		d.Severity = append(d.Severity, sevCount{sev, ix.drift.Counts[sev]})
 	}
@@ -135,15 +142,16 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		d.Capacity = d.Capacity[:6]
 	}
 
-	if who.CanRead(store.RoleAdmin) {
+	if who.CanRead(store.PermAudit) {
 		if events, err := s.Store.ListAudit(r.Context(), store.AuditFilter{Limit: 6}); err == nil {
 			d.Audit = events
 		} else {
 			s.Logf("web: audit: %v", err)
 		}
 	}
-	if who.CanRead(store.RoleBilling) {
+	if who.CanRead(store.PermFinance) {
 		d.Finance, d.HasLedger = s.financeSummary(r)
+		d.Dues = s.duesSummary(r.Context())
 	}
 
 	s.render(w, r, http.StatusOK, "dashboard", view{Title: "Tableau de bord", Nav: "dashboard", Snapshot: snap, Data: d})
@@ -187,6 +195,48 @@ func (s *Server) financeSummary(r *http.Request) (*financeSummary, bool) {
 	}
 	sum.CeilingPct = pctCents(sum.YearTurn, sum.Ceiling)
 	return sum, true
+}
+
+// duesSummary is what is late or next, on both sides.
+type duesSummary struct {
+	Late      finance.Cents
+	LateCount int
+	Next      *finance.Due
+	Owed      finance.Cents // late customer invoices
+	Debtors   int
+}
+
+func (s *Server) duesSummary(ctx context.Context) *duesSummary {
+	set, err := s.loadDues(ctx)
+	if err != nil {
+		if !errors.Is(err, errNoBillStore) {
+			s.Logf("web: dues: %v", err)
+		}
+		return nil
+	}
+	sum := &duesSummary{}
+	for _, d := range set.Dues {
+		switch {
+		case d.Kind == finance.Receipt || !d.Open():
+		case d.Late():
+			sum.Late += d.Remaining
+			sum.LateCount++
+		case sum.Next == nil && !d.Running:
+			sum.Next = &d
+		}
+	}
+	bs, _ := s.billStore()
+	recv, err := bs.Receivables(ctx)
+	if err != nil {
+		s.Logf("web: receivables: %v", err)
+	}
+	for _, p := range finance.BuildDebtors(recv, set.Dues, set.Entries, s.today()) {
+		if p.Late > 0 {
+			sum.Owed += p.Late
+			sum.Debtors++
+		}
+	}
+	return sum
 }
 
 func pctCents(part, total finance.Cents) int {
@@ -275,6 +325,7 @@ type customerData struct {
 	Paid     finance.Cents
 	More     int    // receipts not shown
 	BookURL  string // the receipts book filtered on this customer
+	Hosts    []hostRow
 }
 
 func (s *Server) customer(w http.ResponseWriter, r *http.Request) {
@@ -296,6 +347,7 @@ func (s *Server) customer(w http.ResponseWriter, r *http.Request) {
 		refs[sv.Ref.String()] = true
 	}
 	d.Findings = ix.findingRows(fs)
+	d.Hosts = s.hostsWhere(r, ix, func(h hostRow) bool { return h.Service != nil && refs[h.Service.String()] })
 	d.Receipts, d.Paid = s.receiptsFor(r, refs)
 	d.Receipts, d.More = cut(d.Receipts, recentReceipts)
 	d.BookURL = "/facturation/livre?q=" + url.QueryEscape(firstNonEmpty(c.Name, c.Email))
@@ -313,10 +365,11 @@ func cut(e []finance.Entry, n int) ([]finance.Entry, int) {
 	return e[:n], len(e) - n
 }
 
-// receiptsFor returns the receipts that paid one of the services.
+// receiptsFor returns the receipts that paid one of the services, for
+// the accounts that may see money.
 func (s *Server) receiptsFor(r *http.Request, services map[string]bool) ([]finance.Entry, finance.Cents) {
 	ls, ok := s.ledgerStore()
-	if !ok || len(services) == 0 {
+	if !ok || len(services) == 0 || !viewerOf(r).CanRead(store.PermFinance) {
 		return nil, 0
 	}
 	entries, err := ls.Entries(r.Context(), finance.EntryFilter{Kind: finance.Receipt})
@@ -378,6 +431,7 @@ type serviceData struct {
 	Paid     finance.Cents
 	More     int
 	BookURL  string
+	Hosts    []hostRow
 }
 
 func (s *Server) service(w http.ResponseWriter, r *http.Request) {
@@ -392,6 +446,7 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request) {
 	}
 	d := serviceData{Row: ix.serviceRow(sv), Findings: ix.findingRows(ix.findings[sv.Ref.String()])}
 	d.Audit = s.auditFor(r, sv.Ref.String())
+	d.Hosts = s.hostsWhere(r, ix, func(h hostRow) bool { return h.Service != nil && *h.Service == sv.Ref })
 	d.Receipts, d.Paid = s.receiptsFor(r, map[string]bool{sv.Ref.String(): true})
 	d.Receipts, d.More = cut(d.Receipts, recentReceipts)
 	if c := d.Row.Customer; c != nil {
@@ -440,15 +495,17 @@ func (s *Server) servers(w http.ResponseWriter, r *http.Request) {
 		Sources: ix.sourceOptions(src, core.KindPanel),
 		Nodes:   nodes,
 	}
-	s.render(w, r, http.StatusOK, "servers", view{Title: "Serveurs", Nav: "servers", Snapshot: snap, Data: d})
+	s.render(w, r, http.StatusOK, "servers", view{Title: "Serveurs des clients", Nav: "servers", Snapshot: snap, Data: d})
 }
 
 type serverData struct {
-	Row      serverRow
-	Customer *core.Customer
-	Findings []findingRow
-	Audit    []store.AuditEvent
-	VM       *core.VM
+	Row         serverRow
+	Customer    *core.Customer
+	CustomerURL string
+	Findings    []findingRow
+	Audit       []store.AuditEvent
+	VM          *core.VM
+	Hosts       []hostRow
 }
 
 func (s *Server) server(w http.ResponseWriter, r *http.Request) {
@@ -463,11 +520,14 @@ func (s *Server) server(w http.ResponseWriter, r *http.Request) {
 	}
 	d := serverData{Row: ix.serverRow(sv), Findings: ix.findingRows(ix.findings[sv.Ref.String()])}
 	if d.Row.Service != nil {
-		d.Customer = ix.customerOf(*d.Row.Service)
+		if d.Customer = ix.customerOf(*d.Row.Service); d.Customer != nil {
+			d.CustomerURL = ix.link(store.PermCustomers, "/facturation/clients/"+refURL(d.Customer.Ref))
+		}
 	}
 	d.Audit = s.auditFor(r, sv.Ref.String())
+	d.Hosts = s.hostsWhere(r, ix, func(h hostRow) bool { return h.Server != nil && *h.Server == sv.Ref })
 	s.render(w, r, http.StatusOK, "server", view{Title: firstNonEmpty(sv.Name, sv.Ref.ID), Nav: "servers", Snapshot: snap,
-		Crumbs: []crumb{{"Serveurs", "/infra/serveurs"}}, Data: d})
+		Crumbs: []crumb{{"Serveurs des clients", "/infra/serveurs"}}, Data: d})
 }
 
 // --- infrastructure -------------------------------------------------------
@@ -526,7 +586,9 @@ func (s *Server) infrastructure(w http.ResponseWriter, r *http.Request) {
 		p := pct(n.AllocationsUsed, n.AllocationsTotal)
 		row := panelNodeRow{capacityRow: capacityRow{Node: n, Servers: perNode[n.Ref.String()], Pct: p, Tone: capacityTone(p)}}
 		if c, ok := costs[n.Ref.String()]; ok {
-			row.Cost = &c
+			if viewerOf(r).CanRead(store.PermFinance) {
+				row.Cost = &c
+			}
 			matched[c.Name] = true
 		}
 		fs := ix.findings[n.Ref.String()]
@@ -560,44 +622,7 @@ func (s *Server) infrastructure(w http.ResponseWriter, r *http.Request) {
 	for _, h := range names {
 		d.VMHosts = append(d.VMHosts, option{Value: h, Label: h, Selected: h == host})
 	}
-	s.render(w, r, http.StatusOK, "infrastructure", view{Title: "Infrastructure", Nav: "infrastructure", Snapshot: snap, Data: d})
-}
-
-// --- network --------------------------------------------------------------
-
-type networkData struct {
-	Zones   []core.Zone
-	Tunnels []core.Tunnel
-	Records []dnsRow
-	Pager   pager
-	Q       string
-	ZoneOpt []option
-	Proxied []option
-}
-
-type dnsRow struct {
-	core.IPRecord
-	Issues int
-	Worst  drift.Severity
-}
-
-func (s *Server) network(w http.ResponseWriter, r *http.Request) {
-	ix, snap := s.load(w, r)
-	if ix == nil {
-		return
-	}
-	qv := r.URL.Query()
-	zone, prox := qv.Get("zone"), qv.Get("proxied")
-	d := networkData{Zones: ix.inv.Zones, Tunnels: ix.inv.Tunnels, Q: qv.Get("q")}
-	rows := ix.findDNS(qv)
-	p, lo, hi := paginate(r, len(rows), pageSize)
-	d.Records, d.Pager = rows[lo:hi], p
-	d.ZoneOpt = []option{{Value: "", Label: "Toutes les zones", Selected: zone == ""}}
-	for _, z := range ix.inv.Zones {
-		d.ZoneOpt = append(d.ZoneOpt, option{Value: z.Name, Label: z.Name, Selected: z.Name == zone})
-	}
-	d.Proxied = options(prox, "", "Proxy : tous", "yes", "Via Cloudflare", "no", "IP exposée")
-	s.render(w, r, http.StatusOK, "network", view{Title: "Réseau", Nav: "network", Snapshot: snap, Data: d})
+	s.render(w, r, http.StatusOK, "infrastructure", view{Title: "Machines", Nav: "infrastructure", Snapshot: snap, Data: d})
 }
 
 // --- anomalies ------------------------------------------------------------
@@ -703,8 +728,8 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request) {
 	}
 	p, lo, hi := paginate(r, len(events), 100)
 	d := auditData{Rows: events[lo:hi], Pager: p, Target: target,
-		Steps: options(step, "", "Toutes les étapes", "intent", "Intention", "done", "Réussie", "failed", "Échec")}
-	s.render(w, r, http.StatusOK, "audit", view{Title: "Journal des actions", Nav: "audit", Snapshot: snap, Data: d})
+		Steps: options(step, "", "Toutes les étapes", "intent", "Intention", "done", "Réussie", "failed", "Échec", "unknown", "Résultat inconnu")}
+	s.render(w, r, http.StatusOK, "audit", view{Title: "Historique des actions", Nav: "audit", Snapshot: snap, Data: d})
 }
 
 // --- sources --------------------------------------------------------------
@@ -723,7 +748,7 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 	}
 	st := core.ComputeStats(ix.inv)
 	d := sourcesData{Stats: st.Sources, Kinds: ix.kinds, Errors: ix.inv.Errors, Links: [2]int{st.LinksSafe, st.LinksProbable}}
-	s.render(w, r, http.StatusOK, "sources", view{Title: "Sources", Nav: "sources", Snapshot: snap, Data: d})
+	s.render(w, r, http.StatusOK, "sources", view{Title: "Systèmes connectés", Nav: "sources", Snapshot: snap, Data: d})
 }
 
 // --- API documentation ------------------------------------------------------
@@ -743,6 +768,6 @@ func (s *Server) apiDocs(w http.ResponseWriter, r *http.Request) {
 	if r.TLS != nil {
 		scheme = "https"
 	}
-	s.render(w, r, http.StatusOK, "apidocs", view{Title: "Documentation de l'API", Nav: "api", Snapshot: snap, Crumbs: []crumb{{"Système", "/systeme/journal"}},
+	s.render(w, r, http.StatusOK, "apidocs", view{Title: "Documentation de l'API", Nav: "api", Snapshot: snap, Crumbs: []crumb{{"Jetons d'API", "/systeme/jetons"}},
 		Data: apiDocsData{Routes: s.apiRoutes(), Base: scheme + "://" + r.Host}})
 }

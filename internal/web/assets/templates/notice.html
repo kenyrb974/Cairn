@@ -1,0 +1,46 @@
+{{define "content"}}
+{{$d := .Data}}{{$n := $d.Row}}
+<div class="grid grid-2-1">
+  <section class="card">
+    <header class="card-head"><h2>{{noticeKind $n.Kind}}</h2>
+      <div class="chips"><span class="badge badge-{{$n.Tone}}">{{$n.Phase}}</span>{{if $n.Public}}<span class="badge badge-ok">Publique</span>{{else}}<span class="badge badge-muted">Interne</span>{{end}}</div>
+    </header>
+    <p class="prose">{{print $n.Body}}</p>
+    <dl class="facts facts-compact">
+      <div><dt>Début</dt><dd>{{datetime $n.StartsAt}}</dd></div>
+      <div><dt>Fin</dt><dd>{{with $n.End}}{{datetime .}}{{else}}—{{end}}</dd></div>
+      {{if $n.Impact}}<div><dt>Effet</dt><dd>{{stateLabel $n.Impact}}</dd></div>{{end}}
+      {{if $n.Stage}}<div><dt>Étape</dt><dd>{{stageLabel $n.Stage}}</dd></div>{{end}}
+      {{if $n.Components}}<div><dt>Composants touchés</dt><dd>{{names $n.Components}}</dd></div>{{end}}
+      <div><dt>Écrit par</dt><dd>{{$n.CreatedBy}}</dd></div>
+    </dl>
+  </section>
+
+  {{if and $n.Open (.Viewer.CanWrite "status")}}
+  <section class="card">
+    <header class="card-head"><h2>Ajouter un suivi</h2></header>
+    {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    <form class="form" method="post" action="/infra/annonces/{{$n.ID}}">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      {{if eq $n.Kind "incident"}}
+      <label class="field"><span class="field-label">Étape</span><select name="stage">{{range $d.Stages}}<option value="{{index . 0}}"{{if eq (print $n.Stage) (index . 0)}} selected{{end}}>{{index . 1}}</option>{{end}}</select></label>
+      {{end}}
+      <label class="field"><span class="field-label">Message{{if $n.Public}} (publié sur la page de statut){{end}}</span><textarea name="body" rows="4" maxlength="4000" required>{{print $d.Body}}</textarea></label>
+      {{if eq $n.Kind "maintenance"}}<label class="field"><span class="field-label">Nouvelle fin (vide : inchangée)</span><input type="datetime-local" name="ends"></label>{{end}}
+      {{if ne $n.Kind "incident"}}<label class="check"><input type="checkbox" name="close" value="1"><span>{{if eq $n.Kind "maintenance"}}Terminer ou annuler la maintenance{{else}}Retirer l'annonce{{end}}</span></label>{{end}}
+      <div class="toolbar"><button class="btn" type="submit">Enregistrer</button></div>
+    </form>
+  </section>
+  {{else if $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{$d.Error}}</div></div>
+  {{end}}
+</div>
+
+{{if $n.Updates}}
+<section class="card">
+  <header class="card-head"><h2>Suivi</h2></header>
+  <ol class="timeline">
+    {{range $n.Updates}}<li><span class="muted small">{{datetime .At}} · {{.By}}{{with .Stage}} · {{stageLabel .}}{{end}}</span><p class="prose">{{print .Body}}</p></li>{{end}}
+  </ol>
+</section>
+{{end}}
+{{end}}

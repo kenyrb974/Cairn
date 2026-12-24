@@ -15,6 +15,10 @@ type Kind string
 const (
 	Receipt  Kind = "receipt"  // livre des recettes
 	Purchase Kind = "purchase" // registre des achats
+	// Levy is a contribution or tax paid (URSSAF, CFE...). It is not a
+	// purchase, and the report leaves it out: it already counts these as
+	// estimates.
+	Levy Kind = "levy"
 )
 
 // Entry is one immutable line of the receipts book or purchases register.
@@ -34,6 +38,11 @@ type Entry struct {
 	Products   []string  `json:"products,omitempty" bson:"products,omitempty"`
 	Services   []string  `json:"services,omitempty" bson:"services,omitempty"`
 	Note       string    `json:"note,omitempty" bson:"note,omitempty"`
+	Account    string    `json:"account,omitempty" bson:"account,omitempty"` // card or bank account used
+	Bill       string    `json:"bill,omitempty" bson:"bill,omitempty"`       // Due.Key this entry pays
+	Settles    bool      `json:"settles,omitempty" bson:"settles,omitempty"` // nothing is left to pay, whatever the amount
+	Planned    string    `json:"planned,omitempty" bson:"planned,omitempty"` // charge of finance.json, already counted by the report
+	Bank       string    `json:"bank,omitempty" bson:"bank,omitempty"`       // BankTx.Key this entry was written from
 	Cancels    int64     `json:"cancels,omitempty" bson:"cancels,omitempty"`
 	RecordedAt time.Time `json:"recorded_at" bson:"recorded_at"`
 	RecordedBy string    `json:"recorded_by" bson:"recorded_by"`
@@ -77,7 +86,7 @@ type Ledger struct {
 // Append validates, chains and writes an entry. Seq, PrevHash, Hash,
 // RecordedAt and RecordedBy are set here.
 func (l *Ledger) Append(ctx context.Context, e Entry) (Entry, error) {
-	if e.Kind != Receipt && e.Kind != Purchase {
+	if e.Kind != Receipt && e.Kind != Purchase && e.Kind != Levy {
 		return e, fmt.Errorf("invalid kind %q", e.Kind)
 	}
 	if e.Date.IsZero() || e.Amount == 0 {
@@ -86,36 +95,62 @@ func (l *Ledger) Append(ctx context.Context, e Entry) (Entry, error) {
 	if e.Kind == Receipt && (e.Party == "" || e.Method == "" || e.Reference == "") {
 		return e, errors.New("a receipt needs the client, the payment method and a reference (livre des recettes)")
 	}
-	if e.Kind == Purchase && (e.Party == "" || e.Method == "" || e.Reference == "") {
-		return e, errors.New("a purchase needs the supplier, the payment method and a reference")
+	if e.Kind != Receipt && (e.Party == "" || e.Method == "" || e.Reference == "") {
+		return e, errors.New("a purchase or a levy needs the payee, the payment method and a reference")
 	}
 	if l.Actor == "" {
 		return e, errors.New("actor required")
 	}
-	for attempt := 0; attempt < 5; attempt++ {
+	for range maxAttempts {
 		last, err := l.Store.LastEntry(ctx)
 		if err != nil {
 			return e, err
 		}
-		e.Seq, e.PrevHash = 1, ""
-		if last != nil {
-			e.Seq, e.PrevHash = last.Seq+1, last.Hash
-		}
-		// Millisecond UTC precision survives every storage round-trip.
-		e.RecordedAt = l.Now().UTC().Truncate(time.Millisecond)
-		e.RecordedBy = l.Actor
-		e.Hash = e.computeHash()
-		err = l.Store.InsertEntry(ctx, e)
+		e, err = l.insertAfter(ctx, last, e)
 		if errors.Is(err, ErrSeqTaken) {
 			continue // someone else appended meanwhile
 		}
 		return e, err
 	}
-	return e, errors.New("ledger busy, retry later")
+	return e, errBusy
+}
+
+const maxAttempts = 5
+
+var errBusy = errors.New("ledger busy, retry later")
+
+// insertAfter chains e to last (nil: empty book) and writes it. It fails
+// with ErrSeqTaken when last is no longer the last entry.
+func (l *Ledger) insertAfter(ctx context.Context, last *Entry, e Entry) (Entry, error) {
+	e.Seq, e.PrevHash = 1, ""
+	if last != nil {
+		e.Seq, e.PrevHash = last.Seq+1, last.Hash
+	}
+	// Millisecond UTC precision survives every storage round-trip.
+	e.RecordedAt = l.Now().UTC().Truncate(time.Millisecond)
+	e.RecordedBy = l.Actor
+	e.Hash = e.computeHash()
+	return e, l.Store.InsertEntry(ctx, e)
 }
 
 // Cancel writes the counter-entry of seq. The original stays untouched.
+// The counter-entry follows the very book that was checked: if anything
+// was added meanwhile, the check is done again, so that two requests at
+// the same time cannot cancel an entry twice.
 func (l *Ledger) Cancel(ctx context.Context, seq int64, reason string) (Entry, error) {
+	if l.Actor == "" {
+		return Entry{}, errors.New("actor required")
+	}
+	for range maxAttempts {
+		e, err := l.cancelOnce(ctx, seq, reason)
+		if !errors.Is(err, ErrSeqTaken) {
+			return e, err
+		}
+	}
+	return Entry{}, errBusy
+}
+
+func (l *Ledger) cancelOnce(ctx context.Context, seq int64, reason string) (Entry, error) {
 	all, err := l.Store.Entries(ctx, EntryFilter{})
 	if err != nil {
 		return Entry{}, err
@@ -140,7 +175,7 @@ func (l *Ledger) Cancel(ctx context.Context, seq int64, reason string) (Entry, e
 	c.Cancels = seq
 	c.ExternalID = ""
 	c.Note = "Annulation de l'écriture " + fmt.Sprint(seq) + " : " + reason
-	return l.Append(ctx, c)
+	return l.insertAfter(ctx, &all[len(all)-1], c)
 }
 
 // Verify checks the chain: consecutive seq and matching hashes.

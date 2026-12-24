@@ -5,10 +5,12 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,7 +22,7 @@ import (
 // Console accounts. When the store holds no account, the console is
 // anonymous and read-only (and cairn web only listens on localhost).
 // As soon as one account exists, every page needs a login, and actions
-// need the role of their space.
+// need a role that may act on their area (store/perms.go).
 
 const (
 	sessionCookie = "cairn_session"
@@ -45,14 +47,14 @@ func (v *viewer) Name() string {
 }
 
 // CanRead: anonymous visitors read everything (local, no account yet).
-func (v *viewer) CanRead(role string) bool {
-	return v != nil && (v.Anonymous || v.User.Can(role))
+func (v *viewer) CanRead(perm string) bool {
+	return v != nil && (v.Anonymous || v.User.Can(perm))
 }
 
-// CanWrite: only a logged-in account with the role of the space. An
-// empty role means any logged-in account.
-func (v *viewer) CanWrite(role string) bool {
-	return v != nil && !v.Anonymous && v.User.DisabledAt == nil && (role == "" || v.User.Can(role))
+// CanWrite: only a logged-in account that may act on the area, not just
+// read it. An empty area means any logged-in account.
+func (v *viewer) CanWrite(perm string) bool {
+	return v != nil && !v.Anonymous && v.User.DisabledAt == nil && (perm == "" || v.User.Can(store.Write(perm)))
 }
 
 // RoleLabels lists the account's roles in French, for the sidebar.
@@ -60,16 +62,8 @@ func (v *viewer) RoleLabels() []string {
 	if v == nil || v.Anonymous {
 		return nil
 	}
-	var out []string
-	for _, r := range store.Roles {
-		if slices.Contains(v.User.Roles, r) {
-			out = append(out, roleLabels[r])
-		}
-	}
-	return out
+	return roleNames(v.User.Roles)
 }
-
-func (v *viewer) IsAdmin() bool { return v.CanWrite(store.RoleAdmin) }
 
 type ctxKey struct{}
 
@@ -194,14 +188,41 @@ func (s *Server) userStore() (store.UserStore, bool) {
 	return us, ok
 }
 
-// HasAccounts reports whether at least one account exists.
+// HasAccounts reports whether at least one account exists. Once one was
+// seen the answer stays yes: a database emptied or swapped while Cairn
+// runs must not open the console.
 func (s *Server) HasAccounts(ctx context.Context) (bool, error) {
 	us, ok := s.userStore()
 	if !ok {
 		return false, nil
 	}
+	if s.hadAccounts.Load() {
+		return true, nil
+	}
 	list, err := us.ListUsers(ctx)
+	if len(list) > 0 {
+		s.hadAccounts.Store(true)
+	}
 	return len(list) > 0, err
+}
+
+// localVisitor reports a browser on this very machine, which may read the
+// console before any account exists. Not one that comes through a reverse
+// proxy, nor a web site that points its own name at 127.0.0.1.
+func (s *Server) localVisitor(r *http.Request) bool {
+	if s.BehindTLSProxy || r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("Forwarded") != "" {
+		return false
+	}
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil || !peer.Addr().Unmap().IsLoopback() {
+		return false
+	}
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	ip, err := netip.ParseAddr(strings.Trim(host, "[]"))
+	return strings.EqualFold(host, "localhost") || err == nil && ip.IsLoopback()
 }
 
 // identify puts the viewer in the request context, or sends to the login.
@@ -219,10 +240,19 @@ func (s *Server) identify(next http.Handler) http.Handler {
 			return
 		}
 		if !has {
+			if !s.localVisitor(r) {
+				http.Error(w, "Aucun compte : la console ne se lit que depuis la machine de Cairn. Crée un compte avec « cairn user add -name ton-nom -roles admin ».", http.StatusForbidden)
+				return
+			}
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, &viewer{Anonymous: true})))
 			return
 		}
-		v := s.sessionViewer(r)
+		v, err := s.sessionViewer(r)
+		if err != nil {
+			s.Logf("web: accounts: %v", err)
+			http.Error(w, "comptes indisponibles", http.StatusServiceUnavailable)
+			return
+		}
 		if v == nil {
 			if r.Method == http.MethodGet || r.Method == http.MethodHead {
 				http.Redirect(w, r, "/connexion?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
@@ -249,32 +279,37 @@ func totpSetupPath(p string) bool {
 	return p == "/compte" || p == "/deconnexion" || strings.HasPrefix(p, "/compte/2fa") || strings.HasPrefix(p, "/langue/")
 }
 
-func (s *Server) sessionViewer(r *http.Request) *viewer {
+// sessionViewer returns nil without an open session. An error means the
+// accounts cannot be read: the session is kept for when they are back.
+func (s *Server) sessionViewer(r *http.Request) (*viewer, error) {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	sess, ok := s.sessions.get(c.Value, s.Now())
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	us, ok := s.userStore()
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	u, err := us.UserByName(r.Context(), sess.user)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
 	if err != nil || u.DisabledAt != nil || subtle.ConstantTimeCompare([]byte(u.SessionStamp()), []byte(sess.stamp)) != 1 {
 		s.sessions.drop(sess.id)
-		return nil
+		return nil, nil
 	}
-	return &viewer{User: u, CSRF: sess.csrf, sessionID: sess.id}
+	return &viewer{User: u, CSRF: sess.csrf, sessionID: sess.id}, nil
 }
 
-// space restricts a page to the accounts holding role.
-func (s *Server) space(role string, h http.HandlerFunc) http.HandlerFunc {
+// space restricts a page to the accounts that may read an area.
+func (s *Server) space(perm string, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !viewerOf(r).CanRead(role) {
-			s.forbidden(w, r, role)
+		if !viewerOf(r).CanRead(perm) {
+			s.forbidden(w, r, perm)
 			return
 		}
 		h(w, r)
@@ -282,9 +317,14 @@ func (s *Server) space(role string, h http.HandlerFunc) http.HandlerFunc {
 }
 
 // writer guards the pages and forms of an action: a logged-in account
-// with the role ("" for any account). A POST must also come from the same
+// that may act on the area ("" for any account). A POST must also come from the same
 // origin, carry the session's CSRF token, and stay under 64 KB.
-func (s *Server) writer(role string, h http.HandlerFunc) http.HandlerFunc {
+func (s *Server) writer(perm string, h http.HandlerFunc) http.HandlerFunc {
+	return s.writerUpTo(maxFormBytes, perm, h)
+}
+
+// writerUpTo is writer for forms that carry a file.
+func (s *Server) writerUpTo(limit int64, perm string, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v := viewerOf(r)
 		if v == nil || v.Anonymous {
@@ -294,8 +334,8 @@ func (s *Server) writer(role string, h http.HandlerFunc) http.HandlerFunc {
 			}})
 			return
 		}
-		if !v.CanWrite(role) {
-			s.forbidden(w, r, role)
+		if !v.CanWrite(perm) {
+			s.forbidden(w, r, store.Write(perm))
 			return
 		}
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
@@ -306,8 +346,16 @@ func (s *Server) writer(role string, h http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, "origine refusée", http.StatusForbidden)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
-		if err := r.ParseForm(); err != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
+		err := r.ParseForm()
+		if limit > maxFormBytes && err == nil {
+			err = r.ParseMultipartForm(limit) // all in memory: nothing is written to disk
+		}
+		if big := (*http.MaxBytesError)(nil); errors.As(err, &big) {
+			http.Error(w, "envoi trop gros", http.StatusRequestEntityTooLarge)
+			return
+		}
+		if err != nil {
 			http.Error(w, "formulaire invalide", http.StatusBadRequest)
 			return
 		}
@@ -330,21 +378,12 @@ func sameOrigin(r *http.Request) bool {
 	return err == nil && src != "" && u.Host == r.Host
 }
 
-var roleLabels = map[string]string{
-	store.RoleBilling: "Facturation",
-	store.RoleInfra:   "Infra",
-	store.RoleNetwork: "Réseau",
-	store.RoleAdmin:   "Administration",
-}
-
-func (s *Server) forbidden(w http.ResponseWriter, r *http.Request, role string) {
-	msg := "Cet espace est réservé au rôle « " + roleLabels[role] + " »."
-	if role == "" {
-		msg = "Cette page demande un compte."
-	}
-	s.render(w, r, http.StatusForbidden, "error", view{Title: "Accès refusé", Data: errorData{
-		Message: msg,
-		Hint:    "Un administrateur peut te l'ajouter dans Système › Comptes.",
+func (s *Server) forbidden(w http.ResponseWriter, r *http.Request, perm string) {
+	_, snap, _ := s.loadInventory(r.Context())
+	s.render(w, r, http.StatusForbidden, "error", view{Title: "Accès refusé", Snapshot: snap, Data: errorData{
+		Message: "Ton rôle ne donne pas accès à cette page.",
+		Roles:   rolesWith(perm),
+		Hint:    "Un administrateur peut changer ton rôle dans Réglages › Équipe et rôles.",
 	}})
 }
 
@@ -372,7 +411,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 		s.renderBare(w, r, http.StatusOK, loginData{Next: "/", NoAccount: true})
 		return
 	}
-	if v := s.sessionViewer(r); v != nil {
+	if v, _ := s.sessionViewer(r); v != nil {
 		http.Redirect(w, r, safeNext(r.URL.Query().Get("next")), http.StatusSeeOther)
 		return
 	}
@@ -392,7 +431,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("name")))
 	password := r.PostFormValue("password")
 	next := safeNext(r.PostFormValue("next"))
-	ip := clientIP(r)
+	ip := s.clientIP(r)
 	if !s.loginLimiter.allow(ip, s.Now()) {
 		s.renderBare(w, r, http.StatusTooManyRequests, loginData{Next: next, Name: name, Error: "Trop de tentatives. Réessaie dans une minute."})
 		return
@@ -436,7 +475,7 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "formulaire invalide", http.StatusBadRequest)
 		return
 	}
-	ip := clientIP(r)
+	ip := s.clientIP(r)
 	id := r.PostFormValue("challenge")
 	ch, ok := s.challenges.get(id, s.Now())
 	if !ok {

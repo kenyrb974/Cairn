@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -17,9 +18,16 @@ import (
 	"github.com/kenyrb974/cairn/internal/store/memory"
 )
 
+// local makes a request look like a browser on the machine of Cairn, the
+// only one that may read the console before any account exists.
+func local(r *http.Request) *http.Request {
+	r.Host, r.RemoteAddr = "127.0.0.1:8080", "127.0.0.1:50000"
+	return r
+}
+
 func get(t *testing.T, h http.Handler, path string) (*http.Response, string) {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req := local(httptest.NewRequest(http.MethodGet, path, nil))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	res := rec.Result()
@@ -110,7 +118,7 @@ func TestSecurityHeadersAndReadOnly(t *testing.T) {
 	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch} {
 		for _, p := range []string{"/", "/facturation/services", "/nope"} {
 			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, httptest.NewRequest(m, p, strings.NewReader("x=1")))
+			h.ServeHTTP(rec, local(httptest.NewRequest(m, p, strings.NewReader("x=1"))))
 			if rec.Code != http.StatusMethodNotAllowed {
 				t.Errorf("%s %s: status %d, want 405", m, p, rec.Code)
 			}
@@ -248,12 +256,29 @@ func TestStaticAssets(t *testing.T) {
 	if res.StatusCode != 200 || !strings.Contains(body, "--accent") {
 		t.Fatalf("css: %d", res.StatusCode)
 	}
+	if !strings.Contains(body, "prefers-color-scheme: light") {
+		t.Error("light theme missing")
+	}
 	if !strings.HasPrefix(res.Header.Get("Content-Type"), "text/css") {
 		t.Errorf("css content type %q", res.Header.Get("Content-Type"))
 	}
 	res, _ = get(t, h, "/static/favicon.svg")
 	if res.StatusCode != 200 {
 		t.Errorf("favicon: %d", res.StatusCode)
+	}
+	// The stylesheet only names fonts that are embedded, and the CSP lets them load.
+	fonts := regexp.MustCompile(`url\("([^"]+)"\)`).FindAllStringSubmatch(body, -1)
+	if len(fonts) == 0 {
+		t.Error("no font in the stylesheet")
+	}
+	for _, f := range fonts {
+		res, _ := get(t, h, "/static/"+f[1])
+		if res.StatusCode != 200 || res.Header.Get("Content-Type") != "font/woff2" {
+			t.Errorf("%s: %d %q", f[1], res.StatusCode, res.Header.Get("Content-Type"))
+		}
+	}
+	if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "font-src 'self'") {
+		t.Errorf("CSP = %q", csp)
 	}
 }
 
@@ -267,19 +292,28 @@ func TestDemoServe(t *testing.T) {
 		t.Skip("set CAIRN_WEB_DEMO=127.0.0.1:8099 to browse the demo console")
 	}
 	s, st := demoServer(t)
-	s.Now = time.Now                            // sessions expire on the real clock
-	s.Operator = fakeOperator{newFakeSources()} // actions work, on fake systems only
+	s.Now = time.Now                       // sessions expire on the real clock
+	fakeCloudflare(t, s, newFakeSources()) // actions work, on fake systems only
 	s.Logf = t.Logf
+	inv := demoInventory()
+	inv.CollectedAt = time.Now().Add(-time.Minute)
+	st.SaveInventory(context.Background(), inv)
+	demoBills(t, s, st, time.Now())
+	demoStatus(t, st, time.Now().UTC(), true) // the status page is on /statut
+	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {
-		u, err := store.NewUser("demo", "demo-cairn-2026", []string{store.RoleAdmin}, "demo", demoNow)
-		if err != nil {
-			t.Fatal(err)
+		for name, role := range map[string]string{"demo": store.RoleAdmin, "ceo": store.RoleCEO, "comptable": store.RoleAccountant,
+			"staff": store.RoleStaff, "technicien": store.RoleTech} {
+			u, err := store.NewUser(name, "demo-cairn-2026", []string{role}, "demo", demoNow)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st.CreateUser(context.Background(), u)
 		}
-		st.CreateUser(context.Background(), u)
 	}
 	h := handler(t, s)
 	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
-	fmt.Printf("Console de démonstration : http://%s  (compte demo, mot de passe demo-cairn-2026 ; données et systèmes fictifs)\n", addr)
+	fmt.Printf("Console de démonstration : http://%s  (comptes demo, ceo, comptable, staff, technicien ; mot de passe demo-cairn-2026 ; données et systèmes fictifs)\n", addr)
 	if err := srv.ListenAndServe(); err != nil {
 		t.Fatal(err)
 	}

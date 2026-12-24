@@ -76,6 +76,17 @@ func (b fakeBilling) Payments(context.Context, time.Time) ([]finance.Payment, er
 	}, nil
 }
 
+func (b fakeBilling) Unpaid(context.Context, *time.Location) ([]finance.OpenInvoice, error) {
+	open := func(id, party, ref string, amount finance.Cents, days int) finance.OpenInvoice {
+		return finance.OpenInvoice{Source: "clientxcms:main", ExternalID: id, Party: party, Reference: ref, Amount: amount,
+			Due: finance.DayIn(demoNow.AddDate(0, 0, days), time.UTC), Services: []string{"clientxcms:main:103"}}
+	}
+	return []finance.OpenInvoice{
+		open("9101", "Chloé Dubois", "FAC-9101", 1600, -34), open("9102", "Chloé Dubois", "FAC-9102", 1600, -4),
+		open("9103", "David Petit", "FAC-9103", 1200, -9), open("9104", "Bob Leroy", "FAC-9104", 2400, 6),
+	}, nil
+}
+
 func (p fakePanel) setSusp(id string, v bool) error {
 	p.f.mu.Lock()
 	defer p.f.mu.Unlock()
@@ -145,6 +156,7 @@ type browser struct {
 	t      *testing.T
 	h      http.Handler
 	cookie string
+	local  bool // on the machine of Cairn
 }
 
 func (b *browser) do(method, path string, form url.Values) (*http.Response, string) {
@@ -160,6 +172,9 @@ func (b *browser) do(method, path string, form url.Values) (*http.Response, stri
 	}
 	if b.cookie != "" {
 		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: b.cookie})
+	}
+	if b.local {
+		local(req)
 	}
 	rec := httptest.NewRecorder()
 	b.h.ServeHTTP(rec, req)
@@ -304,7 +319,7 @@ func TestAnonymousConsoleIsReadOnly(t *testing.T) {
 	s, _ := demoServer(t)
 	s.Operator = fakeOperator{newFakeSources()}
 	h := handler(t, s)
-	b := &browser{t: t, h: h}
+	b := &browser{t: t, h: h, local: true}
 	if res, _ := b.get("/facturation/services"); res.StatusCode != 200 {
 		t.Fatal("no account yet: the console reads")
 	}
@@ -371,7 +386,7 @@ func TestPanelActionNeedsInfraRole(t *testing.T) {
 		t.Fatal("a billing account acted on the panel")
 	}
 	_, body := compta.get(page)
-	if !strings.Contains(body, "La facturation est à jour") || !strings.Contains(body, "rôle Infra") {
+	if !strings.Contains(body, "La facturation est à jour") || !strings.Contains(body, "rôle Technicien") {
 		t.Error("partial outcome not explained")
 	}
 

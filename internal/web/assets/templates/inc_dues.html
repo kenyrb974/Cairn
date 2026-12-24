@@ -1,0 +1,5 @@
+{{define "dueWho"}}{{if .Origin}}<span class="strong">{{.Party}}</span><span class="sub">{{.Label}}</span>{{else}}<span class="strong">{{print .Party}}</span>{{if .Label}}<span class="sub">{{print .Label}}</span>{{end}}{{end}}{{end}}
+
+{{define "paidWith"}}{{if .Method}}{{method .Method}}{{with .Account}}<span class="sub">{{print .}}</span>{{end}}{{else}}<span class="muted">—</span>{{end}}{{end}}
+
+{{define "accountList"}}<datalist id="comptes">{{range .}}<option value="{{print .}}"></option>{{end}}</datalist>{{end}}

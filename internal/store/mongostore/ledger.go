@@ -23,7 +23,7 @@ func (s *Store) ensureLedgerIndexes(ctx context.Context) error {
 			Options: options.Index().SetUnique(true).SetName("import_unique").
 				SetPartialFilterExpression(bson.D{{Key: "external_id", Value: bson.D{{Key: "$type", Value: "string"}}}}),
 		},
-		{Keys: bson.D{{Key: "date", Value: 1}}},
+		{Keys: bson.D{{Key: "date.time", Value: 1}}}, // a finance.Date is stored as {time: ...}
 	})
 	if err != nil {
 		return fmt.Errorf("mongo index ledger: %w", err)

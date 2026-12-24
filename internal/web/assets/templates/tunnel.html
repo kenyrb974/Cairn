@@ -1,0 +1,18 @@
+{{define "content"}}
+{{$d := .Data}}{{$t := $d.Row}}
+<section class="card">
+  <header class="card-head"><h2>Tunnel</h2>{{template "tunnelStatus" $t.Status}}</header>
+  <dl class="facts facts-wide">
+    <div><dt>Compte lié</dt><dd>{{print $t.Ref.Instance}}</dd></div>
+    <div><dt>Identifiant</dt><dd class="mono">{{print $t.Ref.ID}}</dd></div>
+    <div><dt>Sous-domaines</dt><dd>{{$t.Hosts}}</dd></div>
+    <div><dt>Clients</dt><dd>{{$t.Customers}}</dd></div>
+    <div><dt>Réglages</dt><dd>{{if $t.Local}}Sur la machine du tunnel{{else if $t.RoutesRead}}Chez Cloudflare{{else}}Non lus{{end}}</dd></div>
+  </dl>
+  {{if $t.Local}}<p class="hint">{{icon "alert"}}Les routes de ce tunnel sont dans un fichier sur sa machine : Cairn voit les sous-domaines, mais pas l'adresse derrière.</p>{{end}}
+</section>
+<section class="card flush">
+  <header class="card-head"><h2>Sous-domaines</h2></header>
+  {{template "hostTable" $d.Hosts}}
+</section>
+{{end}}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -95,6 +96,7 @@ func Build(c *Config, d Deps) ([]Task, error) {
 		NameFinanceSync:  b.financeSync,
 		NameDriftReport:  b.driftReport,
 		NameWeeklyReport: b.weeklyReport,
+		NameDuesReminder: b.duesReminder,
 	}
 	if c.Overdue != nil {
 		policy := c.Overdue.Policy
@@ -153,12 +155,97 @@ func (b builder) financeSync(ctx context.Context) (string, error) {
 	var parts []string
 	var errs []error
 	for _, r := range finance.Sync(ctx, l, b.d.PaymentSources, inv, settings, time.Time{}, b.loc) {
-		parts = append(parts, fmt.Sprintf("%s %d ajoutée(s), %d déjà inscrite(s)", r.Source, r.Added, r.Skipped))
+		parts = append(parts, fmt.Sprintf("%s %d ajoutée(s), %d déjà inscrite(s), %d à 0 € ignorée(s)", r.Source, r.Added, r.Skipped, r.Zero))
 		if r.Err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", r.Source, r.Err))
 		}
 	}
+	if bs, ok := b.d.Store.(finance.BillStore); ok {
+		for src, err := range finance.SyncUnpaid(ctx, bs, b.d.PaymentSources, b.d.Now(), b.loc) {
+			errs = append(errs, fmt.Errorf("%s, impayés : %w", src, err))
+		}
+	}
 	return strings.Join(parts, " ; "), errors.Join(errs...)
+}
+
+// remindAt: days before the deadline when the reminder is sent. Late ones
+// are sent on the first day, then once a week.
+var remindAt = []int{7, 3, 1, 0}
+
+func (b builder) duesReminder(ctx context.Context) (string, error) {
+	bs, ok := b.d.Store.(finance.BillStore)
+	ls, ok2 := b.d.Store.(finance.LedgerStore)
+	if !ok || !ok2 {
+		return "", errors.New("this store cannot hold the bills")
+	}
+	// Without finance.json, only the bills entered by hand are followed.
+	settings, err := finance.LoadSettings(b.d.FinancePath)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	entries, err := ls.Entries(ctx, finance.EntryFilter{})
+	if err != nil {
+		return "", err
+	}
+	bills, err := bs.Bills(ctx)
+	if err != nil {
+		return "", err
+	}
+	skips, err := bs.Skips(ctx)
+	if err != nil {
+		return "", err
+	}
+	recv, err := bs.Receivables(ctx)
+	if err != nil {
+		return "", err
+	}
+	today := finance.DayIn(b.d.Now(), b.loc)
+	dues := finance.BuildDues(bills, skips, settings, entries, today)
+	var remind, toPay, owed []string
+	open := []finance.Due{}
+	for _, d := range dues {
+		if d.Kind == finance.Receipt || !d.Open() || d.Running || d.Days > 30 {
+			continue
+		}
+		open = append(open, d)
+		line := fmt.Sprintf("%s : %s avant le %s", strings.TrimSpace(d.Party+" "+d.Label), d.Remaining, d.Date.Format("02/01/2006"))
+		if d.Estimated {
+			line += " (estimation)"
+		}
+		if d.Late() {
+			line += fmt.Sprintf(", en retard de %d j", -d.Days)
+		}
+		toPay = append(toPay, line)
+		if slices.Contains(remindAt, d.Days) || d.Late() && (-d.Days-1)%7 == 0 {
+			remind = append(remind, line)
+		}
+	}
+	debtors := finance.BuildDebtors(recv, dues, entries, today)
+	late := 0
+	for _, p := range debtors {
+		if p.Late == 0 {
+			continue
+		}
+		late++
+		owed = append(owed, fmt.Sprintf("%s : %s, en retard de %d j", p.Party, p.Late, p.DaysLate))
+	}
+	var t bytes.Buffer
+	fmt.Fprintf(&t, "Échéances du %s\n\nÀ payer dans les 30 jours ou en retard\n", today.Format("02/01/2006"))
+	list := func(lines []string) {
+		if len(lines) == 0 {
+			fmt.Fprintln(&t, "- rien")
+		}
+		for _, l := range lines {
+			fmt.Fprintln(&t, "- "+l)
+		}
+	}
+	list(toPay)
+	fmt.Fprintln(&t, "\nClients en retard")
+	list(owed)
+	b.d.Alerts.Due(context.WithoutCancel(ctx), remind)
+	err = b.d.Publisher.Publish(ctx, Report{Task: NameDuesReminder, Title: "Échéances", Time: b.d.Now(), Text: t.String(),
+		Data: map[string]any{"to_pay": open, "debtors": debtors}, Alert: len(remind) > 0})
+	return fmt.Sprintf("%d échéance(s) à payer, %d rappel(s) envoyé(s), %d client(s) en retard", len(toPay), len(remind), late), err
 }
 
 func (b builder) driftReport(ctx context.Context) (string, error) {
@@ -202,7 +289,7 @@ func (b builder) weeklyReport(ctx context.Context) (string, error) {
 		switch e.Step {
 		case store.StepDone:
 			c.done++
-		case store.StepFailed:
+		case store.StepFailed, store.StepUnknown:
 			c.failed++
 		}
 	}

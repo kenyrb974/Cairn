@@ -25,7 +25,7 @@ func SortBook(entries []Entry) {
 func WriteLedgerCSV(w io.Writer, entries []Entry) error {
 	cw := csv.NewWriter(w)
 	cw.Comma = ';'
-	cw.Write([]string{"numero", "date", "client_fournisseur", "mode_reglement", "piece", "montant", "source", "id_source", "noeud", "categorie", "annule", "note", "empreinte"})
+	cw.Write([]string{"numero", "date", "client_fournisseur", "mode_reglement", "piece", "montant", "source", "id_source", "noeud", "categorie", "annule", "note", "empreinte", "compte"})
 	for _, e := range entries {
 		cancels := ""
 		if e.Cancels != 0 {
@@ -33,7 +33,7 @@ func WriteLedgerCSV(w io.Writer, entries []Entry) error {
 		}
 		cw.Write([]string{
 			strconv.FormatInt(e.Seq, 10), e.Date.Format("2006-01-02"), csvSafe(e.Party), csvSafe(e.Method), csvSafe(e.Reference),
-			frDecimal(e.Amount), csvSafe(e.Source), csvSafe(e.ExternalID), csvSafe(e.Node), csvSafe(e.Category), cancels, csvSafe(e.Note), e.Hash,
+			frDecimal(e.Amount), csvSafe(e.Source), csvSafe(e.ExternalID), csvSafe(e.Node), csvSafe(e.Category), cancels, csvSafe(e.Note), e.Hash, csvSafe(e.Account),
 		})
 	}
 	cw.Flush()

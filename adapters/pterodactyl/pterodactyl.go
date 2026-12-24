@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -25,19 +26,21 @@ type Adapter struct {
 }
 
 // New builds an adapter. system must be "pterodactyl" or "pelican".
-func New(name, system, baseURL, token string) (*Adapter, error) {
+// caFile may be empty; otherwise it is a PEM CA trusted for this source only.
+func New(name, system, baseURL, token, caFile string) (*Adapter, error) {
 	if system != "pterodactyl" && system != "pelican" {
 		return nil, fmt.Errorf("pterodactyl adapter: unsupported system %q", system)
 	}
-	return &Adapter{
-		name:    name,
-		system:  system,
-		baseURL: strings.TrimRight(baseURL, "/"),
-		http: httpx.New(map[string]string{
-			"Authorization": "Bearer " + token,
-			"Accept":        "application/json",
-		}),
-	}, nil
+	c := httpx.New(map[string]string{
+		"Authorization": "Bearer " + token,
+		"Accept":        "application/json",
+	})
+	if caFile != "" {
+		if err := c.WithCAFile(caFile); err != nil {
+			return nil, fmt.Errorf("%s %q: %w", system, name, err)
+		}
+	}
+	return &Adapter{name: name, system: system, baseURL: strings.TrimRight(baseURL, "/"), http: c}, nil
 }
 
 // WithClient replaces the HTTP client (tests).
@@ -79,14 +82,18 @@ type user struct {
 }
 
 type server struct {
-	ID            int     `json:"id"`
-	ExternalID    *string `json:"external_id"`
-	UUID          string  `json:"uuid"`
-	Name          string  `json:"name"`
-	Suspended     bool    `json:"suspended"`
-	Status        *string `json:"status"`
-	User          int     `json:"user"`
-	Node          int     `json:"node"`
+	ID         int     `json:"id"`
+	ExternalID *string `json:"external_id"`
+	UUID       string  `json:"uuid"`
+	Name       string  `json:"name"`
+	Suspended  bool    `json:"suspended"`
+	Status     *string `json:"status"`
+	User       int     `json:"user"`
+	Node       int     `json:"node"`
+	Limits     *struct {
+		Memory int64 `json:"memory"` // MiB, 0: no limit
+		Disk   int64 `json:"disk"`
+	} `json:"limits"`
 	Relationships struct {
 		Allocations *list[allocation] `json:"allocations"`
 		User        *struct {
@@ -99,6 +106,37 @@ type node struct {
 	ID   int    `json:"id"`
 	Name string `json:"name"`
 	FQDN string `json:"fqdn"`
+
+	Maintenance        bool  `json:"maintenance_mode"`
+	Memory             int64 `json:"memory"`              // MiB
+	MemoryOverallocate int64 `json:"memory_overallocate"` // percent, -1: no check
+	Disk               int64 `json:"disk"`                // MiB
+	DiskOverallocate   int64 `json:"disk_overallocate"`   // percent, -1: no check
+	Allocated          *struct {
+		Memory int64 `json:"memory"`
+		Disk   int64 `json:"disk"`
+	} `json:"allocated_resources"`
+}
+
+// resources is nil when the panel does not say what the node offers.
+func (n node) resources(unlimited int) *core.Resources {
+	if n.Allocated == nil || n.Memory <= 0 || n.Disk <= 0 {
+		return nil
+	}
+	return &core.Resources{
+		MemoryTotal: n.Memory, MemoryLimit: overallocated(n.Memory, n.MemoryOverallocate), MemorySold: n.Allocated.Memory,
+		DiskTotal: n.Disk, DiskLimit: overallocated(n.Disk, n.DiskOverallocate), DiskSold: n.Allocated.Disk,
+		Unlimited: unlimited,
+	}
+}
+
+// overallocated applies the panel's percentage. -1 turns the panel's check
+// off: the machine itself is then the only sensible limit.
+func overallocated(total, pct int64) int64 {
+	if pct <= 0 {
+		return total
+	}
+	return total + total*pct/100
 }
 
 // --- collection -----------------------------------------------------------
@@ -112,8 +150,12 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 	if err != nil {
 		return nil, fmt.Errorf("servers: %w", err)
 	}
+	unlimited := map[int]int{} // node -> servers without a limit
 	for _, s := range servers {
 		p.Servers = append(p.Servers, a.toServer(s))
+		if s.Limits != nil && (s.Limits.Memory == 0 || s.Limits.Disk == 0) {
+			unlimited[s.Node]++
+		}
 	}
 
 	nodes, err := fetchAll[node](ctx, a, "/api/application/nodes", nil)
@@ -125,7 +167,8 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 		if err != nil {
 			return nil, fmt.Errorf("node %d allocations: %w", n.ID, err)
 		}
-		cn := core.Node{Ref: a.ref(n.ID), Name: n.Name, FQDN: n.FQDN, AllocationsTotal: len(allocs)}
+		cn := core.Node{Ref: a.ref(n.ID), Name: n.Name, FQDN: n.FQDN, AllocationsTotal: len(allocs),
+			Maintenance: n.Maintenance, Resources: n.resources(unlimited[n.ID])}
 		for _, al := range allocs {
 			if al.Assigned {
 				cn.AllocationsUsed++
@@ -157,6 +200,13 @@ func (a *Adapter) toServer(s server) core.Server {
 	if al := s.Relationships.Allocations; al != nil {
 		seen := map[netip.Addr]bool{}
 		for _, d := range al.Data {
+			for _, raw := range []string{d.Attributes.IP, d.Attributes.Alias} {
+				if ip, err := netip.ParseAddr(raw); err == nil && !ip.IsUnspecified() && d.Attributes.Port > 0 && d.Attributes.Port < 1<<16 {
+					if ep := netip.AddrPortFrom(ip, uint16(d.Attributes.Port)); !slices.Contains(out.Endpoints, ep) {
+						out.Endpoints = append(out.Endpoints, ep)
+					}
+				}
+			}
 			ip, err := netip.ParseAddr(d.Attributes.IP)
 			if err != nil || seen[ip] {
 				continue

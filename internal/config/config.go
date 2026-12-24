@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -27,7 +28,8 @@ type Source struct {
 	// PanelType tells which panel the services of a billing source live on,
 	// when the billing system does not say it (WHMCS).
 	PanelType string `json:"panel_type,omitempty"`
-	// CAFile is an extra PEM CA for this source (self-signed Proxmox).
+	// CAFile is an extra PEM CA for this source (Proxmox, PBS,
+	// Pterodactyl or Pelican with a self-signed or private certificate).
 	CAFile string `json:"ca_file,omitempty"`
 
 	// Backup sources (see docs/BACKUPS.md).
@@ -81,6 +83,9 @@ type Config struct {
 	// Alerts sends anomalies, failed actions and unreachable sources to
 	// Discord, Telegram, e-mail or a webhook.
 	Alerts *alert.Config `json:"alerts,omitempty"`
+	// KeyFile seals the tokens entered in the console; default: cairn.key
+	// next to this file. The CAIRN_SECRET_KEY variable replaces it.
+	KeyFile string `json:"key_file,omitempty"`
 }
 
 // Load reads the file, resolves secrets from the environment and validates.
@@ -97,6 +102,9 @@ func Load(path string, getenv func(string) string) (*Config, error) {
 	}
 	if err := c.resolve(getenv); err != nil {
 		return nil, err
+	}
+	if c.KeyFile == "" {
+		c.KeyFile = filepath.Join(filepath.Dir(path), "cairn.key")
 	}
 	return &c, nil
 }

@@ -29,9 +29,9 @@ const MaxBackups = 50000
 
 // NewBackups builds the adapter. system is "pterodactyl" or "pelican";
 // link names the panel source whose servers these are (optional: backups
-// are matched by server uuid).
-func NewBackups(name, system, baseURL, token, link string, maxAge time.Duration) (*BackupAdapter, error) {
-	a, err := New(name, system, baseURL, token)
+// are matched by server uuid). caFile is the same as in New.
+func NewBackups(name, system, baseURL, token, caFile, link string, maxAge time.Duration) (*BackupAdapter, error) {
+	a, err := New(name, system, baseURL, token, caFile)
 	if err != nil {
 		return nil, err
 	}

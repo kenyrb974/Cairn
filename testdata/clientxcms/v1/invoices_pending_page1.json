@@ -1,0 +1,7 @@
+{
+  "data": [
+    {"id": 505, "customer_id": 1, "invoice_number": "CTX-2026-0005", "status": "pending", "total": "8.00", "currency": "EUR", "paymethod": "", "due_date": "2026-03-01T23:30:00.000000Z", "paid_at": null, "customer": {"id": 1, "email": "alice@example.com", "firstname": "Alice", "lastname": "Martin"}, "items": [{"type": "renewal", "related_id": 1234, "refunded_at": null}]},
+    {"id": 506, "customer_id": 2, "invoice_number": "", "status": "pending", "total": "10.00", "balance": "4.00", "due_date": null, "paid_at": null, "customer": null, "items": []}
+  ],
+  "links": {}, "meta": {"current_page": 1, "last_page": 1, "per_page": 100, "total": 2}
+}

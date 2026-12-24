@@ -4,14 +4,20 @@
 // Collections: inventories (optional TTL), audit (append-only from Cairn's
 // side: the code has no update or delete call on it), ledger, api_tokens
 // (hashes only; revocation is the only update), users (PBKDF2 hashes;
-// password change and disabling are the only updates).
+// password change and disabling are the only updates), the status page
+// (see status.go), the bills and unpaid invoices (see bills.go), the
+// network space (see network.go) and meta (schema version, see schema.go).
 package mongostore
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -52,7 +58,10 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 		_ = client.Disconnect(ctx)
 		return nil, fmt.Errorf("mongo ping: %w", err)
 	}
-	err = s.ensureIndexes(ctx, o.InventoryTTL)
+	err = s.migrate(ctx)
+	if err == nil {
+		err = s.ensureIndexes(ctx, o.InventoryTTL)
+	}
 	if err == nil {
 		err = s.ensureLedgerIndexes(ctx)
 	}
@@ -61,6 +70,18 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	}
 	if err == nil {
 		err = s.ensureUserIndexes(ctx)
+	}
+	if err == nil {
+		err = s.ensureStatusIndexes(ctx)
+	}
+	if err == nil {
+		err = s.ensureBillIndexes(ctx)
+	}
+	if err == nil {
+		err = s.ensureBankIndexes(ctx)
+	}
+	if err == nil {
+		err = s.ensureNetworkIndexes(ctx)
 	}
 	if err != nil {
 		_ = client.Disconnect(ctx)
@@ -74,34 +95,90 @@ func (s *Store) ensureIndexes(ctx context.Context, ttl time.Duration) error {
 	if ttl > 0 {
 		invIdx.SetExpireAfterSeconds(int32(ttl.Seconds()))
 	}
-	if _, err := s.db.Collection("inventories").Indexes().CreateOne(ctx, mongo.IndexModel{
-		Keys: bson.D{{Key: "collected_at", Value: -1}}, Options: invIdx,
-	}); err != nil {
+	model := mongo.IndexModel{Keys: bson.D{{Key: "collected_at", Value: -1}}, Options: invIdx}
+	idx := s.db.Collection("inventories").Indexes()
+	_, err := idx.CreateOne(ctx, model)
+	if hasCode(err, codeIndexOptionsConflict) { // inventory_ttl was changed
+		if err = idx.DropOne(ctx, "collected_at_-1"); err == nil || hasCode(err, codeIndexNotFound) {
+			_, err = idx.CreateOne(ctx, model)
+		}
+	}
+	if err != nil {
 		return fmt.Errorf("mongo index inventories: %w", err)
 	}
 	if _, err := s.db.Collection("audit").Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{Keys: bson.D{{Key: "time", Value: -1}}},
-		{Keys: bson.D{{Key: "target", Value: 1}, {Key: "time", Value: -1}}},
+		{Keys: bson.D{{Key: "time", Value: -1}, {Key: "_id", Value: -1}}},
+		{Keys: bson.D{{Key: "target", Value: 1}, {Key: "time", Value: -1}, {Key: "_id", Value: -1}}},
 	}); err != nil {
 		return fmt.Errorf("mongo index audit: %w", err)
 	}
 	return nil
 }
 
+// MongoDB error codes.
+const (
+	codeNamespaceNotFound    = 26
+	codeIndexNotFound        = 27
+	codeIndexOptionsConflict = 85
+)
+
+func hasCode(err error, code int) bool {
+	var se mongo.ServerError
+	return errors.As(err, &se) && se.HasErrorCode(code)
+}
+
 // inventoryDoc stores the inventory as its JSON form, so the Go model
-// stays free of bson tags. collected_at is duplicated for indexing.
+// stays free of bson tags. collected_at is duplicated for indexing. A
+// large inventory is compressed (GZ instead of JSON): MongoDB refuses
+// documents above 16 MB.
 type inventoryDoc struct {
 	CollectedAt time.Time `bson:"collected_at"`
-	JSON        string    `bson:"json"`
+	JSON        string    `bson:"json,omitempty"`
+	GZ          []byte    `bson:"gz,omitempty"`
 }
+
+// compressAbove leaves the inventories of most installations as plain
+// JSON, readable by earlier versions too.
+const compressAbove = 8 << 20
 
 func (s *Store) SaveInventory(ctx context.Context, inv *core.Inventory) error {
 	raw, err := json.Marshal(inv)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Collection("inventories").InsertOne(ctx, inventoryDoc{CollectedAt: inv.CollectedAt, JSON: string(raw)})
+	d := inventoryDoc{CollectedAt: inv.CollectedAt}
+	if len(raw) <= compressAbove {
+		d.JSON = string(raw)
+	} else {
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		if _, err := zw.Write(raw); err != nil {
+			return err
+		}
+		if err := zw.Close(); err != nil {
+			return err
+		}
+		d.GZ = buf.Bytes()
+	}
+	_, err = s.db.Collection("inventories").InsertOne(ctx, d)
 	return err
+}
+
+func (d inventoryDoc) inventory() (*core.Inventory, error) {
+	r := io.Reader(strings.NewReader(d.JSON))
+	if len(d.GZ) > 0 {
+		zr, err := gzip.NewReader(bytes.NewReader(d.GZ))
+		if err != nil {
+			return nil, fmt.Errorf("stored inventory: %w", err)
+		}
+		r = zr
+	}
+	raw, err := io.ReadAll(r) // to the end: gzip checks its checksum there
+	if err != nil {
+		return nil, fmt.Errorf("stored inventory: %w", err)
+	}
+	var inv core.Inventory
+	return &inv, json.Unmarshal(raw, &inv)
 }
 
 func (s *Store) LatestInventory(ctx context.Context) (*core.Inventory, error) {
@@ -115,11 +192,7 @@ func (s *Store) LatestInventory(ctx context.Context) (*core.Inventory, error) {
 	if err != nil {
 		return nil, err
 	}
-	var inv core.Inventory
-	if err := json.Unmarshal([]byte(d.JSON), &inv); err != nil {
-		return nil, err
-	}
-	return &inv, nil
+	return d.inventory()
 }
 
 func (s *Store) AppendAudit(ctx context.Context, e store.AuditEvent) error {
@@ -135,7 +208,9 @@ func (s *Store) ListAudit(ctx context.Context, f store.AuditFilter) ([]store.Aud
 	if !f.Since.IsZero() {
 		q = append(q, bson.E{Key: "time", Value: bson.D{{Key: "$gte", Value: f.Since}}})
 	}
-	opt := options.Find().SetSort(bson.D{{Key: "time", Value: -1}})
+	// Times are kept to the millisecond: _id, which grows, orders the
+	// events of the same instant.
+	opt := options.Find().SetSort(bson.D{{Key: "time", Value: -1}, {Key: "_id", Value: -1}})
 	if f.Limit > 0 {
 		opt.SetLimit(int64(f.Limit))
 	}
@@ -149,5 +224,8 @@ func (s *Store) ListAudit(ctx context.Context, f store.AuditFilter) ([]store.Aud
 	}
 	return out, nil
 }
+
+// Ping reports whether the database answers.
+func (s *Store) Ping(ctx context.Context) error { return s.client.Ping(ctx, nil) }
 
 func (s *Store) Close(ctx context.Context) error { return s.client.Disconnect(ctx) }

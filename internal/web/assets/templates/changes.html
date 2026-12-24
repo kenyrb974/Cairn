@@ -1,0 +1,39 @@
+{{define "content"}}
+{{$d := .Data}}
+<form class="filters" method="get" action="/changements">
+  <label class="field"><span class="sr-only">Période</span><select name="since">{{template "options" $d.Since}}</select></label>
+  <label class="field"><span class="sr-only">Type</span><select name="kind">{{template "options" $d.Kinds}}</select></label>
+  <label class="field"><span class="sr-only">Changement</span><select name="what">{{template "options" $d.Whats}}</select></label>
+  <button class="btn" type="submit">Comparer</button>
+</form>
+{{if $d.History}}
+{{if $d.Short}}<div class="banner banner-info">{{icon "clock"}}<div>L'historique ne remonte pas aussi loin : la comparaison part du plus ancien inventaire gardé.</div></div>{{end}}
+{{if $d.Skipped}}<div class="banner banner-warn">{{icon "alert"}}<div>Sources non comparées, car nouvelles ou en erreur dans l'un des deux inventaires : <strong>{{print $d.Skipped}}</strong></div></div>{{end}}
+{{template "kpis" $d.KPIs}}
+<section class="card flush">
+  <header class="card-head"><h2>Ce qui a changé</h2><span class="muted small">{{datetime $d.From}} → {{datetime $d.To}}</span></header>
+  {{if $d.Rows}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Changement</th><th>Type</th><th>Nom</th><th>Détail</th></tr></thead>
+    <tbody>
+    {{range $d.Rows}}
+    <tr>
+      <td>{{if eq .What "added"}}<span class="badge badge-ok">Nouveau</span>{{else if eq .What "removed"}}<span class="badge badge-bad">Disparu</span>{{else}}<span class="badge badge-info">Modifié</span>{{end}}</td>
+      <td>{{.KindLabel}}</td>
+      <td>{{if .URL}}<a class="strong" href="{{.URL}}">{{print .Name}}</a>{{else}}<span class="strong">{{print .Name}}</span>{{end}}<span class="sub">{{print .Ref.Instance}}{{with .Sub}} · {{print .}}{{end}}</span></td>
+      <td class="wrap">{{range .Details}}<div class="small"><span class="muted">{{.Field}}</span> {{if .Raw}}{{print (or .Old "—")}} → {{print (or .New "—")}}{{else}}{{.Old}} → {{.New}}{{end}}</div>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <div class="empty">{{icon "check"}}<p>Aucun changement sur cette période.</p></div>
+  {{end}}
+</section>
+{{if $d.Rows}}{{template "pager" $d.Pager}}{{end}}
+{{else}}
+<div class="card empty">{{icon "clock"}}<p>Il faut au moins deux inventaires enregistrés pour comparer.</p><p class="muted small">Ils s'accumulent tout seuls quand la console tourne avec l'actualisation automatique ou une tâche planifiée « inventory ».</p></div>
+{{end}}
+{{end}}

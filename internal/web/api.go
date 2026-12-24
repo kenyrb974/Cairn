@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -18,7 +19,7 @@ import (
 )
 
 // The API is JSON under /api/v1. Every route except the OpenAPI document
-// needs a bearer token (cairn token create, or Système › Jetons) with the
+// needs a bearer token (cairn token create, or Réglages › Jetons d'API) with the
 // route's scope; writes need the ":write" scope of their space. Routes, parameters and the OpenAPI document come from
 // one table (apiRoutes), so the documentation cannot drift from the code.
 
@@ -115,7 +116,7 @@ func (s *Server) bearer(scope string, h apiHandlerFunc) http.Handler {
 			apiFail(w, r, http.StatusServiceUnavailable, "unavailable", "ce stockage ne gère pas les jetons d'API")
 			return
 		}
-		if !s.limiter.allow("ip:"+clientIP(r), s.Now()) {
+		if !s.limiter.allow("ip:"+s.clientIP(r), s.Now()) {
 			tooMany(w, r)
 			return
 		}
@@ -162,8 +163,16 @@ func tooMany(w http.ResponseWriter, r *http.Request) {
 	apiFail(w, r, http.StatusTooManyRequests, "rate_limited", "trop de requêtes, ralentis")
 }
 
-// clientIP is the TCP peer. X-Forwarded-For is ignored: it can be forged.
-func clientIP(r *http.Request) string {
+// clientIP is the TCP peer. Behind the reverse proxy it is the address the
+// proxy itself added, the last of X-Forwarded-For: those before it come
+// from the client and can be forged.
+func (s *Server) clientIP(r *http.Request) string {
+	if s.BehindTLSProxy {
+		hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+		if ip, err := netip.ParseAddr(strings.TrimSpace(hops[len(hops)-1])); err == nil {
+			return ip.Unmap().String()
+		}
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
@@ -279,8 +288,8 @@ type nodeOut struct {
 	Kind        core.Kind      `json:"kind"`
 	Servers     int            `json:"servers"`
 	UsagePct    int            `json:"usage_pct"`
-	MonthlyCost *finance.Cents `json:"monthly_cost,omitempty"` // billing scope only
-	License     *finance.Cents `json:"license,omitempty"`      // billing scope only
+	MonthlyCost *finance.Cents `json:"monthly_cost,omitempty"` // finance scope only
+	License     *finance.Cents `json:"license,omitempty"`      // finance scope only
 	Findings    []string       `json:"findings"`
 }
 
@@ -494,7 +503,7 @@ func (s *Server) apiNodes(w http.ResponseWriter, r *http.Request, c *apiCall) {
 		return
 	}
 	costs := map[string]finance.NodeCost{}
-	if c.token.Has(store.ScopeBilling) {
+	if c.token.Has(store.PermFinance) {
 		if settings, err := s.settings(); err == nil && settings != nil {
 			for _, n := range settings.Nodes {
 				if n.Inventory != "" {

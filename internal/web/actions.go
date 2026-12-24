@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,8 +35,39 @@ type Operator interface {
 // a write half done is worse than a slow page.
 const actionTimeout = 110 * time.Second
 
-func detached(r *http.Request) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(r.Context()), actionTimeout)
+func (s *Server) detached(r *http.Request) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), actionTimeout)
+	if s.Base == nil {
+		return ctx, cancel
+	}
+	stop := context.AfterFunc(s.Base, cancel)
+	return ctx, func() { stop(); cancel() }
+}
+
+// background runs fn after the page was answered. Wait waits for it, and
+// a panic in it does not stop Cairn.
+func (s *Server) background(fn func()) {
+	s.bg.Add(1)
+	go func() {
+		defer s.bg.Done()
+		defer func() {
+			if v := recover(); v != nil {
+				s.Logf("web: panic in the background: %v\n%s", v, debug.Stack())
+			}
+		}()
+		fn()
+	}()
+}
+
+// Wait returns when the work started by the pages is over, or with ctx.
+// Call it after the HTTP server has stopped.
+func (s *Server) Wait(ctx context.Context) {
+	done := make(chan struct{})
+	go func() { s.bg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
 }
 
 var errBusy = errors.New("une autre action est en cours, réessaie dans un instant")
@@ -74,6 +106,8 @@ func actionErrorFR(err error) string {
 		return "Rien à faire : le service et le serveur sont déjà dans cet état."
 	case errors.Is(err, action.ErrAborted):
 		return "Confirmation incorrecte : rien n'a été fait."
+	case errors.Is(err, action.ErrUnknownOutcome):
+		return "Résultat inconnu : la source n'a pas répondu et son état n'a pas pu être relu. Vérifie-la avant de recommencer."
 	case errors.Is(err, errBusy), errors.Is(err, errNoOperator):
 		return err.Error()
 	}
@@ -125,7 +159,7 @@ func (s *Server) runAction(ctx context.Context, op action.Op, ref, actor, confir
 		res.Status = "billing_only"
 		res.Error = "La facturation est à jour, mais le panel n'a pas suivi et l'action directe sur le panel n'a pas été confirmée"
 		if !panel {
-			res.Error += " (elle demande le rôle Infra)"
+			res.Error += " (elle demande le rôle Technicien)"
 		}
 		res.Error += "."
 	case errors.Is(err, action.ErrAborted):
@@ -136,10 +170,10 @@ func (s *Server) runAction(ctx context.Context, op action.Op, ref, actor, confir
 		res.Error = actionErrorFR(err)
 	}
 	if res.Status == "failed" || res.Status == "billing_only" {
-		go s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, string(op), ref, res.Error)
+		s.background(func() { s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, string(op), ref, res.Error) })
 	}
 	if asked >= 1 && res.Status != "refused" {
-		go s.refreshQuietly() // the stored inventory shows the new state
+		s.background(s.refreshQuietly) // the stored inventory shows the new state
 	}
 	return res
 }
@@ -173,7 +207,7 @@ func (s *Server) actionPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	ref := r.PathValue("ref")
 	_, snap, _ := s.loadInventory(r.Context())
-	d := actionPage{Op: op, Slug: opSlug(op), Ref: ref, CanPanel: viewerOf(r).CanWrite(store.RoleInfra),
+	d := actionPage{Op: op, Slug: opSlug(op), Ref: ref, CanPanel: viewerOf(r).CanWrite(store.PermInfra),
 		Verb: map[action.Op]string{action.Suspend: "Suspendre", action.Unsuspend: "Réactiver"}[op]}
 	ctx, cancel := context.WithTimeout(r.Context(), actionTimeout)
 	defer cancel()
@@ -187,7 +221,7 @@ func (s *Server) actionPlan(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusConflict
 	}
 	s.render(w, r, status, "action", view{Title: d.Verb + " un service", Nav: "services", Snapshot: snap,
-		Crumbs: []crumb{{"Facturation", "/facturation/services"}, {"Services", "/facturation/services"}, {ref, "/facturation/services/" + url.PathEscape(ref)}}, Data: d})
+		Crumbs: []crumb{{"Services", "/facturation/services"}, {ref, "/facturation/services/" + url.PathEscape(ref)}}, Data: d})
 }
 
 func (s *Server) actionRun(w http.ResponseWriter, r *http.Request) {
@@ -198,9 +232,9 @@ func (s *Server) actionRun(w http.ResponseWriter, r *http.Request) {
 	}
 	ref := r.PathValue("ref")
 	v := viewerOf(r)
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
-	res := s.runAction(ctx, op, ref, v.Name(), r.PostFormValue("confirm_service"), r.PostFormValue("confirm_server"), v.CanWrite(store.RoleInfra))
+	res := s.runAction(ctx, op, ref, v.Name(), r.PostFormValue("confirm_service"), r.PostFormValue("confirm_server"), v.CanWrite(store.PermInfra))
 	f := &flash{Lines: res.Output}
 	verb := map[action.Op]string{action.Suspend: "Suspension", action.Unsuspend: "Réactivation"}[op]
 	switch res.Status {
@@ -225,7 +259,11 @@ func (s *Server) refreshQuietly() {
 	if s.Operator == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
+	base := s.Base
+	if base == nil {
+		base = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(base, actionTimeout)
 	defer cancel()
 	inv := s.Operator.Collect(ctx)
 	if err := s.Store.SaveInventory(ctx, inv); err != nil {
@@ -248,17 +286,19 @@ func (s *Server) refreshInventory(ctx context.Context, actor string) (*core.Inve
 	inv := s.Operator.Collect(ctx)
 	if err := s.Store.SaveInventory(ctx, inv); err != nil {
 		s.auditEvent(ctx, actor, "inventory.refresh", "inventory", store.StepFailed, err.Error())
-		go s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, "inventory.refresh", "inventory", err.Error())
+		s.background(func() {
+			s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, "inventory.refresh", "inventory", err.Error())
+		})
 		return nil, err
 	}
 	s.auditEvent(ctx, actor, "inventory.refresh", "inventory", store.StepDone,
 		fmt.Sprintf("%d services, %d serveurs, %d source(s) en erreur", len(inv.Services), len(inv.Servers), len(inv.Errors)))
-	go s.Alerts.Inventory(context.WithoutCancel(ctx), inv)
+	s.background(func() { s.Alerts.Inventory(context.WithoutCancel(ctx), inv) })
 	return inv, nil
 }
 
 func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	inv, err := s.refreshInventory(ctx, viewerOf(r).Name())
 	if err != nil {
@@ -281,7 +321,7 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 
 // entryInput is a new receipt or purchase, from a form or the API.
 type entryInput struct {
-	Kind      string `json:"kind"`   // receipt or purchase
+	Kind      string `json:"kind"`   // receipt, purchase or levy (URSSAF, taxes)
 	Date      string `json:"date"`   // AAAA-MM-JJ, day of payment
 	Amount    string `json:"amount"` // euros, "12.50" or "12,50"; negative for a refund
 	Party     string `json:"party"`  // client or supplier
@@ -289,13 +329,15 @@ type entryInput struct {
 	Reference string `json:"reference"`
 	Node      string `json:"node,omitempty"`
 	Category  string `json:"category,omitempty"`
+	Account   string `json:"account,omitempty"` // carte ou compte utilisé
 	Note      string `json:"note,omitempty"`
+	Bank      string `json:"-"` // bank line it comes from
 }
 
 func (in entryInput) entry(s *Server, settings *finance.Settings) (finance.Entry, error) {
 	kind := finance.Kind(in.Kind)
-	if kind != finance.Receipt && kind != finance.Purchase {
-		return finance.Entry{}, errors.New("le registre doit être receipt (recettes) ou purchase (achats)")
+	if kind != finance.Receipt && kind != finance.Purchase && kind != finance.Levy {
+		return finance.Entry{}, errors.New("le registre doit être receipt (recettes), purchase (achats) ou levy (cotisations et impôts)")
 	}
 	d, err := time.Parse("2006-01-02", strings.TrimSpace(in.Date))
 	if err != nil {
@@ -314,7 +356,7 @@ func (in entryInput) entry(s *Server, settings *finance.Settings) (finance.Entry
 			return finance.Entry{}, errors.New(name + " obligatoire")
 		}
 	}
-	for _, v := range []string{in.Party, in.Method, in.Reference, in.Node, in.Category} {
+	for _, v := range []string{in.Party, in.Method, in.Reference, in.Node, in.Category, in.Account} {
 		if utf8.RuneCountInString(v) > 200 {
 			return finance.Entry{}, errors.New("un champ dépasse 200 caractères")
 		}
@@ -329,7 +371,7 @@ func (in entryInput) entry(s *Server, settings *finance.Settings) (finance.Entry
 	}
 	return finance.Entry{Kind: kind, Date: finance.Date{Time: d}, Amount: amt, Party: strings.TrimSpace(in.Party),
 		Method: strings.TrimSpace(in.Method), Reference: strings.TrimSpace(in.Reference), Source: "manual",
-		Node: in.Node, Category: strings.TrimSpace(in.Category), Note: strings.TrimSpace(in.Note)}, nil
+		Node: in.Node, Category: strings.TrimSpace(in.Category), Account: strings.TrimSpace(in.Account), Note: strings.TrimSpace(in.Note)}, nil
 }
 
 func (s *Server) ledgerFor(actor string) (*finance.Ledger, error) {
@@ -352,6 +394,14 @@ func (s *Server) appendEntry(ctx context.Context, actor string, in entryInput) (
 	l, err := s.ledgerFor(actor)
 	if err != nil {
 		return e, err
+	}
+	if in.Bank != "" {
+		n, err := s.checkBank(ctx, in.Bank)
+		if err != nil {
+			return e, err
+		}
+		// The store refuses the same pair twice: a double click writes once.
+		e.Bank, e.Source, e.ExternalID = in.Bank, "bank", fmt.Sprintf("%s#%d", in.Bank, n)
 	}
 	e, err = l.Append(ctx, e)
 	if err != nil {
@@ -390,12 +440,14 @@ type entryFormData struct {
 	Nodes   []string
 	Methods [][2]string
 	Today   string
+	// Accounts suggests the cards and accounts already used.
+	Accounts []string
 }
 
 var formMethods = [][2]string{{"card", "Carte"}, {"transfer", "Virement"}, {"paypal", "PayPal"}, {"sepa", "Prélèvement SEPA"}, {"cash", "Espèces"}, {"cheque", "Chèque"}}
 
 func (s *Server) entryFormView(r *http.Request, in entryInput, problem string) view {
-	d := entryFormData{In: in, Error: problem, Methods: formMethods, Today: s.Now().In(s.Loc).Format("2006-01-02")}
+	d := entryFormData{In: in, Error: problem, Methods: formMethods, Today: s.Now().In(s.Loc).Format("2006-01-02"), Accounts: s.accounts(r.Context())}
 	if settings, err := s.settings(); err == nil && settings != nil {
 		for _, n := range settings.Nodes {
 			d.Nodes = append(d.Nodes, n.Name)
@@ -406,7 +458,7 @@ func (s *Server) entryFormView(r *http.Request, in entryInput, problem string) v
 		title = "Nouvel achat"
 	}
 	_, snap, _ := s.loadInventory(r.Context())
-	return view{Title: title, Nav: "ledger", Snapshot: snap, Crumbs: []crumb{{"Facturation", "/facturation/livre"}, {"Livre", "/facturation/livre"}}, Data: d}
+	return view{Title: title, Nav: "ledger", Snapshot: snap, Crumbs: []crumb{{"Recettes et achats", "/facturation/livre"}}, Data: d}
 }
 
 func (s *Server) entryForm(w http.ResponseWriter, r *http.Request) {
@@ -414,16 +466,20 @@ func (s *Server) entryForm(w http.ResponseWriter, r *http.Request) {
 	if kind != string(finance.Purchase) {
 		kind = string(finance.Receipt)
 	}
-	s.render(w, r, http.StatusOK, "entry", s.entryFormView(r, entryInput{Kind: kind, Date: s.Now().In(s.Loc).Format("2006-01-02")}, ""))
+	in := entryInput{Kind: kind, Date: s.Now().In(s.Loc).Format("2006-01-02")}
+	if t, err := s.bankTx(r.Context(), r.URL.Query().Get("banque")); err == nil {
+		in = entryFromBank(t)
+	}
+	s.render(w, r, http.StatusOK, "entry", s.entryFormView(r, in, ""))
 }
 
 func (s *Server) entryAdd(w http.ResponseWriter, r *http.Request) {
 	in := entryInput{}
 	for k, p := range map[string]*string{"kind": &in.Kind, "date": &in.Date, "amount": &in.Amount, "party": &in.Party, "method": &in.Method,
-		"reference": &in.Reference, "node": &in.Node, "category": &in.Category, "note": &in.Note} {
+		"reference": &in.Reference, "node": &in.Node, "category": &in.Category, "account": &in.Account, "note": &in.Note, "banque": &in.Bank} {
 		*p = r.PostFormValue(k)
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	e, err := s.appendEntry(ctx, viewerOf(r).Name(), in)
 	if err != nil {
@@ -432,8 +488,10 @@ func (s *Server) entryAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	s.notify(r, &flash{Tone: "ok", Title: fmt.Sprintf("Écriture n°%d inscrite : %s, %s, %s.", e.Seq, e.Date.Format("02/01/2006"), e.Party, e.Amount)})
 	back := "/facturation/livre"
-	if e.Kind == finance.Purchase {
-		back += "?kind=purchase"
+	if e.Bank != "" {
+		back = "/facturation/banque"
+	} else if e.Kind != finance.Receipt {
+		back += "?kind=" + string(e.Kind)
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
@@ -464,7 +522,7 @@ func (s *Server) findEntry(r *http.Request) (finance.Entry, bool) {
 func (s *Server) cancelView(r *http.Request, e finance.Entry, problem string) view {
 	_, snap, _ := s.loadInventory(r.Context())
 	return view{Title: fmt.Sprintf("Annuler l'écriture n°%d", e.Seq), Nav: "ledger", Snapshot: snap,
-		Crumbs: []crumb{{"Facturation", "/facturation/livre"}, {"Livre", "/facturation/livre"}}, Data: cancelFormData{Entry: e, Error: problem}}
+		Crumbs: []crumb{{"Recettes et achats", "/facturation/livre"}}, Data: cancelFormData{Entry: e, Error: problem}}
 }
 
 func (s *Server) cancelForm(w http.ResponseWriter, r *http.Request) {
@@ -482,7 +540,7 @@ func (s *Server) cancelEntry(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	c, err := s.cancelLedgerEntry(ctx, viewerOf(r).Name(), e.Seq, r.PostFormValue("reason"), r.PostFormValue("confirm"))
 	if err != nil {
@@ -495,8 +553,8 @@ func (s *Server) cancelEntry(w http.ResponseWriter, r *http.Request) {
 	}
 	s.notify(r, &flash{Tone: "ok", Title: fmt.Sprintf("Écriture n°%d inscrite : elle annule le n°%d (%s).", c.Seq, e.Seq, c.Amount)})
 	back := "/facturation/livre"
-	if e.Kind == finance.Purchase {
-		back += "?kind=purchase"
+	if e.Kind != finance.Receipt {
+		back += "?kind=" + string(e.Kind)
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
@@ -507,8 +565,11 @@ type syncOut struct {
 	Source   string `json:"source"`
 	Added    int    `json:"added"`
 	Skipped  int    `json:"skipped"`
+	Zero     int    `json:"zero"` // free invoices, no receipt written
 	Unplaced int    `json:"unplaced"`
 	Error    string `json:"error,omitempty"`
+	// UnpaidError: the payments were read, but not the unpaid invoices.
+	UnpaidError string `json:"unpaid_error,omitempty"`
 }
 
 func (s *Server) importPayments(ctx context.Context, actor string) ([]syncOut, error) {
@@ -535,13 +596,21 @@ func (s *Server) importPayments(ctx context.Context, actor string) ([]syncOut, e
 	}
 	defer s.actionLock().Unlock()
 	inv := s.Operator.Collect(ctx) // to place payments on nodes and offers
+	unpaid := map[string]error{}
 	var out []syncOut
-	for _, r := range finance.Sync(ctx, l, sources, inv, settings, time.Time{}, s.Loc) {
-		o := syncOut{Source: r.Source, Added: r.Added, Skipped: r.Skipped, Unplaced: r.Unplaced}
+	results := finance.Sync(ctx, l, sources, inv, settings, time.Time{}, s.Loc)
+	if bs, ok := s.billStore(); ok {
+		unpaid = finance.SyncUnpaid(ctx, bs, sources, s.Now(), s.Loc)
+	}
+	for _, r := range results {
+		o := syncOut{Source: r.Source, Added: r.Added, Skipped: r.Skipped, Zero: r.Zero, Unplaced: r.Unplaced}
+		if err := unpaid[r.Source]; err != nil {
+			o.UnpaidError = err.Error()
+		}
 		step := store.StepDone
 		if r.Err != nil {
 			o.Error, step = r.Err.Error(), store.StepFailed
-			go s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, "finance.sync", r.Source, o.Error)
+			s.background(func() { s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, "finance.sync", r.Source, o.Error) })
 		}
 		s.auditEvent(ctx, actor, "finance.sync", r.Source, step, fmt.Sprintf("%d ajoutées, %d déjà inscrites %s", r.Added, r.Skipped, o.Error))
 		out = append(out, o)
@@ -550,7 +619,7 @@ func (s *Server) importPayments(ctx context.Context, actor string) ([]syncOut, e
 }
 
 func (s *Server) syncPayments(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	res, err := s.importPayments(ctx, viewerOf(r).Name())
 	if err != nil {
@@ -559,13 +628,24 @@ func (s *Server) syncPayments(w http.ResponseWriter, r *http.Request) {
 		f := &flash{Tone: "ok", Title: "Paiements importés."}
 		for _, o := range res {
 			l := fmt.Sprintf("%s : %d ajoutée(s), %d déjà inscrite(s), %d sans machine identifiée", o.Source, o.Added, o.Skipped, o.Unplaced)
+			if o.Zero > 0 {
+				f.Lines = append(f.Lines, fmt.Sprintf("%s : %d facture(s) à 0 € ignorée(s)", o.Source, o.Zero))
+			}
 			if o.Error != "" {
 				f.Tone = "warn"
 				l += " ; erreur : " + o.Error
 			}
 			f.Lines = append(f.Lines, l)
+			if o.UnpaidError != "" {
+				f.Tone = "warn"
+				f.Lines = append(f.Lines, "Impayés non lus : "+o.UnpaidError)
+			}
 		}
 		s.notify(r, f)
 	}
-	http.Redirect(w, r, "/facturation/livre", http.StatusSeeOther)
+	back := "/facturation/livre"
+	if r.PostFormValue("back") == "/facturation/impayes" {
+		back = "/facturation/impayes"
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
 }

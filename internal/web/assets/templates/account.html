@@ -7,7 +7,11 @@
       <div><dt>Rôles</dt><dd>{{join $.Viewer.RoleLabels ", "}}</dd></div>
       <div><dt>Créé le</dt><dd>{{datetime $d.User.CreatedAt}}{{with $d.User.CreatedBy}} par {{.}}{{end}}</dd></div>
     </dl>
-    <p class="hint">{{icon "shield"}}Les rôles se changent dans Système › Comptes, par un administrateur.</p>
+    <h3 class="sub-title">Ce que tu peux faire</h3>
+    <dl class="facts">
+      {{range $.Viewer.Access}}<div><dt>{{.Label}}</dt><dd>{{range .Cells}}{{template "access" .}}{{end}}</dd></div>{{end}}
+    </dl>
+    <p class="hint">{{icon "shield"}}Les rôles se changent dans Réglages › Équipe et rôles, par un administrateur.</p>
   </section>
   <section class="card">
     <header class="card-head"><h2>Changer de mot de passe</h2></header>
@@ -40,7 +44,7 @@
         {{if not $d.Required}}<button class="btn btn-ghost" type="submit" formaction="/compte/2fa/desactiver">Désactiver</button>{{end}}
       </div>
     </form>
-    <p class="hint">{{icon "shield"}}Téléphone perdu et plus de code de secours : un autre administrateur la retire dans Système › Comptes, ou « cairn user 2fa-off -name {{$d.User.Name}} » sur le serveur.</p>
+    <p class="hint">{{icon "shield"}}Téléphone perdu et plus de code de secours : un autre administrateur la retire dans Réglages › Équipe et rôles, ou « cairn user 2fa-off -name {{$d.User.Name}} » sur le serveur.</p>
     {{else}}
     <p class="muted">À la connexion, Cairn demandera en plus du mot de passe un code à 6 chiffres donné par une application d'authentification (Aegis, 2FAS, Google Authenticator, Microsoft Authenticator, Bitwarden…).</p>
     {{if $d.Required}}<div class="banner banner-warn inline" role="status">{{icon "alert"}}<div>Cette console l'exige : active-la pour accéder aux autres pages.</div></div>{{end}}

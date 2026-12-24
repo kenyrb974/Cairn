@@ -85,7 +85,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusUnprocessableEntity, "account", s.accountView(r, fmt.Sprintf("Mot de passe trop court : %d caractères au moins.", store.MinPasswordLen), ""))
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	err = s.audited(ctx, v.Name(), "user.password", "user:"+v.Name(), "changé par l'utilisateur", func() error {
 		return us.SetPassword(ctx, v.Name(), hash)
@@ -120,15 +120,21 @@ type tokensData struct {
 var scopeLabels = [][2]string{
 	{store.ScopeBilling, "Facturation : lecture"},
 	{store.ScopeBillingWrite, "Facturation : actions (suspendre, livre, import)"},
+	{store.PermCustomers, "Clients et services seulement : lecture"},
+	{store.Write(store.PermCustomers), "Clients et services seulement : suspendre, réactiver"},
+	{store.PermFinance, "Comptabilité seulement : lecture"},
+	{store.Write(store.PermFinance), "Comptabilité seulement : écritures, import"},
 	{store.ScopeInfra, "Infra : lecture"},
 	{store.ScopeInfraWrite, "Infra : actions (actualiser, action directe panel)"},
 	{store.ScopeNetwork, "Réseau : lecture"},
+	{store.PermStatus, "Page de statut et annonces : lecture"},
+	{store.PermIssues, "Anomalies : lecture"},
 	{store.ScopeAudit, "Journal : lecture"},
 }
 
 func (s *Server) tokensView(r *http.Request, problem string) (view, error) {
 	_, snap, _ := s.loadInventory(r.Context())
-	v := view{Title: "Jetons d'API", Nav: "tokens", Snapshot: snap, Crumbs: []crumb{{"Système", "/systeme/journal"}}}
+	v := view{Title: "Jetons d'API", Nav: "tokens", Snapshot: snap}
 	d := tokensData{Scopes: scopeLabels, Error: problem}
 	ts, ok := s.Store.(store.TokenStore)
 	if !ok {
@@ -182,7 +188,7 @@ func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 		s.tokenFormError(w, r, "Jeton refusé : "+err.Error())
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	if err := s.audited(ctx, actor, "token.create", "token:"+t.ID, fmt.Sprintf("name=%s scopes=%s", t.Name, strings.Join(t.Scopes, ",")), func() error {
 		return ts.CreateToken(ctx, t)
@@ -210,7 +216,7 @@ func (s *Server) tokenRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	err := s.audited(ctx, viewerOf(r).Name(), "token.revoke", "token:"+id, "", func() error {
 		return ts.RevokeToken(ctx, id, s.Now().UTC())
@@ -236,25 +242,43 @@ type userRow struct {
 }
 
 type usersData struct {
-	Users []userRow
-	Roles [][2]string
-	Error string
-	Name  string
+	Users     []userRow
+	Groups    []roleGroup
+	JobLabels []string
+	Access    []accessRow
+	Error     string
+	Name      string
 }
 
-var roleChoices = [][2]string{
-	{store.RoleBilling, "Facturation : clients, services, rentabilité, livre ; suspendre, réactiver, écritures"},
-	{store.RoleInfra, "Infra : serveurs, nodes, VM ; actualiser, action directe sur le panel"},
-	{store.RoleNetwork, "Réseau : DNS et tunnels"},
-	{store.RoleAdmin, "Administration : tout, plus comptes, jetons, journal et sources"},
+// roleGroup is a block of checkboxes in the account forms.
+type roleGroup struct {
+	Label string
+	Roles []roleChoice
+}
+
+type roleChoice struct {
+	roleInfo
+	Checked bool
+}
+
+func roleGroups(held []string) []roleGroup {
+	groups := []roleGroup{{Label: "Rôle dans l'équipe"}, {Label: "Ou une seule partie de Cairn"}}
+	for _, ri := range roleInfos {
+		g := &groups[1]
+		if slices.Contains(store.JobRoles, ri.ID) {
+			g = &groups[0]
+		}
+		g.Roles = append(g.Roles, roleChoice{ri, slices.Contains(held, ri.ID)})
+	}
+	return groups
 }
 
 func (s *Server) usersView(r *http.Request, problem, name string) (view, error) {
 	_, snap, _ := s.loadInventory(r.Context())
-	v := view{Title: "Comptes", Nav: "users", Snapshot: snap, Crumbs: []crumb{{"Système", "/systeme/journal"}}}
+	v := view{Title: "Équipe et rôles", Nav: "users", Snapshot: snap}
 	us, ok := s.userStore()
 	if !ok {
-		v.Data = usersData{Error: "Le stockage configuré ne gère pas les comptes.", Roles: roleChoices}
+		v.Data = usersData{Error: "Le stockage configuré ne gère pas les comptes.", Groups: roleGroups(nil), JobLabels: roleNames(store.JobRoles), Access: accessTable(store.JobRoles)}
 		return v, nil
 	}
 	list, err := us.ListUsers(r.Context())
@@ -262,14 +286,9 @@ func (s *Server) usersView(r *http.Request, problem, name string) (view, error) 
 		return v, err
 	}
 	me := viewerOf(r).Name()
-	d := usersData{Roles: roleChoices, Error: problem, Name: name}
+	d := usersData{Groups: roleGroups(r.PostForm["role"]), JobLabels: roleNames(store.JobRoles), Access: accessTable(store.JobRoles), Error: problem, Name: name}
 	for _, u := range list {
-		row := userRow{User: u, Self: u.Name == me}
-		for _, role := range store.Roles {
-			if slices.Contains(u.Roles, role) {
-				row.Labels = append(row.Labels, roleLabels[role])
-			}
-		}
+		row := userRow{User: u, Labels: roleNames(u.Roles), Self: u.Name == me}
 		d.Users = append(d.Users, row)
 	}
 	slices.SortFunc(d.Users, func(a, b userRow) int { return strings.Compare(a.Name, b.Name) })
@@ -306,7 +325,7 @@ func (s *Server) userCreate(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusUnprocessableEntity, "users", v)
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	err = s.audited(ctx, actor, "user.create", "user:"+u.Name, "roles="+strings.Join(u.Roles, ","), func() error {
 		return us.CreateUser(ctx, u)
@@ -347,12 +366,67 @@ func (s *Server) userTarget(w http.ResponseWriter, r *http.Request) (store.UserS
 	return us, name, true
 }
 
+type userRolesData struct {
+	Name   string
+	Groups []roleGroup
+	Error  string
+}
+
+func (s *Server) renderUserRoles(w http.ResponseWriter, r *http.Request, status int, d userRolesData) {
+	_, snap, _ := s.loadInventory(r.Context())
+	s.render(w, r, status, "user_roles", view{Title: "Changer le rôle", Nav: "users", Snapshot: snap,
+		Crumbs: []crumb{{"Équipe et rôles", "/systeme/comptes"}}, Data: d})
+}
+
+func (s *Server) userRoles(w http.ResponseWriter, r *http.Request) {
+	us, name, ok := s.userTarget(w, r)
+	if !ok {
+		return
+	}
+	u, err := us.UserByName(r.Context(), name)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.renderUserRoles(w, r, http.StatusOK, userRolesData{Name: name, Groups: roleGroups(u.Roles)})
+}
+
+// userSetRoles applies at once: the roles are read again on every request.
+// Nobody changes their own, so an administrator always remains.
+func (s *Server) userSetRoles(w http.ResponseWriter, r *http.Request) {
+	us, name, ok := s.userTarget(w, r)
+	if !ok {
+		return
+	}
+	roles, err := store.CheckRoles(r.PostForm["role"])
+	if err != nil {
+		s.renderUserRoles(w, r, http.StatusUnprocessableEntity, userRolesData{Name: name, Groups: roleGroups(r.PostForm["role"]), Error: "Choisis au moins un rôle."})
+		return
+	}
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	u, err := us.UserByName(ctx, name)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	detail := "roles=" + strings.Join(u.Roles, ",") + " -> " + strings.Join(roles, ",")
+	if err := s.audited(ctx, viewerOf(r).Name(), "user.roles", "user:"+name, detail, func() error {
+		return us.SetRoles(ctx, name, roles)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.notify(r, &flash{Tone: "ok", Title: "Rôles de « " + name + " » changés, avec effet immédiat."})
+	http.Redirect(w, r, "/systeme/comptes", http.StatusSeeOther)
+}
+
 func (s *Server) userDisable(w http.ResponseWriter, r *http.Request) {
 	us, name, ok := s.userTarget(w, r)
 	if !ok {
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	if err := s.audited(ctx, viewerOf(r).Name(), "user.disable", "user:"+name, "", func() error {
 		return us.DisableUser(ctx, name, s.Now().UTC())
@@ -361,7 +435,20 @@ func (s *Server) userDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.sessions.dropUser(name)
-	s.notify(r, &flash{Tone: "ok", Title: "Compte « " + name + " » désactivé : ses sessions sont fermées. Il reste dans le journal."})
+	f := &flash{Tone: "ok", Title: "Compte « " + name + " » désactivé : ses sessions sont fermées. Il reste dans l'historique."}
+	if ts, ok := s.Store.(store.TokenStore); ok {
+		list, err := ts.ListTokens(ctx)
+		if err != nil {
+			s.Logf("web: tokens: %v", err)
+		}
+		for _, t := range list {
+			if t.CreatedBy == name && t.Active(s.Now()) {
+				f.Tone = "warn"
+				f.Lines = append(f.Lines, fmt.Sprintf("Le jeton d'API « %s » (%s) créé par ce compte reste valable : révoque-le dans Réglages › Jetons d'API s'il ne doit plus servir.", t.Name, t.ID))
+			}
+		}
+	}
+	s.notify(r, f)
 	http.Redirect(w, r, "/systeme/comptes", http.StatusSeeOther)
 }
 
@@ -376,7 +463,7 @@ func (s *Server) userReset(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	if err := s.audited(ctx, viewerOf(r).Name(), "user.password", "user:"+name, "réinitialisé par un administrateur", func() error {
 		return us.SetPassword(ctx, name, hash)

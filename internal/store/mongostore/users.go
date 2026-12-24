@@ -74,6 +74,15 @@ func (s *Store) DisableUser(ctx context.Context, name string, at time.Time) erro
 	return nil
 }
 
+func (s *Store) SetRoles(ctx context.Context, name string, roles []string) error {
+	res, err := s.db.Collection("users").UpdateOne(ctx, bson.D{{Key: "name", Value: name}},
+		bson.D{{Key: "$set", Value: bson.D{{Key: "roles", Value: roles}}}})
+	if err == nil && res.MatchedCount == 0 {
+		return store.ErrNotFound
+	}
+	return err
+}
+
 func (s *Store) SetTOTP(ctx context.Context, name, secret string, since *time.Time, recovery []string) error {
 	var upd bson.D
 	if secret == "" {

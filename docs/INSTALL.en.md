@@ -31,6 +31,7 @@ chmod 600 deploy/.env deploy/cairn.env
    Every file named in `cairn.json` or `cairn.env` (finance.json, Proxmox certificate, Google Drive key, backup folder) must be mounted
    into the container: uncomment the matching lines in `deploy/compose.yaml`, with paths as the container sees them (`/etc/cairn/...`).
 3. In `deploy/cairn.env`, set the tokens of the declared sources (minimum rights: see the [README](../README.en.md#getting-started)).
+   To link Cloudflare accounts from the console, add `CAIRN_SECRET_KEY` (from `openssl rand -base64 32`): the container is read-only and cannot create its key.
 4. Create the administrator account, then start:
 
 ```sh
@@ -86,6 +87,7 @@ sudoedit /etc/cairn/cairn.json /etc/cairn/cairn.env   # your sources, your token
 
 `/etc/cairn/cairn.env` belongs to root and is readable only by the `cairn` group: the service user reads its tokens but cannot change them.
 For financial tracking, add `/etc/cairn/finance.json` with the same rights.
+To link Cloudflare accounts from the console, set `CAIRN_SECRET_KEY` in `cairn.env` (from `openssl rand -base64 32`): the service cannot write to `/etc/cairn`.
 
 Create the administrator account with the identity and environment of the service, then enable it:
 
@@ -102,6 +104,9 @@ The unit limits the service to what it needs: read-only file system, no access t
 no capability, restricted system calls, IP networking only. `systemd-analyze security cairn` shows the details.
 
 Upgrade: replace `/usr/local/bin/cairn` with the new binary, then `sudo systemctl restart cairn`.
+Back up the database first (`mongodump`): it is upgraded at startup, and future versions of Cairn will refuse a database newer than themselves.
+
+Monitoring: `/healthz` answers while Cairn runs, `/readyz` only if MongoDB answers too (503 otherwise).
 
 ## Reverse proxy and TLS
 
@@ -131,6 +136,7 @@ server {
     location / {
         proxy_pass http://127.0.0.1:8080;
         proxy_set_header Host $host;          # required: forms check their origin
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;  # visitor's address, for the attempt limit
         proxy_read_timeout 200s;              # an action reads the sources twice
     }
 }
@@ -165,7 +171,7 @@ What Cairn does by itself:
 
 - **No accidental exposure**: `cairn web` refuses to listen on a network address without TLS (or `-tls-proxy`) and at least one account.
   Until an account exists, the console is read-only and limited to the local machine.
-- **Accounts and roles**: each account opens only its spaces (`billing`, `infra`, `network`, `admin`). Passwords of at least 12 characters,
+- **Accounts and roles**: each account opens only what its role allows (`ceo`, `accountant`, `staff`, `tech`, `admin`, or `billing`, `infra`, `network`). Passwords of at least 12 characters,
   hashed (PBKDF2-SHA256); two-factor login per account, mandatory for all with `-require-2fa`; 5 sign-in attempts, then one every 12 s; sessions closed after 2 h of inactivity, on password change and on disabling.
 - **Forms**: CSRF token, origin check, `HttpOnly` and `SameSite=Strict` cookies.
 - **Browser**: no JavaScript, strict CSP, no framing.
@@ -182,10 +188,15 @@ What is left to you:
    Revoke an API token as soon as a tool no longer uses it; prefer a short validity.
 5. **Network**: keep the console for your team (VPN or IP list on the proxy); the Cairn server needs to reach the sources' APIs, nothing more.
 6. **Backups**: back up the `cairn` database (audit log, receipts ledger, accounts, tokens) and test a restore now and then.
+   Also keep `CAIRN_SECRET_KEY` (or `cairn.key`), apart from the database: without it, the Cloudflare accounts linked in the console have to be linked again.
    `cairn finance verify` checks that the ledger was neither edited nor truncated.
 7. **Updates**: follow the [releases](https://github.com/kenyrb974/Cairn/releases) and check `SHA256SUMS` before installing.
 
-Known limit: behind a reverse proxy, Cairn sees the proxy's address, not the client's. The sign-in attempt limit
-and the address written to the audit log therefore apply to the proxy; also rate-limit `/connexion` on the proxy if the console is exposed.
+With `-tls-proxy`, the visitor's address (sign-in attempt limit, audit log) is the **last** one of `X-Forwarded-For`, the one your
+proxy adds itself. Caddy and Traefik send it by default; nginx needs the `proxy_set_header X-Forwarded-For` line above.
+Without this header, all visitors share the same limit. Behind two proxies in a row, the address of the first proxy is used.
+Until an account exists, the console can only be read from Cairn's own machine, never through a proxy.
+
+**Stopping**: `systemctl stop` and `docker compose stop` let the action under way finish (60 s at most) and write its result to the audit log.
 
 Found a vulnerability? Contact the maintainer privately (the repository's GitHub security advisories) rather than in a public issue.

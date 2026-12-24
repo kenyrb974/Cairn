@@ -239,6 +239,7 @@ func (r *Runner) Run(ctx context.Context, inv *core.Inventory, p Policy) (*Resul
 		return nil, errors.New("actor is required for the audit log")
 	}
 	now := r.Now()
+	opID := "overdue-" + now.UTC().Format("20060102T150405")
 	res := &Result{Time: now, Apply: p.Apply, Policy: p}
 	for _, e := range inv.Errors {
 		res.Errors = append(res.Errors, e.Source+": "+e.Err)
@@ -254,10 +255,10 @@ func (r *Runner) Run(ctx context.Context, inv *core.Inventory, p Policy) (*Resul
 		if !p.Apply {
 			return res, nil
 		}
-		return res, r.audit(ctx, store.StepFailed, res.Summary())
+		return res, r.audit(ctx, opID, store.StepFailed, res.Summary())
 	}
 	if p.Apply && len(cands) > 0 {
-		if err := r.audit(ctx, store.StepIntent, fmt.Sprintf("%d candidat(s), au plus %d action(s)", len(cands), p.MaxPerRun)); err != nil {
+		if err := r.audit(ctx, opID, store.StepIntent, fmt.Sprintf("%d candidat(s), au plus %d action(s)", len(cands), p.MaxPerRun)); err != nil {
 			return nil, fmt.Errorf("audit log unavailable, nothing was done: %w", err)
 		}
 	}
@@ -305,7 +306,7 @@ func (r *Runner) Run(ctx context.Context, inv *core.Inventory, p Policy) (*Resul
 	if res.Count(Failed) > 0 {
 		step = store.StepFailed
 	}
-	if err := r.audit(ctx, step, res.Summary()); err != nil {
+	if err := r.audit(ctx, opID, step, res.Summary()); err != nil {
 		return res, err
 	}
 	return res, nil
@@ -333,18 +334,16 @@ func (r *Runner) suspend(ctx context.Context, plan *action.Plan, panelFallback b
 	}
 }
 
-func (r *Runner) audit(ctx context.Context, step store.AuditStep, detail string) error {
+func (r *Runner) audit(ctx context.Context, opID string, step store.AuditStep, detail string) error {
 	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	if len(detail) > 300 {
-		detail = detail[:300]
+		detail = strings.ToValidUTF8(detail[:300], "")
 	}
 	return r.Store.AppendAudit(actx, store.AuditEvent{
-		Time: r.Now(), Actor: r.Actor, Action: "overdue.run", Target: "overdue", Step: step, OpID: opID(r.Now()), Detail: detail,
+		Time: r.Now(), Actor: r.Actor, Action: "overdue.run", Target: "overdue", Step: step, OpID: opID, Detail: detail,
 	})
 }
-
-func opID(t time.Time) string { return "overdue-" + t.UTC().Format("20060102T150405") }
 
 func lines(s string) []string {
 	var out []string

@@ -14,6 +14,9 @@ import (
 // Cents is an amount in euro cents.
 type Cents int64
 
+// maxCents (10 billion euros) keeps sums of amounts far from overflowing.
+const maxCents = 1_000_000_000_000
+
 // ParseEUR accepts "12", "12.5", "12,50", "1 234,56", "-3,10".
 func ParseEUR(s string) (Cents, error) {
 	s = strings.NewReplacer(" ", "", " ", "", "€", "").Replace(strings.TrimSpace(s))
@@ -30,15 +33,15 @@ func ParseEUR(s string) (Cents, error) {
 	for len(frac) < 2 {
 		frac += "0"
 	}
-	w, err := strconv.ParseInt(whole, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("amount %q: %w", s, err)
+	// ParseInt alone accepts a sign in each part ("--5", "12.-5").
+	if strings.Trim(whole+frac, "0123456789") != "" || whole == "" {
+		return 0, fmt.Errorf("amount %q: not a number", s)
 	}
-	f, err := strconv.ParseInt(frac, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("amount %q: %w", s, err)
+	n, err := strconv.ParseInt(whole+frac, 10, 64)
+	if err != nil || n > maxCents {
+		return 0, fmt.Errorf("amount %q: too large", s)
 	}
-	c := Cents(w*100 + f)
+	c := Cents(n)
 	if neg {
 		c = -c
 	}

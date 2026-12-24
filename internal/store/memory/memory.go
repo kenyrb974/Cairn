@@ -12,16 +12,23 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/status"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
 type Store struct {
 	finance.MemoryLedger
+	finance.MemoryBills
+	finance.MemoryBank
+	status.MemoryStatus
 	mu     sync.Mutex
 	invs   []*core.Inventory
 	audit  []store.AuditEvent
 	tokens []store.APIToken
 	users  []store.User
+
+	cloudflare []store.CloudflareAccount
+	hostLinks  []store.HostLink
 }
 
 func New() *Store { return &Store{} }
@@ -62,6 +69,7 @@ func (s *Store) ListAudit(_ context.Context, f store.AuditFilter) ([]store.Audit
 		}
 		out = append(out, e)
 	}
+	slices.Reverse(out) // newest first, also among events of the same instant
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Time.After(out[j].Time) })
 	if f.Limit > 0 && len(out) > f.Limit {
 		out = out[:f.Limit]
@@ -163,6 +171,18 @@ func (s *Store) DisableUser(_ context.Context, name string, at time.Time) error 
 			if s.users[i].DisabledAt == nil {
 				s.users[i].DisabledAt = &at
 			}
+			return nil
+		}
+	}
+	return store.ErrNotFound
+}
+
+func (s *Store) SetRoles(_ context.Context, name string, roles []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.users {
+		if s.users[i].Name == name {
+			s.users[i].Roles = slices.Clone(roles)
 			return nil
 		}
 	}

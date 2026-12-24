@@ -17,6 +17,9 @@ const (
 	StepIntent AuditStep = "intent" // written before touching any system
 	StepDone   AuditStep = "done"
 	StepFailed AuditStep = "failed"
+	// StepUnknown: the system did not answer and its state could not be
+	// read back. Someone has to look before trying again.
+	StepUnknown AuditStep = "unknown"
 )
 
 // AuditEvent is one append-only audit entry. It never holds secrets or

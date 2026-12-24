@@ -16,21 +16,29 @@
     <header class="card-head"><h2>Service de facturation</h2>{{template "link" $s.Link}}</header>
     {{with $s.Service}}
     <dl class="facts">
-      <div><dt>Service</dt><dd><a href="/facturation/services/{{refURL .Ref}}">{{or .Name .Product .Ref.ID}}</a></dd></div>
+      <div><dt>Service</dt><dd>{{if $s.ServiceURL}}<a href="{{$s.ServiceURL}}">{{or .Name .Product .Ref.ID}}</a>{{else}}{{or .Name .Product .Ref.ID}}{{end}}</dd></div>
       <div><dt>Facturation</dt><dd>{{system .Ref.System}} <span class="muted">· {{.Ref.Instance}}</span></dd></div>
       <div><dt>Statut</dt><dd>{{template "statusBadge" .Status}}</dd></div>
       <div><dt>Échéance</dt><dd>{{date .DueDate}}</dd></div>
-      <div><dt>Client</dt><dd>{{with $d.Customer}}<a href="/facturation/clients/{{refURL .Ref}}">{{or .Name .Email}}</a>{{else}}{{dash .CustomerEmail}}{{end}}</dd></div>
+      <div><dt>Client</dt><dd>{{with $d.Customer}}{{if $d.CustomerURL}}<a href="{{$d.CustomerURL}}">{{or .Name .Email}}</a>{{else}}{{or .Name .Email}}{{end}}{{else}}{{dash .CustomerEmail}}{{end}}</dd></div>
     </dl>
     {{else}}
     <div class="empty"><p>Aucun service de facturation relié : serveur peut-être orphelin (règle D03).</p></div>
     {{end}}
   </section>
 </div>
+{{if $d.Hosts}}
+<section class="card flush">
+  <header class="card-head"><h2>Sous-domaines</h2><span class="muted small">{{len $d.Hosts}}</span></header>
+  {{template "hostTable" $d.Hosts}}
+</section>
+{{end}}
+{{if $.Viewer.CanRead "issues"}}
 <section class="card flush">
   <header class="card-head"><h2>Anomalies</h2></header>
   {{template "findings" $d.Findings}}
 </section>
+{{end}}
 <section class="card flush">
   <header class="card-head"><h2>Actions sur ce serveur</h2></header>
   {{template "auditRows" $d.Audit}}

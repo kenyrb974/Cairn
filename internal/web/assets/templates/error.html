@@ -2,6 +2,7 @@
 <section class="card empty-state">
   {{icon "alert"}}
   <h2>{{.Data.Message}}</h2>
+  {{with .Data.Roles}}<p>Rôles qui peuvent l'ouvrir : <strong>{{join . ", "}}</strong></p>{{end}}
   {{with .Data.Hint}}<p class="muted">{{.}}</p>{{end}}
   <p><a class="btn" href="/">Retour au tableau de bord</a></p>
 </section>
