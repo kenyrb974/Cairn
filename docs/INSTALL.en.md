@@ -177,6 +177,11 @@ The secrets of the [alerts](../README.en.md#alerts) go in the same file as the s
 - Secret settings of extensions are sealed with `CAIRN_SECRET_KEY`: set it in both cases.
 - Run `cairn extensions` commands with the account and environment of the service (`systemd-run` as above, or `docker compose ... run --rm cairn extensions list`).
 
+**Installed before extensions existed**: replacing the binary is not enough, otherwise installing an extension fails with "read-only file system" or isolation is refused. Also do this:
+
+- **systemd**: add the `"extensions"` line above to `/etc/cairn/cairn.json`, then install `deploy/systemd/cairn.service` again (`sudo install -m 0644 ...` as above). If you changed your unit, keep it and copy at least these two lines from the provided one: `StateDirectory=cairn` and `SystemCallFilter=...`, which allows Landlock and seccomp. Then: `sudo systemctl daemon-reload && sudo systemctl restart cairn`.
+- **Compose**: add the `"extensions"` line to `deploy/cairn.json` and copy the `cairn-state` volume from `deploy/compose.yaml`, in both places, then run `up -d` again.
+
 Linux 5.13 or newer with Landlock enabled (`cat /sys/kernel/security/lsm`) is required, and Cairn must not run as root: otherwise it refuses to start an extension.
 
 ## Language

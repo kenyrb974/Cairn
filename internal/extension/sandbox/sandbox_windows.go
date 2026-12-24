@@ -146,14 +146,17 @@ func (p *Process) Usage() (Usage, error) {
 // Launch is only used on Linux.
 func Launch([]string) { os.Exit(126) }
 
+// Interpreter finds an interpreter. The usual Python of Windows is only
+// called "python".
 func Interpreter(name string) (string, []string, error) {
-	path, err := exec.LookPath(name)
-	if err != nil && name == "python3" {
-		path, err = exec.LookPath("python")
+	names := []string{name}
+	if name == "python3" {
+		names = append(names, "python")
 	}
-	if err != nil {
-		return "", nil, fmt.Errorf("%s n'est pas installé sur cette machine", name)
+	var env []string // enough to start, and nothing of Cairn's
+	for _, k := range []string{"SYSTEMROOT", "PATH", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA"} {
+		env = append(env, k+"="+os.Getenv(k))
 	}
-	path, err = filepath.Abs(path)
+	path, err := findInterpreter(names, filepath.SplitList(os.Getenv("PATH")), env)
 	return path, nil, err
 }

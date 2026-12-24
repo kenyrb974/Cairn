@@ -85,7 +85,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `compatibility.cairn` | versions de Cairn acceptées, par exemple `>=0.3.0` (facultatif) |
 | `repository` | `proprietaire/depot` sur GitHub, où chercher les mises à jour |
 | `runtime.commands` | un programme par plateforme, ou `any` |
-| `runtime.interpreter` | `python3` ou `node`, si le programme est un script ; il doit être installé sur la machine de Cairn |
+| `runtime.interpreter` | `python3` ou `node`, si le programme est un script ; il doit être installé sur la machine de Cairn. Sous Windows, le raccourci « python3 » du Microsoft Store ne compte pas |
 | `runtime.resources` | `memory_mb` (128 par défaut, 1024 au plus), `cpu_percent` d'un cœur en moyenne sur une minute (50, 100 au plus) |
 | `permissions` | voir ci-dessous. Demande le moins possible : l'administrateur accepte tout ou rien. |
 | `events` | types à recevoir, voir [EVENTS.md](EVENTS.md) |

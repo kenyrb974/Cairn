@@ -48,6 +48,7 @@ Sans registre, `docker compose -f deploy/compose.yaml build` la construit depuis
 L'image ne contient que le binaire statique, sur une base distroless, et tourne sans droits root, en lecture seule, sans aucune capacité Linux.
 
 Mettre à jour : `docker compose -f deploy/compose.yaml pull && docker compose -f deploy/compose.yaml up -d`.
+Pour utiliser les extensions sur une installation plus ancienne, il y a [deux réglages à ajouter](#extensions).
 Sauvegarder : la base vit dans le volume `cairn_mongo-data` ; par exemple
 `docker compose -f deploy/compose.yaml exec mongo mongodump --archive -u root -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --db cairn > cairn-$(date +%F).archive`.
 
@@ -104,6 +105,7 @@ L'unité fournie limite le service au strict nécessaire : système de fichiers 
 aucune capacité, appels système restreints, réseau IP seulement. `systemd-analyze security cairn` en donne le détail.
 
 Mettre à jour : remplace `/usr/local/bin/cairn` par le nouveau binaire puis `sudo systemctl restart cairn`.
+Pour utiliser les extensions sur une installation plus ancienne, il y a [deux réglages à ajouter](#extensions).
 Sauvegarde la base avant (`mongodump`) : elle est mise à jour au démarrage, et les prochaines versions de Cairn refuseront une base plus récente qu'elles.
 Revenir en arrière : remets l'ancien binaire **et** la sauvegarde. Une version d'avant la première mise à jour de la base l'ouvre sans avertir,
 mais ne lit pas un gros inventaire compressé (plus de 8 Mo) et ne connaît pas les actions au « résultat inconnu ».
@@ -176,6 +178,11 @@ Les [extensions](EXTENSIONS.md) ont besoin d'un dossier où Cairn peut écrire, 
 - **systemd** : l'unité fournie crée `/var/lib/cairn`. Une extension écrite pour Node.js demande de retirer `MemoryDenyWriteExecute=yes` ; les autres non.
 - Les réglages secrets des extensions sont chiffrés avec `CAIRN_SECRET_KEY` : définis-la dans les deux cas.
 - Lance les commandes `cairn extensions` avec le compte et l'environnement du service (`systemd-run` comme plus haut, ou `docker compose ... run --rm cairn extensions list`).
+
+**Installation faite avant l'arrivée des extensions** : remplacer le binaire ne suffit pas, sinon une installation d'extension échoue avec « read-only file system » ou l'isolation est refusée. Fais aussi ceci :
+
+- **systemd** : ajoute la ligne `"extensions"` ci-dessus à `/etc/cairn/cairn.json`, puis reprends `deploy/systemd/cairn.service` (`sudo install -m 0644 ...` comme plus haut). Si tu as modifié ton unité, garde-la et remets au moins ces deux lignes de l'unité fournie : `StateDirectory=cairn` et `SystemCallFilter=...`, qui autorise Landlock et seccomp. Ensuite : `sudo systemctl daemon-reload && sudo systemctl restart cairn`.
+- **Compose** : ajoute la ligne `"extensions"` à `deploy/cairn.json` et reprends de `deploy/compose.yaml` le volume `cairn-state`, à ses deux endroits, puis relance `up -d`.
 
 Il faut Linux 5.13 ou plus récent avec Landlock actif (`cat /sys/kernel/security/lsm`), et Cairn ne doit pas tourner en root : sinon il refuse de lancer une extension.
 
