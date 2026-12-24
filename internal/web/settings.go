@@ -29,6 +29,7 @@ const (
 	tasksPath    = settingsHome + "/taches"
 	alertsPath   = settingsHome + "/alertes"
 	financePath  = settingsHome + "/finances"
+	signInPath   = settingsHome + "/connexion"
 
 	cloudflarePath = "/reseau/cloudflare"
 )
@@ -68,6 +69,11 @@ func (s *Server) settingsRoutes(mux *http.ServeMux) {
 	read(financePath, s.financeSettings)
 	post(financePath, s.financeSettingsSave)
 	post(financePath+"/fichier", s.financeSettingsReset)
+
+	read(signInPath, s.signInSettings)
+	post(signInPath, s.signInSaveURL)
+	post(signInPath+"/fournisseurs", s.signInAdd)
+	post(signInPath+"/fournisseurs/{id}/retirer", s.signInRemove)
 }
 
 func (s *Server) withSettings(h http.HandlerFunc) http.HandlerFunc {
@@ -189,7 +195,11 @@ func (s *Server) settingsOverview(w http.ResponseWriter, r *http.Request) {
 	} else if f == nil {
 		fin.Tone, fin.State = "muted", "À remplir pour voir ta rentabilité"
 	}
-	d.Steps = []settingsStep{sys, read, auto, al, fin}
+	team := settingsStep{Label: "Connexion de l'équipe", URL: signInPath, Icon: "key", Tone: "muted", State: "Par mot de passe"}
+	if n := len(st.SignIn.Providers); n > 0 {
+		team.Tone, team.State = "ok", fmt.Sprintf("Par mot de passe ou %d fournisseur(s) externe(s)", n)
+	}
+	d.Steps = []settingsStep{sys, read, auto, al, fin, team}
 	for _, k := range s.Settings.Importable() {
 		d.Files = append(d.Files, settingLabel(k))
 	}

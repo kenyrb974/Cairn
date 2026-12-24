@@ -43,13 +43,15 @@ type accountData struct {
 	TOTPError string // two-factor forms
 	CodesLeft int
 	Required  bool
+	External  []accountExternal
+	LinkError string // external sign-in form
 }
 
 func (s *Server) accountView(r *http.Request, problem, totpProblem string) view {
 	_, snap, _ := s.loadInventory(r.Context())
 	u := viewerOf(r).User
 	return view{Title: "Mon compte", Nav: "account", Snapshot: snap, Back: "/compte", Data: accountData{User: u, Error: problem,
-		TOTPError: totpProblem, CodesLeft: len(u.RecoveryCodes), Required: s.RequireTOTP}}
+		TOTPError: totpProblem, CodesLeft: len(u.RecoveryCodes), Required: s.RequireTOTP, External: s.accountExternal(u)}}
 }
 
 func (s *Server) account(w http.ResponseWriter, r *http.Request) {
@@ -238,8 +240,9 @@ func (s *Server) tokenRevoke(w http.ResponseWriter, r *http.Request) {
 
 type userRow struct {
 	store.User
-	Labels []string
-	Self   bool
+	Labels   []string
+	Self     bool
+	External []string // providers linked to the account
 }
 
 type usersData struct {
@@ -249,6 +252,7 @@ type usersData struct {
 	Access    []accessRow
 	Error     string
 	Name      string
+	External  bool // external sign-in is in use
 }
 
 // roleGroup is a block of checkboxes in the account forms.
@@ -288,8 +292,13 @@ func (s *Server) usersView(r *http.Request, problem, name string) (view, error) 
 	}
 	me := viewerOf(r).Name()
 	d := usersData{Groups: roleGroups(r.PostForm["role"]), JobLabels: roleNames(store.JobRoles), Access: accessTable(store.JobRoles), Error: problem, Name: name}
+	d.External = s.Settings != nil && len(s.Settings.State().SignIn.Providers) > 0
 	for _, u := range list {
 		row := userRow{User: u, Labels: roleNames(u.Roles), Self: u.Name == me}
+		for _, i := range u.Identities {
+			row.External = append(row.External, s.issuerLabel(i.Issuer))
+		}
+		d.External = d.External || len(row.External) > 0
 		d.Users = append(d.Users, row)
 	}
 	slices.SortFunc(d.Users, func(a, b userRow) int { return strings.Compare(a.Name, b.Name) })
@@ -473,6 +482,10 @@ func (s *Server) userReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.sessions.dropUser(name)
-	s.notify(r, &flash{Tone: "ok", Title: "Nouveau mot de passe de « " + name + " », affiché une seule fois :", Secret: password})
+	f := &flash{Tone: "ok", Title: "Nouveau mot de passe de « " + name + " », affiché une seule fois :", Secret: password}
+	if u, err := us.UserByName(ctx, name); err == nil && len(u.Identities) > 0 {
+		f.Lines = []string{"Sa connexion externe reste liée. Si le compte a pu être volé, retire-la aussi."}
+	}
+	s.notify(r, f)
 	http.Redirect(w, r, "/systeme/comptes", http.StatusSeeOther)
 }

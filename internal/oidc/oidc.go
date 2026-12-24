@@ -47,6 +47,13 @@ type Claims struct {
 	Name          string
 }
 
+// IssuerError: a provider answers, but under another address.
+type IssuerError struct{ Got, Want string }
+
+func (e *IssuerError) Error() string {
+	return fmt.Sprintf("the provider calls itself %q, not %q: use its exact issuer address", e.Got, e.Want)
+}
+
 type metadata struct {
 	Issuer      string   `json:"issuer"`
 	AuthURL     string   `json:"authorization_endpoint"`
@@ -121,7 +128,7 @@ func (c *Client) metadata(ctx context.Context, issuer string) (metadata, error) 
 		return metadata{}, err
 	}
 	if m.Issuer != issuer {
-		return metadata{}, fmt.Errorf("the provider calls itself %q, not %q: use its exact issuer address", m.Issuer, issuer)
+		return metadata{}, &IssuerError{Got: m.Issuer, Want: issuer}
 	}
 	for _, u := range []string{m.AuthURL, m.TokenURL, m.KeysURL} {
 		if err := checkURL(u); err != nil {

@@ -1,0 +1,9 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="card form-card">
+  <header class="card-head"><h2>Dernière étape</h2></header>
+  <p>Connecte-toi chez {{print $d.Label}} avec le compte à lier. Tu reviens ensuite dans Cairn.</p>
+  <div class="toolbar"><a class="btn" href="{{print $d.URL}}" rel="noreferrer">Continuer vers {{print $d.Label}}</a><a class="btn btn-ghost" href="/compte">Annuler</a></div>
+  <p class="hint">{{icon "lock"}}Vérifie que c'est bien ton compte qui s'ouvre : c'est lui qui donnera accès à Cairn. Ce lien sert une fois et expire dans 10 minutes.</p>
+</section>
+{{end}}

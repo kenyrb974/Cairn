@@ -201,6 +201,38 @@ func TestMongoStore(t *testing.T) {
 		t.Fatalf("after 2FA off: %+v", acc)
 	}
 
+	// External sign-in: one per provider and account, one account per identity.
+	mia, _ := store.NewUser("mia", "un mot de passe de test", []string{store.RoleTech}, "t", since)
+	if err := s.CreateUser(ctx, mia); err != nil { // two accounts without identity: the index lets them be
+		t.Fatal(err)
+	}
+	id := store.Identity{Issuer: "https://sso.example.com", Subject: "s1", Email: "k@example.com", Since: since}
+	if err := s.AddIdentity(ctx, "keny", id); err != nil {
+		t.Fatal(err)
+	}
+	second := id
+	second.Subject = "s2"
+	for name, err := range map[string]error{"another account": s.AddIdentity(ctx, "mia", id), "second of the provider": s.AddIdentity(ctx, "keny", second)} {
+		if err != store.ErrIdentityTaken {
+			t.Errorf("identity, %s: %v", name, err)
+		}
+	}
+	if err := s.AddIdentity(ctx, "nobody", second); err != store.ErrNotFound {
+		t.Errorf("identity of an unknown account: %v", err)
+	}
+	if err := s.AddIdentity(ctx, "mia", second); err != nil {
+		t.Fatal(err)
+	}
+	if u, err := s.UserByIdentity(ctx, id.Issuer, "s1"); err != nil || u.Name != "keny" || len(u.Identities) != 1 || u.Identities[0] != id {
+		t.Errorf("identity round-trip: %+v, %v", u.Identities, err)
+	}
+	if err := s.RemoveIdentity(ctx, "keny", id.Issuer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UserByIdentity(ctx, id.Issuer, "s1"); err != store.ErrNotFound {
+		t.Errorf("after the removal: %v", err)
+	}
+
 	// Network space: linked Cloudflare accounts and hostname links.
 	at := time.Now().UTC().Truncate(time.Millisecond)
 	acct := store.CloudflareAccount{Name: "cf", SealedToken: "v1:x", Accounts: []string{"A"}, Zones: []string{"example.com"}, Tunnels: true, CreatedAt: at, CreatedBy: "keny"}

@@ -106,5 +106,5 @@ Erreur : `{"error": {"code", "message"}}`, avec 401, 403, 404, 405, 429 ou 503. 
 - Pas de double authentification pour les mots de passe des clients. Un fournisseur externe peut l'imposer.
 - Pas d'e-mail : ni invitation, ni notification, ni mot de passe oublié. Un nouveau mot de passe se donne depuis la fiche du client.
 - Les sessions sont en mémoire : un redémarrage déconnecte les clients, et il faut un seul `cairn portal` par adresse publique.
-- La connexion externe vaut pour les clients, pas encore pour les comptes de la console.
+- La connexion externe des clients et celle de l'équipe (INSTALL.md) se règlent à part, même chez un seul fournisseur.
 - Les VPS (machines virtuelles) apparaissent comme services, sans leurs adresses ni leurs sauvegardes.
