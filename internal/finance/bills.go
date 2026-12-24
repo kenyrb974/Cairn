@@ -322,8 +322,9 @@ type DuePayment struct {
 	Account   string
 	Reference string
 	Note      string
-	Settles   bool // nothing left to pay even if the amount differs
-	Seen      int  // Due.Entries when the form was shown: a replay is refused
+	Bank      string // BankTx.Key, when written from a statement
+	Settles   bool   // nothing left to pay even if the amount differs
+	Seen      int    // Due.Entries when the form was shown: a replay is refused
 }
 
 // PayDue writes the payment of d to the ledger. The same form sent twice
@@ -344,5 +345,5 @@ func (l *Ledger) PayDue(ctx context.Context, d Due, p DuePayment) (Entry, error)
 	}
 	return l.Append(ctx, Entry{Kind: d.Kind, Date: p.Date, Amount: p.Amount, Party: d.Party, Method: p.Method, Reference: ref,
 		Source: "bill", ExternalID: fmt.Sprintf("%s#%d", d.Key, p.Seen), Category: d.Category, Node: d.Node, Note: p.Note,
-		Account: p.Account, Bill: d.Key, Settles: p.Settles, Planned: d.Planned})
+		Account: p.Account, Bill: d.Key, Bank: p.Bank, Settles: p.Settles, Planned: d.Planned})
 }

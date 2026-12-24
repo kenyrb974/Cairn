@@ -211,6 +211,8 @@ var systemNames = map[string]string{
 	"cpanel":              "cPanel",
 	"directadmin":         "DirectAdmin",
 	"manual":              "Saisie manuelle",
+	"bank":                "Relevé bancaire",
+	"bill":                "Échéance",
 }
 
 func systemLabel(s string) string {

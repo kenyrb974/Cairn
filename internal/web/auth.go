@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -285,6 +286,11 @@ func (s *Server) space(role string, h http.HandlerFunc) http.HandlerFunc {
 // with the role ("" for any account). A POST must also come from the same
 // origin, carry the session's CSRF token, and stay under 64 KB.
 func (s *Server) writer(role string, h http.HandlerFunc) http.HandlerFunc {
+	return s.writerUpTo(maxFormBytes, role, h)
+}
+
+// writerUpTo is writer for forms that carry a file.
+func (s *Server) writerUpTo(limit int64, role string, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v := viewerOf(r)
 		if v == nil || v.Anonymous {
@@ -306,8 +312,16 @@ func (s *Server) writer(role string, h http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, "origine refusée", http.StatusForbidden)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
-		if err := r.ParseForm(); err != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
+		err := r.ParseForm()
+		if limit > maxFormBytes && err == nil {
+			err = r.ParseMultipartForm(limit) // all in memory: nothing is written to disk
+		}
+		if big := (*http.MaxBytesError)(nil); errors.As(err, &big) {
+			http.Error(w, "envoi trop gros", http.StatusRequestEntityTooLarge)
+			return
+		}
+		if err != nil {
 			http.Error(w, "formulaire invalide", http.StatusBadRequest)
 			return
 		}

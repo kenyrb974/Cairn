@@ -47,6 +47,15 @@ func demoBills(t testing.TB, s *Server, st *memory.Store, now time.Time) {
 		}
 	}
 	finance.SyncUnpaid(ctx, st, []finance.PaymentSource{fakeBilling{newFakeSources()}}, now, time.UTC)
+	for file, name := range map[string]string{"shine.ofx": "Shine", "vivid.camt053.xml": "Vivid"} {
+		x, err := finance.ParseStatement(statementFile(t, file), name)
+		must(err)
+		for i := range x.Txs {
+			x.Txs[i].Import, x.Txs[i].Format, x.Txs[i].ImportedAt, x.Txs[i].ImportedBy = name, x.Format, now, "demo"
+		}
+		_, err = st.SaveBankTxs(ctx, x.Txs)
+		must(err)
+	}
 }
 
 func TestPayURSSAFByCard(t *testing.T) {

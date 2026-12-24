@@ -69,6 +69,9 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	if err == nil {
 		err = s.ensureBillIndexes(ctx)
 	}
+	if err == nil {
+		err = s.ensureBankIndexes(ctx)
+	}
 	if err != nil {
 		_ = client.Disconnect(ctx)
 		return nil, err

@@ -42,6 +42,7 @@ type Entry struct {
 	Bill       string    `json:"bill,omitempty" bson:"bill,omitempty"`       // Due.Key this entry pays
 	Settles    bool      `json:"settles,omitempty" bson:"settles,omitempty"` // nothing is left to pay, whatever the amount
 	Planned    string    `json:"planned,omitempty" bson:"planned,omitempty"` // charge of finance.json, already counted by the report
+	Bank       string    `json:"bank,omitempty" bson:"bank,omitempty"`       // BankTx.Key this entry was written from
 	Cancels    int64     `json:"cancels,omitempty" bson:"cancels,omitempty"`
 	RecordedAt time.Time `json:"recorded_at" bson:"recorded_at"`
 	RecordedBy string    `json:"recorded_by" bson:"recorded_by"`

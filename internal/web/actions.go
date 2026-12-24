@@ -281,7 +281,7 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 
 // entryInput is a new receipt or purchase, from a form or the API.
 type entryInput struct {
-	Kind      string `json:"kind"`   // receipt or purchase
+	Kind      string `json:"kind"`   // receipt, purchase or levy (URSSAF, taxes)
 	Date      string `json:"date"`   // AAAA-MM-JJ, day of payment
 	Amount    string `json:"amount"` // euros, "12.50" or "12,50"; negative for a refund
 	Party     string `json:"party"`  // client or supplier
@@ -291,12 +291,13 @@ type entryInput struct {
 	Category  string `json:"category,omitempty"`
 	Account   string `json:"account,omitempty"` // carte ou compte utilisé
 	Note      string `json:"note,omitempty"`
+	Bank      string `json:"-"` // bank line it comes from
 }
 
 func (in entryInput) entry(s *Server, settings *finance.Settings) (finance.Entry, error) {
 	kind := finance.Kind(in.Kind)
-	if kind != finance.Receipt && kind != finance.Purchase {
-		return finance.Entry{}, errors.New("le registre doit être receipt (recettes) ou purchase (achats)")
+	if kind != finance.Receipt && kind != finance.Purchase && kind != finance.Levy {
+		return finance.Entry{}, errors.New("le registre doit être receipt (recettes), purchase (achats) ou levy (cotisations et impôts)")
 	}
 	d, err := time.Parse("2006-01-02", strings.TrimSpace(in.Date))
 	if err != nil {
@@ -353,6 +354,14 @@ func (s *Server) appendEntry(ctx context.Context, actor string, in entryInput) (
 	l, err := s.ledgerFor(actor)
 	if err != nil {
 		return e, err
+	}
+	if in.Bank != "" {
+		n, err := s.checkBank(ctx, in.Bank)
+		if err != nil {
+			return e, err
+		}
+		// The store refuses the same pair twice: a double click writes once.
+		e.Bank, e.Source, e.ExternalID = in.Bank, "bank", fmt.Sprintf("%s#%d", in.Bank, n)
 	}
 	e, err = l.Append(ctx, e)
 	if err != nil {
@@ -417,13 +426,17 @@ func (s *Server) entryForm(w http.ResponseWriter, r *http.Request) {
 	if kind != string(finance.Purchase) {
 		kind = string(finance.Receipt)
 	}
-	s.render(w, r, http.StatusOK, "entry", s.entryFormView(r, entryInput{Kind: kind, Date: s.Now().In(s.Loc).Format("2006-01-02")}, ""))
+	in := entryInput{Kind: kind, Date: s.Now().In(s.Loc).Format("2006-01-02")}
+	if t, err := s.bankTx(r.Context(), r.URL.Query().Get("banque")); err == nil {
+		in = entryFromBank(t)
+	}
+	s.render(w, r, http.StatusOK, "entry", s.entryFormView(r, in, ""))
 }
 
 func (s *Server) entryAdd(w http.ResponseWriter, r *http.Request) {
 	in := entryInput{}
 	for k, p := range map[string]*string{"kind": &in.Kind, "date": &in.Date, "amount": &in.Amount, "party": &in.Party, "method": &in.Method,
-		"reference": &in.Reference, "node": &in.Node, "category": &in.Category, "account": &in.Account, "note": &in.Note} {
+		"reference": &in.Reference, "node": &in.Node, "category": &in.Category, "account": &in.Account, "note": &in.Note, "banque": &in.Bank} {
 		*p = r.PostFormValue(k)
 	}
 	ctx, cancel := detached(r)
@@ -435,7 +448,9 @@ func (s *Server) entryAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	s.notify(r, &flash{Tone: "ok", Title: fmt.Sprintf("Écriture n°%d inscrite : %s, %s, %s.", e.Seq, e.Date.Format("02/01/2006"), e.Party, e.Amount)})
 	back := "/facturation/livre"
-	if e.Kind != finance.Receipt {
+	if e.Bank != "" {
+		back = "/facturation/banque"
+	} else if e.Kind != finance.Receipt {
 		back += "?kind=" + string(e.Kind)
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)

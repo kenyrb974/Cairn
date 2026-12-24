@@ -114,9 +114,10 @@ go run ./cmd/cairn finance cancel -seq 12 -reason "duplicate"   # cancelling ent
 go run ./cmd/cairn finance verify             # checks that nothing was changed
 ```
 
-In the console, three pages follow who pays, when and with what: **To pay** (URSSAF and CFE deadlines computed from the `dues`
+In the console, four pages follow who pays, when and with what: **To pay** (URSSAF and CFE deadlines computed from the `dues`
 section of `finance.json`, supplier bills, one-off or repeating), **Unpaid by customers** (pending invoices of ClientXCMS and WHMCS, and
-expected payments entered by hand) and **Payments made and received** (by method and by card or account).
+expected payments entered by hand), **Payments made and received** (by method and by card or account) and **Bank** (Shine OFX and Vivid Business CAMT.053 statements,
+compared with the ledger).
 Cairn **records** payments and never sends money. URSSAF and CFE amounts are estimates.
 
 Additional permissions: `invoices:index` for ClientXCMS, `GetInvoices` and `GetInvoice` for WHMCS.

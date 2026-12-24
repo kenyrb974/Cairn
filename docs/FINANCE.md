@@ -94,7 +94,28 @@ fournisseur, puis tu l'inscris avec « Noter le paiement ».
   Ces lectures suivent la documentation et le code publics ; elles n'ont pas été essayées sur une vraie installation.
 - Les pénalités de retard ne sont pas calculées : Cairn ne sait pas si un client est un professionnel.
 
-## 6. Limites connues
+## 6. Relevés bancaires (Shine, Vivid Business)
+
+Cairn ne se connecte à aucune banque : tu exportes un relevé, tu l'importes dans **Facturation › Banque**.
+
+| Banque | Où l'exporter | Format |
+|---|---|---|
+| Shine | Comptabilité › Générer un export comptable | OFX |
+| Vivid Business | Transactions › Export › Statements | CAMT.053 (XML) |
+
+Ces deux formats sont des standards, donc ceux d'autres banques devraient passer aussi. Ils ont été testés avec des fichiers
+fictifs écrits d'après les normes, pas encore avec un vrai export de Shine ou de Vivid.
+
+- Une opération est **dans le livre** quand une écriture a le même montant, à 5 jours près. Pour une recette payée par carte ou
+  PayPal, il faut aussi le nom du client : ces paiements arrivent groupés, et les mêmes prix reviennent souvent.
+- Sinon Cairn propose l'échéance ou la facture probable. « Noter le paiement » et « Inscrire » ouvrent le formulaire déjà
+  rempli (montant, date, moyen, compte) ; rien n'est écrit dans le livre sans ta validation.
+- « Ignorer » sert aux virements entre tes comptes et aux versements groupés (Stripe, PayPal).
+- Importer deux fois la même période n'ajoute rien. « Retirer » enlève les lignes d'un relevé, jamais les écritures du livre.
+- Ni le fichier ni l'IBAN ne sont conservés. Les opérations en attente ou dans une autre devise que l'euro sont laissées de côté.
+- Fichier de 5 Mo et 20 000 opérations au plus.
+
+## 7. Limites connues
 
 - Remboursements WHMCS non importés : les saisir avec `cairn finance cancel` ou `add-receipt` négatif.
 - L'ordre des numéros suit l'ordre d'inscription ; l'affichage du livre est trié par date
@@ -105,7 +126,7 @@ fournisseur, puis tu l'inscris avec « Noter le paiement ».
 - Plafond micro (services) 83 600 € et franchise TVA services 37 500 € (seuil majoré 41 250 €),
   d'après economie.gouv.fr : valeurs à garder à jour dans `finance.json`.
 
-## 7. Hors périmètre
+## 8. Hors périmètre
 
 Émission de factures, TVA collectée et déclarations : ce sont les rôles de la facturation et
 de l'URSSAF. Les statuts au réel (EI, SASU, EURL) demandent un autre modèle de calcul et

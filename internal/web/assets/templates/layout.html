@@ -29,6 +29,7 @@
       <a href="/facturation/a-payer" {{if eq .Nav "payables"}}aria-current="page"{{end}}>{{icon "clock"}}<span>À payer</span></a>
       <a href="/facturation/impayes" {{if eq .Nav "debtors"}}aria-current="page"{{end}}>{{icon "alert"}}<span>Impayés clients</span></a>
       <a href="/facturation/reglements" {{if eq .Nav "settlements"}}aria-current="page"{{end}}>{{icon "check"}}<span>Règlements</span></a>
+      <a href="/facturation/banque" {{if eq .Nav "bank"}}aria-current="page"{{end}}>{{icon "receipt"}}<span>Banque</span></a>
       <a href="/facturation/livre" {{if eq .Nav "ledger"}}aria-current="page"{{end}}>{{icon "book"}}<span>Livre des recettes</span></a>
       {{end}}
       {{if .Viewer.CanRead "infra"}}

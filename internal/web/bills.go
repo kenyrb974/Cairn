@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -439,6 +440,7 @@ type payInput struct {
 	Reference string `json:"reference,omitempty"` // pièce justificative
 	Note      string `json:"note,omitempty"`
 	Settles   bool   `json:"settles"` // plus rien à payer, même si le montant diffère
+	Bank      string `json:"-"`       // opération bancaire d'où vient le paiement
 	Seen      int    `json:"seen"`    // champ entries de l'échéance lue : un envoi répété est refusé
 }
 
@@ -482,7 +484,12 @@ func (s *Server) due(w http.ResponseWriter, r *http.Request) (*dueSet, finance.D
 
 func (s *Server) dueForm(w http.ResponseWriter, r *http.Request) {
 	if set, d, ok := s.due(w, r); ok {
-		s.showDue(w, r, http.StatusOK, set, d, nil, "")
+		var in *payInput
+		if t, err := s.bankTx(r.Context(), r.URL.Query().Get("banque")); err == nil && d.Open() {
+			in = &payInput{Date: t.Date.Format("2006-01-02"), Amount: frAmount(max(t.Amount, -t.Amount)), Method: cmp.Or(t.Method, d.Method), Account: t.Account,
+				Reference: d.Reference, Settles: true, Bank: t.Key}
+		}
+		s.showDue(w, r, http.StatusOK, set, d, in, "")
 	}
 }
 
@@ -516,12 +523,17 @@ func (s *Server) payDue(ctx context.Context, actor string, d finance.Due, in pay
 	if utf8.RuneCountInString(in.Note) > 1000 {
 		return finance.Entry{}, errors.New("La note dépasse 1000 caractères.")
 	}
+	if in.Bank != "" {
+		if _, err := s.checkBank(ctx, in.Bank); err != nil {
+			return finance.Entry{}, err
+		}
+	}
 	l, err := s.ledgerFor(actor)
 	if err != nil {
 		return finance.Entry{}, err
 	}
 	e, err := l.PayDue(ctx, d, finance.DuePayment{Date: finance.Date{Time: day}, Amount: amt, Method: strings.TrimSpace(in.Method), Account: strings.TrimSpace(in.Account),
-		Reference: in.Reference, Note: strings.TrimSpace(in.Note), Settles: in.Settles, Seen: in.Seen})
+		Reference: in.Reference, Note: strings.TrimSpace(in.Note), Settles: in.Settles, Seen: in.Seen, Bank: in.Bank})
 	if errors.Is(err, finance.ErrDuplicate) {
 		return e, errors.New("Ce paiement vient déjà d'être enregistré : rien n'a été ajouté.")
 	}
@@ -539,7 +551,7 @@ func (s *Server) duePay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := payInput{Date: r.PostFormValue("date"), Amount: r.PostFormValue("amount"), Method: r.PostFormValue("method"), Account: r.PostFormValue("account"),
-		Reference: r.PostFormValue("reference"), Note: r.PostFormValue("note"), Settles: r.PostFormValue("settles") != ""}
+		Reference: r.PostFormValue("reference"), Note: r.PostFormValue("note"), Settles: r.PostFormValue("settles") != "", Bank: r.PostFormValue("banque")}
 	in.Seen, _ = strconv.Atoi(r.PostFormValue("seen"))
 	ctx, cancel := detached(r)
 	defer cancel()
@@ -549,6 +561,10 @@ func (s *Server) duePay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notify(r, &flash{Tone: "ok", Title: fmt.Sprintf("Paiement noté : %s, écriture n°%d.", e.Amount, e.Seq)})
+	if in.Bank != "" {
+		http.Redirect(w, r, "/facturation/banque", http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, listOf(d.Kind), http.StatusSeeOther)
 }
 

@@ -65,6 +65,28 @@ func testBills(t *testing.T, ctx context.Context, s *Store) {
 	if err != nil || len(got) != 1 || len(got[0].Invoices) != 2 || !got[0].Invoices[0].Due.Equal(r.Invoices[0].Due.Time) || !got[0].Invoices[1].Due.IsZero() {
 		t.Errorf("receivables = %+v, %v", got, err)
 	}
+	// Bank lines: known keys are kept as they are, ignored ones included.
+	tx := finance.BankTx{Key: "k1", Import: "i1", Account: "Shine", Date: day("2026-01-05"), Amount: -8500, Party: "URSSAF"}
+	if n, err := s.SaveBankTxs(ctx, []finance.BankTx{tx, {Key: "k2", Import: "i1", Date: day("2026-01-06"), Amount: 1}}); err != nil || n != 2 {
+		t.Fatalf("bank lines: %d, %v", n, err)
+	}
+	if err := s.IgnoreBankTx(ctx, "k1", "r"); err != nil {
+		t.Fatal(err)
+	}
+	tx.Import = "i2"
+	if n, err := s.SaveBankTxs(ctx, []finance.BankTx{tx, {Key: "k3", Import: "i2", Date: day("2026-01-07"), Amount: 1}}); err != nil || n != 1 {
+		t.Errorf("second import: %d, %v", n, err)
+	}
+	txs, err := s.BankTxs(ctx)
+	if err != nil || len(txs) != 3 || txs[0].Ignored != "r" || txs[0].Import != "i1" || txs[0].Amount != -8500 || !txs[0].Date.Equal(tx.Date.Time) {
+		t.Errorf("bank lines = %+v, %v", txs, err)
+	}
+	if err := s.IgnoreBankTx(ctx, "none", "r"); !errors.Is(err, finance.ErrBankTxNotFound) {
+		t.Errorf("unknown line: %v", err)
+	}
+	if n, err := s.DeleteBankImport(ctx, "i1"); err != nil || n != 2 {
+		t.Errorf("delete import: %d, %v", n, err)
+	}
 	// Paying twice from the same form is refused by the ledger's index, and
 	// the hash of an entry with the new fields survives storage.
 	l := &finance.Ledger{Store: s, Now: time.Now, Actor: "t"}

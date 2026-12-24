@@ -28,6 +28,7 @@
     <header class="card-head"><h2>Noter le paiement</h2></header>
     <form class="form form-grid" method="post" action="{{dueURL $x.Key}}/payer">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      {{with $in.Bank}}<input type="hidden" name="banque" value="{{.}}">{{end}}
       <input type="hidden" name="seen" value="{{$in.Seen}}">
       <label class="field"><span class="field-label">Montant payé (€)</span><input name="amount" value="{{print $in.Amount}}" inputmode="decimal" required></label>
       <label class="field"><span class="field-label">Date du paiement</span><input type="date" name="date" value="{{print $in.Date}}" max="{{print $d.Today}}" required></label>

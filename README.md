@@ -117,12 +117,13 @@ go run ./cmd/cairn finance verify             # vérifie que rien n'a été modi
 
 Permissions en plus : `invoices:index` pour ClientXCMS, `GetInvoices` et `GetInvoice` pour WHMCS.
 
-Dans la console, trois pages suivent qui paye, quand et avec quoi :
+Dans la console, quatre pages suivent qui paye, quand et avec quoi :
 
 - **À payer** : échéances URSSAF et CFE calculées depuis `finance.json` (section `dues`), factures fournisseurs, une fois ou répétées.
   « Noter le paiement » garde le moyen (CB, virement…), la carte ou le compte utilisé, et inscrit l'écriture dans le livre.
 - **Impayés clients** : factures en attente de ClientXCMS et WHMCS et paiements attendus saisis à la main, du plus gros retard au plus récent.
 - **Règlements** : tout ce qui est entré et sorti, par moyen de paiement et par compte.
+- **Banque** : import des relevés Shine (OFX) et Vivid Business (CAMT.053), comparés au livre ; ce qui manque s'inscrit en deux clics.
 
 Cairn **note** les paiements, il n'envoie jamais d'argent. Les montants URSSAF et CFE sont des estimations.
 

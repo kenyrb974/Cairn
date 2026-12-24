@@ -1,0 +1,80 @@
+{{define "content"}}
+{{$d := .Data}}{{$w := $.Viewer.CanWrite "billing"}}
+{{if $w}}
+<section class="card form-card">
+  <header class="card-head"><h2>Importer un relevé</h2></header>
+  {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+  <form class="form form-grid" method="post" action="/facturation/banque" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <label class="field"><span class="field-label">Compte</span><input name="account" value="{{print $d.Account}}" list="comptes" maxlength="60" placeholder="Shine, Vivid…" required></label>
+    <label class="field"><span class="field-label">Fichier OFX ou CAMT.053 (5 Mo au plus)</span><input type="file" name="file" accept=".ofx,.xml" required></label>
+    {{template "accountList" $d.Accounts}}
+    <div class="toolbar field-full"><button class="btn" type="submit">{{icon "plus"}}Importer</button></div>
+  </form>
+  <p class="hint">{{icon "lock"}}<span>Shine : Comptabilité, puis Générer un export comptable, au format OFX. Vivid Business : Transactions, puis Export, au format CAMT.053. Cairn ne se connecte pas à ta banque et ne garde ni le fichier ni l'IBAN. Importer deux fois la même période n'ajoute rien.</span></p>
+</section>
+{{end}}
+{{if not $d.Empty}}
+<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>
+<form class="filters" method="get" action="/facturation/banque">
+  <label class="field"><span class="field-label">État</span><select name="etat">{{template "options" $d.States}}</select></label>
+  <label class="field"><span class="field-label">Compte</span><select name="account">{{range $d.Froms}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{if .Value}}{{print .Label}}{{else}}{{.Label}}{{end}}</option>{{end}}</select></label>
+  <button class="btn" type="submit">Filtrer</button>
+</form>
+
+<section class="card flush">
+  <header class="card-head"><h2>Opérations bancaires</h2></header>
+  {{if $d.Rows}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Date</th><th>Compte</th><th>Qui</th><th class="num">Montant</th><th>Ce que Cairn en sait</th>{{if $w}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range $l := $d.Rows}}
+    <tr>
+      <td class="nowrap">{{day $l.Date}}</td>
+      <td>{{print $l.Account}}</td>
+      <td><span class="strong">{{dash (print $l.Party)}}</span>{{if $l.Label}}<span class="sub">{{print $l.Label}}</span>{{end}}</td>
+      <td class="num{{if neg $l.Amount}} neg{{end}}">{{money $l.Amount}}</td>
+      <td>
+        {{if $l.Entry}}<span class="badge badge-ok">Dans le livre</span><span class="sub">n° {{$l.Entry.Seq}}, {{print $l.Entry.Party}}</span>
+        {{else if $l.Ignored}}<span class="badge badge-muted">Ignorée</span><span class="sub">{{print $l.Ignored}}</span>
+        {{else if $l.Due}}<span class="badge badge-warn">Échéance probable</span><span class="sub">{{template "dueName" $l.Due}}, {{day $l.Due.Date}}</span>
+        {{else if $l.Invoice}}<span class="badge badge-warn">Facture probable</span><span class="sub">{{print $l.Invoice.Reference}}, {{print $l.Invoice.Party}}</span><span class="sub">à marquer payée dans la facturation, pas à inscrire ici</span>
+        {{else}}<span class="badge badge-muted">Rien trouvé</span>{{end}}
+      </td>
+      {{if $w}}<td>
+        {{if $l.Todo}}
+        <div class="toolbar">
+          {{if $l.Due}}<a class="btn btn-sm" href="{{dueURL $l.Due.Key}}?banque={{$l.Key}}">Noter le paiement</a>{{end}}
+          <a class="btn btn-ghost btn-sm" href="/facturation/livre/nouvelle?banque={{$l.Key}}">Inscrire</a>
+          <form method="post" action="/facturation/banque/{{$l.Key}}/ignorer">{{template "bankKeep" $}}<button class="btn btn-ghost btn-sm" type="submit">Ignorer</button></form>
+        </div>
+        {{else if not $l.Entry}}
+        <form method="post" action="/facturation/banque/{{$l.Key}}/reprendre">{{template "bankKeep" $}}<button class="btn btn-ghost btn-sm" type="submit">Remettre</button></form>
+        {{end}}
+      </td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty">{{icon "check"}}<p>Aucune opération ici.</p></div>{{end}}
+</section>
+{{template "pager" $d.Pager}}
+<p class="hint">{{icon "check"}}<span>Une opération est reconnue quand une écriture du livre a le même montant à 5 jours près, et pour un client payé par carte ou PayPal, le même nom. Les versements groupés (Stripe, PayPal…) regroupent plusieurs clients : ignore-les si leurs factures sont déjà importées.</span></p>
+
+<section class="card flush">
+  <header class="card-head"><h2>Relevés importés</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Importé le</th><th>Compte</th><th>Format</th><th>Période</th><th class="num">Opérations</th><th>Par</th>{{if $w}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
+    <tbody>{{range $d.Imports}}<tr><td class="nowrap">{{datetime .At}}</td><td>{{print .Account}}</td><td>{{print .Format}}</td><td class="nowrap">{{day .From}} – {{day .To}}</td><td class="num">{{.Count}}</td><td>{{print .By}}</td>
+      {{if $w}}<td><form method="post" action="/facturation/banque/releves/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form></td>{{end}}</tr>{{end}}</tbody>
+  </table>
+  </div>
+</section>
+{{else}}<div class="empty">{{icon "book"}}<p>Aucun relevé importé.</p></div>{{end}}
+{{end}}
+
+{{define "bankKeep"}}<input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><input type="hidden" name="etat" value="{{.Data.State}}"><input type="hidden" name="account" value="{{print .Data.From}}"><input type="hidden" name="page" value="{{.Data.Pager.Page}}">{{end}}
+{{define "dueName"}}{{if .Origin}}{{.Party}} {{.Label}}{{else}}{{print .Party}}{{with .Label}} {{print .}}{{end}}{{end}}{{end}}
