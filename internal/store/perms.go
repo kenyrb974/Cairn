@@ -25,6 +25,9 @@ const (
 	PermSettings  = "settings"  // configuration: sources, tasks, alerts, finance; administrators only
 	// Installed extensions; write: install, approve, configure, remove.
 	PermExtensions = "extensions"
+	// Automations; write: create, change, remove. A rule also asks for the
+	// right to read what it watches.
+	PermAutomations = "automations"
 )
 
 const writeSuffix = ":write"
@@ -64,13 +67,13 @@ var Roles = slices.Concat(JobRoles, AreaRoles)
 // permission, those added later included.
 var rolePerms = map[string][]string{
 	RoleCEO: {PermIssues, PermCustomers + writeSuffix, PermTickets + writeSuffix, PermFinance + writeSuffix, PermInfra, PermNetwork,
-		PermStatus + writeSuffix, PermAudit, PermSources, PermUsers, PermExtensions},
+		PermStatus + writeSuffix, PermAudit, PermSources, PermUsers, PermExtensions, PermAutomations + writeSuffix},
 	RoleAccountant: {PermCustomers, PermFinance + writeSuffix},
 	RoleStaff:      {PermIssues, PermCustomers + writeSuffix, PermTickets + writeSuffix, PermInfra, PermNetwork, PermStatus + writeSuffix},
-	RoleTech:       {PermIssues, PermInfra + writeSuffix, PermNetwork + writeSuffix, PermStatus + writeSuffix, PermSources},
+	RoleTech:       {PermIssues, PermInfra + writeSuffix, PermNetwork + writeSuffix, PermStatus + writeSuffix, PermSources, PermAutomations + writeSuffix},
 
 	RoleBilling: {PermIssues, PermCustomers + writeSuffix, PermFinance + writeSuffix},
-	RoleInfra:   {PermIssues, PermInfra + writeSuffix, PermStatus + writeSuffix},
+	RoleInfra:   {PermIssues, PermInfra + writeSuffix, PermStatus + writeSuffix, PermAutomations + writeSuffix},
 	RoleNetwork: {PermIssues, PermNetwork + writeSuffix},
 }
 

@@ -1,0 +1,86 @@
+{{define "content"}}
+{{$d := .Data}}{{$t := $d.Trigger}}{{$x := $d.Rule}}
+{{with $d.Preview}}
+<section class="card flush" id="essai">
+  <header class="card-head"><h2>Résultat de l'essai</h2><span class="badge badge-info">Rien n'a été envoyé ni enregistré</span></header>
+  {{if .Event}}
+    {{if not .Days}}<div class="empty">{{icon "clock"}}<p>Cairn n'a pas encore deux jours de relevés à comparer : l'essai ne peut rien montrer.</p></div>
+    {{else if .Lines}}
+    <div class="table-wrap"><table class="table"><thead><tr><th>Relevé du</th><th>Ce que Cairn aurait vu</th></tr></thead><tbody>
+      {{range .Lines}}<tr><td>{{datetime .At}}</td><td class="wrap">{{print (lineName .Text)}}{{lineText .Text}}</td></tr>{{end}}
+    </tbody></table></div>
+    {{else}}<div class="empty">{{icon "check"}}<p>Rien de tel dans les relevés comparés.</p></div>{{end}}
+    {{if .Days}}<p class="card-foot muted">Relevés comparés d'un jour à l'autre, sur {{.Days}} jour(s). Ce qui est arrivé et reparti le même jour n'y est pas, et les heures choisies ne sont pas prises en compte.</p>{{end}}
+  {{else}}
+    {{if .Objects}}
+    <div class="table-wrap"><table class="table"><thead><tr><th>Nom</th><th>En ce moment</th><th>Verdict</th></tr></thead><tbody>
+      {{range .Objects}}<tr><td class="strong">{{print .Name}}</td><td class="wrap">{{.Value}}</td><td>{{if .Old}}<span class="badge badge-muted">Mesure trop ancienne</span>{{else if .Match}}<span class="badge badge-warn">Concerné</span>{{else}}<span class="badge badge-ok">Rien à signaler</span>{{end}}</td></tr>{{end}}
+    </tbody></table></div>
+    {{if .Match}}<p class="card-foot muted">{{if $x.Minutes}}Le message partirait si cela dure encore au moins {{$x.Minutes}} min.{{else}}Le message partirait tout de suite.{{end}} Les heures choisies ne sont pas prises en compte ici.</p>{{end}}
+    {{else}}<div class="empty">{{icon "search"}}<p>Cairn ne connaît rien de tel pour l'instant : cette automatisation n'aurait rien à regarder.</p></div>{{end}}
+  {{end}}
+  {{with $d.Sample}}<div class="card-foot"><p class="field-label">Exemple de message</p><p class="prose">{{print .}}</p>{{if $d.Preview.Channels}}<p class="muted small">Il partirait sur : {{names $d.Preview.Channels}}</p>{{else}}<p class="muted small">Aucune alerte n'est réglée : il ne partirait nulle part.</p>{{end}}</div>{{end}}
+</section>
+{{end}}
+
+<section class="card form-card">
+  {{template "formError" $d.Error}}
+  <form class="form" method="post" action="{{$d.Action}}">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="version" value="{{$x.Version}}">
+    <input type="hidden" name="quand" value="{{$t.ID}}">
+    <label class="field"><span class="field-label">Nom de l'automatisation</span><input name="name" value="{{if and $d.New (eq $x.Name $t.Label)}}{{$x.Name}}{{else}}{{print $x.Name}}{{end}}" maxlength="80" required></label>
+
+    <h2>Quand</h2>
+    <p><strong>{{$t.Label}}</strong><span class="sub">{{$t.Desc}}</span></p>
+    <div class="form-grid">
+      {{if $t.Threshold}}<label class="field"><span class="field-label">À partir de ({{print $t.Unit}})</span><input name="threshold" value="{{$d.Threshold}}" inputmode="decimal" maxlength="8" required></label>{{end}}
+      {{if not $t.Event}}
+      <label class="field"><span class="field-label">Pendant au moins (minutes, 0 : tout de suite)</span><input type="number" name="minutes" value="{{$x.Minutes}}" min="0" max="1440" required></label>
+      <label class="field"><span class="field-label">Sur quoi</span><select name="target"><option value="">Tout</option>{{range $d.Targets}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
+      {{end}}
+    </div>
+
+    <h2>À condition que</h2>
+    <div class="form-grid">
+      {{if $t.Event}}<label class="field"><span class="field-label">Le texte contient (vide : tout)</span><input name="name_has" value="{{print $x.NameHas}}" maxlength="100"></label>{{end}}
+      {{if $t.Severity}}<label class="field"><span class="field-label">Gravité</span><select name="severity"><option value="">Toutes</option>{{range $d.Severities}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}{{if ne .Value "high"}} ou plus{{end}}</option>{{end}}</select></label>{{end}}
+      <label class="field"><span class="field-label">Pas avant (vide : à toute heure)</span><input type="time" name="from" value="{{$x.From}}"></label>
+      <label class="field"><span class="field-label">Pas après</span><input type="time" name="to" value="{{$x.To}}"></label>
+    </div>
+    <fieldset class="checks checks-row"><legend class="field-label">Jours</legend>
+      {{range $d.Days}}<label class="check"><input type="checkbox" name="day" value="{{.N}}"{{if .Checked}} checked{{end}}><span>{{.Label}}</span></label>{{end}}
+    </fieldset>
+    <p class="hint">{{icon "clock"}}<span>{{if $t.Event}}En dehors de ces heures, l'événement est ignoré.{{else}}En dehors de ces heures, Cairn attend : si le problème est toujours là à la reprise, il prévient.{{end}}</span></p>
+
+    <h2>Alors</h2>
+    <fieldset class="checks"><legend class="field-label">Écrire</legend>
+      <label class="check"><input type="radio" name="where" value="all"{{if not $x.Channels}} checked{{end}}><span>Partout<span class="sub">Sur toutes les alertes réglées dans Cairn, même celles ajoutées plus tard.</span></span></label>
+      {{if $d.Channels}}<label class="check"><input type="radio" name="where" value="some"{{if $x.Channels}} checked{{end}}><span>Seulement là où c'est coché</span></label>
+      {{range $d.Channels}}<label class="check check-sub"><input type="checkbox" name="channel" value="{{.Name}}"{{if .Checked}} checked{{end}}{{if .Gone}} disabled{{end}}><span>{{print .Name}}{{if .Gone}}<span class="sub">Cette alerte n'existe plus : choisis-en une autre.</span>{{end}}</span></label>{{end}}{{end}}
+    </fieldset>
+    <label class="field"><span class="field-label">Consigne ajoutée au message (facultatif)</span><textarea name="note" rows="2" maxlength="500" placeholder="Par exemple : redémarrer le serveur de sauvegarde, puis prévenir l'équipe">{{print $x.Note}}</textarea></label>
+    {{if not $t.Event}}
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Tant que cela dure, le rappeler</span><select name="repeat">{{template "options" $d.Repeats}}</select></label>
+    </div>
+    <label class="check"><input type="checkbox" name="resolved" value="1"{{if $x.Resolved}} checked{{end}}><span>Prévenir aussi quand tout redevient normal</span></label>
+    {{end}}
+
+    <h2>État</h2>
+    <fieldset class="checks"><legend class="sr-only">État</legend>
+      <label class="check"><input type="radio" name="mode" value="on"{{if eq (print $x.Mode) "on"}} checked{{end}}><span>Active</span></label>
+      <label class="check"><input type="radio" name="mode" value="observe"{{if eq (print $x.Mode) "observe"}} checked{{end}}><span>Observer seulement<span class="sub">Cairn note dans l'historique ce qu'il aurait envoyé, sans écrire à personne.</span></span></label>
+      <label class="check"><input type="radio" name="mode" value="off"{{if eq (print $x.Mode) "off"}} checked{{end}}><span>En pause</span></label>
+    </fieldset>
+
+    {{if $d.Own}}<p class="hint">{{icon "megaphone"}}<span>Cairn prévient déjà tout seul des systèmes qui ne répondent plus et des anomalies critiques, sur les alertes qui les demandent. Avec cette automatisation, tu peux recevoir deux messages.</span></p>{{end}}
+    <div class="toolbar">
+      <button class="btn" type="submit">{{icon "check"}}Enregistrer</button>
+      <button class="btn btn-ghost" type="submit" name="try" value="1">{{icon "search"}}Essayer sans rien envoyer</button>
+      <a class="btn btn-ghost" href="/systeme/automatisations">Annuler</a>
+      {{if not $d.New}}<button class="btn btn-ghost push" type="submit" formnovalidate formaction="/systeme/automatisations/regles/{{$x.ID}}/retirer">Retirer</button>{{end}}
+    </div>
+  </form>
+</section>
+{{end}}

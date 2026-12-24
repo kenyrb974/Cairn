@@ -21,6 +21,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 	)
 	s, st, f, h := liveServer(t)
 	withConsoleSettings(t, s, st)
+	withAutomations(t, s, st)
 	s.loginLimiter = newLimiter(1000, 1000) // one login per role
 	service := "/facturation/services/" + url.PathEscape("clientxcms:main:101")
 	customer := "/facturation/clients/" + url.PathEscape("clientxcms:main:1")
@@ -75,6 +76,8 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/systeme/api":                 {},
 		settingsHome:                   {}, sourcesPath: {}, sourcesPath + "/main": {}, sourcesPath + "/nouveau?type=whmcs": {},
 		tasksPath: {}, alertsPath: {}, alertsPath + "/nouveau?type=email": {}, financePath: {}, appearancePath: {}, appearancePath + "/distribution.zip": {}, selfBackupPath: {}, signInPath: {},
+		automationsPath: {ceo, tech, infra}, automationHistoryPath: {ceo, tech, infra},
+		automationsPath + "/nouvelle?quand=sold_memory": {ceo, tech, infra}, automationsPath + "/regles/ram": {ceo, tech, infra},
 	}
 	forms := map[string][]string{
 		ticketsPath + "/x/client":               {ceo, staff},
@@ -108,6 +111,8 @@ func TestRolesOnEveryPage(t *testing.T) {
 		alertsPath: {}, alertsPath + "/nouveau": {}, alertsPath + "/x": {}, alertsPath + "/x/retirer": {}, financePath: {}, financePath + "/fichier": {}, appearancePath: {},
 		signInPath: {}, signInPath + "/fournisseurs": {}, signInPath + "/fournisseurs/x/retirer": {}, "/systeme/comptes/ops/externe/retirer": {},
 		selfBackupPath: {}, selfBackupPath + "/lancer": {}, selfBackupPath + "/verifier": {},
+		automationsPath + "/nouvelle": {ceo, tech, infra}, automationsPath + "/regles/x": {ceo, tech, infra},
+		automationsPath + "/regles/x/mode": {ceo, tech, infra}, automationsPath + "/regles/x/retirer": {ceo, tech, infra},
 		"/systeme/extensions": {}, "/systeme/extensions/mises-a-jour": {}, "/systeme/extensions/org.cairn.x/approuver": {},
 		"/systeme/comptes": {}, "/systeme/comptes/ops/roles": {}, "/systeme/comptes/ops/desactiver": {},
 		customer + "/espace/inviter": {ceo, staff, billing}, customer + "/espace/x/retirer": {ceo, staff, billing},

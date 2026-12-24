@@ -725,6 +725,9 @@ var ruleTextFR = map[string]string{
 	"D13": "Source de sauvegarde sans sauvegarde assez récente",
 }
 
+// RuleText is the French text of an anomaly's code, "" when unknown.
+func RuleText(code string) string { return ruleTextFR[code] }
+
 // --- audit ----------------------------------------------------------------
 
 type auditData struct {

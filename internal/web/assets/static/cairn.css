@@ -625,3 +625,10 @@ details.card-foot .table-wrap { margin: 0 -20px -12px; border-top: 1px solid var
   .portal .nav { flex-wrap: wrap; overflow-x: visible; }
   .portal .sidebar-foot { display: flex; flex-flow: row wrap; align-items: center; width: 100%; margin-top: 0; padding: 0 8px; }
 }
+
+/* Automations */
+.checks-row { flex-direction: row; flex-wrap: wrap; gap: 8px 18px; }
+.checks-row legend { float: left; width: 100%; }
+.check-sub { margin-left: 26px; }
+.auto-table .wrap { min-width: 150px; }
+.auto-table .row-actions { justify-content: flex-end; }

@@ -344,6 +344,7 @@ func TestDemoServe(t *testing.T) {
 	demoExtension(t, s, st)
 	x, d := demoTickets(time.Now())
 	s.Operator = ticketOperator{s.Operator, []core.TicketReader{x, d}}
+	demoAutomations(t, s, st)
 	if portalAddr := os.Getenv("CAIRN_PORTAL_DEMO"); portalAddr != "" {
 		demoPortal(t, s, st, portalAddr)
 	}

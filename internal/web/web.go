@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/automate"
 	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/cflink"
 	"github.com/kenyrb974/cairn/internal/core"
@@ -95,6 +96,8 @@ type Server struct {
 	Running    *extension.Supervisor
 	// SelfBackup saves Cairn itself (nil: it cannot).
 	SelfBackup *selfbackup.Service
+	// Automations applies the rules of the team (nil: none).
+	Automations *automate.Engine
 	// GitHub publishes extensions (nil: api.github.com).
 	GitHub *extension.GitHub
 	// Base, when it ends, makes the actions stop at their next step: Cairn
@@ -263,6 +266,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	s.selfBackupRoutes(mux)
 	s.statusRoutes(mux) // Communication
 	s.extensionRoutes(mux)
+	s.automationRoutes(mux)
 
 	// Addresses of earlier versions, for bookmarks.
 	for old, now := range legacyPaths {

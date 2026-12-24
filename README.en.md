@@ -343,6 +343,12 @@ go run ./cmd/cairn alert test                 # sends a test message to every ch
 go run ./cmd/cairn web -refresh 15m           # watches continuously
 ```
 
+## Automations
+
+Your own rules, written in the console (Settings, Automations): "when a backup fails, write to Discord", with a threshold,
+a duration, hours, a trial that sends nothing and a history. They send messages and nothing else.
+Details: [docs/AUTOMATIONS.md](docs/AUTOMATIONS.md) (in French).
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

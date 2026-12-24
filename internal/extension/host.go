@@ -353,7 +353,7 @@ func issuesOf(inv *core.Inventory) []protocol.Issue {
 }
 
 func issueOf(f drift.Finding) protocol.Issue {
-	i := protocol.Issue{Code: f.Code, Severity: string(f.Severity), Message: f.Message}
+	i := protocol.Issue{Code: f.Code, Severity: string(f.Severity), Message: f.Message, Target: f.Source}
 	for _, r := range []*core.SourceRef{f.Service, f.Server, f.DNS, f.Node, f.Backup} {
 		if r != nil {
 			i.Target = r.String()

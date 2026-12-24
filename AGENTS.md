@@ -82,6 +82,7 @@ La CI vérifie aussi `gofmt` avec la version de Go de `go.mod` ; une version plu
 | Sauvegardes | `docs/BACKUPS.md` |
 | Sauvegarder et restaurer Cairn lui-même | `docs/RESTORE.md` |
 | Page de statut, annonces, incidents | `docs/STATUS.md` |
+| Automatisations | `docs/AUTOMATIONS.md` |
 | Extensions | `docs/EXTENSIONS.md` |
 | Espace client et son API | `docs/PORTAL.md` |
 | Tickets de support | `docs/TICKETS.md` |

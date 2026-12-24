@@ -63,9 +63,12 @@ func wantsEvent(m *Manifest, granted []string, typ string) bool {
 	return p == "" || slices.Contains(granted, p)
 }
 
-// Publish hands events to the extensions that asked for them.
+// Publish hands events to Listen, and to the extensions that asked for them.
 func (s *Supervisor) Publish(events ...protocol.Event) {
 	s.init()
+	if s.Listen != nil {
+		s.Listen(events...)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, r := range s.runners {

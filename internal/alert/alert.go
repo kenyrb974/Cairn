@@ -11,6 +11,7 @@ package alert
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -33,7 +34,10 @@ const (
 	// KindExtension: sent by an extension, or about one that stopped working.
 	KindExtension Kind = "extension"
 	KindExpiry    Kind = "expiry" // a domain name or a certificate that ends soon
-	KindTest      Kind = "test"   // `cairn alert test`, sent to every channel
+	// KindRule: written by an automation, which chooses its channels itself.
+	// Not in Kinds: no channel subscribes to it.
+	KindRule Kind = "rule"
+	KindTest Kind = "test" // `cairn alert test`, sent to every channel
 )
 
 var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindExtension}
@@ -304,6 +308,40 @@ func (m *Monitor) Extension(ctx context.Context, name, title string, lines []str
 		return
 	}
 	m.send(ctx, Event{Kind: KindExtension, Title: "extension " + name + " : " + title, Lines: lines, Resolved: resolved, Time: m.now()})
+}
+
+// ErrNoChannel: the channel was removed, or does not work any more.
+var ErrNoChannel = errors.New("this channel is no longer set")
+
+// Names lists the channels.
+func (m *Monitor) Names() []string {
+	if m == nil {
+		return nil
+	}
+	var out []string
+	for _, n := range m.channels() {
+		out = append(out, n.Name())
+	}
+	return out
+}
+
+// SendTo writes to one channel by name, whatever it subscribes to.
+func (m *Monitor) SendTo(ctx context.Context, channel string, e Event) error {
+	if m == nil {
+		return ErrNoChannel
+	}
+	for _, n := range m.channels() {
+		if n.Name() == channel {
+			c, cancel := context.WithTimeout(ctx, 20*time.Second)
+			defer cancel()
+			e.App = m.app()
+			if e.Time.IsZero() {
+				e.Time = m.now()
+			}
+			return n.Send(c, e)
+		}
+	}
+	return ErrNoChannel
 }
 
 // send delivers to every channel that wants the kind. A channel that

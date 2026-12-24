@@ -422,6 +422,12 @@ go run ./cmd/cairn drift -alert               # pour une tâche planifiée : env
 go run ./cmd/cairn web -refresh 15m           # surveille en continu
 ```
 
+## Automatisations
+
+Tes propres règles, écrites dans la console (Réglages, Automatisations) : « quand une sauvegarde échoue, écris sur Discord »,
+avec un seuil, une durée, des heures, un essai sans rien envoyer et un historique. Elles envoient des messages et rien d'autre.
+Détails : [docs/AUTOMATIONS.md](docs/AUTOMATIONS.md).
+
 ## Licence
 
 Apache License 2.0. Voir [LICENSE](LICENSE) et [NOTICE](NOTICE).

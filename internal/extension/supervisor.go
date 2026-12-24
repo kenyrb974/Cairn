@@ -63,6 +63,9 @@ type Supervisor struct {
 	// AllowUnconfined starts extensions on a machine that cannot isolate them.
 	AllowUnconfined bool
 	Timing          Timing
+	// Listen also receives every event of the bus (nil: nobody). It must
+	// return at once.
+	Listen func(...protocol.Event)
 
 	wake    chan struct{}
 	initOne sync.Once

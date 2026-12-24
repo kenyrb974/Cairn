@@ -18,7 +18,8 @@ import (
 // version and marks. A new collection must be added here, or it would not
 // be saved: TestCollectionsAreListed checks it.
 var collections = []string{
-	"api_tokens", "audit", "bank_txs", "bill_skips", "bills", "cloudflare_accounts", "expiries",
+	"api_tokens", "audit", "automation_memory", "automation_rules", "automation_runs", "bank_txs", "bill_skips", "bills",
+	"cloudflare_accounts", "expiries",
 	"extension_data", "extension_status", "extensions", "host_links", "inventories", "ledger",
 	"portal_accesses", "portal_accounts", "portal_invites", "portal_settings", "portal_tokens",
 	"receivables", "settings", "status_components", "status_notices", "status_page", "status_periods",

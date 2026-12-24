@@ -18,6 +18,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/action"
 	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/automate"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
@@ -168,6 +169,13 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			instCtx, cancelInst := context.WithTimeout(context.Background(), 5*time.Minute)
 			sess.dist.Install(instCtx, srv.Extensions, logf)
 			cancelInst()
+			if as, ok := st.(automate.Store); ok {
+				srv.Automations = &automate.Engine{Store: as, Inventory: st.LatestInventory, Loc: loc, Logf: logf, Channels: alerts.Names, Issue: web.RuleText,
+					Send: func(ctx context.Context, channel string, m automate.Message) error {
+						return alerts.SendTo(ctx, channel, alert.Event{Kind: alert.KindRule, Title: m.Title, Lines: m.Lines, Resolved: m.Resolved})
+					}}
+				ext.Listen = srv.Automations.Publish
+			}
 		}
 		hasCtx, cancelHas := context.WithTimeout(context.Background(), 30*time.Second)
 		hasAccounts, err := srv.HasAccounts(hasCtx)
@@ -192,6 +200,9 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		loops.Go(func() { sched.Loop(ctx) })
 		if ext != nil {
 			loops.Go(func() { ext.Run(ctx) })
+		}
+		if srv.Automations != nil {
+			loops.Go(func() { srv.Automations.Run(ctx) })
 		}
 
 		hs := &http.Server{

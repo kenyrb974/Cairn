@@ -1,0 +1,56 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "automations"}}
+{{if not $d.Channels}}<div class="banner banner-warn inline">{{icon "megaphone"}}<div>Aucune alerte n'est réglée : les automatisations sont notées ici, mais personne ne reçoit de message.{{if .Viewer.CanRead "settings"}} <a href="/systeme/reglages/alertes">Choisir où écrire</a>{{else}} Un administrateur peut choisir où écrire, dans la configuration.{{end}}</div></div>{{end}}
+{{if not $d.Reads}}<div class="banner banner-warn inline">{{icon "clock"}}<div>Aucune lecture automatique n'est active : Cairn ne peut pas remarquer un changement tout seul.{{if .Viewer.CanRead "settings"}} <a href="/systeme/reglages/taches">Activer les tâches</a>{{end}}</div></div>{{end}}
+<section class="card flush">
+  <header class="card-head"><h2>Tes automatisations</h2>{{if and $write $d.Rules}}<a class="btn btn-sm" href="#ajouter">{{icon "plus"}}Ajouter</a>{{end}}</header>
+  {{if $d.Rules}}
+  <div class="table-wrap">
+  <table class="table auto-table">
+    <thead><tr><th>Nom</th><th>Quand</th><th>Alors</th><th>Dernière fois</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {{range $d.Rules}}
+    <tr>
+      <td class="wrap"><span class="strong">{{print .Name}}</span><br><span class="badge badge-{{.Tone}}">{{.Label}}</span></td>
+      <td class="wrap">{{.When}}{{range .Conditions}}<span class="sub">{{.}}</span>{{end}}</td>
+      <td class="wrap small">{{if .Channels}}Écrire sur <strong>{{names .Channels}}</strong>{{else}}Écrire sur toutes les alertes réglées{{end}}</td>
+      <td class="small">{{if .Last.IsZero}}<span class="muted">Jamais</span>{{else}}<a href="/systeme/automatisations/historique?regle={{.ID}}">{{datetime .Last}}</a>{{end}}</td>
+      <td>{{if $write}}<div class="row-actions">
+        <a class="btn btn-ghost btn-sm" href="/systeme/automatisations/regles/{{.ID}}">Régler</a>
+        <form method="post" action="/systeme/automatisations/regles/{{.ID}}/mode"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="version" value="{{.Version}}">{{if eq (print .Mode) "off"}}<button class="btn btn-ghost btn-sm" type="submit" name="on" value="1">Activer</button>{{else}}<button class="btn btn-ghost btn-sm" type="submit">Mettre en pause</button>{{end}}</form>
+      </div>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <div class="empty">{{icon "play"}}<p>Aucune automatisation pour l'instant.{{if $write}} Choisis ci-dessous ce que Cairn doit guetter.{{end}}</p></div>
+  {{end}}
+  {{if $d.Hidden}}<p class="card-foot muted">{{num $d.Hidden}} automatisation(s) portent sur des pages que ton rôle n'ouvre pas : elles ne sont pas montrées.</p>{{end}}
+</section>
+
+{{if $write}}
+<section class="card flush" id="ajouter">
+  <header class="card-head"><h2>Préviens-moi quand…</h2></header>
+  <div class="table-wrap">
+  <table class="table auto-table">
+    {{range $d.Groups}}
+    <thead><tr><th colspan="2">{{.Label}}</th></tr></thead>
+    <tbody>
+    {{range .List}}
+    <tr><td class="wrap"><span class="strong">{{.Label}}</span><span class="sub">{{.Desc}}</span></td><td><div class="row-actions"><a class="btn btn-ghost btn-sm push" href="/systeme/automatisations/nouvelle?quand={{.ID}}">{{icon "plus"}}Choisir</a></div></td></tr>
+    {{end}}
+    </tbody>
+    {{end}}
+  </table>
+  </div>
+  <p class="card-foot muted">Une automatisation écrit des messages et rien d'autre : elle ne touche ni aux serveurs, ni aux clients, ni à la facturation.</p>
+</section>
+{{end}}
+
+<section class="card flush">
+  <header class="card-head"><h2>Ce qu'elles ont fait</h2>{{if $d.Runs}}<a href="/systeme/automatisations/historique">Tout l'historique</a>{{end}}</header>
+  {{template "automationRuns" $d.Runs}}
+</section>
+{{end}}

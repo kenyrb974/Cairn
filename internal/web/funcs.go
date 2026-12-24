@@ -73,7 +73,10 @@ func (s *Server) funcs() template.FuncMap {
 		"stageLabel":   func(st status.Stage) string { return stageLabels[st] },
 		"noticeKind":   func(k status.Kind) string { return kindLabels[k] },
 		"banners":      s.consoleBanners,
-		"names":        func(list []string) string { return strings.Join(list, ", ") }, // written by operators: never translated
+		// "chloe-smp : text of an anomaly": the name is printed, the text translated
+		"lineName": func(l string) string { return l[:lineText(l)] },
+		"lineText": func(l string) string { return l[lineText(l):] },
+		"names":    func(list []string) string { return strings.Join(list, ", ") }, // written by operators: never translated
 		// extensions: what they wrote is printed, never translated
 		"extTone": func(t string) string {
 			if t == "error" {
@@ -127,7 +130,7 @@ func (s *Server) funcsFor(lang string) template.FuncMap {
 		return m
 	}
 	m["tr"] = c.value
-	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "stateLabel", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "powerLabel", "machineType", "hostMethod", "problemLabel"} {
+	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "stateLabel", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "powerLabel", "machineType", "hostMethod", "problemLabel", "lineText"} {
 		if fn, ok := m[name]; ok {
 			m[name] = translated(fn, c)
 		}
