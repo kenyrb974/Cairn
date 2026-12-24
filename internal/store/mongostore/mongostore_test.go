@@ -146,4 +146,36 @@ func TestMongoStore(t *testing.T) {
 	if _, err := s.UserByName(ctx, "nobody"); err != store.ErrNotFound {
 		t.Fatalf("unknown account: %v", err)
 	}
+
+	// Two-factor login: on, steps only move forward, recovery codes once, off.
+	since := time.Now().UTC().Truncate(time.Millisecond)
+	if err := s.SetTOTP(ctx, "keny", "JBSWY3DPEHPK3PXP", &since, []string{"h1", "h2"}); err != nil {
+		t.Fatal(err)
+	}
+	acc, _ = s.UserByName(ctx, "keny")
+	if !acc.HasTOTP() || acc.TOTPSince == nil || !acc.TOTPSince.Equal(since) || len(acc.RecoveryCodes) != 2 {
+		t.Fatalf("2FA round-trip: %+v", acc)
+	}
+	for step, want := range []bool{true, false, true} { // steps 100, 100, 101
+		ok, err := s.UseTOTPStep(ctx, "keny", int64(100+max(step-1, 0)))
+		if err != nil || ok != want {
+			t.Fatalf("UseTOTPStep #%d: %v %v, want %v", step, ok, err, want)
+		}
+	}
+	if ok, _ := s.UseTOTPStep(ctx, "keny", 99); ok {
+		t.Fatal("an older step was accepted")
+	}
+	if ok, err := s.UseRecoveryCode(ctx, "keny", "h1"); !ok || err != nil {
+		t.Fatalf("recovery code: %v %v", ok, err)
+	}
+	if ok, _ := s.UseRecoveryCode(ctx, "keny", "h1"); ok {
+		t.Fatal("a recovery code worked twice")
+	}
+	if err := s.SetTOTP(ctx, "keny", "", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	acc, _ = s.UserByName(ctx, "keny")
+	if acc.HasTOTP() || acc.TOTPSince != nil || len(acc.RecoveryCodes) != 0 || acc.TOTPLastStep != 0 {
+		t.Fatalf("after 2FA off: %+v", acc)
+	}
 }

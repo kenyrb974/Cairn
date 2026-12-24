@@ -38,17 +38,22 @@ func (s *Server) audited(ctx context.Context, actor, act, target, detail string,
 // --- my account --------------------------------------------------------------------------
 
 type accountData struct {
-	User  store.User
-	Error string
+	User      store.User
+	Error     string // password form
+	TOTPError string // two-factor forms
+	CodesLeft int
+	Required  bool
 }
 
-func (s *Server) accountView(r *http.Request, problem string) view {
+func (s *Server) accountView(r *http.Request, problem, totpProblem string) view {
 	_, snap, _ := s.loadInventory(r.Context())
-	return view{Title: "Mon compte", Nav: "account", Snapshot: snap, Data: accountData{User: viewerOf(r).User, Error: problem}}
+	u := viewerOf(r).User
+	return view{Title: "Mon compte", Nav: "account", Snapshot: snap, Back: "/compte", Data: accountData{User: u, Error: problem,
+		TOTPError: totpProblem, CodesLeft: len(u.RecoveryCodes), Required: s.RequireTOTP}}
 }
 
 func (s *Server) account(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusOK, "account", s.accountView(r, ""))
+	s.render(w, r, http.StatusOK, "account", s.accountView(r, "", ""))
 }
 
 func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
@@ -60,24 +65,24 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	current, next, again := r.PostFormValue("current"), r.PostFormValue("new"), r.PostFormValue("again")
 	if !s.loginLimiter.allow("pw:"+v.Name(), s.Now()) {
-		s.render(w, r, http.StatusTooManyRequests, "account", s.accountView(r, "Trop de tentatives. Réessaie dans une minute."))
+		s.render(w, r, http.StatusTooManyRequests, "account", s.accountView(r, "Trop de tentatives. Réessaie dans une minute.", ""))
 		return
 	}
 	if !store.CheckPassword(v.User.PasswordHash, current) {
-		s.render(w, r, http.StatusUnprocessableEntity, "account", s.accountView(r, "Mot de passe actuel incorrect."))
+		s.render(w, r, http.StatusUnprocessableEntity, "account", s.accountView(r, "Mot de passe actuel incorrect.", ""))
 		return
 	}
 	if next != again {
-		s.render(w, r, http.StatusUnprocessableEntity, "account", s.accountView(r, "Les deux nouveaux mots de passe sont différents."))
+		s.render(w, r, http.StatusUnprocessableEntity, "account", s.accountView(r, "Les deux nouveaux mots de passe sont différents.", ""))
 		return
 	}
 	if next == current {
-		s.render(w, r, http.StatusUnprocessableEntity, "account", s.accountView(r, "Le nouveau mot de passe doit être différent de l'actuel."))
+		s.render(w, r, http.StatusUnprocessableEntity, "account", s.accountView(r, "Le nouveau mot de passe doit être différent de l'actuel.", ""))
 		return
 	}
 	hash, err := store.HashPassword(next)
 	if err != nil {
-		s.render(w, r, http.StatusUnprocessableEntity, "account", s.accountView(r, fmt.Sprintf("Mot de passe trop court : %d caractères au moins.", store.MinPasswordLen)))
+		s.render(w, r, http.StatusUnprocessableEntity, "account", s.accountView(r, fmt.Sprintf("Mot de passe trop court : %d caractères au moins.", store.MinPasswordLen), ""))
 		return
 	}
 	ctx, cancel := detached(r)

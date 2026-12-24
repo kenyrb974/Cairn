@@ -201,6 +201,36 @@ Une règle dont une source a échoué est marquée « non évaluée ». Sortie e
 3. **Exécution** : Cairn agit d'abord sur la facturation, qui propage normalement vers le panel via son module. Il relit ensuite le panel ; si l'état n'a pas suivi, il propose (nouvelle confirmation) d'agir directement sur le panel.
 4. **Journal** : une entrée avant l'action (intention) et une après (résultat), voir section 6.
 
+### 5.4 Tâches planifiées (`cairn tasks`, `cairn web -tasks`)
+
+Fichier `tasks.json` (modèle `tasks.example.json`, ignoré par git), séparé de `cairn.json`. Une tâche absente ou `"disabled": true` ne tourne pas. Plannings : `every 15m` (au moins 1 min), `daily 06:00`, `weekly mon 07:00`, à l'heure de `time_zone` (heure d'été comprise).
+
+| Tâche | Effet |
+|---|---|
+| `inventory` | relit les sources et enregistre l'inventaire (fait double emploi avec `cairn web -refresh` : l'un ou l'autre) |
+| `finance_sync` | importe les factures payées dans le livre des recettes, sans doublon |
+| `drift_report` | inventaire puis rapport d'écarts, écrit dans `reports_dir` |
+| `weekly_report` | sources, écarts, recettes de la semaine et du mois, bilan du journal d'audit sur 7 jours |
+| `overdue` | suspension des impayés (5.5) |
+
+- Une tâche à la fois, sous le même verrou que les actions de la console : une tâche et une action ne touchent jamais les sources en même temps. Un passage manqué (machine en veille) est fait une fois, pas rattrapé.
+- Chaque passage est au journal : `actor` = `cairn:tasks`, `action` = `task.<nom>`, `step` = `done` ou `failed`, résumé en `detail`.
+- Les rapports sont des fichiers `<tâche>-<date>.txt` et `.json` (droits 0600 : ils nomment des clients). Ils passent par une interface `Publisher`, avec le drapeau `Alert` posé quand un humain doit regarder.
+- Alertes (D9) : une tâche en échec, et un passage `overdue` arrêté par le disjoncteur ou resté en « facturation seule », partent en événement `action`. Chaque inventaire enregistré par une tâche passe par le même `Monitor` que la console. `cairn tasks run` n'envoie que les échecs, faute de mémoire d'un passage à l'autre.
+- Un seul processus doit faire tourner les tâches (`cairn web -tasks` ou `cairn tasks serve`), sinon elles passent deux fois.
+
+### 5.5 Suspension des impayés (tâche `overdue`, paquet `internal/overdue`)
+
+Candidat : service `active`, avec une échéance, d'une source de facturation lue sans erreur, dont l'échéance est dépassée d'au moins `grace_days` jours. Les plus anciens passent en premier.
+
+- **Simulation par défaut** (`"mode": "simulation"`) : le rapport dit ce qui serait fait, rien n'est écrit nulle part. Seul `"mode": "apply"` agit ; aucun champ JSON `apply` n'existe. `cairn tasks run -name overdue -simulate` force la simulation.
+- **Plafond** : au plus `max_per_run` suspensions par passage (5 par défaut, 50 au plus) ; le reste est reporté au passage suivant. Un service sans lien sûr est ignoré et n'use pas le plafond.
+- **Disjoncteur** : au-delà de `abort_above` candidats (20 par défaut), rien n'est fait : c'est en général une erreur de facturation ou d'import.
+- **Exclusions** : `exclude_services`, `exclude_customers` (e-mail), `exclude_products`, `sources`, et `max_days_overdue` pour écarter les échéances trop anciennes (produits à vie, dates non tenues).
+- **Même chemin que 5.3** : plan sur lien sûr, facturation d'abord, relecture, journal avant et après chaque écriture (`actor` = `cairn:overdue`). La règle tient lieu de première confirmation. L'action directe sur le panel (seconde confirmation) n'a lieu que si `panel_fallback` est vrai ; sinon le service est noté « facturation seule » et apparaît en D02.
+- Un passage qui agit écrit `overdue.run` au journal (intention, puis résumé) et s'arrête au premier échec. Si le journal est injoignable, rien n'est fait.
+- La réactivation après paiement reste du ressort de la facturation (ClientXCMS, WHMCS réactivent le service payé) ; Cairn ne réactive rien tout seul.
+
 ## 6. Journal d'audit
 
 Collection `audit` dans le stockage (section 7), en ajout seul : le code n'expose aucune méthode de modification ni de suppression. Un document par événement :
@@ -259,6 +289,11 @@ cmd/cairn/            point d'entrée et sous-commandes
 internal/core/        modèle, fusion, rapprochement
 internal/drift/       règles d'écarts
 internal/action/      plan, confirmation, exécution
+internal/overdue/     suspension des impayés (simulation, plafond, disjoncteur)
+internal/tasks/       plannings, tâches planifiées, rapports
+internal/alert/       alertes Discord, Telegram, e-mail, webhook
+internal/totp/        codes à usage unique (double authentification)
+internal/qr/          QR code en SVG pour l'application d'authentification
 internal/audit/       journal d'audit
 internal/store/       interface Store, mongo/ et memory/
 internal/config/      lecture de cairn.json et des variables d'environnement
@@ -270,7 +305,7 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md
 
 ## 11. Décisions d'architecture
 
-- **D1. Interface** : CLI (`cairn`), console web (`cairn web`, paquet `internal/web`, rendu côté serveur `html/template`, aucun JavaScript, CSP `default-src 'none'`, écoute locale par défaut, TLS et compte requis pour écouter sur le réseau) et API JSON sous `/api/v1` (jetons avec empreinte SHA-256 en base, limite de débit, OpenAPI généré depuis la table des routes). Comptes (`cairn user`, PBKDF2-SHA256 600 000 itérations, désactivés jamais supprimés) avec rôles `billing`, `infra`, `network`, `admin` ; console découpée en espaces `/facturation`, `/infra`, `/reseau`, `/systeme`. Sessions en mémoire (cookie HttpOnly SameSite=Strict, 2 h d'inactivité, 12 h max), formulaires avec jeton CSRF et contrôle d'origine. Actions confirmées et journalisées, une seule action sur les sources à la fois. Sans compte, la console reste en lecture seule et locale. Le réseau reste en lecture seule.
+- **D1. Interface** : CLI (`cairn`), console web (`cairn web`, paquet `internal/web`, rendu côté serveur `html/template`, aucun JavaScript, CSP `default-src 'none'`, écoute locale par défaut, TLS et compte requis pour écouter sur le réseau) et API JSON sous `/api/v1` (jetons avec empreinte SHA-256 en base, limite de débit, OpenAPI généré depuis la table des routes). Comptes (`cairn user`, PBKDF2-SHA256 600 000 itérations, désactivés jamais supprimés) avec rôles `billing`, `infra`, `network`, `admin` ; console découpée en espaces `/facturation`, `/infra`, `/reseau`, `/systeme`. Sessions en mémoire (cookie HttpOnly SameSite=Strict, 2 h d'inactivité, 12 h max), formulaires avec jeton CSRF et contrôle d'origine. Double authentification TOTP facultative par compte (RFC 6238, SHA-1, 6 chiffres, 30 s, ±1 pas ; QR code dessiné par `internal/qr`, sans dépendance ; dix codes de secours gardés en empreinte SHA-256 ; dernier pas accepté gardé en base pour refuser le rejeu ; `-require-2fa` pour l'imposer). Le secret TOTP est stocké en clair dans MongoDB, protégé comme la base elle-même. Actions confirmées et journalisées, une seule action sur les sources à la fois. Sans compte, la console reste en lecture seule et locale. Le réseau reste en lecture seule.
 - **D2. Stockage** : MongoDB, derrière l'interface `Store` (section 7).
 - **D3. IPAM** : les règles d'IP s'appuient sur les panels, la facturation et le DNS ; un adaptateur IPAM pourra être ajouté ultérieurement.
 - **D4. nftables** : prévu dans une version ultérieure.
@@ -278,6 +313,7 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md
 - **D6. Pelican** : ses routes Application sont identiques à celles de Pterodactyl. Un seul adaptateur `pterodactyl` gère les deux, avec `"type": "pelican"` et des fixtures séparées dans `testdata/pelican/`.
 - **D7. Pagination ClientXCMS** : l'API utilise la pagination standard de Laravel (`data`, `links`, `meta.total`, `meta.last_page`).
 - **D8. Sauvegardes** (14/12/2026, à la demande de Keny) : Cairn liste les sauvegardes sans jamais en créer, restaurer ni supprimer. Une source par stockage (`proxmox-backups`, `pbs`, `pterodactyl-backups`, `pelican-backups`, `s3`, `gdrive`, `dir`), de genre `backup`, avec le modèle commun `core.Backup`. Le rattachement passe par un indice (VMID, UUID du serveur, ou nom vzdump / chemin Wings reconnu) résolu par `core.LinkBackups`, seulement s'il est unique. Signature S3 v4 et JWT Google écrits avec la bibliothèque standard ; SFTP passe par un montage (`dir`) pour éviter une dépendance. Règles D11 à D13. Détails : BACKUPS.md.
+- **D9. Alertes** : paquet `internal/alert`, canaux Discord (webhook), Telegram (Bot API), e-mail (SMTP avec TLS ou STARTTLS) et webhook JSON, déclarés dans la section `alerts` de `cairn.json`, secrets en variables d'environnement. Un `Monitor` compare chaque inventaire enregistré au précédent : sources en erreur et écarts de gravité haute sont envoyés quand ils apparaissent, rappelés après `repeat`, et signalés quand ils disparaissent. Les actions échouées (suspension, import, actualisation) sont toujours envoyées. L'état est gardé en mémoire : un redémarrage renvoie les problèmes en cours.
 
 Notes techniques sur les adaptateurs :
 

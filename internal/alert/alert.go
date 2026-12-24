@@ -1,0 +1,266 @@
+// Package alert sends Cairn's alerts to Discord, Telegram, e-mail or any
+// webhook: a high severity anomaly appears, an action fails, a source
+// stops answering, and when each goes back to normal.
+//
+// A Monitor remembers what it already reported, so a problem that lasts
+// is sent once, then again every Repeat, not at each inventory refresh.
+// Secrets (webhook addresses, bot token, SMTP password) come from
+// environment variables named in cairn.json, like the sources' tokens.
+package alert
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/drift"
+)
+
+// Kind is what an alert is about; channels can subscribe to some only.
+type Kind string
+
+const (
+	KindDrift  Kind = "drift"  // high severity anomaly between billing and panels
+	KindAction Kind = "action" // a suspension, import or refresh that failed
+	KindSource Kind = "source" // a source that does not answer
+	KindTest   Kind = "test"   // `cairn alert test`, sent to every channel
+)
+
+var Kinds = []Kind{KindDrift, KindAction, KindSource}
+
+// Event is one message.
+type Event struct {
+	Kind     Kind      `json:"kind"`
+	Title    string    `json:"title"`
+	Lines    []string  `json:"lines,omitempty"`
+	Resolved bool      `json:"resolved"` // back to normal
+	Time     time.Time `json:"time"`
+}
+
+// maxLines keeps messages under the channels' limits (Discord: 2000
+// characters).
+const maxLines = 15
+
+// Text is the message as plain text, for every channel.
+func (e Event) Text() string {
+	var sb strings.Builder
+	mark := "⚠️"
+	if e.Resolved {
+		mark = "✅"
+	} else if e.Kind == KindTest {
+		mark = "🔔"
+	}
+	oneLine := strings.NewReplacer("\r", " ", "\n", " ")
+	sb.WriteString(mark + " Cairn : " + oneLine.Replace(e.Title))
+	for i, l := range e.Lines {
+		if i == maxLines {
+			fmt.Fprintf(&sb, "\n… et %d autre(s)", len(e.Lines)-maxLines)
+			break
+		}
+		sb.WriteString("\n• " + oneLine.Replace(l))
+	}
+	return sb.String()
+}
+
+// Notifier delivers events to one channel.
+type Notifier interface {
+	Name() string
+	Wants(Kind) bool
+	Send(ctx context.Context, e Event) error
+}
+
+// Monitor turns inventories and failures into events, without repeating
+// itself. A nil Monitor does nothing, so callers need no checks.
+type Monitor struct {
+	Notifiers []Notifier
+	// Repeat sends a reminder for a problem still there after this long;
+	// zero only reports a problem when it appears and when it ends.
+	Repeat time.Duration
+	Now    func() time.Time
+	Logf   func(format string, args ...any)
+
+	mu     sync.Mutex
+	active map[string]*problem
+}
+
+type problem struct {
+	kind  Kind
+	text  string
+	since time.Time
+	sent  time.Time
+}
+
+func (m *Monitor) now() time.Time {
+	if m.Now != nil {
+		return m.Now()
+	}
+	return time.Now()
+}
+
+func (m *Monitor) logf(format string, args ...any) {
+	if m.Logf != nil {
+		m.Logf(format, args...)
+	}
+}
+
+// Enabled reports whether at least one channel is configured.
+func (m *Monitor) Enabled() bool { return m != nil && len(m.Notifiers) > 0 }
+
+// Inventory compares the sources in error and the high severity
+// anomalies with what was reported before, and sends what is new, what
+// lasts past Repeat, and what is resolved.
+func (m *Monitor) Inventory(ctx context.Context, inv *core.Inventory) {
+	if !m.Enabled() || inv == nil {
+		return
+	}
+	current := map[string]*problem{}
+	for _, e := range inv.Errors {
+		current["source:"+e.Source] = &problem{kind: KindSource, text: e.Source + " : " + e.Err}
+	}
+	for _, f := range drift.Analyze(inv).Findings {
+		if f.Severity != drift.High {
+			continue
+		}
+		key := "drift:" + f.Code
+		for _, r := range []*core.SourceRef{f.Service, f.Server, f.Node} {
+			if r != nil {
+				key += ":" + r.String()
+			}
+		}
+		current[key] = &problem{kind: KindDrift, text: f.Code + " " + f.Message}
+	}
+
+	now := m.now()
+	m.mu.Lock()
+	if m.active == nil {
+		m.active = map[string]*problem{}
+	}
+	type batch struct{ fresh, still, gone []string }
+	out := map[Kind]*batch{KindSource: {}, KindDrift: {}}
+	for key, p := range current {
+		old, ok := m.active[key]
+		switch {
+		case !ok:
+			p.since, p.sent = now, now
+			m.active[key] = p
+			out[p.kind].fresh = append(out[p.kind].fresh, p.text)
+		case m.Repeat > 0 && now.Sub(old.sent) >= m.Repeat:
+			old.sent, old.text = now, p.text
+			out[p.kind].still = append(out[p.kind].still, p.text+" (depuis "+humanSince(now.Sub(old.since))+")")
+		}
+	}
+	for key, p := range m.active {
+		if _, ok := current[key]; !ok {
+			delete(m.active, key)
+			out[p.kind].gone = append(out[p.kind].gone, p.text)
+		}
+	}
+	m.mu.Unlock()
+
+	for _, kind := range []Kind{KindSource, KindDrift} {
+		b := out[kind]
+		sort.Strings(b.fresh)
+		sort.Strings(b.still)
+		sort.Strings(b.gone)
+		t := titles[kind]
+		if n := len(b.fresh); n > 0 {
+			m.send(ctx, Event{Kind: kind, Title: t.pick(n, 0), Lines: b.fresh, Time: now})
+		}
+		if n := len(b.still); n > 0 {
+			m.send(ctx, Event{Kind: kind, Title: t.pick(n, 1), Lines: b.still, Time: now})
+		}
+		if n := len(b.gone); n > 0 {
+			m.send(ctx, Event{Kind: kind, Title: t.pick(n, 2), Lines: b.gone, Resolved: true, Time: now})
+		}
+	}
+}
+
+// titles: new, still there, resolved; singular then plural.
+type titleSet [3][2]string
+
+func (t titleSet) pick(n, which int) string {
+	if n == 1 {
+		return t[which][0]
+	}
+	return fmt.Sprintf(t[which][1], n)
+}
+
+var titles = map[Kind]titleSet{
+	KindSource: {
+		{"source injoignable", "%d sources injoignables"},
+		{"source toujours injoignable", "%d sources toujours injoignables"},
+		{"source rétablie", "%d sources rétablies"},
+	},
+	KindDrift: {
+		{"nouvelle anomalie grave", "%d nouvelles anomalies graves"},
+		{"anomalie grave toujours présente", "%d anomalies graves toujours présentes"},
+		{"anomalie grave résolue", "%d anomalies graves résolues"},
+	},
+}
+
+func humanSince(d time.Duration) string {
+	switch {
+	case d < time.Hour:
+		return fmt.Sprintf("%d min", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%d h", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%d jours", int(d.Hours()/24))
+	}
+}
+
+// ActionFailed reports an action that did not end as asked. Every
+// failure is sent: they are rare and each needs a look.
+func (m *Monitor) ActionFailed(ctx context.Context, actor, action, target, detail string) {
+	if !m.Enabled() {
+		return
+	}
+	lines := []string{"Action : " + action, "Cible : " + target}
+	if actor != "" {
+		lines = append(lines, "Par : "+actor)
+	}
+	if detail != "" {
+		lines = append(lines, detail)
+	}
+	m.send(ctx, Event{Kind: KindAction, Title: "action échouée : " + action + " " + target, Lines: lines, Time: m.now()})
+}
+
+// send delivers to every channel that wants the kind. A channel that
+// fails is logged and does not stop the others.
+func (m *Monitor) send(ctx context.Context, e Event) {
+	for _, n := range m.Notifiers {
+		if !n.Wants(e.Kind) {
+			continue
+		}
+		c, cancel := context.WithTimeout(ctx, 20*time.Second)
+		if err := n.Send(c, e); err != nil {
+			m.logf("alerte non envoyée sur %s : %v", n.Name(), err)
+		}
+		cancel()
+	}
+}
+
+// Test sends a test message to every channel and returns each result.
+func (m *Monitor) Test(ctx context.Context) map[string]error {
+	out := map[string]error{}
+	if m == nil {
+		return out
+	}
+	e := Event{Kind: KindTest, Title: "message de test", Lines: []string{"Les alertes de Cairn arrivent bien sur ce canal."}, Time: m.now()}
+	for _, n := range m.Notifiers {
+		c, cancel := context.WithTimeout(ctx, 20*time.Second)
+		out[n.Name()] = n.Send(c, e)
+		cancel()
+	}
+	return out
+}
+
+// wants is shared by the notifiers: an empty list means every kind.
+type wants []Kind
+
+func (w wants) Wants(k Kind) bool { return k == KindTest || len(w) == 0 || slices.Contains(w, k) }

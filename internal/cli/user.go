@@ -17,12 +17,13 @@ import (
 func init() {
 	register(command{
 		name:    "user",
-		summary: "console accounts: add, list, disable, passwd (see cairn user help)",
+		summary: "console accounts: add, list, disable, passwd, 2fa-off (see cairn user help)",
 		sub: map[string]command{
 			"add":     {name: "add", summary: "create a console account (initial password shown once)", setup: userAdd},
 			"list":    {name: "list", summary: "list console accounts", setup: userList},
 			"disable": {name: "disable", summary: "disable an account (kept for the audit log)", setup: userDisable},
 			"passwd":  {name: "passwd", summary: "give an account a new password (shown once)", setup: userPasswd},
+			"2fa-off": {name: "2fa-off", summary: "turn off two-factor login for an account (lost phone and recovery codes)", setup: userTOTPOff},
 		},
 	})
 }
@@ -152,13 +153,17 @@ func userList(fs *flag.FlagSet) func(Env) error {
 			return nil
 		}
 		tw := tabwriter.NewWriter(env.Out, 0, 2, 2, ' ', 0)
-		fmt.Fprintln(tw, "COMPTE\tRÔLES\tCRÉÉ LE\tPAR\tÉTAT")
+		fmt.Fprintln(tw, "COMPTE\tRÔLES\tCRÉÉ LE\tPAR\t2FA\tÉTAT")
 		for _, u := range list {
 			state := "actif"
 			if u.DisabledAt != nil {
 				state = "désactivé le " + u.DisabledAt.Local().Format("02/01/2006")
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", u.Name, strings.Join(u.Roles, ","), u.CreatedAt.Local().Format("02/01/2006"), u.CreatedBy, state)
+			tfa := "non"
+			if u.HasTOTP() {
+				tfa = "oui"
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", u.Name, strings.Join(u.Roles, ","), u.CreatedAt.Local().Format("02/01/2006"), u.CreatedBy, tfa, state)
 		}
 		return tw.Flush()
 	}
@@ -231,6 +236,42 @@ func userPasswd(fs *flag.FlagSet) func(Env) error {
 			fmt.Fprintln(env.Err, "Nouveau mot de passe, affiché une seule fois :")
 			fmt.Fprintln(env.Out, password)
 		}
+		return nil
+	}
+}
+
+// userTOTPOff is the way back in for someone who lost both the phone and
+// the recovery codes, typically the only administrator.
+func userTOTPOff(fs *flag.FlagSet) func(Env) error {
+	var f collectFlags
+	f.bind(fs)
+	name := fs.String("name", "", "account (required)")
+	actor := fs.String("actor", "", "who turns it off (default: system user)")
+	return func(env Env) error {
+		who, err := actorOf(env, *actor)
+		if err != nil {
+			return err
+		}
+		us, st, ctx, cancel, err := userStore(env, &f)
+		if err != nil {
+			return err
+		}
+		defer cancel()
+		defer st.Close(ctx)
+		u, err := us.UserByName(ctx, *name)
+		if err != nil {
+			return fmt.Errorf("no account %q", *name)
+		}
+		if !u.HasTOTP() {
+			fmt.Fprintf(env.Out, "La double authentification n'est pas active pour %s.\n", *name)
+			return nil
+		}
+		if err := audited(ctx, env, st, who, "user.2fa.off", "user:"+*name, "depuis la CLI", func() error {
+			return us.SetTOTP(ctx, *name, "", nil, nil)
+		}); err != nil {
+			return err
+		}
+		fmt.Fprintf(env.Out, "Double authentification retirée pour %s : connexion avec le mot de passe seul, à réactiver dans Mon compte.\n", *name)
 		return nil
 	}
 }

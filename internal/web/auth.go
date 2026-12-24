@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/totp"
 )
 
 // Console accounts. When the store holds no account, the console is
@@ -83,7 +85,10 @@ type session struct {
 	created time.Time
 	seen    time.Time
 	flash   *flash
-	pwHash  string // a password change ends the session
+	stamp   string // a password or second factor change ends the session
+	// pendingTOTP is the secret shown while the account turns on
+	// two-factor login, kept here until a first code confirms it.
+	pendingTOTP string
 }
 
 type sessions struct {
@@ -99,7 +104,7 @@ func randomToken() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-func (ss *sessions) create(user, pwHash string, now time.Time) *session {
+func (ss *sessions) create(user, stamp string, now time.Time) *session {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	if ss.m == nil {
@@ -110,7 +115,7 @@ func (ss *sessions) create(user, pwHash string, now time.Time) *session {
 			delete(ss.m, id)
 		}
 	}
-	s := &session{id: randomToken(), user: user, csrf: randomToken(), created: now, seen: now, pwHash: pwHash}
+	s := &session{id: randomToken(), user: user, csrf: randomToken(), created: now, seen: now, stamp: stamp}
 	ss.m[s.id] = s
 	return s
 }
@@ -156,6 +161,23 @@ func (ss *sessions) takeFlash(id string) *flash {
 	return f
 }
 
+func (ss *sessions) setPendingTOTP(id, secret string) {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	if s, ok := ss.m[id]; ok {
+		s.pendingTOTP = secret
+	}
+}
+
+func (ss *sessions) pendingTOTP(id string) string {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	if s, ok := ss.m[id]; ok {
+		return s.pendingTOTP
+	}
+	return ""
+}
+
 // dropUser ends every session of an account (disabled, password changed).
 func (ss *sessions) dropUser(name string) {
 	ss.mu.Lock()
@@ -185,7 +207,8 @@ func (s *Server) HasAccounts(ctx context.Context) (bool, error) {
 // identify puts the viewer in the request context, or sends to the login.
 func (s *Server) identify(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/connexion" || strings.HasPrefix(r.URL.Path, "/static/") {
+		if r.URL.Path == "/connexion" || r.URL.Path == "/connexion/code" ||
+			strings.HasPrefix(r.URL.Path, "/static/") || strings.HasPrefix(r.URL.Path, "/langue/") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -208,8 +231,22 @@ func (s *Server) identify(next http.Handler) http.Handler {
 			http.Error(w, "session expirée, reconnecte-toi", http.StatusForbidden)
 			return
 		}
+		if s.RequireTOTP && !v.User.HasTOTP() && !totpSetupPath(r.URL.Path) {
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				http.Redirect(w, r, "/compte/2fa", http.StatusSeeOther)
+				return
+			}
+			http.Error(w, "active d'abord la double authentification (Mon compte)", http.StatusForbidden)
+			return
+		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, v)))
 	})
+}
+
+// totpSetupPath lists what an account without a second factor may still
+// open when the console requires one.
+func totpSetupPath(p string) bool {
+	return p == "/compte" || p == "/deconnexion" || strings.HasPrefix(p, "/compte/2fa") || strings.HasPrefix(p, "/langue/")
 }
 
 func (s *Server) sessionViewer(r *http.Request) *viewer {
@@ -226,7 +263,7 @@ func (s *Server) sessionViewer(r *http.Request) *viewer {
 		return nil
 	}
 	u, err := us.UserByName(r.Context(), sess.user)
-	if err != nil || u.DisabledAt != nil || subtle.ConstantTimeCompare([]byte(u.PasswordHash), []byte(sess.pwHash)) != 1 {
+	if err != nil || u.DisabledAt != nil || subtle.ConstantTimeCompare([]byte(u.SessionStamp()), []byte(sess.stamp)) != 1 {
 		s.sessions.drop(sess.id)
 		return nil
 	}
@@ -318,6 +355,9 @@ type loginData struct {
 	Name      string
 	Error     string
 	NoAccount bool
+	// Challenge is set on the second step, when the password was right
+	// and the account has two-factor login.
+	Challenge string
 }
 
 func safeNext(next string) string {
@@ -368,18 +408,179 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		hash = store.DummyHash() // same cost whether the account exists or not
 	}
 	good := store.CheckPassword(hash, password) && err == nil && u.DisabledAt == nil
-	s.auditEvent(r.Context(), firstNonEmpty(name, "?"), "login", "user:"+firstNonEmpty(name, "?"), map[bool]store.AuditStep{true: store.StepDone, false: store.StepFailed}[good], "ip "+ip)
 	if !good {
+		s.auditEvent(r.Context(), firstNonEmpty(name, "?"), "login", "user:"+firstNonEmpty(name, "?"), store.StepFailed, "ip "+ip)
 		s.renderBare(w, r, http.StatusUnauthorized, loginData{Next: next, Name: name, Error: "Nom ou mot de passe incorrect."})
 		return
 	}
+	if u.HasTOTP() {
+		// The session only opens once the code is right.
+		c := s.challenges.create(u.Name, u.SessionStamp(), next, s.Now())
+		s.renderBare(w, r, http.StatusOK, loginData{Next: next, Name: u.Name, Challenge: c})
+		return
+	}
+	s.auditEvent(r.Context(), u.Name, "login", "user:"+u.Name, store.StepDone, "ip "+ip)
 	s.startSession(w, r, u)
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
+// loginCode is the second step: a code from the authenticator app, or a
+// recovery code.
+func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		http.Error(w, "origine refusée", http.StatusForbidden)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "formulaire invalide", http.StatusBadRequest)
+		return
+	}
+	ip := clientIP(r)
+	id := r.PostFormValue("challenge")
+	ch, ok := s.challenges.get(id, s.Now())
+	if !ok {
+		s.renderBare(w, r, http.StatusUnauthorized, loginData{Next: "/", Error: "Délai dépassé ou trop d'essais : reprends depuis le mot de passe."})
+		return
+	}
+	retry := loginData{Next: ch.next, Name: ch.user, Challenge: id}
+	if !s.loginLimiter.allow(ip, s.Now()) {
+		retry.Error = "Trop de tentatives. Réessaie dans une minute."
+		s.renderBare(w, r, http.StatusTooManyRequests, retry)
+		return
+	}
+	us, ok := s.userStore()
+	if !ok {
+		http.Error(w, "comptes indisponibles", http.StatusServiceUnavailable)
+		return
+	}
+	u, err := us.UserByName(r.Context(), ch.user)
+	if err != nil || u.DisabledAt != nil || u.SessionStamp() != ch.stamp {
+		s.challenges.drop(id)
+		s.renderBare(w, r, http.StatusUnauthorized, loginData{Next: "/", Error: "Le compte a changé entre-temps : reprends depuis le mot de passe."})
+		return
+	}
+	how, good, err := s.checkSecondFactor(r.Context(), us, u, r.PostFormValue("code"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !good {
+		s.auditEvent(r.Context(), u.Name, "login", "user:"+u.Name, store.StepFailed, "code de double authentification refusé, ip "+ip)
+		if !s.challenges.miss(id) {
+			s.renderBare(w, r, http.StatusUnauthorized, loginData{Next: "/", Error: "Trop d'essais : reprends depuis le mot de passe."})
+			return
+		}
+		retry.Error = "Code incorrect ou déjà utilisé."
+		s.renderBare(w, r, http.StatusUnauthorized, retry)
+		return
+	}
+	s.challenges.drop(id)
+	s.auditEvent(r.Context(), u.Name, "login", "user:"+u.Name, store.StepDone, how+", ip "+ip)
+	sess := s.startSession(w, r, u)
+	if how == "code de secours" {
+		left := len(u.RecoveryCodes) - 1
+		s.sessions.setFlash(sess.id, &flash{Tone: "warn", Title: fmt.Sprintf("Connexion avec un code de secours : il t'en reste %d. Pense à en générer de nouveaux dans Mon compte.", left)})
+	}
+	http.Redirect(w, r, ch.next, http.StatusSeeOther)
+}
+
+// checkSecondFactor accepts a 6-digit code from the app (each time step
+// only once) or a recovery code (each code only once).
+func (s *Server) checkSecondFactor(ctx context.Context, us store.UserStore, u store.User, code string) (how string, ok bool, err error) {
+	if !u.HasTOTP() {
+		return "", false, nil
+	}
+	if digits := totp.Normalize(code); len(digits) == totp.Digits {
+		step, ok := totp.Verify(u.TOTPSecret, digits, s.Now())
+		if !ok {
+			return "", false, nil
+		}
+		fresh, err := us.UseTOTPStep(ctx, u.Name, step)
+		return "code de l'application", fresh, err
+	}
+	if strings.TrimSpace(code) == "" {
+		return "", false, nil
+	}
+	used, err := us.UseRecoveryCode(ctx, u.Name, store.HashRecoveryCode(code))
+	return "code de secours", used, err
+}
+
+// challenges are logins waiting for their second factor: 5 minutes and
+// 5 wrong codes at most.
+type challenge struct {
+	user    string
+	stamp   string
+	next    string
+	created time.Time
+	misses  int
+}
+
+const (
+	challengeTTL    = 5 * time.Minute
+	challengeMisses = 5
+)
+
+type challenges struct {
+	mu sync.Mutex
+	m  map[string]*challenge
+}
+
+func (cs *challenges) create(user, stamp, next string, now time.Time) string {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	if cs.m == nil {
+		cs.m = map[string]*challenge{}
+	}
+	for id, c := range cs.m {
+		if now.Sub(c.created) > challengeTTL {
+			delete(cs.m, id)
+		}
+	}
+	id := randomToken()
+	cs.m[id] = &challenge{user: user, stamp: stamp, next: next, created: now}
+	return id
+}
+
+func (cs *challenges) get(id string, now time.Time) (challenge, bool) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	c, ok := cs.m[id]
+	if !ok || id == "" {
+		return challenge{}, false
+	}
+	if now.Sub(c.created) > challengeTTL {
+		delete(cs.m, id)
+		return challenge{}, false
+	}
+	return *c, true
+}
+
+// miss counts a wrong code; false when the challenge is used up.
+func (cs *challenges) miss(id string) bool {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	c, ok := cs.m[id]
+	if !ok {
+		return false
+	}
+	c.misses++
+	if c.misses >= challengeMisses {
+		delete(cs.m, id)
+		return false
+	}
+	return true
+}
+
+func (cs *challenges) drop(id string) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	delete(cs.m, id)
+}
+
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u store.User) *session {
-	sess := s.sessions.create(u.Name, u.PasswordHash, s.Now())
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: sess.id, Path: "/", HttpOnly: true, Secure: r.TLS != nil,
+	sess := s.sessions.create(u.Name, u.SessionStamp(), s.Now())
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: sess.id, Path: "/", HttpOnly: true, Secure: s.secure(r),
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionMax.Seconds())})
 	return sess
 }
@@ -397,7 +598,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		}
 		s.sessions.drop(v.sessionID)
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", HttpOnly: true, Secure: s.secure(r), SameSite: http.SameSiteStrictMode, MaxAge: -1})
 	http.Redirect(w, r, "/connexion", http.StatusSeeOther)
 }
 
@@ -416,3 +617,7 @@ func (s *Server) notify(r *http.Request, f *flash) {
 		s.sessions.setFlash(v.sessionID, f)
 	}
 }
+
+// secure tells whether cookies get the Secure flag: the request came over
+// TLS, or a reverse proxy in front of Cairn terminates TLS (cairn web -tls-proxy).
+func (s *Server) secure(r *http.Request) bool { return r.TLS != nil || s.BehindTLSProxy }
