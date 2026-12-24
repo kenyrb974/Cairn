@@ -47,22 +47,20 @@ func TestEveryPageRenders(t *testing.T) {
 		"/facturation/services/" + url.PathEscape("clientxcms:main:101"): {"survie-alice", "external_id", "cairn suspend -service clientxcms:main:101"},
 		"/infra/serveurs": {"test-staff", "Suspendu"},
 		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:12"): {"bob-modded", "D01"},
-		"/infra/nodes":                                     {"eu1.nodes.example.net", "92 %", "web1", "Plesk", "backup"},
-		"/recherche?q=203.0.113.10":                        {"À qui est cette adresse ?", "survie-alice", "Alice Martin"},
-		"/recherche?q=alice":                               {"alice@example.net", "survie-alice", "alice.example.net"},
-		"/reseau":                                          {"example.net", "play.example.net", "panel"},
-		"/infra/sauvegardes":                               {"Sources de sauvegarde", "Proxmox Backup Server", "Vérification ratée", "En retard", "test-staff", "Dernière en échec", "Google Drive"},
-		"/infra/sauvegardes?state=running":                 {"bob-creative", "En cours"},
-		"/anomalies":                                       {"D01", "D02", "D03", "D04", "D08", "D11", "D12", "D13", "Règles"},
-		"/facturation/rentabilite":                         {"Chiffre d'affaires", "Seuil de rentabilité", "déc. 2026", "CFE estimée", "web1"},
-		"/facturation/rentabilite?node=eu1":                {"Filtre actif"},
+		"/infra/nodes":                      {"eu1.nodes.example.net", "92 %", "web1", "Plesk", "backup"},
+		"/reseau":                           {"example.net", "play.example.net", "panel"},
+		"/infra/sauvegardes":                {"Sources de sauvegarde", "Proxmox Backup Server", "Vérification ratée", "En retard", "test-staff", "Dernière en échec", "Google Drive"},
+		"/infra/sauvegardes?state=running":  {"bob-creative", "En cours"},
+		"/anomalies":                        {"D01", "D02", "D03", "D04", "D08", "D11", "D12", "D13", "Règles"},
+		"/facturation/rentabilite":          {"Chiffre d'affaires", "Seuil de rentabilité", "déc. 2026", "CFE estimée", "web1"},
+		"/facturation/rentabilite?node=eu1": {"Filtre actif"},
 		"/facturation/rentabilite?from=2026-03&to=2026-05": {"mars 2026", "mai 2026"},
-		"/facturation/livre":                               {"Registre intègre", "FAC-2026-001"},
-		"/facturation/livre?kind=purchase":                 {"Registre des achats", "ACH-001"},
-		"/systeme/journal":                                 {"suspend", "Réussie"},
-		"/systeme/sources":                                 {"ClientXCMS", "Liens fiables"},
-		"/healthz":                                         {"ok"},
-		"/systeme/api":                                     {"/api/v1/services", "cairn token create", "per_page"},
+		"/facturation/livre":               {"Registre intègre", "FAC-2026-001"},
+		"/facturation/livre?kind=purchase": {"Registre des achats", "ACH-001"},
+		"/systeme/journal":                 {"suspend", "Réussie"},
+		"/systeme/sources":                 {"ClientXCMS", "Liens fiables"},
+		"/healthz":                         {"ok"},
+		"/systeme/api":                     {"/api/v1/services", "cairn token create", "per_page"},
 	}
 	for path, want := range pages {
 		res, body := get(t, h, path)
@@ -123,7 +121,7 @@ func TestSecurityHeadersAndReadOnly(t *testing.T) {
 func TestEmptyStore(t *testing.T) {
 	s := &Server{Store: memory.New(), Version: "test"}
 	h := handler(t, s)
-	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", "/reseau", "/anomalies", "/recherche", "/recherche?q=x", "/facturation/rentabilite", "/facturation/livre", "/systeme/journal", "/systeme/sources"} {
+	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", "/reseau", "/anomalies", "/facturation/rentabilite", "/facturation/livre", "/systeme/journal", "/systeme/sources"} {
 		res, body := get(t, h, p)
 		if res.StatusCode != http.StatusOK {
 			t.Errorf("%s: status %d\n%s", p, res.StatusCode, body)

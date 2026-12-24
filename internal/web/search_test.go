@@ -10,6 +10,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/store/memory"
 )
 
 func TestParseTarget(t *testing.T) {
@@ -139,5 +140,51 @@ func TestSearchEscapes(t *testing.T) {
 	_, body := get(t, handler(t, s), "/recherche?q="+url.QueryEscape(`"><script>alert(1)</script>`))
 	if strings.Contains(body, "<script") {
 		t.Error("query not escaped")
+	}
+}
+
+// The page in French and in English, and on an empty store.
+func TestSearchPageRenders(t *testing.T) {
+	s, _ := demoServer(t)
+	h := handler(t, s)
+	for path, want := range map[string][]string{
+		"/recherche?q=203.0.113.10": {"À qui est cette adresse ?", "survie-alice", "Alice Martin"},
+		"/recherche?q=alice":        {"alice@example.net", "survie-alice", "alice.example.net"},
+		"/anomalies":                {`action="/recherche"`},
+	} {
+		res, body := get(t, h, path)
+		if res.StatusCode != http.StatusOK || strings.Contains(body, "<script") {
+			t.Errorf("%s: status %d", path, res.StatusCode)
+		}
+		for _, w := range want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: missing %q", path, w)
+			}
+		}
+	}
+
+	s, _ = demoServer(t)
+	s.Lang = "en"
+	h = handler(t, s)
+	for path, want := range map[string]string{
+		"/recherche":                  "One field to find",
+		"/recherche?q=203.0.113.10":   "Several servers share",
+		"/recherche?q=203.0.113.10:1": "No server has this port",
+		"/recherche?q=192.0.2.1":      "No server or service",
+		"/recherche?q=zzz":            "No results.",
+	} {
+		_, body := get(t, h, path)
+		if !strings.Contains(body, want) {
+			t.Errorf("%s: missing %q", path, want)
+		}
+		for _, line := range strings.Split(tagRe.ReplaceAllString(body, "\n"), "\n") {
+			if isFrench(line) {
+				t.Errorf("%s: French left: %q", path, strings.TrimSpace(line))
+			}
+		}
+	}
+
+	if res, _ := get(t, handler(t, &Server{Store: memory.New(), Version: "test"}), "/recherche?q=x"); res.StatusCode != http.StatusOK {
+		t.Errorf("empty store: %d", res.StatusCode)
 	}
 }
