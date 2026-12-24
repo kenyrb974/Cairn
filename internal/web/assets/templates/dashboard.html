@@ -14,18 +14,7 @@
 
 {{template "kpis" $d.KPIs}}
 
-<div class="grid grid-2-1">
-  <section class="card">
-    <header class="card-head">
-      <h2>Anomalies à traiter</h2>
-      <div class="chips">
-        {{range $d.Severity}}<a class="chip chip-{{sevTone .Severity}}" href="/anomalies?severity={{.Severity}}">{{sev .Severity}} <strong>{{.Count}}</strong></a>{{end}}
-      </div>
-    </header>
-    {{template "findings" $d.Findings}}
-    {{if $d.Findings}}<footer class="card-foot"><a href="/anomalies">Toutes les anomalies {{icon "arrow"}}</a></footer>{{end}}
-  </section>
-
+<div class="grid grid-auto">
   <section class="card">
     <header class="card-head"><h2>Sources</h2>{{if $.Viewer.CanRead "admin"}}<a class="muted small" href="/systeme/sources">Détails</a>{{end}}</header>
     {{if $d.Sources}}
@@ -41,9 +30,7 @@
     </ul>
     {{else}}<div class="empty"><p>Aucune source collectée.</p></div>{{end}}
   </section>
-</div>
 
-<div class="grid grid-1-1">
   {{if $.Viewer.CanRead "infra"}}
   <section class="card">
     <header class="card-head"><h2>Capacité des nodes</h2><a class="muted small" href="/infra/nodes">Infrastructure</a></header>
@@ -94,6 +81,17 @@
   </section>
   {{end}}
 </div>
+
+<section class="card">
+  <header class="card-head">
+    <h2>Anomalies à traiter</h2>
+    <div class="chips">
+      {{range $d.Severity}}<a class="chip chip-{{sevTone .Severity}}" href="/anomalies?severity={{.Severity}}">{{sev .Severity}} <strong>{{.Count}}</strong></a>{{end}}
+    </div>
+  </header>
+  {{template "findings" $d.Findings}}
+  {{if $d.Findings}}<footer class="card-foot"><a href="/anomalies">Toutes les anomalies {{icon "arrow"}}</a></footer>{{end}}
+</section>
 
 {{if $.Viewer.CanRead "admin"}}
 <section class="card">

@@ -1,6 +1,6 @@
 {{define "noticeBanners"}}{{$v := .Viewer}}
 {{range banners}}
-<div class="banner banner-{{if eq .Kind "incident"}}{{if eq .Impact "down"}}bad{{else}}warn{{end}}{{else if eq .Kind "maintenance"}}warn{{else}}info{{end}}">{{icon "megaphone"}}<div>
+<div class="banner banner-{{if eq .Kind "incident"}}{{if eq .Impact "down"}}bad{{else}}warn{{end}}{{else if eq .Kind "maintenance"}}warn{{else}}info{{end}}">{{icon "megaphone"}}<div class="notice-line">
   <strong>{{noticeKind .Kind}} : {{print .Title}}</strong>
   {{if eq .Kind "maintenance"}}<span class="muted small">du {{datetime .StartsAt}} au {{datetime .EndsAt}}</span>{{end}}
   <span class="sub prose">{{print .Body}}</span>

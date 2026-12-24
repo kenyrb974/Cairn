@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -254,6 +255,20 @@ func TestStaticAssets(t *testing.T) {
 	res, _ = get(t, h, "/static/favicon.svg")
 	if res.StatusCode != 200 {
 		t.Errorf("favicon: %d", res.StatusCode)
+	}
+	// The stylesheet only names fonts that are embedded, and the CSP lets them load.
+	fonts := regexp.MustCompile(`url\("([^"]+)"\)`).FindAllStringSubmatch(body, -1)
+	if len(fonts) == 0 {
+		t.Error("no font in the stylesheet")
+	}
+	for _, f := range fonts {
+		res, _ := get(t, h, "/static/"+f[1])
+		if res.StatusCode != 200 || res.Header.Get("Content-Type") != "font/woff2" {
+			t.Errorf("%s: %d %q", f[1], res.StatusCode, res.Header.Get("Content-Type"))
+		}
+	}
+	if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "font-src 'self'") {
+		t.Errorf("CSP = %q", csp)
 	}
 }
 

@@ -24,7 +24,7 @@
 {{if $d.Filtered}}<div class="banner banner-info">{{icon "alert"}}<div>Filtre actif : la CFE et les charges générales sont exclues, seuls les revenus et coûts attribuables au filtre sont comptés.</div></div>{{end}}
 {{range $d.Report.Alerts}}<div class="banner banner-warn">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
 
-{{template "kpis" $d.KPIs}}
+<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>
 
 <section class="card">
   <header class="card-head">

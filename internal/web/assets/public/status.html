@@ -12,7 +12,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark">
 <meta http-equiv="refresh" content="{{.Reload}}">
 {{if .Private}}<meta name="robots" content="noindex, nofollow">{{end}}
 <title>{{print .Title}}</title>
@@ -26,10 +26,10 @@
     <h1>{{print .Title}}</h1>
     {{with .Intro}}<p class="muted prose">{{print .}}</p>{{end}}
   </header>
-  {{range .Banners}}<div class="banner banner-info inline">{{icon "megaphone"}}<div><strong>{{print .Title}}</strong><span class="sub prose">{{print .Body}}</span>{{range .Updates}}<span class="sub prose">{{datetime .At}} : {{print .Body}}</span>{{end}}</div></div>{{end}}
   {{if or .Groups .Current}}
   <div class="status-overall status-{{stateTone .Overall}}" role="status"><span class="dot dot-{{stateTone .Overall}}" aria-hidden="true"></span><strong>{{overallLabel .Overall}}</strong></div>
   {{end}}
+  {{range .Banners}}<div class="banner banner-info inline">{{icon "megaphone"}}<div class="notice-line"><strong>{{print .Title}}</strong><span class="sub prose">{{print .Body}}</span>{{range .Updates}}<span class="sub prose">{{datetime .At}} : {{print .Body}}</span>{{end}}</div></div>{{end}}
 
   {{range .Current}}{{template "notice" .}}{{end}}
 
