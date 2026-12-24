@@ -26,6 +26,13 @@
   {{template "machineTable" (dict "Rows" $d.Machines "View" $)}}
 </section>
 {{end}}
+{{with $d.Tickets}}
+<section class="card flush">
+  <header class="card-head"><h2>Tickets</h2><a class="muted small" href="{{.URL}}">Tous ses tickets ouverts</a></header>
+  {{template "ticketNotes" .Notes}}
+  {{if .Rows}}{{template "ticketTable" .Rows}}{{else}}<div class="empty"><p>Aucun ticket relié à ce client.</p></div>{{end}}
+</section>
+{{end}}
 {{if $d.Hosts}}
 <section class="card flush">
   <header class="card-head"><h2>Sous-domaines</h2><span class="muted small">{{len $d.Hosts}}</span></header>

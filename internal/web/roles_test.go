@@ -34,6 +34,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/recherche?q=alice":              all,
 		"/recherche/suggestions?q=alice":  all,
 		"/recherche?q=203.0.113.10":       all,
+		ticketsPath:                       {ceo, staff},
 		"/facturation/a-payer":            {ceo, accountant, billing},
 		"/facturation/impayes":            {ceo, accountant, billing},
 		"/facturation/reglements":         {ceo, accountant, billing},
@@ -75,6 +76,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		tasksPath: {}, alertsPath: {}, alertsPath + "/nouveau?type=email": {}, financePath: {},
 	}
 	forms := map[string][]string{
+		ticketsPath + "/x/client":               {ceo, staff},
 		"/facturation/banque":                   {ceo, accountant, billing},
 		"/facturation/banque/x/ignorer":         {ceo, accountant, billing},
 		"/facturation/banque/x/reprendre":       {ceo, accountant, billing},

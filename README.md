@@ -113,7 +113,7 @@ Droits minimaux des clés :
 
 | Système | Lecture (inventory, stats, drift) | En plus pour suspend / unsuspend |
 |---|---|---|
-| ClientXCMS | `customers:index`, `services:index` | `services:suspend`, `services:unsuspend` |
+| ClientXCMS | `customers:index`, `services:index` ; `tickets:index`, `tickets:show` pour les tickets | `services:suspend`, `services:unsuspend` |
 | Pterodactyl / Pelican | clé Application en lecture sur servers, nodes, allocations, users | écriture sur servers |
 | WHMCS | rôle API limité à `GetClients`, `GetClientsProducts`, restreint par IP | `ModuleSuspend`, `ModuleUnsuspend` |
 | Cloudflare | `Zone Read`, `DNS Read` et `Cloudflare Tunnel Read` ; `account` est facultatif, le compte se déduit des zones | — (aucune écriture chez Cloudflare) |
@@ -124,6 +124,11 @@ Proxmox utilise souvent un certificat auto-signé : copie `/etc/pve/pve-root-ca.
 
 Une action suit toujours le même chemin : plan affiché, identifiant du service à retaper, action dans la facturation, vérification en relisant la facturation puis le panel, et action directe sur le panel seulement après une seconde confirmation. Une entrée d'audit est écrite avant et après chaque écriture ; si MongoDB est injoignable, rien n'est fait.
 La conception complète est dans [docs/DESIGN.md](docs/DESIGN.md).
+
+## Tickets de support
+
+La page Tickets réunit les demandes ouvertes dans ClientXCMS et sur Discord, avec les services du client à côté. Cairn les lit sans rien enregistrer ;
+seuls les rôles CEO, Staff et Administrateur les voient. Mise en route : [docs/TICKETS.md](docs/TICKETS.md).
 
 ## Suivi financier
 

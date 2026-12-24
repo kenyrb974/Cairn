@@ -22,11 +22,11 @@ const CloudflareAPI = "https://api.cloudflare.com/client/v4"
 // SourceTypes can be set in the console. A "dir" source only among the
 // folders of CAIRN_BACKUP_DIRS: an account of the console must not list any
 // folder of the machine.
-var SourceTypes = []string{"clientxcms", "whmcs", "pterodactyl", "pelican", "proxmox", "cloudflare",
+var SourceTypes = []string{"clientxcms", "whmcs", "pterodactyl", "pelican", "proxmox", "cloudflare", "discord",
 	"pterodactyl-backups", "pelican-backups", "proxmox-backups", "pbs", "s3", "gdrive", "dir"}
 
 // fixedURL: these services have one address, the form does not ask for it.
-var fixedURL = map[string]string{"cloudflare": CloudflareAPI, "gdrive": config.GoogleAPI}
+var fixedURL = map[string]string{"cloudflare": CloudflareAPI, "gdrive": config.GoogleAPI, "discord": config.DiscordAPI}
 
 func FixedURL(typ string) bool { return fixedURL[typ] != "" }
 
@@ -113,6 +113,8 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 		return none, ErrBucket
 	case in.Type == "gdrive" && in.Folder == "":
 		return none, ErrFolder
+	case in.Type == "discord" && !in.DiscordIDs():
+		return none, ErrDiscord
 	}
 
 	in.Token, in.Identifier = strings.TrimSpace(in.Token), strings.TrimSpace(in.Identifier)

@@ -314,6 +314,18 @@ func (o liveOperator) Adapter(name string) (any, bool) {
 	return a, ok
 }
 
+// TicketReaders are the systems that hold support tickets.
+func (o liveOperator) TicketReaders() []core.TicketReader {
+	var out []core.TicketReader
+	live := o.s.sources()
+	for _, name := range slices.Sorted(maps.Keys(live.adapters)) {
+		if tr, ok := live.adapters[name].(core.TicketReader); ok {
+			out = append(out, tr)
+		}
+	}
+	return out
+}
+
 func (o liveOperator) PaymentSources() []finance.PaymentSource {
 	var out []finance.PaymentSource
 	live := o.s.sources()

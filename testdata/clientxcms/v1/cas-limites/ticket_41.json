@@ -1,0 +1,6 @@
+{"current_page":1,"data":[{"id":41,"department_id":1,"customer_id":1,"status":"open","priority":"high","subject":"Mon serveur ne démarre plus","created_at":"2026-12-23T16:02:11.000000Z","updated_at":"2026-12-24T15:12:40.000000Z",
+"messages":[
+{"id":92,"ticket_id":41,"customer_id":null,"admin_id":null,"message":"Réponse envoyée par l'API","created_at":"2026-12-24T10:00:00.000000Z","customer":null,"admin":null},
+{"id":90,"ticket_id":41,"customer_id":1,"admin_id":null,"message":"Bonjour,\nil reste bloqué.","created_at":"2026-12-23T16:02:11.000000Z","customer":{"id":1,"email":"alice@example.com","firstname":"Alice","lastname":"Martin"},"admin":null},
+{"id":91,"ticket_id":41,"customer_id":null,"admin_id":2,"message":"Quelle version ?","created_at":"2026-12-23T17:00:00.000000Z","customer":null,"admin":{"id":2,"username":"sam","firstname":"Sam","lastname":"Test"}}],
+"attachments":[{"id":5,"filename":"latest.log","path":"helpdesk/attachments/41/x_latest.log","mime":"text/plain","size":2048,"ticket_id":41,"message_id":90},{"id":6,"filename":"capture.png","path":"helpdesk/attachments/41/y.png","mime":"image/png","size":10,"ticket_id":41,"message_id":null}]}],"last_page":1,"per_page":25,"total":1}

@@ -260,6 +260,7 @@ const (
 	groupBilling = "Facturation"
 	groupPanel   = "Panels et machines"
 	groupNetwork = "Réseau"
+	groupSupport = "Support"
 	groupBackup  = "Sauvegardes"
 )
 
@@ -269,7 +270,7 @@ var groupSlugs = map[string]string{"facturation": groupBilling, "machines": grou
 var sourceInfos = []sourceInfo{
 	{Type: "clientxcms", Label: "ClientXCMS", Group: groupBilling, Adds: "Tes clients, leurs services, les échéances et les paiements.",
 		Example: "https://clients.example.com", Secret: "Clé d'API",
-		Help: "Droits à cocher : customers:index, services:index et invoices:index pour lire. Ajoute services:suspend et services:unsuspend pour suspendre depuis Cairn."},
+		Help: "Droits à cocher : customers:index, services:index et invoices:index pour lire. Ajoute services:suspend et services:unsuspend pour suspendre depuis Cairn, tickets:index et tickets:show pour voir les tickets."},
 	{Type: "whmcs", Label: "WHMCS", Group: groupBilling, Adds: "Tes clients, leurs services, les échéances et les paiements.",
 		Example: "https://whmcs.example.com", Identifier: "Identifiant d'API", Secret: "Secret d'API", Fields: []string{"panel"},
 		Help: "Rôle d'API à créer avec GetClients, GetClientsProducts, GetInvoices et GetInvoice. Ajoute ModuleSuspend et ModuleUnsuspend pour suspendre depuis Cairn."},
@@ -285,6 +286,9 @@ var sourceInfos = []sourceInfo{
 	{Type: "cloudflare", Label: "Cloudflare", Group: groupNetwork, Adds: "Tes noms de domaine, leurs adresses et tes tunnels.",
 		Secret: "Jeton d'API", Fields: []string{"account"},
 		Help: "Trois droits en lecture : Zone, DNS et Cloudflare Tunnel.", Page: cloudflarePath},
+	{Type: "discord", Label: "Discord", Group: groupSupport, Adds: "Les tickets de support ouverts sur ton serveur Discord, quel que soit le bot qui les crée.",
+		Secret: "Jeton du bot", Fields: []string{"discord"},
+		Help: "Crée une application sur le portail développeur de Discord, active « Message Content Intent » dans la page Bot et copie le jeton. Invite ce bot sur ton serveur, puis donne-lui « Voir les salons » et « Voir les anciens messages » dans les catégories de tickets, et « Gérer les fils » si tes tickets sont des fils privés. Cairn ne fait que lire."},
 	{Type: "pterodactyl-backups", Label: "Sauvegardes Pterodactyl", Group: groupBackup, Adds: "Les sauvegardes faites par le panel pour chaque serveur.",
 		Example: "https://panel.example.com", Secret: "Clé client", Fields: []string{"backup", "ca"},
 		Help: "Clé « Client API » d'un compte administrateur du panel."},
@@ -417,7 +421,7 @@ func (s *Server) sourceProblem(err error) string {
 
 func sourceGroups() []sourceGroup {
 	var out []sourceGroup
-	for _, g := range []string{groupBilling, groupPanel, groupNetwork, groupBackup} {
+	for _, g := range []string{groupBilling, groupPanel, groupNetwork, groupSupport, groupBackup} {
 		sg := sourceGroup{Label: g}
 		for _, i := range sourceInfos {
 			if i.Group == g {
@@ -528,6 +532,7 @@ func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request) {
 	d.In.PanelType, d.In.Account = v("panel_type"), v("account")
 	d.In.Bucket, d.In.Prefix, d.In.Region, d.In.Addressing = v("bucket"), v("prefix"), v("region"), v("addressing")
 	d.In.Folder, d.In.Drive, d.In.Datastore, d.In.Storage = v("folder"), v("drive"), v("datastore"), v("storage")
+	d.In.Guild, d.In.Channels = v("guild"), v("channels")
 	d.In.Link, d.In.MaxAgeRaw, d.In.Path = v("link"), v("max_age"), v("path")
 	in := d.In
 	in.CAPEM, in.Token, in.Identifier = d.CA, r.PostFormValue("token"), r.PostFormValue("identifier")
@@ -632,6 +637,7 @@ func foundLines(x core.SourceStats) []string {
 	add(x.Zones, "%d domaine(s) lu(s)")
 	add(x.Tunnels, "%d tunnel(s) lu(s)")
 	add(x.Backups, "%d sauvegarde(s) lue(s)")
+	add(x.Tickets, "%d ticket(s) ouvert(s)")
 	if len(out) == 0 {
 		out = []string{"Le système répond, mais il est encore vide."}
 	}

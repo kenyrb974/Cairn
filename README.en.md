@@ -112,7 +112,7 @@ Minimum key rights:
 
 | System | Read (inventory, stats, drift) | Also for suspend / unsuspend |
 |---|---|---|
-| ClientXCMS | `customers:index`, `services:index` | `services:suspend`, `services:unsuspend` |
+| ClientXCMS | `customers:index`, `services:index`; `tickets:index`, `tickets:show` for tickets | `services:suspend`, `services:unsuspend` |
 | Pterodactyl / Pelican | Application key with read on servers, nodes, allocations, users | write on servers |
 | WHMCS | API role limited to `GetClients`, `GetClientsProducts`, restricted by IP | `ModuleSuspend`, `ModuleUnsuspend` |
 | Cloudflare | `Zone Read`, `DNS Read` and `Cloudflare Tunnel Read`; `account` is optional, the account is found from the zones | — (nothing is written to Cloudflare) |

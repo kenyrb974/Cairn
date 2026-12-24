@@ -10,9 +10,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/kenyrb974/cairn/internal/alert"
 )
@@ -53,6 +55,11 @@ type Source struct {
 	Link       string `json:"link,omitempty"`       // name of the source that owns the targets
 	MaxAgeRaw  string `json:"max_age,omitempty"`    // e.g. "48h", "8d"
 
+	// Support tickets (discord): the server, and the categories or channels
+	// that hold the tickets, separated by commas.
+	Guild    string `json:"guild,omitempty"`
+	Channels string `json:"channels,omitempty"`
+
 	Token      string `json:"-"` // resolved from TokenEnv, never serialised
 	Identifier string `json:"-"` // resolved from IdentifierEnv
 	// ClientToken is resolved from ClientTokenEnv.
@@ -72,6 +79,9 @@ func IsBackup(typ string) bool {
 	}
 	return false
 }
+
+// DiscordAPI is the only address of a discord source.
+const DiscordAPI = "https://discord.com/api/v10"
 
 // GoogleAPI is the default url of a gdrive source.
 const GoogleAPI = "https://www.googleapis.com"
@@ -247,6 +257,14 @@ func (s *Source) Resolve(getenv func(string) string) error {
 	if s.Type == "gdrive" && s.URL == "" {
 		s.URL = GoogleAPI
 	}
+	if s.Type == "discord" {
+		if s.URL == "" {
+			s.URL = DiscordAPI
+		}
+		if !s.DiscordIDs() {
+			errs = append(errs, fmt.Errorf("source %q: guild and channels must be the numeric ids of the Discord server and of its ticket categories or channels", s.Name))
+		}
+	}
 	if err := checkURL(s.URL); err != nil {
 		errs = append(errs, fmt.Errorf("source %q: %w", s.Name, err))
 	}
@@ -276,6 +294,22 @@ func (s *Source) Resolve(getenv func(string) string) error {
 
 // NeedsIdentifier: this type signs in with two values, not one token.
 func (s *Source) NeedsIdentifier() bool { return s.Type == "whmcs" || s.Type == "s3" }
+
+// ChannelIDs splits Channels.
+func (s *Source) ChannelIDs() []string {
+	return strings.FieldsFunc(s.Channels, func(r rune) bool { return r == ',' || r == ';' || unicode.IsSpace(r) })
+}
+
+// DiscordIDs checks the identifiers of a discord source.
+func (s *Source) DiscordIDs() bool {
+	ids := s.ChannelIDs()
+	return isSnowflake(s.Guild) && len(ids) > 0 && !slices.ContainsFunc(ids, func(id string) bool { return !isSnowflake(id) })
+}
+
+// isSnowflake: a Discord identifier.
+func isSnowflake(id string) bool {
+	return len(id) >= 15 && len(id) <= 20 && !strings.ContainsFunc(id, func(r rune) bool { return r < '0' || r > '9' })
+}
 
 // CanRestart: this type restarts servers once it has a client key.
 func (s *Source) CanRestart() bool { return s.Type == "pterodactyl" || s.Type == "pelican" }

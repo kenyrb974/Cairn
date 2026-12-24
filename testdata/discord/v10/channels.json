@@ -1,0 +1,7 @@
+[{"id":"110000000000000001","type":4,"name":"Tickets","parent_id":null,"permission_overwrites":[]},
+{"id":"110000000000000002","type":4,"name":"Discussion","parent_id":null,"permission_overwrites":[]},
+{"id":"120000000000000001","type":0,"name":"ouvrir-un-ticket","parent_id":"110000000000000001","last_message_id":"120000000000000009","permission_overwrites":[{"id":"100000000000000001","type":0,"allow":"0","deny":"2048"},{"id":"300000000000000009","type":1,"allow":"1024","deny":"0"}]},
+{"id":"1300000000000000000","type":0,"name":"ticket-0007","parent_id":"110000000000000001","last_message_id":"1300000000900000000","permission_overwrites":[{"id":"300000000000000009","type":1,"allow":"1024","deny":"0"},{"id":"300000000000000001","type":1,"allow":"1024","deny":"0"}]},
+{"id":"1300000000000000002","type":0,"name":"ticket-0008","parent_id":"110000000000000001","last_message_id":null,"permission_overwrites":[{"id":"300000000000000001","type":1,"allow":"1024","deny":"0"},{"id":"300000000000000002","type":1,"allow":"1024","deny":"0"}]},
+{"id":"120000000000000004","type":0,"name":"prive","parent_id":"110000000000000002","last_message_id":null,"permission_overwrites":[{"id":"300000000000000001","type":1,"allow":"1024","deny":"0"}]},
+{"id":"120000000000000005","type":0,"name":"support","parent_id":"110000000000000002","last_message_id":null,"permission_overwrites":[]}]

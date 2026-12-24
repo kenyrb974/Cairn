@@ -1,0 +1,51 @@
+{{define "content"}}
+{{$d := .Data}}{{$t := $d.Row}}
+{{with $d.Problem}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+{{if $d.Hidden}}<div class="banner banner-info inline">{{icon "lock"}}<div>Discord cache le texte de certains messages à Cairn : active « Message Content Intent » dans l'application Discord du bot, page Bot.</div></div>{{end}}
+<div class="grid grid-2-1">
+  <section class="card">
+    <header class="card-head"><h2>Conversation</h2><a class="btn btn-sm" href="{{$t.URL}}" target="_blank" rel="noopener noreferrer">{{icon "arrow"}}Répondre dans {{system $t.Ref.System}}</a></header>
+    {{if $d.Cut}}<p class="muted small">Seuls les derniers messages sont affichés.</p>{{end}}
+    {{if $d.Messages}}
+    <ol class="talk">
+      {{range $d.Messages}}
+      <li class="talk-{{or .Side "other"}}">
+        <header><strong>{{if .Author}}{{print .Author}}{{else if eq (print .Side) "customer"}}Client{{else}}Équipe{{end}}</strong>{{if eq (print .Side) "customer"}}<span class="badge badge-info">Client</span>{{else if eq (print .Side) "staff"}}<span class="badge badge-muted">Équipe</span>{{else if eq (print .Side) "bot"}}<span class="badge badge-muted">Bot</span>{{end}}<time class="muted small" datetime="{{iso .At}}">{{datetime .At}}</time></header>
+        {{if .Hidden}}<p class="muted">Texte non transmis par Discord.</p>{{else if .Text}}<p class="talk-text">{{print .Text}}</p>{{end}}
+        {{if .Files}}<p class="muted small">Pièces jointes : {{names .Files}}</p>{{end}}
+      </li>
+      {{end}}
+    </ol>
+    {{else if not $d.Problem}}<div class="empty"><p>Aucun message dans ce ticket.</p></div>{{end}}
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Demande</h2><span class="badge badge-{{$t.Tone}}">{{$t.Label}}</span></header>
+    <dl class="facts">
+      <div><dt>Client</dt><dd>{{if $t.Customer}}{{if $t.CustomerURL}}<a href="{{$t.CustomerURL}}">{{print (or $t.Customer.Name $t.Customer.Email)}}</a>{{else}}{{print (or $t.Customer.Name $t.Customer.Email)}}{{end}}{{if $t.ByHand}}<span class="sub">Relié à la main</span>{{end}}{{else}}<span class="muted">Non relié</span>{{end}}</dd></div>
+      {{if $t.Service}}<div><dt>Service concerné</dt><dd>{{if $t.ServiceURL}}<a href="{{$t.ServiceURL}}">{{print (or $t.Service.Name $t.Service.Ref.ID)}}</a>{{else}}{{print (or $t.Service.Name $t.Service.Ref.ID)}}{{end}}</dd></div>{{end}}
+      {{if $t.Contact.ID}}<div><dt>Compte Discord</dt><dd>{{print $t.Contact.Name}}<span class="sub mono">{{$t.Contact.ID}}</span></dd></div>{{end}}
+      {{with $t.Department}}<div><dt>Rubrique</dt><dd>{{print .}}</dd></div>{{end}}
+      {{with $t.Urgency}}<div><dt>Priorité</dt><dd>{{.}}</dd></div>{{end}}
+      <div><dt>Ouvert le</dt><dd>{{datetime $t.OpenedAt}}</dd></div>
+      <div><dt>Source</dt><dd>{{system $t.Ref.System}} <span class="muted">· {{print $t.Ref.Instance}}</span></dd></div>
+    </dl>
+    {{if $d.Customers}}
+    {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    <form class="form" method="post" action="{{$t.Path}}/client">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">{{if $t.ByHand}}Changer de client{{else}}Relier à un client{{end}}</span><select name="customer" required>{{template "options" $d.Customers}}</select></label>
+      <p class="hint">{{icon "alert"}}<span>{{if $t.Contact.ID}}Vérifie que ce compte Discord est bien celui du client : tous ses tickets lui seront reliés.{{else}}Vérifie que la demande vient bien de ce client : seul ce ticket lui sera relié.{{end}}</span></p>
+      <div class="toolbar"><button class="btn" type="submit">{{icon "link"}}Relier</button></div>
+    </form>
+    {{if $t.ByHand}}<form class="toolbar" method="post" action="{{$t.Path}}/client"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="retirer" value="1"><button class="btn btn-ghost btn-sm" type="submit">Retirer le lien</button></form>{{end}}
+    {{end}}
+  </section>
+</div>
+{{if $t.Customer}}
+<section class="card flush">
+  <header class="card-head"><h2>Services de ce client</h2></header>
+  {{template "serviceTable" $d.Services}}
+</section>
+{{end}}
+{{end}}

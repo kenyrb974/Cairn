@@ -1,0 +1,21 @@
+{{define "ticketNotes"}}{{range .}}<div class="banner {{if .Bad}}banner-bad{{else}}banner-info{{end}} inline">{{icon "alert"}}<div><strong>{{print .Source}}</strong> · {{.Text}}{{if and .Bad (not .Since.IsZero)}}<span class="sub">Liste lue le {{datetime .Since}}.</span>{{end}}</div></div>{{end}}{{end}}
+
+{{define "ticketTable"}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Ticket</th><th>État</th><th>Client</th><th>Service</th><th>Source</th><th>Dernier message</th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td class="wrap"><a class="strong" href="{{.Path}}">{{print (or .Subject .Ref.ID)}}</a><span class="sub">{{with .Department}}{{print .}}{{end}}{{if and .Department .Urgency}} · {{end}}{{with .Urgency}}Priorité {{.}}{{end}}</span></td>
+    <td><span class="badge badge-{{.Tone}}">{{.Label}}</span></td>
+    <td>{{if .Customer}}{{if .CustomerURL}}<a href="{{.CustomerURL}}">{{print (or .Customer.Name .Customer.Email)}}</a>{{else}}{{print (or .Customer.Name .Customer.Email)}}{{end}}{{else}}<span class="muted">Non relié</span>{{end}}{{with .Contact.Name}}<span class="sub">{{print .}}</span>{{end}}</td>
+    <td>{{if .Service}}{{if .ServiceURL}}<a href="{{.ServiceURL}}">{{print (or .Service.Name .Service.Ref.ID)}}</a>{{else}}{{print (or .Service.Name .Service.Ref.ID)}}{{end}}{{else}}<span class="muted">—</span>{{end}}</td>
+    <td>{{system .Ref.System}} <span class="muted">· {{print .Ref.Instance}}</span></td>
+    <td>{{datetime .Last}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

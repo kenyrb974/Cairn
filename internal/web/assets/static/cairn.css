@@ -222,7 +222,8 @@ section > .card + .pager, section > .pager { margin-top: 10px; }
 .grid-auto .facts { grid-template-columns: 1fr 1fr; gap: 8px 16px; }
 
 /* KPI tiles */
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 45%), 1fr)); gap: 1px; background: var(--border); border-radius: var(--radius); overflow: hidden; }
+.kpis { display: flex; flex-wrap: wrap; gap: 1px; background: var(--border); border-radius: var(--radius); overflow: hidden; }
+.kpis > * { flex: 1 1 min(210px, 45%); }
 .kpi {
   position: relative;
   display: grid;
@@ -449,12 +450,20 @@ input:hover, select:hover { border-color: var(--muted); }
 .list li { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 0; }
 .list li:last-child { border-bottom: none; }
 .list-main { flex: 1; min-width: 0; }
+.talk { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.talk li { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.talk .talk-customer { background: var(--info-soft); }
+.talk header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.talk time { margin-left: auto; }
+.talk p { margin: 6px 0 0; }
+.talk-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .list-capacity li { flex-direction: column; align-items: stretch; gap: 6px; padding: 7px 0; }
 
 .facts { margin: 0; display: grid; gap: 12px 24px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 .facts div { min-width: 0; }
 .facts dt { font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 2px; }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
+.facts + .form { margin-top: 18px; }
 .facts-wide { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .facts-compact { gap: 8px 16px; margin-top: 14px; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 

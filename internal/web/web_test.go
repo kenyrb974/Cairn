@@ -131,7 +131,7 @@ func TestSecurityHeadersAndReadOnly(t *testing.T) {
 func TestEmptyStore(t *testing.T) {
 	s := &Server{Store: memory.New(), Version: "test"}
 	h := handler(t, s)
-	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", "/reseau", "/anomalies", "/facturation/rentabilite", "/facturation/livre", "/systeme/journal", "/systeme/sources"} {
+	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", "/reseau", "/anomalies", "/facturation/rentabilite", "/facturation/livre", "/systeme/journal", "/systeme/sources", ticketsPath} {
 		res, body := get(t, h, p)
 		if res.StatusCode != http.StatusOK {
 			t.Errorf("%s: status %d\n%s", p, res.StatusCode, body)
@@ -338,6 +338,8 @@ func TestDemoServe(t *testing.T) {
 		}
 	}
 	demoExtension(t, s, st)
+	x, d := demoTickets(time.Now())
+	s.Operator = ticketOperator{s.Operator, []core.TicketReader{x, d}}
 	if portalAddr := os.Getenv("CAIRN_PORTAL_DEMO"); portalAddr != "" {
 		demoPortal(t, s, st, portalAddr)
 	}

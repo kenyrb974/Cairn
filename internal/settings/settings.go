@@ -80,6 +80,7 @@ var (
 	ErrBucket      = UserError("Il manque le nom du bucket.")
 	ErrDir         = UserError("Ce dossier n'est pas dans la liste autorisée sur la machine de Cairn (variable CAIRN_BACKUP_DIRS).")
 	ErrFolder      = UserError("Il manque l'identifiant du dossier Google Drive.")
+	ErrDiscord     = UserError("Identifiants Discord invalides : colle les numéros du serveur et des catégories ou salons de tickets, pas leurs noms.")
 	ErrEvents      = UserError("Choisis au moins un type d'alerte.")
 	ErrChat        = UserError("Il manque l'identifiant de la conversation Telegram.")
 	ErrSMTP        = UserError("Serveur d'envoi invalide : écris son nom et son port, par exemple smtp.exemple.fr:587.")
@@ -124,6 +125,8 @@ type State struct {
 	Machines  []Entry[ManualMachine]
 	Services  []Entry[ManualService]
 	Links     core.Mapping // service -> server, set by an administrator
+	// TicketLinks ties a contact or a ticket to a customer, by hand.
+	TicketLinks map[string]string
 
 	finance     *finance.Settings
 	FinanceMeta store.Setting

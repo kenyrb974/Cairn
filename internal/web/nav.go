@@ -33,6 +33,7 @@ var menu = []navGroup{
 	{"Clients", []navItem{
 		{"customers", "/facturation/clients", "users", "Clients", "Qui sont tes clients et ce qu'ils ont chez toi.", store.PermCustomers},
 		{"services", "/facturation/services", "receipt", "Services", "Ce que tu vends à chaque client : statut, échéance, suspension.", store.PermCustomers},
+		{"tickets", ticketsPath, "chat", "Tickets", "Les demandes de tes clients, avec leurs services à côté.", store.PermTickets},
 	}},
 	{"Comptabilité", []navItem{
 		{"finance", "/facturation/rentabilite", "chart", "Rentabilité", "Ce que tu gagnes et ce que tu dépenses, mois par mois.", store.PermFinance},
@@ -136,6 +137,7 @@ func rolesWith(perm string) []string {
 var areas = []struct{ Label, Perm string }{
 	{"Anomalies", store.PermIssues},
 	{"Clients et services", store.PermCustomers},
+	{"Tickets des clients", store.PermTickets},
 	{"Comptabilité et chiffres", store.PermFinance},
 	{"Serveurs, machines, sauvegardes", store.PermInfra},
 	{"Domaines et réseau", store.PermNetwork},

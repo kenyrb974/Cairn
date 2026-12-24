@@ -110,6 +110,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 			kpi{Label: "Clients", Value: num(len(inv.Customers)), Sub: "toutes facturations", Icon: "users", URL: "/facturation/clients"},
 			kpi{Label: "Services actifs", Value: num(active), Sub: num(suspended) + " suspendu" + plural(suspended) + " · " + num(len(inv.Services)) + " au total", Icon: "receipt", URL: "/facturation/services?status=active"})
 	}
+	if who.CanRead(store.PermTickets) {
+		if k, ok := s.ticketKPI(r); ok {
+			d.KPIs = append(d.KPIs, k)
+		}
+	}
 	if who.CanRead(store.PermInfra) {
 		d.KPIs = append(d.KPIs, kpi{Label: "Serveurs", Value: num(len(inv.Servers)), Sub: num(srvSusp) + " suspendu" + plural(srvSusp), Icon: "server", URL: "/infra/serveurs"})
 	}
@@ -330,6 +335,7 @@ type customerData struct {
 	BookURL  string // the receipts book filtered on this customer
 	Hosts    []hostRow
 	Portal   *portalCard
+	Tickets  *customerTickets
 }
 
 func (s *Server) customer(w http.ResponseWriter, r *http.Request) {
@@ -351,6 +357,7 @@ func (s *Server) customer(w http.ResponseWriter, r *http.Request) {
 		refs[sv.Ref.String()] = true
 	}
 	d.Findings = ix.findingRows(fs)
+	d.Tickets = s.ticketsOf(r, ix, c)
 	d.Hosts = s.hostsWhere(r, ix, func(h hostRow) bool { return h.Service != nil && refs[h.Service.String()] })
 	d.Receipts, d.Paid = s.receiptsFor(r, refs)
 	d.Receipts, d.More = cut(d.Receipts, recentReceipts)
