@@ -69,8 +69,10 @@ func demoInventory() *core.Inventory {
 			{Ref: pt("15"), UUID: "c0ffee00-1234-4abc-8def-0123456789ab", Name: "bob-creative", OwnerEmail: "bob@example.net", NodeID: "1"},
 		},
 		Nodes: []core.Node{
-			{Ref: pt("1"), Name: "eu1", FQDN: "eu1.nodes.example.net", AllocationsTotal: 40, AllocationsUsed: 37},
-			{Ref: pt("2"), Name: "eu2", FQDN: "eu2.nodes.example.net", AllocationsTotal: 60, AllocationsUsed: 21},
+			{Ref: pt("1"), Name: "eu1", FQDN: "eu1.nodes.example.net", AllocationsTotal: 40, AllocationsUsed: 37,
+				Resources: &core.Resources{MemoryTotal: 64 << 10, MemoryLimit: 64 << 10, MemorySold: 58 << 10, DiskTotal: 900 << 10, DiskLimit: 900 << 10, DiskSold: 610 << 10}},
+			{Ref: pt("2"), Name: "eu2", FQDN: "eu2.nodes.example.net", AllocationsTotal: 60, AllocationsUsed: 21,
+				Resources: &core.Resources{MemoryTotal: 128 << 10, MemoryLimit: 128 << 10, MemorySold: 76 << 10, DiskTotal: 1800 << 10, DiskLimit: 1800 << 10, DiskSold: 420 << 10, Unlimited: 1}},
 			{Ref: ref("proxmox", "pve", "pve1"), Name: "pve1", Status: "online"},
 		},
 		VMs: []core.VM{

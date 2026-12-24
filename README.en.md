@@ -168,6 +168,9 @@ Forms are protected (CSRF token, same origin), sessions expire after 2 h of inac
 and close when the password changes or the account is disabled.
 Server-side rendering, a single stylesheet (light and dark theme), no JavaScript.
 
+**Room left.** Infra › Room left adds up the memory and disk sold on each Pterodactyl or Pelican node, says how many
+servers of a given size still fit, and recommends the node for the next one.
+
 **Two-factor login.** Each account can turn it on in My account: scan the QR code with an authenticator app, then
 sign-in asks for a 6-digit code after the password. Ten single-use recovery codes are shown once. Lost phone: another
 administrator removes it in System › Accounts, or `cairn user 2fa-off -name NAME` on the server.

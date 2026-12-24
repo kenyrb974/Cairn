@@ -2,6 +2,7 @@ package pterodactyl
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/httpx"
 )
 
@@ -98,6 +100,10 @@ func TestCollectContract(t *testing.T) {
 			if n := p.Nodes[0]; n.AllocationsTotal != 4 || n.AllocationsUsed != 3 || n.FQDN != "node1.example.com" {
 				t.Errorf("node = %+v", n)
 			}
+			want := core.Resources{MemoryTotal: 65536, MemoryLimit: 81920, MemorySold: 8192, DiskTotal: 512000, DiskLimit: 512000, DiskSold: 40960}
+			if r := p.Nodes[0].Resources; r == nil || *r != want {
+				t.Errorf("resources = %+v, want %+v", r, want)
+			}
 		})
 	}
 }
@@ -142,5 +148,20 @@ func TestCollectNoRetryOn403(t *testing.T) {
 func TestNewRejectsUnknownSystem(t *testing.T) {
 	if _, err := New("x", "wisp", "https://p.example.com", "t"); err == nil {
 		t.Fatal("expected error")
+	}
+}
+
+// Without the figures (an older panel, a trimmed answer), the node is
+// "unknown", not "full" or "empty".
+func TestNodeResources(t *testing.T) {
+	if r := (node{Memory: 1024, Disk: 1024}).resources(0); r != nil {
+		t.Errorf("no allocated_resources: %+v", r)
+	}
+	var n node
+	if err := json.Unmarshal([]byte(`{"memory":0,"disk":1024,"allocated_resources":{"memory":1,"disk":1}}`), &n); err != nil {
+		t.Fatal(err)
+	}
+	if r := n.resources(0); r != nil {
+		t.Errorf("node without a declared memory: %+v", r)
 	}
 }

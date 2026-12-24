@@ -197,6 +197,9 @@ Les formulaires sont protégés (jeton CSRF, même origine), les sessions expire
 et se ferment quand le mot de passe change ou que le compte est désactivé.
 Rendu côté serveur, une seule feuille de style (thème sombre, polices embarquées), aucun JavaScript.
 
+**Place restante.** Infra › Place restante additionne la mémoire et le disque vendus sur chaque node Pterodactyl ou Pelican,
+dit combien de serveurs d'une taille donnée rentrent encore, et conseille le node du prochain.
+
 **Double authentification.** Chaque compte peut l'activer dans Mon compte : Cairn affiche un QR code
 à scanner avec une application d'authentification (Aegis, 2FAS, Google Authenticator, Bitwarden…),
 puis la connexion demande, après le mot de passe, le code à 6 chiffres. Dix codes de secours à usage

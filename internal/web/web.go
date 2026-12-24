@@ -151,6 +151,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /facturation/import", s.writer(bill, s.syncPayments))
 
 	// Infra.
+	mux.HandleFunc("GET /infra/capacite", s.space(infr, s.capacity))
 	mux.HandleFunc("GET /infra/serveurs", s.space(infr, s.servers))
 	mux.HandleFunc("GET /infra/serveurs/{ref}", s.space(infr, s.server))
 	mux.HandleFunc("GET /infra/nodes", s.space(infr, s.infrastructure))

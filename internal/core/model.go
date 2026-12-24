@@ -77,6 +77,23 @@ type Node struct {
 	Status           string    `json:"status,omitempty"` // hypervisor nodes: online, offline
 	AllocationsTotal int       `json:"allocations_total"`
 	AllocationsUsed  int       `json:"allocations_used"`
+	// Maintenance: the panel does not place new servers on this node.
+	Maintenance bool       `json:"maintenance,omitempty"`
+	Resources   *Resources `json:"resources,omitempty"` // panel nodes; nil: unknown
+}
+
+// Resources is what a panel node offers and what its servers were promised
+// (their limits, not their real usage), in MiB.
+type Resources struct {
+	MemoryTotal int64 `json:"memory_total_mib"` // the machine
+	MemoryLimit int64 `json:"memory_limit_mib"` // with the allowed over-allocation
+	MemorySold  int64 `json:"memory_sold_mib"`
+	DiskTotal   int64 `json:"disk_total_mib"`
+	DiskLimit   int64 `json:"disk_limit_mib"`
+	DiskSold    int64 `json:"disk_sold_mib"`
+	// Unlimited counts the servers without a memory or disk limit: they are
+	// worth 0 in the sums above but can fill the node.
+	Unlimited int `json:"unlimited_servers"`
 }
 
 // IPRecord comes from DNS in v1 (IPAM later).
