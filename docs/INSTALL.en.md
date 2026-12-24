@@ -105,6 +105,8 @@ no capability, restricted system calls, IP networking only. `systemd-analyze sec
 
 Upgrade: replace `/usr/local/bin/cairn` with the new binary, then `sudo systemctl restart cairn`.
 Back up the database first (`mongodump`): it is upgraded at startup, and future versions of Cairn will refuse a database newer than themselves.
+Going back: restore the old binary **and** the backup. A version from before the first database upgrade opens it without a warning,
+but cannot read a large compressed inventory (over 8 MB) and does not know actions with an “unknown result”.
 
 Monitoring: `/healthz` answers while Cairn runs, `/readyz` only if MongoDB answers too (503 otherwise).
 
