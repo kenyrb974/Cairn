@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,7 +20,7 @@ import (
 // Console accounts. When the store holds no account, the console is
 // anonymous and read-only (and cairn web only listens on localhost).
 // As soon as one account exists, every page needs a login, and actions
-// need the role of their space.
+// need a role that may act on their area (store/perms.go).
 
 const (
 	sessionCookie = "cairn_session"
@@ -46,14 +45,14 @@ func (v *viewer) Name() string {
 }
 
 // CanRead: anonymous visitors read everything (local, no account yet).
-func (v *viewer) CanRead(role string) bool {
-	return v != nil && (v.Anonymous || v.User.Can(role))
+func (v *viewer) CanRead(perm string) bool {
+	return v != nil && (v.Anonymous || v.User.Can(perm))
 }
 
-// CanWrite: only a logged-in account with the role of the space. An
-// empty role means any logged-in account.
-func (v *viewer) CanWrite(role string) bool {
-	return v != nil && !v.Anonymous && v.User.DisabledAt == nil && (role == "" || v.User.Can(role))
+// CanWrite: only a logged-in account that may act on the area, not just
+// read it. An empty area means any logged-in account.
+func (v *viewer) CanWrite(perm string) bool {
+	return v != nil && !v.Anonymous && v.User.DisabledAt == nil && (perm == "" || v.User.Can(store.Write(perm)))
 }
 
 // RoleLabels lists the account's roles in French, for the sidebar.
@@ -61,16 +60,8 @@ func (v *viewer) RoleLabels() []string {
 	if v == nil || v.Anonymous {
 		return nil
 	}
-	var out []string
-	for _, r := range store.Roles {
-		if slices.Contains(v.User.Roles, r) {
-			out = append(out, roleLabels[r])
-		}
-	}
-	return out
+	return roleNames(v.User.Roles)
 }
-
-func (v *viewer) IsAdmin() bool { return v.CanWrite(store.RoleAdmin) }
 
 type ctxKey struct{}
 
@@ -271,11 +262,11 @@ func (s *Server) sessionViewer(r *http.Request) *viewer {
 	return &viewer{User: u, CSRF: sess.csrf, sessionID: sess.id}
 }
 
-// space restricts a page to the accounts holding role.
-func (s *Server) space(role string, h http.HandlerFunc) http.HandlerFunc {
+// space restricts a page to the accounts that may read an area.
+func (s *Server) space(perm string, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !viewerOf(r).CanRead(role) {
-			s.forbidden(w, r, role)
+		if !viewerOf(r).CanRead(perm) {
+			s.forbidden(w, r, perm)
 			return
 		}
 		h(w, r)
@@ -283,14 +274,14 @@ func (s *Server) space(role string, h http.HandlerFunc) http.HandlerFunc {
 }
 
 // writer guards the pages and forms of an action: a logged-in account
-// with the role ("" for any account). A POST must also come from the same
+// that may act on the area ("" for any account). A POST must also come from the same
 // origin, carry the session's CSRF token, and stay under 64 KB.
-func (s *Server) writer(role string, h http.HandlerFunc) http.HandlerFunc {
-	return s.writerUpTo(maxFormBytes, role, h)
+func (s *Server) writer(perm string, h http.HandlerFunc) http.HandlerFunc {
+	return s.writerUpTo(maxFormBytes, perm, h)
 }
 
 // writerUpTo is writer for forms that carry a file.
-func (s *Server) writerUpTo(limit int64, role string, h http.HandlerFunc) http.HandlerFunc {
+func (s *Server) writerUpTo(limit int64, perm string, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v := viewerOf(r)
 		if v == nil || v.Anonymous {
@@ -300,8 +291,8 @@ func (s *Server) writerUpTo(limit int64, role string, h http.HandlerFunc) http.H
 			}})
 			return
 		}
-		if !v.CanWrite(role) {
-			s.forbidden(w, r, role)
+		if !v.CanWrite(perm) {
+			s.forbidden(w, r, store.Write(perm))
 			return
 		}
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
@@ -344,21 +335,12 @@ func sameOrigin(r *http.Request) bool {
 	return err == nil && src != "" && u.Host == r.Host
 }
 
-var roleLabels = map[string]string{
-	store.RoleBilling: "Facturation",
-	store.RoleInfra:   "Infra",
-	store.RoleNetwork: "Réseau",
-	store.RoleAdmin:   "Administration",
-}
-
-func (s *Server) forbidden(w http.ResponseWriter, r *http.Request, role string) {
-	msg := "Cet espace est réservé au rôle « " + roleLabels[role] + " »."
-	if role == "" {
-		msg = "Cette page demande un compte."
-	}
-	s.render(w, r, http.StatusForbidden, "error", view{Title: "Accès refusé", Data: errorData{
-		Message: msg,
-		Hint:    "Un administrateur peut te l'ajouter dans Système › Comptes.",
+func (s *Server) forbidden(w http.ResponseWriter, r *http.Request, perm string) {
+	_, snap, _ := s.loadInventory(r.Context())
+	s.render(w, r, http.StatusForbidden, "error", view{Title: "Accès refusé", Snapshot: snap, Data: errorData{
+		Message: "Ton rôle ne donne pas accès à cette page.",
+		Roles:   rolesWith(perm),
+		Hint:    "Un administrateur peut changer ton rôle dans Réglages › Équipe et rôles.",
 	}})
 }
 

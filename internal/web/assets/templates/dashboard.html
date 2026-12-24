@@ -15,8 +15,9 @@
 {{template "kpis" $d.KPIs}}
 
 <div class="grid grid-auto">
+  {{if $.Viewer.CanRead "issues"}}
   <section class="card">
-    <header class="card-head"><h2>Sources</h2>{{if $.Viewer.CanRead "admin"}}<a class="muted small" href="/systeme/sources">Détails</a>{{end}}</header>
+    <header class="card-head"><h2>Systèmes connectés</h2>{{if $.Viewer.CanRead "sources"}}<a class="muted small" href="/systeme/sources">Détails</a>{{end}}</header>
     {{if $d.Sources}}
     <ul class="list">
       {{range $d.Sources}}
@@ -30,10 +31,11 @@
     </ul>
     {{else}}<div class="empty"><p>Aucune source collectée.</p></div>{{end}}
   </section>
+  {{end}}
 
   {{if $.Viewer.CanRead "infra"}}
   <section class="card">
-    <header class="card-head"><h2>Capacité des nodes</h2><a class="muted small" href="/infra/nodes">Infrastructure</a></header>
+    <header class="card-head"><h2>Capacité des nodes</h2><a class="muted small" href="/infra/nodes">Machines</a></header>
     {{if $d.Capacity}}
     <ul class="list list-capacity">
       {{range $d.Capacity}}
@@ -47,7 +49,7 @@
   </section>
   {{end}}
 
-  {{if $.Viewer.CanRead "billing"}}
+  {{if $.Viewer.CanRead "finance"}}
   <section class="card">
     <header class="card-head"><h2>Finances du mois</h2><a class="muted small" href="/facturation/rentabilite">Rentabilité</a></header>
     {{with $d.Finance}}
@@ -89,6 +91,7 @@
   {{end}}
 </div>
 
+{{if $.Viewer.CanRead "issues"}}
 <section class="card">
   <header class="card-head">
     <h2>Anomalies à traiter</h2>
@@ -99,10 +102,11 @@
   {{template "findings" $d.Findings}}
   {{if $d.Findings}}<footer class="card-foot"><a href="/anomalies">Toutes les anomalies {{icon "arrow"}}</a></footer>{{end}}
 </section>
+{{end}}
 
-{{if $.Viewer.CanRead "admin"}}
+{{if $.Viewer.CanRead "audit"}}
 <section class="card">
-  <header class="card-head"><h2>Dernières actions</h2><a class="muted small" href="/systeme/journal">Journal complet</a></header>
+  <header class="card-head"><h2>Dernières actions</h2><a class="muted small" href="/systeme/journal">Tout l'historique</a></header>
   {{template "auditRows" $d.Audit}}
 </section>
 {{end}}

@@ -26,12 +26,12 @@
     <tbody>
     {{range $d.Rows}}
     <tr>
-      <td>{{if .URL}}<a class="strong" href="{{.URL}}">{{print (or .Name .Email)}}</a><span class="sub">{{print .Email}}</span>{{else}}{{dash .Email}}{{end}}</td>
+      <td>{{if .URL}}<a class="strong" href="{{.URL}}">{{print (or .Name .Email)}}</a><span class="sub">{{print .Email}}</span>{{else if .Name}}<span class="strong">{{print .Name}}</span><span class="sub">{{print .Email}}</span>{{else}}{{dash .Email}}{{end}}</td>
       <td><a href="/infra/serveurs/{{refURL .Ref}}">{{print (or .Server.Name .Ref.ID)}}</a></td>
       <td>{{with .Node}}{{print (or .Name .FQDN)}}{{end}}</td>
       <td>{{if .Suspended}}<span class="badge badge-warn">Suspendu</span>{{else}}<span class="badge badge-ok">En service</span>{{end}}</td>
       <td class="mono small">{{ips .IPs}}</td>
-      <td>{{with .Service}}<a href="/facturation/services/{{refURL .Ref}}">{{print (or .Name .Product .Ref.ID)}}</a> {{template "statusBadge" .Status}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{$url := .ServiceURL}}{{with .Service}}{{if $url}}<a href="{{$url}}">{{print (or .Name .Product .Ref.ID)}}</a>{{else}}{{print (or .Name .Product .Ref.ID)}}{{end}} {{template "statusBadge" .Status}}{{else}}<span class="muted">—</span>{{end}}</td>
     </tr>
     {{end}}
     </tbody>

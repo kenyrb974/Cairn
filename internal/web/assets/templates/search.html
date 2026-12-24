@@ -20,9 +20,9 @@
     {{range $d.Holders}}
     <tr>
       <td class="mono small wrap">{{print .Addrs}}</td>
-      <td>{{with .Customer}}<a class="strong" href="/facturation/clients/{{refURL .Ref}}">{{print (or .Name .Email)}}</a><span class="sub">{{print .Email}}</span>{{else}}{{with .Service}}{{dash .CustomerEmail}}{{else}}{{with .Server}}{{dash .OwnerEmail}}{{end}}{{end}}{{end}}</td>
-      <td>{{with .Service}}<a href="/facturation/services/{{refURL .Ref}}">{{print (or .Name .Product .Ref.ID)}}</a> {{template "statusBadge" .Status}}{{else}}<span class="muted">—</span>{{end}}</td>
-      <td>{{with .Server}}<a href="/infra/serveurs/{{refURL .Ref}}">{{print (or .Name .Ref.ID)}}</a>{{with .Node}}<span class="sub">{{print (or .Name .FQDN)}}</span>{{end}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{with .Customer}}{{if $.Viewer.CanRead "customers"}}<a class="strong" href="/facturation/clients/{{refURL .Ref}}">{{print (or .Name .Email)}}</a>{{else}}<span class="strong">{{print (or .Name .Email)}}</span>{{end}}<span class="sub">{{print .Email}}</span>{{else}}{{with .Service}}{{dash .CustomerEmail}}{{else}}{{with .Server}}{{dash .OwnerEmail}}{{end}}{{end}}{{end}}</td>
+      <td>{{with .Service}}{{if $.Viewer.CanRead "customers"}}<a href="/facturation/services/{{refURL .Ref}}">{{print (or .Name .Product .Ref.ID)}}</a>{{else}}{{print (or .Name .Product .Ref.ID)}}{{end}} {{template "statusBadge" .Status}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{with .Server}}{{if $.Viewer.CanRead "infra"}}<a href="/infra/serveurs/{{refURL .Ref}}">{{print (or .Name .Ref.ID)}}</a>{{else}}{{print (or .Name .Ref.ID)}}{{end}}{{with .Node}}<span class="sub">{{print (or .Name .FQDN)}}</span>{{end}}{{else}}<span class="muted">—</span>{{end}}</td>
       <td>{{with .Server}}{{if .Suspended}}<span class="badge badge-warn">Suspendu</span>{{else}}<span class="badge badge-ok">En service</span>{{end}}{{else}}<span class="muted">—</span>{{end}}</td>
     </tr>
     {{end}}

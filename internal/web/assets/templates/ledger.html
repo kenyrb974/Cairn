@@ -7,7 +7,7 @@
   {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
 </section>
 {{else}}
-{{if $.Viewer.CanWrite "billing"}}
+{{if $.Viewer.CanWrite "finance"}}
 <div class="toolbar">
   {{if eq (print $d.Kind) "levy"}}<a class="btn" href="/facturation/a-payer">{{icon "clock"}}À payer</a>{{else}}<a class="btn" href="/facturation/livre/nouvelle?kind={{if eq (print $d.Kind) "purchase"}}purchase{{else}}receipt{{end}}">{{icon "plus"}}{{if eq (print $d.Kind) "purchase"}}Nouvel achat{{else}}Nouvelle recette{{end}}</a>{{end}}
   {{if $d.CanImport}}
@@ -44,7 +44,7 @@
   {{if $d.Rows}}
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>N°</th><th>Date</th><th>{{if eq (print $d.Kind) "purchase"}}Fournisseur{{else if eq (print $d.Kind) "levy"}}Organisme{{else}}Client{{end}}</th><th>Mode</th><th>Pièce</th><th>Source</th><th>Node</th><th class="num">Montant</th>{{if $.Viewer.CanWrite "billing"}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
+    <thead><tr><th>N°</th><th>Date</th><th>{{if eq (print $d.Kind) "purchase"}}Fournisseur{{else if eq (print $d.Kind) "levy"}}Organisme{{else}}Client{{end}}</th><th>Mode</th><th>Pièce</th><th>Source</th><th>Node</th><th class="num">Montant</th>{{if $.Viewer.CanWrite "finance"}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
     <tbody>
     {{range $d.Rows}}
     <tr>
@@ -56,11 +56,11 @@
       <td class="muted small">{{if .Source}}{{source .Source}}{{else}}—{{end}}</td>
       <td class="muted small">{{dash .Node}}{{with .Category}} · {{.}}{{end}}</td>
       <td class="num strong{{if neg .Amount}} neg{{end}}">{{money .Amount}}</td>
-      {{if $.Viewer.CanWrite "billing"}}<td>{{if index $d.Cancelled .Seq}}<span class="badge badge-muted">Annulée</span>{{else if not .Cancels}}<a class="small" href="/facturation/livre/{{.Seq}}/annuler">Annuler</a>{{end}}</td>{{end}}
+      {{if $.Viewer.CanWrite "finance"}}<td>{{if index $d.Cancelled .Seq}}<span class="badge badge-muted">Annulée</span>{{else if not .Cancels}}<a class="small" href="/facturation/livre/{{.Seq}}/annuler">Annuler</a>{{end}}</td>{{end}}
     </tr>
     {{end}}
     </tbody>
-    <tfoot><tr><th colspan="7">Total des {{num $d.Count}} écriture{{if gt $d.Count 1}}s{{end}} filtrée{{if gt $d.Count 1}}s{{end}}</th><td class="num{{if neg $d.Total}} neg{{end}}">{{money $d.Total}}</td>{{if $.Viewer.CanWrite "billing"}}<td></td>{{end}}</tr></tfoot>
+    <tfoot><tr><th colspan="7">Total des {{num $d.Count}} écriture{{if gt $d.Count 1}}s{{end}} filtrée{{if gt $d.Count 1}}s{{end}}</th><td class="num{{if neg $d.Total}} neg{{end}}">{{money $d.Total}}</td>{{if $.Viewer.CanWrite "finance"}}<td></td>{{end}}</tr></tfoot>
   </table>
   </div>
   {{else}}

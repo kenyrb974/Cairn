@@ -96,7 +96,7 @@ fournisseur, puis tu l'inscris avec « Noter le paiement ».
 
 ## 6. Relevés bancaires (Shine, Vivid Business)
 
-Cairn ne se connecte à aucune banque : tu exportes un relevé, tu l'importes dans **Facturation › Banque**.
+Cairn ne se connecte à aucune banque : tu exportes un relevé, tu l'importes dans **Comptabilité › Banque**.
 
 | Banque | Où l'exporter | Format |
 |---|---|---|

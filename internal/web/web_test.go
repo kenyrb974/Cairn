@@ -292,15 +292,18 @@ func TestDemoServe(t *testing.T) {
 	demoStatus(t, st, time.Now().UTC(), true) // the status page is on /statut
 	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {
-		u, err := store.NewUser("demo", "demo-cairn-2026", []string{store.RoleAdmin}, "demo", demoNow)
-		if err != nil {
-			t.Fatal(err)
+		for name, role := range map[string]string{"demo": store.RoleAdmin, "ceo": store.RoleCEO, "comptable": store.RoleAccountant,
+			"staff": store.RoleStaff, "technicien": store.RoleTech} {
+			u, err := store.NewUser(name, "demo-cairn-2026", []string{role}, "demo", demoNow)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st.CreateUser(context.Background(), u)
 		}
-		st.CreateUser(context.Background(), u)
 	}
 	h := handler(t, s)
 	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
-	fmt.Printf("Console de démonstration : http://%s  (compte demo, mot de passe demo-cairn-2026 ; données et systèmes fictifs)\n", addr)
+	fmt.Printf("Console de démonstration : http://%s  (comptes demo, ceo, comptable, staff, technicien ; mot de passe demo-cairn-2026 ; données et systèmes fictifs)\n", addr)
 	if err := srv.ListenAndServe(); err != nil {
 		t.Fatal(err)
 	}

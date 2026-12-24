@@ -146,6 +146,15 @@ func TestMongoStore(t *testing.T) {
 	if err := s.SetPassword(ctx, "keny", h2); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.SetRoles(ctx, "keny", []string{store.RoleAccountant, store.RoleTech}); err != nil {
+		t.Fatal(err)
+	}
+	if acc, _ := s.UserByName(ctx, "keny"); acc.Can(store.RoleAdmin) || !acc.Can(store.PermFinance) || !acc.Can(store.PermNetwork) {
+		t.Errorf("roles after the change: %v", acc.Roles)
+	}
+	if err := s.SetRoles(ctx, "nobody", []string{store.RoleTech}); err != store.ErrNotFound {
+		t.Errorf("roles of an unknown account: %v", err)
+	}
 	if err := s.DisableUser(ctx, "keny", time.Now()); err != nil {
 		t.Fatal(err)
 	}

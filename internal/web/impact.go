@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/store"
 )
 
 // The node page answers "this machine is down (or will be): who is hit?".
@@ -17,7 +18,7 @@ type impactRow struct {
 	serverRow
 	Name  string // customer, from billing
 	Email string // billing email, else the owner in the panel
-	URL   string // customer page
+	URL   string // customer page, "" when the viewer cannot open it
 }
 
 type impactData struct {
@@ -81,7 +82,7 @@ func (ix *index) impact(n core.Node) impactData {
 		if sv := row.Service; sv != nil {
 			row.Email = firstNonEmpty(sv.CustomerEmail, srv.OwnerEmail)
 			if c := ix.customerOf(*sv); c != nil {
-				row.Name, row.URL = c.Name, "/facturation/clients/"+refURL(c.Ref)
+				row.Name, row.URL = c.Name, ix.link(store.PermCustomers, "/facturation/clients/"+refURL(c.Ref))
 			}
 		}
 		row.Email = strings.TrimSpace(row.Email)
@@ -148,7 +149,7 @@ func (s *Server) nodeImpact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, http.StatusOK, "node", view{Title: firstNonEmpty(n.Name, n.FQDN, n.Ref.ID), Nav: "infrastructure", Snapshot: snap,
-		Crumbs: []crumb{{"Infrastructure", "/infra/nodes"}}, Data: ix.impact(n)})
+		Crumbs: []crumb{{"Machines", "/infra/nodes"}}, Data: ix.impact(n)})
 }
 
 func (s *Server) nodeImpactCSV(w http.ResponseWriter, r *http.Request) {

@@ -167,7 +167,7 @@ What Cairn does by itself:
 
 - **No accidental exposure**: `cairn web` refuses to listen on a network address without TLS (or `-tls-proxy`) and at least one account.
   Until an account exists, the console is read-only and limited to the local machine.
-- **Accounts and roles**: each account opens only its spaces (`billing`, `infra`, `network`, `admin`). Passwords of at least 12 characters,
+- **Accounts and roles**: each account opens only what its role allows (`ceo`, `accountant`, `staff`, `tech`, `admin`, or `billing`, `infra`, `network`). Passwords of at least 12 characters,
   hashed (PBKDF2-SHA256); two-factor login per account, mandatory for all with `-require-2fa`; 5 sign-in attempts, then one every 12 s; sessions closed after 2 h of inactivity, on password change and on disabling.
 - **Forms**: CSRF token, origin check, `HttpOnly` and `SameSite=Strict` cookies.
 - **Browser**: no JavaScript, strict CSP, no framing.

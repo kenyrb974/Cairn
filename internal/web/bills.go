@@ -21,17 +21,17 @@ import (
 // Cairn records payments; it never sends money.
 
 func (s *Server) billRoutes(mux *http.ServeMux) {
-	const bill = store.RoleBilling
-	mux.HandleFunc("GET /facturation/a-payer", s.space(bill, s.payables))
-	mux.HandleFunc("GET /facturation/impayes", s.space(bill, s.debtors))
-	mux.HandleFunc("GET /facturation/reglements", s.space(bill, s.settlements))
-	mux.HandleFunc("GET /facturation/echeances/nouvelle", s.writer(bill, s.billForm))
-	mux.HandleFunc("POST /facturation/echeances/nouvelle", s.writer(bill, s.billAdd))
-	mux.HandleFunc("GET /facturation/echeances/{key}", s.writer(bill, s.dueForm))
-	mux.HandleFunc("POST /facturation/echeances/{key}/payer", s.writer(bill, s.duePay))
-	mux.HandleFunc("POST /facturation/echeances/{key}/classer", s.writer(bill, s.dueSkip))
-	mux.HandleFunc("POST /facturation/echeances/{key}/rouvrir", s.writer(bill, s.dueReopen))
-	mux.HandleFunc("POST /facturation/echeances/{key}/arreter", s.writer(bill, s.billClose))
+	const fin = store.PermFinance
+	mux.HandleFunc("GET /facturation/a-payer", s.space(fin, s.payables))
+	mux.HandleFunc("GET /facturation/impayes", s.space(fin, s.debtors))
+	mux.HandleFunc("GET /facturation/reglements", s.space(fin, s.settlements))
+	mux.HandleFunc("GET /facturation/echeances/nouvelle", s.writer(fin, s.billForm))
+	mux.HandleFunc("POST /facturation/echeances/nouvelle", s.writer(fin, s.billAdd))
+	mux.HandleFunc("GET /facturation/echeances/{key}", s.writer(fin, s.dueForm))
+	mux.HandleFunc("POST /facturation/echeances/{key}/payer", s.writer(fin, s.duePay))
+	mux.HandleFunc("POST /facturation/echeances/{key}/classer", s.writer(fin, s.dueSkip))
+	mux.HandleFunc("POST /facturation/echeances/{key}/rouvrir", s.writer(fin, s.dueReopen))
+	mux.HandleFunc("POST /facturation/echeances/{key}/arreter", s.writer(fin, s.billClose))
 }
 
 func (s *Server) billStore() (finance.BillStore, bool) {

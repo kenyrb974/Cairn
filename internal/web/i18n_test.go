@@ -51,7 +51,7 @@ func TestCatalogPatterns(t *testing.T) {
 	for in, want := range map[string]string{
 		"Tableau de bord": "Dashboard",
 		"  Annuler ":      "  Cancel ",
-		"Cet espace est réservé au rôle « Réseau ».":           "This space is for the “Network” role.",
+		"Rôles de « alice » changés, avec effet immédiat.":     "Roles of “alice” changed, effective immediately.",
 		"Écriture n°12 inscrite : 2026-03-01, Alice, 12,50 €.": "Entry no. 12 recorded: 2026-03-01, Alice, 12,50 €.",
 		"3 jours": "3 days",
 		"déc. 2026 : CA 10 €, résultat 2 €, seuil 8 €": "Dec 2026: revenue 10 €, profit 2 €, break-even 8 €",

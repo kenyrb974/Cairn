@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -17,10 +18,11 @@ import (
 func init() {
 	register(command{
 		name:    "user",
-		summary: "console accounts: add, list, disable, passwd, 2fa-off (see cairn user help)",
+		summary: "console accounts: add, list, roles, disable, passwd, 2fa-off (see cairn user help)",
 		sub: map[string]command{
 			"add":     {name: "add", summary: "create a console account (initial password shown once)", setup: userAdd},
 			"list":    {name: "list", summary: "list console accounts", setup: userList},
+			"roles":   {name: "roles", summary: "change the roles of an account", setup: userRoles},
 			"disable": {name: "disable", summary: "disable an account (kept for the audit log)", setup: userDisable},
 			"passwd":  {name: "passwd", summary: "give an account a new password (shown once)", setup: userPasswd},
 			"2fa-off": {name: "2fa-off", summary: "turn off two-factor login for an account (lost phone and recovery codes)", setup: userTOTPOff},
@@ -95,7 +97,7 @@ func userAdd(fs *flag.FlagSet) func(Env) error {
 	var f collectFlags
 	f.bind(fs)
 	name := fs.String("name", "", "account name: lowercase letters, digits, . - _ (required)")
-	roles := fs.String("roles", "", "comma separated, required: "+strings.Join(store.Roles, ", ")+" (admin opens everything)")
+	roles := fs.String("roles", "", "comma separated, required: "+strings.Join(store.Roles, ", ")+" (ceo, accountant, staff and tech are jobs; billing, infra and network open one area; admin opens everything)")
 	stdin := fs.Bool("password-stdin", false, "read the password from standard input instead of drawing one")
 	actor := fs.String("actor", "", "who creates the account (default: system user)")
 	return func(env Env) error {
@@ -167,6 +169,61 @@ func userList(fs *flag.FlagSet) func(Env) error {
 		}
 		return tw.Flush()
 	}
+}
+
+func userRoles(fs *flag.FlagSet) func(Env) error {
+	var f collectFlags
+	f.bind(fs)
+	name := fs.String("name", "", "account (required)")
+	roles := fs.String("roles", "", "comma separated, replaces the current ones, required: "+strings.Join(store.Roles, ", "))
+	actor := fs.String("actor", "", "who changes them (default: system user)")
+	return func(env Env) error {
+		who, err := actorOf(env, *actor)
+		if err != nil {
+			return err
+		}
+		list, err := store.CheckRoles(splitList(*roles))
+		if err != nil {
+			return err
+		}
+		us, st, ctx, cancel, err := userStore(env, &f)
+		if err != nil {
+			return err
+		}
+		defer cancel()
+		defer st.Close(ctx)
+		return changeRoles(ctx, env, us, st, who, *name, list)
+	}
+}
+
+func changeRoles(ctx context.Context, env Env, us store.UserStore, st store.Store, who, name string, roles []string) error {
+	users, err := us.ListUsers(ctx)
+	if err != nil {
+		return err
+	}
+	var target *store.User
+	otherAdmin := false
+	for i, u := range users {
+		if u.Name == name {
+			target = &users[i]
+		} else if u.Can(store.RoleAdmin) {
+			otherAdmin = true
+		}
+	}
+	if target == nil {
+		return fmt.Errorf("no account %q", name)
+	}
+	if target.Can(store.RoleAdmin) && !otherAdmin && !slices.Contains(roles, store.RoleAdmin) {
+		return fmt.Errorf("%s is the only administrator: give another account the admin role first", name)
+	}
+	detail := "roles=" + strings.Join(target.Roles, ",") + " -> " + strings.Join(roles, ",")
+	if err := audited(ctx, env, st, who, "user.roles", "user:"+name, detail, func() error {
+		return us.SetRoles(ctx, name, roles)
+	}); err != nil {
+		return err
+	}
+	fmt.Fprintf(env.Out, "Rôles de %s : %s (effet immédiat dans une console en marche).\n", name, strings.Join(roles, ", "))
+	return nil
 }
 
 func userDisable(fs *flag.FlagSet) func(Env) error {

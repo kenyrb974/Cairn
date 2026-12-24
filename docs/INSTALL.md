@@ -167,7 +167,7 @@ Ce que Cairn fait de lui-même :
 
 - **Pas d'exposition par accident** : `cairn web` refuse d'écouter sur une adresse réseau sans TLS (ou `-tls-proxy`) et sans au moins un compte.
   Tant qu'aucun compte n'existe, la console est en lecture seule et réservée à la machine locale.
-- **Comptes et rôles** : chaque compte n'ouvre que ses espaces (`billing`, `infra`, `network`, `admin`). Mots de passe de 12 caractères au moins,
+- **Comptes et rôles** : chaque compte n'ouvre que ce que son rôle permet (`ceo`, `accountant`, `staff`, `tech`, `admin`, ou `billing`, `infra`, `network`). Mots de passe de 12 caractères au moins,
   hachés (PBKDF2-SHA256) ; double authentification par compte, obligatoire pour tous avec `-require-2fa` ; 5 essais de connexion puis un toutes les 12 s ; sessions fermées après 2 h d'inactivité, au changement de mot de passe et à la désactivation.
 - **Formulaires** : jeton CSRF, vérification de l'origine, cookies `HttpOnly` et `SameSite=Strict`.
 - **Navigateur** : aucun JavaScript, politique CSP stricte, pas d'affichage dans un cadre.

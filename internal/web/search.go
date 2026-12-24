@@ -15,7 +15,7 @@ import (
 
 // The search page answers "who is this?" from one field: a name, an email,
 // a number, a domain, or the address of an abuse report. It only reads the
-// latest inventory, and each group of results needs the role of its space.
+// latest inventory, and each group of results needs the permission of its area.
 
 const searchLimit = 10 // rows per group; the rest is on the group's page
 
@@ -179,7 +179,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	who := viewerOf(r)
-	d := ix.search(r.URL.Query().Get("q"), who.CanRead(store.RoleBilling), who.CanRead(store.RoleInfra), who.CanRead(store.RoleNetwork))
+	d := ix.search(r.URL.Query().Get("q"), who.CanRead(store.PermCustomers), who.CanRead(store.PermInfra), who.CanRead(store.PermNetwork))
 	s.render(w, r, http.StatusOK, "search", view{Title: "Recherche", Nav: "search", Snapshot: snap, Data: d})
 }
 

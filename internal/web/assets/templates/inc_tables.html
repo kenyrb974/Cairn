@@ -10,7 +10,7 @@
     <td>{{with .Customer}}<a href="/facturation/clients/{{refURL .Ref}}">{{or .Name .Email}}</a>{{else}}<span class="muted">{{dash .CustomerEmail}}</span>{{end}}</td>
     <td>{{template "statusBadge" .Status}}</td>
     <td class="nowrap">{{date .DueDate}}</td>
-    <td>{{with .Server}}<a href="/infra/serveurs/{{refURL .Ref}}">{{or .Name .Ref.ID}}</a>{{else}}<span class="muted">—</span>{{end}}</td>
+    <td>{{$url := .ServerURL}}{{with .Server}}{{if $url}}<a href="{{$url}}">{{or .Name .Ref.ID}}</a>{{else}}{{or .Name .Ref.ID}}{{end}}{{else}}<span class="muted">—</span>{{end}}</td>
     <td>{{template "link" .Link}}</td>
     <td>{{template "issues" .}}</td>
   </tr>
@@ -35,7 +35,7 @@
     <td>{{with .Node}}{{or .Name .FQDN}}{{else}}<span class="muted">{{dash .NodeID}}</span>{{end}}</td>
     <td>{{if .Suspended}}<span class="badge badge-warn">Suspendu</span>{{else}}<span class="badge badge-ok">En service</span>{{end}}</td>
     <td class="mono small">{{ips .IPs}}</td>
-    <td>{{with .Service}}<a href="/facturation/services/{{refURL .Ref}}">{{or .Name .Product .Ref.ID}}</a>{{else}}<span class="muted">—</span>{{end}}</td>
+    <td>{{$url := .ServiceURL}}{{with .Service}}{{if $url}}<a href="{{$url}}">{{or .Name .Product .Ref.ID}}</a>{{else}}{{or .Name .Product .Ref.ID}}{{end}}{{else}}<span class="muted">—</span>{{end}}</td>
     <td>{{template "link" .Link}}</td>
     <td>{{template "issues" .}}</td>
   </tr>

@@ -1,12 +1,12 @@
 # Page de statut, annonces, maintenances et incidents
 
 La page de statut est sur `/statut`. Elle est **privée** (il faut un compte) tant que tu ne l'as pas publiée
-dans Infra › Page de statut. Publiée, elle se lit sans compte ; le reste de la console demande toujours un compte.
+dans Communication › Page de statut. Publiée, elle se lit sans compte ; le reste de la console demande toujours un compte.
 
 ## Mise en route
 
 1. Lance la console avec un rafraîchissement court : `cairn web -refresh 5m`. L'état suit cet inventaire.
-2. Dans Infra › Page de statut, ajoute des composants. Tu écris le nom que voient les visiteurs, puis tu choisis ce qui est mesuré.
+2. Dans Communication › Page de statut, ajoute des composants. Tu écris le nom que voient les visiteurs, puis tu choisis ce qui est mesuré.
 3. Coche « Visible sur la page de statut » pour chaque composant à montrer, regarde le résultat sur `/statut`, puis publie la page.
 
 ## Ce qui est mesuré
@@ -40,7 +40,7 @@ Un incident déclaré après coup ne change pas les mesures passées. Les mesure
 
 ## Annonces, maintenances, incidents
 
-Tout se passe dans Infra › Annonces et incidents, avec le rôle `infra`. Chaque publication est interne ou publique.
+Tout se passe dans Communication › Annonces et incidents, avec le rôle CEO, staff, technicien ou `infra`. Chaque publication est interne ou publique.
 
 - **Annonce** : date de début et de fin facultatives.
 - **Maintenance** : début et fin prévus. Elle passe seule de « prévue » à « en cours » puis « terminée ». La fin peut être repoussée dans un suivi.

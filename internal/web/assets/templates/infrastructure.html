@@ -2,7 +2,7 @@
 {{$d := .Data}}
 {{template "refresh" .}}
 <section>
-  <header class="section-head"><h2>Nodes des panels</h2><span class="muted small">Capacité, serveurs hébergés et coût mensuel déclaré dans finance.json</span></header>
+  <header class="section-head"><h2>Nodes des panels</h2><span class="muted small">Place occupée et serveurs hébergés</span></header>
   {{if $d.PanelNodes}}
   <div class="node-grid">
     {{range $d.PanelNodes}}
@@ -17,12 +17,12 @@
         <div><dt>Panel</dt><dd>{{system .Node.Ref.System}} · {{.Node.Ref.Instance}}</dd></div>
         <div><dt>Serveurs</dt><dd><a href="/infra/serveurs?node={{.Node.Ref}}">{{.Servers}}</a></dd></div>
         <div><dt>En cas de panne</dt><dd><a href="/infra/nodes/{{refURL .Node.Ref}}">Clients touchés</a></dd></div>
-        {{with .Cost}}
+        {{if $.Viewer.CanRead "finance"}}{{with .Cost}}
         <div><dt>Coût mensuel</dt><dd><strong>{{money .Monthly}}</strong></dd></div>
         <div><dt>Dont licence</dt><dd>{{money .License}}</dd></div>
         {{else}}
         <div><dt>Coût mensuel</dt><dd class="muted">non déclaré</dd></div>
-        {{end}}
+        {{end}}{{end}}
       </dl>
       {{range .Findings}}<p class="node-issue">{{template "sevBadge" .Severity}} <span title="{{.Message}}">{{rule .Code}}</span></p>{{end}}
     </article>
@@ -38,16 +38,16 @@
   <header class="card-head"><h2>Autres machines</h2><span class="muted small">Déclarées dans finance.json, hors inventaire (Plesk, cPanel, DirectAdmin…)</span></header>
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Machine</th><th>Panel</th><th class="num">Location</th><th class="num">Licence</th><th class="num">Autres</th><th class="num">Total / mois</th><th>Période</th></tr></thead>
+    <thead><tr><th>Machine</th><th>Panel</th>{{if $.Viewer.CanRead "finance"}}<th class="num">Location</th><th class="num">Licence</th><th class="num">Autres</th><th class="num">Total / mois</th>{{end}}<th>Période</th></tr></thead>
     <tbody>
     {{range $d.Unmatched}}
     <tr>
       <td class="strong">{{.Name}}</td>
       <td>{{system .Panel}}</td>
-      <td class="num">{{money .Rent}}</td>
+      {{if $.Viewer.CanRead "finance"}}<td class="num">{{money .Rent}}</td>
       <td class="num">{{money .License}}</td>
       <td class="num">{{money .Other}}</td>
-      <td class="num strong">{{money .Monthly}}</td>
+      <td class="num strong">{{money .Monthly}}</td>{{end}}
       <td class="small muted">{{if not .Since.IsZero}}depuis {{day .Since}}{{end}}{{if not .Until.IsZero}} jusqu'au {{day .Until}}{{end}}</td>
     </tr>
     {{end}}

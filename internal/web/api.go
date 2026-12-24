@@ -18,7 +18,7 @@ import (
 )
 
 // The API is JSON under /api/v1. Every route except the OpenAPI document
-// needs a bearer token (cairn token create, or Système › Jetons) with the
+// needs a bearer token (cairn token create, or Réglages › Jetons d'API) with the
 // route's scope; writes need the ":write" scope of their space. Routes, parameters and the OpenAPI document come from
 // one table (apiRoutes), so the documentation cannot drift from the code.
 
@@ -279,8 +279,8 @@ type nodeOut struct {
 	Kind        core.Kind      `json:"kind"`
 	Servers     int            `json:"servers"`
 	UsagePct    int            `json:"usage_pct"`
-	MonthlyCost *finance.Cents `json:"monthly_cost,omitempty"` // billing scope only
-	License     *finance.Cents `json:"license,omitempty"`      // billing scope only
+	MonthlyCost *finance.Cents `json:"monthly_cost,omitempty"` // finance scope only
+	License     *finance.Cents `json:"license,omitempty"`      // finance scope only
 	Findings    []string       `json:"findings"`
 }
 
@@ -494,7 +494,7 @@ func (s *Server) apiNodes(w http.ResponseWriter, r *http.Request, c *apiCall) {
 		return
 	}
 	costs := map[string]finance.NodeCost{}
-	if c.token.Has(store.ScopeBilling) {
+	if c.token.Has(store.PermFinance) {
 		if settings, err := s.settings(); err == nil && settings != nil {
 			for _, n := range settings.Nodes {
 				if n.Inventory != "" {

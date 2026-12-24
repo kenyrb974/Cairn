@@ -19,17 +19,6 @@ import (
 	"unicode/utf8"
 )
 
-// Roles open the spaces of the console. Admin opens everything, including
-// accounts and API tokens.
-const (
-	RoleBilling = "billing" // clients, services, finance, receipts book
-	RoleInfra   = "infra"   // servers, nodes, VMs, inventory refresh
-	RoleNetwork = "network" // DNS, tunnels
-	RoleAdmin   = "admin"   // everything, accounts, API tokens, audit log
-)
-
-var Roles = []string{RoleBilling, RoleInfra, RoleNetwork, RoleAdmin}
-
 // User is a console account. The password is kept as a PBKDF2-SHA256 hash.
 type User struct {
 	Name         string     `json:"name" bson:"name"`
@@ -62,9 +51,9 @@ func (u User) SessionStamp() string {
 	return st
 }
 
-// Can reports whether the user holds a role (admin holds them all).
-func (u User) Can(role string) bool {
-	return u.DisabledAt == nil && (slices.Contains(u.Roles, RoleAdmin) || slices.Contains(u.Roles, role))
+// Can reports whether one of the user's roles gives a permission.
+func (u User) Can(perm string) bool {
+	return u.DisabledAt == nil && slices.ContainsFunc(u.Roles, func(role string) bool { return RoleCan(role, perm) })
 }
 
 // UserStore keeps console accounts. Accounts are disabled, never deleted,
@@ -75,6 +64,8 @@ type UserStore interface {
 	ListUsers(ctx context.Context) ([]User, error)
 	SetPassword(ctx context.Context, name, hash string) error
 	DisableUser(ctx context.Context, name string, at time.Time) error
+	// SetRoles replaces the roles (validated with CheckRoles).
+	SetRoles(ctx context.Context, name string, roles []string) error
 	// SetTOTP turns the second factor on (secret, since, recovery hashes)
 	// or off (empty secret, nil since, nil codes).
 	SetTOTP(ctx context.Context, name, secret string, since *time.Time, recovery []string) error
@@ -97,19 +88,15 @@ func NewUser(name, password string, roles []string, by string, now time.Time) (U
 	if !nameRe.MatchString(name) {
 		return User{}, errors.New("account name: 2 to 32 characters, lowercase letters, digits, dot, dash or underscore")
 	}
-	if len(roles) == 0 {
-		return User{}, errors.New("an account needs at least one role")
-	}
-	for _, r := range roles {
-		if !slices.Contains(Roles, r) {
-			return User{}, fmt.Errorf("unknown role %q (known: %s)", r, strings.Join(Roles, ", "))
-		}
+	roles, err := CheckRoles(roles)
+	if err != nil {
+		return User{}, err
 	}
 	h, err := HashPassword(password)
 	if err != nil {
 		return User{}, err
 	}
-	return User{Name: name, Roles: slices.Clone(roles), PasswordHash: h, CreatedAt: now.UTC().Truncate(time.Millisecond), CreatedBy: by}, nil
+	return User{Name: name, Roles: roles, PasswordHash: h, CreatedAt: now.UTC().Truncate(time.Millisecond), CreatedBy: by}, nil
 }
 
 // PBKDF2-SHA256, 600 000 iterations (OWASP 2023 recommendation).

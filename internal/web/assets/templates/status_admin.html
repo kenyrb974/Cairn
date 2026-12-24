@@ -1,5 +1,5 @@
 {{define "content"}}
-{{$d := .Data}}{{$write := .Viewer.CanWrite "infra"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "status"}}
 <div class="toolbar">
   {{if $d.Page.Public}}<span class="badge badge-ok">Publique</span>{{else}}<span class="badge badge-muted">Privée</span>{{end}}
   <span class="muted small">{{if $d.Page.Public}}Tout le monde peut lire la page, sans compte.{{else}}Il faut un compte pour lire la page.{{end}}</span>

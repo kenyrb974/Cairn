@@ -124,7 +124,7 @@ func (s *Server) hosts(ctx context.Context, v *viewer, ix *index) []hostRow {
 	resolved := core.ResolveHosts(ix.inv, manual)
 	rows := make([]hostRow, len(resolved))
 	for i, h := range resolved {
-		row := hostRow{Host: h, Billing: v.CanRead(store.RoleBilling), Infra: v.CanRead(store.RoleInfra), Network: v.CanRead(store.RoleNetwork)}
+		row := hostRow{Host: h, Billing: v.CanRead(store.PermCustomers), Infra: v.CanRead(store.PermInfra), Network: v.CanRead(store.PermNetwork)}
 		if h.Tunnel != nil {
 			row.Tun = found(tunnels, *h.Tunnel)
 		}
@@ -308,7 +308,7 @@ func (s *Server) network(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Via = options(qv.Get("via"), "", "Tous les chemins", core.ViaTunnel, "Tunnel", core.ViaProxy, "Proxy Cloudflare", core.ViaDirect, "IP exposée", core.ViaExternal, "Domaine externe", core.ViaNone, "Aucun DNS")
 	d.Owner = options(qv.Get("owner"), "", "Tous les rattachements", "linked", "Relié à un service", "probable", "À confirmer", "shared", "IP partagée", "node", "Node", "none", "Sans service")
-	s.render(w, r, http.StatusOK, "network", view{Title: "Réseau", Nav: "network", Snapshot: snap, Data: d})
+	s.render(w, r, http.StatusOK, "network", view{Title: "Domaines et réseau", Nav: "network", Snapshot: snap, Data: d})
 }
 
 func (ix *index) networkWarnings() []core.CollectError {
@@ -354,7 +354,7 @@ func (s *Server) tunnelPage(w http.ResponseWriter, r *http.Request) {
 		}
 		all := s.hosts(r.Context(), viewerOf(r), ix)
 		d := tunnelData{Row: newTunnelRow(t, all), Hosts: filterHosts(all, url.Values{"tunnel": {t.Ref.String()}})}
-		s.render(w, r, http.StatusOK, "tunnel", view{Title: t.Name, Nav: "network", Snapshot: snap, Crumbs: []crumb{{"Réseau", "/reseau"}}, Data: d})
+		s.render(w, r, http.StatusOK, "tunnel", view{Title: t.Name, Nav: "network", Snapshot: snap, Crumbs: []crumb{{"Domaines et réseau", "/reseau"}}, Data: d})
 		return
 	}
 	s.notFound(w, r)
@@ -395,7 +395,7 @@ func (s *Server) hostView(r *http.Request, ix *index, snap snapshotInfo, name, p
 			d.Candidates = append(d.Candidates, ix.serverRow(srv))
 		}
 	}
-	if viewerOf(r).CanWrite(store.RoleNetwork) {
+	if viewerOf(r).CanWrite(store.PermNetwork) {
 		for _, sv := range ix.inv.Services {
 			label := firstNonEmpty(sv.Name, sv.Product, sv.Ref.ID)
 			if c := ix.customerOf(sv); c != nil {
@@ -404,7 +404,7 @@ func (s *Server) hostView(r *http.Request, ix *index, snap snapshotInfo, name, p
 			d.Services = append(d.Services, option{Value: sv.Ref.String(), Label: label})
 		}
 	}
-	return view{Title: h.Name, Nav: "network", Snapshot: snap, Crumbs: []crumb{{"Réseau", "/reseau"}}, Data: d}, true
+	return view{Title: h.Name, Nav: "network", Snapshot: snap, Crumbs: []crumb{{"Domaines et réseau", "/reseau"}}, Data: d}, true
 }
 
 func (s *Server) hostPage(w http.ResponseWriter, r *http.Request) {
@@ -528,7 +528,7 @@ func (s *Server) cloudflareView(r *http.Request, ix *index, snap snapshotInfo, n
 			}
 		}
 	}
-	return view{Title: "Comptes Cloudflare", Nav: "cloudflare", Snapshot: snap, Crumbs: []crumb{{"Réseau", "/reseau"}}, Data: d}, nil
+	return view{Title: "Comptes Cloudflare", Nav: "cloudflare", Snapshot: snap, Crumbs: []crumb{{"Domaines et réseau", "/reseau"}}, Data: d}, nil
 }
 
 func (s *Server) renderCloudflare(w http.ResponseWriter, r *http.Request, status int, name, problem string) {
@@ -638,7 +638,7 @@ func (s *Server) collectAfter(ctx context.Context, actor string, f *flash) {
 
 type hostOut struct {
 	core.Host
-	Customer *core.SourceRef `json:"customer,omitempty"` // billing scope only
+	Customer *core.SourceRef `json:"customer,omitempty"` // customers scope only
 	Findings []string        `json:"findings"`
 }
 
@@ -650,7 +650,7 @@ func (s *Server) apiHosts(w http.ResponseWriter, r *http.Request, c *apiCall) {
 	rows := filterHosts(s.hosts(r.Context(), nil, ix), r.URL.Query())
 	pageOf(w, r, mapSlice(rows, func(h hostRow) hostOut {
 		o := hostOut{Host: h.Host, Findings: codes(h.Findings)}
-		if h.Cust != nil && c.token.Has(store.ScopeBilling) {
+		if h.Cust != nil && c.token.Has(store.PermCustomers) {
 			ref := h.Cust.Ref
 			o.Customer = &ref
 		}

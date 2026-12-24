@@ -55,15 +55,15 @@ func (o *object) raw(field, value string) {
 	o.fields = append(o.fields, fieldChange{Field: field, New: value, Raw: true})
 }
 
-// Kinds in display order, with the role that may read them.
-var changeKinds = []struct{ kind, label, role string }{
-	{"customer", "Client", store.RoleBilling},
-	{"service", "Service", store.RoleBilling},
-	{"server", "Serveur", store.RoleInfra},
-	{"vm", "VM", store.RoleInfra},
-	{"node", "Node", store.RoleInfra},
-	{"dns", "Domaine", store.RoleNetwork},
-	{"tunnel", "Tunnel", store.RoleNetwork},
+// Kinds in display order, with the permission to read them.
+var changeKinds = []struct{ kind, label, perm string }{
+	{"customer", "Client", store.PermCustomers},
+	{"service", "Service", store.PermCustomers},
+	{"server", "Serveur", store.PermInfra},
+	{"vm", "VM", store.PermInfra},
+	{"node", "Node", store.PermInfra},
+	{"dns", "Domaine", store.PermNetwork},
+	{"tunnel", "Tunnel", store.PermNetwork},
 }
 
 func (s *Server) objects(ix *index, kind string) []object {
@@ -251,7 +251,7 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) {
 	}
 	who := viewerOf(r)
 	for _, k := range changeKinds {
-		if who.CanRead(k.role) {
+		if who.CanRead(k.perm) {
 			d.Kinds = append(d.Kinds, option{Value: k.kind, Label: k.label, Selected: kind == k.kind})
 		}
 	}
@@ -274,7 +274,7 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) {
 			count := map[string]int{}
 			var rows []change
 			for _, k := range changeKinds {
-				if !who.CanRead(k.role) {
+				if !who.CanRead(k.perm) {
 					continue
 				}
 				for _, c := range s.compare(before, ix, k.kind, sources) {

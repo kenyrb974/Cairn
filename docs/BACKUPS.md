@@ -115,7 +115,7 @@ l'heure de la collecte.
 
 ## Où les voir
 
-- Console : **Infra › Sauvegardes** (rôle `infra`) : sources, VM et serveurs en retard,
+- Console : **Technique › Sauvegardes** (rôles CEO, staff, technicien ou `infra`) : sources, VM et serveurs en retard,
   liste filtrable de toutes les sauvegardes.
 - CLI : `cairn backups` (les 50 plus récentes ; `-n 0` pour tout, `-source nom`, `-json`),
   `cairn backups -coverage` (dernière sauvegarde de chaque VM et serveur), `cairn drift` (D11 à D13).

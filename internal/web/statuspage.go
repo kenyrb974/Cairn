@@ -184,6 +184,7 @@ func (s *Server) recordStatus(ctx context.Context) error {
 type publicPage struct {
 	Title, Intro string
 	Private      bool // seen by an account, before publication
+	Manage       bool // the reader may open its settings
 	Overall      status.State
 	Banners      []publicNotice
 	Current      []publicNotice // incidents and maintenance in progress
@@ -409,7 +410,9 @@ func (s *Server) statusPreview(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) renderStatus(w http.ResponseWriter, r *http.Request, b *statusBoard) {
 	var buf bytes.Buffer
-	if err := s.status.pages[s.langOf(r)].Execute(&buf, b.public(s.Loc)); err != nil {
+	page := b.public(s.Loc)
+	page.Manage = viewerOf(r).CanRead(store.PermStatus)
+	if err := s.status.pages[s.langOf(r)].Execute(&buf, page); err != nil {
 		s.Logf("web: render status: %v", err)
 		http.Error(w, "erreur interne", http.StatusInternalServerError)
 		return

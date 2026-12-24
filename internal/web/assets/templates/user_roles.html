@@ -1,0 +1,13 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="card">
+  <header class="card-head"><h2>Rôles de {{print $d.Name}}</h2></header>
+  {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+  <form class="form" method="post" action="/systeme/comptes/{{$d.Name}}/roles">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    {{template "roleChecks" $d.Groups}}
+    <div class="toolbar"><button class="btn" type="submit">Enregistrer</button><a class="btn btn-ghost" href="/systeme/comptes">Annuler</a></div>
+  </form>
+  <p class="hint">{{icon "shield"}}Le changement s'applique tout de suite, sans reconnexion. Avec plusieurs rôles, les droits s'additionnent.</p>
+</section>
+{{end}}

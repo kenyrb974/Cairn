@@ -23,12 +23,12 @@ import (
 const maxStatementBytes = 5 << 20
 
 func (s *Server) bankRoutes(mux *http.ServeMux) {
-	const bill = store.RoleBilling
-	mux.HandleFunc("GET /facturation/banque", s.space(bill, s.bank))
-	mux.HandleFunc("POST /facturation/banque", s.writerUpTo(maxStatementBytes+maxFormBytes, bill, s.bankImport))
-	mux.HandleFunc("POST /facturation/banque/{key}/ignorer", s.writer(bill, s.bankIgnore))
-	mux.HandleFunc("POST /facturation/banque/{key}/reprendre", s.writer(bill, s.bankRestore))
-	mux.HandleFunc("POST /facturation/banque/releves/{id}/retirer", s.writer(bill, s.bankForget))
+	const fin = store.PermFinance
+	mux.HandleFunc("GET /facturation/banque", s.space(fin, s.bank))
+	mux.HandleFunc("POST /facturation/banque", s.writerUpTo(maxStatementBytes+maxFormBytes, fin, s.bankImport))
+	mux.HandleFunc("POST /facturation/banque/{key}/ignorer", s.writer(fin, s.bankIgnore))
+	mux.HandleFunc("POST /facturation/banque/{key}/reprendre", s.writer(fin, s.bankRestore))
+	mux.HandleFunc("POST /facturation/banque/releves/{id}/retirer", s.writer(fin, s.bankForget))
 }
 
 func (s *Server) bankStore() (finance.BankStore, bool) {
