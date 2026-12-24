@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/qr"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -104,7 +105,9 @@ func (s *Server) totpEnable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	codes, hashes := store.NewRecoveryCodes(recoveryCount)
-	since := s.Now().UTC()
+	// MongoDB keeps milliseconds: a finer time would change the session stamp
+	// once read back, and close this session before the codes are shown.
+	since := s.Now().UTC().Truncate(time.Millisecond)
 	ctx, cancel := detached(r)
 	defer cancel()
 	if err := s.audited(ctx, v.Name(), "user.2fa.on", "user:"+v.Name(), "", func() error {

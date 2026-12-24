@@ -102,6 +102,7 @@ func TestTwoFactorLogin(t *testing.T) {
 	other := &browser{t: t, h: h}
 	other.login("keny", testPassword)
 
+	c.tick(123456 * time.Nanosecond) // a real clock is finer than MongoDB
 	secret, codes := enable(t, keny, c)
 	if res, _ := other.get("/"); res.StatusCode != http.StatusSeeOther {
 		t.Error("a session opened before 2FA stays open")
@@ -112,6 +113,10 @@ func TestTwoFactorLogin(t *testing.T) {
 	u, _ := st.UserByName(context.Background(), "keny")
 	if !u.HasTOTP() || len(u.RecoveryCodes) != recoveryCount || u.RecoveryCodes[0] == codes[0] {
 		t.Fatal("the store does not hold 2FA, or holds the recovery codes in clear")
+	}
+
+	if !u.TOTPSince.Equal(u.TOTPSince.Truncate(time.Millisecond)) {
+		t.Error("TOTPSince is finer than what MongoDB keeps: the session would close at once")
 	}
 
 	// The code used to turn 2FA on cannot open a session.
