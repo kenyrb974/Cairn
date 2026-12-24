@@ -252,7 +252,7 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 			err = jerr
 		}
 		s.Name = name
-		s.TokenEnv, s.IdentifierEnv = "token", "identifier"
+		nameSecrets(&s.Source, sec)
 		if err == nil {
 			err = s.Source.Resolve(sec.get)
 		}

@@ -30,7 +30,7 @@ func FixedURL(typ string) bool { return fixedURL[typ] != "" }
 
 // PrepareSource checks a form and returns the source ready to be tested
 // or saved. in.Token and in.Identifier are what was typed; empty keeps
-// what is stored.
+// what is stored. So does in.ClientToken, which is optional.
 func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew bool) (config.Source, error) {
 	var none config.Source
 	st := m.State()
@@ -97,7 +97,11 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 	}
 
 	in.Token, in.Identifier = strings.TrimSpace(in.Token), strings.TrimSpace(in.Identifier)
-	keep := in.Token == "" || in.NeedsIdentifier() && in.Identifier == ""
+	in.ClientToken = strings.TrimSpace(in.ClientToken)
+	if !in.CanRestart() {
+		in.ClientToken = ""
+	}
+	keep := in.Token == "" || in.NeedsIdentifier() && in.Identifier == "" || in.ClientToken == "" && old.ClientToken != ""
 	if keep {
 		if !exists || old.Token == "" {
 			return none, ErrSecret
@@ -111,12 +115,15 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 		if in.Identifier == "" {
 			in.Identifier = old.Identifier
 		}
+		if in.ClientToken == "" {
+			in.ClientToken = old.ClientToken
+		}
 	}
 	if in.Type == "gdrive" {
 		if !strings.HasPrefix(in.Token, "{") && !(exists && in.Token == old.Token) {
 			return none, ErrGoogleKey
 		}
-	} else if !printable(in.Token) || !printable(in.Identifier) {
+	} else if !printable(in.Token) || !printable(in.Identifier) || !printable(in.ClientToken) {
 		return none, ErrSecretChars
 	}
 	if in.NeedsIdentifier() && in.Identifier == "" {
@@ -132,8 +139,9 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 			return none, ErrPBSToken
 		}
 	}
-	in.TokenEnv, in.IdentifierEnv = "token", "identifier"
-	if err := in.Resolve(sourceSecrets(in).get); err != nil {
+	sec := sourceSecrets(in)
+	nameSecrets(&in, sec)
+	if err := in.Resolve(sec.get); err != nil {
 		return none, err
 	}
 	return in, nil
@@ -144,9 +152,17 @@ func (m *Manager) SaveSource(ctx context.Context, src config.Source, version int
 	return m.save(ctx, SourceKey(src.Name), storedSource(src), sourceSecrets(src), version, by)
 }
 
+// nameSecrets makes Resolve read the secrets of a setting.
+func nameSecrets(s *config.Source, sec secrets) {
+	s.TokenEnv, s.IdentifierEnv, s.ClientTokenEnv = "token", "identifier", ""
+	if sec["client_token"] != "" {
+		s.ClientTokenEnv = "client_token"
+	}
+}
+
 // storedSource drops what only makes sense in cairn.json.
 func storedSource(s config.Source) config.Source {
-	s.TokenEnv, s.IdentifierEnv, s.CAFile = "", "", ""
+	s.TokenEnv, s.IdentifierEnv, s.ClientTokenEnv, s.CAFile = "", "", "", ""
 	return s
 }
 
@@ -154,6 +170,9 @@ func sourceSecrets(s config.Source) secrets {
 	out := secrets{"token": s.Token}
 	if s.Identifier != "" {
 		out["identifier"] = s.Identifier
+	}
+	if s.ClientToken != "" {
+		out["client_token"] = s.ClientToken
 	}
 	return out
 }

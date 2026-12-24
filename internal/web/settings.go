@@ -271,10 +271,10 @@ var sourceInfos = []sourceInfo{
 		Example: "https://whmcs.example.com", Identifier: "Identifiant d'API", Secret: "Secret d'API", Fields: []string{"panel"},
 		Help: "Rôle d'API à créer avec GetClients, GetClientsProducts, GetInvoices et GetInvoice. Ajoute ModuleSuspend et ModuleUnsuspend pour suspendre depuis Cairn."},
 	{Type: "pterodactyl", Label: "Pterodactyl", Group: groupPanel, Adds: "Les serveurs de tes clients, les machines et la place qu'il y reste.",
-		Example: "https://panel.example.com", Secret: "Clé Application", Fields: []string{"ca"},
+		Example: "https://panel.example.com", Secret: "Clé Application", Fields: []string{"ca", "restart"},
 		Help: "Clé « Application API » du panel, en lecture sur servers, nodes, allocations et users. Ajoute l'écriture sur servers pour suspendre depuis Cairn."},
 	{Type: "pelican", Label: "Pelican", Group: groupPanel, Adds: "Les serveurs de tes clients, les machines et la place qu'il y reste.",
-		Example: "https://panel.example.com", Secret: "Clé Application", Fields: []string{"ca"},
+		Example: "https://panel.example.com", Secret: "Clé Application", Fields: []string{"ca", "restart"},
 		Help: "Clé « Application API » du panel, en lecture sur servers, nodes, allocations et users. Ajoute l'écriture sur servers pour suspendre depuis Cairn."},
 	{Type: "proxmox", Label: "Proxmox VE", Group: groupPanel, Adds: "Tes machines physiques, leurs VM et leurs conteneurs.",
 		Example: "https://192.168.1.10:8006", Secret: "Jeton d'API", Fields: []string{"ca"},
@@ -422,6 +422,7 @@ type sourceFormData struct {
 	CA        string
 	New       bool
 	HasSecret bool
+	HasClient bool // the optional key that restarts servers is stored
 	FromFile  bool // it applies from cairn.json for now
 	Version   int
 	Links     []string
@@ -459,13 +460,13 @@ func (s *Server) sourceFormData(r *http.Request) (sourceFormData, bool) {
 		return d, false
 	}
 	d.Info, d.In, d.CA, d.Version = info, src.Source, src.CAText(), src.Meta.Version
-	d.HasSecret, d.FromFile = src.Token != "", src.Origin == settings.File
-	d.In.Token, d.In.Identifier = "", ""
+	d.HasSecret, d.HasClient, d.FromFile = src.Token != "", src.ClientToken != "", src.Origin == settings.File
+	d.In.Token, d.In.Identifier, d.In.ClientToken = "", "", ""
 	return d, true
 }
 
 func (s *Server) renderSourceForm(w http.ResponseWriter, r *http.Request, status int, d sourceFormData) {
-	d.In.Token, d.In.Identifier = "", ""
+	d.In.Token, d.In.Identifier, d.In.ClientToken = "", "", ""
 	title := "Brancher " + d.Info.Label
 	if !d.New {
 		title = "Régler " + d.In.Name
@@ -515,6 +516,7 @@ func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request) {
 	d.In.Link, d.In.MaxAgeRaw = v("link"), v("max_age")
 	in := d.In
 	in.CAPEM, in.Token, in.Identifier = d.CA, r.PostFormValue("token"), r.PostFormValue("identifier")
+	in.ClientToken = r.PostFormValue("client_token")
 
 	ctx, cancel := s.detached(r)
 	defer cancel()
@@ -526,6 +528,10 @@ func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		refuse(s.settingError(err))
 		return
+	}
+	forget := src.ClientToken != "" && v("client_forget") != "" && v("client_token") == ""
+	if forget {
+		src.ClientToken = ""
 	}
 	actor := viewerOf(r).Name()
 	if !s.testLimiter.allow(actor, s.Now()) {
@@ -572,6 +578,11 @@ func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request) {
 	detail := src.Type + " " + src.URL
 	if strings.TrimSpace(in.Token) != "" {
 		detail += ", secret remplacé"
+	}
+	if forget {
+		detail += ", clé client retirée"
+	} else if v("client_token") != "" && src.ClientToken != "" {
+		detail += ", clé client remplacée"
 	}
 	if !d.New && stored != src.URL {
 		detail += ", avant : " + stored

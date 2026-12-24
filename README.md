@@ -235,6 +235,11 @@ Les formulaires sont protégés (jeton CSRF, même origine), les sessions expire
 et se ferment quand le mot de passe change ou que le compte est désactivé.
 Rendu côté serveur, une seule feuille de style (thèmes clair et sombre selon le système, polices embarquées), aucun JavaScript.
 
+**Redémarrer un serveur.** Le bouton « Redémarrer… » de la fiche d'un serveur Pterodactyl ou Pelican (rôle Technicien ou Administrateur)
+montre l'état actuel, demande de retaper l'identifiant, envoie l'ordre une seule fois, puis vérifie sur le panel que le serveur est reparti.
+Ces panels ne l'autorisent qu'avec une clé **client** (`ptlc_…` ou `pacc_…`) d'un compte administrateur : ajoute-la
+dans Réglages › Configuration › Systèmes, ou dans une variable d'environnement nommée par `client_token_env` à la source dans `cairn.json`. Sans elle, Cairn ne redémarre rien.
+
 **Place restante.** Technique › Place restante additionne la mémoire et le disque vendus sur chaque node Pterodactyl ou Pelican,
 dit combien de serveurs d'une taille donnée rentrent encore, et conseille le node du prochain.
 

@@ -1,0 +1,50 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if $d.Problem}}
+<section class="card empty-state">
+  {{icon "alert"}}
+  <h2>{{$d.Problem}}</h2>
+  {{if $d.NoKey}}
+  {{if $.Viewer.CanWrite "settings"}}
+  <p>Ajoute la clé client de ce panel dans sa configuration. Cette clé donne accès à tous les serveurs : ne la partage pas.</p>
+  <p><a class="btn" href="/systeme/reglages/systemes/{{pathEsc $d.Source}}">{{icon "sliders"}}Ajouter la clé</a></p>
+  {{else}}
+  <p>Un administrateur de Cairn peut l'ajouter dans Réglages › Configuration › Systèmes.</p>
+  {{end}}
+  {{end}}
+  <p><a class="btn btn-ghost" href="/infra/serveurs/{{pathEsc $d.Ref}}">Retour au serveur</a></p>
+</section>
+{{else}}{{with $d.Plan}}
+<div class="grid grid-2-1">
+  <section class="card">
+    <header class="card-head"><h2>Plan</h2><span class="badge badge-info">Lu à l'instant sur le panel</span></header>
+    <dl class="facts facts-wide">
+      <div><dt>Serveur</dt><dd><strong>{{print (or .Server.Name .Server.Ref.ID)}}</strong><span class="sub mono">{{.Server.Ref}}</span></dd></div>
+      <div><dt>État</dt><dd>{{powerLabel .Before.State}}</dd></div>
+    </dl>
+    <ol class="steps">
+      {{if eq .Before.State "offline"}}
+      <li><strong>Démarrer le serveur</strong> : il est éteint, le redémarrage va donc l'allumer.</li>
+      {{else}}
+      <li><strong>Arrêter puis relancer le serveur.</strong> Les joueurs ou visiteurs connectés seront coupés.</li>
+      {{end}}
+      <li><strong>Vérifier</strong> sur le panel qu'il est bien reparti, pendant une minute au plus.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Confirmer</h2></header>
+    <form class="form" method="post" action="/infra/serveurs/{{pathEsc $d.Ref}}/redemarrer">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">Retape l'identifiant du serveur : <strong class="mono">{{.Server.Ref.ID}}</strong></span>
+        <input name="confirm" autocomplete="off" spellcheck="false" required></label>
+      <div class="toolbar">
+        <button class="btn btn-danger" type="submit">{{icon "refresh"}}Redémarrer</button>
+        <a class="btn btn-ghost" href="/infra/serveurs/{{pathEsc $d.Ref}}">Annuler</a>
+      </div>
+    </form>
+    <p class="hint">{{icon "history"}}La page peut attendre jusqu'à une minute. L'intention puis le résultat sont inscrits dans l'historique à ton nom.</p>
+  </section>
+</div>
+{{end}}{{end}}
+{{end}}

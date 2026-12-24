@@ -250,7 +250,11 @@ func buildCollectors(cfg *config.Config) ([]core.Collector, error) {
 func buildCollector(s config.Source) (core.Collector, error) {
 	switch s.Type {
 	case "pterodactyl", "pelican":
-		return collector(pterodactyl.New(s.Name, s.Type, s.URL, s.Token, s.CA()))
+		a, err := pterodactyl.New(s.Name, s.Type, s.URL, s.Token, s.CA())
+		if err == nil && s.ClientToken != "" {
+			err = a.AllowPower(s.ClientToken, s.CA())
+		}
+		return collector(a, err)
 	case "clientxcms":
 		return clientxcms.New(s.Name, s.URL, s.Token), nil
 	case "whmcs":

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/adapters/clientxcms"
+	"github.com/kenyrb974/cairn/adapters/pterodactyl"
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/secret"
@@ -159,6 +160,75 @@ func TestConnectASystem(t *testing.T) {
 	}
 	if res, _ := b.get("/systeme/reglages/systemes/nouveau?type=dir"); res.StatusCode != 404 {
 		t.Errorf("new folder: %d", res.StatusCode)
+	}
+}
+
+func TestClientKeyFromTheConsole(t *testing.T) {
+	const app, client = "ptla_console_app", "ptlc_console_client"
+	s, st, b := settingsBrowser(t)
+	s.Settings.Build = func(c config.Source) (core.Collector, error) {
+		a, err := pterodactyl.New(c.Name, c.Type, c.URL, c.Token, c.CA())
+		if err == nil && c.ClientToken != "" {
+			err = a.AllowPower(c.ClientToken, c.CA())
+		}
+		return a, err
+	}
+	panel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/api/client") && (key == client || key == "ptlc_customer"):
+			io.WriteString(w, `{"attributes":{"admin":`+strconv.FormatBool(key == client)+`}}`)
+		case strings.HasPrefix(r.URL.Path, "/api/application") && key == app:
+			io.WriteString(w, `{"data":[],"meta":{"pagination":{"current_page":1,"total_pages":1}}}`)
+		default:
+			http.Error(w, "no", 403)
+		}
+	}))
+	defer panel.Close()
+	stored := func() settings.Source {
+		x, _ := s.Settings.State().Source("panel")
+		return x
+	}
+	edit := "/systeme/reglages/systemes/panel"
+	send := func(token, key string, extra ...string) (int, string) {
+		t.Helper()
+		v := url.Values{"type": {"pterodactyl"}, "name": {"panel"}, "url": {panel.URL}, "token": {token}, "client_token": {key}, "version": {strconv.Itoa(stored().Meta.Version)}}
+		for i := 0; i+1 < len(extra); i += 2 {
+			v.Set(extra[i], extra[i+1])
+		}
+		from, to := edit, edit
+		if stored().Name == "" {
+			from, to = "/systeme/reglages/systemes/nouveau?type=pterodactyl", "/systeme/reglages/systemes/nouveau"
+		}
+		res, body := b.post(from, to, v)
+		return res.StatusCode, body
+	}
+	if code, body := send(app, app); code != 422 || !strings.Contains(body, "refuse la clé client") {
+		t.Errorf("application key as client key: %d", code)
+	}
+	if code, body := send(app, "ptlc_customer"); code != 422 || !strings.Contains(body, "celle d") {
+		t.Errorf("key of a customer: %d", code)
+	}
+	if code, body := send(app, client); code != 303 || stored().ClientToken != client {
+		t.Fatalf("save: %d %s", code, body)
+	}
+	if code, _ := send("", ""); code != 303 || stored().ClientToken != client || stored().Token != app {
+		t.Errorf("keys not kept: %d", code)
+	}
+	if code, body := send(app, "", "url", "https://evil.example.com"); code != 422 || !strings.Contains(body, "retape le jeton") {
+		t.Errorf("client key sent elsewhere: %d", code)
+	}
+	_, body := b.get(edit)
+	list, _ := st.Settings(context.Background())
+	raw, _ := json.Marshal(list)
+	if all := body + string(raw) + auditText(t, st); strings.Contains(all, client) || strings.Contains(all, app) {
+		t.Error("a key is shown, audited or stored in clear")
+	}
+	if code, _ := send("", "", "client_forget", "1"); code != 303 || stored().ClientToken != "" || stored().Token != app {
+		t.Errorf("client key not removed: %d", code)
+	}
+	if !strings.Contains(auditText(t, st), "clé client retirée") {
+		t.Error("removal not audited")
 	}
 }
 

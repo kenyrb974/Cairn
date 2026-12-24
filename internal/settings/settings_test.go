@@ -138,6 +138,23 @@ func TestRefusedSources(t *testing.T) {
 	}
 }
 
+func TestImportKeepsTheClientKey(t *testing.T) {
+	m, _ := newManager(t)
+	m.File.Sources = append(m.File.Sources, config.Source{Name: "eu", Type: "pelican", URL: "https://p.example.com", TokenEnv: "A", Token: "papp_x", ClientTokenEnv: "C", ClientToken: "pacc_x"})
+	if err := m.Import(ctx, SourceKey("eu"), "keny"); !errors.Is(err, ErrUnknown) { // not loaded yet
+		t.Fatal(err)
+	}
+	if err := m.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Import(ctx, SourceKey("eu"), "keny"); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := m.State().Source("eu"); s.Origin != Console || s.ClientToken != "pacc_x" || s.Err != nil {
+		t.Fatalf("client key lost: %s %v", s.Origin, s.Err)
+	}
+}
+
 func TestPause(t *testing.T) {
 	m, _ := newManager(t)
 	for _, paused := range []bool{true, true, false} {

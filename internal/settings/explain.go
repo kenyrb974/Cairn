@@ -21,17 +21,19 @@ import (
 // get the same words, and nothing of what the address returned is shown:
 // the test says whether a source works, it does not explore a network.
 var (
-	errDenied    = UserError("L'adresse répond mais refuse la connexion : vérifie le jeton, ou l'identifiant et le mot de passe, et ses droits de lecture.")
-	errNotFound  = UserError("L'adresse répond, mais pas comme ce type de système : vérifie l'adresse et le type choisi.")
-	errDown      = UserError("L'adresse répond par une erreur interne : le système est peut-être en panne ou en maintenance.")
-	errMoved     = UserError("L'adresse renvoie vers une autre : écris l'adresse finale.")
-	errNoAnswer  = UserError("Aucune réponse à cette adresse et ce port : vérifie-les, et que Cairn a le droit d'y accéder (pare-feu).")
-	errDNS       = UserError("Ce nom de domaine n'existe pas ou n'est pas trouvé depuis la machine de Cairn.")
-	errCert      = UserError("Le certificat de cette adresse n'est pas reconnu : colle le certificat de ton autorité dans « Certificat », ou corrige l'adresse.")
-	errForbidden = UserError("Cette adresse est interdite : aucun système ne s'y trouve.")
-	errOther     = UserError("La lecture a échoué. Le détail est dans le journal du serveur cairn web.")
-	errSlow      = UserError("La lecture n'a pas fini à temps : l'adresse est peut-être bonne, mais lente.")
-	errBusyAPI   = UserError("L'adresse demande de ralentir : trop de demandes. Réessaie dans quelques minutes.")
+	errDenied      = UserError("L'adresse répond mais refuse la connexion : vérifie le jeton, ou l'identifiant et le mot de passe, et ses droits de lecture.")
+	errNotFound    = UserError("L'adresse répond, mais pas comme ce type de système : vérifie l'adresse et le type choisi.")
+	errDown        = UserError("L'adresse répond par une erreur interne : le système est peut-être en panne ou en maintenance.")
+	errMoved       = UserError("L'adresse renvoie vers une autre : écris l'adresse finale.")
+	errNoAnswer    = UserError("Aucune réponse à cette adresse et ce port : vérifie-les, et que Cairn a le droit d'y accéder (pare-feu).")
+	errDNS         = UserError("Ce nom de domaine n'existe pas ou n'est pas trouvé depuis la machine de Cairn.")
+	errCert        = UserError("Le certificat de cette adresse n'est pas reconnu : colle le certificat de ton autorité dans « Certificat », ou corrige l'adresse.")
+	errForbidden   = UserError("Cette adresse est interdite : aucun système ne s'y trouve.")
+	errOther       = UserError("La lecture a échoué. Le détail est dans le journal du serveur cairn web.")
+	errSlow        = UserError("La lecture n'a pas fini à temps : l'adresse est peut-être bonne, mais lente.")
+	errPowerDenied = UserError("La lecture marche, mais le panel refuse la clé client : recopie-la en entier, et vérifie que ce n'est pas la clé Application.")
+	errPowerAdmin  = UserError("La lecture marche, mais la clé client n'est pas celle d'un administrateur du panel : elle ne pourrait pas redémarrer les serveurs des clients.")
+	errBusyAPI     = UserError("L'adresse demande de ralentir : trop de demandes. Réessaie dans quelques minutes.")
 )
 
 // Explain turns a technical error into one of the sentences above.
@@ -102,11 +104,27 @@ func (m *Manager) ReadSource(ctx context.Context, src config.Source) (core.Sourc
 	if raw != nil {
 		return core.SourceStats{}, nil, Explain(raw), raw
 	}
+	if p, ok := c.(core.PowerChecker); ok && src.ClientToken != "" {
+		if err := p.CheckPower(ctx); err != nil {
+			return core.SourceStats{}, nil, explainPower(err), err
+		}
+	}
 	var notes []string
 	for _, w := range inv.Warnings {
 		notes = append(notes, w.Err)
 	}
 	return core.ComputeStats(inv).Sources[0], notes, nil, nil
+}
+
+// explainPower is about the second key only: the first one just worked.
+func explainPower(err error) error {
+	if errors.Is(err, core.ErrPowerKey) {
+		return errPowerAdmin
+	}
+	if e := Explain(err); e != errDenied {
+		return e
+	}
+	return errPowerDenied
 }
 
 type spy struct {

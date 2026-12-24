@@ -29,10 +29,14 @@ type fakeSources struct {
 	suspended map[string]bool               // panel server id -> suspended
 	propagate bool                          // billing tells the panel
 	calls     []string
+	started   map[string]time.Time // panel server id -> last start
+	noPower   bool                 // no client key on this source
+	stuck     bool                 // accepts a restart that never shows
+	powerErr  error                // answer to a restart
 }
 
 func newFakeSources() *fakeSources {
-	f := &fakeSources{status: map[string]core.ServiceStatus{}, suspended: map[string]bool{}, propagate: true}
+	f := &fakeSources{status: map[string]core.ServiceStatus{}, suspended: map[string]bool{}, started: map[string]time.Time{}, propagate: true}
 	for _, s := range demoInventory().Services {
 		f.status[s.Ref.ID] = s.Status
 	}
@@ -99,7 +103,39 @@ func (p fakePanel) Unsuspend(_ context.Context, id string) error { return p.setS
 func (p fakePanel) Server(_ context.Context, id string) (core.Server, error) {
 	p.f.mu.Lock()
 	defer p.f.mu.Unlock()
-	return core.Server{Ref: ref("pterodactyl", "eu", id), Suspended: p.f.suspended[id]}, nil
+	srv := core.Server{Ref: ref("pterodactyl", "eu", id), Suspended: p.f.suspended[id]}
+	for _, d := range demoInventory().Servers {
+		if d.Ref == srv.Ref {
+			srv.Name, srv.UUID = d.Name, d.UUID
+		}
+	}
+	return srv, nil
+}
+
+func (p fakePanel) PowerState(_ context.Context, srv core.Server) (core.PowerState, error) {
+	p.f.mu.Lock()
+	defer p.f.mu.Unlock()
+	if p.f.noPower {
+		return core.PowerState{}, core.ErrNoPower
+	}
+	up := 26 * time.Hour
+	if at, ok := p.f.started[srv.Ref.ID]; ok {
+		up = time.Since(at)
+	}
+	return core.PowerState{State: "running", Uptime: up}, nil
+}
+
+func (p fakePanel) Restart(_ context.Context, srv core.Server) error {
+	p.f.mu.Lock()
+	defer p.f.mu.Unlock()
+	p.f.calls = append(p.f.calls, "restart "+srv.Ref.ID)
+	if p.f.powerErr != nil {
+		return p.f.powerErr
+	}
+	if !p.f.stuck {
+		p.f.started[srv.Ref.ID] = time.Now()
+	}
+	return nil
 }
 
 func (f *fakeSources) statusOf(id string) core.ServiceStatus {

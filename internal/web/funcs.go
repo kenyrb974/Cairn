@@ -63,6 +63,7 @@ func (s *Server) funcs() template.FuncMap {
 		"names":        func(list []string) string { return strings.Join(list, ", ") }, // written by operators: never translated
 		// network
 		"viaLabel":     func(v string) string { return viaLabels[v] },
+		"powerLabel":   func(st string) string { return firstNonEmpty(powerLabels[st], st) },
 		"hostMethod":   func(m string) string { return hostMethodLabels[m] },
 		"problemLabel": func(p string) string { return hostProblemLabels[p] },
 		"rule": func(code string) string {
@@ -104,7 +105,7 @@ func (s *Server) funcsFor(lang string) template.FuncMap {
 		return m
 	}
 	m["tr"] = c.value
-	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "stateLabel", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "hostMethod", "problemLabel"} {
+	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "stateLabel", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "powerLabel", "hostMethod", "problemLabel"} {
 		if fn, ok := m[name]; ok {
 			m[name] = translated(fn, c)
 		}
