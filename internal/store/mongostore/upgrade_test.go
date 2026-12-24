@@ -14,6 +14,8 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/store/memory"
 )
 
 func testDB(t *testing.T) (context.Context, Options) {
@@ -170,4 +172,31 @@ func TestSchemaVersion(t *testing.T) {
 		t.Fatalf("newer schema: %v", err)
 	}
 	s.db.Collection("meta").Drop(ctx) // let the cleanup open it
+}
+
+// An intent and its result may fall in the same millisecond.
+func TestAuditOrderWithinTheSameInstant(t *testing.T) {
+	ctx, o := testDB(t)
+	s, err := Open(ctx, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close(ctx)
+	for name, st := range map[string]store.Store{"mongo": s, "memory": memory.New()} {
+		now := time.Now()
+		for i := range 20 {
+			if err := st.AppendAudit(ctx, store.AuditEvent{Time: now, Target: "t", OpID: fmt.Sprint(i)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ev, err := st.ListAudit(ctx, store.AuditFilter{Target: "t", Limit: 5})
+		if err != nil || len(ev) != 5 {
+			t.Fatalf("%s: %d events, %v", name, len(ev), err)
+		}
+		for i, e := range ev {
+			if e.OpID != fmt.Sprint(19-i) {
+				t.Errorf("%s: position %d holds event %s", name, i, e.OpID)
+			}
+		}
+	}
 }

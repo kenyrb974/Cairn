@@ -93,8 +93,8 @@ func (s *Store) ensureIndexes(ctx context.Context, ttl time.Duration) error {
 		return fmt.Errorf("mongo index inventories: %w", err)
 	}
 	if _, err := s.db.Collection("audit").Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{Keys: bson.D{{Key: "time", Value: -1}}},
-		{Keys: bson.D{{Key: "target", Value: 1}, {Key: "time", Value: -1}}},
+		{Keys: bson.D{{Key: "time", Value: -1}, {Key: "_id", Value: -1}}},
+		{Keys: bson.D{{Key: "target", Value: 1}, {Key: "time", Value: -1}, {Key: "_id", Value: -1}}},
 	}); err != nil {
 		return fmt.Errorf("mongo index audit: %w", err)
 	}
@@ -194,7 +194,9 @@ func (s *Store) ListAudit(ctx context.Context, f store.AuditFilter) ([]store.Aud
 	if !f.Since.IsZero() {
 		q = append(q, bson.E{Key: "time", Value: bson.D{{Key: "$gte", Value: f.Since}}})
 	}
-	opt := options.Find().SetSort(bson.D{{Key: "time", Value: -1}})
+	// Times are kept to the millisecond: _id, which grows, orders the
+	// events of the same instant.
+	opt := options.Find().SetSort(bson.D{{Key: "time", Value: -1}, {Key: "_id", Value: -1}})
 	if f.Limit > 0 {
 		opt.SetLimit(int64(f.Limit))
 	}

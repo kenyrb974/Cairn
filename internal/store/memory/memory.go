@@ -62,6 +62,7 @@ func (s *Store) ListAudit(_ context.Context, f store.AuditFilter) ([]store.Audit
 		}
 		out = append(out, e)
 	}
+	slices.Reverse(out) // newest first, also among events of the same instant
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Time.After(out[j].Time) })
 	if f.Limit > 0 && len(out) > f.Limit {
 		out = out[:f.Limit]
