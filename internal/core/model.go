@@ -68,6 +68,9 @@ type Server struct {
 	NodeID     string       `json:"node_id,omitempty"`
 	Suspended  bool         `json:"suspended"`
 	IPs        []netip.Addr `json:"ips,omitempty"`
+	// Ports are the allocations: game servers often share one address, and
+	// only the port tells them apart.
+	Ports []netip.AddrPort `json:"ports,omitempty"`
 }
 
 type Node struct {

@@ -1,0 +1,98 @@
+{{define "content"}}
+{{$d := .Data}}
+<form class="filters" method="get" action="/recherche" role="search">
+  <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{print $d.Q}}" placeholder="Nom, e-mail, domaine, adresse IP (avec ou sans port), plage 203.0.113.0/24, numéro ou UUID" autofocus></label>
+  <button class="btn" type="submit">Rechercher</button>
+</form>
+
+{{if not $d.Q}}
+<div class="card empty">{{icon "search"}}<p>Un seul champ pour retrouver un client, un service, un serveur, une VM ou un domaine.</p><p class="muted small">Pour un signalement d'abus ou un ticket, colle l'adresse reçue : la page dit à qui elle est dans le dernier inventaire.</p></div>
+{{end}}
+
+{{if $d.IsAddr}}
+<section class="card flush">
+  <header class="card-head"><h2>À qui est cette adresse ?</h2><span class="muted small">Dans le dernier inventaire</span></header>
+  {{if $d.Holders}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Adresse</th><th>Client</th><th>Service</th><th>Serveur</th><th>État</th></tr></thead>
+    <tbody>
+    {{range $d.Holders}}
+    <tr>
+      <td class="mono small wrap">{{print .Addrs}}</td>
+      <td>{{with .Customer}}<a class="strong" href="/facturation/clients/{{refURL .Ref}}">{{print (or .Name .Email)}}</a><span class="sub">{{print .Email}}</span>{{else}}{{with .Service}}{{dash .CustomerEmail}}{{else}}{{with .Server}}{{dash .OwnerEmail}}{{end}}{{end}}{{end}}</td>
+      <td>{{with .Service}}<a href="/facturation/services/{{refURL .Ref}}">{{print (or .Name .Product .Ref.ID)}}</a> {{template "statusBadge" .Status}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{with .Server}}<a href="/infra/serveurs/{{refURL .Ref}}">{{print (or .Name .Ref.ID)}}</a>{{with .Node}}<span class="sub">{{print (or .Name .FQDN)}}</span>{{end}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td>{{with .Server}}{{if .Suspended}}<span class="badge badge-warn">Suspendu</span>{{else}}<span class="badge badge-ok">En service</span>{{end}}{{else}}<span class="muted">—</span>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{if $d.PortMissed}}<p class="card-foot muted">Aucun serveur n'a ce port dans l'inventaire : voici tous ceux de l'adresse.</p>
+  {{else if $d.Shared}}<p class="card-foot muted">Plusieurs serveurs partagent cette adresse : ajoute le port (203.0.113.10:25565) pour n'en garder qu'un.</p>{{end}}
+  {{else}}
+  <div class="empty"><p>Aucun serveur ni service n'a cette adresse dans le dernier inventaire.</p></div>
+  {{end}}
+</section>
+{{end}}
+
+{{if $d.Customers}}
+<section class="card flush">
+  <header class="card-head"><h2>Clients</h2>{{template "seeAll" (index $d.More "customers")}}</header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Client</th><th>Source</th><th class="num">Services actifs</th><th class="num">Serveurs liés</th><th>Anomalies</th></tr></thead>
+    <tbody>
+    {{range $d.Customers}}
+    <tr>
+      <td><a class="strong" href="/facturation/clients/{{refURL .Ref}}">{{print (or .Name .Email)}}</a><span class="sub">{{print .Email}}</span></td>
+      <td><span class="muted">{{.Ref.Instance}}</span> · {{system .Ref.System}}</td>
+      <td class="num">{{.Active}}<span class="muted"> / {{.Services}}</span></td>
+      <td class="num">{{.Servers}}</td>
+      <td>{{template "issues" .}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+{{if $d.Services}}<section class="card flush"><header class="card-head"><h2>Services</h2>{{template "seeAll" (index $d.More "services")}}</header>{{template "serviceTable" $d.Services}}</section>{{end}}
+{{if $d.Servers}}<section class="card flush"><header class="card-head"><h2>Serveurs</h2>{{template "seeAll" (index $d.More "servers")}}</header>{{template "serverTable" $d.Servers}}</section>{{end}}
+{{if $d.VMs}}
+<section class="card flush">
+  <header class="card-head"><h2>Machines virtuelles</h2>{{template "seeAll" (index $d.More "vms")}}</header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Nom</th><th>Hôte</th><th>État</th></tr></thead>
+    <tbody>
+    {{range $d.VMs}}
+    <tr>
+      <td><a class="strong" href="/infra/nodes?q={{.Ref.ID}}">{{print (or .Name .Ref.ID)}}</a><span class="sub">VMID {{.Ref.ID}}</span></td>
+      <td>{{.NodeName}}</td>
+      <td>{{if eq .Status "running"}}<span class="badge badge-ok">En marche</span>{{else}}<span class="badge badge-muted">{{vmStatus .Status}}</span>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+{{if $d.DNS}}
+<section class="card flush">
+  <header class="card-head"><h2>Domaines</h2>{{template "seeAll" (index $d.More "dns")}}</header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Nom</th><th>Adresse</th><th>Zone</th><th>Anomalies</th></tr></thead>
+    <tbody>
+    {{range $d.DNS}}
+    <tr><td class="strong">{{print .Label}}</td><td class="mono"><a href="/recherche?q={{.Addr}}">{{.Addr}}</a></td><td class="muted">{{print .Zone}}</td><td>{{template "issues" .}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+{{if $d.Empty}}<div class="card empty"><p>Aucun résultat.</p><p class="muted small">Vérifie l'orthographe, ou essaie une partie du nom, de l'e-mail ou de l'adresse.</p></div>{{end}}
+{{end}}

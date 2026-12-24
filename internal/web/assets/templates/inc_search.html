@@ -1,0 +1,6 @@
+{{define "searchBox"}}{{if ne .Nav "search"}}
+<form class="filters" method="get" action="/recherche" role="search">
+  <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" placeholder="Client, IP:port, domaine…"></label>
+</form>
+{{end}}{{end}}
+{{define "seeAll"}}{{with .}}<a class="small" href="{{.}}">Tout voir</a>{{end}}{{end}}

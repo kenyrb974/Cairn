@@ -128,6 +128,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	// Vue d'ensemble: every account.
 	mux.HandleFunc("GET /{$}", s.dashboard)
 	mux.HandleFunc("GET /anomalies", s.anomalies)
+	mux.HandleFunc("GET /recherche", s.search) // results filtered by role
 
 	// Facturation.
 	mux.HandleFunc("GET /facturation/clients", s.space(bill, s.customers))

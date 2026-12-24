@@ -158,7 +158,13 @@ func (a *Adapter) toServer(s server) core.Server {
 		seen := map[netip.Addr]bool{}
 		for _, d := range al.Data {
 			ip, err := netip.ParseAddr(d.Attributes.IP)
-			if err != nil || seen[ip] {
+			if err != nil {
+				continue
+			}
+			if p := d.Attributes.Port; p > 0 && p <= 65535 {
+				out.Ports = append(out.Ports, netip.AddrPortFrom(ip, uint16(p)))
+			}
+			if seen[ip] {
 				continue
 			}
 			seen[ip] = true

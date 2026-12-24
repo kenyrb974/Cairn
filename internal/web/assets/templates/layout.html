@@ -21,6 +21,7 @@
       <p class="nav-section">Vue d'ensemble</p>
       <a href="/" {{if eq .Nav "dashboard"}}aria-current="page"{{end}}>{{icon "dashboard"}}<span>Tableau de bord</span></a>
       <a href="/anomalies" {{if eq .Nav "anomalies"}}aria-current="page"{{end}}>{{icon "alert"}}<span>Anomalies</span></a>
+      <a href="/recherche" {{if eq .Nav "search"}}aria-current="page"{{end}}>{{icon "search"}}<span>Rechercher</span></a>
       {{if .Viewer.CanRead "billing"}}
       <p class="nav-section">Facturation</p>
       <a href="/facturation/clients" {{if eq .Nav "customers"}}aria-current="page"{{end}}>{{icon "users"}}<span>Clients</span></a>
@@ -65,6 +66,7 @@
         {{if .Crumbs}}<nav class="crumbs" aria-label="Fil d'Ariane">{{range .Crumbs}}<a href="{{.URL}}">{{.Label}}</a><span aria-hidden="true">/</span>{{end}}</nav>{{end}}
         <h1>{{.Title}}</h1>
       </div>
+      {{template "searchBox" .}}
       <div class="snapshot">
         {{if .Snapshot.Present}}
           <span class="dot {{if .Snapshot.Stale}}dot-warn{{else if .Snapshot.Errors}}dot-warn{{else}}dot-ok{{end}}" aria-hidden="true"></span>
