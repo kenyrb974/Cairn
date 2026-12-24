@@ -19,7 +19,8 @@ var migrations = []func(ctx context.Context, db *mongo.Database) error{
 	dropReplacedIndexes,
 }
 
-// ErrNewerSchema protects the data from an older Cairn.
+// ErrNewerSchema protects the data from an older Cairn. Versions from
+// before the schema had a number do not check it.
 var ErrNewerSchema = errors.New("this database was written by a newer version of Cairn: update Cairn")
 
 type schemaDoc struct {
