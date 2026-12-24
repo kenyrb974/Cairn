@@ -19,7 +19,7 @@
     {{end}}
     {{if ne $n.Kind "announcement"}}
     <fieldset class="checks field-full"><legend class="field-label">Composants touchés</legend>
-      {{range $d.Components}}<label class="check"><input type="checkbox" name="component" value="{{.ID}}"{{if has $n.Components .ID}} checked{{end}}><span>{{print .Name}}{{if not .Public}}<span class="sub">Interne : son nom ne sera pas publié.</span>{{end}}</span></label>{{else}}<span class="muted small">Aucun composant : ajoute-les dans <a href="/infra/statut">Page de statut</a>.</span>{{end}}
+      {{range $d.Components}}<label class="check"><input type="checkbox" name="component" value="{{.ID}}"{{if has $n.Components .ID}} checked{{end}}><span>{{print .Name}}{{if not .Public}}<span class="sub">Masqué : son nom ne sera pas publié.</span>{{end}}</span></label>{{else}}<span class="muted small">Aucun composant : ajoute-les dans <a href="/infra/statut">Page de statut</a>.</span>{{end}}
     </fieldset>
     {{end}}
     <label class="check field-full"><input type="checkbox" name="public" value="1"{{if $n.Public}} checked{{end}}><span>Montrer sur la page de statut<span class="sub">Sinon, seuls les comptes de la console le voient.</span></span></label>

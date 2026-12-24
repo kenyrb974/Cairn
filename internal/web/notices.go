@@ -1,11 +1,11 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +26,8 @@ func (s *Server) statusRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /infra/statut/composants/{id}", s.writer(stat, s.componentForm))
 	mux.HandleFunc("POST /infra/statut/composants/{id}", s.writer(stat, s.componentSave))
 	mux.HandleFunc("POST /infra/statut/composants/{id}/retirer", s.writer(stat, s.componentRemove))
+	mux.HandleFunc("POST /infra/statut/composants/{id}/visibilite", s.writer(stat, s.componentShow))
+	mux.HandleFunc("POST /infra/statut/composants/{id}/deplacer", s.writer(stat, s.componentMove))
 	mux.HandleFunc("GET /infra/annonces", s.space(stat, s.notices))
 	mux.HandleFunc("POST /infra/annonces", s.writer(stat, s.noticeCreate))
 	mux.HandleFunc("GET /infra/annonces/nouvelle", s.writer(stat, s.noticeForm))
@@ -60,6 +62,7 @@ type statusAdminData struct {
 	Page       status.Page
 	Components []componentRow
 	Form       componentFormData
+	Shown      int  // components visitors see
 	Watching   bool // an inventory recent enough to measure
 	MaxAge     string
 	PageError  string
@@ -67,23 +70,41 @@ type statusAdminData struct {
 
 type componentFormData struct {
 	Component status.Component
-	Targets   []targetOption
+	Targets   []targetGroup
 	Error     string
 }
 
 type targetOption struct {
-	Value, Label string
+	Group, Value, Label string
 }
 
-// targetOptions lists what can be measured in the inventory.
+// targetGroup is a titled part of the list of targets.
+type targetGroup struct {
+	Name    string // "" for the choices outside any group
+	Options []targetOption
+}
+
+func groupTargets(list []targetOption) []targetGroup {
+	var out []targetGroup
+	for _, t := range list {
+		if len(out) == 0 || out[len(out)-1].Name != t.Group {
+			out = append(out, targetGroup{Name: t.Group})
+		}
+		g := &out[len(out)-1]
+		g.Options = append(g.Options, t)
+	}
+	return out
+}
+
+// targetOptions lists what can be measured in the inventory, group by group.
 func targetOptions(inv *core.Inventory) []targetOption {
-	out := []targetOption{{status.TargetManual, "Aucune : l'état suit les incidents déclarés"}}
+	out := []targetOption{{"", status.TargetManual, "Rien : je déclare les incidents moi-même"}}
 	if inv == nil {
 		return out
 	}
 	for _, x := range inv.Sources {
 		if x.Kind == core.KindPanel || x.Kind == core.KindBilling || x.Kind == core.KindHypervisor {
-			out = append(out, targetOption{"source:" + x.Name, kindLabel(x.Kind) + " " + x.Name + " (" + systemLabel(x.System) + ") : l'API répond"})
+			out = append(out, targetOption{"Outils", "source:" + x.Name, kindLabel(x.Kind) + " " + x.Name + " (" + systemLabel(x.System) + ") : l'API répond"})
 		}
 	}
 	for _, n := range inv.Nodes {
@@ -97,14 +118,14 @@ func targetOptions(inv *core.Inventory) []targetOption {
 		} else {
 			label += " (" + systemLabel(n.Ref.System) + ") : l'hôte est en ligne"
 		}
-		out = append(out, targetOption{"node:" + n.Ref.String(), label})
+		out = append(out, targetOption{"Nodes", "node:" + n.Ref.String(), label})
 	}
 	for _, t := range inv.Tunnels {
-		out = append(out, targetOption{"tunnel:" + t.Ref.String(), "Tunnel " + t.Name + " : connecté"})
+		out = append(out, targetOption{"Tunnels", "tunnel:" + t.Ref.String(), "Tunnel " + t.Name + " : connecté"})
 	}
 	for _, v := range inv.VMs {
 		if !v.Template {
-			out = append(out, targetOption{"vm:" + v.Ref.String(), "VM " + firstNonEmpty(v.Name, v.Ref.ID) + " : en marche"})
+			out = append(out, targetOption{"Machines virtuelles", "vm:" + v.Ref.String(), "VM " + firstNonEmpty(v.Name, v.Ref.ID) + " : en marche"})
 		}
 	}
 	return out
@@ -130,11 +151,14 @@ func (s *Server) showStatusAdmin(w http.ResponseWriter, r *http.Request, code in
 		if i := slices.IndexFunc(targets, func(t targetOption) bool { return t.Value == c.Target }); i >= 0 {
 			label = targets[i].Label
 		}
+		if c.Public {
+			d.Shown++
+		}
 		d.Components = append(d.Components, componentRow{Component: c, State: b.States[c.ID], Target: label, Uptime: uptimeLabel(b.Days[c.ID])})
 	}
-	d.Form.Targets = targets
+	d.Form.Targets = groupTargets(targets)
 	if d.Form.Error == "" {
-		d.Form.Component.Position = (len(b.Components) + 1) * 10
+		d.Form.Component.Public = true // the page itself stays private until published
 	}
 	d.Watching = snap.Present && s.Now().Sub(snap.At) <= s.statusMaxAge()
 	d.MaxAge = humanDuration(s.statusMaxAge())
@@ -170,11 +194,19 @@ func (s *Server) statusPageSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.forgetBoard()
-	title := "Page enregistrée. Elle reste privée : il faut un compte pour la voir."
+	tone, title := "ok", "Page enregistrée. Elle reste privée : il faut un compte pour la voir."
 	if p.Public {
 		title = "Page enregistrée et publique : tout le monde peut la lire sur /statut."
+		list, err := componentsInUse(r.Context(), st)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if !slices.ContainsFunc(list, func(c status.Component) bool { return c.Public }) {
+			tone, title = "warn", "Page publiée, mais aucun composant n'y est affiché."
+		}
 	}
-	s.notify(r, &flash{Tone: "ok", Title: title})
+	s.notify(r, &flash{Tone: tone, Title: title})
 	http.Redirect(w, r, "/infra/statut", http.StatusSeeOther)
 }
 
@@ -224,10 +256,11 @@ func (s *Server) showComponent(w http.ResponseWriter, r *http.Request, code int,
 		s.fail(w, r, err)
 		return
 	}
-	d := componentFormData{Component: c, Targets: targetOptions(inv), Error: problem}
-	if !slices.ContainsFunc(d.Targets, func(t targetOption) bool { return t.Value == c.Target }) {
-		d.Targets = append(d.Targets, targetOption{c.Target, c.Target + " (absent de l'inventaire)"})
+	targets := targetOptions(inv)
+	if !slices.ContainsFunc(targets, func(t targetOption) bool { return t.Value == c.Target }) {
+		targets = slices.Insert(targets, 1, targetOption{"", c.Target, c.Target + " (absent de l'inventaire)"})
 	}
+	d := componentFormData{Component: c, Targets: groupTargets(targets), Error: problem}
 	s.render(w, r, code, "status_component", view{Title: "Modifier un composant", Nav: "status", Snapshot: snap, Crumbs: []crumb{{"Page de statut", "/infra/statut"}}, Data: d})
 }
 
@@ -252,19 +285,24 @@ func (s *Server) componentSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		c, act = old, "status.component.update"
+	} else {
+		list, err := componentsInUse(r.Context(), st)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		c.Position = 10 // new components go last
+		if len(list) > 0 {
+			c.Position = list[len(list)-1].Position + 10
+		}
 	}
 	c.Name, c.Group, c.Target, c.Public = formText(r, "name"), formText(r, "group"), formText(r, "target"), r.PostFormValue("public") == "1"
-	pos, perr := strconv.Atoi(firstNonEmpty(formText(r, "position"), "0"))
-	if perr != nil || pos < 0 || pos > 100000 {
-		perr = errors.New("Position : un nombre positif")
-	}
-	c.Position = pos
 	inv, _, err := s.loadInventory(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	bad := firstError(perr, c.Validate())
+	bad := c.Validate()
 	if bad == nil && c.Public {
 		bad = leakError(inv, c.Name, c.Group)
 	}
@@ -276,7 +314,102 @@ func (s *Server) componentSave(w http.ResponseWriter, r *http.Request) {
 		s.showStatusAdmin(w, r, http.StatusUnprocessableEntity, statusAdminData{Form: componentFormData{Component: c, Error: bad.Error()}})
 		return
 	}
-	s.saveComponent(w, r, st, c, act, "Composant « "+c.Name+" » enregistré.")
+	done := "Composant « " + c.Name + " » enregistré."
+	if !c.Public {
+		done = "Composant « " + c.Name + " » enregistré, mais masqué : les visiteurs ne le voient pas."
+	}
+	s.saveComponent(w, r, st, c, act, done)
+}
+
+// componentsInUse lists the components that were not removed, in page order.
+func componentsInUse(ctx context.Context, st status.Store) ([]status.Component, error) {
+	all, err := st.StatusComponents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list := slices.DeleteFunc(slices.Clone(all), func(c status.Component) bool { return c.RemovedAt != nil })
+	slices.SortStableFunc(list, func(a, b status.Component) int { return a.Position - b.Position })
+	return list, nil
+}
+
+// componentShow shows a component to visitors (public=1), or hides it.
+func (s *Server) componentShow(w http.ResponseWriter, r *http.Request) {
+	st, ok := s.statusStore()
+	if !ok {
+		s.fail(w, r, errNoStatusStore)
+		return
+	}
+	c, found, err := s.component(r, st, r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !found {
+		s.notFound(w, r)
+		return
+	}
+	c.Public = r.PostFormValue("public") == "1"
+	done := "Composant « " + c.Name + " » masqué : les visiteurs ne le voient plus."
+	if c.Public {
+		inv, _, err := s.loadInventory(r.Context())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		// Hidden names are not checked when saved: check before showing.
+		if err := leakError(inv, c.Name, c.Group); err != nil {
+			s.showComponent(w, r, http.StatusUnprocessableEntity, c, err.Error())
+			return
+		}
+		done = "Composant « " + c.Name + " » affiché sur la page de statut."
+	}
+	s.saveComponent(w, r, st, c, "status.component.update", done)
+}
+
+// componentMove moves a component one line up (sens=haut) or down.
+func (s *Server) componentMove(w http.ResponseWriter, r *http.Request) {
+	st, ok := s.statusStore()
+	if !ok {
+		s.fail(w, r, errNoStatusStore)
+		return
+	}
+	list, err := componentsInUse(r.Context(), st)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	id := r.PathValue("id")
+	i := slices.IndexFunc(list, func(c status.Component) bool { return c.ID == id })
+	if i < 0 {
+		s.notFound(w, r)
+		return
+	}
+	j := i + 1
+	if r.PostFormValue("sens") == "haut" {
+		j = i - 1
+	}
+	if j >= 0 && j < len(list) {
+		list[i], list[j] = list[j], list[i]
+		ctx, cancel := s.detached(r)
+		defer cancel()
+		if err := s.audited(ctx, viewerOf(r).Name(), "status.component.move", "status:component:"+id, fmt.Sprintf("line=%d", j+1), func() error {
+			// Older components may share a position: number them all again.
+			for k, c := range list {
+				if pos := (k + 1) * 10; c.Position != pos {
+					c.Position = pos
+					if err := st.SaveStatusComponent(ctx, c); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		}); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.forgetBoard()
+	}
+	http.Redirect(w, r, "/infra/statut", http.StatusSeeOther)
 }
 
 func (s *Server) saveComponent(w http.ResponseWriter, r *http.Request, st status.Store, c status.Component, act, done string) {

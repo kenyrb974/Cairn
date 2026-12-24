@@ -228,7 +228,7 @@ func (c Component) Validate() error {
 		return err
 	}
 	if !validTarget(c.Target) {
-		return errors.New("Mesure : choix inconnu")
+		return errors.New("Ce que Cairn vérifie : choix inconnu")
 	}
 	return nil
 }
