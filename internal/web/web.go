@@ -385,12 +385,8 @@ func (s *Server) parseTemplates() error {
 		sources[strings.TrimPrefix(path, "assets/templates/")] = string(b)
 	}
 	for _, lang := range languages {
-		c := catalogs[lang]
 		parse := func(t *template.Template, file string) error {
-			src := sources[file]
-			if c != nil {
-				src = translateTemplate(src, c, lang)
-			}
+			src := translatedTemplate(sources[file], lang)
 			if t.Name() != file {
 				t = t.New(file)
 			}

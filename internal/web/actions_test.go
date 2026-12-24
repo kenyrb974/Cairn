@@ -3,7 +3,11 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/pbkdf2"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -253,9 +257,23 @@ func (b *browser) login(name, password string) {
 
 const testPassword = "mot de passe de test"
 
+// testHash is the hash of testPassword with the fewest iterations Cairn
+// accepts: with -race, the full cost at each login of each test is slow.
+var testHash = sync.OnceValue(func() string {
+	const iter = 100000
+	salt := []byte("0123456789abcdef")
+	key, err := pbkdf2.Key(sha256.New, testPassword, salt, iter, 32)
+	if err != nil {
+		panic(err)
+	}
+	enc := base64.RawStdEncoding
+	return fmt.Sprintf("pbkdf2-sha256$%d$%s$%s", iter, enc.EncodeToString(salt), enc.EncodeToString(key))
+})
+
 func addUser(t *testing.T, st *memory.Store, name string, roles ...string) {
 	t.Helper()
-	u, err := store.NewUser(name, testPassword, roles, "test", demoNow)
+	roles, err := store.CheckRoles(roles)
+	u := store.User{Name: name, Roles: roles, PasswordHash: testHash(), CreatedAt: demoNow, CreatedBy: "test"}
 	if err != nil {
 		t.Fatal(err)
 	}

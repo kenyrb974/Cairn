@@ -380,10 +380,7 @@ func (s *Server) statusHandler(next http.Handler) (http.Handler, error) {
 			if err != nil {
 				return nil, err
 			}
-			src := string(raw)
-			if c := catalogs[lang]; c != nil {
-				src = translateTemplate(src, c, lang)
-			}
+			src := translatedTemplate(string(raw), lang)
 			if _, err := t.Parse(src); err != nil {
 				return nil, fmt.Errorf("template %s (%s): %w", file, lang, err)
 			}
