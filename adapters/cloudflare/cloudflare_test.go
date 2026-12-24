@@ -2,6 +2,7 @@ package cloudflare
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -31,6 +32,8 @@ func fakeCF(t *testing.T) *httptest.Server {
 				t.Errorf("tunnels must exclude deleted ones")
 			}
 			file = "tunnels.json"
+		case strings.HasSuffix(r.URL.Path, "8415/configurations"):
+			file = "tunnel_config.json"
 		}
 		b, err := os.ReadFile(filepath.Join(dir, file))
 		if file == "" || err != nil {
@@ -57,15 +60,73 @@ func TestCollectContract(t *testing.T) {
 	if r := p.IPs[2]; r.Label != "www.example.com" || !r.Proxied || r.Zone != "example.com" {
 		t.Errorf("record = %+v", r)
 	}
+	if len(p.Records) != 2 || p.Records[0].Target != "f70ff985-a4ef-4643-bbbc-4a0ed4fc8415.cfargotunnel.com" ||
+		p.Records[1].Port != 25566 || p.Records[1].Target != "play.example.com" {
+		t.Errorf("records = %+v", p.Records)
+	}
 	if len(p.Tunnels) != 2 || p.Tunnels[0].Status != "healthy" {
-		t.Errorf("tunnels = %+v", p.Tunnels)
+		t.Fatalf("tunnels = %+v", p.Tunnels)
+	}
+	if u := p.Tunnels[0]; !u.RoutesRead || len(u.Routes) != 1 || u.Routes[0].Hostname != "map.example.com" || u.Routes[0].Service != "http://10.0.0.5:8123" {
+		t.Errorf("routes = %+v (the catch-all rule must be left out)", u)
+	}
+	// Locally managed: its routes are not at Cloudflare, which is no warning.
+	if u := p.Tunnels[1]; !u.Local || u.RoutesRead || len(p.Warnings) != 0 {
+		t.Errorf("local tunnel = %+v, warnings = %v", u, p.Warnings)
 	}
 }
 
-func TestNoAccountSkipsTunnels(t *testing.T) {
+// Without an account id, the owner of the zones is used.
+func TestAccountFoundFromZones(t *testing.T) {
 	p, err := New("cf", fakeCF(t).URL, "tok", "").Collect(context.Background())
-	if err != nil || len(p.Tunnels) != 0 {
+	if err != nil || len(p.Tunnels) != 2 {
 		t.Fatalf("p = %+v, err = %v", p, err)
+	}
+}
+
+func TestTunnelsRefused(t *testing.T) {
+	inner := fakeCF(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "cfd_tunnel") {
+			http.Error(w, `{"success":false}`, http.StatusForbidden)
+			return
+		}
+		inner.Config.Handler.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	p, err := New("cf", srv.URL, "tok", "").Collect(ctx)
+	if err != nil || len(p.Zones) != 1 || len(p.Warnings) != 1 {
+		t.Fatalf("the zones must still be read: %+v, %v", p, err)
+	}
+	if _, err := New("cf", srv.URL, "tok", "acc1").Collect(ctx); err == nil {
+		t.Error("an account asked for in cairn.json must be read or fail")
+	}
+	if a, err := New("cf", srv.URL, "tok", "").Check(ctx); err != nil || a.Tunnels || len(a.Zones) != 1 {
+		t.Errorf("check = %+v, %v", a, err)
+	}
+	if a, err := New("cf", inner.URL, "tok", "").Check(ctx); err != nil || !a.Tunnels || len(a.Accounts) != 1 {
+		t.Errorf("check = %+v, %v", a, err)
+	}
+}
+
+func TestCheckRefusals(t *testing.T) {
+	for want, h := range map[error]http.HandlerFunc{
+		ErrToken:  func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadRequest) },
+		ErrNoZone: func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"success":true,"result":[]}`)) },
+		ErrDNS: func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/zones" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			w.Write([]byte(`{"success":true,"result":[{"id":"z","name":"example.com"}]}`))
+		},
+	} {
+		srv := httptest.NewServer(h)
+		if _, err := New("cf", srv.URL, "tok", "").Check(context.Background()); !errors.Is(err, want) {
+			t.Errorf("err = %v, want %v", err, want)
+		}
+		srv.Close()
 	}
 }
 

@@ -88,7 +88,7 @@ Minimum key rights:
 | ClientXCMS | `customers:index`, `services:index` | `services:suspend`, `services:unsuspend` |
 | Pterodactyl / Pelican | Application key with read on servers, nodes, allocations, users | write on servers |
 | WHMCS | API role limited to `GetClients`, `GetClientsProducts`, restricted by IP | `ModuleSuspend`, `ModuleUnsuspend` |
-| Cloudflare | `Zone Read`, `DNS Read`, and `Cloudflare Tunnel Read` if `account` is set | — (no DNS write) |
+| Cloudflare | `Zone Read`, `DNS Read` and `Cloudflare Tunnel Read`; `account` is optional, the account is found from the zones | — (nothing is written to Cloudflare) |
 | Proxmox VE | API token with privilege separation, `PVEAuditor` role on `/`; variable in the form `user@realm!tokenid=secret` | — (no action in v1) |
 | MongoDB | — | dedicated user, `readWrite` role on the `cairn` database only |
 
@@ -159,7 +159,7 @@ The console is split into spaces, each open to one role:
 | Overview | any account | dashboard, issues, changes over 24 h, 7 or 30 days | |
 | Billing | `billing` | customers, services, profitability, receipts ledger | suspend / unsuspend a service, record a receipt or a purchase, cancel an entry, import payments |
 | Infra | `infra` | servers, nodes, VMs | refresh the inventory, direct action on the panel when it did not follow billing |
-| Network | `network` | DNS, tunnels | (read-only for now) |
+| Network | `network` | subdomains, tunnels, DNS zones | link or remove a Cloudflare account, link a subdomain to a service |
 | System | `admin` | audit log, sources, API documentation | accounts, API tokens |
 
 `admin` opens every space. Each action reads the sources again, shows the plan, asks you to retype
@@ -195,6 +195,24 @@ go run ./cmd/cairn web -listen 0.0.0.0:8443 -tls-cert cert.pem -tls-key key.pem
 Behind a reverse proxy that adds TLS, keep `-listen 127.0.0.1:8080` and add `-tls-proxy`.
 Old addresses (`/clients`, `/finance`…) redirect to the new ones.
 Demo console without `start.bat`: `CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0`.
+
+### Subdomains, tunnels and Cloudflare accounts
+
+The Network page shows, for each subdomain: the customer and service behind it, the path (Cloudflare tunnel, proxy,
+exposed IP), the tunnel it goes through and its state, the final target, and what is wrong (tunnel deleted or down,
+missing route, missing DNS, stopped service). Customer, service and server pages list their subdomains.
+
+Cairn links a subdomain to a service by the server's address and port, the service's domain name or the server's name.
+An uncertain link is marked "to confirm"; a link made by hand always wins.
+
+To link an account: Network › Cloudflare accounts, open the token creation link, check the three read rights
+(`Zone`, `DNS`, `Cloudflare Tunnel`), then paste the token. It is checked, encrypted (AES-256-GCM) and never shown
+again. The key is in `cairn.key`, created next to `cairn.json`, or in `CAIRN_SECRET_KEY`: without it, the accounts
+have to be linked again. Keep it safe, apart from the database.
+
+Limits: Cairn changes nothing at Cloudflare. The routes of a tunnel configured on the server (`config.yml`) are not
+visible through the API. `cairn stats`, `cairn drift` and `cairn inventory` without `-save` only read `cairn.json`,
+not the accounts linked in the console.
 
 ## API
 

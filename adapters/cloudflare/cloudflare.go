@@ -1,15 +1,19 @@
-// Package cloudflare reads zones, DNS A/AAAA records and tunnels from the
-// Cloudflare API v4. It never writes (DNS writes are out of v1 scope).
+// Package cloudflare reads zones, DNS records (A, AAAA, CNAME, SRV) and
+// tunnels with their public hostnames from the Cloudflare API v4. It never
+// writes (DNS writes are out of v1 scope).
 //
 // Minimal token permissions: Zone > Zone Read, Zone > DNS Read, and
-// Account > Cloudflare Tunnel Read when an account id is configured.
+// Account > Cloudflare Tunnel Read for the tunnels.
 package cloudflare
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -26,7 +30,8 @@ type Adapter struct {
 	http    *httpx.Client
 }
 
-// New builds the adapter. account may be empty: tunnels are then skipped.
+// New builds the adapter. account may be empty: the accounts that own the
+// zones are used, and a refused tunnel list is then only a warning.
 func New(name, baseURL, token, account string) *Adapter {
 	if baseURL == "" {
 		baseURL = DefaultBaseURL
@@ -64,6 +69,11 @@ type zone struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Status string `json:"status"`
+	// Account owns the zone; it is part of every zone the API returns.
+	Account struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"account"`
 }
 
 type record struct {
@@ -72,12 +82,31 @@ type record struct {
 	Name    string `json:"name"`
 	Content string `json:"content"`
 	Proxied bool   `json:"proxied"`
+	Data    struct {
+		Port   int    `json:"port"`
+		Target string `json:"target"`
+	} `json:"data"` // SRV
 }
 
 type tunnel struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Status    string `json:"status"`
+	ConfigSrc string `json:"config_src"` // cloudflare, local
+}
+
+type tunnelConfig struct {
+	Success bool `json:"success"`
+	Result  struct {
+		Source string `json:"source"`
+		Config *struct {
+			Ingress []struct {
+				Hostname string `json:"hostname"`
+				Path     string `json:"path"`
+				Service  string `json:"service"`
+			} `json:"ingress"`
+		} `json:"config"`
+	} `json:"result"`
 }
 
 func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
@@ -88,32 +117,167 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 	}
 	for _, z := range zones {
 		p.Zones = append(p.Zones, core.Zone{Ref: a.ref(z.ID), Name: z.Name, Status: z.Status})
-		for _, typ := range []string{"A", "AAAA"} {
-			recs, err := fetchAll[record](ctx, a, "/zones/"+url.PathEscape(z.ID)+"/dns_records", 100, url.Values{"type": {typ}})
+		for _, typ := range []string{"A", "AAAA", "CNAME", "SRV"} {
+			recs, err := a.records(ctx, z, typ)
 			if err != nil {
-				return nil, fmt.Errorf("zone %s %s records: %w", z.Name, typ, err)
+				return nil, err
 			}
 			for _, r := range recs {
-				ip, err := netip.ParseAddr(r.Content)
-				if err != nil {
-					continue
-				}
-				p.IPs = append(p.IPs, core.IPRecord{
-					Ref: a.ref(r.ID), Addr: ip, Assigned: true, Label: r.Name, Zone: z.Name, Proxied: r.Proxied,
-				})
+				a.addRecord(p, z, r)
 			}
 		}
 	}
 	if a.account != "" {
-		tunnels, err := fetchAll[tunnel](ctx, a, "/accounts/"+url.PathEscape(a.account)+"/cfd_tunnel", 100, url.Values{"is_deleted": {"false"}})
-		if err != nil {
-			return nil, fmt.Errorf("tunnels: %w", err)
+		if err := a.tunnels(ctx, p, a.account); err != nil {
+			return nil, err
 		}
-		for _, t := range tunnels {
-			p.Tunnels = append(p.Tunnels, core.Tunnel{Ref: a.ref(t.ID), Name: t.Name, Status: t.Status})
+		return p, nil
+	}
+	for _, acc := range accountsOf(zones) {
+		err := a.tunnels(ctx, p, acc.ID)
+		if refused(err) {
+			p.Warnings = append(p.Warnings, TunnelsRefused)
+			continue
+		}
+		if err != nil {
+			return nil, err
 		}
 	}
 	return p, nil
+}
+
+// TunnelsRefused is the warning of a token that cannot read the tunnels.
+const TunnelsRefused = "tunnels non lus : il manque au jeton le droit Cloudflare Tunnel Read"
+
+func (a *Adapter) records(ctx context.Context, z zone, typ string) ([]record, error) {
+	recs, err := fetchAll[record](ctx, a, "/zones/"+url.PathEscape(z.ID)+"/dns_records", 100, url.Values{"type": {typ}})
+	if err != nil {
+		return nil, fmt.Errorf("zone %s %s records: %w", z.Name, typ, err)
+	}
+	return recs, nil
+}
+
+func (a *Adapter) addRecord(p *core.Partial, z zone, r record) {
+	switch r.Type {
+	case "A", "AAAA":
+		ip, err := netip.ParseAddr(r.Content)
+		if err != nil {
+			return
+		}
+		p.IPs = append(p.IPs, core.IPRecord{
+			Ref: a.ref(r.ID), Addr: ip, Assigned: true, Label: r.Name, Zone: z.Name, Proxied: r.Proxied,
+		})
+	case "CNAME":
+		p.Records = append(p.Records, core.DNSRecord{Ref: a.ref(r.ID), Type: r.Type, Name: r.Name, Target: r.Content, Zone: z.Name, Proxied: r.Proxied})
+	case "SRV":
+		if r.Data.Port < 1 || r.Data.Port > 65535 || r.Data.Target == "" {
+			return
+		}
+		p.Records = append(p.Records, core.DNSRecord{Ref: a.ref(r.ID), Type: r.Type, Name: r.Name, Target: r.Data.Target, Port: uint16(r.Data.Port), Zone: z.Name})
+	}
+}
+
+// tunnels lists the tunnels of one account and the hostnames they serve.
+func (a *Adapter) tunnels(ctx context.Context, p *core.Partial, account string) error {
+	base := "/accounts/" + url.PathEscape(account) + "/cfd_tunnel"
+	list, err := fetchAll[tunnel](ctx, a, base, 100, url.Values{"is_deleted": {"false"}})
+	if err != nil {
+		return fmt.Errorf("tunnels: %w", err)
+	}
+	for _, t := range list {
+		out := core.Tunnel{Ref: a.ref(t.ID), Name: t.Name, Status: t.Status, Local: t.ConfigSrc == "local"}
+		var cfg tunnelConfig
+		err := a.http.GetJSON(ctx, a.baseURL+base+"/"+url.PathEscape(t.ID)+"/configurations", &cfg)
+		var se *httpx.StatusError
+		switch {
+		case errors.As(err, &se) && se.Code < 500 && se.Code != http.StatusTooManyRequests:
+			// The tunnel itself is known: only its routes are missing.
+			if !out.Local {
+				p.Warnings = append(p.Warnings, fmt.Sprintf("routes du tunnel %s non lues : HTTP %d", t.Name, se.Code))
+			}
+		case err != nil:
+			return fmt.Errorf("tunnel %s configuration: %w", t.Name, err)
+		case cfg.Success:
+			out.Local = out.Local || cfg.Result.Source == "local"
+			out.RoutesRead = !out.Local
+			if cfg.Result.Config != nil {
+				for _, in := range cfg.Result.Config.Ingress {
+					if in.Hostname != "" { // the last rule is the catch-all
+						out.Routes = append(out.Routes, core.TunnelRoute{Hostname: in.Hostname, Path: in.Path, Service: in.Service})
+					}
+				}
+			}
+		}
+		p.Tunnels = append(p.Tunnels, out)
+	}
+	return nil
+}
+
+type account struct{ ID, Name string }
+
+func accountsOf(zones []zone) []account {
+	var out []account
+	for _, z := range zones {
+		acc := account{z.Account.ID, z.Account.Name}
+		if acc.ID != "" && !slices.Contains(out, acc) {
+			out = append(out, acc)
+		}
+	}
+	return out
+}
+
+func refused(err error) bool {
+	var se *httpx.StatusError
+	return errors.As(err, &se) && (se.Code == http.StatusForbidden || se.Code == http.StatusUnauthorized)
+}
+
+// Access is what a token can read.
+type Access struct {
+	Zones    []string
+	Accounts []string
+	Tunnels  bool
+}
+
+// Errors of Check that the console explains.
+var (
+	ErrToken  = errors.New("token refused")
+	ErrNoZone = errors.New("the token sees no zone")
+	ErrDNS    = errors.New("the token cannot read DNS records")
+)
+
+// Check tells what the token can read, before it is kept.
+func (a *Adapter) Check(ctx context.Context) (Access, error) {
+	var acc Access
+	zones, err := fetchAll[zone](ctx, a, "/zones", 50, nil)
+	var se *httpx.StatusError
+	if errors.As(err, &se) && se.Code >= 400 && se.Code < 500 && se.Code != http.StatusTooManyRequests {
+		return acc, ErrToken // a malformed token gets a 400
+	}
+	if err != nil {
+		return acc, err
+	}
+	if len(zones) == 0 {
+		return acc, ErrNoZone
+	}
+	for _, z := range zones {
+		acc.Zones = append(acc.Zones, z.Name)
+	}
+	if _, err := a.records(ctx, zones[0], "CNAME"); refused(err) {
+		return acc, ErrDNS
+	} else if err != nil {
+		return acc, err
+	}
+	acc.Tunnels = true
+	for _, ac := range accountsOf(zones) {
+		acc.Accounts = append(acc.Accounts, ac.Name)
+		_, err := fetchAll[tunnel](ctx, a, "/accounts/"+url.PathEscape(ac.ID)+"/cfd_tunnel", 100, url.Values{"is_deleted": {"false"}})
+		if refused(err) {
+			acc.Tunnels = false
+		} else if err != nil {
+			return acc, err
+		}
+	}
+	return acc, nil
 }
 
 func (a *Adapter) ref(id string) core.SourceRef {

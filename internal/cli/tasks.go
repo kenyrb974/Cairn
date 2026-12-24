@@ -53,6 +53,7 @@ func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, 
 	if err != nil {
 		return nil, nil, err
 	}
+	s.attach(st, env)
 	alerts := s.monitor(logf)
 	deps := sessionDeps(s, st, alerts, f.settings, f.settle)
 	deps.OneShot = oneShot

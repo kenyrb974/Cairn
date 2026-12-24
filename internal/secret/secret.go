@@ -1,0 +1,131 @@
+// Package secret seals the tokens entered in the console, so that a copy
+// of the database does not give them away. The key never goes to the
+// database: it comes from the environment, or from a file next to
+// cairn.json that is created when the first token is sealed.
+package secret
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"strings"
+	"sync"
+)
+
+const (
+	// KeyEnv holds the key where Cairn cannot write a file (container,
+	// hardened service), e.g. the output of `openssl rand -base64 32`.
+	KeyEnv    = "CAIRN_SECRET_KEY"
+	minEnvKey = 32
+	prefix    = "v1:"
+)
+
+// ErrNoKey: a sealed value exists but the key that opens it is gone.
+var ErrNoKey = errors.New("clé de chiffrement introuvable")
+
+// ErrOpen: wrong key, or altered value.
+var ErrOpen = errors.New("jeton illisible avec la clé de chiffrement actuelle")
+
+// Box seals and opens values.
+type Box struct {
+	Env  string // value of KeyEnv; wins over Path
+	Path string // key file
+	mu   sync.Mutex
+}
+
+// Seal encrypts plain. context ties the result to its owner: a sealed
+// value copied onto another record does not open.
+func (b *Box) Seal(plain, context string) (string, error) {
+	aead, err := b.aead(true)
+	if err != nil {
+		return "", err
+	}
+	nonce := make([]byte, aead.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return "", err
+	}
+	return prefix + base64.StdEncoding.EncodeToString(aead.Seal(nonce, nonce, []byte(plain), []byte(context))), nil
+}
+
+// Open decrypts a sealed value.
+func (b *Box) Open(sealed, context string) (string, error) {
+	aead, err := b.aead(false)
+	if err != nil {
+		return "", err
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(sealed, prefix))
+	if err != nil || !strings.HasPrefix(sealed, prefix) || len(raw) < aead.NonceSize() {
+		return "", ErrOpen
+	}
+	plain, err := aead.Open(nil, raw[:aead.NonceSize()], raw[aead.NonceSize():], []byte(context))
+	if err != nil {
+		return "", ErrOpen
+	}
+	return string(plain), nil
+}
+
+func (b *Box) aead(create bool) (cipher.AEAD, error) {
+	key, err := b.key(create)
+	if err != nil {
+		return nil, err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(block)
+}
+
+func (b *Box) key(create bool) ([]byte, error) {
+	if b.Env != "" {
+		if len(b.Env) < minEnvKey {
+			return nil, fmt.Errorf("%s est trop courte : %d caractères aléatoires au moins", KeyEnv, minEnvKey)
+		}
+		sum := sha256.Sum256([]byte(b.Env))
+		return sum[:], nil
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	raw, err := os.ReadFile(b.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if !create {
+			return nil, fmt.Errorf("%w (%s)", ErrNoKey, b.Path)
+		}
+		return b.newKey()
+	}
+	if err != nil {
+		return nil, fmt.Errorf("clé de chiffrement illisible : %w", err)
+	}
+	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
+	if err != nil || len(key) != 32 {
+		return nil, fmt.Errorf("%s n'est pas une clé de chiffrement Cairn", b.Path)
+	}
+	return key, nil
+}
+
+func (b *Box) newKey() ([]byte, error) {
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(b.Path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err == nil {
+		_, err = f.WriteString(base64.StdEncoding.EncodeToString(key) + "\n")
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			os.Remove(b.Path) // half-written, just created here
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("impossible de créer la clé de chiffrement (définis %s à la place) : %w", KeyEnv, err)
+	}
+	return key, nil
+}

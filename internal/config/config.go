@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -82,6 +83,9 @@ type Config struct {
 	// Alerts sends anomalies, failed actions and unreachable sources to
 	// Discord, Telegram, e-mail or a webhook.
 	Alerts *alert.Config `json:"alerts,omitempty"`
+	// KeyFile seals the tokens entered in the console; default: cairn.key
+	// next to this file. The CAIRN_SECRET_KEY variable replaces it.
+	KeyFile string `json:"key_file,omitempty"`
 }
 
 // Load reads the file, resolves secrets from the environment and validates.
@@ -98,6 +102,9 @@ func Load(path string, getenv func(string) string) (*Config, error) {
 	}
 	if err := c.resolve(getenv); err != nil {
 		return nil, err
+	}
+	if c.KeyFile == "" {
+		c.KeyFile = filepath.Join(filepath.Dir(path), "cairn.key")
 	}
 	return &c, nil
 }

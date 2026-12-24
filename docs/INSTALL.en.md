@@ -31,6 +31,7 @@ chmod 600 deploy/.env deploy/cairn.env
    Every file named in `cairn.json` or `cairn.env` (finance.json, Proxmox certificate, Google Drive key, backup folder) must be mounted
    into the container: uncomment the matching lines in `deploy/compose.yaml`, with paths as the container sees them (`/etc/cairn/...`).
 3. In `deploy/cairn.env`, set the tokens of the declared sources (minimum rights: see the [README](../README.en.md#getting-started)).
+   To link Cloudflare accounts from the console, add `CAIRN_SECRET_KEY` (from `openssl rand -base64 32`): the container is read-only and cannot create its key.
 4. Create the administrator account, then start:
 
 ```sh
@@ -86,6 +87,7 @@ sudoedit /etc/cairn/cairn.json /etc/cairn/cairn.env   # your sources, your token
 
 `/etc/cairn/cairn.env` belongs to root and is readable only by the `cairn` group: the service user reads its tokens but cannot change them.
 For financial tracking, add `/etc/cairn/finance.json` with the same rights.
+To link Cloudflare accounts from the console, set `CAIRN_SECRET_KEY` in `cairn.env` (from `openssl rand -base64 32`): the service cannot write to `/etc/cairn`.
 
 Create the administrator account with the identity and environment of the service, then enable it:
 
@@ -182,6 +184,7 @@ What is left to you:
    Revoke an API token as soon as a tool no longer uses it; prefer a short validity.
 5. **Network**: keep the console for your team (VPN or IP list on the proxy); the Cairn server needs to reach the sources' APIs, nothing more.
 6. **Backups**: back up the `cairn` database (audit log, receipts ledger, accounts, tokens) and test a restore now and then.
+   Also keep `CAIRN_SECRET_KEY` (or `cairn.key`), apart from the database: without it, the Cloudflare accounts linked in the console have to be linked again.
    `cairn finance verify` checks that the ledger was neither edited nor truncated.
 7. **Updates**: follow the [releases](https://github.com/kenyrb974/Cairn/releases) and check `SHA256SUMS` before installing.
 

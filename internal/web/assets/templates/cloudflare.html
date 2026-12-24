@@ -1,0 +1,60 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="grid grid-2-1">
+  <section class="card flush">
+    <header class="card-head"><h2>Comptes liés</h2></header>
+    {{if or $d.Accounts $d.Configured}}
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Nom</th><th>Zones</th><th>Lié</th><th>État</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+      {{range $d.Accounts}}
+      <tr>
+        <td><span class="strong">{{print .Name}}</span>{{with .Accounts}}<span class="sub">{{names .}}</span>{{end}}</td>
+        <td class="wrap">{{names .Zones}}</td>
+        <td class="small">{{date .CreatedAt}}<span class="sub">{{print .CreatedBy}}</span></td>
+        <td class="wrap">{{if not .Read}}<span class="badge badge-muted">Pas encore lu</span>{{else if not .OK}}<span class="badge badge-bad">Erreur</span><span class="sub">{{.Error}}</span>{{else if .Notes}}<span class="badge badge-warn">Lu en partie</span>{{range .Notes}}<span class="sub">{{.}}</span>{{end}}{{else}}<span class="badge badge-ok">Lu</span>{{end}}</td>
+        <td>{{if $.Viewer.CanWrite "network"}}<form method="post" action="/reseau/cloudflare/{{pathEsc .Name}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}</td>
+      </tr>
+      {{end}}
+      {{range $d.Configured}}
+      <tr>
+        <td><span class="strong">{{print .Name}}</span></td>
+        <td class="muted">—</td>
+        <td class="small">cairn.json</td>
+        <td>{{if .OK}}<span class="badge badge-ok">Lu</span>{{else}}<span class="badge badge-bad">Erreur</span>{{end}}</td>
+        <td></td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+    {{else}}
+    <div class="empty">{{icon "link"}}<p>Aucun compte Cloudflare lié.</p></div>
+    {{end}}
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Lier un compte</h2></header>
+    {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    {{if not ($.Viewer.CanWrite "network")}}
+    <p class="hint">{{icon "lock"}}Lier un compte demande un compte Cairn avec le rôle Réseau.</p>
+    {{else if not $d.CanLink}}
+    <p class="hint">{{icon "lock"}}Cette console a été lancée sans configuration : elle ne peut pas lier de compte.</p>
+    {{else}}
+    <ol class="steps">
+      <li><a href="{{$d.TokenURL}}" target="_blank" rel="noopener noreferrer">Ouvre la création de jeton chez Cloudflare</a> : les droits sont déjà choisis.</li>
+      <li>Vérifie qu'il y a bien ces trois droits, en lecture (Read) : <strong>Zone</strong>, <strong>DNS</strong> et <strong>Cloudflare Tunnel</strong>.</li>
+      <li>Crée le jeton, copie-le et colle-le ici.</li>
+    </ol>
+    <form class="form host-form" method="post" action="/reseau/cloudflare" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">Nom dans Cairn</span><input name="name" value="{{print $d.Name}}" maxlength="32" pattern="[a-z0-9][a-z0-9_\-]*" required></label>
+      <label class="field"><span class="field-label">Jeton d'API Cloudflare</span><input type="password" name="token" autocomplete="off" required></label>
+      <div class="toolbar"><button class="btn" type="submit">{{icon "link"}}Vérifier et lier</button></div>
+    </form>
+    <p class="hint">{{icon "lock"}}Le jeton est chiffré avant d'être enregistré et n'est plus jamais affiché. Cairn ne modifie rien chez Cloudflare.</p>
+    {{end}}
+  </section>
+</div>
+{{end}}

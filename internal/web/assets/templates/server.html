@@ -27,6 +27,12 @@
     {{end}}
   </section>
 </div>
+{{if $d.Hosts}}
+<section class="card flush">
+  <header class="card-head"><h2>Sous-domaines</h2><span class="muted small">{{len $d.Hosts}}</span></header>
+  {{template "hostTable" $d.Hosts}}
+</section>
+{{end}}
 <section class="card flush">
   <header class="card-head"><h2>Anomalies</h2></header>
   {{template "findings" $d.Findings}}

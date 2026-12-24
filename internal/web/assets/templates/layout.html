@@ -46,6 +46,7 @@
       {{if .Viewer.CanRead "network"}}
       <p class="nav-section">Réseau</p>
       <a href="/reseau" {{if eq .Nav "network"}}aria-current="page"{{end}}>{{icon "globe"}}<span>DNS et tunnels</span></a>
+      <a href="/reseau/cloudflare" {{if eq .Nav "cloudflare"}}aria-current="page"{{end}}>{{icon "link"}}<span>Comptes Cloudflare</span></a>
       {{end}}
       {{if .Viewer.CanRead "admin"}}
       <p class="nav-section">Système</p>

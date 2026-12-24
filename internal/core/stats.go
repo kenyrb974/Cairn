@@ -109,6 +109,9 @@ func ComputeStats(inv *Inventory) Stats {
 	for _, r := range inv.IPs {
 		get(r.Ref).DNSRecords++
 	}
+	for _, r := range inv.Records {
+		get(r.Ref).DNSRecords++
+	}
 	for _, tu := range inv.Tunnels {
 		st := get(tu.Ref)
 		st.Tunnels++

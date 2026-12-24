@@ -1,69 +1,65 @@
 {{define "content"}}
 {{$d := .Data}}
-<div class="grid grid-1-1">
-  <section class="card flush">
-    <header class="card-head"><h2>Zones DNS</h2><span class="muted small">{{len $d.Zones}}</span></header>
-    {{if $d.Zones}}
-    <div class="table-wrap">
-    <table class="table">
-      <thead><tr><th>Zone</th><th>Source</th><th>État</th></tr></thead>
-      <tbody>
-      {{range $d.Zones}}
-      <tr><td><a class="strong" href="/reseau?zone={{.Name}}">{{.Name}}</a></td><td class="muted">{{.Ref.Instance}}</td><td>{{if eq .Status "active"}}<span class="badge badge-ok">Active</span>{{else}}<span class="badge badge-warn">{{dash .Status}}</span>{{end}}</td></tr>
-      {{end}}
-      </tbody>
-    </table>
-    </div>
-    {{else}}<div class="empty"><p>Aucune zone collectée.</p></div>{{end}}
-  </section>
+{{template "refresh" .}}
+{{template "networkWarnings" $d.Warnings}}
+{{if not $d.Linked}}
+<section class="card empty-state">
+  {{icon "globe"}}
+  <h2>Aucun compte Cloudflare n'est encore lu</h2>
+  <p>Lie ton compte pour voir ici chaque sous-domaine, le client et le service derrière, et le tunnel par lequel il passe. Cairn lit seulement, il ne modifie rien chez Cloudflare.</p>
+  <a class="btn" href="/reseau/cloudflare">{{icon "link"}}Lier un compte Cloudflare</a>
+</section>
+{{else}}
+{{template "kpis" $d.KPIs}}
+<section>
+  <header class="section-head"><h2>Sous-domaines</h2></header>
+  <form class="filters" method="get" action="/reseau" role="search">
+    <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{print $d.Q}}" placeholder="Nom, client, service, tunnel ou adresse"></label>
+    <label class="field"><span class="sr-only">Zone</span><select name="zone">{{template "options" $d.ZoneOpt}}</select></label>
+    <label class="field"><span class="sr-only">Chemin</span><select name="via">{{template "options" $d.Via}}</select></label>
+    <label class="field"><span class="sr-only">Tunnel</span><select name="tunnel">{{template "options" $d.Tunnel}}</select></label>
+    <label class="field"><span class="sr-only">Rattachement</span><select name="owner">{{template "options" $d.Owner}}</select></label>
+    <label class="check filter-check"><input type="checkbox" name="issues" value="1"{{if $d.Issues}} checked{{end}}><span>À vérifier</span></label>
+    <button class="btn" type="submit">Filtrer</button>
+    <a class="btn btn-ghost" href="/reseau">Réinitialiser</a>
+  </form>
+</section>
+<section>
+  <div class="card flush">{{template "hostTable" $d.Hosts}}</div>
+  {{template "pager" $d.Pager}}
+</section>
+
+<div class="grid grid-2-1">
   <section class="card flush">
     <header class="card-head"><h2>Tunnels</h2><span class="muted small">{{len $d.Tunnels}}</span></header>
     {{if $d.Tunnels}}
     <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>Tunnel</th><th>Source</th><th>État</th></tr></thead>
+      <thead><tr><th>Tunnel</th><th>État</th><th class="num">Sous-domaines</th><th class="num">Clients</th></tr></thead>
       <tbody>
       {{range $d.Tunnels}}
-      <tr><td class="strong">{{.Name}}</td><td class="muted">{{.Ref.Instance}}</td><td>{{if eq .Status "healthy"}}<span class="badge badge-ok">Sain</span>{{else if eq .Status "degraded"}}<span class="badge badge-warn">Dégradé</span>{{else if eq .Status "down"}}<span class="badge badge-bad">Hors ligne</span>{{else}}<span class="badge badge-muted">{{dash .Status}}</span>{{end}}</td></tr>
+      <tr><td><a class="strong" href="/reseau/tunnels/{{refURL .Ref}}">{{print .Name}}</a><span class="sub">{{print .Ref.Instance}}</span></td><td>{{template "tunnelStatus" .Status}}</td><td class="num">{{.Hosts}}</td><td class="num">{{.Customers}}</td></tr>
       {{end}}
       </tbody>
     </table>
     </div>
     {{else}}<div class="empty"><p>Aucun tunnel collecté.</p></div>{{end}}
   </section>
+  <section class="card flush">
+    <header class="card-head"><h2>Zones DNS</h2><a class="muted small" href="/reseau/cloudflare">Comptes Cloudflare</a></header>
+    {{if $d.Zones}}
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Zone</th><th>État</th><th class="num">Sous-domaines</th></tr></thead>
+      <tbody>
+      {{range $d.Zones}}
+      <tr><td><a class="strong" href="/reseau?zone={{.Name}}">{{print .Name}}</a><span class="sub">{{print .Ref.Instance}}</span></td><td>{{if eq .Status "active"}}<span class="badge badge-ok">Active</span>{{else}}<span class="badge badge-warn">{{dash .Status}}</span>{{end}}</td><td class="num">{{.Hosts}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+    {{else}}<div class="empty"><p>Aucune zone collectée.</p></div>{{end}}
+  </section>
 </div>
-
-<section>
-  <header class="section-head"><h2>Enregistrements A et AAAA</h2></header>
-  <form class="filters" method="get" action="/reseau" role="search">
-    <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{$d.Q}}" placeholder="Nom ou adresse IP"></label>
-    <label class="field"><span class="sr-only">Zone</span><select name="zone">{{template "options" $d.ZoneOpt}}</select></label>
-    <label class="field"><span class="sr-only">Proxy</span><select name="proxied">{{template "options" $d.Proxied}}</select></label>
-    <button class="btn" type="submit">Filtrer</button>
-    <a class="btn btn-ghost" href="/reseau">Réinitialiser</a>
-  </form>
-  <div class="card flush">
-  {{if $d.Records}}
-  <div class="table-wrap">
-  <table class="table">
-    <thead><tr><th>Nom</th><th>Adresse</th><th>Zone</th><th>Proxy</th><th>Anomalies</th></tr></thead>
-    <tbody>
-    {{range $d.Records}}
-    <tr>
-      <td class="strong">{{dash .Label}}</td>
-      <td class="mono">{{.Addr}}</td>
-      <td class="muted">{{dash .Zone}}</td>
-      <td>{{if .Proxied}}<span class="badge badge-info">Cloudflare</span>{{else}}<span class="badge badge-muted">IP exposée</span>{{end}}</td>
-      <td>{{template "issues" .}}</td>
-    </tr>
-    {{end}}
-    </tbody>
-  </table>
-  </div>
-  {{else}}
-  <div class="empty"><p>Aucun enregistrement ne correspond.</p></div>
-  {{end}}
-  </div>
-  {{template "pager" $d.Pager}}
-</section>
+{{end}}
 {{end}}

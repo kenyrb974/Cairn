@@ -1,0 +1,84 @@
+{{define "content"}}
+{{$d := .Data}}{{$h := $d.Row}}
+{{range $d.Problems}}<div class="banner banner-bad">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+<div class="grid grid-2-1">
+  <section class="card">
+    <header class="card-head"><h2>Chemin</h2>{{template "via" $h.Via}}</header>
+    <ol class="hops">
+      <li>{{icon "globe"}}<div><span class="field-label">DNS</span>
+        {{range $h.Records}}<span class="hop-line"><span class="code">{{.Type}}</span> {{if ne .Name $h.Name}}<span class="muted mono">{{print .Name}}</span> {{end}}<span class="mono">{{print .Value}}{{if .Port}}:{{.Port}}{{end}}</span>{{if .Proxied}} <span class="muted small">proxy Cloudflare</span>{{end}}</span>{{else}}<span class="muted">Aucun enregistrement DNS.</span>{{end}}
+      </div></li>
+      {{if $h.TunnelID}}
+      <li>{{icon "link"}}<div><span class="field-label">Tunnel Cloudflare</span>
+        {{if $h.Tun}}<span class="hop-line"><a class="strong" href="/reseau/tunnels/{{refURL $h.Tun.Ref}}">{{print $h.Tun.Name}}</a> {{template "tunnelStatus" $h.Tun.Status}}</span>
+        {{range $h.Routes}}<span class="hop-line mono">{{with .Path}}{{print .}} {{end}}<span class="muted">→</span> {{print .Service}}</span>{{else}}<span class="muted">{{if $h.Tun.Local}}Route réglée sur la machine du tunnel : Cloudflare ne la connaît pas.{{else}}Aucune route lue pour ce nom.{{end}}</span>{{end}}
+        {{else}}<span class="hop-line mono">{{print $h.TunnelID}}</span>{{end}}
+      </div></li>
+      {{end}}
+      {{if $h.Nod}}
+      <li>{{icon "cpu"}}<div><span class="field-label">Node</span><span class="hop-line strong">{{print (or $h.Nod.Name $h.Nod.FQDN)}}</span></div></li>
+      {{end}}
+      {{if $h.Srv}}
+      <li>{{icon "server"}}<div><span class="field-label">Serveur</span><span class="hop-line">{{if $h.Infra}}<a class="strong" href="/infra/serveurs/{{refURL $h.Srv.Ref}}">{{print (or $h.Srv.Name $h.Srv.Ref.ID)}}</a>{{else}}<span class="strong">{{print (or $h.Srv.Name $h.Srv.Ref.ID)}}</span>{{end}} {{if $h.Srv.Suspended}}<span class="badge badge-warn">Suspendu</span>{{else}}<span class="badge badge-ok">En service</span>{{end}}</span></div></li>
+      {{end}}
+    </ol>
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Client et service</h2>{{if $h.Svc}}{{if $h.Probable}}<span class="badge badge-warn">À confirmer</span>{{else}}<span class="badge badge-ok">Relié</span>{{end}}{{end}}</header>
+    {{if $h.Svc}}
+    <dl class="facts">
+      <div><dt>Client</dt><dd>{{if $h.Cust}}{{if $h.Billing}}<a href="/facturation/clients/{{refURL $h.Cust.Ref}}">{{print (or $h.Cust.Name $h.Cust.Email)}}</a>{{else}}{{print (or $h.Cust.Name $h.Cust.Email)}}{{end}}{{else}}{{print (dash $h.Svc.CustomerEmail)}}{{end}}</dd></div>
+      <div><dt>Service</dt><dd>{{if $h.Billing}}<a href="/facturation/services/{{refURL $h.Svc.Ref}}">{{print (or $h.Svc.Name $h.Svc.Product $h.Svc.Ref.ID)}}</a>{{else}}{{print (or $h.Svc.Name $h.Svc.Product $h.Svc.Ref.ID)}}{{end}}</dd></div>
+      <div><dt>Statut</dt><dd>{{template "statusBadge" $h.Svc.Status}}</dd></div>
+      <div><dt>Trouvé par</dt><dd>{{hostMethod $h.Method}}</dd></div>
+    </dl>
+    {{else if $h.Nod}}
+    <p class="muted">Ce nom est celui d'un node : il sert à plusieurs clients.</p>
+    {{else if $d.Candidates}}
+    <p class="muted">Plusieurs serveurs partagent cette adresse : le DNS ne dit pas lequel est visé.</p>
+    {{else}}
+    <p class="muted">Aucun service trouvé derrière ce nom.</p>
+    {{end}}
+    {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    {{if $.Viewer.CanWrite "network"}}
+    <form class="form host-form" method="post" action="/reseau/domaines/{{pathEsc $h.Name}}">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">Relier à la main</span><input name="service" list="services" placeholder="Cherche un service ou un client" autocomplete="off" required></label>
+      <datalist id="services">{{range $d.Services}}<option value="{{print .Value}}">{{print .Label}}</option>{{end}}</datalist>
+      <div class="toolbar"><button class="btn" type="submit">{{icon "link"}}Relier</button></div>
+    </form>
+    {{if $d.Manual}}
+    <form class="toolbar" method="post" action="/reseau/domaines/{{pathEsc $h.Name}}">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <button class="btn btn-ghost btn-sm" type="submit">Revenir au rattachement automatique</button>
+    </form>
+    {{end}}
+    {{end}}
+  </section>
+</div>
+
+{{if $d.Candidates}}
+<section class="card flush">
+  <header class="card-head"><h2>Serveurs possibles</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Serveur</th><th>Service</th><th>Node</th></tr></thead>
+    <tbody>
+    {{range $d.Candidates}}
+    <tr><td>{{if $h.Infra}}<a class="strong" href="/infra/serveurs/{{refURL .Ref}}">{{print (or .Name .Ref.ID)}}</a>{{else}}<span class="strong">{{print (or .Name .Ref.ID)}}</span>{{end}}</td><td>{{with .Service}}{{print (or .Name .Product .Ref.ID)}}<span class="sub mono">{{.Ref}}</span>{{else}}<span class="muted">—</span>{{end}}</td><td>{{with .Node}}{{print (or .Name .FQDN)}}{{else}}<span class="muted">—</span>{{end}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{if $d.More}}<footer class="card-foot muted">{{$d.More}} de plus</footer>{{end}}
+</section>
+{{end}}
+
+{{if $d.Findings}}
+<section class="card flush">
+  <header class="card-head"><h2>Anomalies</h2></header>
+  {{template "findings" $d.Findings}}
+</section>
+{{end}}
+{{end}}

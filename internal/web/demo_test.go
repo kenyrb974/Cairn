@@ -89,8 +89,24 @@ func demoInventory() *core.Inventory {
 			{Ref: ref("proxmox", "pve", "200"), Name: "backup", Kind: "lxc", NodeName: "pve1", Status: "stopped"},
 			{Ref: ref("proxmox", "pve", "9000"), Name: "debian-12", Kind: "qemu", NodeName: "pve1", Status: "stopped", Template: true},
 		},
-		Zones:   []core.Zone{{Ref: ref("cloudflare", "cf", "z1"), Name: "example.net", Status: "active"}},
-		Tunnels: []core.Tunnel{{Ref: ref("cloudflare", "cf", "t1"), Name: "panel", Status: "healthy"}},
+		Zones: []core.Zone{{Ref: ref("cloudflare", "cf", "z1"), Name: "example.net", Status: "active"}},
+		Tunnels: []core.Tunnel{
+			{Ref: ref("cloudflare", "cf", "t1"), Name: "panel", Status: "healthy", RoutesRead: true, Routes: []core.TunnelRoute{
+				{Hostname: "map.example.net", Service: "http://203.0.113.10:8123"},
+				{Hostname: "panel.example.net", Service: "http://localhost:80"},
+				{Hostname: "chloe.example.net", Service: "http://10.0.0.2:8100"},
+				{Hostname: "forgotten.example.net", Service: "http://localhost:9000"},
+			}},
+			{Ref: ref("cloudflare", "cf", "t2"), Name: "atelier", Status: "down", Local: true},
+		},
+		Records: []core.DNSRecord{
+			{Ref: ref("cloudflare", "cf", "c1"), Type: "CNAME", Name: "map.example.net", Target: "t1.cfargotunnel.com", Zone: "example.net", Proxied: true},
+			{Ref: ref("cloudflare", "cf", "c2"), Type: "CNAME", Name: "panel.example.net", Target: "t1.cfargotunnel.com", Zone: "example.net", Proxied: true},
+			{Ref: ref("cloudflare", "cf", "c3"), Type: "CNAME", Name: "chloe.example.net", Target: "t1.cfargotunnel.com", Zone: "example.net", Proxied: true},
+			{Ref: ref("cloudflare", "cf", "c4"), Type: "CNAME", Name: "david-rust.example.net", Target: "t2.cfargotunnel.com", Zone: "example.net", Proxied: true},
+			{Ref: ref("cloudflare", "cf", "c5"), Type: "CNAME", Name: "beta.example.net", Target: "gone.cfargotunnel.com", Zone: "example.net", Proxied: true},
+			{Ref: ref("cloudflare", "cf", "c6"), Type: "SRV", Name: "_minecraft._tcp.modded.example.net", Target: "eu1.nodes.example.net", Port: 25570, Zone: "example.net"},
+		},
 		IPs: []core.IPRecord{
 			{Ref: ref("cloudflare", "cf", "r1"), Addr: netip.MustParseAddr("203.0.113.10"), Assigned: true, Label: "play.example.net", Zone: "example.net"},
 			{Ref: ref("cloudflare", "cf", "r2"), Addr: netip.MustParseAddr("203.0.113.99"), Assigned: true, Label: "old.example.net", Zone: "example.net"},

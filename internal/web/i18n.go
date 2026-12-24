@@ -44,14 +44,16 @@ type pattern struct {
 
 var catalogs = map[string]*catalog{}
 
-func newCatalog(m map[string]string) *catalog {
+func newCatalog(maps ...map[string]string) *catalog {
 	c := &catalog{exact: map[string]string{}}
-	for k, v := range m {
-		if !strings.Contains(k, "{{") && verbRe.MatchString(k) {
-			c.patterns = append(c.patterns, compilePattern(k, v))
-			continue
+	for _, m := range maps {
+		for k, v := range m {
+			if !strings.Contains(k, "{{") && verbRe.MatchString(k) {
+				c.patterns = append(c.patterns, compilePattern(k, v))
+				continue
+			}
+			c.exact[k] = v
 		}
-		c.exact[k] = v
 	}
 	// Longest first: "%s : %d ajoutée(s)…" before "%s : %s".
 	slices.SortFunc(c.patterns, func(a, b pattern) int { return len(b.re.String()) - len(a.re.String()) })

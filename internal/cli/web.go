@@ -85,6 +85,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			return err
 		}
 		defer st.Close(context.Background())
+		sess.attach(st, env)
 
 		logf := func(format string, args ...any) {
 			fmt.Fprintf(env.Err, "%s "+format+"\n", append([]any{time.Now().Format("2006-01-02 15:04:05")}, args...)...)
@@ -95,7 +96,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		busy := &sync.Mutex{} // one action or task on the sources at a time
 		srv := &web.Server{Store: st, SettingsPath: *settings, Loc: loc, Version: Version, StaleAfter: *stale, RefreshEvery: *refresh,
 			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang,
-			RequireTOTP: *require2FA, Alerts: sess.monitor(logf)}
+			RequireTOTP: *require2FA, Alerts: sess.monitor(logf), Cloudflare: sess.linker}
 		var sched *tasks.Scheduler
 		if tasksCfg != nil {
 			list, err := tasks.Build(tasksCfg, sessionDeps(sess, st, srv.Alerts, *settings, 3*time.Second))

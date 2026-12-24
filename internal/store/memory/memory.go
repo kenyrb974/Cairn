@@ -26,6 +26,9 @@ type Store struct {
 	audit  []store.AuditEvent
 	tokens []store.APIToken
 	users  []store.User
+
+	cloudflare []store.CloudflareAccount
+	hostLinks  []store.HostLink
 }
 
 func New() *Store { return &Store{} }
