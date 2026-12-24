@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -133,7 +134,7 @@ func TestInstallChecksSumAndSignature(t *testing.T) {
 	if e.Enabled || !e.GrantedAt.IsZero() || len(e.Granted) != 0 || e.Packages[0].SignedBy == "" {
 		t.Errorf("after install: %+v", e)
 	}
-	if fi, err := os.Stat(filepath.Join(a.packageDir(probeID, "1.0.0"), "bin", "probe.exe")); err != nil || fi.Mode()&(os.ModeSetuid|0o022) != 0 {
+	if fi, err := os.Stat(filepath.Join(a.packageDir(probeID, "1.0.0"), "bin", "probe.exe")); err != nil || runtime.GOOS != "windows" && fi.Mode()&(os.ModeSetuid|0o022) != 0 { // Windows has no such modes
 		t.Errorf("program: %v %v", fi, err)
 	}
 

@@ -32,7 +32,7 @@ Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suit
 - **Sous Windows**, ou avec `allow_unconfined` là où Landlock manque, une extension peut lire tout ce que lit le compte de Cairn, réseau compris. Ne le fais qu'avec du code que tu as lu.
 - **Le compte qui lance Cairn** possède le dossier des extensions : qui a ce compte a déjà tout Cairn.
 - Les pages d'extension sont pour ton équipe : elles ne sont pas filtrées par client.
-- L'isolation a été essayée sous Linux amd64, dont dans un conteneur Docker sans droits et en lecture seule. Pas encore sous systemd, arm64 ni Windows.
+- L'isolation a été essayée sous Linux amd64, dont dans un conteneur Docker sans droits et en lecture seule. Pas encore sous systemd ni arm64. Sous Windows, les tests automatiques passent, sans isolation.
 
 ## Vérifier
 

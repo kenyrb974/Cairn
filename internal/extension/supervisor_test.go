@@ -505,6 +505,8 @@ func TestWithoutConfinement(t *testing.T) {
 func TestInterpreters(t *testing.T) {
 	t.Parallel()
 	needSandbox(t)
+	timing := fast
+	timing.Health = time.Minute // Windows takes two seconds to refuse a connection, and the script waits for it
 	scripts := map[string]string{
 		"python3": `import json, sys, socket
 for line in sys.stdin:
@@ -534,7 +536,7 @@ rl.on("line", l => { const m = JSON.parse(l);
 			if _, _, err := sandbox.Interpreter(name); err != nil {
 				t.Skip(err)
 			}
-			b := newBench(t, fast)
+			b := newBench(t, timing)
 			b.install(archiveOf(t, file{name: "main", body: []byte(script)}, file{name: ManifestFile, body: manifestJSON(t, probeManifest(func(m *Manifest) {
 				m.Runtime.Interpreter, m.Runtime.Commands = name, map[string]string{"any": "main"}
 			}))}))

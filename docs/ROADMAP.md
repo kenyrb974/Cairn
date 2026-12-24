@@ -30,7 +30,7 @@ Avant la prochaine release : SBOM et signature des binaires.
 - Commandes `cairn` apportées par une extension, thèmes, fichiers de traduction, connecteurs de systèmes, fournisseurs d'identité.
 - Actions sur les systèmes connectés : aucune permission ne le permet aujourd'hui.
 - Effacer un réglage secret (aujourd'hui, il se remplace) et garder les événements en attente quand Cairn s'arrête.
-- Essai sur Windows : le code compile, aucune extension n'y a encore tourné.
+- Essai sur un vrai poste Windows : seuls les tests automatiques y ont tourné.
 
 ## Limites connues du noyau
 

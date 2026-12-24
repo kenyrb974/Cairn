@@ -23,7 +23,7 @@ une route d'API, une réaction à un événement, un travail régulier. C'est un
 Docker et systemd : voir [INSTALL.md](INSTALL.md#extensions).
 
 **Sous Windows**, Cairn sait limiter la mémoire et les processus d'une extension, mais pas ce qu'elle lit. Il refuse donc de la lancer,
-sauf avec `"extensions": {"allow_unconfined": true}`. Ce code compile mais n'a pas encore été essayé sur une vraie machine Windows.
+sauf avec `"extensions": {"allow_unconfined": true}`. Les tests automatiques passent sous Windows ; aucun usage réel n'y a encore été essayé.
 
 ## Installer
 
