@@ -6,7 +6,7 @@
 // (hashes only; revocation is the only update), users (PBKDF2 hashes;
 // password change and disabling are the only updates), the status page
 // (see status.go), the bills and unpaid invoices (see bills.go), the
-// network space (see network.go) and meta (schema version, see schema.go).
+// network space (see network.go), the customer portal (see portal.go) and meta (schema version, see schema.go).
 package mongostore
 
 import (
@@ -39,6 +39,10 @@ type Options struct {
 	Database       string
 	InventoryTTL   time.Duration // 0 keeps inventories forever
 	ConnectTimeout time.Duration
+	// Portal opens the database for the customer portal, whose MongoDB user
+	// has narrow rights (deploy/mongo-portal.js): nothing is migrated or
+	// indexed, the console does it.
+	Portal bool
 }
 
 // Open connects, checks the server answers and ensures indexes.
@@ -57,6 +61,13 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	if err := client.Ping(ctx, nil); err != nil {
 		_ = client.Disconnect(ctx)
 		return nil, fmt.Errorf("mongo ping: %w", err)
+	}
+	if o.Portal {
+		if err := s.checkPortalSchema(ctx); err != nil {
+			_ = client.Disconnect(ctx)
+			return nil, err
+		}
+		return s, nil
 	}
 	err = s.migrate(ctx)
 	if err == nil {
@@ -82,6 +93,9 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	}
 	if err == nil {
 		err = s.ensureNetworkIndexes(ctx)
+	}
+	if err == nil {
+		err = s.ensurePortalIndexes(ctx)
 	}
 	if err != nil {
 		_ = client.Disconnect(ctx)

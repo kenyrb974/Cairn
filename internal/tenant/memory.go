@@ -1,0 +1,225 @@
+package tenant
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/store"
+)
+
+// MemoryStore is the Store of tests and of the demo.
+type MemoryStore struct {
+	mu       sync.Mutex
+	settings Settings
+	accounts []Account
+	accesses []Access
+	invites  []Invite
+	tokens   []Token
+}
+
+func find[T any](list []T, match func(T) bool) (T, error) {
+	if i := slices.IndexFunc(list, match); i >= 0 {
+		return list[i], nil
+	}
+	var zero T
+	return zero, store.ErrNotFound
+}
+
+func filter[T any](list []T, match func(T) bool) []T {
+	var out []T
+	for _, v := range list {
+		if match(v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func change[T any](list []T, match func(T) bool, f func(*T)) error {
+	i := slices.IndexFunc(list, match)
+	if i < 0 {
+		return store.ErrNotFound
+	}
+	f(&list[i])
+	return nil
+}
+
+func (m *MemoryStore) PortalSettings(context.Context) (Settings, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.settings
+	s.Providers = slices.Clone(s.Providers)
+	return s, nil
+}
+
+func (m *MemoryStore) SavePortalSettings(_ context.Context, s Settings) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s.Providers = slices.Clone(s.Providers)
+	m.settings = s
+	return nil
+}
+
+func (a Account) has(provider, subject string) bool {
+	return slices.ContainsFunc(a.Identities, func(i Identity) bool { return i.Provider == provider && i.Subject == subject })
+}
+
+func (m *MemoryStore) taken(provider, subject string) bool {
+	return slices.ContainsFunc(m.accounts, func(a Account) bool { return a.has(provider, subject) })
+}
+
+func (m *MemoryStore) CreateClient(_ context.Context, a Account) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if slices.ContainsFunc(m.accounts, func(x Account) bool { return x.Email == a.Email }) {
+		return ErrEmailTaken
+	}
+	for _, i := range a.Identities {
+		if m.taken(i.Provider, i.Subject) {
+			return ErrIdentityTaken
+		}
+	}
+	m.accounts = append(m.accounts, a)
+	return nil
+}
+
+func (m *MemoryStore) ClientByID(_ context.Context, id string) (Account, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return find(m.accounts, func(a Account) bool { return a.ID == id })
+}
+
+func (m *MemoryStore) ClientByEmail(_ context.Context, email string) (Account, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return find(m.accounts, func(a Account) bool { return a.Email == email })
+}
+
+func (m *MemoryStore) ClientByIdentity(_ context.Context, provider, subject string) (Account, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return find(m.accounts, func(a Account) bool { return a.has(provider, subject) })
+}
+
+func (m *MemoryStore) changeAccount(id string, f func(*Account)) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return change(m.accounts, func(a Account) bool { return a.ID == id }, f)
+}
+
+func (m *MemoryStore) SetClientPassword(_ context.Context, id, hash string) error {
+	return m.changeAccount(id, func(a *Account) { a.PasswordHash = hash })
+}
+
+func (m *MemoryStore) AddClientIdentity(_ context.Context, id string, i Identity) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.taken(i.Provider, i.Subject) {
+		return ErrIdentityTaken
+	}
+	return change(m.accounts, func(a Account) bool { return a.ID == id }, func(a *Account) {
+		a.Identities = append(slices.Clone(a.Identities), i)
+	})
+}
+
+func (m *MemoryStore) RemoveClientIdentity(_ context.Context, id, provider string) error {
+	return m.changeAccount(id, func(a *Account) {
+		a.Identities = filter(a.Identities, func(i Identity) bool { return i.Provider != provider })
+	})
+}
+
+func (m *MemoryStore) SetClientReadKeys(_ context.Context, id string, keys []string) error {
+	return m.changeAccount(id, func(a *Account) { a.ReadKeys = slices.Clone(keys) })
+}
+
+func (m *MemoryStore) CreateClientAccess(_ context.Context, a Access) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.accesses = append(m.accesses, a)
+	return nil
+}
+
+func (m *MemoryStore) ClientAccess(_ context.Context, id string) (Access, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return find(m.accesses, func(a Access) bool { return a.ID == id })
+}
+
+func (m *MemoryStore) AccessesOfClient(_ context.Context, account string) ([]Access, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return filter(m.accesses, func(a Access) bool { return a.Account == account }), nil
+}
+
+func (m *MemoryStore) AccessesToCustomer(_ context.Context, customer string) ([]Access, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return filter(m.accesses, func(a Access) bool { return a.Customer == customer }), nil
+}
+
+func (m *MemoryStore) RevokeClientAccess(_ context.Context, id string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return change(m.accesses, func(a Access) bool { return a.ID == id }, func(a *Access) {
+		if a.RevokedAt == nil {
+			a.RevokedAt = &at
+		}
+	})
+}
+
+func (m *MemoryStore) CreateClientInvite(_ context.Context, i Invite) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.invites = append(m.invites, i)
+	return nil
+}
+
+func (m *MemoryStore) ClientInviteByHash(_ context.Context, hash string) (Invite, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return find(m.invites, func(i Invite) bool { return i.Hash == hash })
+}
+
+func (m *MemoryStore) InvitesToCustomer(_ context.Context, customer string) ([]Invite, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return filter(m.invites, func(i Invite) bool { return i.Customer == customer }), nil
+}
+
+func (m *MemoryStore) CloseClientInvite(_ context.Context, id string, at time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	err := change(m.invites, func(i Invite) bool { return i.ID == id && i.ClosedAt == nil }, func(i *Invite) { i.ClosedAt = &at })
+	return err == nil, nil
+}
+
+func (m *MemoryStore) CreateClientToken(_ context.Context, t Token) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.tokens = append(m.tokens, t)
+	return nil
+}
+
+func (m *MemoryStore) ClientTokenByHash(_ context.Context, hash string) (Token, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return find(m.tokens, func(t Token) bool { return t.Hash == hash })
+}
+
+func (m *MemoryStore) TokensOfAccess(_ context.Context, access string) ([]Token, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return filter(m.tokens, func(t Token) bool { return t.Access == access }), nil
+}
+
+func (m *MemoryStore) RevokeClientToken(_ context.Context, id string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return change(m.tokens, func(t Token) bool { return t.ID == id }, func(t *Token) {
+		if t.RevokedAt == nil {
+			t.RevokedAt = &at
+		}
+	})
+}

@@ -1,0 +1,132 @@
+package cli
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"flag"
+	"fmt"
+	"net"
+	"net/http"
+	"os/signal"
+	"path/filepath"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/config"
+	"github.com/kenyrb974/cairn/internal/portal"
+	"github.com/kenyrb974/cairn/internal/secret"
+	"github.com/kenyrb974/cairn/internal/store/mongostore"
+)
+
+func init() {
+	register(command{
+		name:    "portal",
+		summary: "serve the customer portal and its API, apart from the console (docs/PORTAL.md)",
+		setup:   portalSetup,
+	})
+}
+
+// portalBox opens what the console seals for the portal. Its key is not
+// that of the console: portal.key, next to cairn.json.
+func portalBox(env Env, configPath string) *secret.Box {
+	return &secret.Box{Env: env.Getenv(secret.PortalKeyEnv), Path: filepath.Join(filepath.Dir(configPath), "portal.key"), Name: secret.PortalKeyEnv}
+}
+
+func portalSetup(fs *flag.FlagSet) func(Env) error {
+	path := fs.String("config", "cairn.json", "configuration file; only its \"store\" part is read, no source token is needed")
+	listen := fs.String("listen", "127.0.0.1:8081", "address to listen on; anything but localhost needs TLS")
+	certFile := fs.String("tls-cert", "", "TLS certificate (PEM)")
+	keyFile := fs.String("tls-key", "", "TLS private key (PEM)")
+	tlsProxy := fs.Bool("tls-proxy", false, "a reverse proxy in front of the portal terminates TLS: allow plain HTTP on a network address, mark cookies Secure and read the visitor's address from X-Forwarded-For")
+	tz := fs.String("tz", "Europe/Paris", "time zone used to display dates")
+	lang := fs.String("lang", "fr", "language when the browser asks for neither: fr or en")
+	return func(env Env) error {
+		useTLS := *certFile != "" || *keyFile != ""
+		switch {
+		case useTLS && (*certFile == "" || *keyFile == ""):
+			return errors.New("-tls-cert and -tls-key go together")
+		case useTLS && *tlsProxy:
+			return errors.New("-tls-proxy is for a reverse proxy that terminates TLS: drop -tls-cert and -tls-key, or drop -tls-proxy")
+		case *lang != "fr" && *lang != "en":
+			return fmt.Errorf("-lang %q: fr or en", *lang)
+		}
+		if err := checkListen(*listen, useTLS || *tlsProxy, true); err != nil {
+			return err
+		}
+		loc, err := time.LoadLocation(*tz)
+		if err != nil {
+			return fmt.Errorf("time zone %q: %w", *tz, err)
+		}
+		logf := func(format string, args ...any) {
+			fmt.Fprintf(env.Err, "%s "+format+"\n", append([]any{time.Now().Format("2006-01-02 15:04:05")}, args...)...)
+		}
+		sc, err := config.LoadStore(*path, env.Getenv)
+		if err != nil {
+			return err
+		}
+		if env.Getenv(config.PortalURIEnv) == "" {
+			logf("%s n'est pas défini : l'espace client utilise le compte MongoDB de la console, qui peut tout lire. Voir deploy/mongo-portal.js", config.PortalURIEnv)
+		}
+		st, closeStore, err := openPortalStore(env, sc)
+		if err != nil {
+			return err
+		}
+		defer closeStore()
+
+		srv := &portal.Server{Store: st, Loc: loc, Version: Version, Lang: *lang, BehindTLSProxy: *tlsProxy, Box: portalBox(env, *path), Logf: logf}
+		h, err := srv.Handler()
+		if err != nil {
+			return err
+		}
+		hs := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: time.Minute,
+			IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10}
+		ln, err := net.Listen("tcp", *listen)
+		if err != nil {
+			return err
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
+		defer stop()
+		scheme, errc := "http", make(chan error, 1)
+		if useTLS {
+			scheme = "https"
+			hs.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+			go func() { errc <- hs.ServeTLS(ln, *certFile, *keyFile) }()
+		} else {
+			go func() { errc <- hs.Serve(ln) }()
+		}
+		logf("espace client Cairn sur %s://%s (Ctrl-C pour arrêter)", scheme, ln.Addr())
+		if set, err := st.PortalSettings(ctx); err == nil && !set.Open {
+			logf("espace client fermé : ouvre-le dans la console, Réglages, Espace client")
+		}
+		select {
+		case err := <-errc:
+			return err
+		case <-ctx.Done():
+		}
+		stop() // a second signal stops at once
+		grace, cancel := context.WithTimeout(context.Background(), stopGrace)
+		defer cancel()
+		return hs.Shutdown(grace)
+	}
+}
+
+func openPortalStore(env Env, sc *config.Store) (portal.Store, func(), error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if env.OpenStore != nil {
+		st, err := env.OpenStore(ctx, &config.Config{Store: sc})
+		if err != nil {
+			return nil, nil, err
+		}
+		ps, ok := st.(portal.Store)
+		if !ok {
+			return nil, nil, errors.New("this store has no customer accounts")
+		}
+		return ps, func() { st.Close(context.Background()) }, nil
+	}
+	st, err := mongostore.Open(ctx, mongostore.Options{URI: sc.URI, Database: sc.Database, Portal: true})
+	if err != nil {
+		return nil, nil, err
+	}
+	return st, func() { st.Close(context.Background()) }, nil
+}

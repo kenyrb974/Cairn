@@ -53,9 +53,11 @@ goto pause
 :demo
 echo Console de demonstration : http://127.0.0.1:8099   (Ctrl+C pour arreter)
 echo Donnees fictives : aucun systeme reel n'est contacte.
+echo Espace client : http://127.0.0.1:8098   (alice@example.net ou lea@example.net)
 echo Comptes : demo (administrateur), ceo, comptable, staff, technicien
 echo Mot de passe de tous les comptes : demo-cairn-2026
 set "CAIRN_WEB_DEMO=127.0.0.1:8099"
+set "CAIRN_PORTAL_DEMO=127.0.0.1:8098"
 start "" /min cmd /c "timeout /t 8 /nobreak >nul && start http://127.0.0.1:8099/"
 go test ./internal/web -run TestDemoServe -count=1 -timeout 0 -v
 goto end

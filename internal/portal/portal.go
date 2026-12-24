@@ -1,0 +1,504 @@
+// Package portal serves the customers of a hoster: their pages and their
+// API. It runs in its own process (cairn portal), apart from the console,
+// which then never needs to be public. It knows nothing of the sources and
+// their tokens: it reads what the console saved, and every request goes
+// through tenant.Index.View, which only holds what belongs to the customer.
+//
+// This package must not import internal/web, internal/action or an
+// adapter: TestPortalImports checks it.
+package portal
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"html/template"
+	"net/http"
+	"runtime/debug"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/oidc"
+	"github.com/kenyrb974/cairn/internal/secret"
+	"github.com/kenyrb974/cairn/internal/status"
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
+	static "github.com/kenyrb974/cairn/internal/web/assets"
+	"github.com/kenyrb974/cairn/internal/webkit"
+)
+
+//go:embed templates
+var templates embed.FS
+
+// Store is all the portal can do with the database.
+type Store interface {
+	tenant.Store
+	LatestInventory(ctx context.Context) (*core.Inventory, error)
+	HostLinks(ctx context.Context) ([]store.HostLink, error)
+	StatusPage(ctx context.Context) (status.Page, error)
+	Notices(ctx context.Context) ([]status.Notice, error)
+	AppendAudit(ctx context.Context, e store.AuditEvent) error
+}
+
+// Server is the portal. It is safe for concurrent use.
+type Server struct {
+	Store   Store
+	Loc     *time.Location
+	Now     func() time.Time
+	Version string
+	Lang    string // when the browser asks for none of ours; "fr" when empty
+	// BehindTLSProxy: see web.Server.
+	BehindTLSProxy bool
+	// Box opens the client secrets of the sign-in providers.
+	Box  *secret.Box
+	OIDC *oidc.Client
+	Logf func(format string, args ...any)
+
+	pages    map[string]*template.Template // "fr/services"
+	sessions sessions
+	flows    flows
+	visits   *webkit.Limiter // per address
+	logins   *webkit.Limiter // per address
+	targets  *webkit.Limiter // sign-in attempts per account
+	calls    *webkit.Limiter // per API token
+	hashing  chan struct{}   // checking a password is slow on purpose
+	cache    struct {
+		sync.Mutex
+		ix    *tenant.Index
+		until time.Time
+	}
+}
+
+const (
+	indexTTL     = 15 * time.Second
+	maxFormBytes = 64 << 10
+)
+
+// Handler builds the HTTP handler.
+func (s *Server) Handler() (http.Handler, error) {
+	if s.Loc == nil {
+		s.Loc = time.UTC
+	}
+	if s.Now == nil {
+		s.Now = time.Now
+	}
+	if s.Logf == nil {
+		s.Logf = func(string, ...any) {}
+	}
+	if s.OIDC == nil {
+		s.OIDC = &oidc.Client{}
+	}
+	s.visits, s.calls = webkit.NewLimiter(10, 60), webkit.NewLimiter(5, 30)
+	if s.logins == nil {
+		s.logins = webkit.NewLimiter(5.0/60, 5) // 5 attempts, then one every 12 s
+	}
+	s.targets = webkit.NewLimiter(1.0/30, 20)
+	s.hashing = make(chan struct{}, 4)
+	if err := s.parse(); err != nil {
+		return nil, err
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /connexion", s.open(s.loginPage))
+	mux.HandleFunc("POST /connexion", s.open(s.login))
+	mux.HandleFunc("POST /deconnexion", s.open(s.logout))
+	mux.HandleFunc("GET /langue/{lang}", s.setLang)
+	mux.HandleFunc("GET /invitation/{secret}", s.open(s.invitePage))
+	mux.HandleFunc("POST /invitation/{secret}", s.open(s.inviteAccept))
+	mux.HandleFunc("GET /connexion/externe/{provider}", s.open(s.externalStart))
+	mux.HandleFunc("GET /connexion/externe/{provider}/retour", s.open(s.externalReturn))
+
+	mux.HandleFunc("GET /{$}", s.member("", s.home))
+	mux.HandleFunc("GET /services", s.member(tenant.SecServices, s.services))
+	mux.HandleFunc("GET /services/{id}", s.member(tenant.SecServices, s.service))
+	mux.HandleFunc("GET /statistiques", s.member(tenant.SecStatistics, s.statistics))
+	mux.HandleFunc("GET /sauvegardes", s.member(tenant.SecBackups, s.backups))
+	mux.HandleFunc("GET /protections", s.member(tenant.SecProtections, s.protections))
+	mux.HandleFunc("GET /notifications", s.member("", s.notifications))
+	mux.HandleFunc("POST /notifications", s.member("", s.markRead))
+	mux.HandleFunc("GET /collaborateurs", s.member(ownerOnly, s.members))
+	mux.HandleFunc("POST /collaborateurs", s.member(ownerOnly, s.invite))
+	mux.HandleFunc("POST /collaborateurs/{id}/retirer", s.member(ownerOnly, s.memberRemove))
+	mux.HandleFunc("POST /collaborateurs/invitations/{id}/annuler", s.member(ownerOnly, s.inviteCancel))
+	mux.HandleFunc("GET /compte", s.member("", s.account))
+	mux.HandleFunc("POST /compte/mot-de-passe", s.member("", s.changePassword))
+	mux.HandleFunc("GET /compte/externe/{provider}", s.member("", s.externalLink))
+	mux.HandleFunc("POST /compte/externe/{provider}/retirer", s.member("", s.externalUnlink))
+	mux.HandleFunc("POST /compte/jetons", s.member("", s.tokenCreate))
+	mux.HandleFunc("POST /compte/jetons/{id}/revoquer", s.member("", s.tokenRevoke))
+	mux.HandleFunc("POST /espace", s.member("", s.switchAccess))
+	mux.HandleFunc("/", s.open(func(w http.ResponseWriter, r *http.Request, set tenant.Settings) {
+		s.message(w, r, set, http.StatusNotFound, "Page introuvable", "Cette page n'existe pas.")
+	}))
+
+	root := http.NewServeMux()
+	root.Handle("GET /static/", http.StripPrefix("/static/", cached(http.FileServerFS(static.Files()))))
+	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, "ok") })
+	root.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		if _, err := s.Store.PortalSettings(ctx); err != nil {
+			s.Logf("portal: readyz: %v", err)
+			http.Error(w, "store unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprintln(w, "ok")
+	})
+	root.Handle("/api/", s.api())
+	root.Handle("/", mux)
+	return s.guard(root), nil
+}
+
+func cached(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// guard sets the security headers, limits each address and keeps a panic
+// inside its request.
+func (s *Server) guard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+		if s.secure(r) {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		defer func() {
+			if v := recover(); v != nil {
+				if v == http.ErrAbortHandler {
+					panic(v)
+				}
+				s.Logf("portal: panic on %s: %v\n%s", r.Pattern, v, debug.Stack())
+				http.Error(w, "erreur interne", http.StatusInternalServerError)
+			}
+		}()
+		if !strings.HasPrefix(r.URL.Path, "/static/") && !s.visits.Allow(s.clientIP(r), s.Now()) {
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "trop de requêtes, réessayez dans un instant", http.StatusTooManyRequests)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) secure(r *http.Request) bool { return r.TLS != nil || s.BehindTLSProxy }
+
+func (s *Server) clientIP(r *http.Request) string { return webkit.ClientIP(r, s.BehindTLSProxy) }
+
+type openHandler func(w http.ResponseWriter, r *http.Request, set tenant.Settings)
+
+// open serves a page that needs no account, while the portal is open.
+func (s *Server) open(h openHandler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		set, err := s.Store.PortalSettings(r.Context())
+		if err != nil {
+			s.fail(w, r, set, err)
+			return
+		}
+		if !set.Open {
+			s.message(w, r, set, http.StatusServiceUnavailable, "Espace client fermé", "Cet espace n'est pas ouvert pour le moment.")
+			return
+		}
+		if r.Method == http.MethodPost && !s.form(w, r) {
+			return
+		}
+		h(w, r, set)
+	}
+}
+
+// form reads a form sent from our own pages.
+func (s *Server) form(w http.ResponseWriter, r *http.Request) bool {
+	if !webkit.SameOrigin(r) {
+		http.Error(w, "origine refusée", http.StatusForbidden)
+		return false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "formulaire invalide", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+// visit is one request of a signed-in customer. Everything in it was read
+// again for this very request.
+type visit struct {
+	set      tenant.Settings
+	acc      tenant.Account
+	sess     session
+	accesses []tenant.Access // valid ones
+	access   tenant.Access   // the one being looked at
+	view     *tenant.View    // nil: their file could not be read, see missing
+	spaces   []space
+}
+
+type space struct {
+	ID, Name string
+	Current  bool
+}
+
+type memberHandler func(w http.ResponseWriter, r *http.Request, v *visit)
+
+// ownerOnly is the section of what a collaborator never does.
+const ownerOnly = "owner"
+
+// member serves a page or a form to a signed-in customer whose access
+// opens the section ("" for any access).
+func (s *Server) member(section string, h memberHandler) http.HandlerFunc {
+	return s.open(func(w http.ResponseWriter, r *http.Request, set tenant.Settings) {
+		sess, acc, err := s.signedIn(r)
+		if err != nil {
+			s.fail(w, r, set, err)
+			return
+		}
+		if sess == nil {
+			if r.Method == http.MethodPost {
+				s.message(w, r, set, http.StatusForbidden, "Session expirée", "Reconnectez-vous, puis recommencez.")
+				return
+			}
+			toLogin(w, r)
+			return
+		}
+		if r.Method == http.MethodPost && !sess.checks(r.PostFormValue("csrf")) {
+			s.message(w, r, set, http.StatusForbidden, "Formulaire expiré", "Rechargez la page, puis recommencez.")
+			return
+		}
+		v := &visit{set: set, acc: acc, sess: *sess}
+		if err := s.load(r.Context(), v); err != nil {
+			s.fail(w, r, set, err)
+			return
+		}
+		if len(v.accesses) == 0 {
+			s.bare(w, r, http.StatusForbidden, set, "noaccess", barePage{Title: "Aucun accès", CSRF: sess.csrf, Email: acc.Email})
+			return
+		}
+		if section == ownerOnly && !v.access.Owner || section != "" && section != ownerOnly && !v.access.Can(section) {
+			s.render(w, r, http.StatusForbidden, "error", v, page{Title: "Accès refusé", Data: "Cette page n'est pas comprise dans votre accès. Le titulaire du compte peut le changer."})
+			return
+		}
+		h(w, r, v)
+	})
+}
+
+// load reads the accesses of the account and what the current one opens.
+func (s *Server) load(ctx context.Context, v *visit) error {
+	now := s.Now()
+	var err error
+	if v.accesses, err = tenant.ValidAccesses(ctx, s.Store, v.acc.ID, now); err != nil || len(v.accesses) == 0 {
+		return err
+	}
+	i := max(0, slices.IndexFunc(v.accesses, func(a tenant.Access) bool { return a.ID == v.sess.access }))
+	v.access = v.accesses[i]
+	ix, err := s.index(ctx)
+	if err != nil {
+		return err
+	}
+	for _, a := range v.accesses {
+		sp := space{ID: a.ID, Current: a.ID == v.access.ID}
+		view, err := ix.View(a, now)
+		if err == nil {
+			sp.Name = view.Name
+		} else if !errors.Is(err, tenant.ErrNoCustomer) {
+			return err
+		}
+		if sp.Current && err == nil {
+			v.view = view
+		}
+		v.spaces = append(v.spaces, sp)
+	}
+	return nil
+}
+
+// index prepares the last inventory, at most once per indexTTL.
+func (s *Server) index(ctx context.Context) (*tenant.Index, error) {
+	s.cache.Lock()
+	defer s.cache.Unlock()
+	if s.cache.ix != nil && s.Now().Before(s.cache.until) {
+		return s.cache.ix, nil
+	}
+	// One visitor leaving must not fail the read for the others.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	inv, err := s.Store.LatestInventory(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		inv, err = &core.Inventory{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	links, err := s.Store.HostLinks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	manual := map[string]string{}
+	for _, l := range links {
+		manual[l.Host] = l.Service
+	}
+	s.cache.ix, s.cache.until = tenant.NewIndex(inv, manual), s.Now().Add(indexTTL)
+	return s.cache.ix, nil
+}
+
+// audit writes to the same log as the console. Customers are named by
+// their account id: an address can be asked to be erased, the log cannot.
+func (s *Server) audit(r *http.Request, account, action, target string, step store.AuditStep, detail string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+	defer cancel()
+	err := s.Store.AppendAudit(ctx, store.AuditEvent{Time: s.Now().UTC(), Actor: "client:" + account, Action: action, Target: target, Step: step,
+		OpID: webkit.Token()[:12], Detail: detail})
+	if err != nil {
+		s.Logf("portal: audit: %v", err)
+	}
+	return err
+}
+
+// audited writes the intent, does the change, then writes its result.
+// Without an audit log nothing is changed.
+func (s *Server) audited(r *http.Request, account, action, target, detail string, change func(context.Context) error) error {
+	if err := s.audit(r, account, action, target, store.StepIntent, detail); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Second)
+	defer cancel()
+	step := store.StepDone
+	err := change(ctx)
+	if err != nil {
+		step = store.StepFailed
+	}
+	s.audit(r, account, action, target, step, detail)
+	return err
+}
+
+// --- rendering -----------------------------------------------------------------
+
+type menuItem struct{ Key, URL, Icon, Label, Section string }
+
+var menu = []menuItem{
+	{"services", "/services", "server", "Mes services", tenant.SecServices},
+	{"statistics", "/statistiques", "chart", "Mes statistiques", tenant.SecStatistics},
+	{"backups", "/sauvegardes", "archive", "Mes sauvegardes", tenant.SecBackups},
+	{"protections", "/protections", "shield", "Mes protections", tenant.SecProtections},
+	{"members", "/collaborateurs", "users", "Mes collaborateurs", ownerOnly},
+	{"notifications", "/notifications", "megaphone", "Mes notifications", ""},
+}
+
+func (v *visit) menu() []menuItem {
+	return slices.DeleteFunc(slices.Clone(menu), func(m menuItem) bool {
+		return m.Section == ownerOnly && !v.access.Owner || m.Section != "" && m.Section != ownerOnly && !v.access.Can(m.Section)
+	})
+}
+
+// page is what the templates of signed-in pages receive.
+type page struct {
+	Title   string
+	Desc    string
+	Nav     string
+	Literal bool // Title was written by someone: never translated
+	Flash   *flash
+	Data    any
+
+	// filled by render
+	Brand, Support, Version, CSRF, Path string
+	Account                             tenant.Account
+	Owner                               bool
+	Menu                                []menuItem
+	Spaces                              []space
+	Unread                              int
+	View                                *tenant.View
+}
+
+// flash is the outcome of a form, shown once on the next page.
+type flash struct {
+	Tone   string // ok, bad
+	Text   msg
+	Secret string // a link or a token, shown once
+}
+
+func (s *Server) render(w http.ResponseWriter, r *http.Request, code int, name string, v *visit, p page) {
+	p.Brand, p.Support, p.Version, p.CSRF, p.Path = brand(v.set), v.set.Support, s.Version, v.sess.csrf, r.URL.Path
+	p.Account, p.Owner, p.Menu, p.Spaces, p.View = v.acc, v.access.Owner, v.menu(), v.spaces, v.view
+	list, err := s.notices(r.Context(), v)
+	if err != nil {
+		s.Logf("portal: notices: %v", err)
+	}
+	for _, n := range list {
+		if !n.Read {
+			p.Unread++
+		}
+	}
+	if p.Flash == nil {
+		p.Flash = s.sessions.takeFlash(v.sess.id)
+	}
+	s.execute(w, r, code, name, p)
+}
+
+func (s *Server) execute(w http.ResponseWriter, r *http.Request, code int, name string, data any) {
+	var buf bytes.Buffer
+	if err := s.pages[s.langOf(r)+"/"+name].Execute(&buf, data); err != nil {
+		s.Logf("portal: render %s: %v", name, err)
+		http.Error(w, "erreur interne", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Add("Vary", "Accept-Language, Cookie")
+	w.WriteHeader(code)
+	if r.Method != http.MethodHead {
+		w.Write(buf.Bytes())
+	}
+}
+
+// barePage is a page without the menu: sign-in, invitation, messages.
+type barePage struct {
+	Title, Text string
+	Error       msg
+	Email       string
+	Next        string
+	Invite      string // secret of the link
+	Exists      bool   // the invited address has an account already
+	Name        string
+	CSRF        string // set when signed in
+	Providers   []tenant.Provider
+
+	Brand, Support, Version, Path string
+}
+
+func (s *Server) bare(w http.ResponseWriter, r *http.Request, code int, set tenant.Settings, name string, p barePage) {
+	p.Brand, p.Support, p.Version, p.Path, p.Providers = brand(set), set.Support, s.Version, r.URL.Path, set.Providers
+	s.execute(w, r, code, name, p)
+}
+
+func (s *Server) message(w http.ResponseWriter, r *http.Request, set tenant.Settings, code int, title, text string) {
+	s.bare(w, r, code, set, "message", barePage{Title: title, Text: text})
+}
+
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, set tenant.Settings, err error) {
+	s.Logf("portal: %s: %v", r.Pattern, err) // the pattern: an address may hold the secret of an invitation
+	s.message(w, r, set, http.StatusServiceUnavailable, "Service indisponible", "Réessayez dans quelques instants.")
+}
+
+func brand(set tenant.Settings) string {
+	if set.Title == "" {
+		return tenant.DefaultTitle
+	}
+	return set.Title
+}
+
+func (s *Server) redirect(w http.ResponseWriter, r *http.Request, v *visit, to string, f *flash) {
+	if f != nil {
+		s.sessions.setFlash(v.sess.id, f)
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
+}

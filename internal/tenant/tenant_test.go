@@ -1,0 +1,261 @@
+package tenant_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/store/memory"
+	"github.com/kenyrb974/cairn/internal/tenant"
+)
+
+var now = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+
+func ref(system, id string) core.SourceRef {
+	return core.SourceRef{System: system, Instance: "main", ID: id}
+}
+
+// inventory: Alice (1) has a service on server 10, Bob (2) one on 20.
+func inventory() *core.Inventory {
+	b := func(id, server string) core.Backup {
+		target := ref("pterodactyl", server)
+		return core.Backup{Ref: ref("s3", id), Name: id, Location: "secret-bucket", CreatedAt: now.Add(-time.Hour), Size: 100, Status: core.BackupOK, Target: &target}
+	}
+	return &core.Inventory{
+		CollectedAt: now,
+		Customers: []core.Customer{
+			{Ref: ref("clientxcms", "1"), Email: "alice@example.net", Name: "Alice"},
+			{Ref: ref("clientxcms", "2"), Email: "bob@example.net", Name: "Bob"},
+		},
+		Services: []core.Service{
+			{Ref: ref("clientxcms", "100"), CustomerID: "1", CustomerEmail: "alice@example.net", Name: "mc-alice", Product: "12", Status: core.StatusActive, DueDate: now.AddDate(0, 0, 20)},
+			{Ref: ref("clientxcms", "200"), CustomerID: "2", CustomerEmail: "bob@example.net", Name: "mc-bob", Product: "Minecraft 4G", Status: core.StatusActive, DueDate: now.AddDate(0, 0, 3)},
+		},
+		Servers: []core.Server{
+			{Ref: ref("pterodactyl", "10"), Name: "srv-alice", NodeID: "node-paris", OwnerEmail: "alice@example.net",
+				Endpoints: []netip.AddrPort{netip.MustParseAddrPort("8.8.4.4:25565"), netip.MustParseAddrPort("10.0.0.5:25565"), netip.MustParseAddrPort("100.64.1.2:25565")}},
+			{Ref: ref("pterodactyl", "20"), Name: "srv-bob"},
+		},
+		Links: []core.Link{
+			{Service: ref("clientxcms", "100"), Server: ref("pterodactyl", "10"), Method: "external_id"},
+			{Service: ref("clientxcms", "200"), Server: ref("pterodactyl", "20"), Method: core.LinkProbable},
+		},
+		Backups: []core.Backup{b("bk-alice", "10"), b("bk-bob", "20")},
+	}
+}
+
+func owner(customer string) tenant.Access {
+	return tenant.Access{ID: "a" + customer, Account: "acc" + customer, Customer: "clientxcms:main:" + customer, Rights: tenant.OwnerRights(), CreatedAt: now}
+}
+
+func dump(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestViewHoldsOnlyWhatIsTheirs(t *testing.T) {
+	ix := tenant.NewIndex(inventory(), nil)
+	alice, err := ix.View(owner("1"), now)
+	if err != nil || len(alice.Services) != 1 {
+		t.Fatalf("alice: %+v, %v", alice, err)
+	}
+	s := alice.Services[0]
+	if s.Name != "mc-alice" || s.Product != "" || s.Server == nil || s.Server.Name != "srv-alice" || len(s.Server.Addresses) != 1 || len(s.Backups.List) != 1 {
+		t.Errorf("service: %+v", s)
+	}
+	out := dump(t, alice)
+	for _, secret := range []string{"bob", "10.0.0.5", "100.64", "node-paris", "secret-bucket", "clientxcms", "pterodactyl"} {
+		if strings.Contains(out, secret) {
+			t.Errorf("the view of Alice holds %q: %s", secret, out)
+		}
+	}
+	bob, err := ix.View(owner("2"), now)
+	if err != nil || len(bob.Services) != 1 || strings.Contains(dump(t, bob), "alice") {
+		t.Fatalf("bob: %+v, %v", bob, err)
+	}
+	if b := bob.Services[0]; b.Server != nil || b.Backups.List != nil {
+		t.Errorf("a likely link gave Bob a server: %+v", b)
+	}
+	if _, ok := bob.Service(tenant.ID("clientxcms:main:100")); ok {
+		t.Error("Bob opens the service of Alice by its id")
+	}
+	if _, ok := bob.ServiceRefs([]string{tenant.ID("clientxcms:main:100")}); ok {
+		t.Error("Bob may share the service of Alice")
+	}
+}
+
+func TestUnknownCustomerSeesNothing(t *testing.T) {
+	ix := tenant.NewIndex(inventory(), nil)
+	for _, c := range []string{"", "1", "clientxcms:main:3", "clientxcms:other:1", "whmcs:main:1"} {
+		a := owner("1")
+		a.Customer = c
+		if v, err := ix.View(a, now); !errors.Is(err, tenant.ErrNoCustomer) || v != nil {
+			t.Errorf("customer %q: %+v, %v", c, v, err)
+		}
+	}
+}
+
+// The number of the billing system decides. The address only does for
+// inventories read by an older version, and only when it is not shared.
+func TestOwnership(t *testing.T) {
+	count := func(inv *core.Inventory, c string) int {
+		v, err := tenant.NewIndex(inv, nil).View(owner(c), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(v.Services)
+	}
+	inv := inventory()
+	inv.Services[1].CustomerEmail = "alice@example.net" // Bob's service, address changed at the billing
+	if count(inv, "1") != 1 || count(inv, "2") != 1 {
+		t.Error("an address won over the customer number")
+	}
+	inv = inventory()
+	inv.Services[0].CustomerID, inv.Services[1].CustomerID = "", ""
+	if count(inv, "1") != 1 || count(inv, "2") != 1 {
+		t.Error("older inventory not read by address")
+	}
+	inv.Customers[1].Email = "Alice@example.net"
+	if n := count(inv, "1"); n != 0 {
+		t.Errorf("a shared address gave %d services", n)
+	}
+	inv = inventory()
+	inv.Services[0].CustomerID, inv.Services[0].CustomerEmail, inv.Customers[0].Email = "", "", ""
+	if n := count(inv, "1"); n != 0 {
+		t.Errorf("an empty address gave %d services", n)
+	}
+	inv = inventory()
+	inv.Services[1].Ref.Instance, inv.Services[1].CustomerID = "other", "1"
+	if n := count(inv, "1"); n != 1 {
+		t.Errorf("a number of another billing system counted: %d", n)
+	}
+}
+
+func TestCollaboratorRights(t *testing.T) {
+	inv := inventory()
+	inv.Services = append(inv.Services, core.Service{Ref: ref("clientxcms", "101"), CustomerID: "1", Name: "web-alice"})
+	ix := tenant.NewIndex(inv, nil)
+	a := owner("1")
+	a.Rights = tenant.Rights{Sections: []string{tenant.SecBackups}, Services: []string{"clientxcms:main:101", "clientxcms:main:200"}}
+	v, err := ix.View(a, now)
+	if err != nil || len(v.Services) != 1 || v.Services[0].Name != "web-alice" {
+		t.Fatalf("%+v, %v", v, err)
+	}
+	if a.Can(tenant.SecServices) || !a.Can(tenant.SecBackups) {
+		t.Error("sections")
+	}
+}
+
+// A customer who names their service like someone's hostname gets nothing.
+func TestHostNames(t *testing.T) {
+	inv := inventory()
+	inv.Services[1].Name = "alice.example.org"
+	inv.Tunnels = nil
+	manual := map[string]string{"play.alice.example.org": "clientxcms:main:100"}
+	ix := tenant.NewIndex(inv, manual)
+	bob, _ := ix.View(owner("2"), now)
+	if len(bob.Services[0].Hosts) != 0 {
+		t.Errorf("Bob: %+v", bob.Services[0].Hosts)
+	}
+}
+
+func TestLifeOfAnAccess(t *testing.T) {
+	ctx, st := context.Background(), memory.New()
+	invite := func(email string, r tenant.Rights, parent string) (string, tenant.Invite, error) {
+		secret, i, err := tenant.NewInvite(email, "clientxcms:main:1", r, parent, "test", now)
+		if err == nil {
+			err = tenant.Send(ctx, st, i, now)
+		}
+		return secret, i, err
+	}
+	secret, _, err := invite(" Alice@Example.net ", tenant.OwnerRights(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := invite("alice@example.net", tenant.OwnerRights(), ""); !errors.Is(err, tenant.ErrInvited) {
+		t.Errorf("second invite: %v", err)
+	}
+	i, err := tenant.OpenInvite(ctx, st, secret, now)
+	if err != nil || i.Email != "alice@example.net" {
+		t.Fatalf("%+v, %v", i, err)
+	}
+	if _, err := tenant.OpenInvite(ctx, st, secret, now.Add(tenant.InviteTTL)); err == nil {
+		t.Error("expired invite opened")
+	}
+	alice, ownerAccess, err := tenant.Join(ctx, st, i, "Alice", "hash", nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tenant.OpenInvite(ctx, st, secret, now); err == nil {
+		t.Error("invite opened twice")
+	}
+	if _, err := tenant.Accept(ctx, st, i, tenant.Account{ID: "x", Email: i.Email}, now); !errors.Is(err, tenant.ErrUsed) {
+		t.Errorf("used invite accepted: %v", err)
+	}
+
+	some := tenant.Rights{Sections: []string{tenant.SecServices}, AllServices: true}
+	_, carol, err := invite("carol@example.net", some, ownerAccess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tenant.Accept(ctx, st, carol, alice, now); err == nil {
+		t.Error("Alice accepted the invite of Carol")
+	}
+	_, access, err := tenant.Join(ctx, st, carol, "Carol", "hash", nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid := func(a tenant.Access, at time.Time) bool {
+		ok, err := tenant.Valid(ctx, st, a, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !valid(access, now) || access.Owner {
+		t.Fatalf("access of Carol: %+v", access)
+	}
+	secret, _, err = invite("dan@example.net", some, ownerAccess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The owner leaves: collaborators and pending invites end too.
+	if err := st.RevokeClientAccess(ctx, ownerAccess.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	if valid(access, now) {
+		t.Error("a collaborator outlived the owner")
+	}
+	if _, err := tenant.OpenInvite(ctx, st, secret, now); err == nil {
+		t.Error("an invite outlived the owner")
+	}
+}
+
+func TestTokens(t *testing.T) {
+	a := owner("1")
+	a.Rights = tenant.Rights{Sections: []string{tenant.SecServices, tenant.SecBackups}, Services: []string{"x"}}
+	if _, _, err := tenant.NewToken(a, "bot", []string{tenant.SecStatistics}, 30, now); err == nil {
+		t.Error("token wider than its access")
+	}
+	secret, tok, err := tenant.NewToken(a, "bot", []string{tenant.SecServices, tenant.SecBackups}, 30, now)
+	if err != nil || !strings.HasPrefix(secret, "cairnc_") || strings.Contains(dump(t, tok), secret) {
+		t.Fatalf("%q %+v %v", secret, tok, err)
+	}
+	if !tok.Active(now) || tok.Active(now.AddDate(0, 0, 31)) {
+		t.Error("lifetime")
+	}
+	a.Sections = []string{tenant.SecServices} // the owner took something back
+	n := tok.Narrow(a)
+	if n.Owner || n.AllServices || n.Can(tenant.SecBackups) || !n.Can(tenant.SecServices) || len(n.Services) != 1 {
+		t.Errorf("narrowed: %+v", n.Rights)
+	}
+}

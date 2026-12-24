@@ -1,0 +1,816 @@
+package portal
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/netip"
+	"net/url"
+	"os/exec"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/oidc/oidctest"
+	"github.com/kenyrb974/cairn/internal/secret"
+	"github.com/kenyrb974/cairn/internal/status"
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/store/memory"
+	"github.com/kenyrb974/cairn/internal/tenant"
+	"github.com/kenyrb974/cairn/internal/webkit"
+)
+
+const password = "correct horse battery"
+
+var (
+	hashOnce sync.Once
+	hash     string
+)
+
+func passwordHash(t *testing.T) string {
+	hashOnce.Do(func() {
+		var err error
+		if hash, err = store.HashPassword(password); err != nil {
+			t.Fatal(err)
+		}
+	})
+	return hash
+}
+
+func ref(system, id string) core.SourceRef {
+	return core.SourceRef{System: system, Instance: "main", ID: id}
+}
+
+func serviceID(n string) string { return tenant.ID(ref("clientxcms", n).String()) }
+
+func inventory(now time.Time) *core.Inventory {
+	backup := func(id, server string, st core.BackupStatus, ago time.Duration) core.Backup {
+		target := ref("pterodactyl", server)
+		return core.Backup{Ref: ref("s3", id), Name: id, Location: "hidden-bucket", CreatedAt: now.Add(-ago), Size: 3 << 20, Status: st, Target: &target}
+	}
+	return &core.Inventory{
+		CollectedAt: now.Add(-time.Minute),
+		Sources:     []core.SourceInfo{{Name: "main", Kind: core.KindBackup}},
+		Customers: []core.Customer{
+			{Ref: ref("clientxcms", "1"), Email: "alice@example.net", Name: "Alice Martin"},
+			{Ref: ref("clientxcms", "2"), Email: "bob@example.net", Name: "Bob Durand"},
+			{Ref: ref("clientxcms", "3"), Email: "eve@example.net", Name: "Eve"},
+		},
+		Services: []core.Service{
+			{Ref: ref("clientxcms", "100"), CustomerID: "1", Name: "mc-alice", Product: "Minecraft 4G", Status: core.StatusActive, DueDate: now.AddDate(0, 0, 3)},
+			{Ref: ref("clientxcms", "101"), CustomerID: "1", Name: "web-alice", Product: "Web", Status: core.StatusSuspended, DueDate: now.AddDate(0, 0, -9)},
+			{Ref: ref("clientxcms", "200"), CustomerID: "2", Name: "mc-bob", Product: "Minecraft 8G", Status: core.StatusActive, DueDate: now.AddDate(0, 0, 20)},
+		},
+		Servers: []core.Server{
+			{Ref: ref("pterodactyl", "10"), Name: "srv-alice", NodeID: "node-1", Endpoints: []netip.AddrPort{netip.MustParseAddrPort("8.8.4.4:25565")}},
+			{Ref: ref("pterodactyl", "20"), Name: "srv-bob", NodeID: "node-1", Endpoints: []netip.AddrPort{netip.MustParseAddrPort("8.8.4.4:25566")}},
+		},
+		Links: []core.Link{
+			{Service: ref("clientxcms", "100"), Server: ref("pterodactyl", "10"), Method: "external_id"},
+			{Service: ref("clientxcms", "200"), Server: ref("pterodactyl", "20"), Method: "external_id"},
+		},
+		Backups: []core.Backup{
+			backup("save-alice-old", "10", core.BackupOK, 26*time.Hour), backup("save-alice-new", "10", core.BackupFailed, time.Hour),
+			backup("save-bob", "20", core.BackupOK, time.Hour),
+		},
+	}
+}
+
+type bench struct {
+	*testing.T
+	srv   *Server
+	st    *memory.Store
+	http  *httptest.Server
+	sso   *oidctest.Provider
+	clock struct {
+		sync.Mutex
+		now time.Time
+	}
+}
+
+func (b *bench) now() time.Time {
+	b.clock.Lock()
+	defer b.clock.Unlock()
+	return b.clock.now
+}
+
+func (b *bench) later(d time.Duration) {
+	b.clock.Lock()
+	defer b.clock.Unlock()
+	b.clock.now = b.clock.now.Add(d)
+}
+
+func newBench(t *testing.T) *bench {
+	t.Parallel()
+	b := &bench{T: t, st: memory.New(), sso: oidctest.New()}
+	t.Cleanup(b.sso.Close)
+	b.clock.now = time.Now().UTC().Truncate(time.Second)
+	ctx := context.Background()
+	b.must(b.st.SaveInventory(ctx, inventory(b.now())))
+	for n, name := range map[string]string{"1": "alice", "2": "bob"} {
+		b.must(b.st.CreateClient(ctx, tenant.Account{ID: name, Email: name + "@example.net", Name: name, PasswordHash: passwordHash(t), CreatedAt: b.now()}))
+		b.must(b.st.CreateClientAccess(ctx, tenant.Access{ID: "access-" + name, Account: name, Customer: ref("clientxcms", n).String(), Rights: tenant.OwnerRights(), CreatedAt: b.now()}))
+	}
+	box := &secret.Box{Env: strings.Repeat("k", 40)}
+	b.srv = &Server{Store: b.st, Now: b.now, Version: "test", Box: box, Logf: t.Logf}
+	h, err := b.srv.Handler()
+	b.must(err)
+	b.srv.visits, b.srv.logins = webkit.NewLimiter(1000, 100000), webkit.NewLimiter(1000, 100000)
+	b.http = httptest.NewServer(h)
+	t.Cleanup(b.http.Close)
+	p := tenant.Provider{ID: "sso", Label: "Mon SSO", Issuer: b.sso.URL, ClientID: oidctest.ClientID}
+	p.SealedSecret, err = box.Seal(oidctest.ClientSecret, p.SecretContext())
+	b.must(err)
+	b.must(b.st.SavePortalSettings(ctx, tenant.Settings{Open: true, Title: "Chez Hébergeur", PublicURL: b.http.URL, Providers: []tenant.Provider{p}}))
+	return b
+}
+
+func (b *bench) must(err error) {
+	b.Helper()
+	if err != nil {
+		b.Fatal(err)
+	}
+}
+
+// visitor is a browser. It follows redirects, the provider's included.
+type visitor struct {
+	b *bench
+	c *http.Client
+}
+
+func (b *bench) visitor() *visitor {
+	jar, _ := cookiejar.New(nil)
+	return &visitor{b, &http.Client{Jar: jar}}
+}
+
+func (v *visitor) do(method, path string, form url.Values, change func(*http.Request)) (int, string, string) {
+	v.b.Helper()
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	if !strings.HasPrefix(path, "http") {
+		path = v.b.http.URL + path
+	}
+	req, err := http.NewRequest(method, path, body)
+	v.b.must(err)
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", v.b.http.URL)
+	}
+	if change != nil {
+		change(req)
+	}
+	res, err := v.c.Do(req)
+	v.b.must(err)
+	defer res.Body.Close()
+	out, err := io.ReadAll(res.Body)
+	v.b.must(err)
+	return res.StatusCode, string(out), res.Request.URL.Path
+}
+
+func (v *visitor) get(path string) (int, string, string) { return v.do("GET", path, nil, nil) }
+
+var csrfField = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
+
+func (v *visitor) csrf() string {
+	v.b.Helper()
+	_, body, _ := v.get("/compte")
+	f := csrfField.FindStringSubmatch(body)
+	if f == nil {
+		v.b.Fatalf("no form in %s", body)
+	}
+	return f[1]
+}
+
+func (v *visitor) post(path string, form url.Values) (int, string, string) {
+	v.b.Helper()
+	form = cloned(form)
+	form.Set("csrf", v.csrf())
+	return v.do("POST", path, form, nil)
+}
+
+func cloned(f url.Values) url.Values {
+	out := url.Values{}
+	for k, v := range f {
+		out[k] = v
+	}
+	return out
+}
+
+func (v *visitor) login(email, pw string) (int, string, string) {
+	return v.do("POST", "/connexion", url.Values{"email": {email}, "password": {pw}}, nil)
+}
+
+func (b *bench) as(name string) *visitor {
+	b.Helper()
+	v := b.visitor()
+	if code, body, _ := v.login(name+"@example.net", password); code != 200 || !strings.Contains(body, "Déconnexion") {
+		b.Fatalf("sign-in of %s: %d %s", name, code, body)
+	}
+	return v
+}
+
+func contains(t testing.TB, what, body string, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(body, w) {
+			t.Errorf("%s: %q missing", what, w)
+		}
+	}
+}
+
+func lacks(t testing.TB, what, body string, not ...string) {
+	t.Helper()
+	for _, w := range not {
+		if strings.Contains(body, w) {
+			t.Errorf("%s: holds %q", what, w)
+		}
+	}
+}
+
+var pages = []string{"/services", "/statistiques", "/sauvegardes", "/protections", "/collaborateurs", "/notifications", "/compte"}
+
+// The portal must stay unable to act on the hoster's systems.
+func TestPortalImports(t *testing.T) {
+	out, err := exec.Command("go", "list", "-deps", ".").Output()
+	if err != nil {
+		t.Skip("go list:", err)
+	}
+	for _, dep := range strings.Fields(string(out)) {
+		if strings.HasPrefix(dep, "github.com/kenyrb974/cairn/adapters") || strings.HasSuffix(dep, "/cairn/internal/web") ||
+			strings.HasSuffix(dep, "/cairn/internal/action") || strings.HasSuffix(dep, "/cairn/internal/config") {
+			t.Errorf("the portal imports %s", dep)
+		}
+	}
+}
+
+func TestPages(t *testing.T) {
+	b := newBench(t)
+	alice := b.as("alice")
+	want := map[string][]string{
+		"/services":       {"mc-alice", "web-alice", "Suspendu", "8.8.4.4:25565"},
+		"/statistiques":   {"mc-alice", "3,0 Mio", "ne sont pas mesurés"},
+		"/sauvegardes":    {"save-alice-old", "save-alice-new", "Échouée"},
+		"/protections":    {"mc-alice", "ne sont pas mesurées"},
+		"/collaborateurs": {"alice@example.net", "Inviter"},
+		"/notifications":  {"web-alice est suspendu", "mc-alice : prochaine échéance", "mc-alice : la dernière sauvegarde a échoué"},
+		"/compte":         {"Mon SSO", "Jetons"},
+	}
+	for _, p := range pages {
+		code, body, _ := alice.get(p)
+		if code != 200 {
+			t.Errorf("%s: %d", p, code)
+		}
+		contains(t, p, body, want[p]...)
+		lacks(t, p, body, "bob", "Bob", "node-1", "hidden-bucket", "pterodactyl", "clientxcms", "%!")
+	}
+	code, body, _ := alice.get("/services/" + serviceID("100"))
+	if code != 200 {
+		t.Error(code)
+	}
+	contains(t, "service", body, "mc-alice", "srv-alice", "Minecraft 4G")
+}
+
+// Two customers: nothing of the one is reachable by the other, by any
+// address or any form.
+func TestCrossAccess(t *testing.T) {
+	b := newBench(t)
+	ctx := context.Background()
+	b.must(b.st.CreateClient(ctx, tenant.Account{ID: "carol", Email: "carol@example.net", Name: "carol", PasswordHash: passwordHash(t)}))
+	b.must(b.st.CreateClientAccess(ctx, tenant.Access{ID: "access-carol", Account: "carol", Customer: ref("clientxcms", "1").String(), Parent: "access-alice",
+		Rights: tenant.Rights{Sections: []string{tenant.SecServices}, AllServices: true}, CreatedAt: b.now()}))
+	_, inv, err := tenant.NewInvite("dan@example.net", ref("clientxcms", "1").String(), tenant.Rights{Sections: []string{tenant.SecServices}, AllServices: true}, "access-alice", "t", b.now())
+	b.must(err)
+	b.must(b.st.CreateClientInvite(ctx, inv))
+	raw, tok, err := tenant.NewToken(tenant.Access{ID: "access-alice", Account: "alice", Rights: tenant.OwnerRights()}, "t", []string{tenant.SecServices}, 5, b.now())
+	b.must(err)
+	b.must(b.st.CreateClientToken(ctx, tok))
+
+	bob := b.as("bob")
+	for _, p := range pages {
+		_, body, _ := bob.get(p)
+		lacks(t, "bob "+p, body, "alice", "Alice", "carol")
+	}
+	foreign, foreignBody, _ := bob.get("/services/" + serviceID("100"))
+	missing, missingBody, _ := bob.get("/services/0000000000000000")
+	scrub := func(s string) string {
+		return regexp.MustCompile(`next=[^"]*`).ReplaceAllString(csrfField.ReplaceAllString(s, ""), "")
+	}
+	if foreign != 404 || missing != 404 || scrub(foreignBody) != scrub(missingBody) {
+		t.Errorf("a foreign service answers %d, an unknown one %d", foreign, missing)
+	}
+	for _, p := range []string{"/collaborateurs/access-carol/retirer", "/collaborateurs/access-alice/retirer", "/collaborateurs/invitations/" + inv.ID + "/annuler", "/compte/jetons/" + tok.ID + "/revoquer"} {
+		if code, _, _ := bob.post(p, nil); code != 404 {
+			t.Errorf("%s by Bob: %d", p, code)
+		}
+	}
+	if code, _, _ := bob.post("/collaborateurs", url.Values{"email": {"x@example.net"}, "scope": {"some"}, "section": {"services"}, "service": {serviceID("100")}}); code != 422 {
+		t.Errorf("Bob shares the service of Alice: %d", code)
+	}
+	bob.post("/espace", url.Values{"access": {"access-alice"}})
+	if _, body, _ := bob.get("/services"); strings.Contains(body, "alice") {
+		t.Error("Bob switched to the customer of Alice")
+	}
+	// Nothing changed for Alice.
+	if code, _ := b.api(raw, "/services"); code != 200 {
+		t.Errorf("token of Alice: %d", code)
+	}
+	if members, pending, err := tenant.Members(ctx, b.st, ref("clientxcms", "1").String(), b.now()); err != nil || len(members) != 2 || len(pending) != 1 {
+		t.Errorf("members %d, invites %d, %v", len(members), len(pending), err)
+	}
+}
+
+func TestCollaborator(t *testing.T) {
+	b := newBench(t)
+	alice := b.as("alice")
+	code, body, _ := alice.post("/collaborateurs", url.Values{"email": {"carol@example.net"}, "scope": {"some"}, "section": {"services"}, "service": {serviceID("101")}, "days": {"0"}})
+	link := regexp.MustCompile(`/invitation/[A-Za-z0-9_-]+`).FindString(body)
+	if code != 200 || link == "" {
+		t.Fatalf("invite: %d %s", code, body)
+	}
+	if _, body, _ := alice.get("/collaborateurs"); strings.Contains(body, link) {
+		t.Error("the link is shown twice")
+	}
+	carol := b.visitor()
+	_, body, _ = carol.get(link)
+	contains(t, "invite", body, "carol@example.net", "Créer mon compte")
+	if code, _, _ := carol.do("POST", link, url.Values{"name": {"Carol"}, "new": {"short"}, "again": {"short"}}, nil); code != 422 {
+		t.Errorf("short password: %d", code)
+	}
+	code, body, at := carol.do("POST", link, url.Values{"name": {"Carol"}, "new": {password}, "again": {password}}, nil)
+	if code != 200 || at != "/services" {
+		t.Fatalf("join: %d at %s: %s", code, at, body)
+	}
+	contains(t, "services of Carol", body, "web-alice", "Collaborateur")
+	lacks(t, "services of Carol", body, "mc-alice")
+	if code, _, _ := b.visitor().get(link); code != 404 {
+		t.Errorf("used link: %d", code)
+	}
+	for _, p := range []string{"/collaborateurs", "/sauvegardes", "/statistiques", "/protections"} {
+		if code, _, _ := carol.get(p); code != 403 {
+			t.Errorf("Carol at %s: %d", p, code)
+		}
+	}
+	if code, _, _ := carol.get("/services/" + serviceID("100")); code != 404 {
+		t.Errorf("service not shared: %d", code)
+	}
+	if _, body, _ := carol.get("/notifications"); strings.Contains(body, "sauvegarde a échoué") || strings.Contains(body, "mc-alice") {
+		t.Error("notifications wider than the access")
+	}
+	for path, form := range map[string]url.Values{
+		"/collaborateurs":                      {"email": {"z@example.net"}, "scope": {"all"}, "section": {"services"}},
+		"/collaborateurs/access-alice/retirer": {},
+	} {
+		if code, _, _ := carol.post(path, form); code != 403 {
+			t.Errorf("Carol posts %s: %d", path, code)
+		}
+	}
+	if code, _, _ := carol.post("/compte/jetons", url.Values{"name": {"t"}, "days": {"5"}, "section": {"backups"}}); code != 422 {
+		t.Errorf("token wider than the access: %d", code)
+	}
+	// Removed: the very next request sees nothing.
+	_, body, _ = alice.get("/collaborateurs")
+	remove := regexp.MustCompile(`/collaborateurs/[^/"]+/retirer`).FindString(body)
+	if code, _, _ := alice.post(remove, nil); code != 200 {
+		t.Fatalf("remove: %d", code)
+	}
+	if code, body, _ := carol.get("/services"); code != 403 || strings.Contains(body, "web-alice") {
+		t.Errorf("after removal: %d", code)
+	}
+}
+
+func TestSignIn(t *testing.T) {
+	b := newBench(t)
+	v := b.visitor()
+	for _, p := range append([]string{"/", "/services/" + serviceID("100")}, pages...) {
+		if _, body, at := v.get(p); at != "/connexion" || strings.Contains(body, "alice") {
+			t.Errorf("%s without an account leads to %s", p, at)
+		}
+	}
+	codeKnown, bodyKnown, _ := v.login("alice@example.net", "wrong password!")
+	codeUnknown, bodyUnknown, _ := v.login("nobody@example.net", "wrong password!")
+	if codeKnown != 401 || codeUnknown != 401 || strings.ReplaceAll(bodyKnown, "alice@", "nobody@") != bodyUnknown {
+		t.Error("the answer tells whether an address has an account")
+	}
+	// Open redirects.
+	for _, next := range []string{"https://evil.example/", "//evil.example", `/\evil.example`} {
+		_, _, at := b.visitor().do("POST", "/connexion", url.Values{"email": {"alice@example.net"}, "password": {password}, "next": {next}}, nil)
+		if at != "/services" {
+			t.Errorf("next %q leads to %s", next, at)
+		}
+	}
+	alice := b.as("alice")
+	other := b.as("alice")
+	if code, _, _ := alice.post("/compte/mot-de-passe", url.Values{"current": {"nope"}, "new": {"another good one"}, "again": {"another good one"}}); code != 422 {
+		t.Errorf("wrong current password: %d", code)
+	}
+	if code, body, _ := alice.post("/compte/mot-de-passe", url.Values{"current": {password}, "new": {"another good one"}, "again": {"another good one"}}); code != 200 || !strings.Contains(body, "Mot de passe enregistré") {
+		t.Errorf("password: %d", code)
+	}
+	if _, _, at := other.get("/services"); at != "/connexion" {
+		t.Error("the other session outlived the password")
+	}
+	if _, _, at := alice.get("/services"); at != "/services" {
+		t.Error("the session that changed the password was closed")
+	}
+	b.later(sessionIdle + time.Minute)
+	if _, _, at := alice.get("/services"); at != "/connexion" {
+		t.Error("idle session still open")
+	}
+	bob := b.as("bob")
+	bob.post("/deconnexion", nil)
+	if _, _, at := bob.get("/services"); at != "/connexion" {
+		t.Error("signed out, still in")
+	}
+}
+
+func TestForms(t *testing.T) {
+	b := newBench(t)
+	alice := b.as("alice")
+	csrf := alice.csrf()
+	forms := []string{"/notifications", "/collaborateurs", "/collaborateurs/x/retirer", "/collaborateurs/invitations/x/annuler", "/compte/mot-de-passe",
+		"/compte/externe/sso/retirer", "/compte/jetons", "/compte/jetons/x/revoquer", "/espace", "/deconnexion"}
+	for _, p := range forms {
+		if code, _, _ := alice.do("POST", p, url.Values{}, nil); code != 403 {
+			t.Errorf("%s without a token: %d", p, code)
+		}
+		if code, _, _ := alice.do("POST", p, url.Values{"csrf": {csrf}}, func(r *http.Request) { r.Header.Set("Origin", "https://evil.example") }); code != 403 {
+			t.Errorf("%s from another site: %d", p, code)
+		}
+	}
+	if code, _, _ := b.visitor().do("POST", "/connexion", url.Values{"email": {"alice@example.net"}, "password": {password}},
+		func(r *http.Request) { r.Header.Set("Origin", "https://evil.example") }); code != 403 {
+		t.Errorf("sign-in from another site: %d", code)
+	}
+	if _, _, at := alice.get("/services"); at != "/services" {
+		t.Error("a refused form signed Alice out")
+	}
+}
+
+func TestLimits(t *testing.T) {
+	b := newBench(t)
+	b.srv.logins = webkit.NewLimiter(5.0/60, 5)
+	v := b.visitor()
+	last := 0
+	for range 6 {
+		last, _, _ = v.login("alice@example.net", "wrong password!")
+	}
+	if last != 429 {
+		t.Errorf("6th attempt: %d", last)
+	}
+	b.srv.visits = webkit.NewLimiter(1, 3)
+	for range 4 {
+		last, _, _ = v.get("/connexion")
+	}
+	if last != 429 {
+		t.Errorf("4th page: %d", last)
+	}
+}
+
+func TestInjection(t *testing.T) {
+	b := newBench(t)
+	const bad = `<script>alert(1)</script>`
+	inv := inventory(b.now())
+	inv.Services[0].Name, inv.Customers[0].Name, inv.Backups[0].Name = bad, bad, bad
+	b.must(b.st.SaveInventory(context.Background(), inv))
+	b.later(indexTTL + time.Second)
+	alice := b.as("alice")
+	for _, p := range pages {
+		_, body, _ := alice.get(p)
+		lacks(t, p, body, "<script")
+	}
+	_, body, _ := b.visitor().get("/connexion?next=" + url.QueryEscape(`/"><script>`))
+	lacks(t, "sign-in", body, "<script")
+}
+
+func TestClosedPortal(t *testing.T) {
+	b := newBench(t)
+	alice := b.as("alice")
+	raw, _ := b.token(alice, "services")
+	set, _ := b.st.PortalSettings(context.Background())
+	set.Open = false
+	b.must(b.st.SavePortalSettings(context.Background(), set))
+	for _, p := range append([]string{"/connexion", "/invitation/x", "/connexion/externe/sso"}, pages...) {
+		if code, _, _ := alice.get(p); code != 503 {
+			t.Errorf("%s: %d", p, code)
+		}
+	}
+	if code, _ := b.api(raw, "/services"); code != 401 {
+		t.Errorf("API: %d", code)
+	}
+	for _, p := range []string{"/healthz", "/readyz", "/static/cairn.css"} {
+		if code, _, _ := alice.get(p); code != 200 {
+			t.Errorf("%s: %d", p, code)
+		}
+	}
+}
+
+func TestNotifications(t *testing.T) {
+	b := newBench(t)
+	ctx := context.Background()
+	b.must(b.st.InsertNotice(ctx, status.Notice{ID: "n1", Kind: status.KindIncident, Title: "Panne réseau", Body: "On regarde.", Public: true, StartsAt: b.now(), CreatedAt: b.now()}))
+	b.must(b.st.InsertNotice(ctx, status.Notice{ID: "n2", Kind: status.KindIncident, Title: "Note interne", StartsAt: b.now(), CreatedAt: b.now()}))
+	alice := b.as("alice")
+	_, body, _ := alice.get("/notifications")
+	lacks(t, "status page not published", body, "Panne réseau", "Note interne")
+	p, err := b.st.StatusPage(ctx)
+	b.must(err)
+	p.Public = true
+	b.must(b.st.SaveStatusPage(ctx, p))
+	_, body, _ = alice.get("/notifications")
+	contains(t, "published", body, "Panne réseau", "(non lue)")
+	lacks(t, "published", body, "Note interne")
+	_, body, _ = alice.post("/notifications", nil)
+	lacks(t, "read", body, "(non lue)")
+	contains(t, "read", body, "Panne réseau")
+	_, body, _ = b.as("bob").get("/notifications")
+	contains(t, "Bob has not read it", body, "(non lue)")
+}
+
+func TestSeveralCustomers(t *testing.T) {
+	b := newBench(t)
+	b.must(b.st.CreateClientAccess(context.Background(), tenant.Access{ID: "both", Account: "alice", Customer: ref("clientxcms", "2").String(), Parent: "access-bob",
+		Rights: tenant.Rights{Sections: []string{tenant.SecServices}, AllServices: true}, CreatedAt: b.now().Add(time.Second)}))
+	alice := b.as("alice")
+	_, body, _ := alice.get("/services")
+	contains(t, "own", body, "mc-alice", "Bob Durand")
+	lacks(t, "own", body, "mc-bob")
+	_, body, _ = alice.post("/espace", url.Values{"access": {"both"}})
+	contains(t, "Bob's", body, "mc-bob")
+	lacks(t, "Bob's", body, "mc-alice")
+	if code, _, _ := alice.get("/collaborateurs"); code != 403 {
+		t.Errorf("collaborators of Bob: %d", code)
+	}
+}
+
+// The customer left the inventory: nothing is shown, and it is said.
+func TestCustomerGone(t *testing.T) {
+	b := newBench(t)
+	alice := b.as("alice")
+	inv := inventory(b.now())
+	inv.Customers = inv.Customers[1:]
+	b.must(b.st.SaveInventory(context.Background(), inv))
+	b.later(indexTTL + time.Second)
+	code, body, _ := alice.get("/services")
+	if code != 200 {
+		t.Error(code)
+	}
+	contains(t, "gone", body, "ne sont pas lisibles")
+	lacks(t, "gone", body, "mc-alice")
+}
+
+// --- external sign-in ----------------------------------------------------------
+
+func TestExternalSignIn(t *testing.T) {
+	b := newBench(t)
+	b.sso.SignIn(oidctest.Person{Subject: "sub-alice", Email: "alice@example.net", Name: "Alice", Verified: true})
+	// The address of an existing account gives nothing by itself.
+	if code, body, _ := b.visitor().get("/connexion/externe/sso"); code != 403 || !strings.Contains(body, "Compte inconnu") {
+		t.Fatalf("unlinked: %d %s", code, body)
+	}
+	alice := b.as("alice")
+	if _, body, _ := alice.get("/compte/externe/sso"); strings.Contains(body, "liée à votre compte") {
+		t.Error("linked without the key of the page")
+	}
+	_, body, _ := alice.get("/compte")
+	link := strings.ReplaceAll(regexp.MustCompile(`/compte/externe/sso\?cle=[0-9a-f]+`).FindString(body), "&amp;", "&")
+	if _, body, _ = alice.get(link); !strings.Contains(body, "Connexion externe liée") {
+		t.Fatalf("link: %s", body)
+	}
+	back := b.visitor()
+	if code, body, at := back.get("/connexion/externe/sso?next=/sauvegardes"); code != 200 || at != "/sauvegardes" || !strings.Contains(body, "save-alice-new") {
+		t.Fatalf("linked sign-in: %d at %s", code, at)
+	}
+	// Bob cannot link the same identity.
+	bob := b.as("bob")
+	_, body, _ = bob.get("/compte")
+	link = regexp.MustCompile(`/compte/externe/sso\?cle=[0-9a-f]+`).FindString(body)
+	if _, body, _ = bob.get(link); !strings.Contains(body, "déjà liée à un compte") {
+		t.Error("one identity, two accounts")
+	}
+	if code, body, _ := alice.post("/compte/externe/sso/retirer", nil); code != 200 || !strings.Contains(body, "retirée") {
+		t.Errorf("unlink: %d", code)
+	}
+	if code, _, _ := b.visitor().get("/connexion/externe/sso"); code != 403 {
+		t.Errorf("after unlinking: %d", code)
+	}
+}
+
+// The return only works for the browser that left, and once.
+func TestExternalReturn(t *testing.T) {
+	b := newBench(t)
+	b.sso.SignIn(oidctest.Person{Subject: "s", Email: "alice@example.net", Verified: true})
+	set, err := b.st.PortalSettings(context.Background())
+	b.must(err)
+	b.must(b.st.AddClientIdentity(context.Background(), "alice", tenant.Identity{Provider: set.Providers[0].Key(), Subject: "s"}))
+	attacker := b.visitor()
+	attacker.c.CheckRedirect = func(r *http.Request, _ []*http.Request) error {
+		if strings.Contains(r.URL.Path, "/retour") {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}
+	req, _ := http.NewRequest("GET", b.http.URL+"/connexion/externe/sso", nil)
+	res, err := attacker.c.Do(req)
+	b.must(err)
+	res.Body.Close()
+	back := res.Header.Get("Location")
+	if !strings.Contains(back, "/retour?") {
+		t.Fatalf("no return: %q", back)
+	}
+	if code, _, _ := b.visitor().get(back); code != 400 {
+		t.Errorf("return in another browser: %d", code)
+	}
+	if code, _, _ := attacker.get(back); code != 303 && code != 200 {
+		t.Errorf("own return: %d", code)
+	}
+	if code, _, _ := attacker.get(back); code != 400 {
+		t.Errorf("second return: %d", code)
+	}
+	// Another provider under the same name knows someone else as "s".
+	other := set
+	other.Providers = []tenant.Provider{set.Providers[0]}
+	other.Providers[0].Issuer = "https://other.example"
+	if _, err := b.st.ClientByIdentity(context.Background(), other.Providers[0].Key(), "s"); err == nil {
+		t.Error("a replaced provider signs in the accounts of the former one")
+	}
+	for _, p := range []string{"/connexion/externe/sso/retour", "/connexion/externe/sso/retour?state=x&code=y", "/connexion/externe/other/retour?state=x"} {
+		if code, _, _ := b.visitor().get(p); code != 400 {
+			t.Errorf("%s: %d", p, code)
+		}
+	}
+	if code, _, _ := b.visitor().get("/connexion/externe/other"); code != 404 {
+		t.Errorf("unknown provider: %d", code)
+	}
+}
+
+func TestExternalMatchesEmail(t *testing.T) {
+	b := newBench(t)
+	ctx := context.Background()
+	eve := oidctest.Person{Subject: "sub-eve", Email: "eve@example.net", Name: "Eve", Verified: true}
+	b.sso.SignIn(eve)
+	if code, _, _ := b.visitor().get("/connexion/externe/sso"); code != 403 {
+		t.Fatalf("not allowed by the settings: %d", code)
+	}
+	set, _ := b.st.PortalSettings(ctx)
+	set.Providers[0].MatchEmail = true
+	b.must(b.st.SavePortalSettings(ctx, set))
+	unverified := eve
+	unverified.Verified = false
+	for name, who := range map[string]oidctest.Person{
+		"unverified address": unverified,
+		"no such customer":   {Subject: "z", Email: "z@example.net", Verified: true},
+		"existing account":   {Subject: "y", Email: "alice@example.net", Verified: true},
+	} {
+		b.sso.SignIn(who)
+		if code, _, _ := b.visitor().get("/connexion/externe/sso"); code != 403 {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+	b.sso.SignIn(eve)
+	for range 2 { // creates, then finds
+		if code, body, _ := b.visitor().get("/connexion/externe/sso"); code != 200 || !strings.Contains(body, "Titulaire") {
+			t.Fatalf("Eve: %d %s", code, body)
+		}
+	}
+	// It is Eve's only way in: it cannot be removed.
+	v := b.visitor()
+	v.get("/connexion/externe/sso")
+	if code, _, _ := v.post("/compte/externe/sso/retirer", nil); code != 409 {
+		t.Errorf("last way to sign in removed: %d", code)
+	}
+}
+
+func TestExternalInvitation(t *testing.T) {
+	b := newBench(t)
+	ctx := context.Background()
+	secret, i, err := tenant.NewInvite("eve@example.net", ref("clientxcms", "3").String(), tenant.OwnerRights(), "", "t", b.now())
+	b.must(err)
+	b.must(tenant.Send(ctx, b.st, i, b.now()))
+	b.sso.SignIn(oidctest.Person{Subject: "other-address", Email: "eve@work.example", Name: "Eve"})
+	if code, body, _ := b.visitor().get("/connexion/externe/sso?invitation=" + secret); code != 200 || !strings.Contains(body, "Titulaire") {
+		t.Fatalf("join: %d %s", code, body)
+	}
+	if code, _, _ := b.visitor().get("/connexion/externe/sso?invitation=" + secret); code != 404 {
+		t.Error("invite used twice")
+	}
+}
+
+// --- API -----------------------------------------------------------------------
+
+func (b *bench) token(v *visitor, sections ...string) (string, string) {
+	b.Helper()
+	code, body, _ := v.post("/compte/jetons", url.Values{"name": {"bot"}, "days": {"30"}, "section": sections})
+	raw := regexp.MustCompile(`cairnc_[A-Za-z0-9_-]{20,}`).FindString(body)
+	if code != 200 || raw == "" {
+		b.Fatalf("token: %d %s", code, body)
+	}
+	return raw, body
+}
+
+func (b *bench) api(token, path string) (int, string) {
+	b.Helper()
+	code, body, _ := b.visitor().do("GET", "/api/v1"+path, nil, func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) })
+	return code, body
+}
+
+func TestAPI(t *testing.T) {
+	b := newBench(t)
+	alice, bob := b.as("alice"), b.as("bob")
+	all := []string{"services", "statistics", "backups", "protections"}
+	full, _ := b.token(alice, all...)
+	bobs, _ := b.token(bob, all...)
+	for path, want := range map[string]string{
+		"/services": `"name":"mc-alice"`, "/services/" + serviceID("100"): `"addresses":["8.8.4.4:25565"]`, "/statistics": `"unavailable":["cpu"`,
+		"/backups": "save-alice-old", "/protections": `"unavailable":["attacks"]`, "/notifications": "web-alice est suspendu",
+	} {
+		code, body := b.api(full, path)
+		if code != 200 || !json.Valid([]byte(body)) {
+			t.Errorf("%s: %d %s", path, code, body)
+		}
+		contains(t, path, body, want)
+		lacks(t, path, body, "bob", "node-1", "hidden-bucket", "pterodactyl", "clientxcms")
+		if _, body := b.api(bobs, path); strings.Contains(body, "alice") {
+			t.Errorf("%s with the token of Bob: %s", path, body)
+		}
+	}
+	if code, _ := b.api(bobs, "/services/"+serviceID("100")); code != 404 {
+		t.Errorf("foreign service: %d", code)
+	}
+	narrow, _ := b.token(alice, "backups")
+	if code, _ := b.api(narrow, "/services"); code != 403 {
+		t.Errorf("section not granted: %d", code)
+	}
+	_, body := b.api(narrow, "/notifications")
+	contains(t, "narrow", body, "sauvegarde a échoué")
+	lacks(t, "narrow", body, "suspendu")
+	for _, bad := range []string{"", "x", full + "x", "cairn_abc"} {
+		if code, _ := b.api(bad, "/services"); code != 401 {
+			t.Errorf("token %q: %d", bad, code)
+		}
+	}
+	// The session cookie opens nothing here, and nothing can be written.
+	if code, _, _ := alice.get("/api/v1/services"); code != 401 {
+		t.Errorf("cookie on the API: %d", code)
+	}
+	if code, _, _ := alice.do("POST", "/api/v1/services", url.Values{}, func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+full) }); code != 405 {
+		t.Errorf("POST: %d", code)
+	}
+
+	_, page, _ := alice.get("/compte")
+	revoke := regexp.MustCompile(`/compte/jetons/[^/"]+/revoquer`).FindAllString(page, -1)
+	for _, p := range revoke {
+		alice.post(p, nil)
+	}
+	if code, _ := b.api(full, "/services"); code != 401 {
+		t.Errorf("revoked token: %d", code)
+	}
+	b.must(b.st.RevokeClientAccess(context.Background(), "access-bob", b.now()))
+	if code, _ := b.api(bobs, "/services"); code != 401 {
+		t.Errorf("token of a removed access: %d", code)
+	}
+}
+
+func TestAPILimit(t *testing.T) {
+	b := newBench(t)
+	raw, _ := b.token(b.as("alice"), "services")
+	last := 0
+	for range 31 {
+		last, _ = b.api(raw, "/services")
+	}
+	if last != 429 {
+		t.Errorf("31st call at once: %d", last)
+	}
+}
+
+// --- headers and languages --------------------------------------------------------
+
+func TestHeaders(t *testing.T) {
+	b := newBench(t)
+	res, err := http.Get(b.http.URL + "/connexion")
+	b.must(err)
+	res.Body.Close()
+	for h, want := range map[string]string{"Content-Security-Policy": "default-src 'none'", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"} {
+		if !strings.Contains(res.Header.Get(h), want) {
+			t.Errorf("%s: %q", h, res.Header.Get(h))
+		}
+	}
+	jar := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	req, err := http.NewRequest("POST", b.http.URL+"/connexion", strings.NewReader(url.Values{"email": {"alice@example.net"}, "password": {password}}.Encode()))
+	b.must(err)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", b.http.URL)
+	res, err = jar.Do(req)
+	b.must(err)
+	res.Body.Close()
+	if c := res.Header.Get("Set-Cookie"); !strings.Contains(c, "HttpOnly") || !strings.Contains(c, "SameSite=Lax") {
+		t.Errorf("cookie: %q", c)
+	}
+}

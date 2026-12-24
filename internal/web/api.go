@@ -3,19 +3,17 @@ package web
 import (
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/drift"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/webkit"
 )
 
 // The API is JSON under /api/v1. Every route except the OpenAPI document
@@ -163,63 +161,13 @@ func tooMany(w http.ResponseWriter, r *http.Request) {
 	apiFail(w, r, http.StatusTooManyRequests, "rate_limited", "trop de requêtes, ralentis")
 }
 
-// clientIP is the TCP peer. Behind the reverse proxy it is the address the
-// proxy itself added, the last of X-Forwarded-For: those before it come
-// from the client and can be forged.
-func (s *Server) clientIP(r *http.Request) string {
-	if s.BehindTLSProxy {
-		hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
-		if ip, err := netip.ParseAddr(strings.TrimSpace(hops[len(hops)-1])); err == nil {
-			return ip.Unmap().String()
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
+func (s *Server) clientIP(r *http.Request) string { return webkit.ClientIP(r, s.BehindTLSProxy) }
 
-// limiter is a token bucket per key: rate per second, burst capacity.
-type limiter struct {
-	mu      sync.Mutex
-	rate    float64
-	burst   float64
-	buckets map[string]*bucket
-}
+type limiter struct{ *webkit.Limiter }
 
-type bucket struct {
-	tokens float64
-	last   time.Time
-}
+func newLimiter(rate, burst float64) *limiter { return &limiter{webkit.NewLimiter(rate, burst)} }
 
-func newLimiter(rate, burst float64) *limiter {
-	return &limiter{rate: rate, burst: burst, buckets: map[string]*bucket{}}
-}
-
-func (l *limiter) allow(key string, now time.Time) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if len(l.buckets) > 10000 {
-		for k, b := range l.buckets {
-			if now.Sub(b.last) > 10*time.Minute {
-				delete(l.buckets, k)
-			}
-		}
-	}
-	b, ok := l.buckets[key]
-	if !ok {
-		b = &bucket{tokens: l.burst, last: now}
-		l.buckets[key] = b
-	}
-	b.tokens = min(l.burst, b.tokens+now.Sub(b.last).Seconds()*l.rate)
-	b.last = now
-	if b.tokens < 1 {
-		return false
-	}
-	b.tokens--
-	return true
-}
+func (l *limiter) allow(key string, now time.Time) bool { return l.Allow(key, now) }
 
 // --- handler ---------------------------------------------------------------
 

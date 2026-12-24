@@ -301,6 +301,11 @@ internal/alert/       alertes Discord, Telegram, e-mail, webhook
 internal/totp/        codes à usage unique (double authentification)
 internal/qr/          QR code en SVG pour l'application d'authentification
 internal/secret/      chiffrement des jetons saisis dans la console
+internal/tenant/      clients : accès, invitations, jetons, et ce que chacun peut voir
+internal/portal/      espace client et API client (cairn portal), à part de la console
+internal/oidc/        connexion par un fournisseur OpenID Connect
+internal/webkit/      aides HTTP communes à la console et à l'espace client
+internal/icons/       icônes communes
 internal/cflink/      comptes Cloudflare liés dans la console
 internal/audit/       journal d'audit
 internal/store/       interface Store, mongo/ et memory/
@@ -309,7 +314,7 @@ internal/config/      lecture de cairn.json et des variables d'environnement
 adapters/pterodactyl/ premier adaptateur, réutilisé pour Pelican
 adapters/...          un dossier par système
 testdata/             fixtures des tests de contrat
-docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md
+docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md
 ```
 
 ## 11. Décisions d'architecture
@@ -327,6 +332,7 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md
 - **D9. Alertes** : paquet `internal/alert`, canaux Discord (webhook), Telegram (Bot API), e-mail (SMTP avec TLS ou STARTTLS) et webhook JSON, déclarés dans la section `alerts` de `cairn.json`, secrets en variables d'environnement. Un `Monitor` compare chaque inventaire enregistré au précédent : sources en erreur et écarts de gravité haute sont envoyés quand ils apparaissent, rappelés après `repeat`, et signalés quand ils disparaissent. Les actions échouées (suspension, import, actualisation) sont toujours envoyées. L'état est gardé en mémoire : un redémarrage renvoie les problèmes en cours.
 - **D12. Page de statut** (24/12/2026) : `/statut`, servie hors de la console, privée par défaut. Les états viennent de l'inventaire enregistré (aucune sonde) et des incidents déclarés ; dans le doute, « non mesuré ». `cairn web` les note chaque minute sous forme de périodes (`status_periods`). Le modèle est dans `internal/status` ; la page publique passe par un type à part (`publicPage`) qui ne porte ni mesure, ni identifiant, ni auteur. Détails : STATUS.md.
 - **D13. Réseau** (24/12/2026) : `core.ResolveHosts` part des enregistrements DNS et des routes de tunnel et cherche le service derrière chaque nom, dans cet ordre : choix manuel, nom du node, domaine ou nom du service, adresse et port, adresse seule, premier mot du nom. Un lien par l'adresse d'un node ou par le premier mot du nom est « à confirmer » ; si plusieurs serveurs conviennent, Cairn les liste sans choisir. Les comptes liés dans la console (`cloudflare_accounts`) s'ajoutent aux sources de `cairn.json` pour toute commande qui enregistre l'inventaire ; un compte illisible devient une source en erreur. Jeton chiffré en AES-256-GCM, lié au nom du compte. Liens manuels dans `host_links`.
+- **D16. Espace client** (24/12/2026, à la demande de Keny) : un processus à part (`cairn portal`, paquet `internal/portal`) sert les clients, pour que la console ne soit jamais publique. Il n'importe ni `internal/web`, ni `internal/action`, ni un adaptateur (un test le vérifie), ne lit que la section `store`, et se contente d'un compte MongoDB réduit (`deploy/mongo-portal.js`). L'isolation est dans `internal/tenant` : tout passe par `Index.View`, qui ne prépare que ce qui appartient au client, d'après le numéro de client de la facturation (`Service.CustomerID`) ; l'accès est relu en base à chaque requête. Les noms rattachés par le nom du service, les liens probables et les adresses privées en sont exclus. Comptes, accès, invitations et jetons sont à part de ceux de la console. Connexion externe : OpenID Connect, code avec PKCE et jeton d'identité vérifié, sans dépendance ; une adresse identique ne lie jamais un compte existant ; secrets scellés avec une clé à part (`portal.key`). Ce que Cairn ne mesure pas (charge, attaques) est annoncé comme tel. Détails : [PORTAL.md](PORTAL.md).
 
 Notes techniques sur les adaptateurs :
 

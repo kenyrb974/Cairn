@@ -49,6 +49,7 @@ const (
 type Service struct {
 	Ref           SourceRef     `json:"ref"`
 	CustomerEmail string        `json:"customer_email"`
+	CustomerID    string        `json:"customer_id,omitempty"` // native id of its customer, in the same system
 	Product       string        `json:"product"`
 	Name          string        `json:"name"`
 	Status        ServiceStatus `json:"status"`

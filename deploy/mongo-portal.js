@@ -1,0 +1,36 @@
+// Creates (or updates) the MongoDB user of the customer portal. It can read
+// what the pages show and write its own collections, nothing else: not the
+// ledger, the bank, the console accounts nor their tokens.
+//
+// Run it once as a MongoDB administrator:
+//   CAIRN_PORTAL_MONGO_PASSWORD=... mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-portal.js
+const password = process.env.CAIRN_PORTAL_MONGO_PASSWORD;
+if (!password) {
+  throw new Error("CAIRN_PORTAL_MONGO_PASSWORD is empty");
+}
+const name = process.env.CAIRN_MONGO_DATABASE || "cairn";
+const cairn = db.getSiblingDB(name);
+const on = (collection, ...actions) => ({ resource: { db: name, collection }, actions });
+const privileges = [
+  on("inventories", "find"),
+  on("host_links", "find"),
+  on("status_page", "find"),
+  on("status_notices", "find"),
+  on("portal_settings", "find"),
+  on("meta", "find"),
+  on("audit", "insert"),
+  on("portal_accounts", "find", "insert", "update"),
+  on("portal_accesses", "find", "insert", "update"),
+  on("portal_invites", "find", "insert", "update"),
+  on("portal_tokens", "find", "insert", "update"),
+];
+if (cairn.getRole("cairnPortal")) {
+  cairn.updateRole("cairnPortal", { privileges, roles: [] });
+} else {
+  cairn.createRole({ role: "cairnPortal", privileges, roles: [] });
+}
+if (cairn.getUser("cairn_portal")) {
+  cairn.updateUser("cairn_portal", { pwd: password, roles: ["cairnPortal"] });
+} else {
+  cairn.createUser({ user: "cairn_portal", pwd: password, roles: ["cairnPortal"] });
+}

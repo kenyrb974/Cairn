@@ -326,6 +326,7 @@ type customerData struct {
 	More     int    // receipts not shown
 	BookURL  string // the receipts book filtered on this customer
 	Hosts    []hostRow
+	Portal   *portalCard
 }
 
 func (s *Server) customer(w http.ResponseWriter, r *http.Request) {
@@ -351,6 +352,11 @@ func (s *Server) customer(w http.ResponseWriter, r *http.Request) {
 	d.Receipts, d.Paid = s.receiptsFor(r, refs)
 	d.Receipts, d.More = cut(d.Receipts, recentReceipts)
 	d.BookURL = "/facturation/livre?q=" + url.QueryEscape(firstNonEmpty(c.Name, c.Email))
+	var err error
+	if d.Portal, err = s.portalCard(r.Context(), c); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	title := firstNonEmpty(c.Name, c.Email, c.Ref.String())
 	s.render(w, r, http.StatusOK, "customer", view{Title: title, Nav: "customers", Snapshot: snap,
 		Crumbs: []crumb{{"Clients", "/facturation/clients"}}, Data: d})

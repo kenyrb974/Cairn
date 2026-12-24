@@ -246,6 +246,9 @@ func (a *Adapter) toService(p product, emails map[int]string) (core.Service, err
 		PanelType:     a.panelType,
 		IPs:           parseIPs(p.DedicatedIP + "\n" + p.AssignedIPs),
 	}
+	if p.ClientID > 0 {
+		s.CustomerID = strconv.Itoa(int(p.ClientID))
+	}
 	if p.NextDueDate != "" && !strings.HasPrefix(p.NextDueDate, "0000") {
 		d, err := time.Parse("2006-01-02", p.NextDueDate)
 		if err != nil {

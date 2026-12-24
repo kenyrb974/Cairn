@@ -1,0 +1,227 @@
+package mongostore
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
+)
+
+// The customer portal: portal_settings (one document, written by the
+// console only), portal_accounts, portal_accesses, portal_invites and
+// portal_tokens (hashes only). Nothing in them is ever deleted. The rights
+// the portal needs on each collection are in deploy/mongo-portal.js.
+
+// checkPortalSchema only reads. Without a schema version, no console of
+// this version has prepared the database yet.
+func (s *Store) checkPortalSchema(ctx context.Context) error {
+	v, err := s.schemaVersion(ctx)
+	switch {
+	case err != nil:
+		return fmt.Errorf("mongo schema version: %w", err)
+	case v > len(migrations):
+		return fmt.Errorf("%w (schema %d, this version knows %d)", ErrNewerSchema, v, len(migrations))
+	case v < len(migrations):
+		return errors.New("this database is not ready: start the console (cairn web) of this version once, then the portal")
+	}
+	return nil
+}
+
+func (s *Store) ensurePortalIndexes(ctx context.Context) error {
+	unique := func(keys ...string) mongo.IndexModel {
+		m := index(keys...)
+		m.Options = options.Index().SetUnique(true)
+		return m
+	}
+	identity := unique("identities.provider", "identities.subject")
+	identity.Options.SetPartialFilterExpression(bson.D{{Key: "identities.subject", Value: bson.D{{Key: "$exists", Value: true}}}})
+	for coll, idx := range map[string][]mongo.IndexModel{
+		"portal_accounts": {unique("id"), unique("email"), identity},
+		"portal_accesses": {unique("id"), index("account", "created_at"), index("customer", "created_at")},
+		"portal_invites":  {unique("id"), unique("hash"), index("customer", "created_at")},
+		"portal_tokens":   {unique("id"), unique("hash"), index("access", "created_at")},
+	} {
+		if _, err := s.db.Collection(coll).Indexes().CreateMany(ctx, idx); err != nil {
+			return fmt.Errorf("mongo index %s: %w", coll, err)
+		}
+	}
+	return nil
+}
+
+func index(keys ...string) mongo.IndexModel {
+	d := bson.D{}
+	for _, k := range keys {
+		d = append(d, bson.E{Key: k, Value: 1})
+	}
+	return mongo.IndexModel{Keys: d}
+}
+
+func by(key string, value any) bson.D { return bson.D{{Key: key, Value: value}} }
+
+func one[T any](ctx context.Context, c *mongo.Collection, q bson.D) (T, error) {
+	var v T
+	err := c.FindOne(ctx, q).Decode(&v)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return v, store.ErrNotFound
+	}
+	return v, err
+}
+
+func many[T any](ctx context.Context, c *mongo.Collection, q bson.D) ([]T, error) {
+	cur, err := c.Find(ctx, q, options.Find().SetSort(bson.D{{Key: "created_at", Value: 1}, {Key: "_id", Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	var out []T
+	return out, cur.All(ctx, &out)
+}
+
+// update changes the record with an id, else store.ErrNotFound.
+func update(ctx context.Context, c *mongo.Collection, id string, change bson.D) error {
+	res, err := c.UpdateOne(ctx, by("id", id), change)
+	if err == nil && res.MatchedCount == 0 {
+		return store.ErrNotFound
+	}
+	return err
+}
+
+func (s *Store) PortalSettings(ctx context.Context) (tenant.Settings, error) {
+	v, err := one[tenant.Settings](ctx, s.db.Collection("portal_settings"), by("_id", "portal"))
+	if errors.Is(err, store.ErrNotFound) {
+		return tenant.Settings{}, nil
+	}
+	return v, err
+}
+
+func (s *Store) SavePortalSettings(ctx context.Context, v tenant.Settings) error {
+	_, err := s.db.Collection("portal_settings").ReplaceOne(ctx, by("_id", "portal"), v, options.Replace().SetUpsert(true))
+	return err
+}
+
+func (s *Store) accounts() *mongo.Collection { return s.db.Collection("portal_accounts") }
+
+func (s *Store) CreateClient(ctx context.Context, a tenant.Account) error {
+	_, err := s.accounts().InsertOne(ctx, a)
+	if !mongo.IsDuplicateKeyError(err) {
+		return err
+	}
+	if _, err := s.ClientByEmail(ctx, a.Email); err == nil {
+		return tenant.ErrEmailTaken
+	}
+	return tenant.ErrIdentityTaken
+}
+
+func (s *Store) ClientByID(ctx context.Context, id string) (tenant.Account, error) {
+	return one[tenant.Account](ctx, s.accounts(), by("id", id))
+}
+
+func (s *Store) ClientByEmail(ctx context.Context, email string) (tenant.Account, error) {
+	return one[tenant.Account](ctx, s.accounts(), by("email", email))
+}
+
+func (s *Store) ClientByIdentity(ctx context.Context, provider, subject string) (tenant.Account, error) {
+	return one[tenant.Account](ctx, s.accounts(), by("identities", by("$elemMatch", bson.D{{Key: "provider", Value: provider}, {Key: "subject", Value: subject}})))
+}
+
+func (s *Store) SetClientPassword(ctx context.Context, id, hash string) error {
+	return update(ctx, s.accounts(), id, by("$set", by("password_hash", hash)))
+}
+
+func (s *Store) AddClientIdentity(ctx context.Context, id string, i tenant.Identity) error {
+	err := update(ctx, s.accounts(), id, by("$push", by("identities", i)))
+	if mongo.IsDuplicateKeyError(err) {
+		return tenant.ErrIdentityTaken
+	}
+	return err
+}
+
+func (s *Store) RemoveClientIdentity(ctx context.Context, id, provider string) error {
+	return update(ctx, s.accounts(), id, by("$pull", by("identities", by("provider", provider))))
+}
+
+func (s *Store) SetClientReadKeys(ctx context.Context, id string, keys []string) error {
+	return update(ctx, s.accounts(), id, by("$set", by("read_keys", keys)))
+}
+
+func (s *Store) accesses() *mongo.Collection { return s.db.Collection("portal_accesses") }
+
+func (s *Store) CreateClientAccess(ctx context.Context, a tenant.Access) error {
+	_, err := s.accesses().InsertOne(ctx, a)
+	return err
+}
+
+func (s *Store) ClientAccess(ctx context.Context, id string) (tenant.Access, error) {
+	return one[tenant.Access](ctx, s.accesses(), by("id", id))
+}
+
+func (s *Store) AccessesOfClient(ctx context.Context, account string) ([]tenant.Access, error) {
+	return many[tenant.Access](ctx, s.accesses(), by("account", account))
+}
+
+func (s *Store) AccessesToCustomer(ctx context.Context, customer string) ([]tenant.Access, error) {
+	return many[tenant.Access](ctx, s.accesses(), by("customer", customer))
+}
+
+func (s *Store) RevokeClientAccess(ctx context.Context, id string, at time.Time) error {
+	return closeOnce(ctx, s.accesses(), id, "revoked_at", at)
+}
+
+func (s *Store) CreateClientInvite(ctx context.Context, i tenant.Invite) error {
+	_, err := s.db.Collection("portal_invites").InsertOne(ctx, i)
+	return err
+}
+
+func (s *Store) ClientInviteByHash(ctx context.Context, hash string) (tenant.Invite, error) {
+	return one[tenant.Invite](ctx, s.db.Collection("portal_invites"), by("hash", hash))
+}
+
+func (s *Store) InvitesToCustomer(ctx context.Context, customer string) ([]tenant.Invite, error) {
+	return many[tenant.Invite](ctx, s.db.Collection("portal_invites"), by("customer", customer))
+}
+
+func (s *Store) CloseClientInvite(ctx context.Context, id string, at time.Time) (bool, error) {
+	res, err := s.db.Collection("portal_invites").UpdateOne(ctx, open(id, "closed_at"), by("$set", by("closed_at", at)))
+	if err != nil {
+		return false, err
+	}
+	return res.MatchedCount == 1, nil
+}
+
+func (s *Store) CreateClientToken(ctx context.Context, t tenant.Token) error {
+	_, err := s.db.Collection("portal_tokens").InsertOne(ctx, t)
+	return err
+}
+
+func (s *Store) ClientTokenByHash(ctx context.Context, hash string) (tenant.Token, error) {
+	return one[tenant.Token](ctx, s.db.Collection("portal_tokens"), by("hash", hash))
+}
+
+func (s *Store) TokensOfAccess(ctx context.Context, access string) ([]tenant.Token, error) {
+	return many[tenant.Token](ctx, s.db.Collection("portal_tokens"), by("access", access))
+}
+
+func (s *Store) RevokeClientToken(ctx context.Context, id string, at time.Time) error {
+	return closeOnce(ctx, s.db.Collection("portal_tokens"), id, "revoked_at", at)
+}
+
+// open matches a record that was not closed yet.
+func open(id, field string) bson.D {
+	return bson.D{{Key: "id", Value: id}, {Key: field, Value: by("$exists", false)}}
+}
+
+// closeOnce sets a closing date and keeps the first one.
+func closeOnce(ctx context.Context, c *mongo.Collection, id, field string, at time.Time) error {
+	res, err := c.UpdateOne(ctx, open(id, field), by("$set", by(field, at)))
+	if err != nil || res.MatchedCount == 1 {
+		return err
+	}
+	_, err = one[bson.M](ctx, c, by("id", id))
+	return err
+}

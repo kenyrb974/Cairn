@@ -21,7 +21,12 @@ import (
 const (
 	// KeyEnv holds the key where Cairn cannot write a file (container,
 	// hardened service), e.g. the output of `openssl rand -base64 32`.
-	KeyEnv    = "CAIRN_SECRET_KEY"
+	KeyEnv = "CAIRN_SECRET_KEY"
+	// PortalKeyEnv holds the key shared by the console and the customer
+	// portal. It is apart: the portal, open to the public, must not be able
+	// to open the other secrets.
+	PortalKeyEnv = "CAIRN_PORTAL_KEY"
+
 	minEnvKey = 32
 	prefix    = "v1:"
 )
@@ -36,6 +41,7 @@ var ErrOpen = errors.New("jeton illisible avec la clé de chiffrement actuelle")
 type Box struct {
 	Env  string // value of KeyEnv; wins over Path
 	Path string // key file
+	Name string // variable to name in errors, KeyEnv when empty
 	mu   sync.Mutex
 }
 
@@ -85,7 +91,7 @@ func (b *Box) aead(create bool) (cipher.AEAD, error) {
 func (b *Box) key(create bool) ([]byte, error) {
 	if b.Env != "" {
 		if len(b.Env) < minEnvKey {
-			return nil, fmt.Errorf("%s est trop courte : %d caractères aléatoires au moins", KeyEnv, minEnvKey)
+			return nil, fmt.Errorf("%s est trop courte : %d caractères aléatoires au moins", b.name(), minEnvKey)
 		}
 		sum := sha256.Sum256([]byte(b.Env))
 		return sum[:], nil
@@ -109,6 +115,13 @@ func (b *Box) key(create bool) ([]byte, error) {
 	return key, nil
 }
 
+func (b *Box) name() string {
+	if b.Name != "" {
+		return b.Name
+	}
+	return KeyEnv
+}
+
 func (b *Box) newKey() ([]byte, error) {
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
@@ -125,7 +138,7 @@ func (b *Box) newKey() ([]byte, error) {
 		}
 	}
 	if err != nil {
-		return nil, fmt.Errorf("impossible de créer la clé de chiffrement (définis %s à la place) : %w", KeyEnv, err)
+		return nil, fmt.Errorf("impossible de créer la clé de chiffrement (définis %s à la place) : %w", b.name(), err)
 	}
 	return key, nil
 }

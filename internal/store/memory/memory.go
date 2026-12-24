@@ -14,6 +14,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/status"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
 )
 
 type Store struct {
@@ -21,6 +22,7 @@ type Store struct {
 	finance.MemoryBills
 	finance.MemoryBank
 	status.MemoryStatus
+	tenant.MemoryStore
 	mu     sync.Mutex
 	invs   []*core.Inventory
 	audit  []store.AuditEvent

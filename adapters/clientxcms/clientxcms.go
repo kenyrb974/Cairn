@@ -136,6 +136,9 @@ func (a *Adapter) toService(s service, emails map[int]string) (core.Service, err
 	if s.Customer != nil && s.Customer.Email != "" {
 		out.CustomerEmail = s.Customer.Email
 	}
+	if s.CustomerID > 0 {
+		out.CustomerID = strconv.Itoa(s.CustomerID)
+	}
 	if s.ProductID != nil {
 		out.Product = strconv.Itoa(*s.ProductID)
 	}

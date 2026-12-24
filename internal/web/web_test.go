@@ -286,6 +286,9 @@ func TestStaticAssets(t *testing.T) {
 // without real systems:
 //
 //	CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0
+//
+// With CAIRN_PORTAL_DEMO=127.0.0.1:8098 as well, the customer portal is
+// served there with the same data.
 func TestDemoServe(t *testing.T) {
 	addr := os.Getenv("CAIRN_WEB_DEMO")
 	if addr == "" {
@@ -310,6 +313,9 @@ func TestDemoServe(t *testing.T) {
 			}
 			st.CreateUser(context.Background(), u)
 		}
+	}
+	if portalAddr := os.Getenv("CAIRN_PORTAL_DEMO"); portalAddr != "" {
+		demoPortal(t, s, st, portalAddr)
 	}
 	h := handler(t, s)
 	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}

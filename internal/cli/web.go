@@ -97,7 +97,8 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		busy := &sync.Mutex{} // one action or task on the sources at a time
 		srv := &web.Server{Store: st, SettingsPath: *settings, Loc: loc, Version: Version, StaleAfter: *stale, RefreshEvery: *refresh,
 			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang,
-			RequireTOTP: *require2FA, Alerts: sess.monitor(logf), Cloudflare: sess.linker}
+			RequireTOTP: *require2FA, Alerts: sess.monitor(logf), Cloudflare: sess.linker,
+			PortalBox: portalBox(env, f.config)}
 		base, cancelBase := context.WithCancel(context.Background())
 		defer cancelBase()
 		srv.Base = base

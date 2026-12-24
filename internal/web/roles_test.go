@@ -22,6 +22,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 	s, st, f, h := liveServer(t)
 	s.loginLimiter = newLimiter(1000, 1000) // one login per role
 	service := "/facturation/services/" + url.PathEscape("clientxcms:main:101")
+	customer := "/facturation/clients/" + url.PathEscape("clientxcms:main:1")
 	node := "/infra/nodes/" + url.PathEscape("pterodactyl:eu:1")
 	all := []string{admin, ceo, accountant, staff, tech, billing, infra, network}
 	issues := []string{ceo, staff, tech, billing, infra, network}
@@ -61,6 +62,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/systeme/journal":             {ceo},
 		"/systeme/sources":             {ceo, tech},
 		"/systeme/comptes":             {ceo},
+		"/systeme/espace-client":       {ceo},
 		"/systeme/comptes/ops/roles":   {},
 		"/systeme/jetons":              {},
 		"/systeme/api":                 {},
@@ -86,7 +88,10 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/infra/statut/page":           {ceo, staff, tech, infra},
 		"/infra/statut/composants":     {ceo, staff, tech, infra},
 		"/infra/annonces":              {ceo, staff, tech, infra},
-		"/systeme/comptes":             {}, "/systeme/comptes/ops/roles": {}, "/systeme/comptes/ops/desactiver": {},
+		customer + "/espace/inviter":   {ceo, staff, billing}, customer + "/espace/x/retirer": {ceo, staff, billing},
+		customer + "/espace/x/mot-de-passe": {ceo, staff, billing}, customer + "/espace/x/annuler": {ceo, staff, billing},
+		"/systeme/espace-client": {}, "/systeme/espace-client/connexions": {}, "/systeme/espace-client/connexions/x/retirer": {},
+		"/systeme/comptes": {}, "/systeme/comptes/ops/roles": {}, "/systeme/comptes/ops/desactiver": {},
 		"/systeme/comptes/ops/mot-de-passe": {}, "/systeme/comptes/ops/2fa/retirer": {}, "/systeme/jetons": {},
 	}
 	records := map[string][]string{

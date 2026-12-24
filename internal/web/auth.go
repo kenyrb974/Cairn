@@ -2,9 +2,7 @@ package web
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/subtle"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
@@ -17,6 +15,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/totp"
+	"github.com/kenyrb974/cairn/internal/webkit"
 )
 
 // Console accounts. When the store holds no account, the console is
@@ -90,13 +89,7 @@ type sessions struct {
 	m  map[string]*session
 }
 
-func randomToken() string {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		panic(err) // crypto/rand never fails on supported systems
-	}
-	return base64.RawURLEncoding.EncodeToString(b)
-}
+func randomToken() string { return webkit.Token() }
 
 func (ss *sessions) create(user, stamp string, now time.Time) *session {
 	ss.mu.Lock()
@@ -367,16 +360,7 @@ func (s *Server) writerUpTo(limit int64, perm string, h http.HandlerFunc) http.H
 	}
 }
 
-// sameOrigin checks Origin (or Referer) against Host. Browsers send
-// Origin on POST; a missing header is refused.
-func sameOrigin(r *http.Request) bool {
-	src := r.Header.Get("Origin")
-	if src == "" {
-		src = r.Header.Get("Referer")
-	}
-	u, err := url.Parse(src)
-	return err == nil && src != "" && u.Host == r.Host
-}
+func sameOrigin(r *http.Request) bool { return webkit.SameOrigin(r) }
 
 func (s *Server) forbidden(w http.ResponseWriter, r *http.Request, perm string) {
 	_, snap, _ := s.loadInventory(r.Context())
@@ -399,12 +383,7 @@ type loginData struct {
 	Challenge string
 }
 
-func safeNext(next string) string {
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
-		return "/"
-	}
-	return next
-}
+func safeNext(next string) string { return webkit.LocalPath(next) }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 	if has, err := s.HasAccounts(r.Context()); err == nil && !has {

@@ -1,0 +1,41 @@
+{{define "content"}}{{$csrf := .CSRF}}{{$acc := .Account}}{{with .Data}}
+{{template "problem" .Error}}
+<div class="grid grid-1-1">
+<section class="card">
+  <div class="card-head"><h2>{{t "Mot de passe"}}</h2></div>
+  <p class="muted">{{$acc.Email}}</p>
+  <form class="form external" method="post" action="/compte/mot-de-passe">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    {{if .HasPassword}}<label class="field"><span class="field-label">{{t "Mot de passe actuel"}}</span><input type="password" name="current" autocomplete="current-password" required></label>{{end}}
+    <label class="field"><span class="field-label">{{t "Nouveau mot de passe, 12 caractères au moins"}}</span><input type="password" name="new" autocomplete="new-password" minlength="12" required></label>
+    <label class="field"><span class="field-label">{{t "Encore une fois"}}</span><input type="password" name="again" autocomplete="new-password" minlength="12" required></label>
+    <div><button class="btn" type="submit">{{t "Enregistrer"}}</button></div>
+  </form>
+</section>
+{{if .Providers}}
+<section class="card">
+  <div class="card-head"><h2>{{t "Connexions externes"}}</h2></div>
+  <ul class="list">{{range .Providers}}<li><span class="list-main"><strong>{{.Label}}</strong><span class="sub">{{with .Linked}}{{t "Liée le"}} {{date .Since}}{{with .Email}} · {{.}}{{end}}{{else}}{{t "Non liée"}}{{end}}</span></span>
+  {{if not .Linked}}<a class="btn btn-ghost btn-sm" href="/compte/externe/{{.ID}}?cle={{.Key}}">{{t "Lier"}}</a>
+  {{else if .Last}}<span class="muted small">{{t "Seul moyen de connexion"}}</span>
+  {{else}}<form method="post" action="/compte/externe/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-ghost btn-sm" type="submit">{{t "Retirer"}}<span class="sr-only"> {{.Label}}</span></button></form>{{end}}</li>{{end}}</ul>
+</section>
+{{end}}
+</div>
+<section class="card">
+  <div class="card-head"><h2>{{t "Jetons d'API"}}</h2></div>
+  <p class="muted">{{t "Pour lire vos informations depuis un programme, en lecture seule."}}</p>
+  <pre class="code-block">curl -H "Authorization: Bearer cairnc_…" {{.API}}</pre>
+  {{if .Tokens}}<div class="table-wrap"><table class="table"><thead><tr><th>{{t "Nom"}}</th><th>{{t "Peut lire"}}</th><th>{{t "Expire le"}}</th><th></th></tr></thead>
+  <tbody>{{range .Tokens}}<tr><td class="strong">{{.Name}}</td><td>{{range $i, $s := .Sections}}{{if $i}}, {{end}}{{section $s}}{{end}}</td><td>{{date .ExpiresAt}}</td><td><form method="post" action="/compte/jetons/{{.ID}}/revoquer"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-danger btn-sm" type="submit">{{t "Révoquer"}}<span class="sr-only"> {{.Name}}</span></button></form></td></tr>{{end}}</tbody></table></div>{{end}}
+  <form class="form external form-card" method="post" action="/compte/jetons">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <div class="form-grid">
+      <label class="field"><span class="field-label">{{t "Nom du jeton"}}</span><input name="name" maxlength="64" required></label>
+      <label class="field"><span class="field-label">{{t "Durée en jours, 365 au plus"}}</span><input type="number" name="days" value="90" min="1" max="365" required></label>
+    </div>
+    <fieldset class="checks"><legend class="field-label">{{t "Peut lire"}}</legend>{{range .Sections}}<label class="check"><input type="checkbox" name="section" value="{{index . 0}}"><span>{{t (index . 1)}}</span></label>{{end}}</fieldset>
+    <div><button class="btn" type="submit">{{icon "key"}}{{t "Créer un jeton"}}</button></div>
+  </form>
+</section>
+{{end}}{{end}}

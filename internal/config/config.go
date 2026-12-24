@@ -153,25 +153,8 @@ func (c *Config) resolve(getenv func(string) string) error {
 			errs = append(errs, fmt.Errorf("source %q: link %q is not another source", s.Name, s.Link))
 		}
 	}
-	if st := c.Store; st != nil {
-		switch {
-		case st.Type != "mongo":
-			errs = append(errs, fmt.Errorf("store: unsupported type %q", st.Type))
-		case st.URIEnv == "":
-			errs = append(errs, errors.New("store: missing uri_env"))
-		default:
-			st.URI = getenv(st.URIEnv)
-			if st.URI == "" {
-				errs = append(errs, fmt.Errorf("store: environment variable %s is empty", st.URIEnv))
-			}
-		}
-		if st.InventoryTTL != "" {
-			d, err := time.ParseDuration(st.InventoryTTL)
-			if err != nil || d < 0 {
-				errs = append(errs, fmt.Errorf("store: invalid inventory_ttl %q", st.InventoryTTL))
-			}
-			st.TTL = d
-		}
+	if c.Store != nil {
+		errs = append(errs, c.Store.resolve(getenv)...)
 	}
 	if c.Alerts != nil {
 		if err := c.Alerts.Resolve(getenv); err != nil {
@@ -179,6 +162,57 @@ func (c *Config) resolve(getenv func(string) string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func (st *Store) resolve(getenv func(string) string) []error {
+	var errs []error
+	switch {
+	case st.Type != "mongo":
+		errs = append(errs, fmt.Errorf("store: unsupported type %q", st.Type))
+	case st.URIEnv == "":
+		errs = append(errs, errors.New("store: missing uri_env"))
+	default:
+		st.URI = getenv(st.URIEnv)
+		if st.URI == "" {
+			errs = append(errs, fmt.Errorf("store: environment variable %s is empty", st.URIEnv))
+		}
+	}
+	if st.InventoryTTL != "" {
+		d, err := time.ParseDuration(st.InventoryTTL)
+		if err != nil || d < 0 {
+			errs = append(errs, fmt.Errorf("store: invalid inventory_ttl %q", st.InventoryTTL))
+		}
+		st.TTL = d
+	}
+	return errs
+}
+
+// PortalURIEnv is the MongoDB address of the customer portal, with its own
+// user (deploy/mongo-portal.js). It wins over uri_env.
+const PortalURIEnv = "CAIRN_PORTAL_MONGO_URI"
+
+// LoadStore reads only the "store" part of the file. The customer portal
+// starts with it: it must not need, nor hold, the tokens of the sources.
+func LoadStore(path string, getenv func(string) string) (*Store, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read config: %w", err)
+	}
+	var c struct {
+		Store *Store `json:"store"`
+	}
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return nil, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	if c.Store == nil {
+		return nil, fmt.Errorf(`no "store" in %s: the portal needs MongoDB`, path)
+	}
+	return c.Store, errors.Join(c.Store.resolve(func(name string) string {
+		if uri := getenv(PortalURIEnv); uri != "" {
+			return uri
+		}
+		return getenv(name)
+	})...)
 }
 
 // checkBackup validates the backup options and parses max_age.

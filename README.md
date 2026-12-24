@@ -149,6 +149,12 @@ sur 90 jours, les incidents, les maintenances et les annonces. Elle est privée 
 et ne contient que les noms et textes marqués publics. Réglages dans Communication › Page de statut et Communication › Annonces et incidents.
 Ce qui est mesuré, calcul de la disponibilité et reverse proxy : [docs/STATUS.md](docs/STATUS.md).
 
+## Espace client
+
+`cairn portal` sert un site à part, pour tes clients : leurs services, sauvegardes, protections, statistiques, notifications et collaborateurs,
+plus une API en lecture seule. Chacun ne voit que ce qui est à lui, et la console n'a pas besoin d'être publique.
+Connexion par mot de passe ou par un fournisseur OpenID Connect. Mise en route : [docs/PORTAL.md](docs/PORTAL.md).
+
 ## Tâches planifiées et suspension des impayés
 
 Cairn peut faire tourner seul l'inventaire, l'import des paiements, un rapport d'écarts quotidien, un rapport

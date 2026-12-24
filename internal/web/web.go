@@ -24,10 +24,13 @@ import (
 	"github.com/kenyrb974/cairn/internal/cflink"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/oidc"
+	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/store"
+	static "github.com/kenyrb974/cairn/internal/web/assets"
 )
 
-//go:embed assets
+//go:embed assets/templates assets/public
 var assets embed.FS
 
 // Server holds what the pages read. It is safe for concurrent use.
@@ -64,6 +67,11 @@ type Server struct {
 	Alerts *alert.Monitor
 	// Cloudflare links accounts from the network space (nil: it cannot).
 	Cloudflare *cflink.Linker
+	// PortalBox seals the client secrets of the customer portal, with a key
+	// apart from that of the console (nil: no provider can be added).
+	PortalBox *secret.Box
+	// PortalOIDC checks a provider before it is saved.
+	PortalOIDC *oidc.Client
 	// Base, when it ends, makes the actions stop at their next step: Cairn
 	// is being stopped. Nil: never.
 	Base context.Context
@@ -104,10 +112,6 @@ func (s *Server) Handler() (http.Handler, error) {
 	if err := s.parseTemplates(); err != nil {
 		return nil, err
 	}
-	static, err := fs.Sub(assets, "assets/static")
-	if err != nil {
-		return nil, err
-	}
 	if s.limiter == nil {
 		s.limiter = newLimiter(10, 40)
 	}
@@ -122,7 +126,7 @@ func (s *Server) Handler() (http.Handler, error) {
 		netw = store.PermNetwork
 	)
 	mux := http.NewServeMux()
-	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServerFS(static))))
+	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServerFS(static.Files()))))
 	mux.HandleFunc("GET /connexion", s.loginPage)
 	mux.HandleFunc("POST /connexion", s.login)
 	mux.HandleFunc("POST /deconnexion", s.logout)
@@ -145,6 +149,14 @@ func (s *Server) Handler() (http.Handler, error) {
 	// Facturation.
 	mux.HandleFunc("GET /facturation/clients", s.space(cust, s.customers))
 	mux.HandleFunc("GET /facturation/clients/{ref}", s.space(cust, s.customer))
+	mux.HandleFunc("POST /facturation/clients/{ref}/espace/inviter", s.writer(cust, s.portalInvite))
+	mux.HandleFunc("POST /facturation/clients/{ref}/espace/{id}/retirer", s.writer(cust, s.portalRevoke))
+	mux.HandleFunc("POST /facturation/clients/{ref}/espace/{id}/mot-de-passe", s.writer(cust, s.portalPassword))
+	mux.HandleFunc("POST /facturation/clients/{ref}/espace/{id}/annuler", s.writer(cust, s.portalUninvite))
+	mux.HandleFunc("GET /systeme/espace-client", s.space(store.PermUsers, s.portalPage))
+	mux.HandleFunc("POST /systeme/espace-client", s.writer(store.PermUsers, s.portalSave))
+	mux.HandleFunc("POST /systeme/espace-client/connexions", s.writer(store.PermUsers, s.portalAddProvider))
+	mux.HandleFunc("POST /systeme/espace-client/connexions/{id}/retirer", s.writer(store.PermUsers, s.portalRemoveProvider))
 	mux.HandleFunc("GET /facturation/services", s.space(cust, s.services))
 	mux.HandleFunc("GET /facturation/services/{ref}", s.space(cust, s.service))
 	mux.HandleFunc("GET /facturation/services/{ref}/{op}", s.writer(cust, s.actionPlan))

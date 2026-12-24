@@ -22,6 +22,28 @@
 </section>
 {{end}}
 
+{{with $d.Portal}}
+<section class="card">
+  <header class="card-head"><h2>Espace client</h2>{{if not .Open}}<span class="badge badge-muted">Fermé</span>{{end}}</header>
+  {{if or .Members .Pending}}
+  <ul class="list">
+    {{range .Members}}<li><span class="list-main"><strong>{{print .Name}}</strong><span class="sub">{{print .Email}} · {{if .Owner}}Titulaire{{else}}Collaborateur{{end}}{{with .Until}} · jusqu'au {{date .}}{{end}}</span></span>
+      {{if $.Viewer.CanWrite "customers"}}
+      <form method="post" action="/facturation/clients/{{pathEsc $c.Ref.String}}/espace/{{.ID}}/mot-de-passe"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Nouveau mot de passe</button></form>
+      <form method="post" action="/facturation/clients/{{pathEsc $c.Ref.String}}/espace/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-danger btn-sm" type="submit">Retirer l'accès</button></form>
+      {{end}}</li>{{end}}
+    {{range .Pending}}<li><span class="list-main"><strong>{{print .Email}}</strong><span class="sub">Invitation en attente, valable jusqu'au {{date .ExpiresAt}}</span></span>
+      {{if $.Viewer.CanWrite "customers"}}<form method="post" action="/facturation/clients/{{pathEsc $c.Ref.String}}/espace/{{.ID}}/annuler"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Annuler l'invitation</button></form>{{end}}</li>{{end}}
+  </ul>
+  {{else}}<p class="muted">Ce client n'a pas encore d'accès à l'espace client.</p>{{end}}
+  {{if and (not .HasOwner) (not .Pending) ($.Viewer.CanWrite "customers")}}
+    {{if not .Ready}}<p class="hint">{{icon "lock"}}L'adresse publique de l'espace client n'est pas encore réglée, dans Réglages, Espace client.</p>
+    {{else if not .Email}}<p class="hint">{{icon "lock"}}Ce client n'a pas d'adresse e-mail dans la facturation : impossible de l'inviter.</p>
+    {{else}}<form class="toolbar" method="post" action="/facturation/clients/{{pathEsc $c.Ref.String}}/espace/inviter"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn" type="submit">{{icon "plus"}}Créer un accès</button></form>{{end}}
+  {{end}}
+</section>
+{{end}}
+
 {{if $.Viewer.CanRead "issues"}}
 <section class="card flush">
   <header class="card-head"><h2>Anomalies</h2></header>
