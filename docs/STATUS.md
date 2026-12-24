@@ -6,19 +6,20 @@ dans Communication › Page de statut. Publiée, elle se lit sans compte ; le re
 ## Mise en route
 
 1. Dans Réglages › Configuration › Tâches automatiques, choisis un rythme court (toutes les 5 minutes) pour « Relire les systèmes ». L'état suit cet inventaire.
-2. Dans Communication › Page de statut, ajoute des composants. Tu écris le nom que voient les visiteurs, puis tu choisis ce qui est mesuré.
-3. Coche « Visible sur la page de statut » pour chaque composant à montrer, regarde le résultat sur `/statut`, puis publie la page.
+2. Dans Communication › Page de statut, ajoute des composants. Tu écris le nom que voient les visiteurs, puis ce que Cairn vérifie pour connaître son état.
+3. Un nouveau composant est visible par défaut. Dans le tableau, « Masquer » et « Afficher » changent cela en un clic, et les flèches changent l'ordre.
+4. Regarde le résultat sur `/statut`, puis coche « Page publique ». Si la page est en ligne mais que rien n'y est affiché, la console te le signale.
 
 ## Ce qui est mesuré
 
-| Mesure | Opérationnel | En panne | Non mesuré |
+| Ce que Cairn vérifie | Opérationnel | En panne | Non mesuré |
 |---|---|---|---|
 | Panel, facturation, hyperviseur | l'API répond | pas de réponse, ou erreur 5xx | l'API répond mais refuse (jeton, droits, certificat) |
 | Hôte Proxmox | en ligne | hors ligne | absent de l'inventaire |
 | Node de panel | sa VM Proxmox est en marche | sa VM est arrêtée | aucune VM à son nom (même règle que D10) |
 | VM ou conteneur | en marche | arrêté ou en pause | absent de l'inventaire |
 | Tunnel Cloudflare | `healthy` | `down` (`degraded` : perturbé) | `inactive` |
-| Aucune | par défaut | selon les incidents déclarés | |
+| Rien | par défaut | selon les incidents déclarés | |
 
 Dans le doute, l'état est « non mesuré », jamais « en panne » ni « opérationnel ». C'est aussi le cas quand
 l'inventaire est trop vieux : plus de 3 fois l'intervalle de `-refresh` (10 minutes au moins), ou plus d'une heure sans `-refresh`.
@@ -53,7 +54,7 @@ Un texte publié ne se modifie pas, la suite s'écrit dans le suivi. Chaque chan
 ## Ce que la page publique ne montre pas
 
 - La page est construite à partir des seuls noms et textes marqués publics. Les mesures, identifiants, auteurs et messages d'erreur des sources n'y arrivent pas.
-- Le nom d'un composant interne touché par un incident public n'est pas publié.
+- Le nom d'un composant masqué touché par un incident public n'est pas publié.
 - Cairn refuse d'enregistrer un texte public qui contient une adresse IP, le nom d'hôte d'un node ou l'e-mail d'un client.
   Il ne reconnaît pas les noms de personnes : relis-toi.
 

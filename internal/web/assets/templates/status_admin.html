@@ -6,6 +6,16 @@
   <a class="btn btn-ghost push" href="/statut">{{icon "globe"}}Voir la page</a>
 </div>
 
+{{if and $d.Page.Public (not $d.Shown)}}
+<div class="banner banner-warn" role="status">{{icon "alert"}}<div class="notice-line"><strong>La page est en ligne, mais aucun service n'y est affiché.</strong>
+  {{if not $d.Components}}<span>Ajoute un premier composant ci-dessous.</span>
+  {{else}}<span>Tes composants sont tous masqués. Choisis ce que tes visiteurs doivent voir :</span>
+  {{if and $write (le (len $d.Components) 4)}}<div class="row-actions">{{range $d.Components}}
+    <form method="post" action="/infra/statut/composants/{{.ID}}/visibilite"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="public" value="1"><button class="btn btn-sm" type="submit">Afficher <span>{{print .Name}}</span></button></form>{{end}}
+  </div>{{else}}<span>clique sur « Afficher » dans le tableau.</span>{{end}}{{end}}
+</div></div>
+{{end}}
+
 {{if and $d.Components (not $d.Watching)}}
 <div class="banner banner-warn">{{icon "clock"}}<div><strong>Les états mesurés sont inconnus.</strong> L'inventaire a plus de {{$d.MaxAge}}. Active la tâche « Relire les systèmes » pour suivre la disponibilité.{{if $.Viewer.CanWrite "settings"}} <a href="/systeme/reglages/taches">Tâches automatiques</a>{{end}}</div></div>
 {{end}}
@@ -15,16 +25,20 @@
   {{if $d.Components}}
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Composant</th><th>Mesure</th><th>État</th><th>Disponibilité</th><th>Visibilité</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <thead><tr><th>Composant</th><th>Ce que Cairn vérifie</th><th>État</th><th>Disponibilité</th><th>Visibilité</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
-    {{range $d.Components}}
+    {{$last := len $d.Components}}{{range $i, $c := $d.Components}}
     <tr>
       <td><span class="strong">{{print .Name}}</span>{{with .Group}}<span class="sub">{{print .}}</span>{{end}}</td>
       <td class="wrap small">{{.Target}}</td>
       <td><span class="badge badge-{{stateTone .State}}">{{stateLabel .State}}</span></td>
       <td>{{dash .Uptime}}</td>
-      <td>{{if .Public}}<span class="badge badge-ok">Publique</span>{{else}}<span class="badge badge-muted">Interne</span>{{end}}</td>
+      <td><div class="row-actions center">{{if .Public}}<span class="badge badge-ok">Visible</span>{{else}}<span class="badge badge-muted">Masqué</span>{{end}}
+        {{if $write}}<form method="post" action="/infra/statut/composants/{{.ID}}/visibilite"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="public" value="{{if .Public}}0{{else}}1{{end}}"><button class="btn{{if .Public}} btn-ghost{{end}} btn-sm" type="submit">{{if .Public}}Masquer{{else}}Afficher{{end}}</button></form>{{end}}</div></td>
       <td>{{if $write}}<div class="row-actions">
+        {{if gt $last 1}}<form method="post" action="/infra/statut/composants/{{.ID}}/deplacer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+          <button class="btn btn-ghost btn-sm" type="submit" name="sens" value="haut" title="Monter" aria-label="Monter"{{if not $i}} disabled{{end}}>{{icon "up"}}</button>
+          <button class="btn btn-ghost btn-sm" type="submit" name="sens" value="bas" title="Descendre" aria-label="Descendre"{{if eq (len (slice $d.Components $i)) 1}} disabled{{end}}>{{icon "down"}}</button></form>{{end}}
         <a class="btn btn-ghost btn-sm" href="/infra/statut/composants/{{.ID}}">Modifier</a>
         <form method="post" action="/infra/statut/composants/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>
       </div>{{end}}</td>
@@ -45,6 +59,7 @@
     {{with $d.Form.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
     <form class="form" method="post" action="/infra/statut/composants">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <p class="muted small">Un composant est une ligne de la page : un service que tes clients connaissent.</p>
       {{template "componentFields" $d.Form}}
       <div class="toolbar"><button class="btn" type="submit">{{icon "plus"}}Ajouter</button></div>
     </form>
