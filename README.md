@@ -209,7 +209,7 @@ Chaque action relit les sources, montre le plan, demande de retaper
 l'identifiant concerné, puis s'inscrit au journal (intention avant, résultat après, au nom du compte).
 Les formulaires sont protégés (jeton CSRF, même origine), les sessions expirent après 2 h d'inactivité
 et se ferment quand le mot de passe change ou que le compte est désactivé.
-Rendu côté serveur, une seule feuille de style (thème sombre, polices embarquées), aucun JavaScript.
+Rendu côté serveur, une seule feuille de style (thèmes clair et sombre selon le système, polices embarquées), aucun JavaScript.
 
 **Place restante.** Technique › Place restante additionne la mémoire et le disque vendus sur chaque node Pterodactyl ou Pelican,
 dit combien de serveurs d'une taille donnée rentrent encore, et conseille le node du prochain.
