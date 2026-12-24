@@ -48,6 +48,7 @@ var menu = []navGroup{
 		{"capacity", "/infra/capacite", "chart", "Place restante", "Ce que tu peux encore vendre sur chaque machine.", store.PermInfra},
 		{"backups", "/infra/sauvegardes", "archive", "Sauvegardes", "Ce qui est sauvegardé, depuis quand, et ce qui a échoué.", store.PermInfra},
 		{"network", "/reseau", "globe", "Domaines et réseau", "Tes noms de domaine, leurs adresses et tes tunnels.", store.PermNetwork},
+		{"expiry", "/reseau/expirations", "clock", "Expirations", "Tes noms de domaine et tes certificats, avec leur date de fin.", store.PermNetwork},
 		{"cloudflare", "/reseau/cloudflare", "link", "Comptes Cloudflare", "Les comptes Cloudflare que Cairn lit.", store.PermNetwork},
 	}},
 	{"Communication", []navItem{

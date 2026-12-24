@@ -355,8 +355,8 @@ func parseTasks(raw []byte) (*tasks.Config, error) {
 	return c, nil
 }
 
-// fileTasks is what runs when the console sets nothing: tasks.json, and
-// the inventory every Refresh.
+// fileTasks is what runs when the console sets nothing: tasks.json, or
+// the watch of the expiry dates, and the inventory every Refresh.
 func (m *Manager) fileTasks() (*tasks.Config, Origin) {
 	origin := Default
 	c, _ := tasks.ParseConfig([]byte("{}"), "default")
@@ -364,6 +364,9 @@ func (m *Manager) fileTasks() (*tasks.Config, Origin) {
 	if m.FileTasks != nil {
 		cp := *m.FileTasks
 		c, origin = &cp, File
+	} else if m.Refresh > 0 {
+		c.Expiry = &tasks.ExpirySpec{Spec: tasks.Spec{Schedule: tasks.DefaultExpiry}}
+		c.Expiry.Options.Defaults()
 	}
 	if m.Refresh > 0 && (c.Inventory == nil || c.Inventory.Disabled) {
 		c.Inventory, c.QuietInventory = &tasks.Spec{Schedule: "every " + shortDuration(m.Refresh)}, true

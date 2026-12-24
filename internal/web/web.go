@@ -218,6 +218,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /reseau/domaines/{host}", s.space(netw, s.hostPage))
 	mux.HandleFunc("POST /reseau/domaines/{host}", s.writer(netw, s.hostAssign))
 	mux.HandleFunc("GET /reseau/tunnels/{ref}", s.space(netw, s.tunnelPage))
+	mux.HandleFunc("GET /reseau/expirations", s.space(netw, s.expiries))
 	mux.HandleFunc("GET /reseau/cloudflare", s.space(netw, s.cloudflarePage))
 	mux.HandleFunc("POST /reseau/cloudflare", s.writer(netw, s.cloudflareLink))
 	mux.HandleFunc("POST /reseau/cloudflare/{name}/retirer", s.writer(netw, s.cloudflareUnlink))

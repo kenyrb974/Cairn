@@ -104,6 +104,9 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	if err == nil {
 		err = s.ensureExtensionIndexes(ctx)
 	}
+	if err == nil {
+		err = s.ensureExpiryIndexes(ctx)
+	}
 	if err != nil {
 		_ = client.Disconnect(ctx)
 		return nil, err
