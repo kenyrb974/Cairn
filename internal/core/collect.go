@@ -30,7 +30,7 @@ func Collect(ctx context.Context, collectors []Collector, mapping Mapping, now f
 	inv := &Inventory{CollectedAt: now()}
 	for i, c := range collectors {
 		r := results[i]
-		info := SourceInfo{Name: c.Name(), System: c.System(), Kind: c.Kind(), OK: r.err == nil}
+		info := SourceInfo{Name: c.Name(), System: c.System(), Kind: c.Kind(), OK: r.err == nil, Unreachable: unreachable(r.err)}
 		if m, ok := c.(BackupSource); ok {
 			info.MaxAge = m.MaxAge()
 		}

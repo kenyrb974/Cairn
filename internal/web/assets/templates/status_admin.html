@@ -1,0 +1,67 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "infra"}}
+<div class="toolbar">
+  {{if $d.Page.Public}}<span class="badge badge-ok">Publique</span>{{else}}<span class="badge badge-muted">Privée</span>{{end}}
+  <span class="muted small">{{if $d.Page.Public}}Tout le monde peut lire la page, sans compte.{{else}}Il faut un compte pour lire la page.{{end}}</span>
+  <a class="btn btn-ghost push" href="/statut">{{icon "globe"}}Voir la page</a>
+</div>
+
+{{if and $d.Components (not $d.Watching)}}
+<div class="banner banner-warn">{{icon "clock"}}<div><strong>Les états mesurés sont inconnus.</strong> L'inventaire a plus de {{$d.MaxAge}}. Lance la console avec <code>cairn web -refresh 5m</code> pour suivre la disponibilité.</div></div>
+{{end}}
+
+<section class="card flush">
+  <header class="card-head"><h2>Composants</h2><span class="muted small">Disponibilité mesurée sur 90 jours</span></header>
+  {{if $d.Components}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Composant</th><th>Mesure</th><th>État</th><th>Disponibilité</th><th>Visibilité</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {{range $d.Components}}
+    <tr>
+      <td><span class="strong">{{.Name}}</span>{{with .Group}}<span class="sub">{{.}}</span>{{end}}</td>
+      <td class="wrap small">{{.Target}}</td>
+      <td><span class="badge badge-{{stateTone .State}}">{{stateLabel .State}}</span></td>
+      <td>{{dash .Uptime}}</td>
+      <td>{{if .Public}}<span class="badge badge-ok">Publique</span>{{else}}<span class="badge badge-muted">Interne</span>{{end}}</td>
+      <td>{{if $write}}<div class="row-actions">
+        <a class="btn btn-ghost btn-sm" href="/infra/statut/composants/{{.ID}}">Modifier</a>
+        <form method="post" action="/infra/statut/composants/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>
+      </div>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <div class="empty">{{icon "pulse"}}<p>Aucun composant. Ajoute ce que tes clients connaissent : un panel, un node, le site.</p></div>
+  {{end}}
+</section>
+
+{{if $write}}
+<div class="grid grid-1-1">
+  <section class="card">
+    <header class="card-head"><h2>Ajouter un composant</h2></header>
+    {{with $d.Form.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    <form class="form" method="post" action="/infra/statut/composants">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      {{template "componentFields" $d.Form}}
+      <div class="toolbar"><button class="btn" type="submit">{{icon "plus"}}Ajouter</button></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Page</h2></header>
+    {{with $d.PageError}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    <form class="form" method="post" action="/infra/statut/page">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">Titre</span><input name="title" value="{{$d.Page.Title}}" maxlength="120" required></label>
+      <label class="field"><span class="field-label">Introduction (facultatif)</span><textarea name="intro" rows="3" maxlength="4000">{{$d.Page.Intro}}</textarea></label>
+      <label class="check"><input type="checkbox" name="public" value="1"{{if $d.Page.Public}} checked{{end}}><span>Page publique<span class="sub">Lisible sans compte sur /statut. Le reste de la console demande toujours un compte.</span></span></label>
+      <div class="toolbar"><button class="btn" type="submit">Enregistrer</button></div>
+    </form>
+    <p class="hint">{{icon "lock"}}La page ne montre que les noms écrits ici et les publications publiques. Cairn refuse les adresses IP, les noms de nodes et les e-mails de clients.</p>
+  </section>
+</div>
+{{end}}
+{{end}}

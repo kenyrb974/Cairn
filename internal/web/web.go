@@ -50,6 +50,7 @@ type Server struct {
 	loginLimiter *limiter
 	sessions     sessions
 	busy         sync.Mutex // one action on the sources at a time
+	status       statusState
 }
 
 // Handler builds the HTTP handler. It fails if a template does not parse.
@@ -137,6 +138,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /systeme/comptes/{name}/desactiver", s.writer(adm, s.userDisable))
 	mux.HandleFunc("POST /systeme/comptes/{name}/mot-de-passe", s.writer(adm, s.userReset))
 
+	s.statusRoutes(mux) // Infra › Statut, Infra › Annonces
+
 	// Addresses of earlier versions, for bookmarks.
 	for old, now := range legacyPaths {
 		mux.Handle("GET "+old, legacyRedirect(old, now))
@@ -156,7 +159,11 @@ func (s *Server) Handler() (http.Handler, error) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("ok\n"))
 	})
-	root.Handle("/", s.identify(mux))
+	console, err := s.statusHandler(s.identify(mux)) // /statut, open when published
+	if err != nil {
+		return nil, err
+	}
+	root.Handle("/", console)
 	return securityHeaders(s.recoverer(root)), nil
 }
 

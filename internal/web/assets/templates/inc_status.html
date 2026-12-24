@@ -1,0 +1,39 @@
+{{define "noticeBanners"}}{{$v := .Viewer}}
+{{range banners}}
+<div class="banner banner-{{if eq .Kind "incident"}}{{if eq .Impact "down"}}bad{{else}}warn{{end}}{{else if eq .Kind "maintenance"}}warn{{else}}info{{end}}">{{icon "megaphone"}}<div>
+  <strong>{{noticeKind .Kind}} : {{.Title}}</strong>
+  {{if eq .Kind "maintenance"}}<span class="muted small">du {{datetime .StartsAt}} au {{datetime .EndsAt}}</span>{{end}}
+  <span class="sub prose">{{.Body}}</span>
+  {{if $v.CanRead "infra"}}<a class="small" href="/infra/annonces/{{.ID}}">Voir le suivi</a>{{end}}
+</div></div>
+{{end}}
+{{end}}
+
+{{define "componentFields"}}{{/* . is componentFormData */}}
+<label class="field"><span class="field-label">Nom affiché aux visiteurs</span><input name="name" value="{{.Component.Name}}" maxlength="120" placeholder="Serveurs de jeux Paris" required></label>
+<label class="field"><span class="field-label">Groupe (facultatif)</span><input name="group" value="{{.Component.Group}}" maxlength="120" placeholder="Hébergement"></label>
+{{$t := .Component.Target}}
+<label class="field"><span class="field-label">Mesure (jamais affichée aux visiteurs)</span><select name="target">{{range .Targets}}<option value="{{.Value}}"{{if eq .Value $t}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+<label class="field"><span class="field-label">Position</span><input type="number" name="position" value="{{.Component.Position}}" min="0" max="100000"></label>
+<label class="check"><input type="checkbox" name="public" value="1"{{if .Component.Public}} checked{{end}}><span>Visible sur la page de statut<span class="sub">Sinon, ce composant ne se voit que dans la console.</span></span></label>
+{{end}}
+
+{{define "noticeTable"}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Titre</th><th>Type</th><th>Début</th><th>Fin</th><th>État</th><th>Visibilité</th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td class="wrap"><a class="strong" href="/infra/annonces/{{.ID}}">{{.Title}}</a>{{with .Components}}<span class="sub">{{join . ", "}}</span>{{end}}</td>
+    <td>{{noticeKind .Kind}}</td>
+    <td class="small">{{datetime .StartsAt}}</td>
+    <td class="small">{{with .End}}{{datetime .}}{{else}}—{{end}}</td>
+    <td><span class="badge badge-{{.Tone}}">{{.Phase}}</span>{{if and .Open .Stage}}<span class="sub">{{stageLabel .Stage}}</span>{{end}}</td>
+    <td>{{if .Public}}<span class="badge badge-ok">Publique</span>{{else}}<span class="badge badge-muted">Interne</span>{{end}}{{if .Banner}}<span class="sub">en bandeau</span>{{end}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

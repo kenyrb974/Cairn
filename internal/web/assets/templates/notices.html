@@ -1,0 +1,20 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if .Viewer.CanWrite "infra"}}
+<div class="toolbar">
+  <a class="btn" href="/infra/annonces/nouvelle?kind=incident">{{icon "alert"}}Déclarer un incident</a>
+  <a class="btn btn-ghost" href="/infra/annonces/nouvelle?kind=maintenance">{{icon "clock"}}Planifier une maintenance</a>
+  <a class="btn btn-ghost" href="/infra/annonces/nouvelle?kind=announcement">{{icon "megaphone"}}Publier une annonce</a>
+</div>
+{{end}}
+<section class="card flush">
+  <header class="card-head"><h2>En cours et à venir</h2><a class="muted small" href="/statut">Page de statut</a></header>
+  {{if $d.Open}}{{template "noticeTable" $d.Open}}{{else}}<div class="empty">{{icon "check"}}<p>Rien en cours.</p></div>{{end}}
+</section>
+{{if $d.Closed}}
+<section class="card flush">
+  <header class="card-head"><h2>Historique</h2></header>
+  {{template "noticeTable" $d.Closed}}
+</section>
+{{end}}
+{{end}}

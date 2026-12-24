@@ -1,0 +1,77 @@
+# Page de statut, annonces, maintenances et incidents
+
+La page de statut est sur `/statut`. Elle est **privée** (il faut un compte) tant que tu ne l'as pas publiée
+dans Infra › Page de statut. Publiée, elle se lit sans compte ; le reste de la console demande toujours un compte.
+
+## Mise en route
+
+1. Lance la console avec un rafraîchissement court : `cairn web -refresh 5m`. L'état suit cet inventaire.
+2. Dans Infra › Page de statut, ajoute des composants. Tu écris le nom que voient les visiteurs, puis tu choisis ce qui est mesuré.
+3. Coche « Visible sur la page de statut » pour chaque composant à montrer, regarde le résultat sur `/statut`, puis publie la page.
+
+## Ce qui est mesuré
+
+| Mesure | Opérationnel | En panne | Non mesuré |
+|---|---|---|---|
+| Panel, facturation, hyperviseur | l'API répond | pas de réponse, ou erreur 5xx | l'API répond mais refuse (jeton, droits, certificat) |
+| Hôte Proxmox | en ligne | hors ligne | absent de l'inventaire |
+| Node de panel | sa VM Proxmox est en marche | sa VM est arrêtée | aucune VM à son nom (même règle que D10) |
+| VM ou conteneur | en marche | arrêté ou en pause | absent de l'inventaire |
+| Tunnel Cloudflare | `healthy` | `down` (`degraded` : perturbé) | `inactive` |
+| Aucune | par défaut | selon les incidents déclarés | |
+
+Dans le doute, l'état est « non mesuré », jamais « en panne » ni « opérationnel ». C'est aussi le cas quand
+l'inventaire est trop vieux : plus de 3 fois l'intervalle de `-refresh` (10 minutes au moins), ou plus d'une heure sans `-refresh`.
+
+Cairn n'interroge pas les nodes directement : une VM en marche dont Wings est planté reste « opérationnelle ».
+Déclare alors un incident. Pour une sonde externe, voir Uptime Kuma ou Blackbox Exporter dans le README.
+
+## Disponibilité
+
+`cairn web` note l'état de chaque composant toutes les minutes. La disponibilité sur 90 jours est
+le temps sans panne divisé par le temps mesuré :
+
+- une perturbation compte comme du temps disponible, une panne non ;
+- une maintenance en cours ne compte pas ;
+- le temps non mesuré, ou pendant lequel Cairn était arrêté plus de 5 minutes, ne compte pas ;
+- le chiffre est arrondi vers le bas : une panne ne s'affiche jamais « 100 % ».
+
+Un incident déclaré après coup ne change pas les mesures passées. Les mesures sont gardées 400 jours.
+
+## Annonces, maintenances, incidents
+
+Tout se passe dans Infra › Annonces et incidents, avec le rôle `infra`. Chaque publication est interne ou publique.
+
+- **Annonce** : date de début et de fin facultatives.
+- **Maintenance** : début et fin prévus. Elle passe seule de « prévue » à « en cours » puis « terminée ». La fin peut être repoussée dans un suivi.
+- **Incident** : effet (perturbation ou panne), composants touchés, étapes (analyse, cause identifiée, surveillance, résolu). « Résolu » le ferme.
+
+L'option « bandeau » l'affiche en haut de la console pour tous les comptes. Sur la page publique, seules les annonces
+vont en bandeau : les incidents et maintenances en cours y sont déjà en tête.
+Un texte publié ne se modifie pas, la suite s'écrit dans le suivi. Chaque changement est inscrit au journal.
+
+## Ce que la page publique ne montre pas
+
+- La page est construite à partir des seuls noms et textes marqués publics. Les mesures, identifiants, auteurs et messages d'erreur des sources n'y arrivent pas.
+- Le nom d'un composant interne touché par un incident public n'est pas publié.
+- Cairn refuse d'enregistrer un texte public qui contient une adresse IP, le nom d'hôte d'un node ou l'e-mail d'un client.
+  Il ne reconnaît pas les noms de personnes : relis-toi.
+
+Derrière un reverse proxy, n'ouvre au public que `/statut` et `/static/` :
+
+```nginx
+server {
+    server_name statut.example.com;
+    location = / { return 302 /statut; }
+    location = /statut { proxy_pass http://127.0.0.1:8080; proxy_set_header Host $host; }
+    location /static/  { proxy_pass http://127.0.0.1:8080; }
+    location / { return 404; }
+}
+```
+
+La lecture est partagée entre visiteurs pendant 15 secondes : une foule ne charge pas MongoDB.
+
+## API
+
+Lecture avec le droit `infra` : `GET /api/v1/status-page` et `GET /api/v1/notices` (filtres `kind` et `phase`).
+Elles donnent aussi les éléments internes : ne sers pas leur réponse au public telle quelle.

@@ -270,6 +270,11 @@ func TestDemoServe(t *testing.T) {
 	s.Now = time.Now                            // sessions expire on the real clock
 	s.Operator = fakeOperator{newFakeSources()} // actions work, on fake systems only
 	s.Logf = t.Logf
+	inv := demoInventory()
+	inv.CollectedAt = time.Now().Add(-time.Minute)
+	st.SaveInventory(context.Background(), inv)
+	demoStatus(t, st, time.Now().UTC(), true) // the status page is on /statut
+	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {
 		u, err := store.NewUser("demo", "demo-cairn-2026", []string{store.RoleAdmin}, "demo", demoNow)
 		if err != nil {

@@ -432,6 +432,34 @@ input:hover, select:hover { border-color: var(--muted); }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* Status page and notices */
+.prose { white-space: pre-line; overflow-wrap: anywhere; }
+.status { max-width: 820px; margin: 0 auto; padding: 40px 20px 32px; display: flex; flex-direction: column; gap: 18px; }
+.status-head { display: flex; flex-direction: column; gap: 6px; }
+.status-head h1 { font-size: 26px; overflow-wrap: anywhere; }
+.status-overall { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-radius: var(--radius); font-size: 16px; background: var(--neutral-soft); }
+.status-ok { background: var(--ok-soft); }
+.status-warn { background: var(--warn-soft); }
+.status-bad { background: var(--bad-soft); }
+.status-info { background: var(--info-soft); }
+.dot-info { background: var(--info); box-shadow: 0 0 0 3px var(--info-soft); }
+.status-section { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+.status-notice { display: flex; flex-direction: column; gap: 8px; }
+.status-notice .card-head { margin-bottom: 0; }
+.status-notice h3 { font-size: 15px; overflow-wrap: anywhere; }
+.status-list li { flex-direction: column; align-items: stretch; gap: 8px; padding: 14px 0; }
+.status-list li:first-child { padding-top: 0; }
+.status-list li:last-child { padding-bottom: 0; }
+.status-scale { display: flex; justify-content: space-between; gap: 10px; }
+.uptime { display: block; width: 100%; height: 28px; }
+.day-none { fill: var(--border-strong); opacity: .6; }
+.day-up { fill: var(--ok); }
+.day-degraded { fill: var(--warn); }
+.day-down { fill: var(--bad); }
+.day-maintenance { fill: var(--info); }
+.timeline { list-style: none; margin: 6px 0 0; padding: 0 0 0 14px; border-left: 2px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
+.status-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+
 @media print {
   .sidebar, .filters, .pager, .skip, .footer, .toolbar { display: none; }
   .app { display: block; }

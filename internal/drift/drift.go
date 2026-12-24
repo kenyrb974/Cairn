@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/netip"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
@@ -272,8 +271,7 @@ func containsIP(s core.Server, ip string) bool {
 }
 
 // d10: a panel node (Wings) whose VM or container, matched by name, is not
-// running. Matching: VM name equals the node name or the first label of
-// its FQDN, case-insensitive, and only when exactly one VM matches.
+// running.
 func (r *Report) d10(inv *core.Inventory, add func(string, Severity, string, *core.SourceRef, *core.SourceRef, string), skip func(string, string)) {
 	hasHyp, hypFailed := false, false
 	for _, s := range inv.Sources {
@@ -285,13 +283,6 @@ func (r *Report) d10(inv *core.Inventory, add func(string, Severity, string, *co
 	if !hasHyp {
 		return
 	}
-	byName := map[string][]core.VM{}
-	for _, v := range inv.VMs {
-		if !v.Template && v.Name != "" {
-			k := strings.ToLower(v.Name)
-			byName[k] = append(byName[k], v)
-		}
-	}
 	panelSystems := map[string]bool{}
 	for _, s := range inv.Sources {
 		if s.Kind == core.KindPanel {
@@ -302,24 +293,10 @@ func (r *Report) d10(inv *core.Inventory, add func(string, Severity, string, *co
 		if !panelSystems[n.Ref.System] {
 			continue
 		}
-		keys := []string{strings.ToLower(n.Name)}
-		if n.FQDN != "" {
-			keys = append(keys, strings.ToLower(strings.SplitN(n.FQDN, ".", 2)[0]))
-		}
-		var match []core.VM
-		seen := map[string]bool{}
-		for _, k := range keys {
-			for _, v := range byName[k] {
-				if !seen[v.Ref.String()] {
-					seen[v.Ref.String()] = true
-					match = append(match, v)
-				}
-			}
-		}
-		if len(match) != 1 || match[0].Status == "running" {
+		v, ok := core.NodeVM(n, inv.VMs)
+		if !ok || v.Status == "running" {
 			continue
 		}
-		v := match[0]
 		nodeRef, vmRef := n.Ref, v.Ref
 		add("D10", High, fmt.Sprintf("panel node %s (%s) runs on %s %s which is %s", nodeRef, n.Name, v.Kind, vmRef, v.Status), nil, &vmRef, "")
 		r.Findings[len(r.Findings)-1].Node = &nodeRef

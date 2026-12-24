@@ -118,6 +118,13 @@ go run ./cmd/cairn backups                # les 50 plus récentes ; -n 0, -sourc
 go run ./cmd/cairn backups -coverage      # dernière sauvegarde de chaque VM et serveur
 ```
 
+## Page de statut et annonces
+
+La page `/statut` montre l'état des composants que tu choisis (panel, facturation, nodes, VM, tunnels), leur disponibilité
+sur 90 jours, les incidents, les maintenances et les annonces. Elle est privée tant que tu ne la publies pas,
+et ne contient que les noms et textes marqués publics. Réglages dans Infra › Page de statut et Infra › Annonces et incidents.
+Ce qui est mesuré, calcul de la disponibilité et reverse proxy : [docs/STATUS.md](docs/STATUS.md).
+
 ## Console web
 
 Sous Windows, double-clique sur `start.bat` : il compile Cairn, charge tes jetons depuis `cairn.env.bat`
@@ -132,7 +139,7 @@ La console est découpée en espaces, chacun ouvert à un rôle :
 |---|---|---|---|
 | Vue d'ensemble | tout compte | tableau de bord, anomalies | |
 | Facturation | `billing` | clients, services, rentabilité, livre des recettes | suspendre / réactiver un service, saisir une recette ou un achat, annuler une écriture, importer les paiements |
-| Infra | `infra` | serveurs, nodes, VM | actualiser l'inventaire, action directe sur le panel quand il n'a pas suivi la facturation |
+| Infra | `infra` | serveurs, nodes, VM, page de statut, annonces | actualiser l'inventaire, action directe sur le panel quand il n'a pas suivi la facturation, publier la page de statut, annonces, maintenances et incidents |
 | Réseau | `network` | DNS, tunnels | (lecture seule pour l'instant) |
 | Système | `admin` | journal, sources, documentation API | comptes, jetons d'API |
 

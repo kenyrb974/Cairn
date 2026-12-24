@@ -88,6 +88,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
+		go srv.WatchStatus(ctx) // availability shown on the status page
 		if *refresh > 0 {
 			go refreshLoop(ctx, sess, st, *refresh, f.timeout, logf)
 		}

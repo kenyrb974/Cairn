@@ -169,6 +169,9 @@ type SourceInfo struct {
 	System string `json:"system"`
 	Kind   Kind   `json:"kind"`
 	OK     bool   `json:"ok"`
+	// Unreachable: the source did not answer, or answered with a server
+	// error. False when it answered but refused (token, rights).
+	Unreachable bool `json:"unreachable,omitempty"`
 	// MaxAge is the expected backup interval of a backup source (0: default).
 	MaxAge time.Duration `json:"max_age,omitempty"`
 }

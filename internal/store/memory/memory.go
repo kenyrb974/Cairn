@@ -11,11 +11,13 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/status"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
 type Store struct {
 	finance.MemoryLedger
+	status.MemoryStatus
 	mu     sync.Mutex
 	invs   []*core.Inventory
 	audit  []store.AuditEvent

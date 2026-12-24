@@ -1,0 +1,12 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="card form-card">
+  {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+  <form class="form" method="post" action="/infra/statut/composants/{{$d.Component.ID}}">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    {{template "componentFields" $d}}
+    <div class="toolbar"><button class="btn" type="submit">Enregistrer</button><a class="btn btn-ghost" href="/infra/statut">Annuler</a></div>
+  </form>
+  <p class="hint">{{icon "history"}}La disponibilité déjà mesurée est gardée, même si la mesure change.</p>
+</section>
+{{end}}

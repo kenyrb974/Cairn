@@ -13,6 +13,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/drift"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/status"
 )
 
 func (s *Server) funcs() template.FuncMap {
@@ -47,6 +48,13 @@ func (s *Server) funcs() template.FuncMap {
 		"vmStatus":  vmStatusLabel,
 		"size":      sizeLabel,
 		"age":       ageLabel,
+		// status page and notices
+		"stateLabel":   func(st status.State) string { return stateLabels[st] },
+		"stateTone":    func(st status.State) string { return stateTones[st] },
+		"overallLabel": func(st status.State) string { return overallLabels[st] },
+		"stageLabel":   func(st status.Stage) string { return stageLabels[st] },
+		"noticeKind":   func(k status.Kind) string { return kindLabels[k] },
+		"banners":      s.consoleBanners,
 		"rule": func(code string) string {
 			if t, ok := ruleTextFR[code]; ok {
 				return t
@@ -317,6 +325,8 @@ var iconPaths = map[string]string{
 	"key":       `<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14.5 8.5l2 2"/>`,
 	"user":      `<circle cx="12" cy="8" r="4"/><path d="M4 21c.9-4.2 4-6.5 8-6.5s7.1 2.3 8 6.5"/>`,
 	"logout":    `<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15M10 16l-4-4 4-4M6 12h10"/>`,
+	"megaphone": `<path d="M4 10v4a1 1 0 0 0 1 1h3l8 4.5v-15L8 9H5a1 1 0 0 0-1 1z"/><path d="M8 15v4.5h3V17M19.5 9.5a3.5 3.5 0 0 1 0 5"/>`,
+	"pulse":     `<path d="M2.5 12h4.5l2.5-7 5 14 2.5-7h4.5"/>`,
 	"refresh":   `<path d="M20 11a8 8 0 0 0-14.7-4.4L3 9M4 13a8 8 0 0 0 14.7 4.4L21 15"/><path d="M3 4v5h5M21 20v-5h-5"/>`,
 	"plus":      `<path d="M12 5v14M5 12h14"/>`,
 	"pause":     `<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>`,

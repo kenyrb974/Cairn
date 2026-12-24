@@ -1,0 +1,34 @@
+{{define "content"}}
+{{$d := .Data}}{{$n := $d.Notice}}
+<section class="card form-card">
+  {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+  <form class="form form-grid" method="post" action="/infra/annonces">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="kind" value="{{$n.Kind}}">
+    <label class="field field-full"><span class="field-label">Titre</span><input name="title" value="{{$n.Title}}" maxlength="120" required></label>
+    <label class="field field-full"><span class="field-label">Message</span><textarea name="body" rows="5" maxlength="4000" required>{{$n.Body}}</textarea></label>
+    {{if eq $n.Kind "incident"}}
+    <label class="field"><span class="field-label">Effet</span><select name="impact">
+      <option value="degraded"{{if eq $n.Impact "degraded"}} selected{{end}}>Perturbation</option>
+      <option value="down"{{if eq $n.Impact "down"}} selected{{end}}>Panne</option></select></label>
+    <label class="field"><span class="field-label">Étape</span><select name="stage">{{range $d.Stages}}<option value="{{index . 0}}"{{if eq (print $n.Stage) (index . 0)}} selected{{end}}>{{index . 1}}</option>{{end}}</select></label>
+    <label class="field"><span class="field-label">Début (vide : maintenant)</span><input type="datetime-local" name="starts" value="{{$d.Starts}}"></label>
+    {{else}}
+    <label class="field"><span class="field-label">Début{{if eq $n.Kind "announcement"}} (vide : maintenant){{end}}</span><input type="datetime-local" name="starts" value="{{$d.Starts}}"{{if eq $n.Kind "maintenance"}} required{{end}}></label>
+    <label class="field"><span class="field-label">Fin{{if eq $n.Kind "announcement"}} (vide : jusqu'au retrait){{else}} prévue{{end}}</span><input type="datetime-local" name="ends" value="{{$d.Ends}}"{{if eq $n.Kind "maintenance"}} required{{end}}></label>
+    {{end}}
+    {{if ne $n.Kind "announcement"}}
+    <fieldset class="checks field-full"><legend class="field-label">Composants touchés</legend>
+      {{range $d.Components}}<label class="check"><input type="checkbox" name="component" value="{{.ID}}"{{if has $n.Components .ID}} checked{{end}}><span>{{.Name}}{{if not .Public}}<span class="sub">Interne : son nom ne sera pas publié.</span>{{end}}</span></label>{{else}}<span class="muted small">Aucun composant : ajoute-les dans <a href="/infra/statut">Page de statut</a>.</span>{{end}}
+    </fieldset>
+    {{end}}
+    <label class="check field-full"><input type="checkbox" name="public" value="1"{{if $n.Public}} checked{{end}}><span>Montrer sur la page de statut<span class="sub">Sinon, seuls les comptes de la console le voient.</span></span></label>
+    <label class="check field-full"><input type="checkbox" name="banner" value="1"{{if $n.Banner}} checked{{end}}><span>Afficher en bandeau<span class="sub">En haut de la console pour tous les comptes, et en haut de la page de statut pour une annonce publique.</span></span></label>
+    <div class="toolbar field-full">
+      <button class="btn" type="submit">{{icon "megaphone"}}Publier</button>
+      <a class="btn btn-ghost" href="/infra/annonces">Annuler</a>
+    </div>
+  </form>
+  <p class="hint">{{icon "lock"}}Le texte publié ne se modifie plus : la suite s'écrit dans le suivi. N'y mets ni adresse IP, ni nom de node, ni donnée d'un client.</p>
+</section>
+{{end}}
