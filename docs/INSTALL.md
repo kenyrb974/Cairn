@@ -178,7 +178,7 @@ Ce que Cairn fait de lui-même :
 - **Comptes et rôles** : chaque compte n'ouvre que ce que son rôle permet (`ceo`, `accountant`, `staff`, `tech`, `admin`, ou `billing`, `infra`, `network`). Mots de passe de 12 caractères au moins,
   hachés (PBKDF2-SHA256) ; double authentification par compte, obligatoire pour tous avec `-require-2fa` ; 5 essais de connexion puis un toutes les 12 s ; sessions fermées après 2 h d'inactivité, au changement de mot de passe et à la désactivation.
 - **Formulaires** : jeton CSRF, vérification de l'origine, cookies `HttpOnly` et `SameSite=Strict`.
-- **Navigateur** : aucun JavaScript, politique CSP stricte, pas d'affichage dans un cadre.
+- **Navigateur** : un seul script, servi par Cairn, sur les pages des comptes connectés ; aucun sur la connexion ni la page de statut ; politique CSP stricte, pas d'affichage dans un cadre.
 - **API** : un jeton par outil, limité à ses droits, avec date d'expiration ; seule l'empreinte SHA-256 est stockée ; 10 requêtes par seconde.
 - **Actions** : plan affiché, identifiant à retaper, entrée au journal avant et après chaque écriture ; rien n'est fait si MongoDB est injoignable.
 

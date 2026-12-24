@@ -237,7 +237,10 @@ Chaque action relit les sources, montre le plan, demande de retaper
 l'identifiant concerné, puis s'inscrit au journal (intention avant, résultat après, au nom du compte).
 Les formulaires sont protégés (jeton CSRF, même origine), les sessions expirent après 2 h d'inactivité
 et se ferment quand le mot de passe change ou que le compte est désactivé.
-Rendu côté serveur, une seule feuille de style (thèmes clair et sombre selon le système, polices embarquées), aucun JavaScript.
+Rendu côté serveur, une feuille de style (thèmes clair et sombre selon le système, polices embarquées), et un seul petit script, sans dépendance, pour les suggestions de la recherche (la console fonctionne sans lui).
+
+**Recherche.** Dès deux caractères, le champ en haut de chaque page propose les clients, services, serveurs, machines virtuelles et
+domaines qui correspondent, y compris par adresse IP. Flèches pour choisir, Entrée pour ouvrir, Échap pour fermer. Chacun ne voit que ce que son rôle peut ouvrir.
 
 **Redémarrer un serveur.** Le bouton « Redémarrer… » de la fiche d'un serveur Pterodactyl ou Pelican (rôle Technicien ou Administrateur)
 montre l'état actuel, demande de retaper l'identifiant, envoie l'ordre une seule fois, puis vérifie sur le panel que le serveur est reparti.

@@ -1,5 +1,5 @@
 // Package web serves the Cairn console and its API: server-rendered HTML,
-// one stylesheet, no JavaScript. Each page asks for a permission, which
+// one stylesheet, one small script for the search suggestions. Each page asks for a permission, which
 // the account's roles give or not (store/perms.go). Actions
 // need an account, a same-origin form with a CSRF token, and are written
 // to the audit log.
@@ -8,7 +8,9 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
@@ -85,6 +87,7 @@ type Server struct {
 	challenges   challenges
 	busy         sync.Mutex // one action on the sources at a time
 	status       statusState
+	suggestIndex suggestIndex
 	bg           sync.WaitGroup
 	hadAccounts  atomic.Bool
 }
@@ -157,6 +160,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /{$}", s.dashboard)
 	mux.HandleFunc("GET /changements", s.changes) // filtered by role
 	mux.HandleFunc("GET /recherche", s.search)    // results filtered by role
+	mux.HandleFunc("GET /recherche/suggestions", s.suggest)
 	mux.HandleFunc("GET /anomalies", s.space(store.PermIssues, s.anomalies))
 
 	// Facturation.
@@ -288,11 +292,18 @@ func legacyRedirect(old, now string) http.Handler {
 	})
 }
 
+const csp = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+
+// cspSuggest also lets static/suggest.js run and ask Cairn. Only the pages
+// of a logged-in account have it: the login page, the status page and a
+// console without accounts run no script.
+const cspSuggest = csp + "; script-src 'self'; connect-src 'self'"
+
 // securityHeaders: no script may run, nothing may frame the console.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", csp)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
@@ -319,6 +330,17 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 		}()
 		next.ServeHTTP(w, r)
 	})
+}
+
+// assetURL is the address of a file of assets/static with a mark of its
+// content: browsers keep it, and take the new one after an update.
+func assetURL(name string) (string, error) {
+	b, err := assets.ReadFile("assets/static/" + name)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return "/static/" + name + "?v=" + hex.EncodeToString(sum[:6]), nil
 }
 
 func cacheStatic(next http.Handler) http.Handler {
@@ -456,6 +478,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 		s.Logf("web: render %s: %v", page, err)
 		http.Error(w, "erreur interne", http.StatusInternalServerError)
 		return
+	}
+	if !v.Viewer.Anonymous {
+		w.Header().Set("Content-Security-Policy", cspSuggest)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")

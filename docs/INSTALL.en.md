@@ -178,7 +178,7 @@ What Cairn does by itself:
 - **Accounts and roles**: each account opens only what its role allows (`ceo`, `accountant`, `staff`, `tech`, `admin`, or `billing`, `infra`, `network`). Passwords of at least 12 characters,
   hashed (PBKDF2-SHA256); two-factor login per account, mandatory for all with `-require-2fa`; 5 sign-in attempts, then one every 12 s; sessions closed after 2 h of inactivity, on password change and on disabling.
 - **Forms**: CSRF token, origin check, `HttpOnly` and `SameSite=Strict` cookies.
-- **Browser**: no JavaScript, strict CSP, no framing.
+- **Browser**: a single script, served by Cairn, on the pages of logged-in accounts; none on the login or status page; strict CSP, no framing.
 - **API**: one token per tool, limited to its scopes, with an expiry date; only the SHA-256 fingerprint is stored; 10 requests per second.
 - **Actions**: plan shown, ID to retype, audit entry before and after each write; nothing is done if MongoDB cannot be reached.
 

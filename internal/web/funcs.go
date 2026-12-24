@@ -37,6 +37,7 @@ func (s *Server) funcs() template.FuncMap {
 		"pct":         pct,
 		"rate":        rateLabel,
 		"icon":        icon,
+		"asset":       assetURL,
 		"join":        strings.Join,
 		"negate":      func(c finance.Cents) finance.Cents { return -c },
 		"pathEsc":     url.PathEscape,
