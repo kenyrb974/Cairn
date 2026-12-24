@@ -133,7 +133,7 @@ func TestLanguageSwitch(t *testing.T) {
 		}
 	}
 	// The cookie switches the console to English; French stays the default.
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := local(httptest.NewRequest(http.MethodGet, "/", nil))
 	req.AddCookie(&http.Cookie{Name: langCookie, Value: "en"})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,8 +35,39 @@ type Operator interface {
 // a write half done is worse than a slow page.
 const actionTimeout = 110 * time.Second
 
-func detached(r *http.Request) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(r.Context()), actionTimeout)
+func (s *Server) detached(r *http.Request) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), actionTimeout)
+	if s.Base == nil {
+		return ctx, cancel
+	}
+	stop := context.AfterFunc(s.Base, cancel)
+	return ctx, func() { stop(); cancel() }
+}
+
+// background runs fn after the page was answered. Wait waits for it, and
+// a panic in it does not stop Cairn.
+func (s *Server) background(fn func()) {
+	s.bg.Add(1)
+	go func() {
+		defer s.bg.Done()
+		defer func() {
+			if v := recover(); v != nil {
+				s.Logf("web: panic in the background: %v\n%s", v, debug.Stack())
+			}
+		}()
+		fn()
+	}()
+}
+
+// Wait returns when the work started by the pages is over, or with ctx.
+// Call it after the HTTP server has stopped.
+func (s *Server) Wait(ctx context.Context) {
+	done := make(chan struct{})
+	go func() { s.bg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
 }
 
 var errBusy = errors.New("une autre action est en cours, réessaie dans un instant")
@@ -74,6 +106,8 @@ func actionErrorFR(err error) string {
 		return "Rien à faire : le service et le serveur sont déjà dans cet état."
 	case errors.Is(err, action.ErrAborted):
 		return "Confirmation incorrecte : rien n'a été fait."
+	case errors.Is(err, action.ErrUnknownOutcome):
+		return "Résultat inconnu : la source n'a pas répondu et son état n'a pas pu être relu. Vérifie-la avant de recommencer."
 	case errors.Is(err, errBusy), errors.Is(err, errNoOperator):
 		return err.Error()
 	}
@@ -136,10 +170,10 @@ func (s *Server) runAction(ctx context.Context, op action.Op, ref, actor, confir
 		res.Error = actionErrorFR(err)
 	}
 	if res.Status == "failed" || res.Status == "billing_only" {
-		go s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, string(op), ref, res.Error)
+		s.background(func() { s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, string(op), ref, res.Error) })
 	}
 	if asked >= 1 && res.Status != "refused" {
-		go s.refreshQuietly() // the stored inventory shows the new state
+		s.background(s.refreshQuietly) // the stored inventory shows the new state
 	}
 	return res
 }
@@ -198,7 +232,7 @@ func (s *Server) actionRun(w http.ResponseWriter, r *http.Request) {
 	}
 	ref := r.PathValue("ref")
 	v := viewerOf(r)
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	res := s.runAction(ctx, op, ref, v.Name(), r.PostFormValue("confirm_service"), r.PostFormValue("confirm_server"), v.CanWrite(store.RoleInfra))
 	f := &flash{Lines: res.Output}
@@ -225,7 +259,11 @@ func (s *Server) refreshQuietly() {
 	if s.Operator == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
+	base := s.Base
+	if base == nil {
+		base = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(base, actionTimeout)
 	defer cancel()
 	inv := s.Operator.Collect(ctx)
 	if err := s.Store.SaveInventory(ctx, inv); err != nil {
@@ -248,17 +286,19 @@ func (s *Server) refreshInventory(ctx context.Context, actor string) (*core.Inve
 	inv := s.Operator.Collect(ctx)
 	if err := s.Store.SaveInventory(ctx, inv); err != nil {
 		s.auditEvent(ctx, actor, "inventory.refresh", "inventory", store.StepFailed, err.Error())
-		go s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, "inventory.refresh", "inventory", err.Error())
+		s.background(func() {
+			s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, "inventory.refresh", "inventory", err.Error())
+		})
 		return nil, err
 	}
 	s.auditEvent(ctx, actor, "inventory.refresh", "inventory", store.StepDone,
 		fmt.Sprintf("%d services, %d serveurs, %d source(s) en erreur", len(inv.Services), len(inv.Servers), len(inv.Errors)))
-	go s.Alerts.Inventory(context.WithoutCancel(ctx), inv)
+	s.background(func() { s.Alerts.Inventory(context.WithoutCancel(ctx), inv) })
 	return inv, nil
 }
 
 func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	inv, err := s.refreshInventory(ctx, viewerOf(r).Name())
 	if err != nil {
@@ -423,7 +463,7 @@ func (s *Server) entryAdd(w http.ResponseWriter, r *http.Request) {
 		"reference": &in.Reference, "node": &in.Node, "category": &in.Category, "note": &in.Note} {
 		*p = r.PostFormValue(k)
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	e, err := s.appendEntry(ctx, viewerOf(r).Name(), in)
 	if err != nil {
@@ -482,7 +522,7 @@ func (s *Server) cancelEntry(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	c, err := s.cancelLedgerEntry(ctx, viewerOf(r).Name(), e.Seq, r.PostFormValue("reason"), r.PostFormValue("confirm"))
 	if err != nil {
@@ -507,6 +547,7 @@ type syncOut struct {
 	Source   string `json:"source"`
 	Added    int    `json:"added"`
 	Skipped  int    `json:"skipped"`
+	Zero     int    `json:"zero"` // free invoices, no receipt written
 	Unplaced int    `json:"unplaced"`
 	Error    string `json:"error,omitempty"`
 }
@@ -537,11 +578,11 @@ func (s *Server) importPayments(ctx context.Context, actor string) ([]syncOut, e
 	inv := s.Operator.Collect(ctx) // to place payments on nodes and offers
 	var out []syncOut
 	for _, r := range finance.Sync(ctx, l, sources, inv, settings, time.Time{}, s.Loc) {
-		o := syncOut{Source: r.Source, Added: r.Added, Skipped: r.Skipped, Unplaced: r.Unplaced}
+		o := syncOut{Source: r.Source, Added: r.Added, Skipped: r.Skipped, Zero: r.Zero, Unplaced: r.Unplaced}
 		step := store.StepDone
 		if r.Err != nil {
 			o.Error, step = r.Err.Error(), store.StepFailed
-			go s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, "finance.sync", r.Source, o.Error)
+			s.background(func() { s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, "finance.sync", r.Source, o.Error) })
 		}
 		s.auditEvent(ctx, actor, "finance.sync", r.Source, step, fmt.Sprintf("%d ajoutées, %d déjà inscrites %s", r.Added, r.Skipped, o.Error))
 		out = append(out, o)
@@ -550,7 +591,7 @@ func (s *Server) importPayments(ctx context.Context, actor string) ([]syncOut, e
 }
 
 func (s *Server) syncPayments(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	res, err := s.importPayments(ctx, viewerOf(r).Name())
 	if err != nil {
@@ -559,6 +600,9 @@ func (s *Server) syncPayments(w http.ResponseWriter, r *http.Request) {
 		f := &flash{Tone: "ok", Title: "Paiements importés."}
 		for _, o := range res {
 			l := fmt.Sprintf("%s : %d ajoutée(s), %d déjà inscrite(s), %d sans machine identifiée", o.Source, o.Added, o.Skipped, o.Unplaced)
+			if o.Zero > 0 {
+				f.Lines = append(f.Lines, fmt.Sprintf("%s : %d facture(s) à 0 € ignorée(s)", o.Source, o.Zero))
+			}
 			if o.Error != "" {
 				f.Tone = "warn"
 				l += " ; erreur : " + o.Error

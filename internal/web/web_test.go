@@ -17,9 +17,16 @@ import (
 	"github.com/kenyrb974/cairn/internal/store/memory"
 )
 
+// local makes a request look like a browser on the machine of Cairn, the
+// only one that may read the console before any account exists.
+func local(r *http.Request) *http.Request {
+	r.Host, r.RemoteAddr = "127.0.0.1:8080", "127.0.0.1:50000"
+	return r
+}
+
 func get(t *testing.T, h http.Handler, path string) (*http.Response, string) {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req := local(httptest.NewRequest(http.MethodGet, path, nil))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	res := rec.Result()
@@ -110,7 +117,7 @@ func TestSecurityHeadersAndReadOnly(t *testing.T) {
 	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch} {
 		for _, p := range []string{"/", "/facturation/services", "/nope"} {
 			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, httptest.NewRequest(m, p, strings.NewReader("x=1")))
+			h.ServeHTTP(rec, local(httptest.NewRequest(m, p, strings.NewReader("x=1"))))
 			if rec.Code != http.StatusMethodNotAllowed {
 				t.Errorf("%s %s: status %d, want 405", m, p, rec.Code)
 			}

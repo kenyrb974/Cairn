@@ -85,7 +85,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusUnprocessableEntity, "account", s.accountView(r, fmt.Sprintf("Mot de passe trop court : %d caractères au moins.", store.MinPasswordLen), ""))
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	err = s.audited(ctx, v.Name(), "user.password", "user:"+v.Name(), "changé par l'utilisateur", func() error {
 		return us.SetPassword(ctx, v.Name(), hash)
@@ -182,7 +182,7 @@ func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 		s.tokenFormError(w, r, "Jeton refusé : "+err.Error())
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	if err := s.audited(ctx, actor, "token.create", "token:"+t.ID, fmt.Sprintf("name=%s scopes=%s", t.Name, strings.Join(t.Scopes, ",")), func() error {
 		return ts.CreateToken(ctx, t)
@@ -210,7 +210,7 @@ func (s *Server) tokenRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	err := s.audited(ctx, viewerOf(r).Name(), "token.revoke", "token:"+id, "", func() error {
 		return ts.RevokeToken(ctx, id, s.Now().UTC())
@@ -306,7 +306,7 @@ func (s *Server) userCreate(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusUnprocessableEntity, "users", v)
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	err = s.audited(ctx, actor, "user.create", "user:"+u.Name, "roles="+strings.Join(u.Roles, ","), func() error {
 		return us.CreateUser(ctx, u)
@@ -352,7 +352,7 @@ func (s *Server) userDisable(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	if err := s.audited(ctx, viewerOf(r).Name(), "user.disable", "user:"+name, "", func() error {
 		return us.DisableUser(ctx, name, s.Now().UTC())
@@ -361,7 +361,20 @@ func (s *Server) userDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.sessions.dropUser(name)
-	s.notify(r, &flash{Tone: "ok", Title: "Compte « " + name + " » désactivé : ses sessions sont fermées. Il reste dans le journal."})
+	f := &flash{Tone: "ok", Title: "Compte « " + name + " » désactivé : ses sessions sont fermées. Il reste dans le journal."}
+	if ts, ok := s.Store.(store.TokenStore); ok {
+		list, err := ts.ListTokens(ctx)
+		if err != nil {
+			s.Logf("web: tokens: %v", err)
+		}
+		for _, t := range list {
+			if t.CreatedBy == name && t.Active(s.Now()) {
+				f.Tone = "warn"
+				f.Lines = append(f.Lines, fmt.Sprintf("Le jeton d'API « %s » (%s) créé par ce compte reste valable : révoque-le dans Système › Jetons s'il ne doit plus servir.", t.Name, t.ID))
+			}
+		}
+	}
+	s.notify(r, f)
 	http.Redirect(w, r, "/systeme/comptes", http.StatusSeeOther)
 }
 
@@ -376,7 +389,7 @@ func (s *Server) userReset(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	ctx, cancel := detached(r)
+	ctx, cancel := s.detached(r)
 	defer cancel()
 	if err := s.audited(ctx, viewerOf(r).Name(), "user.password", "user:"+name, "réinitialisé par un administrateur", func() error {
 		return us.SetPassword(ctx, name, hash)

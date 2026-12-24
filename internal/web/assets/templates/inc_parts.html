@@ -94,7 +94,7 @@
     <td>{{.Actor}}</td>
     <td>{{.Action}}</td>
     <td class="mono">{{.Target}}</td>
-    <td>{{if eq (print .Step) "done"}}<span class="badge badge-ok">Réussie</span>{{else if eq (print .Step) "failed"}}<span class="badge badge-bad">Échec</span>{{else}}<span class="badge badge-info">Intention</span>{{end}}</td>
+    <td>{{if eq (print .Step) "done"}}<span class="badge badge-ok">Réussie</span>{{else if eq (print .Step) "failed"}}<span class="badge badge-bad">Échec</span>{{else if eq (print .Step) "unknown"}}<span class="badge badge-warn">Résultat inconnu</span>{{else}}<span class="badge badge-info">Intention</span>{{end}}</td>
     <td class="wrap muted">{{dash .Detail}}</td>
   </tr>
   {{end}}

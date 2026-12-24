@@ -17,6 +17,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/alert"
@@ -48,7 +49,8 @@ type Server struct {
 	// an action never touch the sources at the same time.
 	Busy *sync.Mutex
 	// BehindTLSProxy: a reverse proxy terminates TLS in front of Cairn, so
-	// cookies are marked Secure although the request arrives in plain HTTP.
+	// cookies are marked Secure although the request arrives in plain HTTP,
+	// and the visitor's address is the last one of X-Forwarded-For.
 	BehindTLSProxy bool
 	// Lang is the default language of the console, "fr" when empty; each
 	// user can switch with the link at the bottom of the menu.
@@ -59,6 +61,9 @@ type Server struct {
 	RequireTOTP bool
 	// Alerts receives failed actions and each saved inventory (nil: none).
 	Alerts *alert.Monitor
+	// Base, when it ends, makes the actions stop at their next step: Cairn
+	// is being stopped. Nil: never.
+	Base context.Context
 
 	pages        map[string]*template.Template
 	limiter      *limiter
@@ -66,6 +71,8 @@ type Server struct {
 	sessions     sessions
 	challenges   challenges
 	busy         sync.Mutex // one action on the sources at a time
+	bg           sync.WaitGroup
+	hadAccounts  atomic.Bool
 }
 
 // actionLock is held while an action touches the sources.
@@ -186,6 +193,20 @@ func (s *Server) Handler() (http.Handler, error) {
 	root.Handle("/api/", s.apiHandler()) // bearer tokens, not console sessions
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write([]byte("ok\n"))
+	})
+	// /healthz: the process answers. /readyz: its database does too.
+	root.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		if p, ok := s.Store.(interface{ Ping(context.Context) error }); ok {
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			defer cancel()
+			if err := p.Ping(ctx); err != nil {
+				s.Logf("web: readyz: %v", err)
+				http.Error(w, "store unavailable", http.StatusServiceUnavailable)
+				return
+			}
+		}
 		w.Write([]byte("ok\n"))
 	})
 	root.Handle("/", s.identify(mux))
