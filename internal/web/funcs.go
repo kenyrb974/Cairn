@@ -40,6 +40,9 @@ func (s *Server) funcs() template.FuncMap {
 		"ips":         joinIPs,
 		"pct":         pct,
 		"rate":        rateLabel,
+		"rates":       ratesLabel,
+		"missing":     missingLabel,
+		"sizeGB":      func(f float64) string { return percentText(f) + " Go" },
 		"icon":        icon,
 		"asset":       static.URL,
 		"join":        strings.Join,
@@ -132,7 +135,7 @@ func (s *Server) funcsFor(lang string) template.FuncMap {
 		return m
 	}
 	m["tr"] = c.value
-	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "stateLabel", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "powerLabel", "machineType", "hostMethod", "problemLabel", "lineText", "stay"} {
+	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "stateLabel", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "powerLabel", "machineType", "hostMethod", "problemLabel", "lineText", "stay", "missing", "rates", "sizeGB"} {
 		if fn, ok := m[name]; ok {
 			m[name] = translated(fn, c)
 		}

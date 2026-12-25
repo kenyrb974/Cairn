@@ -118,8 +118,45 @@ fictifs écrits d'après les normes, pas encore avec un vrai export de Shine ou 
 - Ni le fichier ni l'IBAN ne sont conservés. Les opérations en attente ou dans une autre devise que l'euro sont laissées de côté.
 - Fichier de 5 Mo et 20 000 opérations au plus.
 
-## 7. Limites connues
+## 7. Prix des offres et cotisations à déclarer
 
+**Comptabilité › Offres et prix** part de ce qu'une offre coûte et donne le prix à demander :
+
+```
+coût  = part de la machine + part des charges récurrentes + coût propre à l'offre
+prix  = (coût × (1 + marge) + frais fixes de paiement) ÷ (1 − cotisations − part variable)
+```
+
+- **Part de la machine** : taille de l'offre ÷ « Go à vendre » de la machine (`capacity_gb`). C'est la mémoire que tu comptes vendre,
+  ou l'espace disque pour de l'hébergement web : l'offre et sa machine doivent utiliser la même unité.
+- **Part des charges récurrentes** : répartie entre les machines selon leur coût. Vendre tous les Go prévus couvre donc toutes les charges ;
+  en vendre moins laisse un manque, d'où l'intérêt d'une capacité réaliste. Une machine sans coût ne porte aucune charge.
+- **Arrondi** : au centime, au ,49 ou ,99 supérieur, ou au ,99 supérieur.
+- **Calculé ou forcé** : un prix calculé suit les charges, la marge et le taux de cotisations ; un prix forcé ne bouge que si tu le changes.
+  Quand un réglage change des prix calculés, Cairn donne la liste juste après l'enregistrement.
+- **ACRE** : avant sa fin, la page montre les prix au taux suivant. « Essayer » calcule avec une autre marge ou un autre taux, sans rien enregistrer.
+
+Exemple : coût 5 €, marge 30 %, frais 0,20 € et 1 % : 7,58 € à 10,6 % de cotisations, donc 7,99 € ; 8,06 € à 15,9 %, donc 8,49 €.
+
+```json
+"pricing": {"margin": 30, "payment_fee": "0,20", "rounding": "49_99"},
+"nodes":  [{"name": "eu1", "rent": "64,99", "capacity_gb": 64}],
+"offers": [{"name": "Minecraft 6 Go", "node": "eu1", "size_gb": 6, "price_mode": "calculated"},
+           {"name": "FiveM 8 Go", "node": "eu1", "size_gb": 8, "price": "17,99", "margin": 40, "extra_cost": "1"}]
+```
+
+Cairn **n'écrit pas** ces prix dans la facturation. La CFE, les achats ponctuels et l'impôt hors versement libératoire ne sont pas dans le coût.
+API : `GET /api/v1/finance/prices`.
+
+**Comptabilité › Cotisations** donne, par période, le chiffre d'affaires à déclarer à l'URSSAF, le taux, l'estimation et la date limite
+(réglage `dues`, section 5). La déclaration reste à faire sur le site de l'URSSAF.
+
+**Rentabilité › Retour sur tes frais** divise ce qu'il reste à récupérer depuis la première écriture du livre par le résultat moyen des
+trois derniers mois terminés.
+
+## 8. Limites connues
+
+- Un remboursement partiel fait dans la facturation peut ne pas arriver dans le livre : inscris-le à la main, en montant négatif.
 - Remboursements WHMCS non importés : les saisir avec `cairn finance cancel` ou `add-receipt` négatif.
 - L'ordre des numéros suit l'ordre d'inscription ; l'affichage du livre est trié par date
   d'encaissement. Un paiement importé en retard reçoit donc un numéro plus grand qu'un paiement
@@ -129,7 +166,7 @@ fictifs écrits d'après les normes, pas encore avec un vrai export de Shine ou 
 - Plafond micro (services) 83 600 € et franchise TVA services 37 500 € (seuil majoré 41 250 €),
   d'après economie.gouv.fr : valeurs à garder à jour dans `finance.json`.
 
-## 8. Hors périmètre
+## 9. Hors périmètre
 
 Émission de factures, TVA collectée et déclarations : ce sont les rôles de la facturation et
 de l'URSSAF. Les statuts au réel (EI, SASU, EURL) demandent un autre modèle de calcul et

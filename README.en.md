@@ -143,6 +143,9 @@ go run ./cmd/cairn finance cancel -seq 12 -reason "duplicate"   # cancelling ent
 go run ./cmd/cairn finance verify             # checks that nothing was changed
 ```
 
+**Offers and prices** works out the cost of each offer from its size, then its price from your margin, fees and contributions (or keeps the price
+you force). **Contributions** lists the revenue to declare to URSSAF for each period, with the estimate and the deadline.
+
 In the console, four pages follow who pays, when and with what: **To pay** (URSSAF and CFE deadlines computed from the `dues`
 section of `finance.json`, supplier bills, one-off or repeating), **Unpaid by customers** (pending invoices of ClientXCMS and WHMCS, and
 expected payments entered by hand), **Payments made and received** (by method and by card or account) and **Bank** (Shine OFX and Vivid Business CAMT.053 statements,

@@ -26,6 +26,7 @@
 {{range $d.Report.Alerts}}<div class="banner banner-warn">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
 
 <div class="kpis-money">{{template "kpis" $d.KPIs}}</div>
+{{if $d.Payback}}<div class="kpis-money">{{template "kpis" $d.Payback}}</div>{{end}}
 
 <section class="card">
   <header class="card-head">

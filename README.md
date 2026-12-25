@@ -151,6 +151,11 @@ go run ./cmd/cairn finance verify             # vérifie que rien n'a été modi
 
 Permissions en plus : `invoices:index` pour ClientXCMS, `GetInvoices` et `GetInvoice` pour WHMCS.
 
+Deux pages aident à fixer tes prix et à déclarer :
+
+- **Offres et prix** : coût de chaque offre selon sa taille, prix calculé avec ta marge, les frais et les cotisations, ou prix forcé, et ce qu'il te reste.
+- **Cotisations** : chiffre d'affaires à déclarer à l'URSSAF, taux, estimation et date limite de chaque période.
+
 Dans la console, quatre pages suivent qui paye, quand et avec quoi :
 
 - **À payer** : échéances URSSAF et CFE calculées depuis `finance.json` (section `dues`), factures fournisseurs, une fois ou répétées.

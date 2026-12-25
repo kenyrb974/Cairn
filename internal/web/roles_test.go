@@ -40,6 +40,8 @@ func TestRolesOnEveryPage(t *testing.T) {
 		ticketsPath:                       {ceo, staff},
 		"/facturation/croissance":         {ceo, accountant, staff, billing},
 		"/facturation/a-payer":            {ceo, accountant, billing},
+		"/facturation/prix":               {ceo, accountant, billing},
+		"/facturation/cotisations":        {ceo, accountant, billing},
 		"/facturation/impayes":            {ceo, accountant, billing},
 		"/facturation/reglements":         {ceo, accountant, billing},
 		"/facturation/banque":             {ceo, accountant, billing},

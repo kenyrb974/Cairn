@@ -84,6 +84,7 @@ func (s *Server) apiRoutes() []apiRoute {
 				{Name: "node", Desc: "machine de la configuration des finances"}, {Name: "offer", Desc: "offre de la configuration des finances"}, {Name: "source", Desc: "source de facturation, ex. clientxcms:main"}, {Name: "category", Desc: "catégorie de charges"}}, Out: reportOut{}, Handler: s.apiReport},
 		{Path: "/api/v1/finance/ledger", Scope: store.PermFinance, Summary: "Livre des recettes ou registre des achats, dans l'ordre du livre", List: true,
 			Params: []apiParam{{Name: "kind", Desc: "registre", Enum: []string{"receipt", "purchase", "levy"}}, {Name: "from", Desc: "premier jour AAAA-MM-JJ"}, {Name: "to", Desc: "dernier jour AAAA-MM-JJ"}, pQ}, Out: finance.Entry{}, Handler: s.apiLedger},
+		{Path: "/api/v1/finance/prices", Scope: store.PermFinance, Summary: "Offres : coût, prix calculé, prix retenu (forcé ou calculé) et ce qu'il en reste, par mois", List: true, Out: finance.Quote{}, Handler: s.apiPrices},
 		{Path: "/api/v1/finance/dues", Scope: store.PermFinance, Summary: "Échéances : ce qu'il faut payer (URSSAF, CFE, fournisseurs) et les paiements attendus saisis dans Cairn", List: true,
 			Params: []apiParam{{Name: "state", Desc: "état", Enum: []string{"late", "open", "partial", "paid", "skipped"}}}, Out: finance.Due{}, Handler: s.apiDues},
 		{Path: "/api/v1/finance/debtors", Scope: store.PermFinance, Summary: "Clients qui doivent encore payer, les plus en retard d'abord", List: true, Out: finance.Debtor{}, Handler: s.apiDebtors},

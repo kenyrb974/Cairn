@@ -23,6 +23,15 @@
   </section>
 
   <section class="card">
+    <header class="card-head"><h2 id="prix">Calcul des prix</h2><span class="muted small">Cairn part du coût de l'offre et ajoute la marge, les frais et les cotisations</span></header>
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Marge voulue, en % du coût</span><input name="margin" value="{{$v.Get "margin"}}" inputmode="decimal" placeholder="30"></label>
+      <label class="field"><span class="field-label">Frais fixes par paiement (€)</span><input name="payment_fee" value="{{$v.Get "payment_fee"}}" inputmode="decimal" placeholder="0,25"></label>
+      <label class="field"><span class="field-label">Arrondi</span><select name="rounding">{{template "options" $d.Rounding}}</select></label>
+    </div>
+  </section>
+
+  <section class="card">
     <header class="card-head"><h2>CFE</h2><span class="muted small">Le dernier avis suffit ; sinon base et taux de ta commune</span></header>
     <div class="form-grid">
       <label class="field"><span class="field-label">Montant du dernier avis (€)</span><input name="cfe_last" value="{{$v.Get "cfe_last"}}" inputmode="decimal"></label>
@@ -47,7 +56,7 @@
     <header class="card-head"><h2 id="couts">Tes machines et leur coût par mois</h2></header>
     <div class="table-wrap">
     <table class="table table-form">
-      <thead><tr><th>Nom</th><th>Panel</th><th>Loyer (€)</th><th>Licence (€)</th><th>Autre (€)</th><th>Depuis</th><th>Jusqu'au</th><th>Machine lue par Cairn</th></tr></thead>
+      <thead><tr><th>Nom</th><th>Panel</th><th>Loyer (€)</th><th>Licence (€)</th><th>Autre (€)</th><th>Go à vendre</th><th>Depuis</th><th>Jusqu'au</th><th>Machine lue par Cairn</th></tr></thead>
       <tbody>
       {{range $d.Nodes}}<tr>
         <td><input name="node_name" value="{{index . "name" | print}}" aria-label="Nom" maxlength="100"></td>
@@ -55,6 +64,7 @@
         <td><input name="node_rent" value="{{index . "rent" | print}}" aria-label="Loyer (€)" inputmode="decimal"></td>
         <td><input name="node_license" value="{{index . "license" | print}}" aria-label="Licence (€)" inputmode="decimal"></td>
         <td><input name="node_other" value="{{index . "other" | print}}" aria-label="Autre (€)" inputmode="decimal"></td>
+        <td><input name="node_capacity" value="{{index . "capacity" | print}}" aria-label="Go à vendre" inputmode="decimal"></td>
         <td><input type="date" name="node_since" value="{{index . "since" | print}}" aria-label="Depuis"></td>
         <td><input type="date" name="node_until" value="{{index . "until" | print}}" aria-label="Jusqu'au"></td>
         <td><input name="node_inventory" value="{{index . "inventory" | print}}" list="machines" aria-label="Machine lue par Cairn" maxlength="200"></td>
@@ -64,23 +74,30 @@
     </div>
     <datalist id="machines">{{range $d.Machines}}<option value="{{print .Value}}">{{print .Label}}</option>{{end}}</datalist>
   </section>
+  <p class="hint">{{icon "cpu"}}<span>« Go à vendre » : la mémoire que tu comptes vendre sur la machine, ou l'espace disque pour de l'hébergement web. Le coût se partage entre les offres selon leur taille, dans la même unité.</span></p>
 
   <section class="card flush">
-    <header class="card-head"><h2>Tes offres</h2></header>
+    <header class="card-head"><h2 id="offres">Tes offres</h2></header>
     <div class="table-wrap">
     <table class="table table-form">
-      <thead><tr><th>Nom</th><th>Prix par mois (€)</th><th>Machine</th><th>Références des produits (séparées par des virgules)</th></tr></thead>
+      <thead><tr><th>Nom</th><th>Machine</th><th>Taille (Go)</th><th>Type de prix</th><th>Prix forcé (€ par mois)</th><th>Marge à part (%)</th><th>Coût propre (€ par mois)</th><th>Références des produits (séparées par des virgules)</th></tr></thead>
       <tbody>
       {{range $d.Offers}}<tr>
         <td><input name="offer_name" value="{{index . "name" | print}}" aria-label="Nom" maxlength="100"></td>
-        <td><input name="offer_price" value="{{index . "price" | print}}" aria-label="Prix par mois (€)" inputmode="decimal"></td>
         <td><input name="offer_node" value="{{index . "node" | print}}" aria-label="Machine" maxlength="100"></td>
+        <td><input name="offer_size" value="{{index . "size" | print}}" aria-label="Taille (Go)" inputmode="decimal"></td>
+        <td><select name="offer_mode" aria-label="Type de prix"><option value="">Forcé</option><option value="calculated"{{if eq (index . "mode" | print) "calculated"}} selected{{end}}>Calculé</option></select></td>
+        <td><input name="offer_price" value="{{index . "price" | print}}" aria-label="Prix forcé (€ par mois)" inputmode="decimal"></td>
+        <td><input name="offer_margin" value="{{index . "margin" | print}}" aria-label="Marge à part (%)" inputmode="decimal"></td>
+        <td><input name="offer_extra" value="{{index . "extra" | print}}" aria-label="Coût propre (€ par mois)" inputmode="decimal"></td>
         <td><input name="offer_products" value="{{index . "products" | print}}" aria-label="Références des produits" placeholder="clientxcms:main:3"></td>
       </tr>{{end}}
       </tbody>
     </table>
     </div>
   </section>
+
+  <p class="hint">{{icon "receipt"}}<span>Un prix calculé suit tes charges, ta marge et ton taux de cotisations. Un prix forcé ne bouge que si tu le changes ; Cairn montre quand même le prix calculé à côté.</span></p>
 
   <section class="card flush">
     <header class="card-head"><h2>Tes autres charges de chaque mois</h2><span class="muted small">Domaine, assurance, logiciel…</span></header>

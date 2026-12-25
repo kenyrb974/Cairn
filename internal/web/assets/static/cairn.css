@@ -407,6 +407,7 @@ input[type="month"], input[type="date"] { width: 150px; }
 input[type="time"] { width: 122px; }
 .table-form input { width: 100%; min-width: 90px; }
 .table-form input[type="date"] { min-width: 135px; }
+.table-form input[name$="_name"] { min-width: 150px; }
 .form fieldset { min-width: 0; }
 .filters select { max-width: 220px; }
 input, select {
