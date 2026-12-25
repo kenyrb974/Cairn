@@ -1,0 +1,45 @@
+{{define "content"}}
+{{$d := .Data}}{{$e := $d.Entry}}{{$in := $d.In}}
+<div class="grid grid-1-1">
+  <section class="card">
+    <header class="card-head"><h2>Écriture n°{{$e.Seq}}</h2></header>
+    <dl class="facts">
+      <div><dt>Date</dt><dd>{{day $e.Date}}</dd></div>
+      <div><dt>Client</dt><dd>{{print $e.Party}}</dd></div>
+      <div><dt>Montant</dt><dd class="strong">{{money $e.Amount}}</dd></div>
+      <div><dt>Mode</dt><dd>{{method $e.Method}}</dd></div>
+      <div><dt>Pièce</dt><dd>{{dash (print $e.Reference)}}</dd></div>
+      {{if $d.Given.Count}}<div><dt>Déjà remboursé</dt><dd>{{money $d.Given.Amount}}</dd></div>
+      <div><dt>Reste</dt><dd class="strong">{{money $d.Left}}</dd></div>{{end}}
+    </dl>
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>Inscrire un remboursement</h2></header>
+    {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    {{if not $d.Can}}
+    <p>Seule une recette ni annulée ni déjà remboursée en entier peut être remboursée.</p>
+    <div class="toolbar"><a class="btn btn-ghost" href="/facturation/livre">Retour au livre</a></div>
+    {{else}}
+    <form class="form form-grid" method="post" action="/facturation/livre/{{$e.Seq}}/rembourser">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <input type="hidden" name="known" value="{{$in.Known}}">
+      {{with $in.Bank}}<input type="hidden" name="banque" value="{{.}}">{{end}}
+      <label class="field"><span class="field-label">Montant rendu (€)</span><input name="amount" value="{{$in.Amount}}" inputmode="decimal" placeholder="1,50" required></label>
+      <label class="field"><span class="field-label">Date du remboursement</span><input type="date" name="date" value="{{$in.Date}}" min="{{$e.Date.Format "2006-01-02"}}" max="{{$d.Today}}" required></label>
+      <label class="field"><span class="field-label">Mode de règlement</span>
+        <select name="method"><option value="">Comme le paiement</option>
+        {{range $d.Methods}}<option value="{{index . 0}}" {{if eq $in.Method (index . 0)}}selected{{end}}>{{index . 1}}</option>{{end}}</select></label>
+      <label class="field"><span class="field-label">Carte ou compte</span><input name="account" value="{{print $in.Account}}" list="comptes" maxlength="200" placeholder="Shine, Vivid, carte perso…"></label>
+      <label class="field"><span class="field-label">Pièce (n° d'avoir…), facultatif</span><input name="reference" value="{{print $in.Reference}}" maxlength="200"></label>
+      <label class="field field-full"><span class="field-label">Motif (écrit dans le livre)</span><input name="reason" value="{{print $in.Reason}}" maxlength="500" required></label>
+      {{template "accountList" $d.Accounts}}
+      <div class="toolbar field-full">
+        <button class="btn" type="submit">Inscrire le remboursement</button>
+        <a class="btn btn-ghost" href="/facturation/livre">Retour au livre</a>
+      </div>
+    </form>
+    <p class="hint">{{icon "lock"}}<span>Cairn n'envoie pas d'argent : il note un remboursement déjà fait. Le chiffre d'affaires et les cotisations baissent d'autant. Un avoir laissé sur le solde du client dans la boutique n'est pas un remboursement : ne l'inscris pas ici.</span></p>
+    {{end}}
+  </section>
+</div>
+{{end}}

@@ -475,6 +475,7 @@ type ledgerData struct {
 	ReceiptsURL   string
 	PurchasesURL  string
 	Cancelled     map[int64]bool // entries already cancelled
+	Refunds       map[int64]finance.Refunds
 	CanImport     bool
 }
 
@@ -552,6 +553,7 @@ func (s *Server) ledger(w http.ResponseWriter, r *http.Request) {
 			d.Cancelled[e.Cancels] = true
 		}
 	}
+	d.Refunds = finance.RefundsBySeq(all)
 	d.CanImport = s.Operator != nil
 	if err := finance.Verify(all); err != nil {
 		d.ChainErr = err.Error()

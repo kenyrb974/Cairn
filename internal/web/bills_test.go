@@ -40,6 +40,13 @@ func demoBills(t testing.TB, s *Server, st *memory.Store, now time.Time) {
 	settings, err := s.settings()
 	must(err)
 	l := &finance.Ledger{Store: st, Now: func() time.Time { return now }, Actor: "demo"}
+	for _, e := range slices.Backward(entries) {
+		if e.Refundable(finance.Refunds{}) && !e.Date.After(now) {
+			_, err := l.Refund(ctx, e.Seq, finance.Refund{Amount: 150, Date: day(0), Note: "panne de deux jours"})
+			must(err)
+			break
+		}
+	}
 	for _, d := range finance.BuildDues(nil, nil, settings, entries, day(0)) {
 		if d.Key == "urssaf@2026-09" {
 			_, err := l.PayDue(ctx, d, finance.DuePayment{Date: finance.Date{Time: time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)}, Amount: d.Amount, Method: "card", Account: "Shine", Settles: true})

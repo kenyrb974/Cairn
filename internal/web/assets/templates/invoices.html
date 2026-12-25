@@ -1,0 +1,51 @@
+{{define "content"}}
+{{$d := .Data}}{{$w := $.Viewer.CanWrite "finance"}}
+{{if or $w $d.Billing}}
+<div class="toolbar">
+  {{if and $w $d.CanRead}}
+  <form method="post" action="/facturation/import">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="back" value="/facturation/factures">
+    <button class="btn" type="submit">{{icon "refresh"}}Relire la facturation</button>
+  </form>
+  {{end}}
+  {{range $d.Billing}}<a class="btn btn-ghost" href="{{.URL}}" rel="noopener noreferrer" target="_blank">{{icon "link"}}<span>Ouvrir</span> {{print .Label}}</a>{{end}}
+</div>
+{{end}}
+{{range $d.Sources}}{{if .Error}}<div class="banner banner-warn">{{icon "alert"}}<div><strong>{{source .Source}} : lecture des impayés impossible.</strong> {{print .Error}}</div></div>{{end}}{{end}}
+<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>
+<form class="filters" method="get" action="/facturation/factures" role="search">
+  <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{$d.Q}}" placeholder="Client, numéro de facture"></label>
+  <label class="field"><span class="field-label">État</span><select name="etat">{{template "options" $d.States}}</select></label>
+  <label class="field"><span class="field-label">Année</span><select name="year">{{template "options" $d.Years}}</select></label>
+  <button class="btn" type="submit">Filtrer</button>
+</form>
+<section class="card flush">
+  {{if $d.Rows}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Facture</th><th>Client</th><th>État</th><th>Date</th><th>Mode</th><th class="num">Montant</th>{{if $w}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range $i := $d.Rows}}{{$st := print $i.State}}
+    <tr>
+      <td><span class="strong">{{dash (print $i.Reference)}}</span><span class="sub">{{source $i.Source}}</span></td>
+      <td>{{print $i.Party}}</td>
+      <td>{{if eq $st "late"}}<span class="badge badge-bad">{{lateLabel $i.DaysLate}}</span>
+        {{else if eq $st "open"}}<span class="badge badge-warn">À payer</span>
+        {{else if eq $st "paid"}}<span class="badge badge-ok">Payée</span>
+        {{else if eq $st "part_refunded"}}<span class="badge badge-info">Remboursée en partie</span>
+        {{else}}<span class="badge badge-muted">Remboursée</span>{{end}}</td>
+      <td class="nowrap">{{if $i.Date.IsZero}}<span class="muted">inconnue</span>{{else}}{{day $i.Date}}{{end}}<span class="sub">{{if $i.Owed}}date limite{{else}}payée ce jour{{end}}</span></td>
+      <td>{{if $i.Method}}{{method $i.Method}}{{else}}—{{end}}</td>
+      <td class="num"><span class="strong">{{money $i.Amount}}</span>{{if $i.Refunded}}<span class="sub">rendu {{money $i.Refunded}}</span>{{end}}</td>
+      {{if $w}}<td>{{if or (eq $st "paid") (eq $st "part_refunded")}}<a class="small" href="/facturation/livre/{{$i.Seq}}/rembourser">Rembourser</a>{{end}}</td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty">{{icon "receipt"}}<p>Aucune facture ici.</p></div>{{end}}
+</section>
+{{template "pager" $d.Pager}}
+<p class="hint">{{icon "receipt"}}<span>Les factures, automatiques ou manuelles, sont créées par ta facturation : une seule numérotation. Cairn les lit et les suit ici. Une facture créée à la main dans ClientXCMS ou WHMCS apparaît à la lecture suivante.</span></p>
+{{end}}

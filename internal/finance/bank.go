@@ -46,6 +46,7 @@ type BankLine struct {
 	BankTx
 	Entry   *Entry       // ledger entry it matches
 	Due     *Due         // open deadline it probably pays
+	Refund  *Entry       // receipt it probably gives back, in part or in full
 	Invoice *OpenInvoice // unpaid invoice of the billing it probably pays
 }
 
@@ -121,11 +122,13 @@ func MatchBank(txs []BankTx, entries []Entry, dues []Due, recv []Receivables) []
 			}
 		}
 	}
+	given := RefundsBySeq(entries)
 	for i := range lines {
 		if l := &lines[i]; l.Todo() {
 			l.Due = dueFor(l.BankTx, dues)
 			if l.Due == nil {
 				l.Invoice = invoiceFor(l.BankTx, recv, live)
+				l.Refund = refundFor(l.BankTx, live, given)
 			}
 		}
 	}
@@ -193,6 +196,25 @@ func dueFor(t BankTx, dues []Due) *Due {
 		days := daysBetween(d.Date, t.Date)
 		if days = max(days, -days); same && days < gap {
 			best, gap = d, days
+		}
+	}
+	return best
+}
+
+// refundFor finds the latest receipt that money sent to a customer may give
+// back. The name decides: a partial amount proves nothing.
+func refundFor(t BankTx, live []Entry, given map[int64]Refunds) *Entry {
+	if t.EntryKind() != Purchase {
+		return nil
+	}
+	var best *Entry
+	for i := range live {
+		e := &live[i]
+		if !e.Refundable(given[e.Seq]) || -t.Amount > e.Amount-given[e.Seq].Amount || e.Date.After(t.Date.Time) || daysBetween(e.Date, t.Date) > 366 || !named(t, e.Party) {
+			continue
+		}
+		if best == nil || !e.Date.Before(best.Date.Time) {
+			best = e
 		}
 	}
 	return best

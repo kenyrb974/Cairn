@@ -50,13 +50,13 @@
     <tr>
       <td class="mono">{{.Seq}}</td>
       <td class="nowrap">{{day .Date}}</td>
-      <td><span class="strong">{{.Party}}</span>{{if .Cancels}}<span class="sub">annule l'écriture n° {{.Cancels}}</span>{{end}}{{with .Note}}<span class="sub">{{truncate . 80}}</span>{{end}}</td>
+      <td><span class="strong">{{.Party}}</span>{{if .Cancels}}<span class="sub">annule l'écriture n° {{.Cancels}}</span>{{else if .Refunds}}<span class="sub">rembourse l'écriture n° {{.Refunds}}</span>{{end}}{{with index $d.Refunds .Seq}}{{if .Count}}<span class="sub">remboursé : {{money .Amount}}</span>{{end}}{{end}}{{with .Note}}<span class="sub">{{truncate . 80}}</span>{{end}}</td>
       <td>{{template "paidWith" .}}</td>
       <td>{{dash .Reference}}</td>
       <td class="muted small">{{if .Source}}{{source .Source}}{{else}}—{{end}}</td>
       <td class="muted small">{{dash .Node}}{{with .Category}} · {{.}}{{end}}</td>
       <td class="num strong{{if neg .Amount}} neg{{end}}">{{money .Amount}}</td>
-      {{if $.Viewer.CanWrite "finance"}}<td>{{if index $d.Cancelled .Seq}}<span class="badge badge-muted">Annulée</span>{{else if not .Cancels}}<a class="small" href="/facturation/livre/{{.Seq}}/annuler">Annuler</a>{{end}}</td>{{end}}
+      {{if $.Viewer.CanWrite "finance"}}<td>{{if index $d.Cancelled .Seq}}<span class="badge badge-muted">Annulée</span>{{else if not .Cancels}}<a class="small" href="/facturation/livre/{{.Seq}}/annuler">Annuler</a>{{if .Refundable (index $d.Refunds .Seq)}} · <a class="small" href="/facturation/livre/{{.Seq}}/rembourser">Rembourser</a>{{end}}{{end}}</td>{{end}}
     </tr>
     {{end}}
     </tbody>

@@ -48,9 +48,13 @@ type SyncResult struct {
 func Sync(ctx context.Context, l *Ledger, sources []PaymentSource, inv *core.Inventory, s *Settings, since time.Time, loc *time.Location) []SyncResult {
 	att := newAttributor(inv, s)
 	var out []SyncResult
+	book, bookErr := l.Store.Entries(ctx, EntryFilter{Kind: Receipt}) // to settle the refunds
 	for _, src := range sources {
 		res := SyncResult{Source: src.Name()}
 		pays, err := src.Payments(ctx, since)
+		if err == nil {
+			err = bookErr
+		}
 		if err != nil {
 			res.Err = err
 			out = append(out, res)
@@ -62,12 +66,17 @@ func Sync(ctx context.Context, l *Ledger, sources []PaymentSource, inv *core.Inv
 				res.Zero++
 				continue
 			}
+			refunds, left := settleRefund(p, book)
+			if left == 0 { // already given back in parts
+				res.Skipped++
+				continue
+			}
 			node, products := att.place(p.Services)
 			if node == "" {
 				res.Unplaced++
 			}
-			_, err := l.Append(ctx, Entry{
-				Kind: Receipt, Date: payDay(p, loc), Amount: p.Amount,
+			e, err := l.Append(ctx, Entry{
+				Kind: Receipt, Date: payDay(p, loc), Amount: left, Refunds: refunds,
 				Party: p.Party, Method: p.Method, Reference: p.Reference,
 				Source: p.Source, ExternalID: p.ExternalID, Node: node, Products: products, Services: p.Services,
 			})
@@ -78,6 +87,7 @@ func Sync(ctx context.Context, l *Ledger, sources []PaymentSource, inv *core.Inv
 				res.Err = fmt.Errorf("%s %s: %w", p.Source, p.ExternalID, err)
 			default:
 				res.Added++
+				book = append(book, e)
 			}
 			if res.Err != nil {
 				break

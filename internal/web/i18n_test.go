@@ -88,6 +88,7 @@ func TestEnglishConsole(t *testing.T) {
 		"/facturation/rentabilite":          {"Revenue", "Break-even", "Dec 2026", "Estimated CFE"},
 		"/facturation/rentabilite?node=eu1": {"Filter active"},
 		"/facturation/prix":                 {"Offers and prices", "After ACRE", "Machine not chosen", "2027-03-01"},
+		invoicesPath:                        {"Invoices", "Paid this month", "Refunded this year"},
 		"/facturation/cotisations":          {"Your declarations", "Contributions Q3 2026"},
 		appearancePath:                      {"Name, colour and logo", "Download my distribution", "the one of Cairn"},
 		"/facturation/livre":                {"Register intact"},
@@ -172,7 +173,7 @@ func TestEnglishActions(t *testing.T) {
 	}
 	service := "/facturation/services/" + url.PathEscape("clientxcms:main:101")
 	for _, page := range []string{"/compte", "/systeme/comptes", "/systeme/jetons", service + "/suspendre",
-		"/facturation/livre/nouvelle", "/facturation/livre/nouvelle?kind=purchase", "/facturation/livre/1/annuler"} {
+		"/facturation/livre/nouvelle", "/facturation/livre/nouvelle?kind=purchase", "/facturation/livre/1/annuler", "/facturation/livre/1/rembourser"} {
 		res, body := b.get(page)
 		if res.StatusCode != http.StatusOK {
 			t.Errorf("%s: status %d", page, res.StatusCode)
