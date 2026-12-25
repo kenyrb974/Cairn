@@ -59,6 +59,7 @@ func TestEveryPageRenders(t *testing.T) {
 		"/infra/serveurs": {"test-staff", "Suspendu"},
 		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:12"): {"bob-modded", "D01"},
 		"/infra/nodes":                      {"eu1.nodes.example.net", "92 %", "web1", "Plesk", "backup"},
+		performancePath:                     {"Aucune mesure", "toutes les 5 minutes"},
 		"/reseau/expirations":               {"Aucune date lue"},
 		"/reseau":                           {"example.net", "play.example.net", "panel"},
 		"/reseau/adresses":                  {"Aucune plage d", "203.0.113.0/24"},
@@ -142,7 +143,7 @@ func TestSecurityHeadersAndReadOnly(t *testing.T) {
 func TestEmptyStore(t *testing.T) {
 	s := &Server{Store: memory.New(), Version: "test"}
 	h := handler(t, s)
-	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", "/reseau", "/reseau/adresses", "/anomalies", "/facturation/rentabilite", "/facturation/prix", "/facturation/cotisations", "/facturation/livre", "/systeme/journal", "/systeme/sources", ticketsPath, "/assistant"} {
+	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", performancePath, "/reseau", "/reseau/adresses", "/anomalies", "/facturation/rentabilite", "/facturation/prix", "/facturation/cotisations", "/facturation/livre", "/systeme/journal", "/systeme/sources", ticketsPath, "/assistant"} {
 		res, body := get(t, h, p)
 		if res.StatusCode != http.StatusOK {
 			t.Errorf("%s: status %d\n%s", p, res.StatusCode, body)
@@ -363,6 +364,7 @@ func TestDemoServe(t *testing.T) {
 	demoExpiries(t, st, time.Now().UTC())
 	demoAssistant(t, s) // a simulated provider, with an answer written in advance
 	demoGrowth(t, st, time.Now())
+	demoUsage(t, st, time.Now())
 	demoAddresses(t, s)
 	demoStatus(t, st, time.Now().UTC(), true) // the status page is on /statut
 	go s.WatchStatus(context.Background())

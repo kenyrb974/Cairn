@@ -123,6 +123,9 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	if err == nil {
 		err = s.ensureGrowthIndexes(ctx)
 	}
+	if err == nil {
+		err = s.ensureMetricsIndexes(ctx)
+	}
 	if err != nil {
 		_ = client.Disconnect(ctx)
 		return nil, err

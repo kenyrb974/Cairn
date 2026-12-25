@@ -1,0 +1,5 @@
+{"data": [
+  {"time": 1772366280, "cpu": 0.2, "maxcpu": 32, "memused": 68719476736, "memtotal": 137438953472, "rootused": 21474836480, "roottotal": 100861726720, "loadavg": 3.1, "iowait": 0.001, "netin": 900.25, "netout": 1000},
+  {"time": 1772366340, "cpu": 0.25, "maxcpu": 32, "memused": 68719476736, "memtotal": 137438953472, "rootused": 21474836480, "roottotal": 100861726720, "loadavg": 3.2, "iowait": 0.001, "netin": 1500.5, "netout": 2500},
+  {"time": 1772366400}
+]}

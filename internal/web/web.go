@@ -240,6 +240,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	// Infra.
 	s.manualRoutes(mux)
 	mux.HandleFunc("GET /infra/capacite", s.space(infr, s.capacity))
+	mux.HandleFunc("GET "+performancePath, s.space(infr, s.performance))
+	mux.HandleFunc("GET "+performancePath+"/{ref}", s.space(infr, s.performanceOf))
 	mux.HandleFunc("GET /infra/serveurs", s.space(infr, s.servers))
 	mux.HandleFunc("GET /infra/serveurs/{ref}", s.space(infr, s.server))
 	mux.HandleFunc("GET /infra/serveurs/{ref}/redemarrer", s.writer(infr, s.restartPlan))

@@ -51,6 +51,7 @@ var menu = []navGroup{
 	{"Technique", []navItem{
 		{"servers", "/infra/serveurs", "server", "Serveurs des clients", "Les serveurs créés pour tes clients dans les panels.", store.PermInfra},
 		{"infrastructure", "/infra/nodes", "cpu", "Machines", "Les machines qui hébergent tes clients, et la place qu'il y reste.", store.PermInfra},
+		{"performance", performancePath, "pulse", "Performances", "Ce que tes machines consomment, maintenant et depuis un an.", store.PermInfra},
 		{"capacity", "/infra/capacite", "chart", "Place restante", "Ce que tu peux encore vendre sur chaque machine.", store.PermInfra},
 		{"backups", "/infra/sauvegardes", "archive", "Sauvegardes", "Ce qui est sauvegardé, depuis quand, et ce qui a échoué.", store.PermInfra},
 		{"logs", logsPath, "terminal", "Logs", "Chercher une erreur ou un mot dans les journaux de tes machines et de leurs services.", store.PermLogs},

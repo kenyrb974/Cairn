@@ -518,6 +518,21 @@ input:hover, select:hover { border-color: var(--muted); }
 .chart .bar-loss { fill: var(--chart-loss); }
 .chart .bar-first { fill: var(--chart-breakeven); }
 .chart .bar-other { fill: var(--muted); }
+.chart .line { fill: none; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.chart .line-a { stroke: var(--chart-turnover); }
+.chart .line-b { stroke: var(--chart-result); }
+.chart .line-c { stroke: var(--chart-breakeven); }
+.chart .line-peak { stroke: var(--muted); stroke-width: 1; }
+.chart .dot-a { fill: var(--chart-turnover); }
+.chart .dot-b { fill: var(--chart-result); }
+.chart .dot-c { fill: var(--chart-breakeven); }
+.chart .dot-peak { fill: var(--muted); }
+.chart .slot:hover rect { fill: var(--border); opacity: .6; }
+.swatch-line-a, .swatch-line-b, .swatch-line-c, .swatch-line-peak { height: 3px; border-radius: 2px; }
+.swatch-line-a { background: var(--chart-turnover); }
+.swatch-line-b { background: var(--chart-result); }
+.swatch-line-c { background: var(--chart-breakeven); }
+.swatch-line-peak { background: var(--muted); }
 .chart-scroll { overflow-x: auto; }
 .chart-wide { min-width: 560px; }
 .chart .hit { fill: transparent; }

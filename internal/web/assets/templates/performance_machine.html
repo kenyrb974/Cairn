@@ -1,0 +1,32 @@
+{{define "lines"}}
+<div class="chart-scroll"><svg class="chart chart-wide" viewBox="0 0 {{.C.W}} {{.C.H}}" role="img" aria-label="{{.Label}}">
+  {{$c := .C}}
+  {{range $c.Ticks}}<line class="grid-line" x1="{{$c.Left}}" x2="{{$c.W}}" y1="{{.Y}}" y2="{{.Y}}"/><text class="axis" x="{{$c.Left}}" dx="-8" y="{{.Y}}" dy="4" text-anchor="end">{{.Label}}</text>{{end}}
+  {{range $c.Marks}}<text class="axis" x="{{.X}}" y="{{$c.LabelY}}" text-anchor="middle">{{print .Label}}</text>{{end}}
+  {{range $c.Lines}}<polyline class="line line-{{.Class}}" points="{{.Points}}"/>{{end}}
+  {{range $c.Dots}}<circle class="dot dot-{{.Class}}" cx="{{.X}}" cy="{{.Y}}" r="2"/>{{end}}
+  {{range $c.Slots}}<g class="slot"><title>{{datetime .At}}{{range .Values}} · {{.Name}} {{.Text}}{{end}}</title><rect class="hit" x="{{.X}}" y="{{$c.Top}}" width="{{.W}}" height="{{$c.PlotH}}"/></g>{{end}}
+</svg></div>
+{{end}}
+{{define "content"}}
+{{$d := .Data}}
+<form class="filters" method="get">
+  <label class="field"><span class="sr-only">Période</span><select name="periode">{{template "options" $d.Periods}}</select></label>
+  <button class="btn" type="submit">Afficher</button>
+</form>
+{{if $d.Machine.Stale}}<div class="banner banner-warn">{{icon "alert"}}<div>Plus de mesure depuis le {{datetime $d.Machine.At}}. La machine est arrêtée ou retirée, ou sa source ne répond plus.</div></div>{{end}}
+{{if not $d.Began.IsZero}}<div class="banner banner-info">{{icon "clock"}}<div>Aucune mesure avant le {{datetime $d.Began}} sur cette période.</div></div>{{end}}
+{{if $d.KPIs}}<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>{{end}}
+{{range $d.Charts}}
+<section class="card">
+  <header class="card-head">
+    <h2>{{.Title}}</h2>
+    <ul class="legend">{{range .Legend}}<li><span class="swatch swatch-line-{{.Class}}"></span>{{.Name}}</li>{{end}}</ul>
+  </header>
+  {{template "lines" (dict "C" .Chart "Label" .Title)}}
+</section>
+{{else}}
+<div class="card empty"><p>Aucune mesure sur cette période.</p></div>
+{{end}}
+<p class="hint">Un trou dans une courbe veut dire que rien n'a été mesuré à ce moment. Cairn garde chaque mesure 8 jours, puis la moyenne et le pic de chaque heure pendant 400 jours.</p>
+{{end}}

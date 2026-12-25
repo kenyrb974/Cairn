@@ -1,0 +1,13 @@
+{"data": [
+  {"id": "node/pve1", "type": "node", "node": "pve1", "status": "online", "cpu": 0.25, "maxcpu": 32, "mem": 68719476736, "maxmem": 137438953472, "disk": 21474836480, "maxdisk": 100861726720, "uptime": 864000, "level": "", "cgroup-mode": 2},
+  {"id": "node/pve2", "type": "node", "node": "pve2", "status": "offline"},
+  {"id": "node/pve3", "type": "node", "node": "pve3", "status": "online", "cpu": 0.01, "maxcpu": 8, "mem": 1073741824, "maxmem": 17179869184, "disk": 1073741824, "maxdisk": 100861726720, "uptime": 1000},
+  {"id": "qemu/100", "type": "qemu", "vmid": 100, "name": "node-eu-1", "node": "pve1", "status": "running", "template": 0, "cpu": 0.5, "maxcpu": 8, "mem": 30064771072, "maxmem": 34359738368, "disk": 0, "maxdisk": 536870912000, "netin": 123456789, "netout": 987654321, "diskread": 1000, "diskwrite": 2000, "uptime": 5000},
+  {"id": "qemu/101", "type": "qemu", "vmid": 101, "name": "node-eu-2", "node": "pve1", "status": "stopped", "template": 0, "cpu": 0, "maxcpu": 4, "mem": 0, "maxmem": 8589934592, "disk": 0, "maxdisk": 34359738368, "netin": 0, "netout": 0, "uptime": 0},
+  {"id": "lxc/200", "type": "lxc", "vmid": 200, "name": "mongo", "node": "pve1", "status": "running", "template": 0, "cpu": 0.02, "maxcpu": 2, "mem": 536870912, "maxmem": 2147483648, "disk": 2147483648, "maxdisk": 8589934592, "netin": 5000, "netout": 6000, "uptime": 5000},
+  {"id": "storage/pve1/local", "type": "storage", "node": "pve1", "storage": "local", "status": "available", "shared": 0, "plugintype": "dir", "content": "iso,backup", "disk": 21474836480, "maxdisk": 100861726720},
+  {"id": "storage/pve1/nfs", "type": "storage", "node": "pve1", "storage": "nfs", "status": "available", "shared": 1, "plugintype": "nfs", "content": "backup", "disk": 1099511627776, "maxdisk": 4398046511104},
+  {"id": "storage/pve3/nfs", "type": "storage", "node": "pve3", "storage": "nfs", "status": "available", "shared": 1, "plugintype": "nfs", "content": "backup", "disk": 1099511627776, "maxdisk": 4398046511104},
+  {"id": "sdn/pve1/localnetwork", "type": "sdn", "node": "pve1", "sdn": "localnetwork", "status": "ok"},
+  {"id": "pool/clients", "type": "pool", "pool": "clients"}
+]}

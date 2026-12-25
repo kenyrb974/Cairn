@@ -49,6 +49,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/facturation/echeances/nouvelle": {ceo, accountant, billing},
 		logsPath:                          {tech},
 		"/infra/capacite":                 {ceo, staff, tech, infra},
+		performancePath:                   {ceo, staff, tech, infra},
 		node:                              {ceo, staff, tech, infra},
 		node + "/clients.csv":             {ceo, staff, tech, infra},
 		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:12"):                 {ceo, staff, tech, infra},

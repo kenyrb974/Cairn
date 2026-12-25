@@ -22,6 +22,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tasks"
@@ -216,6 +217,10 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			}
 			loops.Go(func() { srv.WatchStatus(ctx) }) // availability shown on the status page
 			loops.Go(func() { srv.WatchGrowth(ctx) })
+			if ms, ok := st.(metrics.Store); ok {
+				rec := &metrics.Recorder{Store: ms, Meters: sess.meters, Now: time.Now, Logf: logf}
+				loops.Go(func() { rec.Run(ctx) })
+			}
 			loops.Go(func() { sched.Loop(ctx) })
 			if ext != nil {
 				loops.Go(func() { ext.Run(ctx) })
@@ -369,6 +374,17 @@ func (o liveOperator) Collect(ctx context.Context) *core.Inventory { return o.s.
 func (o liveOperator) Adapter(name string) (any, bool) {
 	a, ok := o.s.sources().adapters[name]
 	return a, ok
+}
+
+// meters are the sources that measure machines.
+func (s *session) meters() map[string]core.Meter {
+	out := map[string]core.Meter{}
+	for name, a := range s.sources().adapters {
+		if m, ok := a.(core.Meter); ok {
+			out[name] = m
+		}
+	}
+	return out
 }
 
 // TicketReaders are the systems that hold support tickets.

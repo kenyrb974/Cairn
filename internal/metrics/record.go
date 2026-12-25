@@ -1,0 +1,156 @@
+package metrics
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"runtime/debug"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+)
+
+// Recorder measures the machines at regular intervals.
+type Recorder struct {
+	Store  Store
+	Meters func() map[string]core.Meter // by source; asked each time, as settings change
+	Now    func() time.Time
+	Logf   func(format string, args ...any)
+
+	counters map[string]counters // by reference
+	failing  map[string]bool     // by source, to log a failure once
+}
+
+type counters struct {
+	at      time.Time
+	in, out *int64
+}
+
+// Run measures until ctx ends.
+func (r *Recorder) Run(ctx context.Context) {
+	t := time.NewTicker(Every)
+	defer t.Stop()
+	for {
+		r.tick(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// tick measures once. A panic in it does not stop Cairn.
+func (r *Recorder) tick(ctx context.Context) {
+	defer func() {
+		if v := recover(); v != nil {
+			r.Logf("mesures : erreur interne : %v\n%s", v, debug.Stack())
+		}
+	}()
+	c, cancel := context.WithTimeout(ctx, Every/2)
+	defer cancel()
+	if err := r.Record(c); err != nil && ctx.Err() == nil {
+		r.Logf("mesures non enregistrées : %v", err)
+	}
+}
+
+// Record asks every source and saves what they answer. A source that
+// fails does not stop the others: its failure is logged once.
+func (r *Recorder) Record(ctx context.Context) error {
+	meters := r.Meters()
+	names := slices.Sorted(maps.Keys(meters))
+	type answer struct {
+		list []core.Usage
+		err  error
+	}
+	answers := make([]answer, len(names))
+	var wg sync.WaitGroup
+	for i, name := range names {
+		wg.Go(func() {
+			defer func() {
+				if v := recover(); v != nil {
+					answers[i].err = fmt.Errorf("erreur interne : %v", v)
+				}
+			}()
+			answers[i].list, answers[i].err = meters[name].Usage(ctx)
+		})
+	}
+	wg.Wait()
+	if ctx.Err() != nil && len(names) > 0 && !slices.ContainsFunc(answers, func(a answer) bool { return a.err == nil }) {
+		return ctx.Err()
+	}
+	now := r.Now().UTC().Truncate(time.Millisecond)
+	if r.failing == nil {
+		r.failing, r.counters = map[string]bool{}, map[string]counters{}
+	}
+	maps.DeleteFunc(r.failing, func(name string, _ bool) bool { return meters[name] == nil })
+	maps.DeleteFunc(r.counters, func(_ string, c counters) bool { return now.Sub(c.at) > maxGap })
+	var out []Sample
+	for i, name := range names {
+		a := answers[i]
+		switch {
+		case a.err != nil && !r.failing[name]:
+			r.Logf("mesures de %s : %v", name, a.err)
+		case a.err == nil && r.failing[name]:
+			r.Logf("mesures de %s : de nouveau lues", name)
+		}
+		r.failing[name] = a.err != nil
+		if a.err != nil {
+			continue
+		}
+		for _, u := range a.list {
+			if s, ok := r.sample(u, now); ok {
+				out = append(out, s)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return r.Store.SaveUsage(ctx, out)
+}
+
+// maxGap: a counter older than this says nothing of the present rate.
+const maxGap = 3 * Every
+
+// sample turns an answer into a measure; false when it holds no value.
+func (r *Recorder) sample(u core.Usage, now time.Time) (Sample, bool) {
+	s := Sample{Ref: u.Ref, Kind: u.Kind, Name: u.Name, Host: u.Host, At: now, NetIn: u.NetIn, NetOut: u.NetOut}
+	if u.CPU != nil {
+		v := clamp(*u.CPU * 100)
+		s.CPU = &v
+	}
+	if u.MemTotal > 0 {
+		s.MemoryUsed, s.MemoryTotal, s.Memory = u.MemUsed, u.MemTotal, share(u.MemUsed, u.MemTotal)
+	}
+	if u.DiskTotal > 0 {
+		s.DiskUsed, s.DiskTotal, s.Disk = u.DiskUsed, u.DiskTotal, share(u.DiskUsed, u.DiskTotal)
+	}
+	if u.NetInTotal != nil || u.NetOutTotal != nil {
+		key := u.Ref.String()
+		if old, ok := r.counters[key]; ok {
+			s.NetIn, s.NetOut = rate(old.in, u.NetInTotal, now.Sub(old.at)), rate(old.out, u.NetOutTotal, now.Sub(old.at))
+		}
+		r.counters[key] = counters{now, u.NetInTotal, u.NetOutTotal}
+	}
+	return s, s.Values() != [5]*float64{}
+}
+
+// rate is nil without a previous value, or when the counter went back: the
+// machine restarted in between.
+func rate(before, after *int64, d time.Duration) *float64 {
+	if before == nil || after == nil || *after < *before || d <= 0 {
+		return nil
+	}
+	v := float64(*after-*before) / d.Seconds()
+	return &v
+}
+
+func share(used, total int64) *float64 {
+	v := clamp(float64(used) / float64(total) * 100)
+	return &v
+}
+
+func clamp(v float64) float64 { return min(max(v, 0), 100) }
