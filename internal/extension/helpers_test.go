@@ -137,7 +137,7 @@ type bench struct {
 
 var fast = Timing{Poll: 20 * time.Millisecond, Start: 5 * time.Second, Stop: 500 * time.Millisecond, Health: 100 * time.Millisecond, HealthTimeout: 200 * time.Millisecond,
 	Watch: 50 * time.Millisecond, Trial: 300 * time.Millisecond, Backoff: 10 * time.Millisecond, MaxBackoff: 50 * time.Millisecond, FailureWindow: time.Minute, MaxFailures: 3,
-	CPUWindow: 500 * time.Millisecond, Call: 5 * time.Second}
+	CPUWindow: 500 * time.Millisecond, Call: 5 * time.Second, Portal: 20 * time.Millisecond, PortalEvery: time.Minute}
 
 // newBench prepares an administrator and, unless the machine cannot run
 // extensions safely, a supervisor.
@@ -156,7 +156,7 @@ func newBench(t *testing.T, timing Timing) *bench {
 
 func (b *bench) boot(timing Timing) {
 	b.sup = &Supervisor{Store: b.st, Dir: b.a.Dir, Version: "0.3.0", Secrets: b.a.Secrets, Zone: "Europe/Paris", Timing: timing, Logf: b.t.Logf,
-		AllowUnconfined: runtime.GOOS == "windows"}
+		AllowUnconfined: runtime.GOOS == "windows", Portal: b.st}
 	b.a.Wake, b.a.Cut = b.sup.Wake, b.sup.Cut
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

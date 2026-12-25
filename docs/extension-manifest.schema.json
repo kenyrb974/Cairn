@@ -153,7 +153,7 @@
       "maxItems": 40,
       "items": {
         "type": "string",
-        "pattern": "^(inventory:(infra|customers|network)|sources:read|issues:read|events:subscribe|alerts:publish|tasks:schedule|ui:(page|widget)|api:serve|network:[a-z0-9.-]+)$"
+        "pattern": "^(inventory:(infra|customers|network)|sources:read|issues:read|events:subscribe|alerts:publish|tasks:schedule|portal:page|ui:(page|widget)|api:serve|network:[a-z0-9.-]+)$"
       }
     },
     "events": {
@@ -287,6 +287,11 @@
           "type": "string",
           "description": "Title of the dashboard block.",
           "maxLength": 60
+        },
+        "portal": {
+          "type": "string",
+          "description": "Label of the page in the customer portal; needs portal:page.",
+          "maxLength": 30
         }
       }
     }

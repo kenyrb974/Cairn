@@ -51,7 +51,31 @@ docker compose -f deploy/compose.yaml --profile portal up -d
 | Mes sauvegardes | Liste, résultat, retard | Lieu de stockage ; ni restauration, ni téléchargement |
 | Mes protections | Nom masqué derrière Cloudflare ou adresse visible, sauvegardes à jour | Attaques : Cairn ne les mesure pas, la page le dit |
 | Mes collaborateurs | Inviter, limiter à des pages, des services ou une durée, retirer | Réservée au titulaire |
+| Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Réservées au titulaire ; rien si aucune extension n'en propose |
 | Mes notifications | Suspension, échéance, sauvegarde en échec ou en retard, annonces publiques | Aucun e-mail |
+
+## Apparence
+
+Dans **Réglages > Espace client**, choisis un thème (Granit, Clarté, Forêt ou Arcade) et l'affichage de départ : comme l'appareil du
+client, clair ou sombre. Chaque client peut en choisir un autre dans « Mon compte », pour son appareil.
+Le nom, le logo et la couleur viennent de **Réglages > Configuration > Apparence** ([DISTRIBUTION.md](DISTRIBUTION.md)). La couleur est
+ajustée aux fonds du thème pour rester lisible ; sans couleur choisie, chaque thème a la sienne.
+
+## Pages ajoutées par des extensions
+
+Une extension qui demande la permission `portal:page` ajoute une page au menu des titulaires. La console la prépare toutes les 15 minutes
+environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas de la page.
+
+- Pour chaque client, la console lance le programme une fois de plus, à part. Il ne reçoit que ce que ce client voit déjà et n'a accès ni à
+  l'inventaire, ni à ses données enregistrées, ni aux alertes. Il s'arrête ensuite.
+- L'espace client lit seulement la page enregistrée pour le client affiché. Il ne lance aucune extension et ne lui parle pas.
+- Seuls les clients qui ont un accès ont une page. Un collaborateur n'en voit aucune : son accès peut être limité à certains services, la
+  page ne l'est pas.
+- Éteindre, révoquer ou désinstaller l'extension retire ses pages en quelques secondes. Une page qui n'a pas pu être refaite depuis 24 heures
+  disparaît aussi. Les échecs sont dans le journal de l'extension.
+
+**Mise à jour d'un espace client déjà installé** : relance `deploy/mongo-portal.js`, qui donne au compte réduit la lecture de `portal_pages`.
+Sans cela, tout marche sauf ces pages, et le journal de `cairn portal` le dit.
 
 ## Isolation
 

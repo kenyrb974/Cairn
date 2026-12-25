@@ -14,6 +14,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tenant"
+	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
 // The portal on a real MongoDB, opened as `cairn portal` does. Same
@@ -155,5 +156,66 @@ func TestPortalStore(t *testing.T) {
 	}
 	if n, err := console.db.Collection("portal_accounts").CountDocuments(ctx, bson.D{}); err != nil || n != 2 {
 		t.Errorf("%d accounts, %v", n, err)
+	}
+}
+
+// Pages of extensions: the console writes them, the portal reads those of
+// one customer.
+func TestPortalPagesStore(t *testing.T) {
+	uri := os.Getenv("CAIRN_TEST_MONGO_URI")
+	if uri == "" || os.Getenv("CAIRN_TEST_MONGO_DB") != "" {
+		t.Skip("CAIRN_TEST_MONGO_URI not set, or a single database allowed")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	s, err := Open(ctx, Options{URI: uri, Database: fmt.Sprintf("cairn_test_%d", time.Now().UnixNano())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = s.db.Drop(ctx)
+		_ = s.Close(ctx)
+	}()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	past, later := now.Add(-time.Hour), now.Add(time.Hour)
+	owner := tenant.OwnerRights()
+	for i, a := range []tenant.Access{
+		{Customer: "a", Rights: owner}, {Customer: "a", Rights: owner}, {Customer: "b", Rights: owner, ExpiresAt: &later},
+		{Customer: "expired", Rights: owner, ExpiresAt: &past}, {Customer: "revoked", Rights: owner, RevokedAt: &past}, {Customer: "guest", Rights: tenant.Rights{AllServices: true}},
+	} {
+		a.ID = fmt.Sprint(i)
+		if err := s.CreateClientAccess(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := s.OwnedCustomers(ctx, now); err != nil || !reflect.DeepEqual(got, []string{"a", "b"}) {
+		t.Errorf("customers: %v, %v", got, err)
+	}
+
+	page := func(ext, customer, text string, at time.Time) tenant.Page {
+		return tenant.Page{Extension: ext, Customer: customer, Label: "L", At: at, Views: map[string]protocol.View{"fr": {Title: "T", Blocks: []protocol.Block{
+			{Type: "text", Text: text}, {Type: "table", Columns: []string{"c"}, Rows: [][]string{{"1"}}}, {Type: "stats", Stats: []protocol.Stat{{Label: "l", Value: "v", Tone: "ok"}}}}}}}
+	}
+	want := page("x", "a", "new", now)
+	for _, p := range []tenant.Page{page("x", "a", "old", now), want, page("x", "b", "bob", now), page("y", "a", "gone", now), page("x", "c", "stale", past)} {
+		if err := s.SavePortalPage(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.PrunePortalPages(ctx, []string{"x"}, now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.PortalPages(ctx, "a")
+	if err != nil || len(got) != 1 || fmt.Sprintf("%+v", got[0]) != fmt.Sprintf("%+v", want) {
+		t.Errorf("pages of a: %+v, %v", got, err)
+	}
+	if got, _ := s.PortalPages(ctx, "c"); len(got) != 0 {
+		t.Errorf("stale: %+v", got)
+	}
+	if err := s.PrunePortalPages(ctx, nil, past); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.PortalPages(ctx, "b"); len(got) != 0 {
+		t.Errorf("no extension left: %+v", got)
 	}
 }

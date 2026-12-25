@@ -1,0 +1,16 @@
+{{define "content"}}{{with .Data}}
+<section class="card">
+{{range .View.Blocks}}
+{{if eq .Type "heading"}}<h2 class="sub-title">{{.Text}}</h2>
+{{else if eq .Type "text"}}<p class="prose">{{.Text}}</p>
+{{else if eq .Type "notice"}}<div class="banner banner-{{extTone .Tone}} inline">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>{{.Text}}</div></div>
+{{else if eq .Type "stats"}}<dl class="facts">{{range .Stats}}<div><dt>{{.Label}}</dt><dd class="big{{with .Tone}} tone-{{extTone .}}{{end}}">{{.Value}}</dd></div>{{end}}</dl>
+{{else if eq .Type "list"}}<ul class="list">{{range .Items}}<li><span class="list-main">{{.}}</span></li>{{end}}</ul>
+{{else if eq .Type "table"}}<div class="table-wrap"><table class="table">
+  <thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
+  <tbody>{{range .Rows}}<tr>{{range .}}<td class="wrap">{{.}}</td>{{end}}</tr>{{end}}</tbody>
+</table></div>{{end}}
+{{end}}
+</section>
+<p class="muted small">{{t "Page préparée le"}} <time datetime="{{iso .At}}">{{datetime .At}}</time></p>
+{{end}}{{end}}

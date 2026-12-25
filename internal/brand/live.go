@@ -149,19 +149,26 @@ func (l *Live) Funcs() template.FuncMap {
 			}
 			return template.HTML(icon) // fixed names, a hash and a known type
 		},
-		"brandMark": func() template.HTML {
-			v := l.current()
-			logo, dark := v.urls[fileLogo], v.urls[fileLogoDark]
-			if logo == "" {
-				return cairnMark
-			}
-			img := `<img class="brand-logo" src="` + logo + `" alt="">`
-			if dark != "" {
-				img = `<picture><source srcset="` + dark + `" media="(prefers-color-scheme: dark)">` + img + `</picture>`
-			}
-			return template.HTML(img)
-		},
+		"brandMark": func() template.HTML { return l.Mark(ModeAuto) },
 	}
+}
+
+// Mark is the logo for a page that follows the device, or is always light or
+// always dark.
+func (l *Live) Mark(mode string) template.HTML {
+	v := l.current()
+	logo, dark := v.urls[fileLogo], v.urls[fileLogoDark]
+	if logo == "" {
+		return cairnMark
+	}
+	if dark != "" && mode == ModeDark {
+		logo = dark
+	}
+	img := `<img class="brand-logo" src="` + logo + `" alt="">`
+	if dark != "" && mode != ModeDark && mode != ModeLight {
+		img = `<picture><source srcset="` + dark + `" media="(prefers-color-scheme: dark)">` + img + `</picture>`
+	}
+	return template.HTML(img)
 }
 
 const cairnMark template.HTML = `<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="25" rx="11" ry="4.5"/><ellipse cx="16" cy="16.5" rx="8" ry="3.8"/><ellipse cx="16" cy="9" rx="5" ry="3"/></svg>`

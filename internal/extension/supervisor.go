@@ -37,13 +37,15 @@ type Timing struct {
 	MaxFailures   int
 	CPUWindow     time.Duration
 	Call          time.Duration // for a page or a widget
+	Portal        time.Duration // between two looks at the pages of the portal
+	PortalEvery   time.Duration // a page of the portal is drawn again after this
 }
 
 var DefaultTiming = Timing{
 	Poll: 2 * time.Second, Start: 10 * time.Second, Stop: 5 * time.Second,
 	Health: 15 * time.Second, HealthTimeout: 5 * time.Second, Watch: time.Second, Trial: 30 * time.Second,
 	Backoff: time.Second, MaxBackoff: 5 * time.Minute, FailureWindow: 10 * time.Minute, MaxFailures: 5,
-	CPUWindow: time.Minute, Call: 5 * time.Second,
+	CPUWindow: time.Minute, Call: 5 * time.Second, Portal: 10 * time.Second, PortalEvery: 15 * time.Minute,
 }
 
 const maxMissedHealth = 3
@@ -60,6 +62,8 @@ type Supervisor struct {
 	Now     func() time.Time
 	Zone    string // time zone told to the extensions
 	Demo    bool
+	// Portal, when set, receives the pages shown to customers.
+	Portal PortalStore
 	// AllowUnconfined starts extensions on a machine that cannot isolate them.
 	AllowUnconfined bool
 	Timing          Timing
@@ -73,6 +77,7 @@ type Supervisor struct {
 	runners map[string]*runner
 	boxes   map[string]*mailbox // survive restarts of the extension
 	inv     inventoryCache
+	pages   portalPages
 }
 
 func (s *Supervisor) init() {
@@ -87,6 +92,9 @@ func (s *Supervisor) init() {
 		}
 		if s.Timing == (Timing{}) {
 			s.Timing = DefaultTiming
+		}
+		if s.Timing.Portal == 0 {
+			s.Timing.Portal, s.Timing.PortalEvery = DefaultTiming.Portal, DefaultTiming.PortalEvery
 		}
 	})
 }
@@ -119,6 +127,9 @@ func (s *Supervisor) Run(ctx context.Context) {
 	s.init()
 	var bus sync.WaitGroup
 	bus.Go(func() { s.watchInventory(ctx) })
+	if s.Portal != nil {
+		bus.Go(func() { s.watchPortal(ctx) })
+	}
 	t := time.NewTicker(s.Timing.Poll)
 	defer t.Stop()
 	for {
@@ -472,39 +483,63 @@ func (r *runner) rollBack(ctx context.Context, cause error) bool {
 // once starts the program and stays with it until it ends. It never
 // returns nil unless ctx ended.
 func (r *runner) once(ctx context.Context) error {
-	s, t, e := r.s, r.s.Timing, r.ext
+	if !r.dataReady {
+		if err := r.s.prepareData(ctx, r.ext); err != nil {
+			return fmt.Errorf("copie de ses données : %w", err)
+		}
+		r.dataReady = true
+	}
+	ses, end, err := r.launch(ctx, r.ext, false)
+	if err != nil {
+		return err
+	}
+	defer end()
+	ses.ready.Store(true)
+	r.setState(ctx, StateRunning, "")
+	r.s.Wake() // others may wait for it
+	return ses.serve(ctx)
+}
+
+// portalPerm: all that a process drawing the page of one customer keeps.
+// Anything else, the storage included, could hold what belongs to others.
+func portalPerm(p string) bool { return p == PermPortal || strings.HasPrefix(p, netPrefix) }
+
+// launch checks the package, starts the program and introduces it. The
+// function it returns kills it and waits. A portal process is one more, for one customer.
+func (r *runner) launch(ctx context.Context, e store.Extension, portal bool) (*session, func(), error) {
+	s, t := r.s, r.s.Timing
 	pkg, ok := Package(e, e.Version)
 	if !ok {
-		return final(fmt.Errorf("la version %s n'est pas installée", e.Version))
+		return nil, nil, final(fmt.Errorf("la version %s n'est pas installée", e.Version))
 	}
 	m, err := ParseManifest([]byte(pkg.Manifest))
 	if err == nil {
 		err = m.Compatible(s.Version)
 	}
 	if errors.Is(err, ErrIncompatible) {
-		return &finalError{StateIncompatible, err}
+		return nil, nil, &finalError{StateIncompatible, err}
 	}
 	if err != nil {
-		return final(err)
+		return nil, nil, final(err)
 	}
-	granted := slices.DeleteFunc(slices.Clone(m.Permissions), func(p string) bool { return !slices.Contains(e.Granted, p) })
+	granted := slices.DeleteFunc(slices.Clone(m.Permissions), func(p string) bool { return !slices.Contains(e.Granted, p) || portal && !portalPerm(p) })
 	config, err := openConfig(m, e, s.Secrets)
 	if err != nil {
-		return final(err)
+		return nil, nil, final(err)
 	}
 	dir, err := filepath.Abs(packageDir(s.Dir, e.ID, e.Version))
 	if err != nil {
-		return final(err)
+		return nil, nil, final(err)
 	}
 	if dir, err = filepath.EvalSymlinks(dir); err != nil {
-		return final(fmt.Errorf("programmes introuvables : %w", err))
+		return nil, nil, final(fmt.Errorf("programmes introuvables : %w", err))
 	}
 	digest, err := treeDigest(dir)
 	if err != nil {
-		return final(fmt.Errorf("programmes illisibles : %w", err))
+		return nil, nil, final(fmt.Errorf("programmes illisibles : %w", err))
 	}
 	if digest != pkg.TreeSHA256 {
-		return final(errors.New("ses fichiers ont changé depuis l'installation : réinstalle-la"))
+		return nil, nil, final(errors.New("ses fichiers ont changé depuis l'installation : réinstalle-la"))
 	}
 	spec := sandbox.Spec{Path: filepath.Join(dir, filepath.FromSlash(m.Command())), Dir: dir, MemoryBytes: m.MemoryBytes(), Unconfined: s.AllowUnconfined,
 		Env: []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8", "HOME=/nonexistent", "TZ=" + s.Zone,
@@ -512,38 +547,34 @@ func (r *runner) once(ctx context.Context) error {
 	if in := m.Runtime.Interpreter; in != "" {
 		path, read, err := sandbox.Interpreter(in)
 		if err != nil {
-			return final(err)
+			return nil, nil, final(err)
 		}
 		spec.Args, spec.Path, spec.ReadPaths = []string{spec.Path}, path, read
 	}
-	if !r.dataReady {
-		if err := s.prepareData(ctx, e); err != nil {
-			return fmt.Errorf("copie de ses données : %w", err)
-		}
-		r.dataReady = true
-	}
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return nil, nil, ctx.Err()
 	}
 	proc, err := sandbox.Start(spec)
 	if errors.Is(err, sandbox.ErrNotConfined) {
-		return final(err)
+		return nil, nil, final(err)
 	}
 	if err != nil {
-		return fmt.Errorf("lancement impossible : %w", err)
+		return nil, nil, fmt.Errorf("lancement impossible : %w", err)
 	}
 	token := make([]byte, 32)
 	if _, err := rand.Read(token); err != nil {
 		proc.Kill()
-		return err
+		return nil, nil, err
 	}
 	plain := base64.RawURLEncoding.EncodeToString(token)
-	ses := &session{r: r, m: m, proc: proc, granted: granted, config: config, tokenHash: sha256.Sum256([]byte(plain)),
+	ses := &session{r: r, m: m, proc: proc, portal: portal, granted: granted, config: config, tokenHash: sha256.Sum256([]byte(plain)),
 		alerts: newBucket(alertRate, alertBurst)}
-	r.mu.Lock()
-	r.ses = ses
-	r.st.Confinement = string(proc.Level)
-	r.mu.Unlock()
+	if !portal {
+		r.mu.Lock()
+		r.ses = ses
+		r.st.Confinement = string(proc.Level)
+		r.mu.Unlock()
+	}
 
 	var streams sync.WaitGroup
 	streams.Go(func() { r.log.copyFrom(proc.Stderr, s.Now) })
@@ -554,7 +585,7 @@ func (r *runner) once(ctx context.Context) error {
 			r.log.add(s.Now(), "cairn", "ligne ignorée sur la sortie standard : "+line)
 		}
 	})
-	defer func() {
+	stop := func() {
 		ses.ready.Store(false)
 		ses.revoked.Store(true) // the token dies with the program
 		proc.Kill()
@@ -564,24 +595,28 @@ func (r *runner) once(ctx context.Context) error {
 		streams.Wait()
 		_ = proc.Stdout.Close()
 		_ = proc.Stderr.Close()
+	}
+	ok = false
+	defer func() {
+		if !ok {
+			stop()
+		}
 	}()
 
 	ictx, cancel := context.WithTimeout(ctx, t.Start)
 	var hello protocol.InitializeResult
 	err = ses.conn.call(ictx, protocol.MethodInitialize, protocol.InitializeParams{APIVersion: protocol.Version, CairnVersion: s.Version,
-		ExtensionID: e.ID, Version: e.Version, Token: plain, Permissions: granted, Config: config, TimeZone: s.Zone, Demo: s.Demo}, &hello)
+		ExtensionID: e.ID, Version: e.Version, Token: plain, Permissions: granted, Config: config, TimeZone: s.Zone, Demo: s.Demo, Portal: portal}, &hello)
 	cancel()
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return nil, nil, ctx.Err()
 	}
 	if err != nil {
-		return ses.explain(fmt.Errorf("démarrage : %w", err))
+		return nil, nil, ses.explain(fmt.Errorf("démarrage : %w", err))
 	}
 	if hello.APIVersion != protocol.Version {
-		return &finalError{StateIncompatible, fmt.Errorf("%w : elle a répondu avec le protocole %q", ErrIncompatible, hello.APIVersion)}
+		return nil, nil, &finalError{StateIncompatible, fmt.Errorf("%w : elle a répondu avec le protocole %q", ErrIncompatible, hello.APIVersion)}
 	}
-	ses.ready.Store(true)
-	r.setState(ctx, StateRunning, "")
-	s.Wake() // others may wait for it
-	return ses.serve(ctx)
+	ok = true
+	return ses, stop, nil
 }

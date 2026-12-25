@@ -92,7 +92,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `tasks` | `{"name": "check", "every": "1h"}`, une minute au moins |
 | `dependencies` | `{"id": "org.exemple.autre", "version": "^1.2.0"}` : l'autre doit être installée et démarre avant |
 | `config` | réglages remplis par l'administrateur : `string`, `secret`, `number`, `bool`, `url` |
-| `ui` | `menu`, nom de la page ; `widget`, titre du bloc du tableau de bord |
+| `ui` | `menu`, nom de la page ; `widget`, titre du bloc du tableau de bord ; `portal`, nom de la page dans l'espace client |
 
 ## Les permissions
 
@@ -107,6 +107,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `tasks:schedule` | les tâches du manifeste |
 | `alerts:publish` | `Alert`, dix par heure |
 | `ui:page`, `ui:widget` | une page, un bloc du tableau de bord |
+| `portal:page` | une page par client dans l'espace client, voir [plus bas](#la-page-dun-client) |
 | `api:serve` | répondre sous `/api/v1/extensions/<id>/data/` |
 | `network:api.exemple.org` | `Fetch` en HTTPS vers ce nom, s'il mène à une adresse publique |
 
@@ -125,6 +126,7 @@ Toutes ces fonctions sont facultatives et peuvent être appelées en même temps
 | `Event` | à chaque événement. Une erreur : Cairn le renvoie, quatre essais en tout. | 10 s |
 | `Tasks[nom]` | à l'intervalle prévu, une à la fois. Si Cairn était arrêté, au retour. | 5 min |
 | `Page`, `Widget` | quand quelqu'un regarde | 5 s |
+| `Portal` | pour chaque client de l'espace client, dans un programme à part, en français puis en anglais | 10 s en tout |
 | `API` | à chaque question. Rends n'importe quelle valeur JSON, ou `sdk.ErrNotFound`. | 5 s |
 | `Health` | toutes les 15 s. Trois problèmes à la suite : redémarrage. | 5 s |
 | `Stop` | avant l'arrêt | 5 s |
@@ -145,6 +147,27 @@ Une vue est une liste de blocs :
 
 `PageParams.Path` vaut `""` pour la page principale, sinon ce qui suit ; `Query` porte les paramètres, `Lang` vaut `fr` ou `en`.
 Au plus 50 blocs, 500 lignes et 12 colonnes par tableau. Les pages servent à lire : il n'y a pas de formulaire.
+
+## La page d'un client
+
+Avec `portal:page` et `ui.portal`, l'extension a une page dans l'[espace client](PORTAL.md#pages-ajoutées-par-des-extensions).
+Pour qu'aucune donnée ne passe d'un client à l'autre, Cairn lance ton programme **une fois par client**, à part de celui qui tourne tout le temps :
+
+```go
+Portal: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*protocol.View, error) {
+	return &protocol.View{Title: "Vos services", Blocks: []protocol.Block{
+		{Type: "text", Text: fmt.Sprintf("%d services", len(p.Customer.Services))},
+	}}, nil
+},
+```
+
+- `p.Customer` contient la référence et le nom du client, puis ses services : nom, formule, état, échéance, serveur, adresses publiques, noms de
+  domaine, dernière sauvegarde. C'est tout ce que tu reçois.
+- Seuls marchent les réglages (`c.Config`) et `c.Fetch`, si une permission `network:...` est approuvée. Inventaire, stockage, anomalies et alertes
+  répondent « permission absente », même si ton extension les a ailleurs.
+- `Start` et `Stop` n'y sont pas appelées. Sans le kit, `initialize` porte alors `"portal": true`, puis vient la méthode `portal`.
+- Les blocs sont ceux des autres pages, sauf `links` : un client n'a qu'une page par extension.
+- Si tu interroges ton propre service, c'est à lui de ne répondre que pour `p.Customer.Ref`.
 
 ## Garder des données
 
@@ -203,7 +226,7 @@ extension  {"jsonrpc":"2.0","id":2,"result":{"title":"Compteur","blocks":[{"type
 ```
 
 - Chaque côté numérote ses propres questions. Chaque question de l'extension porte le `token` reçu dans `initialize`.
-- À traiter : `initialize`, `health` (réponds `{"ok":true}`), `shutdown` (réponds puis quitte), et ce que le manifeste annonce : `event`, `task`, `page`, `widget`, `api`.
+- À traiter : `initialize`, `health` (réponds `{"ok":true}`), `shutdown` (réponds puis quitte), et ce que le manifeste annonce : `event`, `task`, `page`, `widget`, `api`, `portal`.
 - À appeler : `inventory.list`, `sources.list`, `issues.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `network.fetch`.
 - Pour le reste, réponds l'erreur `-32601`.
 

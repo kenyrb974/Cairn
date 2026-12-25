@@ -615,6 +615,12 @@ details.card-foot .table-wrap { margin: 0 -20px -12px; border-top: 1px solid var
 .qr svg { width: 100%; height: auto; display: block; }
 
 /* Client portal */
+.themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 10px; }
+.theme { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--surface-2); border-radius: var(--radius-sm); font-size: 13px; cursor: pointer; }
+.theme svg { width: 100%; height: auto; display: block; border-radius: var(--radius-sm); }
+.theme input { position: absolute; opacity: 0; }
+.theme:has(input:checked) { box-shadow: inset 0 0 0 2px var(--accent); }
+.theme:has(input:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
 .external { margin-top: 14px; }
 .check-in { margin-left: 24px; }
 .login .btn { width: 100%; }

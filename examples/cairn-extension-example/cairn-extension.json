@@ -25,6 +25,7 @@
     "alerts:publish",
     "ui:page",
     "ui:widget",
+    "portal:page",
     "api:serve"
   ],
   "events": ["inventory.updated", "server.created", "server.updated", "server.deleted", "backup.failed"],
@@ -33,5 +34,5 @@
     { "key": "greeting", "label": "Phrase d'accueil", "type": "string", "default": "Bonjour" },
     { "key": "max_suspended", "label": "Prévenir au-delà de ce nombre de serveurs suspendus", "help": "0 pour ne jamais prévenir", "type": "number", "default": "0" }
   ],
-  "ui": { "menu": "Exemple", "widget": "Exemple" }
+  "ui": { "menu": "Exemple", "widget": "Exemple", "portal": "Votre résumé" }
 }

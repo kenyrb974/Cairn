@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/oidc"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -190,6 +191,14 @@ type portalData struct {
 	Error     string // settings form
 	AddError  string // provider form
 	CanSeal   bool
+	Themes    []themeChoice
+	Modes     []option
+}
+
+type themeChoice struct {
+	brand.Theme
+	Selected  bool
+	Day, Dark brand.Swatch
 }
 
 type portalProvider struct {
@@ -218,6 +227,14 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 	if change != nil {
 		change(&d)
 	}
+	for _, t := range brand.Themes {
+		c := themeChoice{Theme: t, Selected: brand.ThemeOf(d.Set.Theme).ID == t.ID}
+		c.Day, c.Dark = t.Swatches(s.Brand.Current().Color)
+		d.Themes = append(d.Themes, c)
+	}
+	for _, m := range [][2]string{{brand.ModeAuto, "Comme l'appareil du client"}, {brand.ModeLight, "Clair"}, {brand.ModeDark, "Sombre"}} {
+		d.Modes = append(d.Modes, option{Value: m[0], Label: m[1], Selected: cmp.Or(d.Set.Mode, brand.ModeAuto) == m[0]})
+	}
 	_, snap, _ := s.loadInventory(r.Context())
 	s.render(w, r, code, "portal", view{Title: "Espace client", Nav: "portal", Snapshot: snap, Data: d})
 }
@@ -241,6 +258,7 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	}
 	set.Open, set.Title = r.PostFormValue("open") != "", r.PostFormValue("title")
 	set.PublicURL, set.Support = r.PostFormValue("public_url"), r.PostFormValue("support")
+	set.Theme, set.Mode = r.PostFormValue("theme"), r.PostFormValue("mode")
 	if err := set.Validate(); err != nil {
 		s.renderPortal(w, r, http.StatusUnprocessableEntity, func(d *portalData) { d.Set, d.Error = set, err.Error() })
 		return

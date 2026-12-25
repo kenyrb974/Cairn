@@ -25,6 +25,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/store/memory"
 	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/internal/webkit"
+	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
 const password = "correct horse battery"
@@ -834,4 +835,123 @@ func TestBrand(t *testing.T) {
 	b.must(b.st.SavePortalSettings(context.Background(), set))
 	_, body, _ = v.get("/connexion")
 	contains(t, "without a title", body, "Démo Cloud")
+}
+
+// A page of an extension is shown to the owner of its customer, and to
+// nobody else: not another customer, not a collaborator, not a visitor.
+func TestExtensionPages(t *testing.T) {
+	b := newBench(t)
+	ctx := context.Background()
+	page := func(customer, text string) tenant.Page {
+		view := protocol.View{Title: "Vos <b>stats</b>", Blocks: []protocol.Block{
+			{Type: "text", Text: text}, {Type: "text", Text: "<script>alert(1)</script>"}, {Type: "notice", Tone: "error", Text: "attention"},
+			{Type: "stats", Stats: []protocol.Stat{{Label: "Visites", Value: "42", Tone: "ok"}}}, {Type: "table", Columns: []string{"Col"}, Rows: [][]string{{"cell"}}},
+			{Type: "list", Items: []string{"item"}}}}
+		return tenant.Page{Extension: "org.exemple.stats", Customer: ref("clientxcms", customer).String(), Label: "Mes visites",
+			Views: map[string]protocol.View{"fr": view, "en": view}, At: b.now()}
+	}
+	b.must(b.st.SavePortalPage(ctx, page("1", "pour-alice")))
+	alice, bob := b.as("alice"), b.as("bob")
+	const url = "/pages/org.exemple.stats"
+
+	code, body, _ := alice.get(url)
+	contains(t, "alice", body, "pour-alice", "Mes visites", "&lt;script&gt;", "banner-bad", "42", "cell", "item", `aria-current="page"`)
+	lacks(t, "alice", body, "<script>", "<b>stats")
+	if code != 200 {
+		t.Errorf("alice: %d", code)
+	}
+	// Bob has no page of this extension: same answer as one that does not exist.
+	code, body, _ = bob.get(url)
+	lacks(t, "bob", body, "pour-alice", "Mes visites")
+	other, _, _ := bob.get("/pages/org.exemple.rien")
+	if code != 404 || other != 404 {
+		t.Errorf("bob: %d, unknown: %d", code, other)
+	}
+	// Then he has his own, and each keeps theirs.
+	b.must(b.st.SavePortalPage(ctx, page("2", "pour-bob")))
+	_, body, _ = bob.get(url)
+	contains(t, "bob", body, "pour-bob")
+	lacks(t, "bob", body, "pour-alice")
+	_, body, _ = alice.get(url)
+	lacks(t, "alice", body, "pour-bob")
+
+	// A collaborator of Alice, even with everything ticked, does not see it.
+	b.must(b.st.CreateClient(ctx, tenant.Account{ID: "carl", Email: "carl@example.net", Name: "carl", PasswordHash: passwordHash(t), CreatedAt: b.now()}))
+	b.must(b.st.CreateClientAccess(ctx, tenant.Access{ID: "access-carl", Account: "carl", Customer: ref("clientxcms", "1").String(), Parent: "access-alice",
+		Rights: tenant.Rights{AllServices: true, Sections: tenant.Sections}, CreatedAt: b.now()}))
+	carl := b.as("carl")
+	code, body, _ = carl.get(url)
+	lacks(t, "collaborator", body, "pour-alice", "Mes visites")
+	if code != 403 {
+		t.Errorf("collaborator: %d", code)
+	}
+	if _, body, at := b.visitor().get(url); at != "/connexion" || strings.Contains(body, "pour-alice") {
+		t.Errorf("visitor: led to %s", at)
+	}
+	// Alice loses her access: the page goes with it, at the next request.
+	b.must(b.st.RevokeClientAccess(ctx, "access-alice", b.now()))
+	if code, body, _ := alice.get(url); code != 403 || strings.Contains(body, "pour-alice") {
+		t.Errorf("revoked: %d", code)
+	}
+}
+
+// Someone who owns two customers only sees the pages of the chosen one.
+func TestExtensionPagesFollowTheSpace(t *testing.T) {
+	b := newBench(t)
+	ctx := context.Background()
+	b.must(b.st.CreateClientAccess(ctx, tenant.Access{ID: "second", Account: "alice", Customer: ref("clientxcms", "3").String(), Rights: tenant.OwnerRights(), CreatedAt: b.now().Add(time.Second)}))
+	b.must(b.st.SavePortalPage(ctx, tenant.Page{Extension: "org.exemple.stats", Customer: ref("clientxcms", "3").String(), Label: "Mes visites",
+		Views: map[string]protocol.View{"fr": {Blocks: []protocol.Block{{Type: "text", Text: "pour-eve"}}}}, At: b.now()}))
+	alice := b.as("alice")
+	if code, _, _ := alice.get("/pages/org.exemple.stats"); code != 404 {
+		t.Errorf("before the change: %d", code)
+	}
+	alice.post("/espace", url.Values{"access": {"second"}})
+	if _, body, _ := alice.get("/pages/org.exemple.stats"); !strings.Contains(body, "pour-eve") {
+		t.Error("after the change")
+	}
+}
+
+func TestTheme(t *testing.T) {
+	b := newBench(t)
+	v := b.visitor()
+	_, body, _ := v.get("/connexion")
+	lacks(t, "default look", body, themePrefix)
+	set, err := b.st.PortalSettings(context.Background())
+	b.must(err)
+	set.Theme = "foret"
+	b.must(b.st.SavePortalSettings(context.Background(), set))
+	sheet := regexp.MustCompile(`/theme/[a-z]+/[a-z]+\?v=[0-9a-f]+`)
+	_, body, _ = v.get("/connexion")
+	if code, css, _ := v.get(sheet.FindString(body)); code != 200 || !strings.Contains(css, "--bg:") || !strings.Contains(css, "prefers-color-scheme") {
+		t.Errorf("theme: %d %s", code, css)
+	}
+	// The colour of the hoster is worked out on the surfaces of the theme.
+	old := sheet.FindString(body)
+	b.must(b.st.SaveBrand(context.Background(), branding.Brand{Color: "#e4572e"}))
+	b.srv.Brand.Forget()
+	_, body, _ = v.get("/connexion")
+	if now := sheet.FindString(body); now == old {
+		t.Error("browsers would keep the former colour")
+	}
+	if strings.Index(body, themePrefix) < strings.Index(body, branding.Prefix+"couleurs.css") {
+		t.Error("the theme must come last")
+	}
+	// The customer's choice wins, on their device.
+	alice := b.as("alice")
+	_, body, at := alice.get("/affichage/dark?next=/compte")
+	if at != "/compte" {
+		t.Errorf("led to %s", at)
+	}
+	contains(t, "chosen", body, "/theme/foret/dark")
+	_, body, _ = v.get("/connexion")
+	contains(t, "another visitor", body, "/theme/foret/auto")
+	for _, p := range []string{"/affichage/x", "/theme/x/dark", "/theme/foret/x"} {
+		if code, _, _ := v.get(p); code != 404 {
+			t.Errorf("%s: %d", p, code)
+		}
+	}
+	if _, _, at := alice.get("/affichage/light?next=//evil.example"); at != "/services" {
+		t.Errorf("led to %s", at)
+	}
 }

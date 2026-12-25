@@ -203,6 +203,13 @@ var english = map[string]string{
 	"Vos services ne sont pas lisibles en ce moment : réessayez plus tard": "Your services cannot be read right now: try again later",
 
 	// account
+	"Affichage":                   "Display",
+	"Sur cet appareil seulement.": "On this device only.",
+	"Automatique":                 "Automatic",
+	"Clair":                       "Light",
+	"Sombre":                      "Dark",
+	"Cette page n'existe pas, ou n'est plus proposée.": "This page does not exist, or is no longer offered.",
+	"Page préparée le":                             "Page prepared on",
 	"Mot de passe actuel":                          "Current password",
 	"Nouveau mot de passe, 12 caractères au moins": "New password, at least 12 characters",
 	"Enregistrer":                                  "Save",

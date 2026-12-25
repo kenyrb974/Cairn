@@ -2,10 +2,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex, nofollow">
-<link rel="stylesheet" href="/static/cairn.css?v={{.}}">
-{{brandHead}}{{end}}
-
-{{define "mark"}}{{brandMark}}{{end}}
+<link rel="stylesheet" href="/static/cairn.css?v={{.Version}}">
+{{brandHead}}{{with .ThemeURL}}
+<link rel="stylesheet" href="{{.}}">{{end}}{{end}}
 
 {{define "langSwitch"}}{{if eq lang "en"}}<a href="/langue/fr?next={{.}}" hreflang="fr" lang="fr">Français</a>{{else}}<a href="/langue/en?next={{.}}" hreflang="en" lang="en">English</a>{{end}}{{end}}
 

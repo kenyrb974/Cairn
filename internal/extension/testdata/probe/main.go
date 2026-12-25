@@ -20,6 +20,8 @@ import (
 
 var hoard [][]byte
 
+var portalCalls int
+
 func main() {
 	raw, _ := os.ReadFile("mode")
 	mode := strings.TrimSpace(string(raw))
@@ -79,6 +81,37 @@ func main() {
 				select {}
 			}
 			_ = c.Set(ctx, "stopped", true)
+		},
+		// Reports what the process of one customer was given, and could take.
+		Portal: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*protocol.View, error) {
+			portalCalls++
+			if strings.HasPrefix(mode, "portal-fail:") && strings.HasSuffix(p.Customer.Ref, strings.TrimPrefix(mode, "portal-fail:")) {
+				return nil, errors.New("not for you")
+			}
+			switch mode {
+			case "portal-links":
+				return &protocol.View{Blocks: []protocol.Block{{Type: "links"}}}, nil
+			case "portal-hang":
+				select {}
+			case "portal-eat":
+				b := make([]byte, 400<<20)
+				for i := range b {
+					b[i] = 1
+				}
+				time.Sleep(time.Hour)
+			}
+			got, _ := json.Marshal(p)
+			out := &protocol.View{Title: p.Lang, Blocks: []protocol.Block{{Type: "text", Text: string(got)}, {Type: "text", Text: fmt.Sprintf("calls=%d perms=%v", portalCalls, c.Info.Permissions)}}}
+			for method, params := range map[string]string{
+				protocol.MethodInventoryList: `{"kind":"servers"}`, protocol.MethodSourcesList: `{}`, protocol.MethodIssuesList: `{}`,
+				protocol.MethodStorageGet: `{"key":"k"}`, protocol.MethodStorageSet: `{"key":"k","value":1}`, protocol.MethodStorageList: `{}`,
+				protocol.MethodStorageDelete: `{"key":"k"}`, protocol.MethodAlertPublish: `{"title":"x"}`, protocol.MethodFetch: `{"url":"https://example.org/"}`,
+			} {
+				var v any
+				err := c.Call(ctx, method, json.RawMessage(params), &v)
+				out.Blocks = append(out.Blocks, protocol.Block{Type: "text", Text: fmt.Sprintf("%s=%d", method, sdk.Code(err))})
+			}
+			return out, nil
 		},
 		// The path of the page is a command.
 		Page: func(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {
