@@ -71,7 +71,7 @@ type apiNotice struct {
 	Tone string    `json:"tone"`
 	Text string    `json:"text"`
 	Body string    `json:"body,omitempty"`
-	At   time.Time `json:"at"`
+	At   time.Time `json:"at,omitzero"`
 }
 
 type apiStats struct {
