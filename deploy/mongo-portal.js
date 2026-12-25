@@ -1,6 +1,7 @@
 // Creates (or updates) the MongoDB user of the customer portal. It can read
 // what the pages show and write its own collections, nothing else: not the
-// ledger, the bank, the console accounts nor their tokens.
+// inventories, the ledger, the bank, the console accounts nor their tokens.
+// Start the console of the same version once before: it prepares portal_index.
 //
 // Run it once as a MongoDB administrator:
 //   CAIRN_PORTAL_MONGO_PASSWORD=... mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-portal.js
@@ -12,8 +13,7 @@ const name = process.env.CAIRN_MONGO_DATABASE || "cairn";
 const cairn = db.getSiblingDB(name);
 const on = (collection, ...actions) => ({ resource: { db: name, collection }, actions });
 const privileges = [
-  on("inventories", "find"),
-  on("host_links", "find"),
+  on("portal_index", "find"),
   on("status_page", "find"),
   on("status_notices", "find"),
   on("portal_settings", "find"),

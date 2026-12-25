@@ -62,10 +62,16 @@ func (s *Store) HostLinks(ctx context.Context) ([]store.HostLink, error) {
 
 func (s *Store) SetHostLink(ctx context.Context, l store.HostLink) error {
 	_, err := s.db.Collection("host_links").ReplaceOne(ctx, bson.D{{Key: "host", Value: l.Host}}, l, options.Replace().SetUpsert(true))
-	return err
+	if err != nil {
+		return err
+	}
+	return s.PublishPortal(ctx)
 }
 
 func (s *Store) DeleteHostLink(ctx context.Context, host string) error {
 	_, err := s.db.Collection("host_links").DeleteOne(ctx, bson.D{{Key: "host", Value: host}})
-	return err
+	if err != nil {
+		return err
+	}
+	return s.PublishPortal(ctx)
 }

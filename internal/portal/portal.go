@@ -24,7 +24,6 @@ import (
 	"time"
 
 	branding "github.com/kenyrb974/cairn/internal/brand"
-	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/oidc"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/status"
@@ -40,8 +39,10 @@ var templates embed.FS
 // Store is all the portal can do with the database.
 type Store interface {
 	tenant.Store
-	LatestInventory(ctx context.Context) (*core.Inventory, error)
-	HostLinks(ctx context.Context) ([]store.HostLink, error)
+	// PortalIndex is what the console prepared of the last inventory. The
+	// portal never reads the inventory itself. store.ErrNotFound when there
+	// is none yet.
+	PortalIndex(ctx context.Context) (*tenant.Index, error)
 	StatusPage(ctx context.Context) (status.Page, error)
 	Notices(ctx context.Context) ([]status.Notice, error)
 	AppendAudit(ctx context.Context, e store.AuditEvent) error
@@ -335,7 +336,7 @@ func (s *Server) load(ctx context.Context, v *visit) error {
 	return nil
 }
 
-// index prepares the last inventory, at most once per indexTTL.
+// index reads what the console prepared, at most once per indexTTL.
 func (s *Server) index(ctx context.Context) (*tenant.Index, error) {
 	s.cache.Lock()
 	defer s.cache.Unlock()
@@ -345,22 +346,14 @@ func (s *Server) index(ctx context.Context) (*tenant.Index, error) {
 	// One visitor leaving must not fail the read for the others.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	inv, err := s.Store.LatestInventory(ctx)
+	ix, err := s.Store.PortalIndex(ctx)
 	if errors.Is(err, store.ErrNotFound) {
-		inv, err = &core.Inventory{}, nil
+		ix, err = &tenant.Index{}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	links, err := s.Store.HostLinks(ctx)
-	if err != nil {
-		return nil, err
-	}
-	manual := map[string]string{}
-	for _, l := range links {
-		manual[l.Host] = l.Service
-	}
-	s.cache.ix, s.cache.until = tenant.NewIndex(inv, manual), s.Now().Add(indexTTL)
+	s.cache.ix, s.cache.until = ix, s.Now().Add(indexTTL)
 	return s.cache.ix, nil
 }
 

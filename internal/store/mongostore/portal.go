@@ -10,6 +10,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
+	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tenant"
 )
@@ -55,6 +56,76 @@ func (s *Store) ensurePortalIndexes(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// --- what the portal knows of the inventory -----------------------------------
+
+// portalIndexID: portal_index holds one document, made from the last
+// inventory and the hostnames attached by hand. Whatever changes one of
+// them makes it again.
+const portalIndexID = "latest"
+
+// PublishPortal makes what the portal reads from the last inventory saved.
+// Without an inventory there is nothing to do.
+func (s *Store) PublishPortal(ctx context.Context) error {
+	inv, err := s.LatestInventory(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.publishPortal(ctx, inv)
+}
+
+func (s *Store) publishPortal(ctx context.Context, inv *core.Inventory) error {
+	links, err := s.HostLinks(ctx)
+	if err != nil {
+		return err
+	}
+	d, err := pack(inv.CollectedAt, tenant.NewIndex(inv, store.ManualHosts(links)))
+	if err != nil {
+		return err
+	}
+	// An older inventory never replaces a newer one: the filter then finds
+	// nothing and the insert hits the document in place.
+	_, err = s.db.Collection("portal_index").ReplaceOne(ctx,
+		bson.D{{Key: "_id", Value: portalIndexID}, {Key: "collected_at", Value: bson.D{{Key: "$lte", Value: inv.CollectedAt}}}},
+		d, options.Replace().SetUpsert(true))
+	if err != nil && !mongo.IsDuplicateKeyError(err) {
+		return fmt.Errorf("customer portal: %w", err)
+	}
+	return nil
+}
+
+// PortalIndex reads what PublishPortal wrote. The MongoDB account of a
+// portal installed before portal_index existed may not read it, but may
+// read the inventories: they serve until deploy/mongo-portal.js is run
+// again. They also serve until a console of this version has started.
+func (s *Store) PortalIndex(ctx context.Context) (*tenant.Index, error) {
+	var d inventoryDoc
+	err := s.db.Collection("portal_index").FindOne(ctx, bson.D{{Key: "_id", Value: portalIndexID}}).Decode(&d)
+	if err == nil {
+		var ix tenant.Index
+		if err = d.unpack(&ix); err == nil {
+			return &ix, nil
+		}
+	}
+	if !errors.Is(err, mongo.ErrNoDocuments) && !hasCode(err, codeUnauthorized) && !errors.Is(err, tenant.ErrFormat) {
+		return nil, err
+	}
+	inv, err := s.LatestInventory(ctx)
+	if hasCode(err, codeUnauthorized) {
+		return nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	links, err := s.HostLinks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return tenant.NewIndex(inv, store.ManualHosts(links)), nil
 }
 
 func index(keys ...string) mongo.IndexModel {

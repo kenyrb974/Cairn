@@ -219,3 +219,77 @@ func TestPortalPagesStore(t *testing.T) {
 		t.Errorf("no extension left: %+v", got)
 	}
 }
+
+// The portal reads what the console prepared, and an older console or an
+// older MongoDB account does not stop it.
+func TestPortalIndex(t *testing.T) {
+	uri := os.Getenv("CAIRN_TEST_MONGO_URI")
+	if uri == "" || os.Getenv("CAIRN_TEST_MONGO_DB") != "" {
+		t.Skip("CAIRN_TEST_MONGO_URI not set, or a single database allowed")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	s, err := Open(ctx, Options{URI: uri, Database: fmt.Sprintf("cairn_test_%d", time.Now().UnixNano())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = s.db.Drop(ctx)
+		_ = s.Close(ctx)
+	}()
+	if err := s.PublishPortal(ctx); err != nil {
+		t.Fatalf("no inventory: %v", err)
+	}
+	if _, err := s.PortalIndex(ctx); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("no inventory: %v", err)
+	}
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	ref := func(id string) core.SourceRef { return core.SourceRef{System: "clientxcms", Instance: "main", ID: id} }
+	save := func(at time.Time, service string) {
+		t.Helper()
+		if err := s.SaveInventory(ctx, &core.Inventory{CollectedAt: at, Customers: []core.Customer{{Ref: ref("1"), Name: "Alice"}},
+			Services: []core.Service{{Ref: ref("100"), CustomerID: "1", Name: service}},
+			Tunnels:  []core.Tunnel{{Ref: ref("t"), RoutesRead: true, Routes: []core.TunnelRoute{{Hostname: "play.example.org", Service: "http://10.0.0.1"}}}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(what, service string, hosts int) {
+		t.Helper()
+		ix, err := s.PortalIndex(ctx)
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		v, err := ix.View(tenant.Access{Customer: ref("1").String(), Rights: tenant.OwnerRights()}, now)
+		if err != nil || len(v.Services) != 1 || v.Services[0].Name != service || len(v.Services[0].Hosts) != hosts {
+			t.Fatalf("%s: %+v, %v", what, v, err)
+		}
+	}
+	save(now, "new")
+	check("saved", "new", 0)
+	save(now.Add(-time.Hour), "old")
+	check("an older inventory saved late", "new", 0)
+	if err := s.SetHostLink(ctx, store.HostLink{Host: "play.example.org", Service: ref("100").String(), At: now}); err != nil {
+		t.Fatal(err)
+	}
+	check("hostname attached", "new", 1)
+	if err := s.DeleteHostLink(ctx, "play.example.org"); err != nil {
+		t.Fatal(err)
+	}
+	check("hostname taken back", "new", 0)
+
+	index := s.db.Collection("portal_index")
+	if _, err := index.UpdateOne(ctx, bson.D{}, bson.D{{Key: "$set", Value: bson.D{{Key: "json", Value: `{"format":99}`}}}}); err != nil {
+		t.Fatal(err)
+	}
+	check("written by another version", "new", 0)
+	if err := index.Drop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check("never written", "new", 0)
+	if err := s.PublishPortal(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.Count(ctx, "portal_index"); err != nil || n != 1 {
+		t.Errorf("published: %d, %v", n, err)
+	}
+}

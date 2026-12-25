@@ -38,3 +38,12 @@ type NetworkStore interface {
 }
 
 var ErrAccountExists = errors.New("a Cloudflare account with this name already exists")
+
+// ManualHosts are the links by hostname, as core.ResolveHosts takes them.
+func ManualHosts(links []HostLink) map[string]string {
+	out := map[string]string{}
+	for _, l := range links {
+		out[l.Host] = l.Service
+	}
+	return out
+}

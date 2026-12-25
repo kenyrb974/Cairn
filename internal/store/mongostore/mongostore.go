@@ -157,6 +157,7 @@ func (s *Store) ensureIndexes(ctx context.Context, ttl time.Duration) error {
 
 // MongoDB error codes.
 const (
+	codeUnauthorized         = 13
 	codeNamespaceNotFound    = 26
 	codeIndexNotFound        = 27
 	codeIndexOptionsConflict = 85
@@ -182,43 +183,57 @@ type inventoryDoc struct {
 const compressAbove = 8 << 20
 
 func (s *Store) SaveInventory(ctx context.Context, inv *core.Inventory) error {
-	raw, err := json.Marshal(inv)
+	d, err := pack(inv.CollectedAt, inv)
 	if err != nil {
 		return err
 	}
-	d := inventoryDoc{CollectedAt: inv.CollectedAt}
+	if _, err := s.db.Collection("inventories").InsertOne(ctx, d); err != nil {
+		return err
+	}
+	return s.publishPortal(ctx, inv)
+}
+
+func pack(at time.Time, v any) (inventoryDoc, error) {
+	d := inventoryDoc{CollectedAt: at}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return d, err
+	}
 	if len(raw) <= compressAbove {
 		d.JSON = string(raw)
-	} else {
-		var buf bytes.Buffer
-		zw := gzip.NewWriter(&buf)
-		if _, err := zw.Write(raw); err != nil {
-			return err
-		}
-		if err := zw.Close(); err != nil {
-			return err
-		}
-		d.GZ = buf.Bytes()
+		return d, nil
 	}
-	_, err = s.db.Collection("inventories").InsertOne(ctx, d)
-	return err
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write(raw); err != nil {
+		return d, err
+	}
+	if err := zw.Close(); err != nil {
+		return d, err
+	}
+	d.GZ = buf.Bytes()
+	return d, nil
 }
 
 func (d inventoryDoc) inventory() (*core.Inventory, error) {
+	var inv core.Inventory
+	return &inv, d.unpack(&inv)
+}
+
+func (d inventoryDoc) unpack(v any) error {
 	r := io.Reader(strings.NewReader(d.JSON))
 	if len(d.GZ) > 0 {
 		zr, err := gzip.NewReader(bytes.NewReader(d.GZ))
 		if err != nil {
-			return nil, fmt.Errorf("stored inventory: %w", err)
+			return fmt.Errorf("stored inventory: %w", err)
 		}
 		r = zr
 	}
 	raw, err := io.ReadAll(r) // to the end: gzip checks its checksum there
 	if err != nil {
-		return nil, fmt.Errorf("stored inventory: %w", err)
+		return fmt.Errorf("stored inventory: %w", err)
 	}
-	var inv core.Inventory
-	return &inv, json.Unmarshal(raw, &inv)
+	return json.Unmarshal(raw, v)
 }
 
 func (s *Store) LatestInventory(ctx context.Context) (*core.Inventory, error) {

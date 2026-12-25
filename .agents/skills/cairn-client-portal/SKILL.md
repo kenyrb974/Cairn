@@ -12,6 +12,7 @@ Un processus à part (`cairn portal`), seul exposé à internet, en lecture seul
 | Besoin | Fichier |
 |---|---|
 | Ce qu'un client a le droit de voir | `internal/tenant/view.go` (`Index.View`, seul point de passage) |
+| Ce que la console enregistre pour l'espace client | `tenant.NewIndex`, puis `PublishPortal` et `PortalIndex` dans `internal/store/mongostore/portal.go` |
 | Comptes, accès, invitations, jetons, réglages | `internal/tenant/access.go`, règles dans `internal/tenant/store.go` |
 | Routes, contrôle de chaque requête, menu | `internal/portal/portal.go` |
 | Connexion, sessions, OpenID Connect | `internal/portal/auth.go`, `internal/oidc` |
@@ -27,6 +28,8 @@ Un processus à part (`cairn portal`), seul exposé à internet, en lecture seul
 
 - N'importe ni `internal/web`, ni `internal/action`, ni un adaptateur (`TestPortalImports`).
 - Une donnée nouvelle passe par `tenant.View`. N'y mets ni identifiant interne, ni machine, ni adresse privée, ni lien « probable ».
+- L'espace client ne lit jamais l'inventaire, seulement `portal_index`. Un champ ajouté à `tenant.Service` y est enregistré : augmente
+  `indexFormat` si son sens change, et complète `TestStoredIndex`.
 - Une page s'inscrit avec `s.member(section, …)`, une route d'API avec `s.token(section, …)`. Cacher un bouton n'est pas un contrôle.
 - Ce qui est à un autre client répond comme ce qui n'existe pas : 404.
 - Un collaborateur n'a jamais plus que le titulaire et perd son accès avec lui. Le compte et l'accès sont relus à chaque requête.

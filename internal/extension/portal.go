@@ -107,11 +107,7 @@ func (s *Supervisor) drawPortal(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	manual := map[string]string{}
-	for _, l := range links {
-		manual[l.Host] = l.Service
-	}
-	ix := tenant.NewIndex(inv, manual)
+	ix := tenant.NewIndex(inv, store.ManualHosts(links))
 	for _, e := range list {
 		s.drawExtension(ctx, e, ix, customers, inv.CollectedAt)
 	}
