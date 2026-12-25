@@ -167,6 +167,7 @@ négative, liée à celle d'origine (`refunds`, colonne `rembourse` du CSV) :
 - le total rendu ne dépasse jamais la recette, et un formulaire envoyé deux fois n'inscrit qu'un remboursement ;
 - pour annuler une recette remboursée, annule d'abord ses remboursements ;
 - si la facturation signale ensuite un remboursement total, Cairn n'inscrit que ce qui n'était pas encore rendu.
+  Si tu annules après coup l'un des remboursements partiels, la relecture ne comble pas l'écart : inscris le reste avec « Rembourser ».
 
 Dans **Banque**, une sortie d'argent vers un client déjà payeur est proposée comme « Remboursement probable » : même nom, et montant
 inférieur ou égal à ce qu'il reste de sa dernière recette de moins d'un an. Un remboursement fait par Stripe ou PayPal n'apparaît pas à
