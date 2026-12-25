@@ -28,6 +28,7 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) (*index, snapshotI
 	}
 	ix := newIndex(inv)
 	ix.who = viewerOf(r)
+	ix.explain = s.canExplain(ix.who)
 	return ix, info
 }
 

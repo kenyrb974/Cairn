@@ -1,0 +1,75 @@
+{{define "content"}}
+{{$d := .Data}}{{$state := print $d.State}}
+<p class="muted">{{icon "bulb"}} <strong>{{if $d.Target}}{{$d.Title}}{{else}}{{print $d.Title}}{{end}}</strong></p>
+{{if eq $state "draft"}}
+{{if $d.Changed}}<div class="banner banner-warn inline">{{icon "alert"}}<div>L'assistant a été réglé autrement entre-temps. <a href="/assistant">Refaire la demande</a></div></div>{{end}}
+<div class="grid grid-2-1">
+  <section class="card">
+    <header class="card-head"><h2>Le texte exact qui sera envoyé</h2><span class="muted small">{{num $d.Size}} caractères</span></header>
+    {{if $d.Cut}}<div class="banner banner-info inline">{{icon "book"}}<div>Le journal est trop long : {{num $d.Cut}} lignes du milieu ne sont pas envoyées.</div></div>{{end}}
+    <pre class="code-block code-wrap" tabindex="0">{{print $d.Prompt.User}}</pre>
+    <details class="card-foot"><summary>Les consignes données au modèle</summary><pre class="code-block code-wrap">{{print $d.Prompt.System}}</pre></details>
+  </section>
+  <div class="stack">
+    <section class="card">
+      <header class="card-head"><h2>Destinataire</h2></header>
+      <dl class="facts">
+        <div><dt>Service d'IA</dt><dd><strong>{{print $d.Provider}}</strong>{{if $d.Self}}<span class="sub">sur la machine de Cairn</span>{{end}}</dd></div>
+        <div><dt>Modèle</dt><dd class="mono">{{print $d.Config.Model}}</dd></div>
+      </dl>
+      <div class="toolbar">
+        {{if not $d.Changed}}<form method="post" action="/assistant/{{$d.ID}}/envoyer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn" type="submit">{{icon "arrow"}}Envoyer ce texte</button></form>{{end}}
+        <form method="post" action="/assistant/{{$d.ID}}/effacer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost" type="submit">Ne rien envoyer</button></form>
+      </div>
+    </section>
+    <section class="card">
+      <header class="card-head"><h2>Ce que Cairn a masqué</h2></header>
+      {{if $d.Counts}}<ul class="list">{{range $d.Counts}}<li><span class="list-main">{{.Label}}</span><strong>{{num .N}}</strong></li>{{end}}</ul>
+      {{else}}<p class="muted">Rien à masquer n'a été reconnu.</p>{{end}}
+      <p class="hint">{{icon "alert"}}Cairn ne reconnaît pas tout : relis le texte avant de l'envoyer.</p>
+      <form class="form" method="post" action="/assistant/{{$d.ID}}/masquer" autocomplete="off">
+        <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+        <label class="field"><span class="field-label">Masquer aussi (un mot ou une phrase par ligne)</span><textarea name="mots" rows="3" spellcheck="false">{{print $d.Extra}}</textarea></label>
+        <button class="btn btn-ghost" type="submit">{{icon "refresh"}}Masquer et revoir le texte</button>
+      </form>
+    </section>
+  </div>
+</div>
+{{else if eq $state "running"}}
+<section class="card empty-state" role="status">
+  {{icon "clock"}}
+  <h2>Le modèle réfléchit</h2>
+  <p>Cela peut prendre plusieurs minutes. La page se met à jour toute seule, et tu peux la quitter : la réponse t'attendra une heure.</p>
+</section>
+{{else if eq $state "failed"}}
+<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{$d.Error}}</div></div>
+<div class="toolbar"><a class="btn" href="/assistant?objet={{$d.Target}}">Refaire la demande</a>{{if .Viewer.CanWrite "settings"}}<a class="btn btn-ghost" href="/systeme/reglages/assistant">Voir la configuration</a>{{end}}</div>
+{{else}}
+<div class="banner banner-warn inline">{{icon "alert"}}<div><strong>Des hypothèses, pas des certitudes.</strong> Ce texte est écrit par une IA qui n'a vu que ce que tu as envoyé. Vérifie avant d'agir, et ne lance pas une commande que tu ne comprends pas.</div></div>
+{{$a := $d.Answer}}
+{{if $a.Raw}}<section class="card"><header class="card-head"><h2>Réponse du modèle</h2></header><p class="prose">{{print $a.Raw}}</p></section>{{else}}
+<section class="card"><header class="card-head"><h2>En bref</h2></header><p class="prose">{{print $a.Summary}}</p></section>
+{{if $a.Causes}}<section class="card">
+  <header class="card-head"><h2>Causes possibles</h2><span class="muted small">La plus probable d'abord, selon le modèle</span></header>
+  <ol class="causes">{{range $a.Causes}}
+    <li>
+      <p class="cause-title"><strong>{{print .Title}}</strong> {{$c := print .Confidence}}{{if eq $c "high"}}<span class="badge badge-info">Plutôt probable</span>{{else if eq $c "medium"}}<span class="badge badge-muted">Possible</span>{{else}}<span class="badge badge-muted">Peu probable</span>{{end}}</p>
+      {{with .Clues}}<p class="prose"><span class="muted">Indices :</span> {{print .}}</p>{{end}}
+      {{with .Check}}<p class="prose"><span class="muted">À vérifier :</span> {{print .}}</p>{{end}}
+    </li>{{end}}
+  </ol>
+</section>{{end}}
+{{if or $a.Checks $a.Missing}}<div class="grid grid-1-1">
+  {{if $a.Checks}}<section class="card"><header class="card-head"><h2>Par où commencer</h2></header><ol class="steps">{{range $a.Checks}}<li class="prose">{{print .}}</li>{{end}}</ol></section>{{end}}
+  {{if $a.Missing}}<section class="card"><header class="card-head"><h2>Ce qui aiderait à trancher</h2></header><ul class="steps">{{range $a.Missing}}<li class="prose">{{print .}}</li>{{end}}</ul></section>{{end}}
+</div>{{end}}
+{{end}}
+<section class="card">
+  <details><summary>Le texte envoyé à {{print $d.Provider}}, modèle {{print $d.Config.Model}}, réponse en {{print $d.TookText}}</summary><pre class="code-block code-wrap" tabindex="0">{{print $d.Prompt.User}}</pre></details>
+</section>
+<div class="toolbar">
+  <a class="btn" href="/assistant">Nouvelle demande</a>
+  <form method="post" action="/assistant/{{$d.ID}}/effacer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost" type="submit">Effacer de Cairn</button></form>
+</div>
+{{end}}
+{{end}}

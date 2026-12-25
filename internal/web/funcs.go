@@ -53,6 +53,7 @@ func (s *Server) funcs() template.FuncMap {
 			}
 			return m
 		},
+		"explains":  s.canExplain,
 		"live":      func() bool { return s.Operator != nil },
 		"has":       func(list []string, v string) bool { return slices.Contains(list, v) },
 		"truncate":  truncate,

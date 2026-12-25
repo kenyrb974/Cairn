@@ -181,6 +181,11 @@ go run ./cmd/cairn selfbackup verify  <file>     # reads everything, changes not
 go run ./cmd/cairn selfbackup restore <file>     # Cairn stopped; shows the plan, then asks
 ```
 
+## Explain an outage
+
+An AI model of your choice, local or online, suggests possible causes from a log or an issue. It is off by default, you read the
+masked text before anything is sent, and it can take no action. Details: [docs/ASSISTANT.md](docs/ASSISTANT.md) (in French).
+
 ## Scheduled tasks and overdue suspension
 
 Cairn can run the inventory, the payment import, a daily drift report, a weekly report and the
@@ -223,6 +228,7 @@ Each account has a role, and its menu only shows what concerns it. The server ch
 | Action history | see | | | |
 | Connected systems | see | | | see |
 | Team and roles | see | | | |
+| AI explanations | ask | | ask | ask |
 | API tokens | | | | |
 
 Search and the Changes page are open to every account, but only show what the role may see.

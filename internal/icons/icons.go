@@ -48,5 +48,6 @@ var paths = map[string]string{
 	"plus":      `<path d="M12 5v14M5 12h14"/>`,
 	"pause":     `<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>`,
 	"play":      `<path d="M7 4.5v15l12-7.5z"/>`,
+	"bulb":      `<path d="M9 18h6M10 21h4"/><path d="M8.5 14.5a6 6 0 1 1 7 0c-.6.5-1 1.2-1 2h-5c0-.8-.4-1.5-1-2z"/>`,
 	"lock":      `<rect x="4.5" y="10.5" width="15" height="10" rx="1.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>`,
 }

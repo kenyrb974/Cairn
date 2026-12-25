@@ -22,7 +22,8 @@ func TestRolesOnEveryPage(t *testing.T) {
 	s, st, f, h := liveServer(t)
 	withConsoleSettings(t, s, st)
 	withAutomations(t, s, st)
-	s.loginLimiter = newLimiter(1000, 1000) // one login per role
+	turnOnAssistant(t, s, "http://localhost:1", 50) // its links show
+	s.loginLimiter = newLimiter(1000, 1000)         // one login per role
 	service := "/facturation/services/" + url.PathEscape("clientxcms:main:101")
 	customer := "/facturation/clients/" + url.PathEscape("clientxcms:main:1")
 	node := "/infra/nodes/" + url.PathEscape("pterodactyl:eu:1")
@@ -78,6 +79,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		tasksPath: {}, alertsPath: {}, alertsPath + "/nouveau?type=email": {}, financePath: {}, appearancePath: {}, appearancePath + "/distribution.zip": {}, selfBackupPath: {}, signInPath: {},
 		automationsPath: {ceo, tech, infra}, automationHistoryPath: {ceo, tech, infra},
 		automationsPath + "/nouvelle?quand=sold_memory": {ceo, tech, infra}, automationsPath + "/regles/ram": {ceo, tech, infra},
+		assistantPath: {ceo, staff, tech}, assistantSettings: {}, assistantSettings + "?fournisseur=mistral": {},
 	}
 	forms := map[string][]string{
 		ticketsPath + "/x/client":               {ceo, staff},
@@ -113,6 +115,8 @@ func TestRolesOnEveryPage(t *testing.T) {
 		selfBackupPath: {}, selfBackupPath + "/lancer": {}, selfBackupPath + "/verifier": {},
 		automationsPath + "/nouvelle": {ceo, tech, infra}, automationsPath + "/regles/x": {ceo, tech, infra},
 		automationsPath + "/regles/x/mode": {ceo, tech, infra}, automationsPath + "/regles/x/retirer": {ceo, tech, infra},
+		assistantPath: {ceo, staff, tech}, assistantPath + "/x/masquer": {ceo, staff, tech}, assistantPath + "/x/envoyer": {ceo, staff, tech}, assistantPath + "/x/effacer": {ceo, staff, tech},
+		assistantSettings: {}, assistantSettings + "/desactiver": {},
 		"/systeme/extensions": {}, "/systeme/extensions/mises-a-jour": {}, "/systeme/extensions/org.cairn.x/approuver": {},
 		"/systeme/comptes": {}, "/systeme/comptes/ops/roles": {}, "/systeme/comptes/ops/desactiver": {},
 		customer + "/espace/inviter": {ceo, staff, billing}, customer + "/espace/x/retirer": {ceo, staff, billing},

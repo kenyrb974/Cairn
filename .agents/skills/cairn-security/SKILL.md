@@ -20,6 +20,7 @@ description: Règles de sécurité de Cairn à appliquer pour tout changement to
 | 2FA | `internal/web/twofactor.go`, `internal/totp` | un code n'est jamais accepté deux fois |
 | Sauvegarde de Cairn | `internal/selfbackup` | contient toutes les clés : toujours chiffrée, mot de passe stocké nulle part et choisi en retapant celui du compte ; ne restaure jamais sans demande |
 | Connexion externe de l'équipe | `internal/web/external.go`, `internal/settings/signin.go` | remplace le mot de passe d'un compte déjà lié, rien d'autre : ni compte créé, ni rôle, ni 2FA sautée ; le mot de passe marche toujours |
+| Texte envoyé à une IA | `internal/mask`, `internal/web/assistant.go` | masqué, montré, confirmé ; contexte selon les permissions ; jamais dans un journal ; aucun outil donné au modèle |
 | Code d'un tiers | `internal/extension` | processus isolé, permissions approuvées, lecture seule ; détails : `cairn-extension-development` |
 | Écriture externe | `action.Runner` | plan, confirmation, journal avant, action, relecture, journal après |
 

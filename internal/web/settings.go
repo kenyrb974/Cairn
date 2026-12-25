@@ -74,6 +74,10 @@ func (s *Server) settingsRoutes(mux *http.ServeMux) {
 	post(signInPath, s.signInSaveURL)
 	post(signInPath+"/fournisseurs", s.signInAdd)
 	post(signInPath+"/fournisseurs/{id}/retirer", s.signInRemove)
+
+	read(assistantSettings, s.assistantSettingsPage)
+	post(assistantSettings, s.assistantSettingsSave)
+	post(assistantSettings+"/desactiver", s.assistantSettingsOff)
 }
 
 func (s *Server) withSettings(h http.HandlerFunc) http.HandlerFunc {
@@ -199,7 +203,7 @@ func (s *Server) settingsOverview(w http.ResponseWriter, r *http.Request) {
 	if n := len(st.SignIn.Providers); n > 0 {
 		team.Tone, team.State = "ok", fmt.Sprintf("Par mot de passe ou %d fournisseur(s) externe(s)", n)
 	}
-	d.Steps = []settingsStep{sys, read, auto, al, fin, team}
+	d.Steps = []settingsStep{sys, read, auto, al, fin, team, s.assistantStep()}
 	if s.SelfBackup != nil {
 		d.Steps = append(d.Steps, s.selfBackupStep())
 	}

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/assistant"
 	"github.com/kenyrb974/cairn/internal/automate"
 	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/cflink"
@@ -100,6 +101,8 @@ type Server struct {
 	Automations *automate.Engine
 	// GitHub publishes extensions (nil: api.github.com).
 	GitHub *extension.GitHub
+	// Assistant calls the AI provider set in the console (nil: the real ones).
+	Assistant *assistant.Client
 	// Base, when it ends, makes the actions stop at their next step: Cairn
 	// is being stopped. Nil: never.
 	Base context.Context
@@ -118,6 +121,7 @@ type Server struct {
 	hadAccounts  atomic.Bool
 	extUpdates   extUpdates
 	ticketCache  ticketCache
+	explains     explains
 }
 
 // actionLock is held while an action touches the sources.
@@ -267,6 +271,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	s.statusRoutes(mux) // Communication
 	s.extensionRoutes(mux)
 	s.automationRoutes(mux)
+	s.assistantRoutes(mux)
 
 	// Addresses of earlier versions, for bookmarks.
 	for old, now := range legacyPaths {
