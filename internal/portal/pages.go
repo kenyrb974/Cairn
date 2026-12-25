@@ -118,7 +118,7 @@ type notice struct {
 	Kind string
 	Tone string // ok, info, warn, bad
 	Text msg
-	Body string // written by the hoster: shown as it is
+	Body string    // written by the hoster: shown as it is
 	At   time.Time // zero: nobody knows since when
 	URL  string
 	Read bool
