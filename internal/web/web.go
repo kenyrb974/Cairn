@@ -111,6 +111,7 @@ type Server struct {
 	limiter      *limiter
 	loginLimiter *limiter
 	testLimiter  *limiter // tests of an address from the settings
+	logLimiter   *limiter // searches in the logs
 	sessions     sessions
 	challenges   challenges
 	external     external
@@ -162,6 +163,9 @@ func (s *Server) Handler() (http.Handler, error) {
 		s.loginLimiter = newLimiter(5.0/60, 5) // 5 attempts, then one every 12 s
 	}
 
+	if s.logLimiter == nil {
+		s.logLimiter = newLimiter(0.5, 20)
+	}
 	if s.testLimiter == nil {
 		s.testLimiter = newLimiter(6.0/60, 10)
 	}
@@ -237,6 +241,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /infra/nodes/{ref}", s.space(infr, s.nodeImpact))
 	mux.HandleFunc("GET /infra/nodes/{ref}/clients.csv", s.space(infr, s.nodeImpactCSV))
 	mux.HandleFunc("GET /infra/sauvegardes", s.space(infr, s.backups))
+	mux.HandleFunc("GET "+logsPath, s.space(store.PermLogs, s.logsPage))
 	mux.HandleFunc("POST /infra/actualiser", s.writer(infr, s.refresh))
 
 	// Réseau.

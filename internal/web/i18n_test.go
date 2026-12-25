@@ -97,6 +97,7 @@ func TestEnglishConsole(t *testing.T) {
 		"/nulle-part":                       {"Page not found"},
 		"/infra/sauvegardes":                {"Backups"},
 		"/assistant":                        {"The assistant is off"},
+		logsPath:                            {"Logs need an account"},
 	}
 	for path, want := range pages {
 		res, body := get(t, h, path)

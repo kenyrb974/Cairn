@@ -398,7 +398,7 @@ func TestNoSystemAtAll(t *testing.T) {
 	for path, want := range map[string]string{
 		"/": "Bienvenue dans Cairn", "/facturation/clients": "ClientXCMS ou WHMCS", "/facturation/services": "ClientXCMS ou WHMCS",
 		"/facturation/livre": "ClientXCMS ou WHMCS", "/facturation/impayes": "ClientXCMS ou WHMCS", "/infra/serveurs": "Pterodactyl ou Pelican",
-		"/infra/nodes": "Proxmox VE", "/infra/capacite": "Pterodactyl ou Pelican", "/infra/sauvegardes": "Proxmox Backup Server",
+		logsPath: "Branche Loki", "/infra/nodes": "Proxmox VE", "/infra/capacite": "Pterodactyl ou Pelican", "/infra/sauvegardes": "Proxmox Backup Server",
 		"/reseau": "Cloudflare", "/reseau/adresses": "Inscrire ma première plage", "/anomalies": "ta facturation et ton panel", "/infra/statut": "Tu peux publier la page",
 		"/facturation/rentabilite": "Régler les finances", "/facturation/a-payer": "Régler les finances",
 		"/systeme/reglages": "Où en est Cairn", "/systeme/reglages/systemes": "Aucun système branché", "/systeme/reglages/taches": "Laisser Cairn travailler seul",
@@ -433,7 +433,7 @@ func TestEnglishSettings(t *testing.T) {
 	withSelfBackup(t, s)
 	b := &browser{t: t, h: handler(t, s)}
 	b.login("keny", testPassword)
-	for _, p := range []string{selfBackupPath, settingsHome, sourcesPath, sourcesPath + "/main", tasksPath, alertsPath, alertsPath + "/nouveau?type=email", financePath, sourcesPath + "/nouveau?type=s3"} {
+	for _, p := range []string{selfBackupPath, settingsHome, sourcesPath, sourcesPath + "/main", tasksPath, alertsPath, alertsPath + "/nouveau?type=email", financePath, sourcesPath + "/nouveau?type=s3", sourcesPath + "/nouveau?type=loki", logsPath} {
 		res, body := b.get(p)
 		if res.StatusCode != 200 {
 			t.Errorf("%s: %d", p, res.StatusCode)
@@ -469,6 +469,7 @@ func demoConfiguration(t testing.TB, s *Server, st *memory.Store) {
 		{Name: "wings", Type: "pterodactyl-backups", URL: "https://panel.example.net", Token: "demo"},
 		{Name: "discord", Type: "discord", URL: config.DiscordAPI, Token: "demo", Guild: "100000000000000001", Channels: "110000000000000001"},
 		{Name: "drive", Type: "gdrive", URL: config.GoogleAPI, Token: "demo", Folder: "demo"},
+		{Name: "journaux", Type: "loki", URL: "http://127.0.0.1:3100"},
 	}}
 	ctx := context.Background()
 	if err := s.Settings.Reload(ctx); err != nil {

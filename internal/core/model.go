@@ -18,6 +18,7 @@ const (
 	KindHypervisor Kind = "hypervisor"
 	KindNetwork    Kind = "network"
 	KindBackup     Kind = "backup"
+	KindLogs       Kind = "logs" // searched on demand: it adds nothing to the inventory
 )
 
 // SourceRef identifies an object in the system that owns it.

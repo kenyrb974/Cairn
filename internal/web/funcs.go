@@ -239,6 +239,7 @@ var systemNames = map[string]string{
 	"dir":                 "Dossier",
 	"discord":             "Discord",
 	"cloudflare":          "Cloudflare",
+	"loki":                "Loki",
 	"plesk":               "Plesk",
 	"cpanel":              "cPanel",
 	"directadmin":         "DirectAdmin",
@@ -271,6 +272,8 @@ func kindLabel(k core.Kind) string {
 		return "Sauvegardes"
 	case core.KindSupport:
 		return "Support"
+	case core.KindLogs:
+		return "Logs"
 	case core.KindManual:
 		return "Saisie dans Cairn"
 	}

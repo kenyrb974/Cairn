@@ -50,6 +50,7 @@ var menu = []navGroup{
 		{"infrastructure", "/infra/nodes", "cpu", "Machines", "Les machines qui hébergent tes clients, et la place qu'il y reste.", store.PermInfra},
 		{"capacity", "/infra/capacite", "chart", "Place restante", "Ce que tu peux encore vendre sur chaque machine.", store.PermInfra},
 		{"backups", "/infra/sauvegardes", "archive", "Sauvegardes", "Ce qui est sauvegardé, depuis quand, et ce qui a échoué.", store.PermInfra},
+		{"logs", logsPath, "terminal", "Logs", "Chercher une erreur ou un mot dans les journaux de tes machines et de leurs services.", store.PermLogs},
 		{"network", "/reseau", "globe", "Domaines et réseau", "Tes noms de domaine, leurs adresses et tes tunnels.", store.PermNetwork},
 		{"expiry", "/reseau/expirations", "clock", "Expirations", "Tes noms de domaine et tes certificats, avec leur date de fin.", store.PermNetwork},
 		{"addresses", addressesPath, "pin", "Adresses IP", "Tes plages d'adresses : ce qui est libre, utilisé ou réservé, et par qui.", store.PermNetwork},
@@ -110,7 +111,7 @@ var roleInfos = []roleInfo{
 	{store.RoleCEO, "CEO", "Voit toute l'activité, chiffres compris. Agit sur les clients, la comptabilité et les annonces."},
 	{store.RoleAccountant, "Comptable", "La comptabilité, et la fiche des clients en lecture. Rien de technique."},
 	{store.RoleStaff, "Staff", "Aide les clients : suspendre, réactiver, publier une annonce. Ne voit aucun chiffre."},
-	{store.RoleTech, "Technicien", "Serveurs, machines, réseau et page de statut. Ne voit ni les fiches clients ni les chiffres."},
+	{store.RoleTech, "Technicien", "Serveurs, machines, logs, réseau et page de statut. Ne voit ni les fiches clients ni les chiffres."},
 	{store.RoleAdmin, "Administrateur", "Tout, y compris les comptes de l'équipe et les jetons d'API."},
 	{store.RoleBilling, "Facturation", "Clients, services et comptabilité, avec toutes leurs actions."},
 	{store.RoleInfra, "Infra", "Serveurs, machines, sauvegardes et page de statut, avec toutes leurs actions."},
@@ -146,6 +147,7 @@ var areas = []struct{ Label, Perm string }{
 	{"Tickets des clients", store.PermTickets},
 	{"Comptabilité et chiffres", store.PermFinance},
 	{"Serveurs, machines, sauvegardes", store.PermInfra},
+	{"Logs des machines", store.PermLogs},
 	{"Domaines et réseau", store.PermNetwork},
 	{"Page de statut et annonces", store.PermStatus},
 	{"Historique des actions", store.PermAudit},
@@ -159,7 +161,7 @@ var areas = []struct{ Label, Perm string }{
 }
 
 // Areas where there is nothing to act on: reading them is all there is.
-var readOnlyAreas = []string{store.PermIssues, store.PermAudit, store.PermSources}
+var readOnlyAreas = []string{store.PermIssues, store.PermAudit, store.PermSources, store.PermLogs}
 
 type accessRow struct {
 	Label string

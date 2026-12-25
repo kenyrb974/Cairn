@@ -50,5 +50,6 @@ var paths = map[string]string{
 	"play":      `<path d="M7 4.5v15l12-7.5z"/>`,
 	"bulb":      `<path d="M9 18h6M10 21h4"/><path d="M8.5 14.5a6 6 0 1 1 7 0c-.6.5-1 1.2-1 2h-5c0-.8-.4-1.5-1-2z"/>`,
 	"pin":       `<path d="M12 21.5c4.3-4.4 6.5-8 6.5-11a6.5 6.5 0 0 0-13 0c0 3 2.2 6.6 6.5 11z"/><circle cx="12" cy="10.5" r="2.3"/>`,
+	"terminal":  `<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="m7 9 3 3-3 3M12.5 15H17"/>`,
 	"lock":      `<rect x="4.5" y="10.5" width="15" height="10" rx="1.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>`,
 }

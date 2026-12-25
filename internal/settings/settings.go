@@ -78,6 +78,7 @@ var (
 	ErrPVEToken    = UserError("Le jeton Proxmox s'écrit utilisateur@domaine!nom=secret : recopie-le en entier.")
 	ErrPBSToken    = UserError("Le jeton Proxmox Backup Server s'écrit utilisateur@domaine!nom:secret : recopie-le en entier.")
 	ErrCA          = UserError("Le certificat doit commencer par « -----BEGIN CERTIFICATE----- ».")
+	ErrLabel       = UserError("Étiquette ou espace Loki invalide : une étiquette s'écrit sans accent ni espace, par exemple host.")
 	ErrLink        = UserError("Le système lié n'existe pas.")
 	ErrMaxAge      = UserError("Âge maximal invalide : écris par exemple 48h ou 8d, une heure au moins.")
 	ErrBucket      = UserError("Il manque le nom du bucket.")
