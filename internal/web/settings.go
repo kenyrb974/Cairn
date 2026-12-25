@@ -729,7 +729,7 @@ var pageNeeds = map[string]struct {
 	"ledger":         {[]core.Kind{core.KindBilling}, "Tu peux inscrire toi-même recettes et achats. Branche ClientXCMS ou WHMCS pour que les paiements arrivent seuls."},
 	"servers":        {[]core.Kind{core.KindPanel}, "Branche Pterodactyl ou Pelican pour voir ici les serveurs de tes clients."},
 	"infrastructure": {[]core.Kind{core.KindPanel, core.KindHypervisor, core.KindManual}, "Ajoute tes machines à la main, ou branche Pterodactyl, Pelican ou Proxmox VE pour voir aussi leur occupation."},
-	"performance":    {[]core.Kind{core.KindHypervisor}, "Branche Proxmox VE pour suivre ici le processeur, la mémoire, le disque et le réseau de tes machines."},
+	"performance":    {[]core.Kind{core.KindHypervisor, core.KindPanel}, "Branche Proxmox VE, ou un panel avec sa clé client, pour suivre ici le processeur, la mémoire, le disque et le réseau de tes machines."},
 	"capacity":       {[]core.Kind{core.KindPanel}, "Branche Pterodactyl ou Pelican pour savoir ici combien tu peux encore vendre sur chaque machine."},
 	"backups":        {[]core.Kind{core.KindBackup}, "Branche Proxmox Backup Server, un stockage S3 ou Google Drive pour vérifier ici que tout est sauvegardé."},
 	"network":        {[]core.Kind{core.KindNetwork}, "Branche Cloudflare pour voir ici tes domaines, leurs adresses et tes tunnels."},

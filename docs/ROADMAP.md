@@ -40,7 +40,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | **P0. Base stable** | Essai réel de chaque connecteur sur un système de test : WHMCS, Pelican, Proxmox, PBS, Cloudflare, S3, Google Drive | Un accès de test par système |
 | P0 | Alertes, assistant IA, tickets Discord et pages d'extension de l'espace client essayés en vrai | Une clé ou un jeton de test |
 | P0 | Première version officielle, avec SBOM et binaires signés | Les lignes au-dessus |
-| **P1. Supervision** | Mesures de processeur, mémoire, disque et réseau des serveurs de panel, par l'API client de Pterodactyl et Pelican (Proxmox VE : fait, testé avec un faux serveur seulement) | P0 |
+| **P1. Supervision** | Mesures de Proxmox VE et des serveurs de Pterodactyl et Pelican : fait, à essayer sur de vrais systèmes | Un accès de test |
 | P1 | Seuils réglables (saturation et disque bientôt plein : fait, seuils fixes) | Historique des mesures |
 | P1 | Agent léger, seulement pour ce qu'aucune API ne donne : températures, état des disques, inventaire matériel | Historique des mesures |
 | P1 | Carte des dépendances ; incidents reliés aux machines et aux services | |

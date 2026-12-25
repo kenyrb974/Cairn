@@ -33,6 +33,8 @@ func demoUsage(t testing.TB, st *memory.Store, now time.Time) {
 		{"101", core.UsageVM, "eu2", "pve1", 21, 44, -1, 128 * gib, 0, 2e6},
 		{"200", core.UsageContainer, "backup", "pve1", 4, 30, 64, 4 * gib, 500 * gib, 3e5},
 		{"storage/pve1/local-zfs", core.UsageStorage, "local-zfs", "pve1", -1, -1, 91, 0, 3600 * gib, -1},
+		{"pterodactyl:11", core.UsageServer, "mc-survie", "eu1", 62, 93, 48, 8 * gib, 20 * gib, 2e5},
+		{"pterodactyl:12", core.UsageServer, "rust-pvp", "eu1", 34, 70, 71, 12 * gib, 40 * gib, 4e5},
 	}
 	var list []metrics.Sample
 	add := func(at time.Time) {
@@ -49,7 +51,11 @@ func demoUsage(t testing.TB, st *memory.Store, now time.Time) {
 			return &x
 		}
 		for _, m := range machines {
-			x := metrics.Sample{Ref: ref("proxmox", "pve", m.id), Kind: m.kind, Name: m.name, Host: m.host, At: at,
+			machine := ref("proxmox", "pve", m.id)
+			if id, ok := strings.CutPrefix(m.id, "pterodactyl:"); ok {
+				machine = ref("pterodactyl", "eu", id)
+			}
+			x := metrics.Sample{Ref: machine, Kind: m.kind, Name: m.name, Host: m.host, At: at,
 				CPU: v(m.cpu, 0.45), Memory: v(m.mem, 0.08), Disk: v(m.disk, 0)}
 			if x.Disk != nil {
 				*x.Disk = m.disk - now.Sub(at).Hours()/24*0.4
@@ -110,6 +116,15 @@ func TestPerformancePages(t *testing.T) {
 	if n := strings.Count(body, `class="line line-peak"`); n != 2 {
 		t.Errorf("%d pieces of line, want 2", n)
 	}
+	server := url.PathEscape("pterodactyl:eu:11")
+	for path, want := range map[string]string{performancePath: "Serveurs des clients</h2>", performancePath + "/" + server: "Voir la fiche du serveur", "/infra/serveurs/" + server: performancePath + "/"} {
+		if _, body := get(t, h, path); !strings.Contains(body, want) {
+			t.Errorf("%s: missing %q", path, want)
+		}
+	}
+	if _, body := get(t, h, "/infra/serveurs/"+url.PathEscape("pterodactyl:eu:9")); strings.Contains(body, performancePath+"/") {
+		t.Error("a server without measures links to them")
+	}
 	if _, body := get(t, h, machine("storage/pve1/local-zfs")); strings.Contains(body, "Réseau</h2>") {
 		t.Error("a storage has no network")
 	}
@@ -119,7 +134,7 @@ func TestPerformancePages(t *testing.T) {
 
 	s.Lang = "en"
 	h = handler(t, s)
-	for _, path := range []string{performancePath, machine("pve1"), machine("pve1") + "?periode=1an", machine("300")} {
+	for _, path := range []string{performancePath, machine("pve1"), machine("pve1") + "?periode=1an", machine("300"), performancePath + "/" + server} {
 		_, body := get(t, h, path)
 		for _, line := range strings.Split(tagRe.ReplaceAllString(body, "\n"), "\n") {
 			if isFrench(line) || strings.Contains(line, "Mo/s") {
@@ -232,6 +247,16 @@ func TestAlertUsage(t *testing.T) {
 	}
 	if e := round(95, false); len(e) != 1 {
 		t.Errorf("full again: %v", e)
+	}
+	// A customer who uses all they bought is not an outage.
+	full := 99.0
+	now = now.Add(metrics.Every)
+	if err := st.SaveUsage(t.Context(), []metrics.Sample{{Ref: ref("pterodactyl", "eu", "1"), Kind: core.UsageServer, At: now, Disk: &full}}); err != nil {
+		t.Fatal(err)
+	}
+	c.got = nil
+	if s.AlertUsage(t.Context()); len(c.got) != 0 {
+		t.Errorf("panel server: %v", c.got)
 	}
 	now = now.Add(metrics.KeepRecent + time.Hour)
 	if e := round(0, true); len(e) != 0 {

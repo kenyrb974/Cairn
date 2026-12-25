@@ -518,6 +518,7 @@ func (s *Server) servers(w http.ResponseWriter, r *http.Request) {
 }
 
 type serverData struct {
+	Measured    bool // its performance page exists
 	Row         serverRow
 	Customer    *core.Customer
 	CustomerURL string
@@ -543,6 +544,7 @@ func (s *Server) server(w http.ResponseWriter, r *http.Request) {
 			d.CustomerURL = ix.link(store.PermCustomers, "/facturation/clients/"+refURL(d.Customer.Ref))
 		}
 	}
+	d.Measured = s.measured(r, sv.Ref)
 	d.Audit = s.auditFor(r, sv.Ref.String())
 	d.Hosts = s.hostsWhere(r, ix, func(h hostRow) bool { return h.Server != nil && *h.Server == sv.Ref })
 	s.render(w, r, http.StatusOK, "server", view{Title: firstNonEmpty(sv.Name, sv.Ref.ID), Nav: "servers", Snapshot: snap,

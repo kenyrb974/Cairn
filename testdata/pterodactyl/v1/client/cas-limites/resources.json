@@ -1,0 +1,15 @@
+{
+  "object": "stats",
+  "attributes": {
+    "current_state": "running",
+    "is_suspended": false,
+    "resources": {
+      "memory_bytes": 805306368,
+      "cpu_absolute": 75.5,
+      "disk_bytes": 1073741824,
+      "network_rx_bytes": 120000,
+      "network_tx_bytes": 450000,
+      "uptime": 90000
+    }
+  }
+}

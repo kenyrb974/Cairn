@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/httpx"
@@ -25,6 +26,9 @@ type Adapter struct {
 	baseURL string
 	http    *httpx.Client
 	power   *httpx.Client // Client API, nil without a client key
+
+	pace  time.Duration        // between two measures
+	asked map[string]time.Time // last measure asked for each server, by uuid
 }
 
 // New builds an adapter. system must be "pterodactyl" or "pelican".
@@ -42,7 +46,7 @@ func New(name, system, baseURL, token, caFile string) (*Adapter, error) {
 			return nil, fmt.Errorf("%s %q: %w", system, name, err)
 		}
 	}
-	return &Adapter{name: name, system: system, baseURL: strings.TrimRight(baseURL, "/"), http: c}, nil
+	return &Adapter{name: name, system: system, baseURL: strings.TrimRight(baseURL, "/"), http: c, pace: usagePace}, nil
 }
 
 // WithClient replaces the HTTP client (tests).
@@ -95,6 +99,7 @@ type server struct {
 	Limits     *struct {
 		Memory int64 `json:"memory"` // MiB, 0: no limit
 		Disk   int64 `json:"disk"`
+		CPU    int64 `json:"cpu"` // percent of a core, 0: no limit
 	} `json:"limits"`
 	Relationships struct {
 		Allocations *list[allocation] `json:"allocations"`

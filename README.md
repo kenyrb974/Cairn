@@ -289,10 +289,10 @@ domaines qui correspondent, y compris par adresse IP. Flèches pour choisir, Ent
 **Redémarrer un serveur.** Le bouton « Redémarrer… » de la fiche d'un serveur Pterodactyl ou Pelican (rôle Technicien ou Administrateur)
 montre l'état actuel, demande de retaper l'identifiant, envoie l'ordre une seule fois, puis vérifie sur le panel que le serveur est reparti.
 Ces panels ne l'autorisent qu'avec une clé **client** (`ptlc_…` ou `pacc_…`) d'un compte administrateur : ajoute-la
-dans Réglages › Configuration › Systèmes, ou dans une variable d'environnement nommée par `client_token_env` à la source dans `cairn.json`. Sans elle, Cairn ne redémarre rien.
+dans Réglages › Configuration › Systèmes, ou dans une variable d'environnement nommée par `client_token_env` à la source dans `cairn.json`. Sans elle, Cairn ne mesure et ne redémarre aucun serveur.
 
 **Performances.** Technique › Performances suit le processeur, la mémoire, le disque et le réseau des hôtes, VM, conteneurs et stockages
-Proxmox VE, avec un an d'historique. Rien à installer sur les machines. Voir [docs/PERFORMANCES.md](docs/PERFORMANCES.md).
+Proxmox VE, et des serveurs Pterodactyl et Pelican (avec une clé client), sur un an. Rien à installer sur les machines. Voir [docs/PERFORMANCES.md](docs/PERFORMANCES.md).
 
 **Place restante.** Technique › Place restante additionne la mémoire et le disque vendus sur chaque node Pterodactyl ou Pelican,
 dit combien de serveurs d'une taille donnée rentrent encore, et conseille le node du prochain.
