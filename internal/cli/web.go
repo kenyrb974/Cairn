@@ -198,19 +198,27 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		}
 
 		defer keepBeat(st, logf)()
-		reportInterrupted(st, srv.Alerts, logf)
+		turn := newDuty(st, logf)
+		defer turn.release() // the loops below have ended
 		ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 		defer stop()
 		var loops sync.WaitGroup
-		loops.Go(func() { srv.WatchStatus(ctx) }) // availability shown on the status page
-		loops.Go(func() { srv.WatchGrowth(ctx) })
-		loops.Go(func() { sched.Loop(ctx) })
-		if ext != nil {
-			loops.Go(func() { ext.Run(ctx) })
-		}
-		if srv.Automations != nil {
-			loops.Go(func() { srv.Automations.Run(ctx) })
-		}
+		loops.Go(func() {
+			if !turn.take(ctx) {
+				return
+			}
+			loops.Go(func() { turn.keep(ctx) })
+			reportInterrupted(st, srv.Alerts, logf)
+			loops.Go(func() { srv.WatchStatus(ctx) }) // availability shown on the status page
+			loops.Go(func() { srv.WatchGrowth(ctx) })
+			loops.Go(func() { sched.Loop(ctx) })
+			if ext != nil {
+				loops.Go(func() { ext.Run(ctx) })
+			}
+			if srv.Automations != nil {
+				loops.Go(func() { srv.Automations.Run(ctx) })
+			}
+		})
 
 		hs := &http.Server{
 			Addr:              *listen,
@@ -247,6 +255,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		if !hasAccounts {
 			logf("aucun compte : console en lecture seule, réservée à cette machine. Pour agir : cairn user add -name ton-nom -roles admin")
 		}
+		var ended error
 		select {
 		case err := <-errc:
 			if errors.Is(err, http.ErrServerClosed) {
@@ -254,6 +263,8 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			}
 			return err
 		case <-ctx.Done():
+		case <-turn.lost:
+			ended = errDutyLost
 		}
 		stop() // a second signal stops at once
 		logf("arrêt demandé : fin des actions en cours")
@@ -273,7 +284,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		if last.Err() != nil {
 			logf("arrêt forcé : une action ou une tâche ne s'est pas terminée à temps, vérifie le journal")
 		}
-		return err
+		return cmp.Or(ended, err)
 	}
 }
 
