@@ -282,6 +282,11 @@ func (s Settings) Provider(id string) (Provider, bool) {
 	return Provider{}, false
 }
 
+// Offers reports whether a provider is still there, by Provider.Key.
+func (s Settings) Offers(key string) bool {
+	return slices.ContainsFunc(s.Providers, func(p Provider) bool { return p.Key() == key })
+}
+
 // CallbackURL is what to register at the provider.
 func (s Settings) CallbackURL(provider string) string {
 	return s.PublicURL + "/connexion/externe/" + url.PathEscape(provider) + "/retour"

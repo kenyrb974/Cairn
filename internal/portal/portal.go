@@ -271,7 +271,7 @@ const ownerOnly = "owner"
 // opens the section ("" for any access).
 func (s *Server) member(section string, h memberHandler) http.HandlerFunc {
 	return s.open(func(w http.ResponseWriter, r *http.Request, set tenant.Settings) {
-		sess, acc, err := s.signedIn(r)
+		sess, acc, err := s.signedIn(r, set)
 		if err != nil {
 			s.fail(w, r, set, err)
 			return

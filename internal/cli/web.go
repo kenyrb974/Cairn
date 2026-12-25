@@ -155,10 +155,15 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		srv := &web.Server{Store: st, Settings: sess.settings, Scheduler: sched, Loc: loc, Version: Version, StaleAfter: *stale,
 			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang,
 			RequireTOTP: *require2FA, Alerts: alerts, Cloudflare: sess.linker,
-			PortalBox: portalBox(env, f.config), Brand: sess.brand, Distribution: sess.dist, SelfBackup: saver}
+			AccountBox: sess.settings.Box, PortalBox: portalBox(env, f.config), Brand: sess.brand, Distribution: sess.dist, SelfBackup: saver}
 		base, cancelBase := context.WithCancel(context.Background())
 		defer cancelBase()
 		srv.Base = base
+		sealCtx, cancelSeal := context.WithTimeout(base, 30*time.Second)
+		if err := srv.SealAccounts(sealCtx); err != nil {
+			logf("secrets de double authentification laissés en clair dans MongoDB : %v", err)
+		}
+		cancelSeal()
 		var ext *extension.Supervisor
 		if es, ok := st.(extension.Store); ok {
 			srv.Extensions = sess.extensionAdmin(es, env)

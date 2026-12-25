@@ -4,11 +4,13 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
 	"github.com/kenyrb974/cairn/internal/totp"
@@ -268,6 +270,86 @@ func TestRequireTwoFactor(t *testing.T) {
 
 // The two-factor pages exist in English too, and an account that must
 // turn 2FA on can still switch language.
+// The database alone gives no second factor away, whoever turned it on.
+func TestTwoFactorSecretIsSealed(t *testing.T) {
+	ctx := context.Background()
+	s, st, c, h := totpServer(t)
+	s.AccountBox = &secret.Box{Path: filepath.Join(t.TempDir(), "cairn.key")}
+	kept := func(name string) store.User {
+		u, err := st.UserByName(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	signIn := func(name, code string) int {
+		b := &browser{t: t, h: h}
+		res, _ := b.do(http.MethodPost, "/connexion/code", url.Values{"challenge": {password(t, b, name)}, "code": {code}})
+		return res.StatusCode
+	}
+
+	b := &browser{t: t, h: h}
+	b.login("keny", testPassword)
+	plain, codes := enable(t, b, c)
+	if u := kept("keny"); !secret.Sealed(u.TOTPSecret) || strings.Contains(u.TOTPSecret, plain) {
+		t.Fatalf("kept as %q", u.TOTPSecret)
+	}
+
+	// From an earlier Cairn: in clear, sealed at the next start, codes unchanged.
+	old, since := totp.NewSecret(), c.now()
+	if err := st.SetTOTP(ctx, "compta", old, &since, nil); err != nil {
+		t.Fatal(err)
+	}
+	c.tick(time.Minute)
+	code, _ := totp.Code(old, c.now())
+	if got := signIn("compta", code); got != http.StatusSeeOther {
+		t.Fatalf("secret in clear: %d", got)
+	}
+	mine := kept("keny").TOTPSecret
+	if err := s.SealAccounts(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if u := kept("compta"); !secret.Sealed(u.TOTPSecret) || kept("keny").TOTPSecret != mine {
+		t.Fatalf("after sealing: %q", u.TOTPSecret)
+	}
+	if got := signIn("compta", code); got != http.StatusUnauthorized {
+		t.Errorf("sealing lets a code be used twice: %d", got)
+	}
+	c.tick(time.Minute)
+	for name, sec := range map[string]string{"compta": old, "keny": plain} {
+		code, _ := totp.Code(sec, c.now())
+		if got := signIn(name, code); got != http.StatusSeeOther {
+			t.Errorf("%s, sealed: %d", name, got)
+		}
+	}
+
+	// Copied onto another account, or without its key, it opens nothing.
+	c.tick(time.Minute)
+	code, _ = totp.Code(plain, c.now())
+	if err := st.SetTOTP(ctx, "compta", mine, &since, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := signIn("compta", code); got != http.StatusUnauthorized {
+		t.Errorf("secret of another account: %d", got)
+	}
+	s.AccountBox = &secret.Box{Path: filepath.Join(t.TempDir(), "other.key")}
+	if got := signIn("keny", code); got != http.StatusUnauthorized {
+		t.Errorf("without the key: %d", got)
+	}
+	if got := signIn("keny", codes[0]); got != http.StatusSeeOther {
+		t.Errorf("recovery code without the key: %d", got)
+	}
+
+	// No key can be written: nothing is turned on, and nothing is lost.
+	s.AccountBox = &secret.Box{Path: filepath.Join(t.TempDir(), "missing", "cairn.key")}
+	if err := st.SetTOTP(ctx, "compta", old, &since, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SealAccounts(ctx); err == nil || kept("compta").TOTPSecret != old {
+		t.Errorf("sealing without a key: %v, %q", err, kept("compta").TOTPSecret)
+	}
+}
+
 func TestTwoFactorEnglish(t *testing.T) {
 	s, _, c, h := totpServer(t)
 	s.Lang, s.RequireTOTP = "en", true

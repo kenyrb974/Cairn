@@ -820,6 +820,7 @@ var catalogEN = map[string]string{
 	"Ensuite, dix codes de secours s'affichent une seule fois : note-les ailleurs que sur le téléphone.": "Ten recovery codes are then shown only once: write them down somewhere other than the phone.",
 	"Mot de passe incorrect.":         "Wrong password.",
 	"Code incorrect ou déjà utilisé.": "Wrong or already used code.",
+	"Rien n'est activé : Cairn ne peut pas chiffrer ce secret. La cause est dans son journal.":                                                                                "Nothing was turned on: Cairn cannot encrypt this secret. The reason is in its log.",
 	"Code refusé. Vérifie que l'heure du téléphone est à l'heure, puis tape le code affiché maintenant.":                                                                      "Code refused. Check that the phone's clock is right, then type the code shown now.",
 	"Délai dépassé ou trop d'essais : reprends depuis le mot de passe.":                                                                                                       "Timed out or too many attempts: start again from the password.",
 	"Le compte a changé entre-temps : reprends depuis le mot de passe.":                                                                                                       "The account changed in the meantime: start again from the password.",

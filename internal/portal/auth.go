@@ -30,6 +30,7 @@ type session struct {
 	id, account, csrf string
 	stamp             string
 	access            string // the customer being looked at, when there are several
+	provider          string // Provider.Key of the external sign-in that opened it, "" for a password
 	created, seen     time.Time
 	flash             *flash
 }
@@ -49,7 +50,7 @@ type sessions struct {
 	m  map[string]*session
 }
 
-func (ss *sessions) create(a tenant.Account, now time.Time) *session {
+func (ss *sessions) create(a tenant.Account, provider string, now time.Time) *session {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	if ss.m == nil {
@@ -60,7 +61,7 @@ func (ss *sessions) create(a tenant.Account, now time.Time) *session {
 			delete(ss.m, id)
 		}
 	}
-	s := &session{id: webkit.Token(), account: a.ID, csrf: webkit.Token(), stamp: a.Stamp(), created: now, seen: now}
+	s := &session{id: webkit.Token(), account: a.ID, csrf: webkit.Token(), stamp: a.Stamp(), provider: provider, created: now, seen: now}
 	ss.m[s.id] = s
 	return s
 }
@@ -108,8 +109,9 @@ func (ss *sessions) drop(id string) {
 }
 
 // signedIn finds the session of a request and reads its account again.
-// Nil without an open session.
-func (s *Server) signedIn(r *http.Request) (*session, tenant.Account, error) {
+// Nil without an open session. A session opened by an external sign-in
+// ends when this sign-in is unlinked, or its provider removed.
+func (s *Server) signedIn(r *http.Request, set tenant.Settings) (*session, tenant.Account, error) {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
 		return nil, tenant.Account{}, nil
@@ -122,7 +124,8 @@ func (s *Server) signedIn(r *http.Request) (*session, tenant.Account, error) {
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, tenant.Account{}, err
 	}
-	if err != nil || subtle.ConstantTimeCompare([]byte(acc.Stamp()), []byte(sess.stamp)) != 1 {
+	if err != nil || subtle.ConstantTimeCompare([]byte(acc.Stamp()), []byte(sess.stamp)) != 1 ||
+		sess.provider != "" && !(set.Offers(sess.provider) && hasProvider(acc, sess.provider)) {
 		s.sessions.drop(sess.id)
 		return nil, tenant.Account{}, nil
 	}
@@ -140,12 +143,19 @@ func (s *Server) cookie(r *http.Request, name, value string, age time.Duration) 
 	return c
 }
 
-// start opens a session, always a new one.
-func (s *Server) start(w http.ResponseWriter, r *http.Request, a tenant.Account, how string) *session {
+const byPassword = "mot de passe" // as the audit log says it
+
+// start opens a session, always a new one. by is the external sign-in that
+// proved who it is, nil for a password.
+func (s *Server) start(w http.ResponseWriter, r *http.Request, a tenant.Account, by *tenant.Provider) *session {
+	how, key := byPassword, ""
+	if by != nil {
+		how, key = "connexion "+by.ID, by.Key()
+	}
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		s.sessions.drop(c.Value)
 	}
-	sess := s.sessions.create(a, s.Now())
+	sess := s.sessions.create(a, key, s.Now())
 	http.SetCookie(w, s.cookie(r, sessionCookie, sess.id, sessionMax))
 	s.audit(r, a.ID, "client.login", "client:"+a.ID, store.StepDone, how+", ip "+s.clientIP(r))
 	return sess
@@ -157,7 +167,7 @@ func toLogin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request, set tenant.Settings) {
 	next := webkit.LocalPath(r.URL.Query().Get("next"))
-	sess, _, err := s.signedIn(r)
+	sess, _, err := s.signedIn(r, set)
 	if err != nil {
 		s.fail(w, r, set, err)
 		return
@@ -192,7 +202,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, set tenant.Settin
 		refuse(http.StatusUnauthorized, "Adresse ou mot de passe incorrect.")
 		return
 	}
-	s.start(w, r, acc, "mot de passe")
+	s.start(w, r, acc, nil)
 	http.Redirect(w, r, p.Next, http.StatusSeeOther)
 }
 
@@ -267,7 +277,7 @@ func (s *Server) invitePage(w http.ResponseWriter, r *http.Request, set tenant.S
 }
 
 func (s *Server) showInvite(w http.ResponseWriter, r *http.Request, code int, set tenant.Settings, i tenant.Invite, problem error) {
-	sess, acc, err := s.signedIn(r)
+	sess, acc, err := s.signedIn(r, set)
 	if err != nil {
 		s.fail(w, r, set, err)
 		return
@@ -295,7 +305,7 @@ func (s *Server) inviteAccept(w http.ResponseWriter, r *http.Request, set tenant
 	if !ok {
 		return
 	}
-	sess, acc, err := s.signedIn(r)
+	sess, acc, err := s.signedIn(r, set)
 	if err != nil {
 		s.fail(w, r, set, err)
 		return
@@ -322,7 +332,7 @@ func (s *Server) inviteAccept(w http.ResponseWriter, r *http.Request, set tenant
 		s.showInvite(w, r, http.StatusUnprocessableEntity, set, i, err)
 		return
 	}
-	s.join(w, r, set, i, name, hash, nil, "mot de passe")
+	s.join(w, r, set, i, name, hash, nil, nil)
 }
 
 func (s *Server) accept(w http.ResponseWriter, r *http.Request, set tenant.Settings, i tenant.Invite, acc tenant.Account, sess *session) {
@@ -339,7 +349,7 @@ func (s *Server) accept(w http.ResponseWriter, r *http.Request, set tenant.Setti
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-func (s *Server) join(w http.ResponseWriter, r *http.Request, set tenant.Settings, i tenant.Invite, name, hash string, ids []tenant.Identity, how string) {
+func (s *Server) join(w http.ResponseWriter, r *http.Request, set tenant.Settings, i tenant.Invite, name, hash string, ids []tenant.Identity, by *tenant.Provider) {
 	var acc tenant.Account
 	err := s.audited(r, "invitation:"+i.ID, "client.join", i.Customer, "invitation "+i.ID, func(ctx context.Context) (err error) {
 		acc, _, err = tenant.Join(ctx, s.Store, i, name, hash, ids, s.Now())
@@ -349,7 +359,7 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request, set tenant.Setting
 		s.refuseInvite(w, r, set, i, err)
 		return
 	}
-	s.start(w, r, acc, how)
+	s.start(w, r, acc, by)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -509,7 +519,7 @@ func (s *Server) externalReturn(w http.ResponseWriter, r *http.Request, set tena
 	case f.invite != "":
 		s.finishInvite(w, r, set, p, f, id, who, acc, linked)
 	case linked:
-		s.start(w, r, acc, "connexion "+p.ID)
+		s.start(w, r, acc, &p)
 		http.Redirect(w, r, f.next, http.StatusSeeOther)
 	case p.MatchEmail && who.EmailVerified:
 		s.matchEmail(w, r, set, p, f, id, who)
@@ -519,7 +529,7 @@ func (s *Server) externalReturn(w http.ResponseWriter, r *http.Request, set tena
 }
 
 func (s *Server) finishLink(w http.ResponseWriter, r *http.Request, set tenant.Settings, p tenant.Provider, f flow, id tenant.Identity) {
-	sess, acc, err := s.signedIn(r)
+	sess, acc, err := s.signedIn(r, set)
 	if err != nil {
 		s.fail(w, r, set, err)
 		return
@@ -566,14 +576,14 @@ func (s *Server) finishInvite(w http.ResponseWriter, r *http.Request, set tenant
 			s.message(w, r, set, http.StatusForbidden, "Invitation", "Cette invitation est destinée à une autre adresse")
 			return
 		}
-		s.accept(w, r, set, i, acc, s.start(w, r, acc, "connexion "+p.ID))
+		s.accept(w, r, set, i, acc, s.start(w, r, acc, &p))
 		return
 	}
 	name, err := tenant.CleanName(who.Name)
 	if err != nil {
 		name = i.Email
 	}
-	s.join(w, r, set, i, name, "", []tenant.Identity{id}, "connexion "+p.ID)
+	s.join(w, r, set, i, name, "", []tenant.Identity{id}, &p)
 }
 
 // matchEmail opens the portal to a customer the provider vouches for. An
@@ -621,6 +631,6 @@ func (s *Server) matchEmail(w http.ResponseWriter, r *http.Request, set tenant.S
 		s.fail(w, r, set, err)
 		return
 	}
-	s.start(w, r, acc, "connexion "+p.ID)
+	s.start(w, r, acc, &p)
 	http.Redirect(w, r, f.next, http.StatusSeeOther)
 }

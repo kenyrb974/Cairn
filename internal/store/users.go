@@ -28,7 +28,9 @@ type User struct {
 	CreatedBy    string     `json:"created_by" bson:"created_by"`
 	DisabledAt   *time.Time `json:"disabled_at,omitempty" bson:"disabled_at,omitempty"`
 
-	// Two-factor login (TOTP). The secret is empty while it is off.
+	// Two-factor login (TOTP). The secret is empty while it is off. It is
+	// sealed (package secret); one written by an earlier Cairn is in clear
+	// until SealTOTP replaces it.
 	TOTPSecret string     `json:"-" bson:"totp_secret,omitempty"`
 	TOTPSince  *time.Time `json:"totp_since,omitempty" bson:"totp_since,omitempty"`
 	// TOTPLastStep is the time step of the last code accepted: a code is
@@ -92,6 +94,8 @@ type UserStore interface {
 	// SetTOTP turns the second factor on (secret, since, recovery hashes)
 	// or off (empty secret, nil since, nil codes).
 	SetTOTP(ctx context.Context, name, secret string, since *time.Time, recovery []string) error
+	// SealTOTP replaces the secret, and only it, if it is still old.
+	SealTOTP(ctx context.Context, name, old, sealed string) error
 	// UseTOTPStep records the step of an accepted code. It reports false
 	// when that step, or a later one, was already used (replay).
 	UseTOTPStep(ctx context.Context, name string, step int64) (bool, error)

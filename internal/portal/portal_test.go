@@ -605,6 +605,58 @@ func TestExternalSignIn(t *testing.T) {
 	}
 }
 
+// A session lasts no longer than the external sign-in that opened it.
+func TestExternalSessionsEnd(t *testing.T) {
+	ctx := context.Background()
+	open := func(v *visitor) bool {
+		_, _, at := v.get("/compte")
+		return at == "/compte"
+	}
+	linked := func(t *testing.T) (*bench, *visitor) {
+		b := newBench(t)
+		b.sso.SignIn(oidctest.Person{Subject: "s", Email: "alice@example.net", Verified: true})
+		set, err := b.st.PortalSettings(ctx)
+		b.must(err)
+		b.must(b.st.AddClientIdentity(ctx, "alice", tenant.Identity{Provider: set.Providers[0].Key(), Subject: "s"}))
+		v := b.visitor()
+		v.get("/connexion/externe/sso")
+		if !open(v) {
+			t.Fatal("not signed in")
+		}
+		return b, v
+	}
+	t.Run("unlinked elsewhere", func(t *testing.T) {
+		b, v := linked(t)
+		alice := b.as("alice")
+		alice.post("/compte/externe/sso/retirer", nil)
+		if open(v) {
+			t.Error("the session outlives the sign-in")
+		}
+		if !open(alice) {
+			t.Error("the password session ended too")
+		}
+	})
+	t.Run("unlinked from itself", func(t *testing.T) {
+		_, v := linked(t)
+		if code, body, _ := v.post("/compte/externe/sso/retirer", nil); code != 200 || !strings.Contains(body, "retirée") || !open(v) {
+			t.Errorf("the one asking is sent away: %d", code)
+		}
+	})
+	t.Run("provider removed", func(t *testing.T) {
+		b, v := linked(t)
+		alice := b.as("alice")
+		set, _ := b.st.PortalSettings(ctx)
+		set.Providers = nil
+		b.must(b.st.SavePortalSettings(ctx, set))
+		if open(v) {
+			t.Error("the session outlives the provider")
+		}
+		if !open(alice) {
+			t.Error("the password session ended too")
+		}
+	})
+}
+
 // The return only works for the browser that left, and once.
 func TestExternalReturn(t *testing.T) {
 	b := newBench(t)

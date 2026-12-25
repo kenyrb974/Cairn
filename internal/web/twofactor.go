@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"html/template"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/qr"
+	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/totp"
 )
@@ -103,6 +105,13 @@ func (s *Server) totpEnable(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusUnprocessableEntity, "totp", page)
 		return
 	}
+	sealed, err := s.sealTOTP(v.Name(), secret)
+	if err != nil { // the key file cannot be written, and no variable replaces it
+		s.Logf("web: two-factor secret of %s: %v", v.Name(), err)
+		page, _ := s.totpView(r, 0, "Rien n'est activé : Cairn ne peut pas chiffrer ce secret. La cause est dans son journal.")
+		s.render(w, r, http.StatusInternalServerError, "totp", page)
+		return
+	}
 	codes, hashes := store.NewRecoveryCodes(recoveryCount)
 	// MongoDB keeps milliseconds: a finer time would change the session stamp
 	// once read back, and close this session before the codes are shown.
@@ -110,7 +119,7 @@ func (s *Server) totpEnable(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := s.detached(r)
 	defer cancel()
 	if err := s.audited(ctx, v.Name(), "user.2fa.on", "user:"+v.Name(), "", func() error {
-		if err := us.SetTOTP(ctx, v.Name(), secret, &since, hashes); err != nil {
+		if err := us.SetTOTP(ctx, v.Name(), sealed, &since, hashes); err != nil {
 			return err
 		}
 		_, err := us.UseTOTPStep(ctx, v.Name(), step) // this code cannot open a session
@@ -120,10 +129,56 @@ func (s *Server) totpEnable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := v.User
-	u.TOTPSecret, u.TOTPSince = secret, &since
+	u.TOTPSecret, u.TOTPSince = sealed, &since
 	s.restartSession(w, r, u, &flash{Tone: "ok",
 		Title:  "Double authentification activée. Tes autres sessions sont fermées. Codes de secours, affichés une seule fois : garde-les hors du téléphone, chacun ne sert qu'une fois.",
 		Secret: strings.Join(codes, "  ")})
+}
+
+func totpContext(user string) string { return "totp:" + user }
+
+func (s *Server) sealTOTP(user, plain string) (string, error) {
+	if s.AccountBox == nil {
+		return plain, nil
+	}
+	return s.AccountBox.Seal(plain, totpContext(user))
+}
+
+// openTOTP also takes a secret in clear, from before they were sealed.
+func (s *Server) openTOTP(u store.User) (string, error) {
+	if !secret.Sealed(u.TOTPSecret) {
+		return u.TOTPSecret, nil
+	}
+	if s.AccountBox == nil {
+		return "", secret.ErrNoKey
+	}
+	return s.AccountBox.Open(u.TOTPSecret, totpContext(u.Name))
+}
+
+// SealAccounts seals the two-factor secrets an earlier Cairn wrote in
+// clear. A failure changes nothing: they keep working as they are.
+func (s *Server) SealAccounts(ctx context.Context) error {
+	us, ok := s.userStore()
+	if !ok || s.AccountBox == nil {
+		return nil
+	}
+	list, err := us.ListUsers(ctx)
+	if err != nil {
+		return err
+	}
+	for _, u := range list {
+		if !u.HasTOTP() || secret.Sealed(u.TOTPSecret) {
+			continue
+		}
+		sealed, err := s.sealTOTP(u.Name, u.TOTPSecret)
+		if err == nil {
+			err = us.SealTOTP(ctx, u.Name, u.TOTPSecret, sealed)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Server) totpDisable(w http.ResponseWriter, r *http.Request) {

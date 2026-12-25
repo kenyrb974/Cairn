@@ -520,7 +520,12 @@ func (s *Server) checkSecondFactor(ctx context.Context, us store.UserStore, u st
 		return "", false, nil
 	}
 	if digits := totp.Normalize(code); len(digits) == totp.Digits {
-		step, ok := totp.Verify(u.TOTPSecret, digits, s.Now())
+		plain, err := s.openTOTP(u)
+		if err != nil { // the recovery codes do not need the key
+			s.Logf("web: two-factor secret of %s: %v (a recovery code still works, or cairn user 2fa-off)", u.Name, err)
+			return "", false, nil
+		}
+		step, ok := totp.Verify(plain, digits, s.Now())
 		if !ok {
 			return "", false, nil
 		}

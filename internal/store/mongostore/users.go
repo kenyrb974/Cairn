@@ -108,6 +108,12 @@ func (s *Store) SetTOTP(ctx context.Context, name, secret string, since *time.Ti
 	return err
 }
 
+func (s *Store) SealTOTP(ctx context.Context, name, old, sealed string) error {
+	_, err := s.db.Collection("users").UpdateOne(ctx, bson.D{{Key: "name", Value: name}, {Key: "totp_secret", Value: old}},
+		bson.D{{Key: "$set", Value: bson.D{{Key: "totp_secret", Value: sealed}}}})
+	return err
+}
+
 // UseTOTPStep only moves the step forward, in one atomic update, so two
 // logins racing with the same code cannot both pass.
 func (s *Store) UseTOTPStep(ctx context.Context, name string, step int64) (bool, error) {
