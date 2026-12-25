@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -51,7 +52,7 @@ func demoUsage(t testing.TB, st *memory.Store, now time.Time) {
 			x := metrics.Sample{Ref: ref("proxmox", "pve", m.id), Kind: m.kind, Name: m.name, Host: m.host, At: at,
 				CPU: v(m.cpu, 0.45), Memory: v(m.mem, 0.08), Disk: v(m.disk, 0)}
 			if x.Disk != nil {
-				*x.Disk = m.disk - now.Sub(at).Hours()/24*0.3
+				*x.Disk = m.disk - now.Sub(at).Hours()/24*0.4
 				x.DiskTotal, x.DiskUsed = m.diskTotal, int64(*x.Disk/100*float64(m.diskTotal))
 			}
 			if x.Memory != nil {
@@ -85,13 +86,13 @@ func TestPerformancePages(t *testing.T) {
 	machine := func(id string) string { return performancePath + "/" + url.PathEscape("proxmox:pve:"+id) }
 	h := handler(t, s)
 	for path, want := range map[string][]string{
-		performancePath:                   {"Hôtes", "Stockages", "local-zfs", "91 %", "Presque pleins", "Plus de mesure", "&lt;b&gt;stopped", "3,2 To / 3,5 To"},
+		performancePath:                   {"Hôtes", "Stockages", "local-zfs", "91 %", "Presque pleins", "Plus de mesure", "À surveiller", "Disque presque plein.", "Disque plein vers le", "&lt;b&gt;stopped", "3,2 To / 3,5 To"},
 		machine("pve1"):                   {"Processeur", "Mémoire et disque", "Réseau", "line-peak", "Mo/s", ">12:00<"},
 		machine("pve1") + "?periode=7j":   {"30 jours", "<polyline"},
 		machine("pve1") + "?periode=30j":  {"<polyline"},
 		machine("pve1") + "?periode=1an":  {"Aucune mesure avant le", "<polyline"},
 		machine("pve1") + "?periode=x":    {"<polyline"},
-		machine("storage/pve1/local-zfs"): {"Mémoire et disque", "local-zfs"},
+		machine("storage/pve1/local-zfs"): {"Mémoire et disque", "local-zfs", "Disque presque plein."},
 		machine("300") + "?periode=24h":   {"Plus de mesure depuis le", "<circle"},
 	} {
 		res, body := get(t, h, path)
@@ -158,6 +159,10 @@ func TestAPIUsage(t *testing.T) {
 	if n := data(body)[0].(map[string]any); n["name"] != "pve1" || n["cpu_pct"] == nil || n["stale"] != false {
 		t.Errorf("%v", n)
 	}
+	_, body = apiGet(t, h, tok, "/api/v1/usage?kind=storage")
+	if x := data(body)[0].(map[string]any)["warnings"].([]any); len(x) != 2 || x[0].(map[string]any)["what"] != "disk" || x[1].(map[string]any)["full_at"] == nil {
+		t.Errorf("warnings: %v", x)
+	}
 	path := "/api/v1/usage/" + url.PathEscape("proxmox:pve:pve1")
 	code, body = apiGet(t, h, tok, path+"?period=30d")
 	if points, _ := body["points"].([]any); code != http.StatusOK || body["slice_seconds"] != 4.0*3600 || len(points) < 170 {
@@ -171,5 +176,65 @@ func TestAPIUsage(t *testing.T) {
 	}
 	if code, _ := apiGet(t, h, newToken(t, st, store.PermCustomers), path); code != http.StatusForbidden {
 		t.Errorf("without the right: %d", code)
+	}
+}
+
+type usageChannel struct{ got []alert.Event }
+
+func (c *usageChannel) Name() string            { return "test" }
+func (c *usageChannel) Wants(k alert.Kind) bool { return k == alert.KindCapacity }
+func (c *usageChannel) Send(_ context.Context, e alert.Event) error {
+	c.got = append(c.got, e)
+	return nil
+}
+
+func TestAlertUsage(t *testing.T) {
+	s, st := demoServer(t)
+	now := demoNow
+	s.Now = func() time.Time { return now }
+	c := &usageChannel{}
+	s.Alerts = &alert.Monitor{Notifiers: []alert.Notifier{c}, Now: s.Now}
+	round := func(disk float64, silent bool) []alert.Event {
+		t.Helper()
+		now = now.Add(metrics.Every)
+		if !silent {
+			x := metrics.Sample{Ref: ref("proxmox", "pve", "s"), Kind: core.UsageStorage, Name: "zfs", Host: "pve1", At: now, Disk: &disk}
+			if err := st.SaveUsage(t.Context(), []metrics.Sample{x}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.got = nil
+		s.AlertUsage(t.Context())
+		return c.got
+	}
+	if e := round(80, false); len(e) != 0 {
+		t.Errorf("fine: %v", e)
+	}
+	if e := round(93, false); len(e) != 1 || e[0].Resolved || e[0].Lines[0] != "zfs (pve1) : disque rempli à 93 %" {
+		t.Errorf("full: %v", e)
+	}
+	if e := round(88, false); len(e) != 0 {
+		t.Errorf("hovering: %v", e)
+	}
+	// Silence is not good news.
+	for range 6 {
+		if e := round(0, true); len(e) != 0 {
+			t.Errorf("silent: %v", e)
+		}
+	}
+	// An inventory without anomaly says nothing of the machines either.
+	s.Alerts.Inventory(t.Context(), &core.Inventory{})
+	if len(c.got) != 0 {
+		t.Errorf("inventory: %v", c.got)
+	}
+	if e := round(50, false); len(e) != 1 || !e[0].Resolved {
+		t.Errorf("emptied: %v", e)
+	}
+	if e := round(95, false); len(e) != 1 {
+		t.Errorf("full again: %v", e)
+	}
+	now = now.Add(metrics.KeepRecent + time.Hour)
+	if e := round(0, true); len(e) != 0 {
+		t.Errorf("removed: %v", e)
 	}
 }

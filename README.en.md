@@ -351,7 +351,7 @@ The audit log names the author `api:<token name>/<id>`. API error messages are i
 ## Alerts
 
 Cairn warns you on Discord, Telegram, by email or on any webhook when a serious issue appears (`drift`), a source stops
-answering (`source`), an action or scheduled task fails (`action`), a bill of yours is due soon or late (`due`), or a domain name or certificate is about to expire (`expiry`), and again when issues and sources are back to normal.
+answering (`source`), an action or scheduled task fails (`action`), a bill of yours is due soon or late (`due`), a domain name or certificate is about to expire (`expiry`), or a machine is saturated or a disk soon full (`capacity`), and again when issues and sources are back to normal.
 Channels are set in the console, or declared in the `alerts` section of `cairn.json` (see `cairn.example.json`); secrets stay in environment variables.
 A problem is sent once, then again every `repeat` (6 h by default, `"0"` for never). Messages are in French for now.
 

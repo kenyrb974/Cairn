@@ -34,13 +34,16 @@ const (
 	// KindExtension: sent by an extension, or about one that stopped working.
 	KindExtension Kind = "extension"
 	KindExpiry    Kind = "expiry" // a domain name or a certificate that ends soon
+	// KindCapacity: a machine short of processor, memory or disk, or a disk
+	// full soon.
+	KindCapacity Kind = "capacity"
 	// KindRule: written by an automation, which chooses its channels itself.
 	// Not in Kinds: no channel subscribes to it.
 	KindRule Kind = "rule"
 	KindTest Kind = "test" // `cairn alert test`, sent to every channel
 )
 
-var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindExtension}
+var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindCapacity, KindExtension}
 
 // Event is one message.
 type Event struct {
@@ -171,14 +174,40 @@ func (m *Monitor) Inventory(ctx context.Context, inv *core.Inventory) {
 		}
 		current[key] = &problem{kind: KindDrift, code: f.Code, text: f.Code + " " + f.Message}
 	}
+	m.report(ctx, current, []Kind{KindSource, KindDrift}, func(_ string, p *problem) (ended, tell bool) {
+		return !unchecked(inv, p.code), true
+	})
+}
 
+// Capacity compares the machines short of something with what was reported
+// before, like Inventory. The keys of current are up to the caller. ended
+// is asked about a problem that is not there any more: whether it is over,
+// and whether to tell so.
+func (m *Monitor) Capacity(ctx context.Context, current map[string]string, ended func(key string) (over, tell bool)) {
+	if !m.Enabled() {
+		return
+	}
+	list := map[string]*problem{}
+	for key, text := range current {
+		list["capacity:"+key] = &problem{kind: KindCapacity, text: text}
+	}
+	m.report(ctx, list, []Kind{KindCapacity}, func(key string, _ *problem) (bool, bool) {
+		return ended(strings.TrimPrefix(key, "capacity:"))
+	})
+}
+
+// report sends what is new, what lasts and what ended among some kinds.
+func (m *Monitor) report(ctx context.Context, current map[string]*problem, kinds []Kind, ended func(key string, p *problem) (over, tell bool)) {
 	now := m.now()
 	m.mu.Lock()
 	if m.active == nil {
 		m.active = map[string]*problem{}
 	}
 	type batch struct{ fresh, still, gone []string }
-	out := map[Kind]*batch{KindSource: {}, KindDrift: {}}
+	out := map[Kind]*batch{}
+	for _, k := range kinds {
+		out[k] = &batch{}
+	}
 	for key, p := range current {
 		old, ok := m.active[key]
 		switch {
@@ -192,14 +221,20 @@ func (m *Monitor) Inventory(ctx context.Context, inv *core.Inventory) {
 		}
 	}
 	for key, p := range m.active {
-		if _, ok := current[key]; !ok && !unchecked(inv, p.code) {
+		if _, ok := current[key]; ok || !slices.Contains(kinds, p.kind) {
+			continue
+		}
+		over, tell := ended(key, p)
+		if over {
 			delete(m.active, key)
+		}
+		if over && tell {
 			out[p.kind].gone = append(out[p.kind].gone, p.text)
 		}
 	}
 	m.mu.Unlock()
 
-	for _, kind := range []Kind{KindSource, KindDrift} {
+	for _, kind := range kinds {
 		b := out[kind]
 		sort.Strings(b.fresh)
 		sort.Strings(b.still)
@@ -255,6 +290,11 @@ var titles = map[Kind]titleSet{
 		{"nouvelle anomalie grave", "%d nouvelles anomalies graves"},
 		{"anomalie grave toujours présente", "%d anomalies graves toujours présentes"},
 		{"anomalie grave résolue", "%d anomalies graves résolues"},
+	},
+	KindCapacity: {
+		{"une machine ou un disque à surveiller", "%d machines ou disques à surveiller"},
+		{"une machine ou un disque toujours à surveiller", "%d machines ou disques toujours à surveiller"},
+		{"alerte terminée, tout est revenu à la normale", "%d alertes terminées, tout est revenu à la normale"},
 	},
 }
 

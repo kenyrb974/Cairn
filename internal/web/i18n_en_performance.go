@@ -48,8 +48,16 @@ var performanceEN = map[string]string{
 	"Un trou dans une courbe veut dire que rien n'a été mesuré à ce moment. Cairn garde chaque mesure 8 jours, puis la moyenne et le pic de chaque heure pendant 400 jours.": "A gap in a line means that nothing was measured at that time. Cairn keeps each measure for 8 days, then the average and the peak of each hour for 400 days.",
 	"Ce que consomment les hôtes, VM, conteneurs et stockages, à la dernière mesure":                                                                                         "What hosts, VMs, containers and storages consume, at the last measure",
 	"Historique d'une machine : moyenne et pic de chaque tranche de temps":                                                                                                   "History of a machine: average and peak of each slice of time",
-	"type de machine": "kind of machine",
-	"durée":           "length",
+	"À surveiller": "To watch",
+	"Constat":      "Finding",
+	"Niveau":       "Level",
+	"Disque plein vers le {{date .FullAt}} s'il continue à se remplir à ce rythme.": "Disk full around {{date .FullAt}} if it keeps filling up at this pace.",
+	"Disque presque plein.":                       "Disk almost full.",
+	"Mémoire presque pleine depuis une heure.":    "Memory almost full for an hour.",
+	"Processeur presque saturé depuis une heure.": "Processor almost saturated for an hour.",
+	"Machine saturée ou disque bientôt plein":     "Saturated machine or disk soon full",
+	"type de machine":                             "kind of machine",
+	"durée":                                       "length",
 }
 
 var _ = func() bool { maps.Copy(catalogEN, performanceEN); return true }()
