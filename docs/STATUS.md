@@ -46,6 +46,9 @@ Tout se passe dans Communication › Annonces et incidents, avec le rôle CEO, s
 - **Annonce** : date de début et de fin facultatives.
 - **Maintenance** : début et fin prévus. Elle passe seule de « prévue » à « en cours » puis « terminée ». La fin peut être repoussée dans un suivi.
 - **Incident** : effet (perturbation ou panne), composants touchés, étapes (analyse, cause identifiée, surveillance, résolu). « Résolu » le ferme.
+- **Machines concernées** : depuis la page d'une machine, « Déclarer un incident » ou « Planifier une maintenance » ouvre le formulaire avec cette machine
+  et les composants qui en dépendent. L'incident apparaît ensuite sur sa page, sur ce qui la porte et sur ce qu'elle porte. Le nom de la machine reste dans
+  la console : ni la page publique ni l'espace client ne le montrent, et l'API ne le donne qu'avec le droit `infra`.
 
 L'option « bandeau » l'affiche en haut de la console pour tous les comptes. Sur la page publique, seules les annonces
 vont en bandeau : les incidents et maintenances en cours y sont déjà en tête.

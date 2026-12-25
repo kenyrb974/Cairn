@@ -1,6 +1,7 @@
 {{define "content"}}
 {{$d := .Data}}
 {{template "refresh" .}}
+<div class="toolbar"><a class="btn" href="/infra/carte">{{icon "link"}}Carte des dépendances</a></div>
 {{if $d.Machines}}
 <section class="card flush">
   <header class="card-head"><h2>VPS et machines saisis à la main</h2><span class="muted small">Cairn ne s'y connecte pas : ce sont tes indications</span></header>
@@ -102,7 +103,7 @@
     <tbody>
     {{range $d.VMs}}
     <tr>
-      <td><span class="strong">{{dash .Name}}</span><span class="sub">VMID {{.Ref.ID}}</span></td>
+      <td>{{if .Template}}<span class="strong">{{dash .Name}}</span>{{else}}<a class="strong" href="/infra/nodes/{{refURL .Ref}}">{{dash .Name}}</a>{{end}}<span class="sub">VMID {{.Ref.ID}}</span></td>
       <td>{{if eq .Kind "lxc"}}Conteneur LXC{{else}}VM QEMU{{end}}{{if .Template}} <span class="badge badge-muted">modèle</span>{{end}}</td>
       <td>{{.NodeName}}</td>
       <td>{{if eq .Status "running"}}<span class="badge badge-ok">En marche</span>{{else}}<span class="badge badge-muted">{{vmStatus .Status}}</span>{{end}}</td>

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
@@ -24,44 +25,36 @@ type impactRow struct {
 
 type impactData struct {
 	Node   core.Node
-	Host   bool // a hypervisor: hits the panel nodes running on it
+	VM     *core.VM // set for a VM or a container: Node then only names it
+	Host   bool     // a hypervisor or a VM: hits the panel nodes running on it
 	Nodes  []core.Node
 	KPIs   []kpi
 	Rows   []impactRow
 	Emails string
 	CSV    string
-}
 
-// vmUnder finds the VM or container a panel node runs on, with the rule of
-// D10: the VM has the node's name or the first label of its FQDN, and only
-// one does. core.NodeVM does the same on the status page branch: use it
-// here once both are merged.
-func vmUnder(n core.Node, vms []core.VM) (core.VM, bool) {
-	label, _, _ := strings.Cut(n.FQDN, ".")
-	var found []core.VM
-	for _, v := range vms {
-		if v.Template || v.Name == "" {
-			continue
-		}
-		if strings.EqualFold(v.Name, n.Name) || strings.EqualFold(v.Name, label) {
-			found = append(found, v)
-		}
-	}
-	if len(found) != 1 {
-		return core.VM{}, false
-	}
-	return found[0], true
+	Servers, Customers int // in service
+
+	// The rest is filled for the page only.
+	Above     []depend
+	Under     []depend
+	Watch     []metrics.Warning
+	Measured  bool
+	Incidents []noticeRow
 }
 
 func (ix *index) impact(n core.Node) impactData {
 	d := impactData{Node: n, CSV: "/infra/nodes/" + refURL(n.Ref) + "/clients.csv"}
+	if v, ok := ix.vm(n.Ref); ok {
+		d.VM = &v
+	}
 	if ix.kinds[n.Ref.Instance] == core.KindHypervisor {
 		d.Host = true
 		for _, pn := range ix.inv.Nodes {
 			if ix.kinds[pn.Ref.Instance] != core.KindPanel {
 				continue
 			}
-			if vm, ok := vmUnder(pn, ix.inv.VMs); ok && vm.Ref.Instance == n.Ref.Instance && vm.NodeName == n.Name {
+			if vm, ok := core.NodeVM(pn, ix.inv.VMs); ok && (vm.Ref == n.Ref || d.VM == nil && vm.Ref.Instance == n.Ref.Instance && vm.NodeName == n.Name) {
 				d.Nodes = append(d.Nodes, pn)
 			}
 		}
@@ -123,6 +116,7 @@ func (ix *index) impact(n core.Node) impactData {
 	}
 	sort.Strings(list)
 	d.Emails = strings.Join(list, ", ")
+	d.Servers, d.Customers = running, len(list)
 
 	tone := ""
 	if len(list) > 0 {
@@ -144,7 +138,7 @@ func (s *Server) nodeFor(w http.ResponseWriter, r *http.Request) (*index, snapsh
 	if ix == nil {
 		return nil, snap, core.Node{}, false
 	}
-	n, ok := ix.nodes[r.PathValue("ref")]
+	n, ok := ix.machine(r.PathValue("ref"))
 	if !ok {
 		s.notFound(w, r)
 	}
@@ -157,7 +151,7 @@ func (s *Server) nodeImpact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, http.StatusOK, "node", view{Title: firstNonEmpty(n.Name, n.FQDN, n.Ref.ID), Nav: "infrastructure", Snapshot: snap,
-		Crumbs: []crumb{{"Machines", "/infra/nodes"}}, Data: ix.impact(n)})
+		Crumbs: []crumb{{"Machines", "/infra/nodes"}}, Data: s.machineData(r, ix, n)})
 }
 
 func (s *Server) nodeImpactCSV(w http.ResponseWriter, r *http.Request) {

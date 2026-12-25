@@ -498,6 +498,7 @@ type noticeFormData struct {
 	Notice       status.Notice
 	Starts, Ends string
 	Components   []status.Component
+	Machines     []option // the notice is about
 	Stages       [][2]string
 	Error        string
 }
@@ -531,7 +532,18 @@ func (s *Server) noticeForm(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	s.showNoticeForm(w, r, http.StatusOK, noticeFormData{Notice: status.Notice{Kind: k, Impact: status.Degraded, Stage: status.Investigating}})
+	d := noticeFormData{Notice: status.Notice{Kind: k, Impact: status.Degraded, Stage: status.Investigating}}
+	if refs := r.URL.Query()["machine"]; len(refs) > 0 && k != status.KindAnnouncement {
+		b, err := s.board(r.Context())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if d.Machines = s.noticeMachines(r, b.Inventory, refs); len(d.Machines) > 0 {
+			d.Notice.Components = componentsOf(b.Inventory, b.Components, d.Machines)
+		}
+	}
+	s.showNoticeForm(w, r, http.StatusOK, d)
 }
 
 // parseFormTime reads a local time; the zero time when empty.
@@ -588,6 +600,12 @@ func (s *Server) noticeCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if n.Kind != status.KindAnnouncement {
+		d.Machines = s.noticeMachines(r, inv, r.PostForm["machine"])
+		for _, m := range d.Machines {
+			n.Machines = append(n.Machines, m.Value)
+		}
+	}
 	bad := firstError(serr, eerr, n.Validate(components, now))
 	if bad == nil && n.Public {
 		bad = leakError(inv, n.Title, n.Body)
@@ -612,6 +630,7 @@ func (s *Server) noticeCreate(w http.ResponseWriter, r *http.Request) {
 
 type noticeData struct {
 	Row    noticeRow
+	About  []option // machines, for an account that may see them
 	Stages [][2]string
 	Body   string // refused text, to correct
 	Error  string
@@ -633,7 +652,7 @@ func (s *Server) showNotice(w http.ResponseWriter, r *http.Request, code int, bo
 		s.notFound(w, r)
 		return
 	}
-	d := noticeData{Row: b.row(b.Notices[i], s.Now()), Stages: stageOptions(status.Stages), Body: body, Error: problem}
+	d := noticeData{Row: b.row(b.Notices[i], s.Now()), About: s.noticeMachines(r, b.Inventory, b.Notices[i].Machines), Stages: stageOptions(status.Stages), Body: body, Error: problem}
 	s.render(w, r, code, "notice", view{Title: d.Row.Title, Nav: "notices", Snapshot: snap, Crumbs: []crumb{{"Annonces et incidents", "/infra/annonces"}}, Data: d})
 }
 
@@ -741,7 +760,7 @@ func (s *Server) apiStatusPage(w http.ResponseWriter, r *http.Request, _ *apiCal
 	writeAPI(w, r, http.StatusOK, out)
 }
 
-func (s *Server) apiNotices(w http.ResponseWriter, r *http.Request, _ *apiCall) {
+func (s *Server) apiNotices(w http.ResponseWriter, r *http.Request, c *apiCall) {
 	kind, phase := status.Kind(r.URL.Query().Get("kind")), status.Phase(r.URL.Query().Get("phase"))
 	b, ok := s.apiBoard(w, r)
 	if !ok {
@@ -751,6 +770,9 @@ func (s *Server) apiNotices(w http.ResponseWriter, r *http.Request, _ *apiCall) 
 	for _, n := range b.Notices {
 		p := n.Phase(s.Now())
 		if (kind == "" || n.Kind == kind) && (phase == "" || p == phase) {
+			if !c.token.Has(store.ScopeInfra) {
+				n.Machines = nil
+			}
 			out = append(out, noticeOut{n, p})
 		}
 	}

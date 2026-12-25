@@ -252,6 +252,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /infra/serveurs/{ref}/redemarrer", s.writer(infr, s.restartRun))
 	mux.HandleFunc("GET /infra/nodes", s.space(infr, s.infrastructure))
 	mux.HandleFunc("GET /infra/nodes/{ref}", s.space(infr, s.nodeImpact))
+	mux.HandleFunc("GET "+mapPath, s.space(infr, s.dependMap))
 	mux.HandleFunc("GET /infra/nodes/{ref}/clients.csv", s.space(infr, s.nodeImpactCSV))
 	mux.HandleFunc("GET /infra/sauvegardes", s.space(infr, s.backups))
 	mux.HandleFunc("GET "+logsPath, s.space(store.PermLogs, s.logsPage))
