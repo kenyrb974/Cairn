@@ -481,7 +481,7 @@ func (s *Server) showAccount(w http.ResponseWriter, r *http.Request, code int, v
 // canUnlink: another way to sign in must remain.
 func canUnlink(set tenant.Settings, a tenant.Account, provider string) bool {
 	return a.PasswordHash != "" || slices.ContainsFunc(a.Identities, func(i tenant.Identity) bool {
-		return i.Provider != provider && slices.ContainsFunc(set.Providers, func(p tenant.Provider) bool { return p.Key() == i.Provider })
+		return i.Provider != provider && set.Offers(i.Provider)
 	})
 }
 
@@ -521,7 +521,10 @@ func (s *Server) externalUnlink(w http.ResponseWriter, r *http.Request, v *visit
 	err := s.audited(r, v.acc.ID, "client.identity", "client:"+v.acc.ID, "retrait "+p.ID, func(ctx context.Context) error {
 		return s.Store.RemoveClientIdentity(ctx, v.acc.ID, p.Key())
 	})
-	s.after(w, r, v, "/compte", m("Connexion externe retirée."), err)
+	if err == nil { // the one asking stays, the others opened this way end
+		s.sessions.change(v.sess.id, func(x *session) { x.provider = "" })
+	}
+	s.after(w, r, v, "/compte", m("Connexion externe retirée. Les autres sessions ouvertes par elle sont fermées."), err)
 }
 
 func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request, v *visit) {

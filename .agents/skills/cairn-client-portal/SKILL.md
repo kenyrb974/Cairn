@@ -1,0 +1,44 @@
+---
+name: cairn-client-portal
+description: Modifier l'espace client de Cairn (cairn portal), ses pages, ses comptes, ses collaborateurs, sa connexion externe ou son API, sans jamais montrer à un client ce qui est à un autre.
+---
+
+# Espace client
+
+Un processus à part (`cairn portal`), seul exposé à internet, en lecture seule sur les systèmes. Usage et limites : `docs/PORTAL.md`.
+
+## Où est quoi
+
+| Besoin | Fichier |
+|---|---|
+| Ce qu'un client a le droit de voir | `internal/tenant/view.go` (`Index.View`, seul point de passage) |
+| Comptes, accès, invitations, jetons, réglages | `internal/tenant/access.go`, règles dans `internal/tenant/store.go` |
+| Routes, contrôle de chaque requête, menu | `internal/portal/portal.go` |
+| Connexion, sessions, OpenID Connect | `internal/portal/auth.go`, `internal/oidc` |
+| Pages et formulaires | `internal/portal/pages.go`, `internal/portal/templates` |
+| API client | `internal/portal/api.go` |
+| Traductions | `internal/portal/english.go` |
+| Pages d'extensions | `internal/portal/extension.go`, `internal/extension/portal.go` |
+| Droits du compte MongoDB | `deploy/mongo-portal.js` |
+| Réglages faits par l'équipe | `internal/web/portal.go` |
+
+## Règles
+
+- N'importe ni `internal/web`, ni `internal/action`, ni un adaptateur (`TestPortalImports`).
+- Une donnée nouvelle passe par `tenant.View`. N'y mets ni identifiant interne, ni machine, ni adresse privée, ni lien « probable ».
+- Une page s'inscrit avec `s.member(section, …)`, une route d'API avec `s.token(section, …)`. Cacher un bouton n'est pas un contrôle.
+- Ce qui est à un autre client répond comme ce qui n'existe pas : 404.
+- Un collaborateur n'a jamais plus que le titulaire et perd son accès avec lui. Le compte et l'accès sont relus à chaque requête.
+- Une session tombe avec ce qui l'a ouverte : mot de passe changé, connexion externe retirée, fournisseur supprimé.
+- Une nouvelle collection ou écriture demande un droit de plus dans `deploy/mongo-portal.js`. Sans ce droit, le reste doit marcher : une
+  installation existante ne relance pas ce script d'elle-même. Dis-le dans `docs/PORTAL.md`.
+- Les clients sont vouvoyés, l'équipe est tutoyée.
+
+## Tester
+
+```sh
+go test ./internal/tenant ./internal/portal
+```
+
+`newBench` (`internal/portal/portal_test.go`) donne Alice, Bob et un fournisseur OpenID Connect fictif. Toute page ou route s'ajoute à
+`TestCrossAccess` : essaie-la avec l'identifiant d'un service de l'autre client, et avec un collaborateur limité.

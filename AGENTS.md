@@ -21,6 +21,8 @@ et publie une page de statut. Un espace client à part (`cairn portal`) montre �
 | Comptes, rôles, jetons, secrets, formulaires, toute écriture vers un système | `cairn-security` |
 | Lancer, écrire ou réparer des tests | `cairn-testing` |
 | Page, menu, style, texte français et anglais de la console | `cairn-ui` |
+| Espace client : pages, comptes, collaborateurs, isolation entre clients | `cairn-client-portal` |
+| Route d'API, pour l'équipe ou pour les clients | `cairn-api` |
 | README, docs, configuration d'exemple | `cairn-documentation` |
 | CI, version, image Docker, binaires | `cairn-release` |
 

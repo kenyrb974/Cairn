@@ -31,6 +31,32 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 
 Avant la prochaine release : SBOM et signature des binaires.
 
+## Priorités
+
+Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour une date.
+
+| Niveau | Travail | Dépend de |
+| --- | --- | --- |
+| **P0. Base stable** | Essai réel de chaque connecteur sur un système de test : WHMCS, Pelican, Proxmox, PBS, Cloudflare, S3, Google Drive | Un accès de test par système |
+| P0 | Alertes, assistant IA, tickets Discord et pages d'extension de l'espace client essayés en vrai | Une clé ou un jeton de test |
+| P0 | Un seul Cairn actif par base, garanti par un verrou dans MongoDB | |
+| P0 | Inventaire séparé par client pour l'espace client, pour que son compte MongoDB ne lise plus tout | |
+| P0 | Première version officielle, avec SBOM et binaires signés | Les lignes au-dessus |
+| **P1. Supervision** | Mesures de processeur, mémoire, disque et réseau, avec historique ; d'abord par les API déjà reliées (Proxmox, panels) | P0 |
+| P1 | Seuils, saturation, prévision des besoins | Historique des mesures |
+| P1 | Agent léger, seulement pour ce qu'aucune API ne donne : températures, état des disques, inventaire matériel | Historique des mesures |
+| P1 | Carte des dépendances ; incidents reliés aux machines et aux services | |
+| P1 | Espace client : lien vers le panel de chaque service, double authentification, e-mails, sessions gardées au redémarrage | |
+| P1 | Déconnexion demandée par le fournisseur d'identité (OpenID Connect) | |
+| **P2. Extensions et distributions** | Actions proposées par une extension et approuvées par une personne, exécutées par le noyau | Verrou P0 |
+| P2 | Plusieurs pages par extension, formulaires, webhooks entrants, traductions, permissions propres, événements entre extensions | |
+| P2 | Extension comme source de données (connecteur) | Actions approuvées |
+| P2 | Distribution : navigation, fonctions visibles, connexion externe | |
+| P2 | Tâches longues : file, progression, reprise, annulation, historique | Verrou P0 |
+| P2 | Budget de jetons et journal de consommation de l'assistant IA | |
+| **P3. Transferts et automatisation** | Transferts : plan, contrôle de place, copie, vérification, bascule, retour arrière ; la source reste intacte jusqu'à la validation | Tâches longues, actions approuvées |
+| P3 | Éditeur visuel d'automatisations, runbooks, registre d'extensions, déploiement de services | Actions approuvées |
+
 ## Ce que les extensions demandent au noyau
 
 - Fait : arrêt propre, pannes isolées, tâches de fond attendues, actions suivies jusqu'à leur résultat, version de schéma.
@@ -48,7 +74,8 @@ Avant la prochaine release : SBOM et signature des binaires.
 
 - Espace client : pas de double authentification ni d'e-mail.
 - Un seul `cairn web` ou `cairn tasks serve` par base : deux processus exécuteraient les tâches en double.
-- Le secret de double authentification est en clair dans MongoDB.
+- Le compte MongoDB réduit de l'espace client lit l'inventaire entier (tous les clients) : la séparation entre clients est faite par le programme, pas par la base.
+- Les secrets de double authentification des comptes sont chiffrés avec `cairn.key` : sans cette clé, seuls les codes de secours ou `cairn user 2fa-off` rouvrent un compte.
 - Le journal d'audit de la console montre 1 000 lignes au plus, sans pagination.
 - L'import WHMCS relit chaque facture à chaque passage ; une suspension relit toutes les sources.
 - Les alertes déjà envoyées sont oubliées au redémarrage et renvoyées une fois.

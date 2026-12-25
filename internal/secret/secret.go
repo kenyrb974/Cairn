@@ -45,6 +45,9 @@ type Box struct {
 	mu   sync.Mutex
 }
 
+// Sealed reports whether a value was written by Seal.
+func Sealed(value string) bool { return strings.HasPrefix(value, prefix) }
+
 // Seal encrypts plain. context ties the result to its owner: a sealed
 // value copied onto another record does not open.
 func (b *Box) Seal(plain, context string) (string, error) {

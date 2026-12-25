@@ -223,6 +223,17 @@ func (s *Store) SetTOTP(_ context.Context, name, secret string, since *time.Time
 	return store.ErrNotFound
 }
 
+func (s *Store) SealTOTP(_ context.Context, name, old, sealed string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.users {
+		if s.users[i].Name == name && s.users[i].TOTPSecret == old {
+			s.users[i].TOTPSecret = sealed
+		}
+	}
+	return nil
+}
+
 func (s *Store) UseTOTPStep(_ context.Context, name string, step int64) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

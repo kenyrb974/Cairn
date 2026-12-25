@@ -194,6 +194,14 @@ func TestMongoStore(t *testing.T) {
 	if ok, _ := s.UseRecoveryCode(ctx, "keny", "h1"); ok {
 		t.Fatal("a recovery code worked twice")
 	}
+	for _, old := range []string{"changed meanwhile", "JBSWY3DPEHPK3PXP"} { // only the second is still there
+		if err := s.SealTOTP(ctx, "keny", old, "sealed over "+old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if acc, _ = s.UserByName(ctx, "keny"); acc.TOTPSecret != "sealed over JBSWY3DPEHPK3PXP" || acc.TOTPLastStep == 0 || acc.TOTPSince == nil {
+		t.Errorf("sealing the secret: %+v", acc)
+	}
 	if err := s.SetTOTP(ctx, "keny", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}

@@ -17,7 +17,7 @@ description: Règles de sécurité de Cairn à appliquer pour tout changement to
 | API | `Scope` dans `internal/web/apispec.go` | lecture et écriture séparées |
 | Mots de passe, sessions | `internal/store/users.go`, `internal/web/auth.go` | PBKDF2-SHA256 ; la session tombe si le mot de passe ou la 2FA change |
 | Jetons d'API | `internal/store/tokens.go` | empreinte SHA-256 seulement, secret montré une fois |
-| 2FA | `internal/web/twofactor.go`, `internal/totp` | un code n'est jamais accepté deux fois |
+| 2FA | `internal/web/twofactor.go`, `internal/totp` | un code n'est jamais accepté deux fois ; le secret est chiffré (`Server.AccountBox`, contexte `totp:<compte>`), un ancien en clair l'est au démarrage de `cairn web` |
 | Sauvegarde de Cairn | `internal/selfbackup` | contient toutes les clés : toujours chiffrée, mot de passe stocké nulle part et choisi en retapant celui du compte ; ne restaure jamais sans demande |
 | Connexion externe de l'équipe | `internal/web/external.go`, `internal/settings/signin.go` | remplace le mot de passe d'un compte déjà lié, rien d'autre : ni compte créé, ni rôle, ni 2FA sautée ; le mot de passe marche toujours |
 | Texte envoyé à une IA | `internal/mask`, `internal/web/assistant.go` | masqué, montré, confirmé ; contexte selon les permissions ; jamais dans un journal ; aucun outil donné au modèle |
@@ -67,7 +67,7 @@ description: Règles de sécurité de Cairn à appliquer pour tout changement to
 
 À ne pas présenter comme résolues, et à vérifier dans le code :
 
-- le secret TOTP est en clair dans MongoDB ;
+- le compte MongoDB de l'espace client lit l'inventaire entier : l'isolation est dans `internal/tenant` ;
 - avec `-tls-proxy`, l'adresse du visiteur est la dernière de `X-Forwarded-For` ; sans cet en-tête, tous partagent la même limite d'essais ;
 - les sessions sont en mémoire : un redémarrage déconnecte tout le monde ;
 - sans aucun compte, la console est lisible sans connexion, depuis la machine de Cairn seulement, jamais à travers un proxy.
