@@ -119,7 +119,7 @@ type notice struct {
 	Tone string // ok, info, warn, bad
 	Text msg
 	Body string // written by the hoster: shown as it is
-	At   time.Time
+	At   time.Time // zero: nobody knows since when
 	URL  string
 	Read bool
 }
@@ -139,7 +139,15 @@ func (s *Server) notices(ctx context.Context, v *visit) ([]notice, error) {
 	for i := range out {
 		out[i].Read = slices.Contains(v.acc.ReadKeys, out[i].Key)
 	}
-	slices.SortStableFunc(out, func(a, b notice) int { return b.At.Compare(a.At) })
+	slices.SortStableFunc(out, func(a, b notice) int {
+		if undated := a.At.IsZero(); undated != b.At.IsZero() { // no date, but true now: first
+			if undated {
+				return -1
+			}
+			return 1
+		}
+		return b.At.Compare(a.At)
+	})
 	return out, err
 }
 
@@ -148,7 +156,11 @@ func serviceNotices(list []tenant.Service, rights tenant.Rights, now time.Time) 
 	for _, sv := range list {
 		add := func(section, kind, tone, url string, at time.Time, text msg) {
 			if rights.Can(section) {
-				out = append(out, notice{Key: kind + ":" + sv.ID + ":" + strconv.FormatInt(at.Unix(), 10), Kind: kind, Tone: tone, Text: text, At: at, URL: url})
+				n := notice{Key: kind + ":" + sv.ID + ":" + strconv.FormatInt(at.Unix(), 10), Kind: kind, Tone: tone, Text: text, At: at, URL: url}
+				if at.After(now) { // suspended by hand before its due date, which is not when it happened
+					n.At = time.Time{}
+				}
+				out = append(out, n)
 			}
 		}
 		page := "/services/" + sv.ID

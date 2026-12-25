@@ -121,7 +121,7 @@ curl -H "Authorization: Bearer cairnc_..." https://clients.example.com/api/v1/se
 | `GET /api/v1/statistics` | Statistiques |
 | `GET /api/v1/backups` | Sauvegardes |
 | `GET /api/v1/protections` | Protections |
-| `GET /api/v1/notifications` | Tous, limité à ce que le jeton ouvre |
+| `GET /api/v1/notifications` | Tous, limité à ce que le jeton ouvre. Sans `at` quand la date est inconnue |
 
 Réponse : `{"data": …, "meta": {"collected_at", "partial", "unavailable"}}`. `unavailable` cite ce que Cairn ne mesure pas.
 Erreur : `{"error": {"code", "message"}}`, avec 401, 403, 404, 405, 429 ou 503. Limite : 5 appels par seconde et par jeton, 30 d'un coup.

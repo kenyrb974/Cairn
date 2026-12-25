@@ -60,7 +60,8 @@ type StatusError struct {
 }
 
 func (e *StatusError) Error() string {
-	return fmt.Sprintf("%s: HTTP %d: %s", e.URL, e.Code, e.Body)
+	// On one line: a page of JSON would fill the log, and could imitate it.
+	return fmt.Sprintf("%s: HTTP %d: %s", e.URL, e.Code, strings.Join(strings.Fields(e.Body), " "))
 }
 
 // GetJSON performs a GET and decodes the JSON body into out.

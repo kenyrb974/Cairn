@@ -112,3 +112,11 @@ func TestRetryAfterBeyondDeadline(t *testing.T) {
 		t.Fatalf("err = %v after %s", err, time.Since(start))
 	}
 }
+
+// The answer of another system must not write its own lines in the log.
+func TestStatusErrorOnOneLine(t *testing.T) {
+	err := &StatusError{Code: 403, URL: "GET http://a.test", Body: "{\n  \"message\": \"no\"\r\n}\n2027-01-01 fake line"}
+	if got, want := err.Error(), `GET http://a.test: HTTP 403: { "message": "no" } 2027-01-01 fake line`; got != want {
+		t.Errorf("%q", got)
+	}
+}
