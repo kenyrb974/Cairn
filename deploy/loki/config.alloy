@@ -20,6 +20,15 @@ loki.relabel "journal" {
 		source_labels = ["__journal__systemd_unit"]
 		target_label  = "unit"
 	}
+
+	// Un nom nouveau à chaque connexion ou commande : une seule étiquette pour
+	// toutes, sinon Loki et la liste des services de Cairn se remplissent.
+	rule {
+		source_labels = ["__journal__systemd_unit"]
+		regex         = "(session|run|docker)-(?:[0-9]+|[pu][0-9]+(?:-i[0-9]+)?|r?[0-9a-f]{32,})\\.(?:scope|service)"
+		target_label  = "unit"
+		replacement   = "$1"
+	}
 }
 
 // Efface les mots de passe évidents avant l'envoi : ce qui n'entre pas dans

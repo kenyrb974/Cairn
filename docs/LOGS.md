@@ -29,7 +29,7 @@ Les fichiers prêts à copier sont dans [`deploy/loki`](../deploy/loki).
    `caddy hash-password`. Seul l'envoi est ouvert, en https : personne ne peut lire les logs par cette adresse.
 3. **Sur chaque machine** : installe [Grafana Alloy](https://grafana.com/docs/alloy/latest/set-up/install/), copie `config.alloy` dans
    `/etc/alloy/`, mets l'adresse de l'étape 2 et le mot de passe en clair dans `/etc/alloy/loki-password`, lisible par le seul compte `alloy`. L'exemple envoie tout le
-   journal du système (systemd). Si rien n'arrive, vérifie que `alloy` fait partie du groupe `systemd-journal`.
+   journal du système (systemd), et range sous un seul nom les services créés à chaque connexion (`session`, `run`, `docker`). Si rien n'arrive, vérifie que `alloy` fait partie du groupe `systemd-journal`.
 4. **Dans Cairn** : Réglages › Configuration › Systèmes › Loki, adresse `http://127.0.0.1:3100`, puis « Tester et enregistrer ».
 
 Promtail, l'ancien outil d'envoi, n'est plus maintenu depuis mars 2026. S'il tourne déjà chez toi, la recherche marche avec, mais prévois
