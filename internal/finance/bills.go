@@ -124,6 +124,10 @@ type Due struct {
 	Node      string   `json:"node,omitempty"`
 	Planned   string   `json:"planned,omitempty"`
 	Entries   int      `json:"entries"` // ledger entries about it, cancellations included
+
+	// URSSAF only: what to declare, and the rates of the months it covers.
+	Turnover Cents     `json:"turnover,omitempty"`
+	Rates    []float64 `json:"rates,omitempty"`
 }
 
 // Open: something is still expected.
@@ -241,9 +245,14 @@ func officialDues(s *Settings, entries []Entry, today Date) []Due {
 						ca += e.Amount
 					}
 				}
-				d.Amount += ca.MulPct(s.Rate(m))
+				rate := s.Rate(m)
+				d.Amount += ca.MulPct(rate)
+				d.Turnover += ca
+				if len(d.Rates) == 0 || d.Rates[len(d.Rates)-1] != rate {
+					d.Rates = append(d.Rates, rate)
+				}
 			}
-			d.Amount = max(0, d.Amount)
+			d.Amount, d.Turnover = max(0, d.Amount), max(0, d.Turnover)
 			out = append(out, d)
 		}
 	}

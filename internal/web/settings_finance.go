@@ -30,6 +30,7 @@ type financeFormData struct {
 	Nodes      []map[string]string
 	Offers     []map[string]string
 	Recurring  []map[string]string
+	Rounding   []option
 	Machines   []option // of the inventory
 	Version    int
 	Origin     settings.Origin
@@ -38,8 +39,8 @@ type financeFormData struct {
 }
 
 var (
-	nodeCols      = []string{"name", "panel", "rent", "license", "other", "since", "until", "inventory"}
-	offerCols     = []string{"name", "price", "node", "products"}
+	nodeCols      = []string{"name", "panel", "rent", "license", "other", "capacity", "since", "until", "inventory"}
+	offerCols     = []string{"name", "node", "size", "mode", "price", "margin", "extra", "products"}
 	recurringCols = []string{"name", "category", "monthly", "since", "until"}
 )
 
@@ -52,6 +53,13 @@ func amountText(c finance.Cents) string {
 
 func percentText(f float64) string {
 	return strings.Replace(strconv.FormatFloat(f, 'f', -1, 64), ".", ",", 1)
+}
+
+func sizeText(f float64) string {
+	if f == 0 {
+		return ""
+	}
+	return percentText(f)
 }
 
 func dateText(d finance.Date) string {
@@ -93,6 +101,11 @@ func financeValues(f *finance.Settings) url.Values {
 	if f.VariableCostPct != 0 {
 		v.Set("variable", percentText(f.VariableCostPct))
 	}
+	if p := f.Pricing; p != nil {
+		v.Set("margin", percentText(p.Margin))
+		v.Set("payment_fee", amountText(p.PaymentFee))
+		v.Set("rounding", p.Rounding)
+	}
 	if d := f.Dues; d != nil {
 		v.Set("dues", d.Contributions)
 		v.Set("dues_since", dateText(d.Since))
@@ -108,10 +121,14 @@ func financeValues(f *finance.Settings) url.Values {
 		}
 	}
 	for _, n := range f.Nodes {
-		row("node", nodeCols, n.Name, n.Panel, amountText(n.Rent), amountText(n.License), amountText(n.Other), dateText(n.Since), dateText(n.Until), n.Inventory)
+		row("node", nodeCols, n.Name, n.Panel, amountText(n.Rent), amountText(n.License), amountText(n.Other), sizeText(n.Capacity), dateText(n.Since), dateText(n.Until), n.Inventory)
 	}
 	for _, o := range f.Offers {
-		row("offer", offerCols, o.Name, amountText(o.Price), o.Node, strings.Join(o.Products, ", "))
+		margin := ""
+		if o.Margin != nil {
+			margin = percentText(*o.Margin)
+		}
+		row("offer", offerCols, o.Name, o.Node, sizeText(o.Size), o.PriceMode, amountText(o.Price), margin, amountText(o.Extra), strings.Join(o.Products, ", "))
 	}
 	for _, c := range f.Recurring {
 		row("rec", recurringCols, c.Name, c.Category, amountText(c.Monthly), dateText(c.Since), dateText(c.Until))
@@ -186,6 +203,25 @@ func financeFromForm(v url.Values, base *finance.Settings) (*finance.Settings, e
 		}
 		return p
 	}
+	margin := func(s string) float64 {
+		p, ok := parsePercent(s, 1000)
+		if !ok {
+			bad("Une marge est illisible : écris un nombre entre 0 et 1000, par exemple 30.")
+			return 0
+		}
+		return p
+	}
+	size := func(s string) float64 {
+		if s == "" {
+			return 0
+		}
+		g, err := strconv.ParseFloat(strings.Replace(s, ",", ".", 1), 64)
+		if err != nil || !(g > 0 && g <= 1_000_000) {
+			bad("Une taille en Go est illisible : écris un nombre, par exemple 6 ou 0,5.")
+			return 0
+		}
+		return g
+	}
 	date := func(s string) finance.Date {
 		if s == "" {
 			return finance.Date{}
@@ -227,6 +263,12 @@ func financeFromForm(v url.Values, base *finance.Settings) (*finance.Settings, e
 		f.CFE.MinimumBase = &c
 	}
 	f.MicroCeiling, f.VATFranchise, f.VariableCostPct = amount(get("ceiling")), amount(get("vat")), percent(get("variable"))
+	f.Pricing = nil
+	if get("margin") != "" {
+		f.Pricing = &finance.Pricing{Margin: margin(get("margin")), PaymentFee: amount(get("payment_fee")), Rounding: get("rounding")}
+	} else if get("payment_fee") != "" {
+		bad("Calcul des prix : indique la marge voulue, ou laisse aussi les frais fixes vides.")
+	}
 	f.Dues = nil
 	if c := get("dues"); c != "" || get("dues_cfe") != "" {
 		f.Dues = &finance.DuesSettings{Contributions: c, Since: date(get("dues_since")), Method: get("dues_method"), Account: get("dues_account"), CFE: get("dues_cfe") != ""}
@@ -236,7 +278,7 @@ func financeFromForm(v url.Values, base *finance.Settings) (*finance.Settings, e
 	}
 
 	f.Nodes, f.Offers, f.Recurring = nil, nil, nil
-	seen := map[string]bool{}
+	seen, capacity := map[string]bool{}, map[string]float64{}
 	named := func(row map[string]string) bool {
 		if !filled(row) {
 			return false
@@ -253,9 +295,9 @@ func financeFromForm(v url.Values, base *finance.Settings) (*finance.Settings, e
 		if seen[r["name"]] {
 			bad("Deux machines portent le même nom.")
 		}
-		seen[r["name"]] = true
+		seen[r["name"]], capacity[r["name"]] = true, size(r["capacity"])
 		f.Nodes = append(f.Nodes, finance.NodeCost{Name: r["name"], Inventory: r["inventory"], Panel: r["panel"], Rent: amount(r["rent"]), License: amount(r["license"]),
-			Other: amount(r["other"]), Since: date(r["since"]), Until: date(r["until"])})
+			Other: amount(r["other"]), Capacity: size(r["capacity"]), Since: date(r["since"]), Until: date(r["until"])})
 	}
 	for _, r := range formRows(v, "offer", offerCols) {
 		if !named(r) {
@@ -264,7 +306,14 @@ func financeFromForm(v url.Values, base *finance.Settings) (*finance.Settings, e
 		if r["node"] != "" && !seen[r["node"]] {
 			bad("Une offre est rattachée à une machine absente de la liste des machines.")
 		}
-		o := finance.Offer{Name: r["name"], Price: amount(r["price"]), Node: r["node"]}
+		o := finance.Offer{Name: r["name"], Price: amount(r["price"]), Node: r["node"], Size: size(r["size"]), PriceMode: r["mode"], Extra: amount(r["extra"])}
+		if r["margin"] != "" {
+			m := margin(r["margin"])
+			o.Margin = &m
+		}
+		if o.PriceMode == finance.PriceCalculated && (f.Pricing == nil || o.Size == 0 || capacity[o.Node] == 0) {
+			bad("Un prix calculé a besoin de la marge voulue, de la taille de l'offre et de la capacité de sa machine.")
+		}
 		for _, p := range strings.Split(r["products"], ",") {
 			if p = strings.TrimSpace(p); p != "" {
 				o.Products = append(o.Products, p)
@@ -290,8 +339,9 @@ func (s *Server) renderFinanceForm(w http.ResponseWriter, r *http.Request, statu
 	d := financeFormData{V: v, Version: version, Origin: s.Settings.FinanceOrigin(), Error: problem, Back: backParam(r, ""), Methods: formMethods, Accounts: s.accounts(r.Context()),
 		Activities: options(v.Get("activity"), "bic_services", "Prestations de services (hébergement)", "bic_sales", "Vente de marchandises",
 			"bnc", "Profession libérale", "bnc_cipav", "Profession libérale, caisse Cipav"),
-		Every: options(v.Get("dues"), "", "Ne pas suivre", finance.Monthly, "Tous les mois", finance.Quarterly, "Tous les trimestres"),
-		Nodes: withBlanks(formRows(v, "node", nodeCols)), Offers: withBlanks(formRows(v, "offer", offerCols)), Recurring: withBlanks(formRows(v, "rec", recurringCols))}
+		Rounding: options(v.Get("rounding"), finance.RoundNone, roundingTexts[finance.RoundNone], finance.RoundHalf, roundingTexts[finance.RoundHalf], finance.RoundUnit, roundingTexts[finance.RoundUnit]),
+		Every:    options(v.Get("dues"), "", "Ne pas suivre", finance.Monthly, "Tous les mois", finance.Quarterly, "Tous les trimestres"),
+		Nodes:    withBlanks(formRows(v, "node", nodeCols)), Offers: withBlanks(formRows(v, "offer", offerCols)), Recurring: withBlanks(formRows(v, "rec", recurringCols))}
 	if inv, _, err := s.loadInventory(r.Context()); err == nil {
 		for _, n := range inv.Nodes {
 			if n.Ref.Manual() {
@@ -350,7 +400,7 @@ func (s *Server) financeSettingsSave(w http.ResponseWriter, r *http.Request) {
 		s.renderFinanceForm(w, r, http.StatusUnprocessableEntity, r.PostForm, version, s.settingError(err))
 		return
 	}
-	s.notify(r, &flash{Tone: "ok", Title: "Finances enregistrées."})
+	s.notify(r, &flash{Tone: "ok", Title: "Finances enregistrées.", Lines: priceChanges(base, f, s.today())})
 	http.Redirect(w, r, backParam(r, financePath), http.StatusSeeOther)
 }
 

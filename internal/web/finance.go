@@ -21,6 +21,7 @@ type financeData struct {
 	Rows      []monthView
 	Chart     chart
 	KPIs      []kpi
+	Payback   []kpi // on its own line; empty when unknown
 	CFE       []cfeLine
 	Rate      string
 	Activity  string
@@ -163,6 +164,9 @@ func (s *Server) financeReport(w http.ResponseWriter, r *http.Request) {
 		{Label: "Cotisations URSSAF", Value: rep.Total.Contributions.String(), Sub: "taux " + d.Rate, Icon: "shield"},
 		{Label: "Résultat", Value: rep.Total.Result.String(), Sub: "après cotisations, CFE et charges", Tone: resultTone, Icon: "chart"},
 		{Label: "Seuil de rentabilité", Value: avgBE.String(), Sub: beSub, Icon: "arrow"},
+	}
+	if p, ok := finance.BuildPayback(entries, settings, s.today()); ok && !d.Filtered {
+		d.Payback = []kpi{paybackKPI(p)}
 	}
 	if !d.Filtered && n > 0 {
 		yearly := finance.YearlyTurnover(entries)

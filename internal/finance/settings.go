@@ -40,6 +40,8 @@ type Settings struct {
 	Recurring []Recurring `json:"recurring"`
 	// VariableCostPct is the share of turnover eaten by payment fees etc.
 	VariableCostPct float64 `json:"variable_cost_pct"`
+	// Pricing sets the calculated prices of the offers.
+	Pricing *Pricing `json:"pricing,omitempty"`
 
 	// Dues adds the URSSAF and CFE deadlines to the bills to pay.
 	Dues *DuesSettings `json:"dues,omitempty"`
@@ -74,8 +76,11 @@ type NodeCost struct {
 	Rent      Cents  `json:"rent"`                // server / VPS rent
 	License   Cents  `json:"license"`             // Plesk, cPanel... licence
 	Other     Cents  `json:"other"`               // IPs, bandwidth, backups
-	Since     Date   `json:"since,omitempty"`
-	Until     Date   `json:"until,omitempty"`
+	// Capacity is what you mean to sell on it, in GB: memory, or disk for
+	// web hosting. It shares the cost between the offers.
+	Capacity float64 `json:"capacity_gb,omitempty"`
+	Since    Date    `json:"since,omitempty"`
+	Until    Date    `json:"until,omitempty"`
 }
 
 func (n NodeCost) Monthly() Cents { return n.Rent + n.License + n.Other }
@@ -83,9 +88,14 @@ func (n NodeCost) Monthly() Cents { return n.Rent + n.License + n.Other }
 // Offer is one of your products, for filters and break-even in clients.
 type Offer struct {
 	Name     string   `json:"name"`
-	Price    Cents    `json:"price"` // per month
+	Price    Cents    `json:"price"` // per month; unused when calculated
 	Node     string   `json:"node,omitempty"`
 	Products []string `json:"products,omitempty"` // billing product refs, e.g. clientxcms:main:3
+
+	PriceMode string   `json:"price_mode,omitempty"` // PriceForced or PriceCalculated
+	Size      float64  `json:"size_gb,omitempty"`    // same unit as the machine's capacity
+	Extra     Cents    `json:"extra_cost,omitempty"` // per customer: IP, licence...
+	Margin    *float64 `json:"margin,omitempty"`     // instead of Pricing.Margin
 }
 
 // Recurring is a monthly charge that is not a node (domain, accountant...).
@@ -172,6 +182,7 @@ func (s *Settings) Validate() error {
 			errs = append(errs, fmt.Errorf("offer %q: unknown node %q", o.Name, o.Node))
 		}
 	}
+	errs = append(errs, s.validatePricing()...)
 	return errors.Join(errs...)
 }
 

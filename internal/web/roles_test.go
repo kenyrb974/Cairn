@@ -35,6 +35,8 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/recherche/suggestions?q=alice":  all,
 		"/recherche?q=203.0.113.10":       all,
 		"/facturation/a-payer":            {ceo, accountant, billing},
+		"/facturation/prix":               {ceo, accountant, billing},
+		"/facturation/cotisations":        {ceo, accountant, billing},
 		"/facturation/impayes":            {ceo, accountant, billing},
 		"/facturation/reglements":         {ceo, accountant, billing},
 		"/facturation/banque":             {ceo, accountant, billing},

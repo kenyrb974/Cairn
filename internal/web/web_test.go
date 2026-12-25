@@ -65,6 +65,9 @@ func TestEveryPageRenders(t *testing.T) {
 		"/facturation/rentabilite":          {"Chiffre d'affaires", "Seuil de rentabilité", "déc. 2026", "CFE estimée", "web1"},
 		"/facturation/rentabilite?node=eu1": {"Filtre actif"},
 		"/facturation/rentabilite?from=2026-03&to=2026-05": {"mars 2026", "mai 2026"},
+		"/facturation/prix":                {"Minecraft 6 Go", "calculé", "Après l'ACRE", "Machine à choisir"},
+		"/facturation/prix?marge=50":       {"Ceci est un essai"},
+		"/facturation/cotisations":         {"Tes déclarations", "Cotisations T3 2026", "15,9 %"},
 		"/facturation/livre":               {"Registre intègre", "FAC-2026-001"},
 		"/facturation/livre?kind=purchase": {"Registre des achats", "ACH-001"},
 		"/systeme/journal":                 {"suspend", "Réussie"},
@@ -131,7 +134,7 @@ func TestSecurityHeadersAndReadOnly(t *testing.T) {
 func TestEmptyStore(t *testing.T) {
 	s := &Server{Store: memory.New(), Version: "test"}
 	h := handler(t, s)
-	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", "/reseau", "/anomalies", "/facturation/rentabilite", "/facturation/livre", "/systeme/journal", "/systeme/sources"} {
+	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", "/reseau", "/anomalies", "/facturation/rentabilite", "/facturation/prix", "/facturation/cotisations", "/facturation/livre", "/systeme/journal", "/systeme/sources"} {
 		res, body := get(t, h, p)
 		if res.StatusCode != http.StatusOK {
 			t.Errorf("%s: status %d\n%s", p, res.StatusCode, body)

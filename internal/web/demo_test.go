@@ -189,14 +189,20 @@ const demoSettings = `{
   "micro_ceiling": "83600",
   "vat_franchise": "37500",
   "variable_cost_pct": 2.5,
+  "acre": {"until": "2027-02-28", "rate": 15.9},
+  "pricing": {"margin": 30, "payment_fee": "0,25", "rounding": "49_99"},
   "dues": {"contributions": "quarterly", "since": "2026-07-01", "method": "card", "account": "Shine", "cfe": true},
   "nodes": [
-    {"name": "eu1", "inventory": "pterodactyl:eu:1", "panel": "pterodactyl", "rent": "64,99", "other": "5"},
+    {"name": "eu1", "inventory": "pterodactyl:eu:1", "panel": "pterodactyl", "rent": "64,99", "other": "5", "capacity_gb": 64},
     {"name": "eu2", "inventory": "pterodactyl:eu:2", "panel": "pterodactyl", "rent": "39,99"},
-    {"name": "web1", "panel": "plesk", "rent": "29,99", "license": "13,50", "since": "2026-02-01"}
+    {"name": "web1", "panel": "plesk", "rent": "29,99", "license": "13,50", "capacity_gb": 200, "since": "2026-02-01"}
   ],
   "offers": [
-    {"name": "Minecraft 4 Go", "price": "8", "node": "eu1", "products": ["clientxcms:main:mc4"]}
+    {"name": "Minecraft 4 Go", "price": "8", "node": "eu1", "products": ["clientxcms:main:mc4"], "size_gb": 4},
+    {"name": "Minecraft 6 Go", "price": "0", "node": "eu1", "size_gb": 6, "price_mode": "calculated"},
+    {"name": "FiveM 8 Go", "price": "9,99", "node": "eu1", "size_gb": 8, "extra_cost": "1", "margin": 40},
+    {"name": "Web Starter", "price": "0", "node": "web1", "size_gb": 10, "price_mode": "calculated"},
+    {"name": "Domaine .fr", "price": "1,50"}
   ],
   "recurring": [
     {"name": "Noms de domaine", "category": "domaines", "monthly": "2,50"},

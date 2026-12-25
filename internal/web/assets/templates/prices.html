@@ -1,0 +1,61 @@
+{{define "content"}}
+{{$d := .Data}}{{$set := and .Viewer (.Viewer.CanWrite "settings")}}
+{{if $d.Problem}}
+<section class="card empty-state">
+  {{icon "receipt"}}
+  <h2>{{$d.Problem}}</h2>
+  {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
+  {{if and $d.Setup $set}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/prix">Régler les finances</a></p>{{end}}
+</section>
+{{else}}
+{{template "formError" $d.Error}}
+{{if $d.NoPricing}}<div class="banner banner-info">{{icon "alert"}}<div><strong>Marge à régler.</strong> Cairn calcule tes prix dès qu'il connaît ta marge, la capacité de tes machines et la taille de tes offres. {{if $set}}<a href="/systeme/reglages/finances?retour=/facturation/prix#prix">Régler le calcul des prix</a>{{else}}Un administrateur les remplit dans Réglages, Configuration, Finances.{{end}}</div></div>{{end}}
+{{if $d.Trial}}<div class="banner banner-warn">{{icon "alert"}}<div><strong>Ceci est un essai :</strong> rien n'est enregistré. <a href="/facturation/prix">Revenir à tes vrais prix</a></div></div>{{end}}
+{{if $d.NextRate}}<div class="banner banner-info">{{icon "shield"}}<div>Ton ACRE se termine : le {{day $d.Next}}, ton taux de cotisations passe à {{rate $d.NextRate}}. La colonne « Après l'ACRE » montre les prix à prévoir.</div></div>{{end}}
+<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>
+
+<form class="filters" method="get" action="/facturation/prix">
+  <label class="field"><span class="field-label">Essayer une marge (%)</span><input name="marge" value="{{print $d.Margin}}" inputmode="decimal" placeholder="30" maxlength="10"></label>
+  <label class="field"><span class="field-label">Essayer un taux de cotisations (%)</span><input name="taux" value="{{print $d.Rate}}" inputmode="decimal" placeholder="21,2" maxlength="10"></label>
+  <button class="btn" type="submit">Essayer</button>
+</form>
+
+<section class="card flush">
+  <header class="card-head"><h2>Prix par mois</h2>{{with $d.Rounding}}<span class="muted small">{{.}}</span>{{end}}</header>
+  {{if $d.Rows}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Offre</th><th class="num">Coût</th><th class="num">Prix calculé</th><th class="num">Ton prix</th><th class="num">Ce qu'il te reste</th>{{if $d.NextRate}}<th class="num">Après l'ACRE</th>{{end}}</tr></thead>
+    <tbody>
+    {{range $d.Rows}}
+    <tr>
+      <td><strong>{{print .Offer}}</strong>{{if .Node}}<span class="sub">{{print .Node}}{{if .Size}} · {{sizeGB .Size}}{{end}}</span>{{end}}</td>
+      {{if .Missing}}
+      <td class="num" colspan="2"><span class="badge badge-muted">{{missing .Missing}}</span></td>
+      {{else}}
+      <td class="num">{{money .Cost}}<span class="sub">machine {{money .Machine}}</span><span class="sub">charges {{money .General}}</span>{{if .Extra}}<span class="sub">propre à l'offre {{money .Extra}}</span>{{end}}</td>
+      <td class="num">{{money .Computed}}<span class="sub">avant arrondi {{money .Exact}}</span><span class="sub">marge {{rate .Margin}}</span></td>
+      {{end}}
+      <td class="num strong">{{if .Price}}{{money .Price}}{{else}}—{{end}}<span class="sub">{{if .Forced}}forcé{{else}}calculé{{end}}</span></td>
+      <td class="num">{{if and .Price (not .Missing)}}<strong class="{{if neg .Net}}neg{{else}}pos{{end}}">{{money .Net}}</strong><span class="sub">{{if neg .Net}}à perte{{else}}{{rate .NetMargin}} du coût{{end}}</span>{{else}}—{{end}}</td>
+      {{if $d.NextRate}}<td class="num">{{with .After}}{{if .Missing}}—{{else}}{{money .Computed}}{{if .Forced}}<span class="sub">{{if .Price}}à ton prix, il restera {{money .Net}}{{end}}</span>{{end}}{{end}}{{end}}</td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty">{{icon "receipt"}}<p>Aucune offre. {{if $set}}<a href="/systeme/reglages/finances?retour=/facturation/prix#offres">Ajouter tes offres</a>{{end}}</p></div>{{end}}
+</section>
+
+<section class="card">
+  <header class="card-head"><h2>Comment le prix est calculé</h2></header>
+  <dl class="facts">
+    <div><dt>1. Le coût</dt><dd>La part de la machine selon la taille de l'offre, et la part des autres charges du mois.</dd></div>
+    <div><dt>2. La marge</dt><dd>Ajoutée au coût, avec les frais fixes de paiement ({{money $d.Fee}}).</dd></div>
+    <div><dt>3. Les pourcentages</dt><dd>Le prix est relevé pour qu'il reste tout cela après les cotisations et la part variable ({{rate $d.Variable}}).</dd></div>
+    <div><dt>4. L'arrondi</dt><dd>Toujours vers le haut, sauf au centime près.</dd></div>
+  </dl>
+</section>
+<p class="hint">{{icon "lock"}}<span>Cairn calcule les prix mais ne les écrit pas dans ta boutique : reporte-les toi-même. La CFE, les achats ponctuels et l'impôt sur le revenu hors versement libératoire ne sont pas dans le coût.</span></p>
+{{end}}
+{{end}}

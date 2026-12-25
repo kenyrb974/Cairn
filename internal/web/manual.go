@@ -88,6 +88,8 @@ var pageButtons = map[string][]pageAdd{
 	"/reseau":                  {{"Lier un compte Cloudflare", cloudflarePath, store.PermNetwork, true}},
 	"/facturation/rentabilite": {{"Régler coûts et offres", financeURL("/facturation/rentabilite"), store.PermSettings, false}},
 	"/facturation/a-payer":     {{"Régler les échéances automatiques", financeURL("/facturation/a-payer"), store.PermSettings, false}},
+	"/facturation/prix":        {{"Régler marge, charges et offres", financeURL("/facturation/prix"), store.PermSettings, false}},
+	"/facturation/cotisations": {{"Régler l'activité et l'ACRE", financeURL("/facturation/cotisations"), store.PermSettings, false}},
 	"/systeme/sources":         {{"Brancher un système", sourcesPath, store.PermSettings, true}},
 }
 
