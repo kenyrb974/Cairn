@@ -95,6 +95,57 @@ func TestPortalSettings(t *testing.T) {
 	}
 }
 
+func TestPortalSite(t *testing.T) {
+	s, st, _, h := liveServer(t)
+	s.PortalBox = &secret.Box{Env: strings.Repeat("p", 40)}
+	ctx := context.Background()
+	boss := &browser{t: t, h: h}
+	boss.login("keny", testPassword)
+	good := url.Values{"id": {"site"}, "label": {"Mon site"}, "issuer": {"https://www.example.com/client/connexion"}, "billing": {"clientxcms:main"}}
+	refused := func(name, field, value string) {
+		t.Helper()
+		form := url.Values{}
+		for k, v := range good {
+			form[k] = v
+		}
+		if field != "" {
+			form.Set(field, value)
+		}
+		if res, _ := boss.post(portalSet, portalSet+"/site", form); res.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("%s: %d", name, res.StatusCode)
+		}
+	}
+	refused("no public address", "", "")
+	if err := st.SavePortalSettings(ctx, tenant.Settings{PublicURL: "https://clients.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	refused("plain http", "issuer", "http://www.example.com/x")
+	refused("with a query", "issuer", "https://www.example.com/x?a=b")
+	refused("unknown billing", "billing", "whmcs:other")
+	boss.post(portalSet, portalSet+"/site", good)
+	_, body := boss.get(portalSet)
+	key := regexp.MustCompile(`<code class="secret">([^<]+)</code>`).FindStringSubmatch(body)
+	set, _ := st.PortalSettings(ctx)
+	if key == nil || len(set.Providers) != 1 {
+		t.Fatalf("key %v, providers %+v", key, set.Providers)
+	}
+	p := set.Providers[0]
+	if plain, err := s.PortalBox.Open(p.SealedSecret, p.SecretContext()); err != nil || plain != key[1] || p.Kind != tenant.KindSite {
+		t.Errorf("sealed key: %v, %+v", err, p)
+	}
+	_, body = boss.get(portalSet)
+	if strings.Contains(body, key[1]) || !strings.Contains(body, "https://clients.example.com/connexion/externe/site/lien") {
+		t.Error("the key is shown twice, or the address is missing")
+	}
+	refused("same name twice", "", "")
+	ev, _ := st.ListAudit(ctx, store.AuditFilter{})
+	for _, e := range ev {
+		if strings.Contains(e.Detail, key[1]) {
+			t.Error("the audit log holds the key")
+		}
+	}
+}
+
 func TestPortalAccess(t *testing.T) {
 	s, st, _, h := liveServer(t)
 	ctx := context.Background()
@@ -152,7 +203,7 @@ func TestPortalAnswersInEnglish(t *testing.T) {
 	for file, pattern := range map[string]string{
 		"portal.go":           `(?:Title: |Lines: +\[\]string\{|refuse\(|errors\.New\()"([^"]+[^": ])"`,
 		"../tenant/store.go":  `Err(?:Member|Invited|TooMany) += errors\.New\("([^"]+)"`,
-		"../tenant/access.go": `errors\.New\("((?:Titre|Thème|Affichage|Contact|Adresse|Nom court|Nom affiché|Identifiant)[^"]+)"`,
+		"../tenant/access.go": `errors\.New\("((?:Titre|Thème|Affichage|Contact|Adresse|Facturation|Nom court|Nom affiché|Identifiant)[^"]+)"`,
 	} {
 		src, err := os.ReadFile(file)
 		if err != nil {

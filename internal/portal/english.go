@@ -55,6 +55,10 @@ var english = map[string]string{
 	"Connexion interrompue":                    "Sign-in interrupted",
 	"Recommencez depuis la page de connexion.": "Start over from the sign-in page.",
 	"Compte inconnu":                           "Unknown account",
+	"Compte pas encore prêt":                   "Account not ready yet",
+	"Votre compte client n'est pas encore connu ici. S'il est récent, réessayez dans une heure. Sinon, contactez-nous.": "Your customer account is not known here yet. If it is recent, try again in an hour. Otherwise, contact us.",
+	"Compte à lier": "Account to link",
+	"Un compte existe déjà ici avec votre adresse. Connectez-vous une fois avec son mot de passe, puis liez cette connexion dans Mon compte.":                                        "An account already exists here with your address. Sign in once with its password, then link this sign-in in My account.",
 	"Aucun accès n'est lié à cette connexion. Utilisez le lien d'invitation reçu, ou connectez-vous avec votre mot de passe puis liez-la dans Mon compte.":                           "No access is linked to this sign-in. Use the invitation link you received, or sign in with your password and link it in My account.",
 	"Aucun client ne correspond à cette adresse, ou un compte existe déjà avec elle. Dans ce cas, connectez-vous avec votre mot de passe puis liez cette connexion dans Mon compte.": "No customer matches this address, or an account already exists with it. In that case, sign in with your password and link this sign-in in My account.",
 

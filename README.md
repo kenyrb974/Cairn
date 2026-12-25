@@ -203,7 +203,7 @@ Ce qui est mesuré, calcul de la disponibilité et reverse proxy : [docs/STATUS.
 
 `cairn portal` sert un site à part, pour tes clients : leurs services, sauvegardes, protections, statistiques, notifications et collaborateurs,
 plus une API en lecture seule. Chacun ne voit que ce qui est à lui, et la console n'a pas besoin d'être publique.
-Connexion par mot de passe ou par un fournisseur OpenID Connect. Mise en route : [docs/PORTAL.md](docs/PORTAL.md).
+Connexion par mot de passe, par un fournisseur OpenID Connect ou depuis ton propre site. Mise en route : [docs/PORTAL.md](docs/PORTAL.md).
 
 ## Ta propre version
 

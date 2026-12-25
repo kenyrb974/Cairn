@@ -37,17 +37,17 @@
 </div>
 
 <section class="card flush">
-  <header class="card-head"><h2>Connexion par un fournisseur externe</h2><span class="muted small">OpenID Connect : Google, Microsoft, Keycloak, Authentik…</span></header>
+  <header class="card-head"><h2>Connexion par un fournisseur externe</h2><span class="muted small">Ton site, ou OpenID Connect : Google, Microsoft, Keycloak, Authentik…</span></header>
   {{if $d.Providers}}
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Nom affiché</th><th>Adresse du fournisseur</th><th>Adresse de retour à lui donner</th><th>Clients reconnus</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <thead><tr><th>Nom affiché</th><th>Adresse du fournisseur</th><th>Adresses à lui donner</th><th>Clients reconnus</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
     {{range $d.Providers}}<tr>
       <td class="strong">{{print .Label}}<span class="sub">{{print .ID}}</span></td>
       <td>{{print .Issuer}}</td>
-      <td><code>{{print .Callback}}</code></td>
-      <td>{{if .MatchEmail}}Par leur adresse vérifiée{{else}}Sur invitation{{end}}</td>
+      <td>{{if .Site}}<span class="sub">Bouton à mettre sur ton site</span><code>{{print .Start}}</code><span class="sub">Où son serveur demande le lien</span><code>{{print .Ticket}}</code>{{else}}<code>{{print .Callback}}</code>{{end}}</td>
+      <td>{{if .Site}}Par leur numéro de client<span class="sub">{{print .Billing}}</span>{{else if .MatchEmail}}Par leur adresse vérifiée{{else}}Sur invitation{{end}}</td>
       <td>{{if $write}}<form method="post" action="/systeme/espace-client/connexions/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}</td>
     </tr>{{end}}
     </tbody>
@@ -75,6 +75,24 @@
     <div><button class="btn" type="submit">{{icon "plus"}}Vérifier et ajouter</button></div>
   </form>
   <p class="hint">{{icon "lock"}}Le secret est chiffré avant d'être enregistré et n'est plus jamais affiché.</p>
+</section>
+
+<section class="card form-card">
+  <header class="card-head"><h2>Connecter les clients depuis ton site</h2></header>
+  {{with $d.SiteError}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+  <p class="muted">Un client déjà connecté sur ton site entre ici sans second mot de passe et sans invitation. Ton site a besoin d'une petite page pour cela : elle est décrite dans <code>docs/PORTAL.md</code>.</p>
+  {{if $d.Billings}}
+  <form class="form" method="post" action="/systeme/espace-client/site" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Nom court</span><input name="id" value="{{print $d.Site.ID}}" maxlength="32" pattern="[a-z0-9][a-z0-9\-]*" placeholder="site" required></label>
+      <label class="field"><span class="field-label">Nom affiché</span><input name="label" value="{{print $d.Site.Label}}" maxlength="40" required></label>
+      <label class="field field-full"><span class="field-label">Adresse de la page de ton site</span><input type="url" name="issuer" value="{{print $d.Site.Issuer}}" placeholder="https://www.example.com/client/cairn/connexion" required></label>
+      <label class="field"><span class="field-label">Facturation qui numérote ces clients</span><select name="billing">{{template "options" $d.Billings}}</select></label>
+    </div>
+    <div><button class="btn" type="submit">{{icon "plus"}}Ajouter et créer la clé</button></div>
+  </form>
+  {{else}}<p class="hint">{{icon "alert"}}Relie d'abord ta facturation : Cairn reconnaît les clients par leur numéro.</p>{{end}}
 </section>
 {{end}}
 {{end}}

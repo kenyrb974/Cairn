@@ -355,6 +355,11 @@ func (v *View) Service(id string) (Service, bool) {
 	return Service{}, false
 }
 
+// HasCustomer reports whether a customer is in the last inventory.
+func (ix *Index) HasCustomer(ref string) bool {
+	return slices.ContainsFunc(ix.d.Customers, func(c indexCustomer) bool { return c.Ref == ref })
+}
+
 // CustomerByEmail finds the only customer, of all billing systems, with an
 // address. "" when there is none or more than one.
 func (ix *Index) CustomerByEmail(email string) (ref string) {

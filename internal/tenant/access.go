@@ -251,11 +251,20 @@ type Settings struct {
 
 const DefaultTitle = "Espace client"
 
-// Provider is an OpenID Connect provider customers may sign in with.
+// KindSite is the hoster's own site, where the customer is already signed
+// in: see package portal, site.go.
+const KindSite = "site"
+
+// Provider is somewhere else customers may sign in: an OpenID Connect
+// provider, or the site of the hoster.
 type Provider struct {
-	ID           string `bson:"id"` // in addresses, never changes
-	Label        string `bson:"label"`
-	Issuer       string `bson:"issuer"`
+	ID     string `bson:"id"`             // in addresses, never changes
+	Kind   string `bson:"kind,omitempty"` // "" for OpenID Connect, or KindSite
+	Label  string `bson:"label"`
+	Issuer string `bson:"issuer"` // for a site, the page that sends the customer back
+	// Billing is the billing system whose customer numbers a site gives,
+	// as "system:instance".
+	Billing      string `bson:"billing,omitempty"`
 	ClientID     string `bson:"client_id"`
 	SealedSecret string `bson:"sealed_secret"` // package secret, context SecretContext
 	// MatchEmail opens the portal, without an invitation, to someone whose
@@ -270,7 +279,13 @@ func (p Provider) SecretContext() string { return "portal-oidc:" + p.ID + ":" + 
 // Key names the provider in the accounts linked to it. It holds the
 // address: another provider set up later under the same id may use the
 // same subject for someone else.
-func (p Provider) Key() string { return p.ID + "@" + Hash(p.Issuer)[:16] }
+func (p Provider) Key() string {
+	from := p.Issuer
+	if p.Kind == KindSite { // its numbers only mean something in one billing system
+		from += "|" + p.Billing
+	}
+	return p.ID + "@" + Hash(from)[:16]
+}
 
 // Provider finds a provider by id.
 func (s Settings) Provider(id string) (Provider, bool) {
@@ -285,6 +300,16 @@ func (s Settings) Provider(id string) (Provider, bool) {
 // Offers reports whether a provider is still there, by Provider.Key.
 func (s Settings) Offers(key string) bool {
 	return slices.ContainsFunc(s.Providers, func(p Provider) bool { return p.Key() == key })
+}
+
+// TicketURL is where the server of a site asks for the way in.
+func (s Settings) TicketURL(provider string) string {
+	return s.PublicURL + "/connexion/externe/" + url.PathEscape(provider) + "/lien"
+}
+
+// StartURL begins a sign-in: what a button on another site points to.
+func (s Settings) StartURL(provider string) string {
+	return s.PublicURL + "/connexion/externe/" + url.PathEscape(provider)
 }
 
 // CallbackURL is what to register at the provider.
@@ -302,8 +327,15 @@ func (p *Provider) Check() error {
 		return errors.New("Nom court : 32 caractères au plus, en minuscules, chiffres ou tirets")
 	case p.Label == "" || utf8.RuneCountInString(p.Label) > 40:
 		return errors.New("Nom affiché : à remplir, 40 caractères au plus")
-	case p.ClientID == "" || len(p.ClientID) > 256:
+	case p.Kind == KindSite && p.Billing == "":
+		return errors.New("Facturation : choix inconnu")
+	case p.Kind != KindSite && (p.ClientID == "" || len(p.ClientID) > 256):
 		return errors.New("Identifiant client : à remplir")
+	}
+	if p.Kind == KindSite {
+		if u, err := url.Parse(p.Issuer); err != nil || u.RawQuery != "" || u.Fragment != "" {
+			return errors.New("Adresse du fournisseur : sans « ? » ni « # »")
+		}
 	}
 	if err := CheckURL(p.Issuer); err != nil {
 		return fmt.Errorf("Adresse du fournisseur : %w", err)
