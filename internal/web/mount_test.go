@@ -29,6 +29,7 @@ func mountedGet(t *testing.T, h http.Handler, path, cookie string) *httptest.Res
 func TestConsoleUnderAdmin(t *testing.T) {
 	s, st, _, h := liveServer(t)
 	withConsoleSettings(t, s, st)
+	withAutomations(t, s, st)
 	if rec := mountedGet(t, h, "/admin?x=1", ""); rec.Code != http.StatusPermanentRedirect || rec.Header().Get("Location") != "/admin/?x=1" {
 		t.Errorf("/admin: %d %s", rec.Code, rec.Header().Get("Location"))
 	}
