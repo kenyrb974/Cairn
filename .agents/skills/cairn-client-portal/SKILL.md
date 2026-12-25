@@ -15,6 +15,7 @@ Un processus à part (`cairn portal`), seul exposé à internet, en lecture seul
 | Comptes, accès, invitations, jetons, réglages | `internal/tenant/access.go`, règles dans `internal/tenant/store.go` |
 | Routes, contrôle de chaque requête, menu | `internal/portal/portal.go` |
 | Connexion, sessions, OpenID Connect | `internal/portal/auth.go`, `internal/oidc` |
+| Connexion depuis le site de l'hébergeur | `internal/portal/site.go` |
 | Pages et formulaires | `internal/portal/pages.go`, `internal/portal/templates` |
 | API client | `internal/portal/api.go` |
 | Traductions | `internal/portal/english.go` |

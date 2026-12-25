@@ -385,8 +385,9 @@ func known(err error) bool {
 type flow struct {
 	provider, nonce, verifier string
 	next                      string
-	invite                    string // secret of the invitation being accepted
-	link                      string // session linking its account
+	invite                    string  // secret of the invitation being accepted
+	link                      string  // session linking its account
+	ticket                    *ticket // given to the hoster's site, see site.go
 	created                   time.Time
 }
 
@@ -461,11 +462,16 @@ func (s *Server) leave(w http.ResponseWriter, r *http.Request, set tenant.Settin
 		s.message(w, r, set, http.StatusNotFound, "Page introuvable", "Cette page n'existe pas.")
 		return
 	}
-	cfg, err := s.oidcConfig(set, p)
 	f.provider, f.nonce, f.verifier, f.created = p.ID, webkit.Token(), webkit.Token(), s.Now()
 	state, to := webkit.Token(), ""
-	if err == nil {
-		to, err = s.OIDC.AuthURL(r.Context(), cfg, state, f.nonce, f.verifier)
+	var err error
+	if p.Kind == tenant.KindSite {
+		to = p.Issuer + "?state=" + url.QueryEscape(state)
+	} else {
+		var cfg oidc.Config
+		if cfg, err = s.oidcConfig(set, p); err == nil {
+			to, err = s.OIDC.AuthURL(r.Context(), cfg, state, f.nonce, f.verifier)
+		}
 	}
 	if err != nil {
 		s.externalFailed(w, r, set, p, err)
@@ -497,6 +503,10 @@ func (s *Server) externalReturn(w http.ResponseWriter, r *http.Request, set tena
 		s.message(w, r, set, http.StatusBadRequest, "Connexion interrompue", "Recommencez depuis la page de connexion.")
 		return
 	}
+	if p.Kind == tenant.KindSite {
+		s.siteReturn(w, r, set, p, f, q.Get("code"))
+		return
+	}
 	cfg, err := s.oidcConfig(set, p)
 	var who oidc.Claims
 	if err == nil {
@@ -515,9 +525,9 @@ func (s *Server) externalReturn(w http.ResponseWriter, r *http.Request, set tena
 	linked := err == nil
 	switch {
 	case f.link != "":
-		s.finishLink(w, r, set, p, f, id)
+		s.finishLink(w, r, set, p, f, id, nil)
 	case f.invite != "":
-		s.finishInvite(w, r, set, p, f, id, who, acc, linked)
+		s.finishInvite(w, r, set, p, f, id, who.Name, acc, linked)
 	case linked:
 		s.start(w, r, acc, &p)
 		http.Redirect(w, r, f.next, http.StatusSeeOther)
@@ -528,7 +538,9 @@ func (s *Server) externalReturn(w http.ResponseWriter, r *http.Request, set tena
 	}
 }
 
-func (s *Server) finishLink(w http.ResponseWriter, r *http.Request, set tenant.Settings, p tenant.Provider, f flow, id tenant.Identity) {
+// finishLink links an identity to the account signed in. then, if any,
+// runs once it is done.
+func (s *Server) finishLink(w http.ResponseWriter, r *http.Request, set tenant.Settings, p tenant.Provider, f flow, id tenant.Identity, then func(tenant.Account) error) {
 	sess, acc, err := s.signedIn(r, set)
 	if err != nil {
 		s.fail(w, r, set, err)
@@ -544,6 +556,9 @@ func (s *Server) finishLink(w http.ResponseWriter, r *http.Request, set tenant.S
 		err = s.audited(r, acc.ID, "client.identity", "client:"+acc.ID, "ajout "+p.ID, func(ctx context.Context) error {
 			return s.Store.AddClientIdentity(ctx, acc.ID, id)
 		})
+		if err == nil && then != nil {
+			err = then(acc)
+		}
 	}
 	if err != nil && !known(err) {
 		s.fail(w, r, set, err)
@@ -565,7 +580,7 @@ func hasProvider(a tenant.Account, provider string) bool {
 	return false
 }
 
-func (s *Server) finishInvite(w http.ResponseWriter, r *http.Request, set tenant.Settings, p tenant.Provider, f flow, id tenant.Identity, who oidc.Claims, acc tenant.Account, linked bool) {
+func (s *Server) finishInvite(w http.ResponseWriter, r *http.Request, set tenant.Settings, p tenant.Provider, f flow, id tenant.Identity, fullName string, acc tenant.Account, linked bool) {
 	i, ok := s.invited(w, r, set, f.invite)
 	if !ok {
 		return
@@ -579,7 +594,7 @@ func (s *Server) finishInvite(w http.ResponseWriter, r *http.Request, set tenant
 		s.accept(w, r, set, i, acc, s.start(w, r, acc, &p))
 		return
 	}
-	name, err := tenant.CleanName(who.Name)
+	name, err := tenant.CleanName(fullName)
 	if err != nil {
 		name = i.Email
 	}
@@ -611,7 +626,14 @@ func (s *Server) matchEmail(w http.ResponseWriter, r *http.Request, set tenant.S
 		s.message(w, r, set, http.StatusForbidden, title, text)
 		return
 	}
-	name, err := tenant.CleanName(who.Name)
+	s.welcome(w, r, set, p, f, id, who.Name, email, customer, title, text)
+}
+
+// welcome creates the account of a customer who comes for the first time,
+// with an access to what they own. title and text answer when the address
+// or the identity was taken in the meantime.
+func (s *Server) welcome(w http.ResponseWriter, r *http.Request, set tenant.Settings, p tenant.Provider, f flow, id tenant.Identity, name, email, customer, title, text string) {
+	name, err := tenant.CleanName(name)
 	if err != nil {
 		name = email
 	}
@@ -621,7 +643,7 @@ func (s *Server) matchEmail(w http.ResponseWriter, r *http.Request, set tenant.S
 		if err := s.Store.CreateClient(ctx, acc); err != nil {
 			return err
 		}
-		return s.Store.CreateClientAccess(ctx, tenant.Access{ID: tenant.NewID(), Account: acc.ID, Customer: customer, Rights: tenant.OwnerRights(), CreatedAt: now, CreatedBy: "provider:" + p.ID})
+		return s.Store.CreateClientAccess(ctx, ownerAccess(acc.ID, customer, p, now))
 	})
 	if known := errors.Is(err, tenant.ErrEmailTaken) || errors.Is(err, tenant.ErrIdentityTaken); known {
 		s.message(w, r, set, http.StatusForbidden, title, text)
@@ -633,4 +655,8 @@ func (s *Server) matchEmail(w http.ResponseWriter, r *http.Request, set tenant.S
 	}
 	s.start(w, r, acc, &p)
 	http.Redirect(w, r, f.next, http.StatusSeeOther)
+}
+
+func ownerAccess(account, customer string, p tenant.Provider, now time.Time) tenant.Access {
+	return tenant.Access{ID: tenant.NewID(), Account: account, Customer: customer, Rights: tenant.OwnerRights(), CreatedAt: now, CreatedBy: "provider:" + p.ID}
 }

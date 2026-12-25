@@ -159,7 +159,7 @@ Additional permissions: `invoices:index` for ClientXCMS, `GetInvoices` and `GetI
 
 `cairn portal` serves a separate site for your customers: their services, backups, protections, statistics, notifications and
 collaborators, plus a read-only API. Each customer only sees what is theirs, and the console never needs to be public.
-Sign-in by password or with an OpenID Connect provider. Setup: [docs/PORTAL.md](docs/PORTAL.md) (in French).
+Sign-in by password, with an OpenID Connect provider or from your own site. Setup: [docs/PORTAL.md](docs/PORTAL.md) (in French).
 
 ## Your own version
 

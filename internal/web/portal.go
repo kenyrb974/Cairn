@@ -16,6 +16,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/oidc"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tenant"
+	"github.com/kenyrb974/cairn/internal/webkit"
 )
 
 // The console side of the customer portal: its settings, and who among
@@ -190,6 +191,9 @@ type portalData struct {
 	New       tenant.Provider
 	Error     string // settings form
 	AddError  string // provider form
+	Site      tenant.Provider
+	SiteError string   // site form
+	Billings  []option // the billing systems a site can speak for
 	CanSeal   bool
 	Themes    []themeChoice
 	Modes     []option
@@ -203,7 +207,9 @@ type themeChoice struct {
 
 type portalProvider struct {
 	tenant.Provider
-	Callback string
+	Callback      string
+	Start, Ticket string // for a site
+	Site          bool
 }
 
 func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, change func(*portalData)) {
@@ -222,7 +228,7 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 		d.Set.Title = cmp.Or(s.Brand.Current().Name, tenant.DefaultTitle)
 	}
 	for _, p := range set.Providers {
-		d.Providers = append(d.Providers, portalProvider{p, set.CallbackURL(p.ID)})
+		d.Providers = append(d.Providers, portalProvider{p, set.CallbackURL(p.ID), set.StartURL(p.ID), set.TicketURL(p.ID), p.Kind == tenant.KindSite})
 	}
 	if change != nil {
 		change(&d)
@@ -235,7 +241,10 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 	for _, m := range [][2]string{{brand.ModeAuto, "Comme l'appareil du client"}, {brand.ModeLight, "Clair"}, {brand.ModeDark, "Sombre"}} {
 		d.Modes = append(d.Modes, option{Value: m[0], Label: m[1], Selected: cmp.Or(d.Set.Mode, brand.ModeAuto) == m[0]})
 	}
-	_, snap, _ := s.loadInventory(r.Context())
+	inv, snap, _ := s.loadInventory(r.Context())
+	for _, b := range billingSystems(inv) {
+		d.Billings = append(d.Billings, option{Value: b, Label: b, Selected: b == d.Site.Billing})
+	}
 	s.render(w, r, code, "portal", view{Title: "Espace client", Nav: "portal", Snapshot: snap, Data: d})
 }
 
@@ -340,6 +349,83 @@ func (s *Server) portalAddProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notify(r, &flash{Tone: "ok", Title: "Fournisseur ajouté.", Lines: []string{"Son adresse répond. Le secret, lui, n'est vérifié qu'à la première connexion : essaie-la."}})
+	http.Redirect(w, r, "/systeme/espace-client", http.StatusSeeOther)
+}
+
+// billingSystems lists the "system:instance" that have customers.
+func billingSystems(inv *core.Inventory) []string {
+	var out []string
+	if inv == nil {
+		return nil
+	}
+	for _, c := range inv.Customers {
+		if !c.Ref.Manual() {
+			out = append(out, c.Ref.System+":"+c.Ref.Instance)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// portalAddSite lets the hoster's own site sign customers in. Cairn draws
+// the key, so that it is long enough and used nowhere else.
+func (s *Server) portalAddSite(w http.ResponseWriter, r *http.Request) {
+	ts, ok := s.portalStore()
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	p := tenant.Provider{Kind: tenant.KindSite, ID: r.PostFormValue("id"), Label: r.PostFormValue("label"), Issuer: r.PostFormValue("issuer"), Billing: r.PostFormValue("billing")}
+	refuse := func(text string) {
+		s.renderPortal(w, r, http.StatusUnprocessableEntity, func(d *portalData) { d.Site, d.SiteError = p, text })
+	}
+	if s.PortalBox == nil {
+		refuse("Cette console a été lancée sans configuration : elle ne peut pas enregistrer de fournisseur.")
+		return
+	}
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	inv, _, err := s.loadInventory(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !slices.Contains(billingSystems(inv), p.Billing) {
+		p.Billing = ""
+	}
+	if err := p.Check(); err != nil {
+		refuse(err.Error())
+		return
+	}
+	set, err := ts.PortalSettings(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if set.PublicURL == "" {
+		refuse("L'adresse publique de l'espace client n'est pas encore réglée")
+		return
+	}
+	if _, exists := set.Provider(p.ID); exists {
+		refuse("Ce nom court est déjà pris : retire d'abord l'ancien fournisseur.")
+		return
+	}
+	key := webkit.Token()
+	if p.SealedSecret, err = s.PortalBox.Seal(key, p.SecretContext()); err != nil {
+		s.Logf("web: portal key: %v", err)
+		refuse("Secret non enregistré : " + err.Error())
+		return
+	}
+	set.Providers = append(slices.Clone(set.Providers), p)
+	err = s.audited(ctx, viewerOf(r).Name(), "portal.provider", "portal:"+p.ID, "ajout du site "+p.Issuer+", clients de "+p.Billing, func() error {
+		return ts.SavePortalSettings(ctx, set)
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.notify(r, &flash{Tone: "ok", Title: "Site ajouté. Voici sa clé, affichée une seule fois :", Secret: key,
+		Lines: []string{"Mets-la dans les réglages du serveur de ton site, jamais dans une page. Pour la changer, retire le site puis ajoute-le avec les mêmes réponses : les comptes liés le restent."}})
 	http.Redirect(w, r, "/systeme/espace-client", http.StatusSeeOther)
 }
 

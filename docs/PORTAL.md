@@ -94,8 +94,8 @@ Sans cela, tout marche sauf ces pages, et le journal de `cairn portal` le dit.
 
 ## Connexion par un fournisseur externe
 
-OpenID Connect uniquement (Google, Microsoft, Keycloak, Authentik…). Les services OAuth2 sans OpenID Connect, comme Discord ou GitHub,
-ne sont pas pris en charge.
+OpenID Connect (Google, Microsoft, Keycloak, Authentik…). Les services OAuth2 sans OpenID Connect, comme Discord ou GitHub,
+ne sont pas pris en charge. Ton propre site peut aussi connecter ses clients : voir plus bas.
 
 1. Chez le fournisseur, crée une application web avec l'adresse de retour `https://clients.example.com/connexion/externe/NOM/retour`.
 2. Dans **Réglages > Espace client**, ajoute-le avec le même NOM, son adresse, l'identifiant et le secret. Cairn vérifie l'adresse avant d'enregistrer.
@@ -103,6 +103,57 @@ ne sont pas pris en charge.
 Une connexion externe s'ouvre par une invitation, ou se lie depuis « Mon compte ». L'option « Reconnaître les clients par leur adresse »
 ouvre aussi l'accès sans invitation, si le fournisseur certifie l'adresse et si un seul client l'a. Une adresse identique ne suffit
 jamais à entrer dans un compte qui existe déjà.
+
+### Depuis ton propre site
+
+Pour un site où tes clients ont déjà un compte, comme ClientXCMS ou WHMCS, et qui n'est pas un fournisseur OpenID Connect. Le client
+connecté sur ton site entre dans l'espace client sans second mot de passe ni invitation.
+
+```
+Navigateur                    Espace client                       Ton site
+  | 1. « Continuer avec… »          |                                 |
+  |-------------------------------->|                                 |
+  | 2. renvoi avec un « state », gardé aussi dans un cookie           |
+  |------------------------------------------------------------------>|
+  |                                 | 3. son serveur : state, numéro  |
+  |                                 |<--- du client, clé secrète -----|
+  |                                 | 4. lien valable 60 s, une fois  |
+  |                                 |-------------------------------->|
+  | 5. suit le lien, avec le cookie |                                 |
+  |-------------------------------->| connecté                        |
+```
+
+1. Dans **Réglages > Espace client > Connecter les clients depuis ton site**, donne l'adresse de la page de ton site et la facturation dont il
+   donne les numéros de client. Cairn crée la clé et l'affiche une fois : mets-la dans les réglages du serveur de ton site.
+2. Écris cette page sur ton site. Elle demande que le client soit connecté (double authentification comprise) et que son adresse soit confirmée.
+   - Sans `state` dans l'adresse, elle renvoie vers `https://clients.example.com/connexion/externe/NOM`. C'est aussi l'adresse de tes boutons.
+   - Avec un `state`, son **serveur** demande le lien, puis y renvoie le navigateur :
+
+   ```sh
+   curl -X POST https://clients.example.com/connexion/externe/NOM/lien \
+     -H "Authorization: Bearer $CLE" -H "Content-Type: application/json" \
+     -d '{"state": "…", "customer_id": "42", "email": "client@example.net", "email_verified": true, "name": "Camille Martin"}'
+   # {"url": "https://clients.example.com/connexion/externe/NOM/retour?code=…&state=…"}
+   ```
+
+   N'accepte qu'une réponse qui commence par l'adresse de ton espace client. `customer_id` est un texte.
+
+| Réponse | Sens |
+| --- | --- |
+| 401 | Nom ou clé inconnus |
+| 403 | Adresse non confirmée (`email_verified`) |
+| 409 | `state` inconnu, déjà servi ou vieux de plus de 10 minutes : recommencer depuis l'espace client |
+| 400, 422 | Demande mal formée |
+| 503 | Espace client fermé ou base injoignable |
+
+- Le client est reconnu par son **numéro** dans la facturation, jamais par son adresse. Un client tout neuf attend la prochaine lecture de
+  l'inventaire (15 minutes par défaut).
+- Si un compte de l'espace client a déjà son adresse, il se connecte une fois avec son mot de passe et lie le site dans « Mon compte ».
+- Un accès que tu as retiré ne revient pas par ce chemin.
+- Un lien ouvert dans un autre navigateur ne marche pas.
+- Qui a la clé peut entrer comme n'importe quel client : garde-la sur le serveur, en https. Pour la changer, retire le site puis ajoute-le avec
+  les mêmes réponses. Les sessions ouvertes par lui se ferment, les comptes liés le restent.
+- Se déconnecter du site ne ferme pas l'espace client.
 
 Les secrets sont chiffrés avec une clé propre à l'espace client : `portal.key` à côté de `cairn.json`, ou `CAIRN_PORTAL_KEY`
 (`openssl rand -base64 32`). La console et l'espace client doivent avoir la même. `cairn.key` ne doit pas être donnée à l'espace client.
