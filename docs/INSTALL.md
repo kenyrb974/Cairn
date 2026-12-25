@@ -151,6 +151,34 @@ Pour une console réservée à ton équipe, ajoute une restriction par IP ou un 
 
 L'espace client (`cairn portal`) se place derrière le même proxy, sous un autre nom et vers `127.0.0.1:8081` : voir [PORTAL.md](PORTAL.md).
 
+### Une seule adresse : espace client à la racine, console sur `/admin`
+
+La console répond aussi sous `/admin`, sans réglage. Le proxy doit lui transmettre le chemin **tel quel**, `/admin` compris.
+
+```
+clients.example.com {
+	@console path /admin /admin/*
+	reverse_proxy @console 127.0.0.1:8080
+	reverse_proxy 127.0.0.1:8081
+}
+```
+
+Avec nginx, dans le bloc `server` ci-dessus, `location /` va vers `127.0.0.1:8081`, et on ajoute avec les mêmes en-têtes et le même délai :
+
+```nginx
+    location = /admin  { return 308 /admin/; }
+    location /admin/ {
+        proxy_pass http://127.0.0.1:8080;     # sans chemin à la fin
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 200s;
+    }
+```
+
+L'API de la console est alors sous `/admin/api/v1/`, la page de statut sous `/admin/statut`.
+**À savoir** : la console devient joignable partout où l'espace client l'est. Limite `/admin` à ton équipe dans le proxy (adresses IP, VPN) et
+impose la double authentification (`-require-2fa`). Une adresse à part, privée, reste le choix le plus sûr.
+
 Sans reverse proxy, Cairn peut servir TLS lui-même : `cairn web -listen 0.0.0.0:8443 -tls-cert cert.pem -tls-key key.pem`.
 
 ## Connexion de l'équipe par un fournisseur externe

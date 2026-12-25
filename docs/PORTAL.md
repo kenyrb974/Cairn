@@ -31,6 +31,7 @@ lui seul est exposé à internet, la console reste privée.
    Sans `CAIRN_PORTAL_MONGO_URI`, il prend le compte de la console et le signale au démarrage : à éviter en production.
 4. Mets un reverse proxy avec TLS devant lui, comme pour la console ([INSTALL.md](INSTALL.md#reverse-proxy-et-tls)), avec un autre nom,
    par exemple `clients.example.com` vers `127.0.0.1:8081`. Il doit transmettre `Host` et `X-Forwarded-For`.
+   Pour tout garder sous un seul nom, avec la console sur `/admin` : [INSTALL.md](INSTALL.md#une-seule-adresse--espace-client-à-la-racine-console-sur-admin).
 5. Dans la console, ouvre **Réglages > Espace client** : remplis l'adresse publique, puis coche « Ouvrir l'espace client ».
 6. Sur la fiche d'un client, clique sur « Créer un accès » et envoie-lui le lien. Cairn n'envoie aucun e-mail lui-même.
 
