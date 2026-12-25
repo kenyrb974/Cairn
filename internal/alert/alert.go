@@ -9,7 +9,9 @@
 package alert
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -31,10 +33,14 @@ const (
 	KindDue    Kind = "due"    // a bill of yours to pay soon, or late
 	// KindExtension: sent by an extension, or about one that stopped working.
 	KindExtension Kind = "extension"
-	KindTest      Kind = "test" // `cairn alert test`, sent to every channel
+	KindExpiry    Kind = "expiry" // a domain name or a certificate that ends soon
+	// KindRule: written by an automation, which chooses its channels itself.
+	// Not in Kinds: no channel subscribes to it.
+	KindRule Kind = "rule"
+	KindTest Kind = "test" // `cairn alert test`, sent to every channel
 )
 
-var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExtension}
+var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindExtension}
 
 // Event is one message.
 type Event struct {
@@ -43,7 +49,11 @@ type Event struct {
 	Lines    []string  `json:"lines,omitempty"`
 	Resolved bool      `json:"resolved"` // back to normal
 	Time     time.Time `json:"time"`
+	// App is the name the console was given, "Cairn" when empty.
+	App string `json:"-"`
 }
+
+func (e Event) app() string { return cmp.Or(e.App, "Cairn") }
 
 // maxLines keeps messages under the channels' limits (Discord: 2000
 // characters).
@@ -59,7 +69,7 @@ func (e Event) Text() string {
 		mark = "🔔"
 	}
 	oneLine := strings.NewReplacer("\r", " ", "\n", " ")
-	sb.WriteString(mark + " Cairn : " + oneLine.Replace(e.Title))
+	sb.WriteString(mark + " " + e.app() + " : " + oneLine.Replace(e.Title))
 	for i, l := range e.Lines {
 		if i == maxLines {
 			fmt.Fprintf(&sb, "\n… et %d autre(s)", len(e.Lines)-maxLines)
@@ -86,6 +96,8 @@ type Monitor struct {
 	Repeat time.Duration
 	Now    func() time.Time
 	Logf   func(format string, args ...any)
+	// App names the sender in the messages (nil: Cairn).
+	App func() string
 
 	mu     sync.Mutex
 	active map[string]*problem
@@ -104,6 +116,13 @@ func (m *Monitor) now() time.Time {
 		return m.Now()
 	}
 	return time.Now()
+}
+
+func (m *Monitor) app() string {
+	if m.App == nil {
+		return ""
+	}
+	return m.App()
 }
 
 func (m *Monitor) logf(format string, args ...any) {
@@ -144,7 +163,7 @@ func (m *Monitor) Inventory(ctx context.Context, inv *core.Inventory) {
 		if f.Severity != drift.High {
 			continue
 		}
-		key := "drift:" + f.Code
+		key := "drift:" + f.Code + f.Address
 		for _, r := range []*core.SourceRef{f.Service, f.Server, f.Node} {
 			if r != nil {
 				key += ":" + r.String()
@@ -205,6 +224,7 @@ var ruleSources = map[string][]core.Kind{
 	"D09": {core.KindBilling, core.KindPanel},
 	"D10": {core.KindPanel, core.KindHypervisor},
 	"D12": {core.KindPanel, core.KindHypervisor, core.KindBackup},
+	"D14": {core.KindBilling, core.KindPanel, core.KindNetwork},
 }
 
 // unchecked reports whether a rule lacked a source this time: an anomaly
@@ -277,6 +297,12 @@ func (m *Monitor) Due(ctx context.Context, lines []string) {
 	m.send(ctx, Event{Kind: KindDue, Title: title, Lines: lines, Time: m.now()})
 }
 
+// Expiry reports dates that are near, unreadable or renewed. It returns
+// false when no channel took the message: the caller then tries again.
+func (m *Monitor) Expiry(ctx context.Context, title string, lines []string, resolved bool) bool {
+	return m.Enabled() && m.send(ctx, Event{Kind: KindExpiry, Title: title, Lines: lines, Resolved: resolved, Time: m.now()})
+}
+
 // Extension sends a message written by an extension, or about it.
 func (m *Monitor) Extension(ctx context.Context, name, title string, lines []string, resolved bool) {
 	if !m.Enabled() {
@@ -285,9 +311,45 @@ func (m *Monitor) Extension(ctx context.Context, name, title string, lines []str
 	m.send(ctx, Event{Kind: KindExtension, Title: "extension " + name + " : " + title, Lines: lines, Resolved: resolved, Time: m.now()})
 }
 
+// ErrNoChannel: the channel was removed, or does not work any more.
+var ErrNoChannel = errors.New("this channel is no longer set")
+
+// Names lists the channels.
+func (m *Monitor) Names() []string {
+	if m == nil {
+		return nil
+	}
+	var out []string
+	for _, n := range m.channels() {
+		out = append(out, n.Name())
+	}
+	return out
+}
+
+// SendTo writes to one channel by name, whatever it subscribes to.
+func (m *Monitor) SendTo(ctx context.Context, channel string, e Event) error {
+	if m == nil {
+		return ErrNoChannel
+	}
+	for _, n := range m.channels() {
+		if n.Name() == channel {
+			c, cancel := context.WithTimeout(ctx, 20*time.Second)
+			defer cancel()
+			e.App = m.app()
+			if e.Time.IsZero() {
+				e.Time = m.now()
+			}
+			return n.Send(c, e)
+		}
+	}
+	return ErrNoChannel
+}
+
 // send delivers to every channel that wants the kind. A channel that
-// fails is logged and does not stop the others.
-func (m *Monitor) send(ctx context.Context, e Event) {
+// fails is logged and does not stop the others. It returns whether at
+// least one took the message.
+func (m *Monitor) send(ctx context.Context, e Event) (sent bool) {
+	e.App = m.app()
 	for _, n := range m.channels() {
 		if !n.Wants(e.Kind) {
 			continue
@@ -295,9 +357,12 @@ func (m *Monitor) send(ctx context.Context, e Event) {
 		c, cancel := context.WithTimeout(ctx, 20*time.Second)
 		if err := n.Send(c, e); err != nil {
 			m.logf("alerte non envoyée sur %s : %v", n.Name(), err)
+		} else {
+			sent = true
 		}
 		cancel()
 	}
+	return sent
 }
 
 // Test sends a test message to every channel and returns each result.
@@ -306,7 +371,7 @@ func (m *Monitor) Test(ctx context.Context) map[string]error {
 	if m == nil {
 		return out
 	}
-	e := Event{Kind: KindTest, Title: "message de test", Lines: []string{"Les alertes de Cairn arrivent bien sur ce canal."}, Time: m.now()}
+	e := Event{Kind: KindTest, Title: "message de test", Lines: []string{"Les alertes de Cairn arrivent bien sur ce canal."}, Time: m.now(), App: m.app()}
 	for _, n := range m.channels() {
 		c, cancel := context.WithTimeout(ctx, 20*time.Second)
 		out[n.Name()] = n.Send(c, e)

@@ -2,11 +2,11 @@
 <html lang="{{lang}}">
 <head>
 <title>{{t .Title}} · {{.Brand}}</title>
-{{template "head" .Version}}
+{{template "head" .}}
 </head>
 <body class="login-body">
 <main class="login">
-  <div class="brand login-brand">{{template "mark"}}<span class="brand-name">{{.Brand}}</span></div>
+  <div class="brand login-brand">{{mark .Mode}}<span class="brand-name">{{.Brand}}</span></div>
   <section class="card">
     <h1>{{t .Title}}</h1>
     {{template "content" .}}

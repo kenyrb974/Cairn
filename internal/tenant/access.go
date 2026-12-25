@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/webkit"
 )
 
@@ -244,6 +245,8 @@ type Settings struct {
 	PublicURL string     `bson:"public_url"`        // https://clients.example.com, without a path
 	Support   string     `bson:"support,omitempty"` // where customers ask for help: an address or a link
 	Providers []Provider `bson:"providers,omitempty"`
+	Theme     string     `bson:"theme,omitempty"` // brand.Themes; "" for the first one
+	Mode      string     `bson:"mode,omitempty"`  // brand.Modes; customers may choose another
 }
 
 const DefaultTitle = "Espace client"
@@ -318,6 +321,12 @@ func (s *Settings) Validate() error {
 				return errors.New("Contact : une adresse e-mail ou un lien https")
 			}
 		}
+	}
+	if s.Theme != "" && brand.ThemeOf(s.Theme).ID != s.Theme {
+		return errors.New("Thème : choix inconnu")
+	}
+	if s.Mode != "" && !slices.Contains(brand.Modes, s.Mode) {
+		return errors.New("Affichage : choix inconnu")
 	}
 	s.PublicURL = strings.TrimSuffix(strings.TrimSpace(s.PublicURL), "/")
 	if s.PublicURL != "" {

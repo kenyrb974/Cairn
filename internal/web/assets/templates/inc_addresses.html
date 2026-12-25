@@ -1,0 +1,51 @@
+{{define "party"}}{{if .URL}}<a class="party" href="{{.URL}}">{{icon .Icon}}{{print .Name}}</a>{{else}}<span class="party">{{icon .Icon}}{{print .Name}}</span>{{end}}{{with .Customer}} <span class="muted small">· {{print .}}</span>{{end}}{{with .Ports}} <span class="muted small">· port {{.}}</span>{{end}}{{end}}
+
+{{define "addressConflicts"}}
+{{if .}}
+<section class="card flush">
+  <header class="card-head"><h2>Conflits à corriger</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Adresse</th><th>Problème</th><th>Qui est dessus</th><th>Réservée pour</th></tr></thead>
+    <tbody>
+    {{range .}}
+    <tr>
+      <td class="mono"><a class="strong" href="{{.RangeURL}}">{{.At}}</a></td>
+      <td class="wrap"><span class="badge badge-bad">{{.Text}}</span></td>
+      <td>{{range .Parties}}<div>{{template "party" .}}</div>{{end}}</td>
+      <td class="wrap">{{with .Reservation}}{{print .Label}}{{else}}<span class="muted">—</span>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+{{end}}
+
+{{define "addressTable"}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Adresse</th><th>État</th><th>Utilisée par</th><th>Réservée pour</th><th><span class="sr-only">Actions</span></th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td><span class="mono strong">{{.Addr}}</span>{{range .Names}}<span class="sub">{{print .}}</span>{{end}}</td>
+    <td><span class="badge badge-{{.Tone}}">{{.Label}}</span></td>
+    <td>{{if .Parties}}{{range .Parties}}<div>{{template "party" .}}</div>{{end}}{{if .More}}<a class="small" href="/recherche?q={{.Addr}}">{{.More}} de plus</a>{{end}}{{else}}<span class="muted">—</span>{{end}}</td>
+    <td class="wrap">{{if .Reservation}}<span class="strong">{{print .Reservation.Label}}</span>
+      {{with .Customer}}<span class="sub">{{print .}}</span>{{end}}
+      {{with .Machine}}<span class="sub">{{print .}}</span>{{end}}
+      {{if not .Until.IsZero}}<span class="sub">{{if .Expired}}<span class="badge badge-warn">Terminée</span> {{end}}Jusqu'au {{day .Until}}</span>{{end}}
+      {{else}}<span class="muted">—</span>{{end}}</td>
+    <td class="nowrap">{{if .CanReserve}}{{if .Reservation}}<a href="/reseau/adresses/reserver?ip={{.Addr}}">Modifier</a>{{else}}<a href="/reseau/adresses/reserver?ip={{.Addr}}">Réserver</a>{{end}}{{end}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+
+{{define "addressLimits"}}
+{{if .}}<div class="banner banner-warn">{{icon "alert"}}<div>Une source n'a pas répondu à la dernière lecture : une adresse montrée libre est peut-être utilisée.</div></div>{{end}}
+{{end}}

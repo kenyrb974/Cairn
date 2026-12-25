@@ -15,7 +15,16 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 6 | D. SDK et événements | SDK Go, bus d'événements, API, commandes, section web | Contrats documentés et versionnés | Testé |
 | 7 | E. Validation | `cairn-extension-example` et ses scénarios de test | Tous les scénarios passent | Testé |
 | 7 bis | Espace client | Isolation par client, espace client et API client dans un processus à part, connexion OpenID Connect ([PORTAL.md](PORTAL.md)) | Aucun accès croisé entre deux clients | Testé |
-| 8 | B3. Sauvegarde de Cairn | Sauvegarder et restaurer Cairn, restauration vérifiée | Une restauration complète testée | À faire |
+| 7 ter | Expirations | Alertes avant la fin des domaines (RDAP) et des certificats, page, réglages, dates saisies | Aucune date devinée, réseau local non contacté | Testé |
+| 7 quater | Tickets de support | Tickets ClientXCMS et Discord en lecture, reliés aux clients ([TICKETS.md](TICKETS.md)) | Aucun ticket enregistré ni montré hors de la permission `tickets` | Testé |
+| 7 quinquies | Distribution personnalisée | Nom, couleur et logo dans la console, dossier de distribution, extensions livrées, image Docker ([DISTRIBUTION.md](DISTRIBUTION.md)) | Un hébergeur a sa version sans modifier le code | Testé |
+| 7 sexies | Automatisations | Règles « quand, à condition que, alors préviens-moi », essai sans effet, historique ([AUTOMATIONS.md](AUTOMATIONS.md)). Messages seulement, aucune action | Une règle prévient une fois, au bon moment, et ne change rien d'autre | Testé |
+| 7 septies | Espace client personnalisé | Quatre thèmes, clair ou sombre au choix du client, pages ajoutées par des extensions ([PORTAL.md](PORTAL.md)) | Aucune donnée d'un client dans la page d'un autre | Testé |
+| 7 octies | Croissance | Relevé mensuel des clients et services, arrivées, départs, ancienneté, revenu récurrent d'après le livre | Aucun chiffre avant le premier relevé | Testé |
+| 7 nonies | Adresses IP | Plages, réservations, conflits, prochaine adresse libre | Une adresse n'est jamais réservée deux fois | Testé |
+| 7 decies | Recherche dans les logs | Lecture de Loki, masquage, permission à part, historique des recherches ([LOGS.md](LOGS.md)) | Un technicien trouve une erreur sans se connecter à la machine | Testé |
+| 8 | B3. Sauvegarde de Cairn | Archive chiffrée (base, clés, fichiers, extensions), page de la console, tâche de nuit, restauration en ligne de commande ([RESTORE.md](RESTORE.md)) | Une restauration complète testée | Testé |
+| 8 bis | Assistant IA | Explication d'une panne ou d'un journal, en lecture seule, texte masqué et relu avant l'envoi ([ASSISTANT.md](ASSISTANT.md)) | Rien ne part sans confirmation ; essai sur un vrai modèle | Testé (fournisseur simulé) |
 | 9 | F1. Supervision | Métriques Prometheus, historique, seuils | | À faire |
 | 10 | F2. Adaptateurs | Autres panels, facturations, IPAM, sur de vraies réponses de test | | À faire |
 | 11 | F3. Continuité | RPO, RTO, tests de restauration | | À faire |
@@ -30,7 +39,7 @@ Avant la prochaine release : SBOM et signature des binaires.
 
 ## Extensions : prévu plus tard
 
-- Commandes `cairn` apportées par une extension, thèmes, fichiers de traduction, connecteurs de systèmes, fournisseurs d'identité.
+- Commandes `cairn` apportées par une extension, thèmes livrés par une extension, fichiers de traduction, connecteurs de systèmes, fournisseurs d'identité.
 - Actions sur les systèmes connectés : aucune permission ne le permet aujourd'hui.
 - Effacer un réglage secret (aujourd'hui, il se remplace) et garder les événements en attente quand Cairn s'arrête.
 - Essai sur un vrai poste Windows : seuls les tests automatiques y ont tourné.
@@ -44,3 +53,4 @@ Avant la prochaine release : SBOM et signature des binaires.
 - L'import WHMCS relit chaque facture à chaque passage ; une suspension relit toutes les sources.
 - Les alertes déjà envoyées sont oubliées au redémarrage et renvoyées une fois.
 - Les réponses de test sont écrites à la main : aucun adaptateur n'est validé ici sur un vrai système.
+- Expirations : jamais essayé ici sur un vrai registre ; pas de date automatique pour les extensions sans RDAP ; Cairn doit joindre Internet sans proxy.

@@ -1,8 +1,10 @@
 package portal
 
 import (
+	"cmp"
 	"fmt"
 	"html/template"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -90,7 +92,7 @@ func (s *Server) setLang(w http.ResponseWriter, r *http.Request) {
 func (s *Server) date(t time.Time) string { return t.In(s.Loc).Format("02/01/2006") }
 
 var (
-	withMenu    = []string{"services", "service", "statistics", "backups", "protections", "notifications", "members", "account", "error"}
+	withMenu    = []string{"services", "service", "statistics", "backups", "protections", "notifications", "members", "account", "extension", "error"}
 	withoutMenu = []string{"login", "invite", "message", "noaccess"}
 )
 
@@ -99,6 +101,8 @@ func (s *Server) parse() error {
 	s.pages = map[string]*template.Template{}
 	for _, lang := range languages {
 		funcs := s.funcs(lang)
+		maps.Copy(funcs, s.Brand.Funcs())
+		funcs["mark"] = s.Brand.Mark
 		add := func(layout string, names []string) error {
 			for _, name := range names {
 				t, err := template.New(layout+".html").Funcs(funcs).ParseFS(templates, "templates/"+layout+".html", "templates/parts.html", "templates/"+name+".html")
@@ -154,7 +158,13 @@ func (s *Server) funcs(lang string) template.FuncMap {
 			}
 			return "muted"
 		},
-		"recent":  func(list []tenant.Backup) []tenant.Backup { return list[:min(len(list), backupsShown)] },
+		"recent": func(list []tenant.Backup) []tenant.Backup { return list[:min(len(list), backupsShown)] },
+		"extTone": func(t string) string { // package extension has checked it
+			if t == "error" {
+				return "bad"
+			}
+			return cmp.Or(t, "info")
+		},
 		"section": func(key string) string { return translate(lang, sectionLabels[key]) },
 		"mail":    func(s string) bool { return strings.Contains(s, "@") && !strings.Contains(s, "/") },
 	}

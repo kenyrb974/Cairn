@@ -24,6 +24,7 @@ type SourceStats struct {
 	ContainersRun    int                   `json:"containers_running,omitempty"`
 	Backups          int                   `json:"backups,omitempty"`
 	BackupBytes      int64                 `json:"backup_bytes,omitempty"`
+	Tickets          int                   `json:"tickets,omitempty"`
 }
 
 type Stats struct {
@@ -37,7 +38,7 @@ func ComputeStats(inv *Inventory) Stats {
 	idx := make(map[string]*SourceStats)
 	var out Stats
 	for _, s := range inv.Sources {
-		out.Sources = append(out.Sources, SourceStats{Source: s.Name, System: s.System, OK: s.OK})
+		out.Sources = append(out.Sources, SourceStats{Source: s.Name, System: s.System, OK: s.OK, Tickets: s.Tickets})
 	}
 	for i := range out.Sources {
 		idx[out.Sources[i].Source] = &out.Sources[i]

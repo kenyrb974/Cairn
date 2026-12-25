@@ -1,0 +1,13 @@
+# Reçoit les logs des autres machines, en https et avec un mot de passe.
+# Seul l'envoi est ouvert : personne ne peut lire les logs par cette adresse.
+# Mot de passe : caddy hash-password
+logs.example.com {
+	@envoi path /loki/api/v1/push
+	handle @envoi {
+		basic_auth {
+			machines REMPLACE_PAR_LE_RESULTAT_DE_CADDY_HASH_PASSWORD
+		}
+		reverse_proxy 127.0.0.1:3100
+	}
+	respond 404
+}

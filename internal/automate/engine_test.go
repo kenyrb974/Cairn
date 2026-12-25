@@ -1,0 +1,371 @@
+package automate
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/sdk/protocol"
+)
+
+type bench struct {
+	t       *testing.T
+	st      *MemoryRules
+	e       *Engine
+	now     time.Time
+	inv     *core.Inventory
+	samples []Sample
+	got     []string // "channel|title|lines"
+	fail    map[string]bool
+}
+
+func newBench(t *testing.T) *bench {
+	b := &bench{t: t, st: &MemoryRules{}, now: time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC), fail: map[string]bool{}} // a Monday
+	b.restart()
+	return b
+}
+
+func (b *bench) restart() {
+	b.e = &Engine{Store: b.st, Now: func() time.Time { return b.now }, Logf: b.t.Logf,
+		Inventory: func(context.Context) (*core.Inventory, error) {
+			if b.inv == nil {
+				return nil, store.ErrNotFound
+			}
+			return b.inv, nil
+		},
+		Samples:  func(context.Context) ([]Sample, error) { return b.samples, nil },
+		Channels: func() []string { return []string{"discord", "mail"} },
+		Send: func(_ context.Context, ch string, m Message) error {
+			if b.fail[ch] {
+				return errors.New("refused")
+			}
+			b.got = append(b.got, ch+"|"+m.Title+"|"+strings.Join(m.Lines, "/"))
+			return nil
+		}}
+}
+
+func (b *bench) rule(r Rule) {
+	b.t.Helper()
+	if r.Name == "" {
+		r.Name = "Règle"
+	}
+	if r.Mode == "" {
+		r.Mode = On
+	}
+	if r.ID == "" {
+		r.ID = "r1"
+	}
+	if err := r.Check(); err != nil {
+		b.t.Fatal(err)
+	}
+	if err := b.st.SaveAutomationRule(context.Background(), r); err != nil {
+		b.t.Fatal(err)
+	}
+}
+
+// ram moves the clock and gives a new reading.
+func (b *bench) ram(after time.Duration, v float64) {
+	b.now = b.now.Add(after)
+	b.samples = []Sample{{Ref: "proxmox:pve:n1", Name: "n1", Metric: "memory_percent", Value: v, At: b.now}}
+	b.e.Pass(context.Background())
+}
+
+func (b *bench) want(list ...string) {
+	b.t.Helper()
+	if !slices.Equal(b.got, list) {
+		b.t.Errorf("sent %q\nwant %q", b.got, list)
+	}
+	b.got = nil
+}
+
+func (b *bench) runs() []Run {
+	r, _ := b.st.AutomationRuns(context.Background(), "", "", 100)
+	return r
+}
+
+func TestMemoryTooHigh(t *testing.T) {
+	b := newBench(t)
+	b.rule(Rule{Name: "RAM trop haute", Trigger: "machine_memory", Threshold: 90, Minutes: 10, Resolved: true, Repeat: 1, Channels: []string{"discord"}, Note: "regarder"})
+	b.ram(0, 95)
+	b.ram(5*time.Minute, 96)
+	b.want() // not long enough
+	b.ram(2*time.Minute, 50)
+	b.ram(time.Minute, 95) // starts again from zero
+	b.ram(9*time.Minute, 95)
+	b.want()
+	b.ram(time.Minute, 95.4)
+	b.want("discord|RAM trop haute|n1 : mémoire 95,4 % (seuil 90 %), depuis 10 min/À faire : regarder")
+	b.ram(5*time.Minute, 95)
+	b.want() // once
+	b.ram(time.Minute, 80)
+	b.ram(5*time.Minute, 95) // a dip is not an end
+	b.ram(5*time.Minute, 80)
+	b.want()
+	for range 6 {
+		b.ram(9*time.Minute, 95)
+	}
+	b.want("discord|RAM trop haute : toujours en cours|n1 : mémoire 95 % (seuil 90 %), depuis 71 min/À faire : regarder")
+	b.ram(5*time.Minute, 80)
+	b.ram(9*time.Minute, 80)
+	b.want()
+	b.ram(time.Minute, 80)
+	b.want("discord|RAM trop haute : retour à la normale|n1 : mémoire 80 % (seuil 90 %)")
+}
+
+func TestReadingsThatSayNothing(t *testing.T) {
+	b := newBench(t)
+	b.rule(Rule{Trigger: "machine_memory", Threshold: 90, Minutes: 10, Resolved: true})
+	b.ram(0, 95)
+	// The same reading again and again does not make ten minutes.
+	for range 12 {
+		b.now = b.now.Add(time.Minute)
+		b.e.Pass(context.Background())
+	}
+	b.want()
+	// After a long gap the duration starts again.
+	b.ram(10*time.Minute, 95)
+	b.want()
+	b.ram(9*time.Minute, 95)
+	b.ram(time.Minute, 95)
+	if len(b.got) != 2 {
+		t.Fatalf("sent %q", b.got)
+	}
+	b.got = nil
+	// Silence is not a return to normal.
+	b.samples[0].Value, b.samples[0].At = 10, b.now.Add(time.Second)
+	b.now = b.now.Add(time.Hour)
+	b.e.Pass(context.Background())
+	b.samples = nil
+	b.e.Pass(context.Background())
+	b.want()
+}
+
+func TestRestartRepeatsNothing(t *testing.T) {
+	b := newBench(t)
+	b.rule(Rule{Trigger: "machine_memory", Threshold: 90, Channels: []string{"mail"}, Resolved: true})
+	b.ram(0, 95)
+	b.want("mail|Règle|n1 : mémoire 95 % (seuil 90 %)")
+	b.restart()
+	b.ram(time.Minute, 95)
+	b.want()
+	b.ram(time.Minute, 10)
+	b.want("mail|Règle : retour à la normale|n1 : mémoire 10 % (seuil 90 %)")
+}
+
+func TestObservePauseAndEdit(t *testing.T) {
+	b := newBench(t)
+	r := Rule{Trigger: "machine_memory", Threshold: 90, Mode: Observe}
+	b.rule(r)
+	b.ram(0, 95)
+	b.want()
+	if x := b.runs(); len(x) != 1 || x[0].Status != Observed {
+		t.Fatalf("runs %+v", x)
+	}
+	r.Mode, r.Version = Off, 1
+	b.rule(r)
+	b.ram(time.Minute, 95)
+	b.want()
+	// Turned on for good: what was only observed is told.
+	r.Mode, r.Version = On, 2
+	b.rule(r)
+	b.ram(time.Minute, 95)
+	if len(b.got) != 2 {
+		t.Fatalf("sent %q", b.got)
+	}
+	b.got = nil
+	// Another name does not tell it again; another threshold does.
+	r.Name, r.Version = "Autre", 3
+	b.rule(r)
+	b.ram(time.Minute, 95)
+	b.want()
+	r.Threshold, r.Version = 80, 4
+	b.rule(r)
+	b.ram(time.Minute, 95)
+	if len(b.got) != 2 {
+		t.Fatalf("sent %q", b.got)
+	}
+}
+
+func TestChannelThatFails(t *testing.T) {
+	b := newBench(t)
+	b.rule(Rule{Trigger: "machine_memory", Threshold: 90})
+	b.fail["discord"] = true
+	b.ram(0, 95)
+	b.want("mail|Règle|n1 : mémoire 95 % (seuil 90 %)")
+	// Cairn stops: the message still owed is sent at the next start, and
+	// only where it is missing.
+	b.restart()
+	b.fail["discord"] = false
+	b.ram(time.Minute, 95)
+	b.want("discord|Règle|n1 : mémoire 95 % (seuil 90 %)")
+	if x := b.runs(); len(x) != 1 || x[0].Status != Sent || !slices.Equal(x[0].SentTo, []string{"mail", "discord"}) {
+		t.Fatalf("runs %+v", x)
+	}
+	// Never works: given up, and said.
+	b.rule(Rule{ID: "r2", Trigger: "machine_memory", Threshold: 80, Channels: []string{"discord"}})
+	b.fail["discord"] = true
+	for range 10 {
+		b.ram(time.Minute, 95)
+	}
+	x, _ := b.st.AutomationRuns(context.Background(), "r2", "", 10)
+	if len(x) != 1 || x[0].Status != Failed || x[0].Tries != maxTries {
+		t.Fatalf("runs %+v", x)
+	}
+	b.e.Channels = func() []string { return nil }
+	b.rule(Rule{ID: "r3", Trigger: "machine_memory", Threshold: 70})
+	b.ram(time.Minute, 95)
+	if x, _ = b.st.AutomationRuns(context.Background(), "r3", "", 10); len(x) != 1 || x[0].Status != Failed {
+		t.Fatalf("no channel: %+v", x)
+	}
+}
+
+func event(typ, data string) protocol.Event {
+	return protocol.Event{ID: typ + data, Type: typ, Data: []byte(data)}
+}
+
+func TestEvents(t *testing.T) {
+	b := newBench(t)
+	b.inv = &core.Inventory{Servers: []core.Server{{Ref: core.SourceRef{System: "p", Instance: "eu", ID: "11"}, Name: "survie"}}}
+	ch := []string{"mail"}
+	b.rule(Rule{ID: "a", Name: "Copie", Trigger: protocol.EventBackupFailed, Channels: ch})
+	b.rule(Rule{ID: "b", Name: "Grave", Trigger: protocol.EventDriftDetected, Severity: "medium", Channels: ch})
+	b.rule(Rule{ID: "c", Name: "Test", Trigger: protocol.EventServerCreated, NameHas: "TEST", Channels: ch})
+	b.e.Publish(event(protocol.EventBackupFailed, `{"ref":"w:w:b4","target":"p:eu:11"}`),
+		event(protocol.EventDriftDetected, `{"code":"D01","severity":"high","message":"grave"}`),
+		event(protocol.EventDriftDetected, `{"code":"D09","severity":"low","message":"petit"}`),
+		event(protocol.EventServerCreated, `{"ref":"p:eu:1","name":"test-1"}`), event(protocol.EventServerCreated, `{"ref":"p:eu:2","name":"client"}`))
+	b.e.Pass(context.Background())
+	b.want("mail|Copie|survie : w:w:b4", "mail|Grave|D01 grave", "mail|Test|test-1")
+	b.e.Pass(context.Background())
+	b.want()
+	// A flood is held back, not sent.
+	for range maxPerHour + 3 {
+		b.e.Publish(event(protocol.EventBackupFailed, `{"ref":"w:w:b4"}`))
+		b.e.Pass(context.Background())
+	}
+	if len(b.got) != maxPerHour-1 {
+		t.Errorf("%d messages sent", len(b.got))
+	}
+	if b.runs()[0].Status != Held {
+		t.Error("the history does not say it was held")
+	}
+}
+
+func TestInventoryStates(t *testing.T) {
+	b := newBench(t)
+	node := core.Node{Ref: core.SourceRef{System: "proxmox", Instance: "pve", ID: "n1"}, Name: "n1", Status: "online"}
+	read := func(ok bool, status string, after time.Duration) {
+		b.now = b.now.Add(after)
+		b.inv = &core.Inventory{CollectedAt: b.now, Sources: []core.SourceInfo{{Name: "pve", System: "proxmox", OK: ok}}}
+		if ok {
+			node.Status = status
+			b.inv.Nodes = []core.Node{node}
+		}
+		b.e.Publish(event(protocol.EventInventoryUpdated, `{}`))
+		b.e.Pass(context.Background())
+	}
+	b.rule(Rule{ID: "n", Name: "Machine", Trigger: "node_down", Resolved: true, Channels: []string{"mail"}})
+	b.rule(Rule{ID: "s", Name: "Source", Trigger: "source_down", Minutes: 30, Channels: []string{"mail"}})
+	read(true, "online", 0)
+	b.want()
+	read(true, "offline", 15*time.Minute)
+	b.want("mail|Machine|n1 : arrêtée")
+	read(false, "", 15*time.Minute) // the hypervisor is silent: nothing is known of n1
+	read(false, "", 15*time.Minute)
+	b.want()
+	read(false, "", 15*time.Minute)
+	b.want("mail|Source|pve : ne répond plus, depuis 30 min")
+	read(true, "offline", 15*time.Minute)
+	b.want()
+	read(true, "online", 15*time.Minute)
+	b.want("mail|Machine : retour à la normale|n1 : en marche")
+}
+
+func TestSilentMachine(t *testing.T) {
+	b := newBench(t)
+	b.rule(Rule{Trigger: "machine_silent", Minutes: 0, Channels: []string{"mail"}})
+	b.samples = []Sample{{Ref: "agent::1", Name: "n1", Metric: "cpu_percent", Value: 3, At: b.now.Add(-time.Hour)}}
+	b.e.Pass(context.Background()) // Cairn just started: it may be the one that was away
+	b.want()
+	b.now = b.now.Add(4 * time.Minute)
+	b.e.Pass(context.Background())
+	b.want("mail|Règle|n1 : aucune mesure depuis 64 min")
+}
+
+func TestHours(t *testing.T) {
+	b := newBench(t)
+	b.rule(Rule{Trigger: "machine_memory", Threshold: 90, From: "12:00", To: "14:00", Channels: []string{"mail"}})
+	b.ram(0, 95)
+	b.want()
+	b.ram(121*time.Minute, 95) // still there when the hours start
+	if len(b.got) != 1 {
+		t.Errorf("sent %q", b.got)
+	}
+	at := func(day, h, m int) time.Time { return time.Date(2026, 12, day, h, m, 0, 0, time.UTC) }
+	night := Rule{From: "22:00", To: "06:00", Days: []int{1}} // Monday night
+	for when, want := range map[time.Time]bool{at(14, 23, 0): true, at(15, 5, 59): true, at(15, 6, 0): false, at(14, 5, 0): false, at(15, 23, 0): false, at(14, 12, 0): false} {
+		if night.allowed(when) != want {
+			t.Errorf("%s: %v", when, !want)
+		}
+	}
+}
+
+func TestCheck(t *testing.T) {
+	ok := Rule{Name: "x", Trigger: "machine_memory", Threshold: 90, Mode: On}
+	for want, change := range map[error]func(*Rule){
+		ErrName: func(r *Rule) { r.Name = " " }, ErrTrigger: func(r *Rule) { r.Trigger = "reboot" }, ErrMode: func(r *Rule) { r.Mode = "apply" },
+		ErrThreshold: func(r *Rule) { r.Threshold = 101 }, ErrMinutes: func(r *Rule) { r.Minutes = -1 }, ErrHours: func(r *Rule) { r.From = "08:00" },
+		ErrDays: func(r *Rule) { r.Days = []int{7} }, ErrRepeat: func(r *Rule) { r.Repeat = 1000 },
+	} {
+		r := ok
+		change(&r)
+		if err := r.Check(); err != want {
+			t.Errorf("got %v, want %v", err, want)
+		}
+	}
+	for _, tr := range Triggers {
+		if tr.Perm == "" || tr.Label == "" || tr.Event && !slices.Contains(protocol.EventTypes, tr.ID) {
+			t.Errorf("trigger %+v", tr)
+		}
+	}
+}
+
+// A preview sends and writes nothing.
+func TestPreview(t *testing.T) {
+	b := newBench(t)
+	b.samples = []Sample{{Ref: "a", Name: "n1", Metric: "memory_percent", Value: 95, At: b.now}, {Ref: "b", Name: "n2", Metric: "memory_percent", Value: 20, At: b.now},
+		{Ref: "c", Name: "n3", Metric: "memory_percent", Value: 99, At: b.now.Add(-time.Hour)}}
+	p, err := b.e.Preview(context.Background(), Rule{Name: "R", Trigger: "machine_memory", Threshold: 90}, nil, nil)
+	if err != nil || p.Match != 1 || len(p.Objects) != 3 || !p.Objects[0].Match || p.Message == nil || p.Message.Lines[0] != "n1 : mémoire 95 % (seuil 90 %)" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	b.want()
+	if len(b.runs()) != 0 {
+		t.Error("the preview wrote in the history")
+	}
+}
+
+func TestIssueInPlainWords(t *testing.T) {
+	r := Rule{Trigger: protocol.EventDriftDetected}
+	name := func(ref string) string {
+		if ref == "pterodactyl:eu:11" {
+			return "survie-alice"
+		}
+		return ref
+	}
+	issue := func(code string) string { return map[string]string{"D11": "Sans sauvegarde récente"}[code] }
+	for data, want := range map[string]string{
+		`{"code":"D11","message":"raw","target":"pterodactyl:eu:11"}`: "survie-alice : Sans sauvegarde récente",
+		`{"code":"D11","message":"raw"}`:                              "Sans sauvegarde récente",
+		`{"code":"D99","message":"raw","target":"x"}`:                 "D99 raw",
+	} {
+		if got, ok := r.matches(event(protocol.EventDriftDetected, data), name, issue); !ok || got != want {
+			t.Errorf("%s: %q %v, want %q", data, got, ok, want)
+		}
+	}
+}

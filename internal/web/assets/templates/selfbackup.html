@@ -1,0 +1,96 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "settings"}}
+{{if not $d.Able}}
+<div class="banner banner-warn inline">{{icon "alert"}}<div>Ce Cairn ne peut pas se sauvegarder lui-même : il faut une base MongoDB.</div></div>
+{{else}}
+{{with $d.Problem}}<div class="banner banner-bad">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+{{if $d.Late}}<div class="banner banner-bad">{{icon "alert"}}<div>Aucune sauvegarde réussie depuis plus de deux jours.</div></div>{{end}}
+<div class="grid grid-1-1">
+  <section class="card">
+    <header class="card-head"><h2>État</h2>
+      {{if $d.Running}}<span class="badge badge-info">En cours</span>{{else if not $d.Set}}<span class="badge badge-warn">Pas encore réglée</span>{{else if $d.List}}<span class="badge badge-ok">En place</span>{{else}}<span class="badge badge-warn">Aucune sauvegarde</span>{{end}}</header>
+    <dl class="facts">
+      <div><dt>Dernière sauvegarde</dt><dd>{{if $d.List}}{{with index $d.List 0}}{{datetime .At}}{{end}}{{else}}Jamais{{end}}</dd></div>
+      <div><dt>Dernier passage</dt><dd>{{with $d.Last}}<span class="badge badge-{{if .OK}}ok{{else}}bad{{end}}">{{if .OK}}Réussi{{else}}Échec{{end}}</span> {{datetime .End}}{{with .Summary}}<span class="sub">{{print .}}</span>{{end}}{{else}}Jamais{{end}}</dd></div>
+      <div><dt>Prochaine</dt><dd>{{if $d.Next.IsZero}}Pas prévue : <a href="/systeme/reglages/taches">active-la</a>{{else}}{{datetime $d.Next}} (<a href="/systeme/reglages/taches">changer</a>){{end}}</dd></div>
+      <div><dt>Dossier sur ce serveur</dt><dd><code>{{print $d.Dir}}</code></dd></div>
+    </dl>
+    {{if and $write $d.Set}}<form method="post" action="/systeme/sauvegarde/lancer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><div class="toolbar"><button class="btn" type="submit" {{if $d.Running}}disabled{{end}}>{{icon "archive"}}Sauvegarder maintenant</button></div></form>{{end}}
+    <p class="hint">{{icon "alert"}}<span>Ces fichiers sont sur la même machine que Cairn. Télécharges-en un de temps en temps et range-le ailleurs, ou place le dossier sur un autre disque avec la variable <code>CAIRN_SELF_BACKUP_DIR</code>.</span></p>
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>{{if $d.Set}}Réglages{{else}}Commencer{{end}}</h2></header>
+    {{template "formError" $d.Error}}
+    {{if $write}}
+    <form class="form" method="post" action="/systeme/sauvegarde" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <input type="hidden" name="version" value="{{$d.Version}}">
+      <label class="field"><span class="field-label">{{if $d.Set}}Nouveau mot de passe des sauvegardes (vide : garder l'actuel){{else}}Mot de passe des sauvegardes (14 caractères au moins){{end}}</span><input type="password" name="new_password" minlength="14" maxlength="200" autocomplete="new-password" {{if not $d.Set}}required{{end}}></label>
+      <label class="field"><span class="field-label">Le même, une deuxième fois</span><input type="password" name="again" maxlength="200" autocomplete="new-password" {{if not $d.Set}}required{{end}}></label>
+      <label class="field"><span class="field-label">Mot de passe de ton compte{{if $d.Set}} (pour changer celui des sauvegardes){{end}}</span><input type="password" name="password" autocomplete="current-password" {{if not $d.Set}}required{{end}}></label>
+      {{if $d.NeedCode}}<label class="field"><span class="field-label">Code de ton application</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="20" {{if not $d.Set}}required{{end}}></label>{{end}}
+      <label class="field"><span class="field-label">Nombre de sauvegardes gardées (3 à 365)</span><input type="number" name="keep" value="{{$d.Keep}}" min="3" max="365" required></label>
+      {{if not $d.Auto}}<label class="check"><input type="checkbox" name="auto" value="1" {{if not $d.Set}}checked{{end}}><span>Sauvegarder tout seul chaque nuit<span class="sub">À 03:30. L'heure se change dans Tâches automatiques.</span></span></label>{{end}}
+      <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>
+    </form>
+    {{end}}
+    <p class="hint">{{icon "lock"}}<span>Note ce mot de passe hors de ce serveur. Cairn ne le garde pas : sans lui, aucune sauvegarde ne peut être rouverte, par personne.</span></p>
+  </section>
+</div>
+
+<section class="card flush">
+  <header class="card-head"><h2>Sauvegardes gardées</h2></header>
+  {{if $d.List}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Date</th><th>Fichier</th><th class="num">Taille</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {{range $d.List}}<tr>
+      <td>{{datetime .At}}</td>
+      <td class="wrap"><code>{{print .Name}}</code>{{if .Before}}<span class="sub">Copie faite avant une restauration, jamais supprimée par Cairn</span>{{end}}</td>
+      <td class="num">{{size .Size}}</td>
+      <td>{{if $write}}<a class="btn btn-ghost btn-sm" href="/systeme/sauvegarde/{{pathEsc .Name}}">{{icon "download"}}Télécharger</a>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty">{{icon "archive"}}<p>Aucune sauvegarde pour l'instant.</p></div>{{end}}
+</section>
+
+<div class="grid grid-1-1">
+  {{if and $write $d.List}}
+  <section class="card">
+    <header class="card-head"><h2>Vérifier que tu as le bon mot de passe</h2></header>
+    <form class="form" method="post" action="/systeme/sauvegarde/verifier" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">Sauvegarde</span><select name="name">{{range $d.List}}<option value="{{print .Name}}">{{datetime .At}}</option>{{end}}</select></label>
+      <label class="field"><span class="field-label">Mot de passe des sauvegardes</span><input type="password" name="backup_password" maxlength="200" autocomplete="off" required></label>
+      <div class="toolbar"><button class="btn btn-ghost" type="submit">{{icon "check"}}Vérifier</button></div>
+    </form>
+    <p class="hint">{{icon "archive"}}<span>Cairn relit toute la sauvegarde. Rien n'est restauré.</span></p>
+  </section>
+  {{end}}
+  <section class="card">
+    <header class="card-head"><h2>Restaurer</h2></header>
+    <p>Une restauration remplace tout Cairn, comptes compris. Elle se fait sur le serveur, Cairn arrêté :</p>
+    <ol class="steps">
+      <li>Arrête <code>cairn web</code> et <code>cairn portal</code>.</li>
+      <li>Lance cette commande avec le fichier à remettre :</li>
+    </ol>
+    <pre class="code-block">cairn selfbackup restore {{if $d.List}}{{print (index $d.List 0).Name}}{{else}}cairn-20270101-033000.cairnbak{{end}}</pre>
+    <p class="hint">{{icon "lock"}}<span>Cairn vérifie d'abord le fichier, montre ce qui va changer, demande ta confirmation, puis garde une copie de l'état actuel.</span></p>
+  </section>
+</div>
+
+<section class="card">
+  <header class="card-head"><h2>Ce que contient une sauvegarde</h2></header>
+  <ul class="flash-lines">
+    <li>Toute la base : comptes, réglages, comptabilité, historique, clients de l'espace client.</li>
+    <li>Les relevés de tes systèmes : le dernier, et un par jour sur un mois.</li>
+    <li>Les clés qui ouvrent les jetons enregistrés, tes fichiers de configuration et tes extensions.</li>
+    <li>Pas les variables d'environnement, dont l'adresse de MongoDB et les jetons cités par cairn.json : garde-les à part.</li>
+  </ul>
+</section>
+{{end}}
+{{end}}

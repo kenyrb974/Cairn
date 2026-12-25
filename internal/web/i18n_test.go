@@ -89,6 +89,7 @@ func TestEnglishConsole(t *testing.T) {
 		"/facturation/rentabilite?node=eu1": {"Filter active"},
 		"/facturation/prix":                 {"Offers and prices", "After ACRE", "Machine not chosen", "2027-03-01"},
 		"/facturation/cotisations":          {"Your declarations", "Contributions Q3 2026"},
+		appearancePath:                      {"Name, colour and logo", "Download my distribution", "the one of Cairn"},
 		"/facturation/livre":                {"Register intact"},
 		"/facturation/livre?kind=purchase":  {"Purchase register"},
 		"/systeme/journal":                  {"Succeeded"},
@@ -97,6 +98,8 @@ func TestEnglishConsole(t *testing.T) {
 		"/connexion":                        {"Sign in"},
 		"/nulle-part":                       {"Page not found"},
 		"/infra/sauvegardes":                {"Backups"},
+		"/assistant":                        {"The assistant is off"},
+		logsPath:                            {"Logs need an account"},
 	}
 	for path, want := range pages {
 		res, body := get(t, h, path)

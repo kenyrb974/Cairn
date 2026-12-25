@@ -1,0 +1,141 @@
+# Distribution personnalisée
+
+Une distribution fait de Cairn **ta** version : ton nom, ton logo, ta couleur, les extensions que tu as choisies et tes réglages
+par défaut. C'est un dossier posé à côté du Cairn public. Le code ne change pas, donc tu continues à recevoir les mises à jour.
+
+## Seulement l'apparence : sans fichier
+
+Ouvre **Réglages › Configuration › Apparence** (administrateurs). Le nom, la couleur et le logo changent tout de suite dans la console,
+la page de statut et l'espace client. Le nom sert aussi dans les alertes et l'application de double authentification.
+
+- Logo et icône : SVG ou PNG, 256 Ko et 2048 pixels au plus. Un second logo peut servir en thème sombre.
+- La couleur est éclaircie ou foncée s'il le faut pour rester lisible. Les couleurs d'état (en ordre, à surveiller, en panne) ne changent pas.
+- Le titre choisi dans les réglages de l'espace client passe avant ce nom.
+
+Restent au nom de Cairn : les phrases d'aide, la licence et la version en bas du menu, et « Propulsé par Cairn ».
+
+Le reste de cette page sert à refaire la même installation ailleurs, ou à livrer des extensions avec.
+
+## Créer une distribution
+
+- Depuis la console : **Apparence › Télécharger ma distribution**. Le fichier `.zip` contient l'apparence en cours, la langue, le fuseau
+  et les tâches automatiques. Il ne contient ni jeton, ni système, ni client, ni la suspension des impayés, ni les extensions.
+- Ou en ligne de commande :
+
+  ```sh
+  cairn distribution init mon-cairn -name "Mon Hébergeur" -color "#2b59c3"
+  cairn distribution check mon-cairn
+  ```
+
+Le dossier contient `distribution.json`, les images, un `Dockerfile` et un `LISEZMOI.md`. Garde-le dans un dépôt privé si tu ne veux pas
+montrer tes choix. N'y mets jamais de secret : les jetons se saisissent dans la console ou passent par l'environnement.
+
+## `distribution.json`
+
+```json
+{
+  "distribution_version": 1,
+  "id": "mon-hebergeur",
+  "name": "Mon Hébergeur",
+  "version": "1.0.0",
+  "cairn": ">=0.3.0, <0.4.0",
+  "brand": { "color": "#2b59c3", "logo": "logo.svg", "logo_dark": "logo-dark.svg", "icon": "icon.png" },
+  "defaults": {
+    "lang": "fr",
+    "time_zone": "Europe/Paris",
+    "tasks": { "inventory": { "schedule": "every 30m" } }
+  },
+  "extensions": [
+    { "id": "com.example.hello", "archive": "extensions/hello-1.0.0.tar.gz", "sha256": "…" }
+  ]
+}
+```
+
+| Champ | Rôle |
+|---|---|
+| `distribution_version` | Version de ce format : 1 |
+| `id` | Nom court : minuscules, chiffres et tirets |
+| `name` | Nom affiché à la place de « Cairn » |
+| `version` | Version de ta distribution, par exemple `1.2.0` |
+| `cairn` | Versions de Cairn acceptées. Facultatif, conseillé |
+| `brand` | Couleur, et images du dossier. Tout est facultatif |
+| `defaults` | Langue (`fr` ou `en`), fuseau, et tâches comme dans `tasks.example.json` |
+| `extensions` | Archives livrées avec la distribution |
+
+Un champ inconnu, une image refusée, un fichier hors du dossier ou une version de Cairn non prévue arrêtent Cairn au démarrage, avec
+un message qui dit quoi corriger. Une version de développement de Cairn (`dev`) n'est pas comparée au champ `cairn`.
+
+**Qui gagne ?** Pour chaque réglage : la console d'abord, puis les fichiers et les options de la commande, puis la distribution, puis Cairn.
+Si un `tasks.json` existe, il remplace en entier les tâches de la distribution. `-refresh` remplace sa tâche `inventory`.
+Avec des tâches livrées, c'est `cairn web` qui les lance : `cairn tasks serve` refuse de démarrer.
+
+## Extensions livrées
+
+1. Pose l'archive dans le dossier, avec sa signature à côté (`hello-1.0.0.tar.gz.sig`). Sans signature, ajoute `"allow_unsigned": true`.
+2. Mets son empreinte dans `sha256` (`sha256sum extensions/hello-1.0.0.tar.gz`).
+3. Lance `cairn distribution check` : il ouvre chaque archive et vérifie empreinte, signature et compatibilité.
+
+`cairn web` les installe à son démarrage. Une nouvelle extension reste **éteinte** jusqu'à ce qu'un administrateur approuve ses permissions
+dans la console. Une version plus récente remplace l'ancienne ; si elle demande de nouvelles permissions, elle attend aussi l'approbation.
+Une version plus ancienne que celle en place, ou d'où tu es revenu en arrière, n'est pas réinstallée. Un échec est noté dans le
+journal du programme et n'empêche pas Cairn de démarrer.
+
+Retirer l'extension de la distribution ne la désinstalle pas. À l'inverse, une extension désinstallée dans la console mais encore livrée revient,
+éteinte, au démarrage suivant. Les conditions pour lancer une extension sont dans [INSTALL.md](INSTALL.md#extensions).
+
+L'image de Cairn ne contient ni Python ni Node.js : une extension écrite dans ces langages demande d'ajouter l'interpréteur à ton image.
+
+## Utiliser avec Docker
+
+Le `Dockerfile` du dossier part de l'image de Cairn et y ajoute la distribution. La construction échoue si quelque chose ne convient pas.
+
+```sh
+docker build -t mon-hebergeur mon-cairn
+```
+
+La ligne `ARG CAIRN_IMAGE` choisit la version de Cairn. Tant qu'aucune version n'est publiée, construis d'abord l'image de base dans
+le dépôt de Cairn : `docker build -t cairn:dev .`
+
+Avec Compose, écris `deploy/compose.override.yaml` :
+
+```yaml
+services:
+  cairn: { image: mon-hebergeur }
+  portal: { image: mon-hebergeur }
+```
+
+puis lance sans reconstruire le Cairn public :
+
+```sh
+docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml up -d --no-build
+```
+
+## Utiliser avec systemd ou sans Docker
+
+Copie le dossier sur le serveur, lisible par les comptes de Cairn et modifiable par root seul, puis ajoute son chemin à
+`/etc/cairn/cairn.env`, et à `/etc/cairn-portal/cairn-portal.env` si tu ouvres l'espace client :
+
+```sh
+CAIRN_DISTRIBUTION=/usr/share/cairn/distribution
+```
+
+Redémarre ensuite les deux services. L'unité fournie lance `cairn web` avec ses propres options : elles passent avant la distribution.
+
+## Mettre à jour
+
+- **Cairn** : change la version dans la ligne `ARG` (ou remplace le binaire), élargis le champ `cairn`, relance `cairn distribution check`,
+  puis essaie sur une installation de test avant la production.
+- **Ta distribution** : change `version`, reconstruis l'image ou recopie le dossier, puis redémarre.
+- **Revenir en arrière** : reprends l'image ou le dossier d'avant. Une extension déjà mise à jour ne recule pas toute seule :
+  utilise le retour arrière de sa page. Pour Cairn lui-même, vois d'abord ses notes de version.
+
+## Licence
+
+Cairn est sous Apache 2.0 : tu peux distribuer ta version, même en gardant ton dossier privé. Si tu redistribues l'image ou le binaire,
+garde les fichiers `LICENSE` et `NOTICE` ; dans l'image, ils sont dans `/usr/share/doc/cairn/`.
+
+## Limites
+
+- Une seule couleur se règle : ni police, ni mise en page, ni menus.
+- Le téléchargement depuis la console n'ajoute pas les extensions : pose leurs archives à la main.
+- Les systèmes branchés, les finances et les comptes ne font pas partie d'une distribution : ils se règlent sur chaque installation.

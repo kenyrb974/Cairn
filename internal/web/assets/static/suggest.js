@@ -102,7 +102,7 @@
       if (request) request.abort();
       const mine = (request = new AbortController());
       try {
-        const res = await fetch("/recherche/suggestions?q=" + encodeURIComponent(input.value.trim()), {
+        const res = await fetch(input.form.action + "/suggestions?q=" + encodeURIComponent(input.value.trim()), {
           signal: mine.signal, redirect: "error", headers: { Accept: "application/json" },
         });
         if (!res.ok) throw new Error(res.status);

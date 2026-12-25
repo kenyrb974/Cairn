@@ -83,6 +83,7 @@ type service struct {
 	ProductID  *int            `json:"product_id"`
 	Status     string          `json:"status"`
 	ExpiresAt  *string         `json:"expires_at"`
+	CreatedAt  string          `json:"created_at"`
 	Data       json.RawMessage `json:"data"`
 	Customer   *customer       `json:"customer"`
 }
@@ -149,6 +150,8 @@ func (a *Adapter) toService(s service, emails map[int]string) (core.Service, err
 		}
 		out.DueDate = t
 	}
+	// Only used for statistics: an unknown format must not lose the service.
+	out.CreatedAt, _ = parseTime(s.CreatedAt)
 	out.ServerHint = serverHint(s.Data)
 	return out, nil
 }

@@ -21,6 +21,7 @@ Elle ne peut rien modifier dans tes systèmes par Cairn : toutes les permissions
 6. **Vers l'extérieur.** Cairn fait la requête et contrôle l'adresse réellement jointe : un nom public ne peut pas mener au réseau interne, et l'adresse des métadonnées des hébergeurs est toujours refusée.
 7. **À l'affichage.** Elle rend du texte, jamais du HTML. La console n'exécute aucun script.
 8. **Pour les personnes.** Une page ou une réponse d'API n'est montrée qu'à qui peut déjà lire les mêmes domaines.
+9. **Entre les clients.** La page de l'espace client est préparée par un programme lancé pour un seul client, qui ne reçoit que ses données et perd toutes les permissions sauf `network:...`. Elle est enregistrée sous ce client par Cairn, jamais d'après ce que répond l'extension.
 
 Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suite puis arrête le programme. Depuis la ligne de commande, `cairn web` le voit en deux secondes.
 
@@ -31,7 +32,8 @@ Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suit
 - **Une faille du noyau Linux** pourrait contourner l'isolation. Garde le système à jour.
 - **Sous Windows**, ou avec `allow_unconfined` là où Landlock manque, une extension peut lire tout ce que lit le compte de Cairn, réseau compris. Ne le fais qu'avec du code que tu as lu.
 - **Le compte qui lance Cairn** possède le dossier des extensions : qui a ce compte a déjà tout Cairn.
-- Les pages d'extension sont pour ton équipe : elles ne sont pas filtrées par client.
+- Les pages d'extension de la console sont pour ton équipe : elles ne sont pas filtrées par client. Seule la page `portal:page` va aux clients.
+- **Avec `portal:page` et un `network:...`**, l'extension peut envoyer les données d'un client à ce nom et afficher ce qu'il répond : l'isolation entre clients dépend alors aussi de ce service. Sans isolation (Windows, `allow_unconfined`), le programme pourrait aussi lire ailleurs sur la machine.
 - L'isolation a été essayée sous Linux amd64, dont dans un conteneur Docker sans droits et en lecture seule. Elle a aussi été vérifiée sous l'unité systemd fournie (Debian 13, noyau 6.12, amd64). Pas encore sous arm64. Sous Windows, les tests automatiques passent, sans isolation.
 
 ## Vérifier
@@ -65,3 +67,5 @@ CAIRN_TEST_SANDBOX=required go test ./internal/extension/...   # avec un compte 
 | 18 | Secrets hors d'atteinte | `TestConfinement`, `TestConfigure` |
 | 19 | Fonctions existantes intactes | la suite complète, `TestRolesOnEveryPage` |
 | 20 | Environnement de démonstration | `TestExample`, `TestDemoServe` (à la main) |
+| 21 | Page d'un client sans donnée d'un autre | `TestPortalPagesAreApart`, `TestExtensionPages`, `TestExtensionPagesFollowTheSpace` |
+| 22 | Page d'un client en panne | `TestPortalPageFailures` |

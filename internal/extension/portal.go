@@ -1,0 +1,217 @@
+package extension
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
+	"github.com/kenyrb974/cairn/sdk/protocol"
+)
+
+// Pages of extensions in the customer portal. The program that runs all
+// the time may know every customer, so it never draws them. For each
+// customer Cairn starts the program once more, with only their data and
+// none of the permissions that would show it another's, saves the page and
+// ends the process. The portal, apart, reads the saved page.
+
+// PortalStore is what drawing these pages needs.
+type PortalStore interface {
+	PortalSettings(ctx context.Context) (tenant.Settings, error)
+	OwnedCustomers(ctx context.Context, now time.Time) ([]string, error)
+	SavePortalPage(ctx context.Context, p tenant.Page) error
+	PrunePortalPages(ctx context.Context, keep []string, before time.Time) error
+	HostLinks(ctx context.Context) ([]store.HostLink, error)
+}
+
+const (
+	portalKeep     = 24 * time.Hour // a page that could not be drawn again goes away
+	portalFailures = 3              // in a row: leave the other customers for later
+)
+
+var portalLangs = []string{"fr", "en"}
+
+// portalPages remembers what was drawn. Only watchPortal uses it.
+type portalPages struct {
+	drawn  map[[2]string]drawnPage // by extension and customer
+	paused map[string]drawnPage    // by extension
+}
+
+type drawnPage struct {
+	key string // of the run and of the inventory
+	at  time.Time
+}
+
+func (s *Supervisor) watchPortal(ctx context.Context) {
+	s.pages = portalPages{drawn: map[[2]string]drawnPage{}, paused: map[string]drawnPage{}}
+	t := time.NewTicker(s.Timing.Portal)
+	defer t.Stop()
+	for {
+		s.guard("pages de l'espace client", func() {
+			if err := s.drawPortal(ctx); err != nil && ctx.Err() == nil {
+				s.Logf("pages de l'espace client : %v", err)
+			}
+		})
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// portalLabel is the name of the page an extension may show to customers,
+// "" when it may not.
+func portalLabel(e store.Extension) string {
+	if !e.Enabled || e.RevokedAt != nil || !slices.Contains(e.Granted, PermPortal) {
+		return ""
+	}
+	m, err := ManifestOf(e, e.Version)
+	if err != nil || m.UI == nil || !slices.Contains(m.Permissions, PermPortal) {
+		return ""
+	}
+	return m.UI.Portal
+}
+
+func (s *Supervisor) drawPortal(ctx context.Context) error {
+	list, err := s.Store.Extensions(ctx)
+	if err != nil {
+		return err
+	}
+	list = slices.DeleteFunc(list, func(e store.Extension) bool { return portalLabel(e) == "" })
+	var keep []string
+	for _, e := range list {
+		keep = append(keep, e.ID)
+	}
+	if err := s.Portal.PrunePortalPages(ctx, keep, s.Now().Add(-portalKeep)); err != nil {
+		return err
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	if set, err := s.Portal.PortalSettings(ctx); err != nil || !set.Open {
+		return err
+	}
+	customers, err := s.Portal.OwnedCustomers(ctx, s.Now())
+	if err != nil {
+		return err
+	}
+	inv, err := s.inventory(ctx)
+	if err != nil {
+		return err
+	}
+	links, err := s.Portal.HostLinks(ctx)
+	if err != nil {
+		return err
+	}
+	manual := map[string]string{}
+	for _, l := range links {
+		manual[l.Host] = l.Service
+	}
+	ix := tenant.NewIndex(inv, manual)
+	for _, e := range list {
+		s.drawExtension(ctx, e, ix, customers, inv.CollectedAt)
+	}
+	return ctx.Err()
+}
+
+func (s *Supervisor) drawExtension(ctx context.Context, e store.Extension, ix *tenant.Index, customers []string, at time.Time) {
+	ses := s.session(e.ID)
+	if ses == nil || ses.r.key != runKey(e) {
+		return // not running well: neither would its page
+	}
+	r, key := ses.r, runKey(e)+at.String()
+	fresh := func(d drawnPage) bool { return d.key == key && s.Now().Sub(d.at) < s.Timing.PortalEvery }
+	if fresh(s.pages.paused[e.ID]) {
+		return
+	}
+	failed := 0
+	for _, c := range customers {
+		if ctx.Err() != nil || r.ended() {
+			return
+		}
+		id := [2]string{e.ID, c}
+		if fresh(s.pages.drawn[id]) {
+			continue
+		}
+		view, err := ix.View(tenant.Access{Customer: c, Rights: tenant.OwnerRights()}, s.Now())
+		if errors.Is(err, tenant.ErrNoCustomer) {
+			continue
+		}
+		if err == nil {
+			err = s.drawPage(ctx, r, e, c, view)
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		s.pages.drawn[id] = drawnPage{key, s.Now()}
+		if err == nil {
+			failed = 0
+			continue
+		}
+		r.log.add(s.Now(), "cairn", fmt.Sprintf("page de l'espace client non préparée pour %s : %v", c, err))
+		if failed++; failed == portalFailures {
+			r.log.add(s.Now(), "cairn", "pages de l'espace client : trop d'échecs, les autres clients attendront")
+			s.pages.paused[e.ID] = drawnPage{key, s.Now()}
+			return
+		}
+	}
+}
+
+// drawPage draws the page of one customer in a process of its own.
+func (s *Supervisor) drawPage(ctx context.Context, r *runner, e store.Extension, customer string, view *tenant.View) error {
+	ses, end, err := r.launch(ctx, e, true)
+	if err != nil {
+		return err
+	}
+	defer end()
+	// Two languages, two answers: the process has no more time than that.
+	c, cancel := context.WithTimeoutCause(ctx, time.Duration(len(portalLangs))*s.Timing.Call, errors.New("elle n'a pas répondu à temps"))
+	defer cancel()
+	c, tooBig := context.WithCancelCause(c)
+	defer tooBig(nil)
+	go func() {
+		t := time.NewTicker(s.Timing.Watch)
+		defer t.Stop()
+		for {
+			select {
+			case <-c.Done():
+				return
+			case <-t.C:
+				if u, err := ses.proc.Usage(); err == nil && u.MemoryBytes > ses.m.MemoryBytes() {
+					tooBig(errors.New("elle a dépassé sa limite de mémoire"))
+				}
+			}
+		}
+	}()
+	page := tenant.Page{Extension: e.ID, Customer: customer, Label: portalLabel(e), Views: map[string]protocol.View{}}
+	for _, lang := range portalLangs {
+		var v protocol.View
+		if err := ses.conn.call(c, protocol.MethodPortal, protocol.PortalParams{Lang: lang, Customer: view.Protocol(customer)}, &v); err != nil {
+			if c.Err() != nil {
+				err = context.Cause(c)
+			}
+			return err
+		}
+		if slices.ContainsFunc(v.Blocks, func(b protocol.Block) bool { return b.Type == "links" }) {
+			return errors.New("bloc \"links\" refusé : elle n'a qu'une page par client")
+		}
+		if err := checkView(&v); err != nil {
+			return err
+		}
+		page.Views[lang] = v
+	}
+	// It may have been stopped while it was drawing.
+	now, err := s.Store.ExtensionByID(ctx, e.ID)
+	if err != nil {
+		return err
+	}
+	if portalLabel(now) == "" || runKey(now) != r.key {
+		return errors.New("elle vient d'être arrêtée ou changée")
+	}
+	page.At = s.Now().UTC().Truncate(time.Millisecond)
+	return s.Portal.SavePortalPage(ctx, page)
+}

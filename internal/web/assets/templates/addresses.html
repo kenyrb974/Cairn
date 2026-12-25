@@ -1,0 +1,55 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "addressLimits" $d.Partial}}
+{{if $d.Ranges}}
+{{template "kpis" $d.KPIs}}
+{{template "addressConflicts" $d.Conflicts}}
+<section class="card flush">
+  <header class="card-head"><h2>Tes plages</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Plage</th><th>Occupation</th><th class="num">Libres</th><th class="num">Utilisées</th><th class="num">Réservées</th><th class="num">En conflit</th></tr></thead>
+    <tbody>
+    {{range $d.Ranges}}
+    <tr>
+      <td><a class="strong" href="/reseau/adresses/plages/{{.ID}}">{{print .Name}}</a><span class="sub mono">{{.Prefix}}</span></td>
+      <td>{{if .Countable}}{{template "bar" .Bar}}<span class="sub">{{.Bar.Pct}} %</span>{{else}}<span class="muted">Trop grande pour être comptée</span>{{end}}</td>
+      <td class="num strong">{{if .Countable}}{{num .Free}}{{else}}—{{end}}</td>
+      <td class="num">{{num .Used}}</td>
+      <td class="num">{{num .Reserved}}</td>
+      <td class="num">{{if .Conflicts}}<span class="badge badge-bad">{{num .Conflicts}}</span>{{else}}0{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  <div class="card-foot muted"><p>« Libre » veut dire que Cairn ne voit personne dessus. Il ne connaît pas l'adresse des VM Proxmox : réserve-la pour qu'elle ne soit pas donnée deux fois.</p></div>
+</section>
+{{else}}
+<section class="card empty-state">
+  {{icon "globe"}}
+  <h2>Aucune plage d'adresses</h2>
+  <p>Inscris les adresses que tu possèdes ou loues. Cairn montre alors lesquelles sont libres, qui utilise les autres, et te prévient si deux choses prennent la même. Rien n'est modifié sur ton réseau.</p>
+  {{if $d.CanEdit}}<a class="btn" href="/reseau/adresses/plages/nouvelle">{{icon "plus"}}Inscrire ma première plage</a>{{end}}
+</section>
+{{end}}
+{{if $d.Expired}}
+<section class="card flush">
+  <header class="card-head"><h2>Réservations terminées</h2><span class="muted small">Ces adresses peuvent être données à nouveau</span></header>
+  {{template "addressTable" $d.Expired}}
+</section>
+{{end}}
+{{if $d.Outside}}
+<section class="card flush">
+  <header class="card-head"><h2>Adresses vues hors de tes plages</h2><span class="muted small">Cairn ne surveille les conflits que dans les plages inscrites</span></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Réseau</th><th class="num">Adresses utilisées</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {{range $d.Outside}}<tr><td class="mono">{{.Prefix}}</td><td class="num">{{num .Count}}</td><td class="nowrap">{{if $d.CanEdit}}<a href="{{.URL}}">Inscrire</a>{{end}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+{{end}}

@@ -21,6 +21,9 @@ func TestRolesOnEveryPage(t *testing.T) {
 	)
 	s, st, f, h := liveServer(t)
 	withConsoleSettings(t, s, st)
+	withAutomations(t, s, st)
+	turnOnAssistant(t, s, "http://localhost:1", 50) // its links show
+	ipRange := mustRange(t, s, "Paris", "203.0.113.0/24")
 	s.loginLimiter = newLimiter(1000, 1000) // one login per role
 	service := "/facturation/services/" + url.PathEscape("clientxcms:main:101")
 	customer := "/facturation/clients/" + url.PathEscape("clientxcms:main:1")
@@ -34,6 +37,8 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/recherche?q=alice":              all,
 		"/recherche/suggestions?q=alice":  all,
 		"/recherche?q=203.0.113.10":       all,
+		ticketsPath:                       {ceo, staff},
+		"/facturation/croissance":         {ceo, accountant, staff, billing},
 		"/facturation/a-payer":            {ceo, accountant, billing},
 		"/facturation/prix":               {ceo, accountant, billing},
 		"/facturation/cotisations":        {ceo, accountant, billing},
@@ -41,12 +46,16 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/facturation/reglements":         {ceo, accountant, billing},
 		"/facturation/banque":             {ceo, accountant, billing},
 		"/facturation/echeances/nouvelle": {ceo, accountant, billing},
+		logsPath:                          {tech},
 		"/infra/capacite":                 {ceo, staff, tech, infra},
 		node:                              {ceo, staff, tech, infra},
 		node + "/clients.csv":             {ceo, staff, tech, infra},
 		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:12"):                 {ceo, staff, tech, infra},
 		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:11") + "/redemarrer": {tech, infra},
 		customersPath + "/nouveau":                                               {ceo, staff, billing}, servicesPath + "/nouveau": {ceo, staff, billing}, machinesPath + "/nouvelle": {tech, infra},
+		"/reseau/expirations": {ceo, staff, tech, network},
+		addressesPath:         {ceo, staff, tech, network}, ipRange: {ceo, staff, tech, network}, "/recherche?q=203.0.113.9": all,
+		rangesPath + "/nouvelle": {tech, network}, ipRange + "/modifier": {tech, network}, reservePath: {tech, network}, reservePath + "?ip=203.0.113.10": {tech, network},
 		"/reseau/cloudflare":                                    {ceo, staff, tech, network},
 		"/reseau/domaines/map.example.net":                      {ceo, staff, tech, network},
 		"/reseau/tunnels/" + url.PathEscape("cloudflare:cf:t2"): {ceo, staff, tech, network},
@@ -74,9 +83,13 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/systeme/extensions":          {ceo},
 		"/systeme/api":                 {},
 		settingsHome:                   {}, sourcesPath: {}, sourcesPath + "/main": {}, sourcesPath + "/nouveau?type=whmcs": {},
-		tasksPath: {}, alertsPath: {}, alertsPath + "/nouveau?type=email": {}, financePath: {}, signInPath: {},
+		tasksPath: {}, alertsPath: {}, alertsPath + "/nouveau?type=email": {}, financePath: {}, appearancePath: {}, appearancePath + "/distribution.zip": {}, selfBackupPath: {}, signInPath: {},
+		automationsPath: {ceo, tech, infra}, automationHistoryPath: {ceo, tech, infra},
+		automationsPath + "/nouvelle?quand=sold_memory": {ceo, tech, infra}, automationsPath + "/regles/ram": {ceo, tech, infra},
+		assistantPath: {ceo, staff, tech}, assistantSettings: {}, assistantSettings + "?fournisseur=mistral": {},
 	}
 	forms := map[string][]string{
+		ticketsPath + "/x/client":               {ceo, staff},
 		"/facturation/banque":                   {ceo, accountant, billing},
 		"/facturation/banque/x/ignorer":         {ceo, accountant, billing},
 		"/facturation/banque/x/reprendre":       {ceo, accountant, billing},
@@ -88,8 +101,10 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/facturation/echeances/x/arreter":      {ceo, accountant, billing},
 		"/reseau/domaines/map.example.net":      {tech, network},
 		"/reseau/cloudflare":                    {tech, network},
-		"/reseau/cloudflare/x/retirer":          {tech, network},
-		service + "/suspendre":                  {ceo, staff, billing}, service + "/reactiver": {ceo, staff, billing},
+		rangesPath + "/nouvelle":                {tech, network}, ipRange + "/modifier": {tech, network}, ipRange + "/retirer": {tech, network},
+		reservePath: {tech, network}, releasePath: {tech, network},
+		"/reseau/cloudflare/x/retirer": {tech, network},
+		service + "/suspendre":         {ceo, staff, billing}, service + "/reactiver": {ceo, staff, billing},
 		"/facturation/livre/nouvelle":  {ceo, accountant, billing},
 		"/facturation/livre/1/annuler": {ceo, accountant, billing},
 		"/facturation/import":          {ceo, accountant, billing},
@@ -104,8 +119,13 @@ func TestRolesOnEveryPage(t *testing.T) {
 		service + "/lien": {}, machinesPath + "/x/modifier": {tech, infra}, machinesPath + "/x/retirer": {tech, infra},
 		settingsHome + "/importer": {}, sourcesPath + "/nouveau": {}, sourcesPath + "/main": {}, sourcesPath + "/main/pause": {}, sourcesPath + "/main/retirer": {},
 		tasksPath: {}, tasksPath + "/conseil": {}, tasksPath + "/fichier": {}, tasksPath + "/inventory/lancer": {},
-		alertsPath: {}, alertsPath + "/nouveau": {}, alertsPath + "/x": {}, alertsPath + "/x/retirer": {}, financePath: {}, financePath + "/fichier": {},
+		alertsPath: {}, alertsPath + "/nouveau": {}, alertsPath + "/x": {}, alertsPath + "/x/retirer": {}, financePath: {}, financePath + "/fichier": {}, appearancePath: {},
 		signInPath: {}, signInPath + "/fournisseurs": {}, signInPath + "/fournisseurs/x/retirer": {}, "/systeme/comptes/ops/externe/retirer": {},
+		selfBackupPath: {}, selfBackupPath + "/lancer": {}, selfBackupPath + "/verifier": {},
+		automationsPath + "/nouvelle": {ceo, tech, infra}, automationsPath + "/regles/x": {ceo, tech, infra},
+		automationsPath + "/regles/x/mode": {ceo, tech, infra}, automationsPath + "/regles/x/retirer": {ceo, tech, infra},
+		assistantPath: {ceo, staff, tech}, assistantPath + "/x/masquer": {ceo, staff, tech}, assistantPath + "/x/envoyer": {ceo, staff, tech}, assistantPath + "/x/effacer": {ceo, staff, tech},
+		assistantSettings: {}, assistantSettings + "/desactiver": {},
 		"/systeme/extensions": {}, "/systeme/extensions/mises-a-jour": {}, "/systeme/extensions/org.cairn.x/approuver": {},
 		"/systeme/comptes": {}, "/systeme/comptes/ops/roles": {}, "/systeme/comptes/ops/desactiver": {},
 		customer + "/espace/inviter": {ceo, staff, billing}, customer + "/espace/x/retirer": {ceo, staff, billing},

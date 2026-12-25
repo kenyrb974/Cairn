@@ -48,6 +48,13 @@ Le style s'appelle « Granit » : compact et plat, surfaces séparées par le to
 - Chaque champ a un libellé (`sr-only` s'il est masqué), chaque tableau large un `table-wrap`. La couleur ne porte jamais seule une information.
 - Prévois l'état vide (bouton « Ajouter » ou « Brancher », table dans `internal/web/manual.go`), l'erreur, le texte très long et le petit écran.
 
+## Nom et apparence
+
+Le nom, la couleur et le logo se règlent (`internal/brand`). Pour nommer le produit dans un titre ou une alerte, utilise `{{brandName}}` dans un
+gabarit ou `Event.App` dans `internal/alert`, jamais « Cairn » en dur. Les phrases d'aide et la licence gardent « Cairn ».
+L'accent change selon l'hébergeur : passe par `--accent` et ses variantes, jamais par une teinte fixe.
+Les thèmes de l'espace client sont dans `internal/brand/themes.go` ; un nouveau jeton de surface dans `cairn.css` doit y être pris en compte.
+
 ## Page de statut publique
 
 Gabarit à part : `internal/web/assets/public/status.html`, sans menu ni compte. Fonctionnement et règles : `docs/STATUS.md`.

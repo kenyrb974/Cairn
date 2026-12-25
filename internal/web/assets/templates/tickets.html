@@ -1,0 +1,27 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if not $d.Connected}}
+<section class="card empty-state">
+  {{icon "chat"}}
+  <h2>Aucune source de tickets n'est branchée</h2>
+  <p>Branche ClientXCMS ou Discord pour voir ici les demandes de tes clients, avec leurs services à côté. Cairn les lit seulement : tu réponds là où le ticket est ouvert.</p>
+  {{if $.Viewer.CanRead "settings"}}<a class="btn" href="/systeme/reglages/systemes?retour=/support/tickets">{{icon "plug"}}Brancher un système</a>{{end}}
+</section>
+{{else}}
+{{template "ticketNotes" $d.Notes}}
+{{template "kpis" $d.KPIs}}
+<form class="filters" method="get" action="/support/tickets" role="search">
+  <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{print $d.Q}}" placeholder="Sujet, client, compte Discord ou service"></label>
+  <label class="field"><span class="sr-only">État</span><select name="etat">{{template "options" $d.States}}</select></label>
+  <label class="field"><span class="sr-only">Source</span><select name="source">{{template "options" $d.Sources}}</select></label>
+  <label class="field"><span class="sr-only">Client</span><select name="client">{{template "options" $d.Owners}}</select></label>
+  <button class="btn" type="submit">Filtrer</button>
+  <a class="btn btn-ghost" href="/support/tickets">Réinitialiser</a>
+</form>
+<section class="card flush">
+  {{if $d.Rows}}{{template "ticketTable" $d.Rows}}
+  {{else}}<div class="empty">{{icon "chat"}}<p>Aucun ticket ici.</p></div>{{end}}
+</section>
+{{template "pager" $d.Pager}}
+{{end}}
+{{end}}

@@ -49,8 +49,8 @@ L'image ne contient que le binaire statique, sur une base distroless, et tourne 
 
 Mettre à jour : `docker compose -f deploy/compose.yaml pull && docker compose -f deploy/compose.yaml up -d`.
 Pour utiliser les extensions sur une installation plus ancienne, il y a [deux réglages à ajouter](#extensions).
-Sauvegarder : la base vit dans le volume `cairn_mongo-data` ; par exemple
-`docker compose -f deploy/compose.yaml exec mongo mongodump --archive -u root -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --db cairn > cairn-$(date +%F).archive`.
+Sauvegarder : dans la console, Réglages › Sauvegarde de Cairn. Il faut un dossier où Cairn peut écrire : garde le volume `cairn-state` et la ligne
+`CAIRN_SELF_BACKUP_DIR=/var/lib/cairn/backups` de `deploy/cairn.env`. Tout est dans [RESTORE.md](RESTORE.md).
 
 Les autres commandes passent par le même conteneur, par exemple
 `docker compose -f deploy/compose.yaml run --rm cairn drift` ou `... run --rm cairn token create -name grafana -scopes billing,infra -days 365`.
@@ -106,7 +106,7 @@ aucune capacité, appels système restreints, réseau IP seulement. `systemd-ana
 
 Mettre à jour : remplace `/usr/local/bin/cairn` par le nouveau binaire puis `sudo systemctl restart cairn`.
 Pour utiliser les extensions sur une installation plus ancienne, il y a [deux réglages à ajouter](#extensions).
-Sauvegarde la base avant (`mongodump`) : elle est mise à jour au démarrage, et les prochaines versions de Cairn refuseront une base plus récente qu'elles.
+Sauvegarde Cairn avant (`cairn selfbackup create`, Cairn arrêté, voir [RESTORE.md](RESTORE.md)) : elle est mise à jour au démarrage, et les prochaines versions de Cairn refuseront une base plus récente qu'elles.
 Revenir en arrière : remets l'ancien binaire **et** la sauvegarde. Une version d'avant la première mise à jour de la base l'ouvre sans avertir,
 mais ne lit pas un gros inventaire compressé (plus de 8 Mo) et ne connaît pas les actions au « résultat inconnu ».
 
@@ -150,6 +150,34 @@ Le proxy doit transmettre l'en-tête `Host` d'origine : Cairn refuse un formulai
 Pour une console réservée à ton équipe, ajoute une restriction par IP ou un VPN (WireGuard, Tailscale) devant le proxy.
 
 L'espace client (`cairn portal`) se place derrière le même proxy, sous un autre nom et vers `127.0.0.1:8081` : voir [PORTAL.md](PORTAL.md).
+
+### Une seule adresse : espace client à la racine, console sur `/admin`
+
+La console répond aussi sous `/admin`, sans réglage. Le proxy doit lui transmettre le chemin **tel quel**, `/admin` compris.
+
+```
+clients.example.com {
+	@console path /admin /admin/*
+	reverse_proxy @console 127.0.0.1:8080
+	reverse_proxy 127.0.0.1:8081
+}
+```
+
+Avec nginx, dans le bloc `server` ci-dessus, `location /` va vers `127.0.0.1:8081`, et on ajoute avec les mêmes en-têtes et le même délai :
+
+```nginx
+    location = /admin  { return 308 /admin/; }
+    location /admin/ {
+        proxy_pass http://127.0.0.1:8080;     # sans chemin à la fin
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 200s;
+    }
+```
+
+L'API de la console est alors sous `/admin/api/v1/`, la page de statut sous `/admin/statut`.
+**À savoir** : la console devient joignable partout où l'espace client l'est. Limite `/admin` à ton équipe dans le proxy (adresses IP, VPN) et
+impose la double authentification (`-require-2fa`). Une adresse à part, privée, reste le choix le plus sûr.
 
 Sans reverse proxy, Cairn peut servir TLS lui-même : `cairn web -listen 0.0.0.0:8443 -tls-cert cert.pem -tls-key key.pem`.
 
@@ -203,6 +231,11 @@ Les [extensions](EXTENSIONS.md) ont besoin d'un dossier où Cairn peut écrire, 
 
 Il faut Linux 5.13 ou plus récent avec Landlock actif (`cat /sys/kernel/security/lsm`), et Cairn ne doit pas tourner en root : sinon il refuse de lancer une extension.
 
+## Ton nom, ton logo, tes extensions
+
+La variable `CAIRN_DISTRIBUTION` donne le dossier d'une [distribution personnalisée](DISTRIBUTION.md). Mets-la aussi dans
+l'environnement de l'espace client. Pour le nom, le logo et la couleur seuls, la page Apparence de la console suffit.
+
 ## Langue
 
 La console est en français par défaut. `cairn web -lang en` la met en anglais par défaut ; chacun peut changer
@@ -230,8 +263,8 @@ Ce qui reste à ta charge :
 4. **Accès** : un compte par personne, avec le rôle le plus étroit ; désactive les comptes des départs (ils restent dans le journal).
    Révoque un jeton d'API dès qu'un outil ne s'en sert plus ; préfère une durée de validité courte.
 5. **Réseau** : réserve la console à ton équipe (VPN ou liste d'IP sur le proxy) ; le serveur Cairn doit pouvoir joindre les API des sources, rien de plus.
-6. **Sauvegardes** : sauvegarde la base `cairn` (journal d'audit, livre des recettes, comptes, jetons) et vérifie de temps en temps la restauration.
-   Garde aussi `CAIRN_SECRET_KEY` (ou `cairn.key`), à part de la base : sans elle, les comptes Cloudflare liés dans la console sont à lier de nouveau.
+6. **Sauvegardes** : règle la [sauvegarde de Cairn](RESTORE.md), garde son mot de passe et une copie hors du serveur, et essaie une restauration de temps en temps.
+   Elle contient la base et les clés, mais pas `cairn.env` : garde-le à part.
    `cairn finance verify` contrôle que le livre n'a été ni modifié ni amputé.
 7. **Mises à jour** : suis les [releases](https://github.com/kenyrb974/Cairn/releases) et vérifie les sommes `SHA256SUMS` avant d'installer.
 

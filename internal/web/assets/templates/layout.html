@@ -5,17 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex, nofollow">
-<title>{{.Title}} · Cairn</title>
+<title>{{.Title}} · {{brandName}}</title>
 <link rel="stylesheet" href="{{asset "cairn.css"}}">
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+{{brandHead}}
 </head>
 <body>
 <a class="skip" href="#contenu">Aller au contenu</a>
 <div class="app">
   <aside class="sidebar">
     <a class="brand" href="/">
-      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="25" rx="11" ry="4.5"/><ellipse cx="16" cy="16.5" rx="8" ry="3.8"/><ellipse cx="16" cy="9" rx="5" ry="3"/></svg>
-      <span class="brand-name">Cairn</span>
+      {{brandMark}}
+      <span class="brand-name">{{brandName}}</span>
     </a>
     <nav class="nav" aria-label="Navigation principale">
       {{range .Viewer.Menu}}

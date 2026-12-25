@@ -1,0 +1,29 @@
+{{define "content"}}
+{{$d := .Data}}{{$v := $d.V}}
+<section class="card form-card">
+  {{template "formError" $d.Error}}
+  <p class="muted">Les adresses que ton hébergeur ou ton opérateur t'a données, ou un réseau privé. Cairn les suit, il ne règle rien sur le réseau.</p>
+  <form class="form form-grid" method="post" action="{{$d.Action}}" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="version" value="{{$d.Version}}">
+    <label class="field"><span class="field-label">Nom</span><input name="name" value="{{$v.Get "name"}}" placeholder="IP publiques Paris" maxlength="150" required></label>
+    <label class="field"><span class="field-label">Plage</span><input class="mono" name="prefix" value="{{$v.Get "prefix"}}" placeholder="203.0.113.0/24" maxlength="60" required></label>
+    <label class="field"><span class="field-label">Passerelle (facultatif)</span><input class="mono" name="gateway" value="{{$v.Get "gateway"}}" placeholder="203.0.113.1" maxlength="60"></label>
+    <label class="field field-full"><span class="field-label">Note (facultatif)</span><textarea name="note" rows="3" maxlength="900">{{$v.Get "note"}}</textarea></label>
+    <div class="toolbar field-full">
+      <button class="btn" type="submit">{{icon "check"}}Enregistrer</button>
+      <a class="btn btn-ghost" href="{{$d.Back}}">Annuler</a>
+    </div>
+  </form>
+</section>
+{{if $d.Remove}}
+<section class="card form-card">
+  <header class="card-head"><h2>Retirer de Cairn</h2></header>
+  <form class="form" method="post" action="{{$d.Remove}}">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <label class="check"><input type="checkbox" name="confirm" value="1"><span>Je confirme<span class="sub">Cairn ne surveillera plus ces adresses. Rien ne change sur le réseau.</span></span></label>
+    <div class="toolbar"><button class="btn btn-danger" type="submit">Retirer</button></div>
+  </form>
+</section>
+{{end}}
+{{end}}

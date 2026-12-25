@@ -63,6 +63,9 @@ func (ses *session) handle(ctx context.Context, m *protocol.Message) (any, *prot
 	if subtle.ConstantTimeCompare(got[:], ses.tokenHash[:]) != 1 || ses.revoked.Load() {
 		return nil, fail(protocol.CodeUnauthorized, "unknown or revoked token")
 	}
+	if ses.portal && m.Method != protocol.MethodFetch {
+		return nil, ses.forbidden(m.Method + " (page d'un client)")
+	}
 	perm, ok := methodPerm[m.Method]
 	if !ok {
 		return nil, fail(protocol.CodeUnknownMethod, "unknown method "+cut(m.Method, 60))
@@ -353,7 +356,7 @@ func issuesOf(inv *core.Inventory) []protocol.Issue {
 }
 
 func issueOf(f drift.Finding) protocol.Issue {
-	i := protocol.Issue{Code: f.Code, Severity: string(f.Severity), Message: f.Message}
+	i := protocol.Issue{Code: f.Code, Severity: string(f.Severity), Message: f.Message, Target: f.Source}
 	for _, r := range []*core.SourceRef{f.Service, f.Server, f.DNS, f.Node, f.Backup} {
 		if r != nil {
 			i.Target = r.String()

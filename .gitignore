@@ -33,6 +33,8 @@ deploy/cairn.json
 deploy/finance.json
 *.pem
 cairn.key
+backups/
+*.cairnbak
 portal.key
 # Cles de compte de service (Google Drive) : a garder hors du depot
 *-sa.json

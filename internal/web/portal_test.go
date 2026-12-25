@@ -32,13 +32,15 @@ func TestPortalSettings(t *testing.T) {
 		"plain http":              {"public_url": {"http://clients.example.com"}},
 		"with a path":             {"public_url": {"https://example.com/clients"}},
 		"script as a contact":     {"support": {"javascript:alert(1)"}},
+		"unknown theme":           {"theme": {"x"}},
+		"unknown mode":            {"mode": {"x"}},
 	} {
 		if res, _ := boss.post(portalSet, portalSet, form); res.StatusCode != http.StatusUnprocessableEntity {
 			t.Errorf("%s: %d", name, res.StatusCode)
 		}
 	}
-	boss.post(portalSet, portalSet, url.Values{"open": {"1"}, "title": {"Mes clients"}, "public_url": {"https://clients.example.com/"}, "support": {"aide@example.com"}})
-	if set, err := st.PortalSettings(ctx); err != nil || !set.Open || set.PublicURL != "https://clients.example.com" || set.Support != "aide@example.com" {
+	boss.post(portalSet, portalSet, url.Values{"open": {"1"}, "title": {"Mes clients"}, "public_url": {"https://clients.example.com/"}, "support": {"aide@example.com"}, "theme": {"foret"}, "mode": {"dark"}})
+	if set, err := st.PortalSettings(ctx); err != nil || set.Theme != "foret" || set.Mode != "dark" || !set.Open || set.PublicURL != "https://clients.example.com" || set.Support != "aide@example.com" {
 		t.Fatalf("settings: %+v, %v", set, err)
 	}
 
@@ -150,7 +152,7 @@ func TestPortalAnswersInEnglish(t *testing.T) {
 	for file, pattern := range map[string]string{
 		"portal.go":           `(?:Title: |Lines: +\[\]string\{|refuse\(|errors\.New\()"([^"]+[^": ])"`,
 		"../tenant/store.go":  `Err(?:Member|Invited|TooMany) += errors\.New\("([^"]+)"`,
-		"../tenant/access.go": `errors\.New\("((?:Titre|Contact|Adresse|Nom court|Nom affiché|Identifiant)[^"]+)"`,
+		"../tenant/access.go": `errors\.New\("((?:Titre|Thème|Affichage|Contact|Adresse|Nom court|Nom affiché|Identifiant)[^"]+)"`,
 	} {
 		src, err := os.ReadFile(file)
 		if err != nil {

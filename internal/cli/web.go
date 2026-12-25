@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/action"
 	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/automate"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
@@ -65,24 +67,37 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		if *refresh != 0 && *refresh < time.Minute {
 			return errors.New("-refresh must be at least 1m: the sources have rate limits")
 		}
-		loc, err := time.LoadLocation(*tz)
-		if err != nil {
-			return fmt.Errorf("time zone %q: %w", *tz, err)
-		}
+		given := map[string]bool{}
+		fs.Visit(func(fl *flag.Flag) { given[fl.Name] = true })
 		var tasksCfg *tasks.Config
+		var err error
 		if *tasksFile != "" {
 			if tasksCfg, err = tasks.LoadConfig(*tasksFile); err != nil {
 				return err
 			}
-			asked := false
-			fs.Visit(func(fl *flag.Flag) { asked = asked || fl.Name == "refresh" })
-			if asked && *refresh > 0 && tasksCfg.Inventory != nil && !tasksCfg.Inventory.Disabled {
+			if given["refresh"] && *refresh > 0 && tasksCfg.Inventory != nil && !tasksCfg.Inventory.Disabled {
 				return errors.New("-refresh and the inventory task of -tasks do the same thing: keep one")
 			}
 		}
 		sess, err := f.open(env)
 		if err != nil {
 			return err
+		}
+		if !given["tz"] {
+			*tz = sess.dist.TimeZone(*tz)
+		}
+		if !given["lang"] {
+			*lang = sess.dist.Lang(*lang)
+		}
+		loc, err := time.LoadLocation(*tz)
+		if err != nil {
+			return fmt.Errorf("time zone %q: %w", *tz, err)
+		}
+		if tasksCfg == nil {
+			// An option of the command wins over the distribution.
+			if tasksCfg = sess.dist.Tasks(); tasksCfg != nil && given["refresh"] {
+				tasksCfg.Inventory = nil
+			}
 		}
 		openCtx, cancelOpen := context.WithTimeout(context.Background(), 30*time.Second)
 		st, err := openStore(openCtx, env, sess.cfg)
@@ -111,9 +126,10 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		busy := &sync.Mutex{} // one action or task on the sources at a time
 		// The monitor and the scheduler always exist: a channel or a task may
 		// be added from the console at any time.
-		alerts := &alert.Monitor{Now: time.Now, Logf: logf}
+		alerts := &alert.Monitor{Now: time.Now, Logf: logf, App: sess.brand.Name}
 		runs, _ := st.(store.TaskRunStore)
 		sched := &tasks.Scheduler{Store: st, Lock: busy, Timeout: 10 * time.Minute, Logf: logf, Alerts: alerts, Runs: runs}
+		saver := sess.selfBackupService(env, st, selfBackupFlags{config: f.config, finance: *financePath, tasks: cmp.Or(*tasksFile, defaultTasks)})
 		apply := func(_ context.Context, state *settings.State) error {
 			sess.apply(state)
 			c := state.AlertConfig()
@@ -121,7 +137,11 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			for _, p := range state.Problems {
 				logf("réglage illisible : %s", p)
 			}
-			list, err := tasks.Build(state.Tasks, sessionDeps(sess, st, alerts, *financePath, 3*time.Second))
+			deps := sessionDeps(sess, st, alerts, *financePath, 3*time.Second)
+			if saver != nil {
+				deps.SelfBackup = saver.Run
+			}
+			list, err := tasks.Build(state.Tasks, deps)
 			if err != nil {
 				return err
 			}
@@ -135,7 +155,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		srv := &web.Server{Store: st, Settings: sess.settings, Scheduler: sched, Loc: loc, Version: Version, StaleAfter: *stale,
 			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang,
 			RequireTOTP: *require2FA, Alerts: alerts, Cloudflare: sess.linker,
-			PortalBox: portalBox(env, f.config)}
+			PortalBox: portalBox(env, f.config), Brand: sess.brand, Distribution: sess.dist, SelfBackup: saver}
 		base, cancelBase := context.WithCancel(context.Background())
 		defer cancelBase()
 		srv.Base = base
@@ -144,8 +164,19 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			srv.Extensions = sess.extensionAdmin(es, env)
 			ext = &extension.Supervisor{Store: es, Dir: srv.Extensions.Dir, Version: Version, Secrets: srv.Extensions.Secrets,
 				Alerts: srv.Alerts, Logf: logf, Zone: *tz, AllowUnconfined: sess.cfg.Extensions.AllowUnconfined}
+			ext.Portal, _ = st.(extension.PortalStore)
 			srv.Extensions.Wake, srv.Extensions.Cut = ext.Wake, ext.Cut
 			srv.Running = ext
+			instCtx, cancelInst := context.WithTimeout(context.Background(), 5*time.Minute)
+			sess.dist.Install(instCtx, srv.Extensions, logf)
+			cancelInst()
+			if as, ok := st.(automate.Store); ok {
+				srv.Automations = &automate.Engine{Store: as, Inventory: st.LatestInventory, Loc: loc, Logf: logf, Channels: alerts.Names, Issue: web.RuleText,
+					Send: func(ctx context.Context, channel string, m automate.Message) error {
+						return alerts.SendTo(ctx, channel, alert.Event{Kind: alert.KindRule, Title: m.Title, Lines: m.Lines, Resolved: m.Resolved})
+					}}
+				ext.Listen = srv.Automations.Publish
+			}
 		}
 		hasCtx, cancelHas := context.WithTimeout(context.Background(), 30*time.Second)
 		hasAccounts, err := srv.HasAccounts(hasCtx)
@@ -161,14 +192,19 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			return err
 		}
 
+		defer keepBeat(st, logf)()
 		reportInterrupted(st, srv.Alerts, logf)
 		ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 		defer stop()
 		var loops sync.WaitGroup
 		loops.Go(func() { srv.WatchStatus(ctx) }) // availability shown on the status page
+		loops.Go(func() { srv.WatchGrowth(ctx) })
 		loops.Go(func() { sched.Loop(ctx) })
 		if ext != nil {
 			loops.Go(func() { ext.Run(ctx) })
+		}
+		if srv.Automations != nil {
+			loops.Go(func() { srv.Automations.Run(ctx) })
 		}
 
 		hs := &http.Server{
@@ -312,6 +348,18 @@ func (o liveOperator) Collect(ctx context.Context) *core.Inventory { return o.s.
 func (o liveOperator) Adapter(name string) (any, bool) {
 	a, ok := o.s.sources().adapters[name]
 	return a, ok
+}
+
+// TicketReaders are the systems that hold support tickets.
+func (o liveOperator) TicketReaders() []core.TicketReader {
+	var out []core.TicketReader
+	live := o.s.sources()
+	for _, name := range slices.Sorted(maps.Keys(live.adapters)) {
+		if tr, ok := live.adapters[name].(core.TicketReader); ok {
+			out = append(out, tr)
+		}
+	}
+	return out
 }
 
 func (o liveOperator) PaymentSources() []finance.PaymentSource {

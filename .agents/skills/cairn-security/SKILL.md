@@ -18,7 +18,9 @@ description: Règles de sécurité de Cairn à appliquer pour tout changement to
 | Mots de passe, sessions | `internal/store/users.go`, `internal/web/auth.go` | PBKDF2-SHA256 ; la session tombe si le mot de passe ou la 2FA change |
 | Jetons d'API | `internal/store/tokens.go` | empreinte SHA-256 seulement, secret montré une fois |
 | 2FA | `internal/web/twofactor.go`, `internal/totp` | un code n'est jamais accepté deux fois |
+| Sauvegarde de Cairn | `internal/selfbackup` | contient toutes les clés : toujours chiffrée, mot de passe stocké nulle part et choisi en retapant celui du compte ; ne restaure jamais sans demande |
 | Connexion externe de l'équipe | `internal/web/external.go`, `internal/settings/signin.go` | remplace le mot de passe d'un compte déjà lié, rien d'autre : ni compte créé, ni rôle, ni 2FA sautée ; le mot de passe marche toujours |
+| Texte envoyé à une IA | `internal/mask`, `internal/web/assistant.go` | masqué, montré, confirmé ; contexte selon les permissions ; jamais dans un journal ; aucun outil donné au modèle |
 | Code d'un tiers | `internal/extension` | processus isolé, permissions approuvées, lecture seule ; détails : `cairn-extension-development` |
 | Écriture externe | `action.Runner` | plan, confirmation, journal avant, action, relecture, journal après |
 
@@ -26,6 +28,7 @@ description: Règles de sécurité de Cairn à appliquer pour tout changement to
 
 - `customers` montre clients et services, `finance` montre les montants. Une page ouverte au staff n'affiche aucun montant sans vérifier `finance`.
 - `CanRead("billing")` exige `customers` **et** `finance` : n'utilise pas cet ancien nom dans une nouvelle page.
+- `tickets` montre les messages des clients : ils ne sont ni enregistrés, ni mis dans l'inventaire, l'API, les extensions ou les journaux (`docs/TICKETS.md`).
 - Un contenu partagé (recherche, tableau de bord, API) filtre chaque bloc selon la permission. Masquer le lien ne suffit pas.
 - Ajoute chaque page et formulaire à `TestRolesOnEveryPage` dans `internal/web/roles_test.go`.
 - Espace client : toute donnée passe par `Index.View` de `internal/tenant`, et l'accès est relu en base à chaque requête. Le service d'un autre client répond 404.
@@ -55,6 +58,7 @@ description: Règles de sécurité de Cairn à appliquer pour tout changement to
 - MongoDB : filtres `bson.D` avec des valeurs typées. Jamais de nom de champ, d'opérateur ou de document venu d'une requête.
 - URL de source : `https` obligatoire hors machine locale. Une adresse saisie dans la console (permission `settings`) passe par `httpx.Dialer`,
   qui refuse les adresses de métadonnées, et par les messages neutres de `internal/settings/explain.go` : ne contourne ni l'un ni l'autre (SSRF).
+- Nom que personne n'a choisi dans Cairn (DNS, réponse d'un registre) : `httpx.PublicDialer`, qui ne joint que des adresses publiques.
 - Redirection d'une source : `internal/httpx` ne transmet jamais les identifiants à une autre adresse. Garde ce contrôle.
 - Redirection de la console : chemin local seulement, avec `safeNext`.
 - CSP `default-src 'none'` : `internal/web/assets/static/suggest.js` est le seul script, permis aux seuls comptes connectés (`cspSuggest`). Pas d'autre script, de style en ligne ni de ressource externe. N'élargis pas la CSP pour faire marcher une page.

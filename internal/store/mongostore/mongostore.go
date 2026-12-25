@@ -7,7 +7,9 @@
 // password change and disabling are the only updates), the status page
 // (see status.go), the bills and unpaid invoices (see bills.go), the
 // network space (see network.go), the console settings (see settings.go),
-// the customer portal (see portal.go), the extensions (see extensions.go) and meta (schema version, see schema.go).
+// the customer portal (see portal.go), the extensions (see extensions.go), the
+// monthly marks of the growth page (see growth.go) and meta (schema
+// version, see schema.go, and marks, see selfbackup.go).
 package mongostore
 
 import (
@@ -44,6 +46,8 @@ type Options struct {
 	// has narrow rights (deploy/mongo-portal.js): nothing is migrated or
 	// indexed, the console does it.
 	Portal bool
+	// Restoring opens a database whose restore is not finished.
+	Restoring bool
 }
 
 // Open connects, checks the server answers and ensures indexes.
@@ -62,6 +66,12 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	if err := client.Ping(ctx, nil); err != nil {
 		_ = client.Disconnect(ctx)
 		return nil, fmt.Errorf("mongo ping: %w", err)
+	}
+	if !o.Restoring {
+		if err := s.checkRestored(ctx); err != nil {
+			_ = client.Disconnect(ctx)
+			return nil, err
+		}
 	}
 	if o.Portal {
 		if err := s.checkPortalSchema(ctx); err != nil {
@@ -103,6 +113,15 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	}
 	if err == nil {
 		err = s.ensureExtensionIndexes(ctx)
+	}
+	if err == nil {
+		err = s.ensureExpiryIndexes(ctx)
+	}
+	if err == nil {
+		err = s.ensureAutomationIndexes(ctx)
+	}
+	if err == nil {
+		err = s.ensureGrowthIndexes(ctx)
 	}
 	if err != nil {
 		_ = client.Disconnect(ctx)

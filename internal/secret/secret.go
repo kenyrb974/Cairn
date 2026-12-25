@@ -76,6 +76,16 @@ func (b *Box) Open(sealed, context string) (string, error) {
 	return string(plain), nil
 }
 
+// Key returns the key in use, written as in a key file, for a backup of
+// Cairn (itself encrypted). ErrNoKey when nothing was ever sealed.
+func (b *Box) Key() ([]byte, error) {
+	key, err := b.key(false)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(base64.StdEncoding.EncodeToString(key) + "\n"), nil
+}
+
 func (b *Box) aead(create bool) (cipher.AEAD, error) {
 	key, err := b.key(create)
 	if err != nil {

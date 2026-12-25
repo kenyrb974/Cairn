@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/expiry"
 	"github.com/kenyrb974/cairn/internal/overdue"
 )
 
@@ -22,6 +23,8 @@ type Config struct {
 	DriftReport  *Spec        `json:"drift_report,omitempty"`
 	WeeklyReport *Spec        `json:"weekly_report,omitempty"`
 	DuesReminder *Spec        `json:"dues_reminder,omitempty"` // bills to pay; schedule it daily
+	Expiry       *ExpirySpec  `json:"expiry,omitempty"`        // domain names and certificates; schedule it daily
+	SelfBackup   *Spec        `json:"self_backup,omitempty"`   // Cairn itself
 	Overdue      *OverdueSpec `json:"overdue,omitempty"`
 
 	Loc *time.Location `json:"-"`
@@ -34,6 +37,12 @@ type Config struct {
 type Spec struct {
 	Schedule string `json:"schedule"`
 	Disabled bool   `json:"disabled,omitempty"`
+}
+
+// ExpirySpec is the expiry task: a schedule, and what to watch.
+type ExpirySpec struct {
+	Spec
+	expiry.Options
 }
 
 // OverdueSpec is the overdue task: a schedule, a mode and a policy.
@@ -57,8 +66,13 @@ const (
 	NameDriftReport  = "drift_report"
 	NameWeeklyReport = "weekly_report"
 	NameDuesReminder = "dues_reminder"
+	NameExpiry       = "expiry"
+	NameSelfBackup   = "self_backup"
 	NameOverdue      = "overdue"
 )
+
+// DefaultExpiry is when the expiry dates are read, unless set otherwise.
+const DefaultExpiry = "daily 07:30"
 
 // LoadConfig reads and validates tasks.json.
 func LoadConfig(path string) (*Config, error) {
@@ -99,6 +113,12 @@ func (c *Config) validate() error {
 	for name, s := range c.specs() {
 		if _, err := ParseSchedule(s.Schedule, loc); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+		}
+	}
+	if e := c.Expiry; e != nil {
+		e.Options.Defaults()
+		if err := e.Options.Validate(); err != nil {
+			errs = append(errs, fmt.Errorf("expiry: %w", err))
 		}
 	}
 	if o := c.Overdue; o != nil {
@@ -146,6 +166,10 @@ func (c *Config) specs() map[string]Spec {
 	add(NameDriftReport, c.DriftReport)
 	add(NameWeeklyReport, c.WeeklyReport)
 	add(NameDuesReminder, c.DuesReminder)
+	if c.Expiry != nil {
+		add(NameExpiry, &c.Expiry.Spec)
+	}
+	add(NameSelfBackup, c.SelfBackup)
 	if c.Overdue != nil {
 		add(NameOverdue, &c.Overdue.Spec)
 	}

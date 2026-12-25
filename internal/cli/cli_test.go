@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"github.com/kenyrb974/cairn/internal/distribution"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -101,11 +102,21 @@ func driftOutput(t *testing.T, panelDir, billDir string) string {
 		{"name":"main","type":"clientxcms","url":"`+base+`/bill","token_env":"T"}]}`), 0o600)
 
 	var out, errOut bytes.Buffer
-	code := Main([]string{"drift", "-config", cfg}, nil, &out, &errOut, func(string) string { return "t" })
+	code := Main([]string{"drift", "-config", cfg}, nil, &out, &errOut, everyVar("t"))
 	if code != 0 {
 		t.Fatalf("exit = %d, stderr = %s\n%s", code, errOut.String(), out.String())
 	}
 	return out.String()
+}
+
+// everyVar sets every variable, except the one that names a folder.
+func everyVar(v string) func(string) string {
+	return func(name string) string {
+		if name == distribution.Env {
+			return ""
+		}
+		return v
+	}
 }
 
 // Real responses of a panel and a billing system that agree: each service

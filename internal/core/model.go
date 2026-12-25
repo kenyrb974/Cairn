@@ -18,6 +18,7 @@ const (
 	KindHypervisor Kind = "hypervisor"
 	KindNetwork    Kind = "network"
 	KindBackup     Kind = "backup"
+	KindLogs       Kind = "logs" // searched on demand: it adds nothing to the inventory
 )
 
 // SourceRef identifies an object in the system that owns it.
@@ -55,6 +56,7 @@ type Service struct {
 	Name          string        `json:"name"`
 	Status        ServiceStatus `json:"status"`
 	DueDate       time.Time     `json:"due_date"`
+	CreatedAt     time.Time     `json:"created_at,omitzero"`   // zero: the source does not say
 	PanelType     string        `json:"panel_type,omitempty"`  // e.g. "pterodactyl"
 	ServerHint    string        `json:"server_hint,omitempty"` // native panel server id, if known
 	IPs           []netip.Addr  `json:"ips,omitempty"`
@@ -88,6 +90,7 @@ type Node struct {
 	AllocationsUsed  int       `json:"allocations_used"`
 	// Maintenance: the panel does not place new servers on this node.
 	Maintenance bool       `json:"maintenance,omitempty"`
+	TLSPort     int        `json:"tls_port,omitempty"`  // panel nodes: where Wings answers in HTTPS
 	Resources   *Resources `json:"resources,omitempty"` // panel nodes; nil: unknown
 	Machine     *Machine   `json:"machine,omitempty"`   // typed in the console
 }
@@ -106,7 +109,7 @@ type Resources struct {
 	Unlimited int `json:"unlimited_servers"`
 }
 
-// IPRecord comes from DNS in v1 (IPAM later).
+// IPRecord comes from DNS. Who has an address: AddressBook.
 type IPRecord struct {
 	Ref      SourceRef  `json:"ref"`
 	Addr     netip.Addr `json:"addr"`
@@ -199,26 +202,30 @@ type Partial struct {
 	Tunnels   []Tunnel
 	VMs       []VM
 	Backups   []Backup
+	Tickets   int // open tickets; their content is never collected
 	// Warnings: what the source refused without making the rest useless.
 	Warnings []string
 }
 
 type Inventory struct {
-	CollectedAt time.Time      `json:"collected_at"`
-	Sources     []SourceInfo   `json:"sources"`
-	Customers   []Customer     `json:"customers"`
-	Services    []Service      `json:"services"`
-	Servers     []Server       `json:"servers"`
-	Nodes       []Node         `json:"nodes"`
-	IPs         []IPRecord     `json:"ips"`
-	Records     []DNSRecord    `json:"records,omitempty"`
-	Zones       []Zone         `json:"zones"`
-	Tunnels     []Tunnel       `json:"tunnels"`
-	VMs         []VM           `json:"vms"`
-	Backups     []Backup       `json:"backups"`
-	Links       []Link         `json:"links"`
-	Errors      []CollectError `json:"errors"`
-	Warnings    []CollectError `json:"warnings,omitempty"`
+	CollectedAt time.Time    `json:"collected_at"`
+	Sources     []SourceInfo `json:"sources"`
+	Customers   []Customer   `json:"customers"`
+	Services    []Service    `json:"services"`
+	Servers     []Server     `json:"servers"`
+	Nodes       []Node       `json:"nodes"`
+	IPs         []IPRecord   `json:"ips"`
+	Records     []DNSRecord  `json:"records,omitempty"`
+	Zones       []Zone       `json:"zones"`
+	Tunnels     []Tunnel     `json:"tunnels"`
+	VMs         []VM         `json:"vms"`
+	Backups     []Backup     `json:"backups"`
+	Links       []Link       `json:"links"`
+	// Typed in the console (see addresses.go).
+	Ranges   []IPRange       `json:"ranges,omitempty"`
+	Reserved []IPReservation `json:"reserved,omitempty"`
+	Errors   []CollectError  `json:"errors"`
+	Warnings []CollectError  `json:"warnings,omitempty"`
 }
 
 type SourceInfo struct {
@@ -230,7 +237,8 @@ type SourceInfo struct {
 	// error. False when it answered but refused (token, rights).
 	Unreachable bool `json:"unreachable,omitempty"`
 	// MaxAge is the expected backup interval of a backup source (0: default).
-	MaxAge time.Duration `json:"max_age,omitempty"`
+	MaxAge  time.Duration `json:"max_age,omitempty"`
+	Tickets int           `json:"tickets,omitempty"` // open tickets of a support source
 }
 
 // Collector reads a system. It must never write to it.

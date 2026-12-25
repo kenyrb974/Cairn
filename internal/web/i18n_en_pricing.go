@@ -94,7 +94,6 @@ var pricingEN = map[string]string{
 
 	// payback
 	"1 mois":               "1 month",
-	"%d mois":              "%d months",
 	"Retour sur tes frais": "Time to recover your costs",
 	"Rentré":               "Recovered",
 	"Pas à ce rythme":      "Not at this pace",

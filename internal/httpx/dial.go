@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"syscall"
 	"time"
 )
@@ -17,16 +18,45 @@ var ErrForbiddenAddress = errors.New("this address is not allowed: link-local, m
 // single host. Private and local addresses stay open: panels and Proxmox
 // live there. The check is made on the address really dialled, after DNS.
 func Dialer(timeout time.Duration) *net.Dialer {
+	return dialer(timeout, forbidden, ErrForbiddenAddress)
+}
+
+func dialer(timeout time.Duration, refused func(netip.Addr) bool, reason error) *net.Dialer {
 	return &net.Dialer{Timeout: timeout, KeepAlive: 30 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		ap, err := netip.ParseAddrPort(address)
 		if err != nil {
 			return err
 		}
-		if forbidden(ap.Addr()) {
-			return ErrForbiddenAddress
+		if refused(ap.Addr()) {
+			return reason
 		}
 		return nil
 	}}
+}
+
+// ErrNotPublic: the name leads to an address outside the public Internet.
+var ErrNotPublic = errors.New("this address is not on the public Internet")
+
+// PublicDialer only reaches the public Internet. It is for the names that
+// nobody chose in Cairn (DNS records, answers of a registry): they must not
+// make it knock on the doors of the local network.
+func PublicDialer(timeout time.Duration) *net.Dialer {
+	return dialer(timeout, func(a netip.Addr) bool { return !public(a) }, ErrNotPublic)
+}
+
+// notPublic are the special ranges the methods of netip.Addr do not know.
+// The last ones carry an IPv4 address that may be a private one.
+var notPublic = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("::/96"), netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("2001::/32"), netip.MustParsePrefix("2002::/16"),
+}
+
+func public(a netip.Addr) bool {
+	a = a.Unmap().WithZone("")
+	return a.IsGlobalUnicast() && !a.IsPrivate() && !slices.ContainsFunc(notPublic, func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
 var metadataV6 = netip.MustParseAddr("fd00:ec2::254")

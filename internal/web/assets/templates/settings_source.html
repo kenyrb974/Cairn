@@ -11,7 +11,7 @@
     {{if $d.New}}<input type="hidden" name="type" value="{{$i.Type}}">
     <label class="field"><span class="field-label">Nom dans Cairn</span><input name="name" value="{{print $in.Name}}" maxlength="32" pattern="[a-z0-9][a-z0-9_\-]*" required></label>{{end}}
     {{with $i.Example}}<label class="field"><span class="field-label">Adresse</span><input type="url" name="url" value="{{print $in.URL}}" placeholder="{{print .}}" maxlength="500" required></label>{{end}}
-    {{with $i.Identifier}}<label class="field"><span class="field-label">{{.}}</span><input name="identifier" autocomplete="off" maxlength="500" {{if $d.HasSecret}}placeholder="Enregistré. Laisse vide pour le garder"{{else}}required{{end}}></label>{{end}}
+    {{with $i.Identifier}}<label class="field"><span class="field-label">{{.}}</span><input name="identifier" autocomplete="off" maxlength="500" {{if $d.HasSecret}}placeholder="Enregistré. Laisse vide pour le garder"{{else if not $i.Optional}}required{{end}}></label>{{end}}
     {{if $i.Has "gdrive"}}
     <label class="field field-full"><span class="field-label">{{$i.Secret}}</span><textarea name="token" rows="5" spellcheck="false" autocomplete="off" {{if $d.HasSecret}}placeholder="Enregistré. Laisse vide pour le garder"{{else}}required{{end}}></textarea></label>
     <label class="field"><span class="field-label">Identifiant du dossier</span><input name="folder" value="{{print $in.Folder}}" maxlength="200" required></label>
@@ -19,13 +19,23 @@
     {{else if $i.Has "dir"}}
     <label class="field"><span class="field-label">Dossier</span><select name="path" required>{{range $d.Folders}}<option value="{{print .}}" {{if eq $in.Path .}}selected{{end}}>{{print .}}</option>{{end}}</select></label>
     {{else}}
-    <label class="field"><span class="field-label">{{$i.Secret}}</span><input type="password" name="token" autocomplete="new-password" maxlength="4000" {{if $d.HasSecret}}placeholder="Enregistré. Laisse vide pour le garder"{{else}}required{{end}}></label>
+    <label class="field"><span class="field-label">{{$i.Secret}}</span><input type="password" name="token" autocomplete="new-password" maxlength="4000" {{if $d.HasSecret}}placeholder="Enregistré. Laisse vide pour le garder"{{else if not $i.Optional}}required{{end}}></label>
+    {{end}}
+    {{if $i.Has "loki"}}
+    <label class="field"><span class="field-label">Étiquette de la machine (vide : trouvée par Cairn)</span><input name="host_label" value="{{print $in.HostLabel}}" placeholder="host" maxlength="100"></label>
+    <label class="field"><span class="field-label">Étiquette du service (vide : trouvée par Cairn)</span><input name="service_label" value="{{print $in.ServiceLabel}}" placeholder="unit" maxlength="100"></label>
+    <label class="field"><span class="field-label">Espace Loki, si tu en as plusieurs (facultatif)</span><input name="tenant" value="{{print $in.Tenant}}" maxlength="150"></label>
     {{end}}
     {{if $i.Has "s3"}}
     <label class="field"><span class="field-label">Bucket</span><input name="bucket" value="{{print $in.Bucket}}" maxlength="200" required></label>
     <label class="field"><span class="field-label">Dossier dans le bucket (facultatif)</span><input name="prefix" value="{{print $in.Prefix}}" maxlength="500"></label>
     <label class="field"><span class="field-label">Région (facultatif)</span><input name="region" value="{{print $in.Region}}" maxlength="60"></label>
     <label class="field"><span class="field-label">Forme des adresses</span><select name="addressing"><option value="">Automatique</option><option value="path" {{if eq $in.Addressing "path"}}selected{{end}}>serveur/bucket</option><option value="virtual" {{if eq $in.Addressing "virtual"}}selected{{end}}>bucket.serveur</option></select></label>
+    {{end}}
+    {{if $i.Has "discord"}}
+    <label class="field"><span class="field-label">Identifiant du serveur Discord</span><input name="guild" value="{{print $in.Guild}}" inputmode="numeric" maxlength="20" required></label>
+    <label class="field"><span class="field-label">Identifiants des catégories ou salons de tickets</span><input name="channels" value="{{print $in.Channels}}" maxlength="500" required></label>
+    <p class="hint field-full">{{icon "code"}}<span>Dans Discord, active le mode développeur (Paramètres, Avancés), puis fais un clic droit sur le serveur ou la catégorie et choisis « Copier l'identifiant ». Sépare plusieurs identifiants par des virgules.</span></p>
     {{end}}
     {{if $i.Has "panel"}}<label class="field"><span class="field-label">Panel utilisé derrière (facultatif)</span><select name="panel_type"><option value="">Aucun ou plusieurs</option><option value="pterodactyl" {{if eq $in.PanelType "pterodactyl"}}selected{{end}}>Pterodactyl</option><option value="pelican" {{if eq $in.PanelType "pelican"}}selected{{end}}>Pelican</option>{{if and $in.PanelType (ne $in.PanelType "pterodactyl") (ne $in.PanelType "pelican")}}<option value="{{print $in.PanelType}}" selected>{{print $in.PanelType}}</option>{{end}}</select></label>{{end}}
     {{if $i.Has "account"}}<label class="field"><span class="field-label">Identifiant du compte (facultatif)</span><input name="account" value="{{print $in.Account}}" maxlength="64"></label>{{end}}

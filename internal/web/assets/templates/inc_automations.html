@@ -1,0 +1,21 @@
+{{define "automationRuns"}}
+{{if .}}
+<div class="table-wrap">
+<table class="table auto-table">
+  <thead><tr><th>Moment</th><th>Automatisation</th><th>Ce que Cairn a vu</th><th>Envoi</th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td class="nowrap">{{datetime .At}}</td>
+    <td class="wrap"><span class="strong">{{print .RuleName}}</span>{{if .Over}}<span class="sub">Retour à la normale</span>{{else if .Reminder}}<span class="sub">Rappel : toujours en cours</span>{{end}}</td>
+    <td class="wrap">{{range .Lines}}<span class="sub">{{print .}}</span>{{end}}</td>
+    <td class="wrap small"><span class="badge badge-{{.Tone}}">{{.Label}}</span>{{if .NoChannel}}<span class="sub">Aucune alerte n'était réglée.</span>{{end}}{{with .To}}<span class="sub">Reçu par {{names .}}</span>{{end}}{{if and .Left (ne (print .Status) "pending")}}<span class="sub">Pas reçu par {{names .Left}}</span>{{end}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<div class="empty">{{icon "history"}}<p>Rien pour l'instant.</p></div>
+{{end}}
+{{end}}

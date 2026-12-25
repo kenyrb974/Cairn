@@ -45,7 +45,7 @@
   <section class="card">
     <header class="card-head"><h2>Erreurs de collecte</h2></header>
     {{if $d.Errors}}
-    <ul class="list">{{range $d.Errors}}<li><span class="dot dot-bad" aria-hidden="true"></span><span class="list-main"><strong>{{.Source}}</strong><span class="sub">{{.Err}}</span></span></li>{{end}}</ul>
+    <ul class="list">{{range $d.Errors}}<li><span class="dot dot-bad" aria-hidden="true"></span><span class="list-main"><strong>{{.Source}}</strong><span class="sub">{{.Err}}</span></span>{{if explains $.Viewer}}<a class="btn btn-ghost btn-sm" href="/assistant?objet=source:{{pathEsc .Source}}">{{icon "bulb"}}Expliquer</a>{{end}}</li>{{end}}</ul>
     {{else}}<div class="empty">{{icon "check"}}<p>Toutes les sources ont répondu.</p></div>{{end}}
   </section>
 </div>

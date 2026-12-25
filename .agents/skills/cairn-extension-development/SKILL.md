@@ -14,6 +14,7 @@ des lignes JSON-RPC 2.0 sur l'entrée et la sortie standard (contrat `v1`). Elle
 |---|---|
 | Lire un nouveau panel, une facturation, un DNS | adaptateur (`cairn-adapter-development`) : une extension ne peut pas encore être une source |
 | Page, bloc du tableau de bord, réponse d'API, réaction à un événement, travail régulier | extension |
+| Page pour les clients, dans l'espace client | extension avec `portal:page`, un programme lancé par client |
 | Suspendre, modifier un système, lire la comptabilité ou les comptes | impossible par extension : aucune permission n'existe |
 | Outil externe qui interroge Cairn | API `/api/v1` (`cairn-core`) |
 
@@ -68,6 +69,7 @@ ne l'affiche pas et ne la mets pas dans un dépôt. Publier une version sur GitH
 | Réponses aux demandes de l'extension | `internal/extension/host.go` |
 | Événements | `internal/extension/events.go` |
 | Contrôle des pages et des droits de qui regarde | `internal/extension/view.go`, `internal/web/extensions.go` |
+| Page d'un client, dans l'espace client | `internal/extension/portal.go`, `internal/portal/extension.go` |
 | Requêtes sortantes | `internal/extension/fetch.go` |
 | Archives et signatures | `internal/extension/archive.go`, `internal/extension/pack.go` |
 | Isolation par plateforme | `internal/extension/sandbox` |
@@ -78,6 +80,7 @@ Invariants :
 - **`v1` ne fait que grandir** : on ajoute un champ, un événement ou un type de bloc, on ne renomme et on ne retire rien.
 - `Admin` écrit en base ce que veut l'administrateur ; `Supervisor`, dans `cairn web`, l'applique. Console et commandes passent par `Admin`.
 - Chaque demande vérifie le jeton **puis** la permission. Une donnée nouvelle a sa permission, sa phrase d'approbation et son droit de console (`consolePerms`).
+- Le programme lancé pour un client ne reçoit que ses données : n'y ajoute ni inventaire, ni stockage, ni permission (`portalPerm`).
 - Aucune permission d'écriture, de comptabilité, de compte ou de secret sans décision de la personne, notée dans `docs/DESIGN.md`.
 - Tout ce qui vient d'une extension est hostile : taille, nombre et délai bornés, texte seulement.
 - Sans isolation complète, Cairn refuse de lancer. Ne transforme pas ce refus en avertissement.

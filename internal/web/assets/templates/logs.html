@@ -1,0 +1,51 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if not $d.Account}}
+<section class="card empty">{{icon "lock"}}<p>Les logs demandent un compte.</p><p class="muted small">Ils contiennent des données personnelles : Cairn doit savoir qui les lit. Crée ton compte avec <code>cairn user add</code>, puis connecte-toi.</p></section>
+{{else if not $d.Sources}}
+<section class="card empty">{{icon "terminal"}}<p>Aucun système de logs n'est branché.</p><p class="muted small">Cairn cherche dans Loki, là où tes machines envoient déjà leurs logs, et n'en garde aucune copie. Guide d'installation : <code>docs/LOGS.md</code>.</p></section>
+{{else}}
+<form class="filters" method="get" action="/infra/logs" role="search">
+  {{if gt (len $d.Sources) 1}}<label class="field"><span class="field-label">Loki</span><select name="source">{{template "options" $d.Sources}}</select></label>{{end}}
+  <label class="field field-grow"><span class="field-label">Texte cherché</span>{{icon "search"}}<input type="search" name="q" value="{{print $d.Q}}" placeholder="timeout &quot;out of memory&quot;" maxlength="200"></label>
+  <label class="field"><span class="field-label">Machine</span><select name="machine">{{template "options" $d.Machines}}</select></label>
+  <label class="field"><span class="field-label">Service</span><select name="service">{{template "options" $d.Services}}</select></label>
+  <label class="field"><span class="field-label">Lignes</span><select name="niveau">{{template "options" $d.Levels}}</select></label>
+  <label class="field"><span class="field-label">Période</span><select name="periode">{{template "options" $d.Periods}}</select></label>
+  <button class="btn" type="submit">{{icon "search"}}Chercher</button>
+  <details class="log-more"{{if or $d.From $d.Personal}} open{{end}}><summary class="small muted">Dates précises et données personnelles</summary>
+    <div class="filters">
+      <label class="field"><span class="field-label">Début, avec « Entre deux dates »</span><input type="datetime-local" step="1" name="debut" value="{{$d.From}}"></label>
+      <label class="field"><span class="field-label">Fin (vide : maintenant)</span><input type="datetime-local" step="1" name="fin" value="{{$d.To}}"></label>
+      <label class="check filter-check"><input type="checkbox" name="perso" value="1"{{if $d.Personal}} checked{{end}}><span>Afficher adresses IP, e-mails et noms</span></label>
+    </div>
+  </details>
+</form>
+{{template "formError" $d.Error}}
+{{if $d.Searched}}
+<section class="card flush">
+  <header class="card-head"><h2>Lignes trouvées, les plus récentes d'abord</h2><span class="muted small">{{datetime $d.Start}} → {{datetime $d.End}}</span></header>
+  {{if $d.Lines}}
+  <div class="table-wrap">
+  <table class="table log-table">
+    <thead><tr><th>Quand</th><th>Où</th><th>Ligne</th></tr></thead>
+    <tbody>
+    {{range $d.Lines}}
+    <tr>
+      <td class="nowrap mono"><a href="{{.Around}}" title="Voir ce qui s'est passé juste avant et juste après">{{.When}}</a></td>
+      <td><span class="strong">{{print .Machine}}</span><span class="sub">{{print .Service}}</span></td>
+      <td class="log-text">{{range .Parts}}{{if .Hit}}<mark>{{print .Text}}</mark>{{else}}{{print .Text}}{{end}}{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <div class="empty">{{icon "search"}}<p>Aucune ligne ne correspond.</p><p class="muted small">Essaie une période plus longue ou moins de mots : chaque ligne doit les contenir tous.</p></div>
+  {{end}}
+</section>
+<div class="pager"><span class="muted">{{len $d.Lines}} ligne(s) sur cette page, {{$d.Hidden}} valeur(s) masquée(s)</span>{{with $d.Next}}<span class="pager-links"><a class="btn btn-ghost" href="{{.}}" rel="next">Lignes plus anciennes</a></span>{{end}}</div>
+{{end}}
+<p class="hint">{{icon "shield"}}<span>Les mots de passe et jetons reconnus sont toujours masqués, mais aucun masquage n'est parfait : relis avant de copier une ligne ailleurs. Chaque recherche est notée dans l'historique : qui, quand et sur quelle machine, sans le texte cherché.</span></p>
+{{end}}
+{{end}}

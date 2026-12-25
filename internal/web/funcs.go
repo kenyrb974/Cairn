@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"html/template"
+	"maps"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -55,6 +56,8 @@ func (s *Server) funcs() template.FuncMap {
 			}
 			return m
 		},
+		"explains":  s.canExplain,
+		"stay":      stayLabel,
 		"live":      func() bool { return s.Operator != nil },
 		"has":       func(list []string, v string) bool { return slices.Contains(list, v) },
 		"truncate":  truncate,
@@ -75,7 +78,10 @@ func (s *Server) funcs() template.FuncMap {
 		"stageLabel":   func(st status.Stage) string { return stageLabels[st] },
 		"noticeKind":   func(k status.Kind) string { return kindLabels[k] },
 		"banners":      s.consoleBanners,
-		"names":        func(list []string) string { return strings.Join(list, ", ") }, // written by operators: never translated
+		// "chloe-smp : text of an anomaly": the name is printed, the text translated
+		"lineName": func(l string) string { return l[:lineText(l)] },
+		"lineText": func(l string) string { return l[lineText(l):] },
+		"names":    func(list []string) string { return strings.Join(list, ", ") }, // written by operators: never translated
 		// extensions: what they wrote is printed, never translated
 		"extTone": func(t string) string {
 			if t == "error" {
@@ -121,6 +127,7 @@ func (s *Server) funcs() template.FuncMap {
 // in Go are translated, dates follow the language.
 func (s *Server) funcsFor(lang string) template.FuncMap {
 	m := s.funcs()
+	maps.Copy(m, s.Brand.Funcs())
 	c := catalogs[lang]
 	m["lang"] = func() string { return lang }
 	m["tr"] = func(v any) any { return v }
@@ -128,7 +135,7 @@ func (s *Server) funcsFor(lang string) template.FuncMap {
 		return m
 	}
 	m["tr"] = c.value
-	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "stateLabel", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "powerLabel", "machineType", "hostMethod", "problemLabel", "missing", "rates", "sizeGB"} {
+	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "stateLabel", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "powerLabel", "machineType", "hostMethod", "problemLabel", "lineText", "stay", "missing", "rates", "sizeGB"} {
 		if fn, ok := m[name]; ok {
 			m[name] = translated(fn, c)
 		}
@@ -233,7 +240,9 @@ var systemNames = map[string]string{
 	"s3":                  "S3",
 	"gdrive":              "Google Drive",
 	"dir":                 "Dossier",
+	"discord":             "Discord",
 	"cloudflare":          "Cloudflare",
+	"loki":                "Loki",
 	"plesk":               "Plesk",
 	"cpanel":              "cPanel",
 	"directadmin":         "DirectAdmin",
@@ -264,6 +273,10 @@ func kindLabel(k core.Kind) string {
 		return "Réseau"
 	case core.KindBackup:
 		return "Sauvegardes"
+	case core.KindSupport:
+		return "Support"
+	case core.KindLogs:
+		return "Logs"
 	case core.KindManual:
 		return "Saisie dans Cairn"
 	}

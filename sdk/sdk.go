@@ -44,6 +44,10 @@ type Extension struct {
 	// Page and Widget describe what the console shows.
 	Page   func(ctx context.Context, c *Cairn, p protocol.PageParams) (*protocol.View, error)
 	Widget func(ctx context.Context, c *Cairn, p protocol.PageParams) (*protocol.View, error)
+	// Portal describes the page of one customer in the customer portal. It
+	// runs in a process of its own for each customer, where only p, the
+	// settings and Fetch are available; Start and Stop do not run there.
+	Portal func(ctx context.Context, c *Cairn, p protocol.PortalParams) (*protocol.View, error)
 	// API answers GET /api/v1/extensions/ID/data/... with any value that
 	// encoding/json accepts. ErrNotFound for an unknown path.
 	API func(ctx context.Context, c *Cairn, p protocol.APIParams) (any, error)
@@ -123,7 +127,7 @@ func Serve(ctx context.Context, e Extension, r io.Reader, w io.Writer) error {
 			// this loop reads.
 			go func() {
 				var err error
-				if e.Start != nil {
+				if e.Start != nil && !c.Info.Portal {
 					err = safely(func() error { return e.Start(ctx, c) })
 				}
 				c.answer(m.ID, protocol.InitializeResult{APIVersion: protocol.Version}, err)
@@ -132,7 +136,7 @@ func Serve(ctx context.Context, e Extension, r io.Reader, w io.Writer) error {
 			c.answer(m.ID, nil, &protocol.Error{Code: protocol.CodeInvalidRequest, Message: "initialize first"})
 		case m.Method == protocol.MethodShutdown:
 			go func() {
-				if e.Stop != nil {
+				if e.Stop != nil && !c.Info.Portal {
 					_ = safely(func() error { e.Stop(ctx, c); return nil })
 				}
 				c.answer(m.ID, struct{}{}, nil)
@@ -203,6 +207,15 @@ func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message,
 			return nil, unknown
 		}
 		return e.API(ctx, c, p)
+	case protocol.MethodPortal:
+		var p protocol.PortalParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, err
+		}
+		if e.Portal == nil {
+			return nil, unknown
+		}
+		return e.Portal(ctx, c, p)
 	case protocol.MethodPage, protocol.MethodWidget:
 		var p protocol.PageParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {

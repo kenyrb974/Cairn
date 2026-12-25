@@ -16,7 +16,7 @@ func TestSettingsInEnglish(t *testing.T) {
 	files, _ := filepath.Glob("settings*.go")
 	more, _ := filepath.Glob("../settings/*.go")
 	typed, _ := filepath.Glob("manual*.go")
-	files = append(files, typed...)
+	files = append(append(files, typed...), "selfbackup.go")
 	c := catalogs["en"]
 	for _, path := range append(files, more...) {
 		if strings.HasSuffix(path, "_test.go") {

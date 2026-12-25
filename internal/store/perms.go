@@ -13,6 +13,7 @@ import (
 const (
 	PermIssues    = "issues"    // drift findings, all areas together
 	PermCustomers = "customers" // customers and services; write: suspend, unsuspend
+	PermTickets   = "tickets"   // support tickets and their messages; write: tie one to a customer
 	PermFinance   = "finance"   // profitability, ledger, payments, machine costs; write: entries, import
 	PermInfra     = "infra"     // servers, nodes, VMs, backups; write: refresh, direct panel action
 	PermNetwork   = "network"   // DNS, tunnels; write: linking accounts
@@ -24,6 +25,14 @@ const (
 	PermSettings  = "settings"  // configuration: sources, tasks, alerts, finance; administrators only
 	// Installed extensions; write: install, approve, configure, remove.
 	PermExtensions = "extensions"
+	// Automations; write: create, change, remove. A rule also asks for the
+	// right to read what it watches.
+	PermAutomations = "automations"
+	// AI assistant; write: ask for an explanation (it costs money and sends text out).
+	PermAssistant = "assistant"
+	// Search in the logs of the machines: they hold personal data, so this
+	// is apart from infra. Reading is all there is.
+	PermLogs = "logs"
 )
 
 const writeSuffix = ":write"
@@ -62,14 +71,14 @@ var Roles = slices.Concat(JobRoles, AreaRoles)
 // rolePerms is the whole access table. Admin is absent: it holds every
 // permission, those added later included.
 var rolePerms = map[string][]string{
-	RoleCEO: {PermIssues, PermCustomers + writeSuffix, PermFinance + writeSuffix, PermInfra, PermNetwork,
-		PermStatus + writeSuffix, PermAudit, PermSources, PermUsers, PermExtensions},
+	RoleCEO: {PermIssues, PermCustomers + writeSuffix, PermTickets + writeSuffix, PermFinance + writeSuffix, PermInfra, PermNetwork,
+		PermStatus + writeSuffix, PermAudit, PermSources, PermUsers, PermExtensions, PermAutomations + writeSuffix, PermAssistant + writeSuffix},
 	RoleAccountant: {PermCustomers, PermFinance + writeSuffix},
-	RoleStaff:      {PermIssues, PermCustomers + writeSuffix, PermInfra, PermNetwork, PermStatus + writeSuffix},
-	RoleTech:       {PermIssues, PermInfra + writeSuffix, PermNetwork + writeSuffix, PermStatus + writeSuffix, PermSources},
+	RoleStaff:      {PermIssues, PermCustomers + writeSuffix, PermTickets + writeSuffix, PermInfra, PermNetwork, PermStatus + writeSuffix, PermAssistant + writeSuffix},
+	RoleTech:       {PermIssues, PermInfra + writeSuffix, PermNetwork + writeSuffix, PermStatus + writeSuffix, PermSources, PermAutomations + writeSuffix, PermAssistant + writeSuffix, PermLogs},
 
 	RoleBilling: {PermIssues, PermCustomers + writeSuffix, PermFinance + writeSuffix},
-	RoleInfra:   {PermIssues, PermInfra + writeSuffix, PermStatus + writeSuffix},
+	RoleInfra:   {PermIssues, PermInfra + writeSuffix, PermStatus + writeSuffix, PermAutomations + writeSuffix},
 	RoleNetwork: {PermIssues, PermNetwork + writeSuffix},
 }
 

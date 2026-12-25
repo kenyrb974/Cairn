@@ -16,9 +16,13 @@ import (
 // providers. It says who may be asked, never who may enter: that is the
 // identities linked to the accounts (store.Identity).
 type SignIn struct {
-	URL       string           `json:"url"` // of the console, without a path
+	URL       string           `json:"url"` // of the console: a host name, or ConsolePath under it
 	Providers []SignInProvider `json:"providers,omitempty"`
 }
+
+// ConsolePath is where the console answers on a name shared with the
+// customer portal.
+const ConsolePath = "/admin"
 
 type SignInProvider struct {
 	ID       string `json:"id"` // in addresses, never changes
@@ -82,12 +86,20 @@ func (m *Manager) saveSignIn(ctx context.Context, s SignIn, version int, by stri
 
 // PrepareSignInURL checks the address of the console.
 func (m *Manager) PrepareSignInURL(raw string) (string, error) {
+	raw, under := strings.CutSuffix(strings.TrimSuffix(strings.TrimSpace(raw), "/"), ConsolePath)
 	check := tenant.Settings{PublicURL: raw} // same rules as the customer portal
 	if err := check.Validate(); err != nil {
 		return "", UserError(err.Error())
 	}
+	if under && check.PublicURL == "" {
+		check.PublicURL = ConsolePath // refused: no host name
+		return "", UserError(check.Validate().Error())
+	}
 	if check.PublicURL == "" && len(m.State().SignIn.Providers) > 0 {
 		return "", ErrSignInUsed
+	}
+	if under {
+		return check.PublicURL + ConsolePath, nil
 	}
 	return check.PublicURL, nil
 }

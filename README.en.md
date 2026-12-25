@@ -112,10 +112,11 @@ Minimum key rights:
 
 | System | Read (inventory, stats, drift) | Also for suspend / unsuspend |
 |---|---|---|
-| ClientXCMS | `customers:index`, `services:index` | `services:suspend`, `services:unsuspend` |
+| ClientXCMS | `customers:index`, `services:index`; `tickets:index`, `tickets:show` for tickets | `services:suspend`, `services:unsuspend` |
 | Pterodactyl / Pelican | Application key with read on servers, nodes, allocations, users | write on servers |
 | WHMCS | API role limited to `GetClients`, `GetClientsProducts`, restricted by IP | `ModuleSuspend`, `ModuleUnsuspend` |
 | Cloudflare | `Zone Read`, `DNS Read` and `Cloudflare Tunnel Read`; `account` is optional, the account is found from the zones | — (nothing is written to Cloudflare) |
+| Loki | None when it runs on the same machine; otherwise the password of the reverse proxy, read access. See [docs/LOGS.md](docs/LOGS.md) (in French) | — (read-only) |
 | Proxmox VE | API token with privilege separation, `PVEAuditor` role on `/`; variable in the form `user@realm!tokenid=secret` | — (no action in v1) |
 | MongoDB | — | dedicated user, `readWrite` role on the `cairn` database only |
 
@@ -159,6 +160,12 @@ Additional permissions: `invoices:index` for ClientXCMS, `GetInvoices` and `GetI
 collaborators, plus a read-only API. Each customer only sees what is theirs, and the console never needs to be public.
 Sign-in by password or with an OpenID Connect provider. Setup: [docs/PORTAL.md](docs/PORTAL.md) (in French).
 
+## Your own version
+
+Set your name, logo and colour in the console (Settings, Configuration, Appearance). To repeat the same setup elsewhere, with your
+extensions and default settings, keep it all in a folder: a distribution. The code of Cairn does not change, so updates keep coming.
+Guide: [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) (in French).
+
 ## Extensions
 
 An extension adds a page, a dashboard block, an API route or a reaction to events. It is a separate, isolated program
@@ -166,6 +173,22 @@ that only reads what you approve and cannot change your systems through Cairn.
 Install one from the console (Settings, Extensions) or with `cairn extensions`.
 
 Using them: [docs/EXTENSIONS.md](docs/EXTENSIONS.md). Writing one: [docs/EXTENSION-SDK.md](docs/EXTENSION-SDK.md) (both in French).
+
+## Backing up Cairn itself
+
+Settings › Cairn backup: an encrypted copy of the database, keys, files and extensions, every night and on demand. Each copy is read back before it is kept.
+A restore checks the file, shows what changes and keeps a copy of the current state. Details (in French): [docs/RESTORE.md](docs/RESTORE.md).
+
+```sh
+go run ./cmd/cairn selfbackup create             # back up now
+go run ./cmd/cairn selfbackup verify  <file>     # reads everything, changes nothing
+go run ./cmd/cairn selfbackup restore <file>     # Cairn stopped; shows the plan, then asks
+```
+
+## Explain an outage
+
+An AI model of your choice, local or online, suggests possible causes from a log or an issue. It is off by default, you read the
+masked text before anything is sent, and it can take no action. Details: [docs/ASSISTANT.md](docs/ASSISTANT.md) (in French).
 
 ## Scheduled tasks and overdue suspension
 
@@ -209,6 +232,7 @@ Each account has a role, and its menu only shows what concerns it. The server ch
 | Action history | see | | | |
 | Connected systems | see | | | see |
 | Team and roles | see | | | |
+| AI explanations | ask | | ask | ask |
 | API tokens | | | | |
 
 Search and the Changes page are open to every account, but only show what the role may see.
@@ -236,6 +260,11 @@ Settings › Configuration › Systems, or in an environment variable named by `
 
 **Room left.** Technical › Room left adds up the memory and disk sold on each Pterodactyl or Pelican node, says how many
 servers of a given size still fit, and recommends the node for the next one.
+
+**Growth.** Customers › Growth shows, month by month, the customers and services that came and left, the share of customers kept, how
+long they have been here and the latest departures. Cairn keeps one count per month and billing system, even when `inventory_ttl` deletes the
+inventories: nothing is shown before the first count. Amounts (renewals, first payments), taken from the receipts book, need access to
+accounting.
 
 **Two-factor login.** Each account can turn it on in My account: scan the QR code with an authenticator app, then
 sign-in asks for a 6-digit code after the password. Ten single-use recovery codes are shown once. Lost phone: another
@@ -320,7 +349,7 @@ The audit log names the author `api:<token name>/<id>`. API error messages are i
 ## Alerts
 
 Cairn warns you on Discord, Telegram, by email or on any webhook when a serious issue appears (`drift`), a source stops
-answering (`source`), or an action or scheduled task fails (`action`), or a bill of yours is due soon or late (`due`), and again when issues and sources are back to normal.
+answering (`source`), an action or scheduled task fails (`action`), a bill of yours is due soon or late (`due`), or a domain name or certificate is about to expire (`expiry`), and again when issues and sources are back to normal.
 Channels are set in the console, or declared in the `alerts` section of `cairn.json` (see `cairn.example.json`); secrets stay in environment variables.
 A problem is sent once, then again every `repeat` (6 h by default, `"0"` for never). Messages are in French for now.
 
@@ -328,6 +357,12 @@ A problem is sent once, then again every `repeat` (6 h by default, `"0"` for nev
 go run ./cmd/cairn alert test                 # sends a test message to every channel
 go run ./cmd/cairn web -refresh 15m           # watches continuously
 ```
+
+## Automations
+
+Your own rules, written in the console (Settings, Automations): "when a backup fails, write to Discord", with a threshold,
+a duration, hours, a trial that sends nothing and a history. They send messages and nothing else.
+Details: [docs/AUTOMATIONS.md](docs/AUTOMATIONS.md) (in French).
 
 ## License
 
