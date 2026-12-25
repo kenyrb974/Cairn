@@ -39,7 +39,6 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | --- | --- | --- |
 | **P0. Base stable** | Essai réel de chaque connecteur sur un système de test : WHMCS, Pelican, Proxmox, PBS, Cloudflare, S3, Google Drive | Un accès de test par système |
 | P0 | Alertes, assistant IA, tickets Discord et pages d'extension de l'espace client essayés en vrai | Une clé ou un jeton de test |
-| P0 | Inventaire séparé par client pour l'espace client, pour que son compte MongoDB ne lise plus tout | |
 | P0 | Première version officielle, avec SBOM et binaires signés | Les lignes au-dessus |
 | **P1. Supervision** | Mesures de processeur, mémoire, disque et réseau, avec historique ; d'abord par les API déjà reliées (Proxmox, panels) | P0 |
 | P1 | Seuils, saturation, prévision des besoins | Historique des mesures |
@@ -73,7 +72,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 
 - Espace client : pas de double authentification ni d'e-mail.
 - Deux `cairn web` sur la même base : le second attend pour les tâches de fond, mais sa console peut agir en même temps que la première. `cairn tasks run`, lancé à la main, n'attend pas non plus.
-- Le compte MongoDB réduit de l'espace client lit l'inventaire entier (tous les clients) : la séparation entre clients est faite par le programme, pas par la base.
+- Le compte MongoDB réduit de l'espace client lit un document qui couvre tous les clients (`portal_index`, sans donnée interne) : la séparation entre clients est faite par le programme, pas par la base.
 - Les secrets de double authentification des comptes sont chiffrés avec `cairn.key` : sans cette clé, seuls les codes de secours ou `cairn user 2fa-off` rouvrent un compte.
 - Le journal d'audit de la console montre 1 000 lignes au plus, sans pagination.
 - L'import WHMCS relit chaque facture à chaque passage ; une suspension relit toutes les sources.

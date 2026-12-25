@@ -209,6 +209,11 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			}
 			loops.Go(func() { turn.keep(ctx) })
 			reportInterrupted(st, srv.Alerts, logf)
+			if ps, ok := st.(interface{ PublishPortal(context.Context) error }); ok { // an update may change what the portal reads
+				if err := ps.PublishPortal(ctx); err != nil && ctx.Err() == nil {
+					logf("espace client : données non préparées, nouvel essai à la prochaine lecture de l'inventaire : %v", err)
+				}
+			}
 			loops.Go(func() { srv.WatchStatus(ctx) }) // availability shown on the status page
 			loops.Go(func() { srv.WatchGrowth(ctx) })
 			loops.Go(func() { sched.Loop(ctx) })

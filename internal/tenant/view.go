@@ -1,6 +1,7 @@
 package tenant
 
 import (
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"slices"
@@ -10,22 +11,101 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 )
 
-// Index is one inventory, prepared once and shared by every request. It
-// has no exported way to its content but View.
-type Index struct {
-	inv      *core.Inventory
-	hosts    map[string][]core.Host // by service
-	backups  map[string][]core.Backup
-	coverage map[string]core.BackupCoverage
-	servers  map[string]core.Server
-	links    map[string]core.Link // safe ones, by service
+// Index is what the portal knows of one inventory: for each customer, their
+// services as they may see them. NewIndex leaves the rest of the inventory
+// out (machines, private addresses, storage places, tunnels, e-mail
+// addresses): the console saves an Index, and the portal reads nothing
+// else. It has no exported way to its content but View.
+type Index struct{ d indexData }
+
+// indexFormat changes with the meaning of indexData, which is stored.
+const indexFormat = 1
+
+// ErrFormat: the index was saved by another version of Cairn. The console
+// of this version saves it again when it starts.
+var ErrFormat = errors.New("index of the customer portal saved by another version")
+
+type indexData struct {
+	Format    int             `json:"format"`
+	At        time.Time       `json:"at"`
+	Partial   bool            `json:"partial,omitempty"`
+	Customers []indexCustomer `json:"customers"`
+	Services  []indexService  `json:"services"`
+}
+
+type indexCustomer struct {
+	Ref   string `json:"ref"`
+	Name  string `json:"name"`
+	Email string `json:"email,omitempty"` // hash: only compared, never shown
+}
+
+type indexService struct {
+	Ref      string        `json:"ref"`
+	Customer string        `json:"customer"`
+	Show     Service       `json:"show"` // ID and Backups.Late are left to View
+	MaxAge   time.Duration `json:"max_age,omitempty"`
+}
+
+func (ix *Index) MarshalJSON() ([]byte, error) { return json.Marshal(ix.d) }
+
+func (ix *Index) UnmarshalJSON(b []byte) error {
+	var v struct {
+		Format int `json:"format"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	if v.Format != indexFormat {
+		return ErrFormat
+	}
+	return json.Unmarshal(b, &ix.d)
 }
 
 // NewIndex prepares an inventory. manual are the hostnames attached to a
 // service by hand (hostname -> SourceRef string).
 func NewIndex(inv *core.Inventory, manual map[string]string) *Index {
-	ix := &Index{inv: inv, hosts: map[string][]core.Host{}, backups: map[string][]core.Backup{}, coverage: map[string]core.BackupCoverage{},
-		servers: map[string]core.Server{}, links: map[string]core.Link{}}
+	src := newSource(inv, manual)
+	ix := &Index{d: indexData{Format: indexFormat, At: inv.CollectedAt, Partial: len(inv.Errors) > 0}}
+	for _, c := range inv.Customers {
+		ix.d.Customers = append(ix.d.Customers, indexCustomer{Ref: c.Ref.String(), Name: firstOf(c.Name, c.Email), Email: emailHash(c.Email)})
+	}
+	for _, s := range inv.Services {
+		if owner := src.owner(s); owner != "" {
+			show, maxAge := src.service(s)
+			ix.d.Services = append(ix.d.Services, indexService{Ref: s.Ref.String(), Customer: owner, Show: show, MaxAge: maxAge})
+		}
+	}
+	return ix
+}
+
+func emailHash(email string) string {
+	if email = strings.ToLower(strings.TrimSpace(email)); email == "" {
+		return ""
+	}
+	return Hash("email|" + email)
+}
+
+// source is a whole inventory, only held while NewIndex sorts it.
+type source struct {
+	hosts     map[string][]core.Host // by service
+	backups   map[string][]core.Backup
+	coverage  map[string]core.BackupCoverage
+	servers   map[string]core.Server
+	links     map[string]core.Link       // safe ones, by service
+	customers map[string]bool            // by reference
+	emails    map[string][]core.Customer // by system, instance and address
+}
+
+func newSource(inv *core.Inventory, manual map[string]string) *source {
+	src := &source{hosts: map[string][]core.Host{}, backups: map[string][]core.Backup{}, coverage: map[string]core.BackupCoverage{},
+		servers: map[string]core.Server{}, links: map[string]core.Link{}, customers: map[string]bool{}, emails: map[string][]core.Customer{}}
+	for _, c := range inv.Customers {
+		src.customers[c.Ref.String()] = true
+		if h := emailHash(c.Email); h != "" {
+			k := emailKey(c.Ref, h)
+			src.emails[k] = append(src.emails[k], c)
+		}
+	}
 	dedicated := map[string][]netip.Addr{}
 	for _, s := range inv.Services {
 		dedicated[s.Ref.String()] = s.IPs
@@ -33,27 +113,31 @@ func NewIndex(inv *core.Inventory, manual map[string]string) *Index {
 	for _, h := range core.ResolveHosts(inv, manual) {
 		if h.Service != nil && trustedHost(h, dedicated[h.Service.String()]) {
 			k := h.Service.String()
-			ix.hosts[k] = append(ix.hosts[k], h)
+			src.hosts[k] = append(src.hosts[k], h)
 		}
 	}
 	for _, b := range inv.Backups {
 		if b.Target != nil {
 			k := b.Target.String()
-			ix.backups[k] = append(ix.backups[k], b)
+			src.backups[k] = append(src.backups[k], b)
 		}
 	}
 	for _, c := range core.Coverage(inv) {
-		ix.coverage[c.Target.String()] = c
+		src.coverage[c.Target.String()] = c
 	}
 	for _, s := range inv.Servers {
-		ix.servers[s.Ref.String()] = s
+		src.servers[s.Ref.String()] = s
 	}
 	for _, l := range inv.Links {
 		if l.Safe() { // a likely link may be someone else's server
-			ix.links[l.Service.String()] = l
+			src.links[l.Service.String()] = l
 		}
 	}
-	return ix
+	return src
+}
+
+func emailKey(r core.SourceRef, hash string) string {
+	return r.System + ":" + r.Instance + ":" + hash
 }
 
 // trustedHost: a customer often chooses the name of their service. A rule
@@ -140,85 +224,88 @@ func ID(ref string) string { return Hash("service|" + ref)[:16] }
 // View returns what an access opens. The caller has checked, on this very
 // request, that the access is valid.
 func (ix *Index) View(a Access, now time.Time) (*View, error) {
-	owner, err := ix.customer(a.Customer)
-	if err != nil {
-		return nil, err
+	i := slices.IndexFunc(ix.d.Customers, func(c indexCustomer) bool { return c.Ref == a.Customer })
+	if i < 0 {
+		return nil, ErrNoCustomer
 	}
-	v := &View{Name: firstOf(owner.Name, owner.Email), At: ix.inv.CollectedAt, Partial: len(ix.inv.Errors) > 0}
-	for _, s := range ix.inv.Services {
-		if ix.owns(owner, s) && a.service(s.Ref.String()) {
-			v.Services = append(v.Services, ix.service(s, now))
+	v := &View{Name: ix.d.Customers[i].Name, At: ix.d.At, Partial: ix.d.Partial}
+	for _, s := range ix.d.Services {
+		if s.Customer == a.Customer && a.service(s.Ref) {
+			v.Services = append(v.Services, s.view(now))
 		}
 	}
 	return v, nil
 }
 
-func (ix *Index) customer(ref string) (core.Customer, error) {
-	for _, c := range ix.inv.Customers {
-		if c.Ref.String() == ref {
-			return c, nil
+// view is a copy: the index is shared by every request.
+func (s indexService) view(now time.Time) Service {
+	out := s.Show
+	out.ID, out.ref = ID(s.Ref), s.Ref
+	out.Hosts, out.Backups.List = slices.Clone(out.Hosts), slices.Clone(out.Backups.List)
+	c := core.BackupCoverage{Covered: out.Backups.Known, MaxAge: s.MaxAge}
+	if out.Backups.LastOK != nil {
+		c.LastOK = &core.Backup{CreatedAt: *out.Backups.LastOK}
+	}
+	out.Backups.Late = c.Stale(now)
+	return out
+}
+
+// owner goes by the customer number of the billing system. An inventory
+// read by an earlier Cairn does not have it: the address then decides,
+// when no other customer of that system has it. "" when nobody known has
+// the service.
+func (src *source) owner(s core.Service) string {
+	ref := ""
+	switch {
+	case s.Ref.Manual() || s.CustomerRef != "": // typed in the console: it names its customer, of any system
+		ref = s.CustomerRef
+	case s.CustomerID != "":
+		ref = core.SourceRef{System: s.Ref.System, Instance: s.Ref.Instance, ID: s.CustomerID}.String()
+	default:
+		h := emailHash(s.CustomerEmail)
+		if h == "" {
+			return ""
+		}
+		if same := src.emails[emailKey(s.Ref, h)]; len(same) == 1 {
+			ref = same[0].Ref.String()
 		}
 	}
-	return core.Customer{}, ErrNoCustomer
+	if !src.customers[ref] {
+		return ""
+	}
+	return ref
 }
 
-// owns goes by the customer number of the billing system. An inventory
-// read by an earlier Cairn does not have it: the address then decides,
-// when no other customer of that system has it.
-func (ix *Index) owns(c core.Customer, s core.Service) bool {
-	// Typed in the console: it names its customer, of any system.
-	if s.Ref.Manual() || s.CustomerRef != "" {
-		return s.CustomerRef == c.Ref.String()
-	}
-	if s.Ref.System != c.Ref.System || s.Ref.Instance != c.Ref.Instance {
-		return false
-	}
-	if s.CustomerID != "" {
-		return s.CustomerID == c.Ref.ID
-	}
-	if !sameEmail(s.CustomerEmail, c.Email) {
-		return false
-	}
-	return !slices.ContainsFunc(ix.inv.Customers, func(o core.Customer) bool {
-		return o.Ref != c.Ref && o.Ref.System == c.Ref.System && o.Ref.Instance == c.Ref.Instance && sameEmail(o.Email, c.Email)
-	})
-}
-
-func sameEmail(a, b string) bool {
-	a, b = strings.TrimSpace(a), strings.TrimSpace(b)
-	return a != "" && strings.EqualFold(a, b)
-}
-
-func (ix *Index) service(s core.Service, now time.Time) Service {
+func (src *source) service(s core.Service) (out Service, maxAge time.Duration) {
 	ref := s.Ref.String()
-	out := Service{ID: ID(ref), Name: firstOf(s.Name, s.Product), Product: s.Product, Status: s.Status, Due: s.DueDate, ref: ref}
+	out = Service{Name: firstOf(s.Name, s.Product), Product: s.Product, Status: s.Status, Due: s.DueDate}
 	if strings.Trim(s.Product, "0123456789") == "" {
 		out.Product = ""
 	}
-	for _, h := range ix.hosts[ref] {
+	for _, h := range src.hosts[ref] {
 		out.Hosts = append(out.Hosts, Host{Name: h.Name, Hidden: h.Via == core.ViaTunnel || h.Via == core.ViaProxy, Direct: h.Via == core.ViaDirect})
 	}
-	l, ok := ix.links[ref]
+	l, ok := src.links[ref]
 	if !ok {
-		return out
+		return out, 0
 	}
-	srv, ok := ix.servers[l.Server.String()]
+	srv, ok := src.servers[l.Server.String()]
 	if !ok {
-		return out
+		return out, 0
 	}
 	out.Server = &Server{Name: srv.Name, Suspended: srv.Suspended, Addresses: publicAddresses(srv)}
 	key := srv.Ref.String()
-	c := ix.coverage[key]
-	out.Backups.Known, out.Backups.Late = c.Covered, c.Stale(now)
+	c := src.coverage[key]
+	out.Backups.Known = c.Covered
 	if c.LastOK != nil {
 		at := c.LastOK.CreatedAt
 		out.Backups.LastOK = &at
 	}
-	for _, b := range ix.backups[key] {
+	for _, b := range src.backups[key] {
 		out.Backups.List = append(out.Backups.List, Backup{Name: b.Name, At: b.CreatedAt, Size: b.Size, Status: b.Status, Verified: b.Verified})
 	}
 	slices.SortStableFunc(out.Backups.List, func(a, b Backup) int { return b.At.Compare(a.At) })
-	return out
+	return out, c.MaxAge
 }
 
 func publicAddresses(s core.Server) []string {
@@ -271,12 +358,16 @@ func (v *View) Service(id string) (Service, bool) {
 // CustomerByEmail finds the only customer, of all billing systems, with an
 // address. "" when there is none or more than one.
 func (ix *Index) CustomerByEmail(email string) (ref string) {
-	for _, c := range ix.inv.Customers {
-		if sameEmail(c.Email, email) {
+	h := emailHash(email)
+	if h == "" {
+		return ""
+	}
+	for _, c := range ix.d.Customers {
+		if c.Email == h {
 			if ref != "" {
 				return ""
 			}
-			ref = c.Ref.String()
+			ref = c.Ref
 		}
 	}
 	return ref

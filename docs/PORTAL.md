@@ -75,11 +75,24 @@ environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas 
 - Éteindre, révoquer ou désinstaller l'extension retire ses pages en quelques secondes. Une page qui n'a pas pu être refaite depuis 24 heures
   disparaît aussi. Les échecs sont dans le journal de l'extension.
 
-**Mise à jour d'un espace client déjà installé** : relance `deploy/mongo-portal.js`, qui donne au compte réduit la lecture de `portal_pages`.
-Sans cela, tout marche sauf ces pages, et le journal de `cairn portal` le dit.
+## Mettre à jour un espace client déjà installé
+
+1. Mets à jour la console et démarre-la une fois : elle prépare `portal_index`, ce que l'espace client lit de l'inventaire.
+2. Mets à jour l'espace client.
+3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index` et de `portal_pages`, et perd celle des inventaires
+   entiers.
+
+Sans l'étape 3, l'espace client marche encore, mais son compte lit toujours l'inventaire de tous les clients. Les pages d'extensions
+manquent alors si `portal_pages` n'était pas permis, et le journal de `cairn portal` le dit.
+
+**Revenir en arrière** : une version plus ancienne a besoin de lire les inventaires. Relance le `deploy/mongo-portal.js` de cette version
+avant de la démarrer. Aucune donnée n'est perdue.
 
 ## Isolation
 
+- Le compte MongoDB de l'espace client ne lit pas l'inventaire. À chaque lecture, la console enregistre à part (`portal_index`) les services de
+  chaque client, sans machine, adresse privée, lieu de stockage, tunnel ni adresse e-mail en clair. Ce document couvre tous les clients :
+  la séparation entre eux est faite par le programme, comme ci-dessous.
 - À chaque requête, le serveur relit le compte et l'accès dans la base, puis ne prépare que les services de ce client.
   Un retrait vaut dès la requête suivante. Un service d'un autre client répond comme un service qui n'existe pas (404).
 - Un service appartient au client dont il porte le **numéro** dans la facturation. Un inventaire lu par un Cairn plus ancien n'a pas ce
