@@ -17,6 +17,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/drift"
+	"github.com/kenyrb974/cairn/internal/expiry"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/overdue"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -40,8 +41,11 @@ type Deps struct {
 	// memory, so the inventory is not compared (every lasting problem
 	// would be sent again at each run; `cairn drift -alert` does that).
 	OneShot bool
-	Settle  time.Duration // wait before checking that a panel followed
-	Now     func() time.Time
+	// SelfBackup saves Cairn itself (nil: this process cannot).
+	SelfBackup func(ctx context.Context) (string, error)
+	Expiry     expiry.Prober // reads the expiry dates; nil: the real registries and servers
+	Settle     time.Duration // wait before checking that a panel followed
+	Now        func() time.Time
 }
 
 func (d Deps) finance() (*finance.Settings, error) {
@@ -138,6 +142,11 @@ func Build(c *Config, d Deps) ([]Task, error) {
 		NameDriftReport:  b.driftReport,
 		NameWeeklyReport: b.weeklyReport,
 		NameDuesReminder: b.duesReminder,
+		NameSelfBackup:   b.selfBackup,
+	}
+	if c.Expiry != nil {
+		opts := c.Expiry.Options
+		runs[NameExpiry] = func(ctx context.Context) (string, error) { return b.expiry(ctx, opts) }
 	}
 	if c.Overdue != nil {
 		policy := c.Overdue.Policy
@@ -150,7 +159,8 @@ func Build(c *Config, d Deps) ([]Task, error) {
 			return nil, err
 		}
 		out = append(out, Task{Name: name, Schedule: sch, Run: runs[name],
-			AtOnce: name == NameInventory, NoCatchUp: name == NameOverdue, Quiet: name == NameInventory && c.QuietInventory})
+			AtOnce: name == NameInventory, NoCatchUp: name == NameOverdue, Quiet: name == NameInventory && c.QuietInventory,
+			Apart: name == NameExpiry})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
@@ -288,6 +298,41 @@ func (b builder) duesReminder(ctx context.Context) (string, error) {
 	err = b.d.Publisher.Publish(ctx, Report{Task: NameDuesReminder, Title: "Échéances", Time: b.d.Now(), Text: t.String(),
 		Data: map[string]any{"to_pay": open, "debtors": debtors}, Alert: len(remind) > 0})
 	return fmt.Sprintf("%d échéance(s) à payer, %d rappel(s) envoyé(s), %d client(s) en retard", len(toPay), len(remind), late), err
+}
+
+// prober is shared: it remembers the list of the registries, and those
+// that asked to wait, when the settings change.
+var prober = &expiry.Net{}
+
+// expiry checks domain names and certificates. It works on the inventory
+// that was saved: it does not read the sources.
+func (b builder) expiry(ctx context.Context, o expiry.Options) (string, error) {
+	es, ok := b.d.Store.(store.ExpiryStore)
+	if !ok {
+		return "", expiry.ErrStore
+	}
+	inv, err := b.d.Store.LatestInventory(ctx)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", err
+	}
+	r := &expiry.Runner{Store: es, Prober: b.d.Expiry, Send: b.d.Alerts.Expiry, Options: o, Loc: b.loc, Now: b.d.Now}
+	if r.Prober == nil {
+		r.Prober = prober
+	}
+	res, err := r.Run(ctx, inv)
+	if res == nil {
+		return "", err
+	}
+	perr := b.d.Publisher.Publish(ctx, Report{Task: NameExpiry, Title: "Expirations", Time: b.d.Now(), Text: r.Text(res), Data: res.Items,
+		Alert: res.Counts[expiry.Expired]+res.Counts[expiry.Soon] > 0})
+	return res.Summary(), errors.Join(err, perr)
+}
+
+func (b builder) selfBackup(ctx context.Context) (string, error) {
+	if b.d.SelfBackup == nil {
+		return "", errors.New("la base de ce Cairn ne sait pas être sauvegardée ainsi")
+	}
+	return b.d.SelfBackup(ctx)
 }
 
 func (b builder) driftReport(ctx context.Context) (string, error) {

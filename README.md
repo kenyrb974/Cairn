@@ -26,7 +26,7 @@ Cairn ne remplace pas les outils existants. Il les relie :
 7. **Alertes et intégrations** : alertes Discord, Telegram, e-mail et webhook (anomalie grave, action échouée, source injoignable, puis retour à la normale), API REST JSON (`/api/v1`) avec jetons à droits limités et documentation OpenAPI.
 8. **Suivi financier et rentabilité** : livre des recettes, registre des achats, charges par nœud, cotisations et seuil de rentabilité.
 9. **Sauvegardes** : liste de toutes les sauvegardes (Proxmox, Proxmox Backup Server, Pterodactyl/Pelican, S3 et compatibles, Google Drive, dossiers locaux ou montés), rattachées aux VM et serveurs, avec alerte quand une sauvegarde manque ou échoue.
-10. **Panne d'un node** : clients et serveurs touchés par l'arrêt d'un node ou d'un hôte Proxmox, avec les e-mails à prévenir (à copier ou en CSV ; Cairn n'envoie rien).
+I. **Expliquer une panne** : un modèle d'IA de ton choix, local ou en ligne, propose des causes possibles à partir d'un journal ou d'une anomalie. Éteint par défaut, texte masqué et relu avant l'envoi, aucune action ([docs/ASSISTANT.md](docs/ASSISTANT.md)).
 
 ## Principes
 
@@ -85,7 +85,7 @@ tout ce qui vient des fichiers. Ensuite, réduis `cairn.json` à sa section `sto
 des sources, leurs variables d'environnement restent obligatoires au démarrage. Un dossier de sauvegardes (`dir`)
 ne se choisit dans la console que parmi ceux autorisés par `CAIRN_BACKUP_DIRS` (voir [docs/BACKUPS.md](docs/BACKUPS.md)).
 
-Les secrets sont chiffrés avant d'être enregistrés et ne sont plus jamais affichés. Sauvegarde la clé (`cairn.key` ou `CAIRN_SECRET_KEY`).
+Les secrets sont chiffrés avant d'être enregistrés et ne sont plus jamais affichés. La [sauvegarde de Cairn](docs/RESTORE.md) contient aussi leur clé (`cairn.key` ou `CAIRN_SECRET_KEY`).
 
 ## Démarrer en ligne de commande
 
@@ -113,10 +113,11 @@ Droits minimaux des clés :
 
 | Système | Lecture (inventory, stats, drift) | En plus pour suspend / unsuspend |
 |---|---|---|
-| ClientXCMS | `customers:index`, `services:index` | `services:suspend`, `services:unsuspend` |
+| ClientXCMS | `customers:index`, `services:index` ; `tickets:index`, `tickets:show` pour les tickets | `services:suspend`, `services:unsuspend` |
 | Pterodactyl / Pelican | clé Application en lecture sur servers, nodes, allocations, users | écriture sur servers |
 | WHMCS | rôle API limité à `GetClients`, `GetClientsProducts`, restreint par IP | `ModuleSuspend`, `ModuleUnsuspend` |
 | Cloudflare | `Zone Read`, `DNS Read` et `Cloudflare Tunnel Read` ; `account` est facultatif, le compte se déduit des zones | — (aucune écriture chez Cloudflare) |
+| Loki | Aucun droit s'il est sur la même machine ; sinon le mot de passe du reverse proxy, en lecture. Voir [docs/LOGS.md](docs/LOGS.md) | — (lecture seule) |
 | Proxmox VE | jeton API avec séparation des privilèges, rôle `PVEAuditor` sur `/` ; variable au format `user@realm!tokenid=secret` | — (aucune action en v1) |
 | MongoDB | — | utilisateur dédié, rôle `readWrite` sur la base `cairn` seulement |
 
@@ -124,6 +125,11 @@ Proxmox utilise souvent un certificat auto-signé : copie `/etc/pve/pve-root-ca.
 
 Une action suit toujours le même chemin : plan affiché, identifiant du service à retaper, action dans la facturation, vérification en relisant la facturation puis le panel, et action directe sur le panel seulement après une seconde confirmation. Une entrée d'audit est écrite avant et après chaque écriture ; si MongoDB est injoignable, rien n'est fait.
 La conception complète est dans [docs/DESIGN.md](docs/DESIGN.md).
+
+## Tickets de support
+
+La page Tickets réunit les demandes ouvertes dans ClientXCMS et sur Discord, avec les services du client à côté. Cairn les lit sans rien enregistrer ;
+seuls les rôles CEO, Staff et Administrateur les voient. Mise en route : [docs/TICKETS.md](docs/TICKETS.md).
 
 ## Suivi financier
 
@@ -169,6 +175,17 @@ go run ./cmd/cairn backups                # les 50 plus récentes ; -n 0, -sourc
 go run ./cmd/cairn backups -coverage      # dernière sauvegarde de chaque VM et serveur
 ```
 
+## Sauvegarder Cairn lui-même
+
+Réglages › Sauvegarde de Cairn : une copie chiffrée de la base, des clés, des fichiers et des extensions, chaque nuit et à la demande. Chaque copie est relue avant d'être gardée.
+La restauration vérifie le fichier, montre ce qui change et garde une copie de l'état actuel. Détails : [docs/RESTORE.md](docs/RESTORE.md).
+
+```sh
+go run ./cmd/cairn selfbackup create               # sauvegarde maintenant
+go run ./cmd/cairn selfbackup verify  <fichier>    # relit tout, ne change rien
+go run ./cmd/cairn selfbackup restore <fichier>    # Cairn arrêté ; montre le plan puis demande
+```
+
 ## Page de statut et annonces
 
 La page `/statut` montre l'état des composants que tu choisis (panel, facturation, nodes, VM, tunnels), leur disponibilité
@@ -181,6 +198,12 @@ Ce qui est mesuré, calcul de la disponibilité et reverse proxy : [docs/STATUS.
 `cairn portal` sert un site à part, pour tes clients : leurs services, sauvegardes, protections, statistiques, notifications et collaborateurs,
 plus une API en lecture seule. Chacun ne voit que ce qui est à lui, et la console n'a pas besoin d'être publique.
 Connexion par mot de passe ou par un fournisseur OpenID Connect. Mise en route : [docs/PORTAL.md](docs/PORTAL.md).
+
+## Ta propre version
+
+Mets ton nom, ton logo et ta couleur dans la console (Réglages, Configuration, Apparence). Pour refaire la même installation ailleurs, avec
+tes extensions et tes réglages par défaut, garde le tout dans un dossier : une distribution. Le code de Cairn ne change pas, les mises à jour
+continuent. Guide : [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 ## Extensions
 
@@ -235,6 +258,7 @@ Chaque compte a un rôle, et ne voit dans le menu que ce qui le concerne. Le ser
 | Historique des actions | voir | | | |
 | Systèmes connectés | voir | | | voir |
 | Équipe et rôles | voir | | | |
+| Explications par l'IA | demander | | demander | demander |
 | Jetons d'API | | | | |
 | Configuration | | | | |
 
@@ -263,6 +287,11 @@ dans Réglages › Configuration › Systèmes, ou dans une variable d'environne
 
 **Place restante.** Technique › Place restante additionne la mémoire et le disque vendus sur chaque node Pterodactyl ou Pelican,
 dit combien de serveurs d'une taille donnée rentrent encore, et conseille le node du prochain.
+
+**Croissance.** Clients › Croissance montre, mois par mois, les clients et services arrivés et partis, la part des clients restés,
+leur ancienneté et les derniers départs. Cairn garde un relevé par mois et par facturation, même quand `inventory_ttl` efface les inventaires :
+rien n'est affiché avant le premier relevé. Les montants (renouvellements, premiers paiements), tirés du livre des recettes, demandent
+l'accès à la comptabilité.
 
 **Double authentification.** Chaque compte peut l'activer dans Mon compte : Cairn affiche un QR code
 à scanner avec une application d'authentification (Aegis, 2FAS, Google Authenticator, Bitwarden…),
@@ -300,6 +329,21 @@ Derrière un reverse proxy qui ajoute TLS, garde `-listen 127.0.0.1:8080` et ajo
 La console est en français par défaut ; `-lang en` la met en anglais, et chacun peut changer avec le lien en bas du menu.
 Les anciennes adresses (`/clients`, `/finance`…) redirigent vers les nouvelles.
 Console de démonstration sans `start.bat` : `CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0`.
+
+### Adresses IP
+
+Technique › Adresses IP : inscris tes plages (`203.0.113.0/24`, une seule adresse, IPv6), et Cairn montre ce qui est libre,
+utilisé ou réservé, et par qui. « Réserver » met une adresse de côté pour un client, une machine ou un projet, avec une date
+de fin si tu veux. Deux personnes ne peuvent pas réserver la même. La recherche par adresse montre aussi la réservation.
+
+Dans les plages inscrites, Cairn signale un conflit quand deux serveurs ont le même port sur une adresse, quand deux clients
+ont la même adresse (`D14`), ou quand une adresse réservée sert à autre chose (`D15`). Des serveurs de jeu qui partagent une
+adresse avec des ports différents ne sont pas un conflit.
+
+Limites : c'est un registre, Cairn ne configure rien sur le réseau, dans le panel ni chez le fournisseur. Il ne connaît pas
+l'adresse des VM Proxmox et ne sonde pas le réseau : « libre » veut dire « personne de connu dessus ». Deux plages ne peuvent
+pas se recouvrir, même sur deux sites. Avec WHMCS relié à un panel, règle `panel_type` sur la source, sinon une adresse
+partagée peut passer pour un conflit.
 
 ### Sous-domaines, tunnels et comptes Cloudflare
 
@@ -365,6 +409,7 @@ Cairn prévient sur Discord, Telegram, par e-mail ou sur n'importe quel webhook 
 | Source injoignable | `source` | une source ne répond plus à l'actualisation, puis quand elle répond de nouveau |
 | Action échouée | `action` | une suspension ou réactivation échoue ou reste à moitié faite, un import de paiements ou une actualisation échoue, une tâche planifiée échoue, ou la suspension des impayés s'arrête d'elle-même (trop de candidats) |
 | Échéance à payer | `due` | 7, 3 et 1 jours avant la date limite, le jour même, puis chaque semaine de retard (tâche planifiée `dues_reminder`) |
+| Expiration | `expiry` | un domaine finit dans 30 jours ou un certificat dans 14 (réglable), puis à 14, 7, 3 et 1 jours, le dernier jour, et chaque semaine ensuite ; une fois quand une date attendue reste illisible trois passages de suite ; quand c'est renouvelé (tâche planifiée `expiry`) |
 
 Les canaux se règlent dans la console, ou se déclarent dans la section `alerts` de `cairn.json` (voir `cairn.example.json`). Comme pour les sources,
 le fichier ne contient aucun secret : il nomme la variable d'environnement qui contient l'adresse du webhook,
@@ -398,6 +443,12 @@ go run ./cmd/cairn alert test                 # envoie un message de test sur ch
 go run ./cmd/cairn drift -alert               # pour une tâche planifiée : envoie les écarts graves et les sources en erreur
 go run ./cmd/cairn web -refresh 15m           # surveille en continu
 ```
+
+## Automatisations
+
+Tes propres règles, écrites dans la console (Réglages, Automatisations) : « quand une sauvegarde échoue, écris sur Discord »,
+avec un seuil, une durée, des heures, un essai sans rien envoyer et un historique. Elles envoient des messages et rien d'autre.
+Détails : [docs/AUTOMATIONS.md](docs/AUTOMATIONS.md).
 
 ## Licence
 

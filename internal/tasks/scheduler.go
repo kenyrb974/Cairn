@@ -1,6 +1,6 @@
 // Package tasks runs Cairn's internal scheduled jobs: inventory refresh,
-// payment import, daily drift report, weekly report and the suspension of
-// overdue services. Each run is written to the audit log; reports go to
+// payment import, daily drift report, weekly report, expiry dates and the
+// suspension of overdue services. Each run is written to the audit log; reports go to
 // a Publisher (files by default).
 package tasks
 
@@ -31,9 +31,12 @@ type Task struct {
 	NoCatchUp bool
 	// Quiet: a success is not written to the audit log (frequent reads).
 	Quiet bool
+	// Apart: it does not touch the sources, so it does not hold Lock and
+	// nobody waits for it to act on a customer.
+	Apart bool
 }
 
-// Scheduler runs tasks one at a time. Run it in a single process: two
+// Scheduler runs tasks one at a time, those Apart excepted. Run it in a single process: two
 // processes with the same tasks would run them twice.
 type Scheduler struct {
 	Tasks []Task
@@ -53,7 +56,8 @@ type Scheduler struct {
 	once    sync.Once
 	mu      sync.Mutex // Tasks once the loop runs, and what follows
 	next    map[string]time.Time
-	running string
+	running map[string]bool
+	apart   sync.Mutex // held by the tasks that run Apart
 	wake    chan struct{}
 }
 
@@ -101,7 +105,7 @@ func (s *Scheduler) Plan() []Planned {
 		if !ok {
 			at = t.Schedule.Next(now)
 		}
-		out = append(out, Planned{Name: t.Name, Schedule: t.Schedule.String(), Next: at, Running: s.running == t.Name})
+		out = append(out, Planned{Name: t.Name, Schedule: t.Schedule.String(), Next: at, Running: s.running[t.Name]})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Next.Before(out[j].Next) })
 	return out
@@ -251,8 +255,12 @@ func runSafely(ctx context.Context, t Task) (summary string, err error) {
 }
 
 func (s *Scheduler) run(ctx context.Context, t Task) (string, error) {
-	s.Lock.Lock()
-	defer s.Lock.Unlock()
+	lock := s.Lock
+	if t.Apart {
+		lock = &s.apart
+	}
+	lock.Lock()
+	defer lock.Unlock()
 	if err := ctx.Err(); err != nil {
 		return "", err // stopped while waiting for its turn
 	}
@@ -262,8 +270,8 @@ func (s *Scheduler) run(ctx context.Context, t Task) (string, error) {
 	if !ok {
 		return "", ErrUnknownTask
 	}
-	s.setRunning(t.Name)
-	defer s.setRunning("")
+	s.setRunning(t.Name, true)
+	defer s.setRunning(t.Name, false)
 	start := s.Now()
 	rctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	summary, err := runSafely(rctx, t)
@@ -307,8 +315,11 @@ func (s *Scheduler) run(ctx context.Context, t Task) (string, error) {
 	return summary, err
 }
 
-func (s *Scheduler) setRunning(name string) {
+func (s *Scheduler) setRunning(name string, on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.running = name
+	if s.running == nil {
+		s.running = map[string]bool{}
+	}
+	s.running[name] = on
 }

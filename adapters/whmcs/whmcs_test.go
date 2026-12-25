@@ -104,7 +104,7 @@ func TestCollectContract(t *testing.T) {
 	if b.Status != core.StatusSuspended || len(b.IPs) != 2 || b.Name != "rust.example.com" {
 		t.Errorf("service 43 = %+v", b)
 	}
-	if c.Status != core.StatusExpired || !c.DueDate.IsZero() {
+	if c.Status != core.StatusExpired || !c.DueDate.IsZero() || c.CreatedAt.Format("2006-01-02") != "2025-02-03" {
 		t.Errorf("service 44 = %+v", c)
 	}
 }

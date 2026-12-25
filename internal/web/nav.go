@@ -27,12 +27,15 @@ var menu = []navGroup{
 	{"", []navItem{
 		{"dashboard", "/", "dashboard", "Tableau de bord", "L'essentiel de ton activité en un coup d'œil.", ""},
 		{"anomalies", "/anomalies", "alert", "Anomalies", "Ce qui ne colle pas entre la facturation, les serveurs et le réseau, à corriger.", store.PermIssues},
+		{"assistant", assistantPath, "bulb", "Expliquer une panne", "Colle une erreur ou un journal : une IA propose des causes possibles et quoi vérifier.", store.PermAssistant},
 		{"changes", "/changements", "refresh", "Changements", "Ce qui est apparu, a disparu ou a changé depuis un jour, une semaine ou un mois.", ""},
 		{"search", "/recherche", "search", "Rechercher", "Retrouver un client, un service, un serveur ou une adresse.", ""},
 	}},
 	{"Clients", []navItem{
 		{"customers", "/facturation/clients", "users", "Clients", "Qui sont tes clients et ce qu'ils ont chez toi.", store.PermCustomers},
 		{"services", "/facturation/services", "receipt", "Services", "Ce que tu vends à chaque client : statut, échéance, suspension.", store.PermCustomers},
+		{"tickets", ticketsPath, "chat", "Tickets", "Les demandes de tes clients, avec leurs services à côté.", store.PermTickets},
+		{"growth", "/facturation/croissance", "chart", "Croissance", "Qui arrive, qui part, et combien de temps tes clients restent.", store.PermCustomers},
 	}},
 	{"Comptabilité", []navItem{
 		{"finance", "/facturation/rentabilite", "chart", "Rentabilité", "Ce que tu gagnes et ce que tu dépenses, mois par mois.", store.PermFinance},
@@ -47,7 +50,10 @@ var menu = []navGroup{
 		{"infrastructure", "/infra/nodes", "cpu", "Machines", "Les machines qui hébergent tes clients, et la place qu'il y reste.", store.PermInfra},
 		{"capacity", "/infra/capacite", "chart", "Place restante", "Ce que tu peux encore vendre sur chaque machine.", store.PermInfra},
 		{"backups", "/infra/sauvegardes", "archive", "Sauvegardes", "Ce qui est sauvegardé, depuis quand, et ce qui a échoué.", store.PermInfra},
+		{"logs", logsPath, "terminal", "Logs", "Chercher une erreur ou un mot dans les journaux de tes machines et de leurs services.", store.PermLogs},
 		{"network", "/reseau", "globe", "Domaines et réseau", "Tes noms de domaine, leurs adresses et tes tunnels.", store.PermNetwork},
+		{"expiry", "/reseau/expirations", "clock", "Expirations", "Tes noms de domaine et tes certificats, avec leur date de fin.", store.PermNetwork},
+		{"addresses", addressesPath, "pin", "Adresses IP", "Tes plages d'adresses : ce qui est libre, utilisé ou réservé, et par qui.", store.PermNetwork},
 		{"cloudflare", "/reseau/cloudflare", "link", "Comptes Cloudflare", "Les comptes Cloudflare que Cairn lit.", store.PermNetwork},
 	}},
 	{"Communication", []navItem{
@@ -56,6 +62,8 @@ var menu = []navGroup{
 	}},
 	{"Réglages", []navItem{
 		{"settings", "/systeme/reglages", "sliders", "Configuration", "Brancher tes outils, choisir ce que Cairn fait seul et où partent les alertes.", store.PermSettings},
+		{"selfbackup", selfBackupPath, "archive", "Sauvegarde de Cairn", "Une copie chiffrée de tout Cairn, pour le remettre en route après une panne.", store.PermSettings},
+		{"automations", automationsPath, "play", "Automatisations", "Dire à Cairn : quand il se passe ceci, préviens-moi.", store.PermAutomations},
 		{"users", "/systeme/comptes", "user", "Équipe et rôles", "Qui a accès à Cairn, et ce que chacun peut voir et faire.", store.PermUsers},
 		{"portal", "/systeme/espace-client", "globe", "Espace client", "Le site où tes clients consultent leurs services, séparé de Cairn.", store.PermUsers},
 		{"audit", "/systeme/journal", "history", "Historique des actions", "Qui a fait quoi, et quand.", store.PermAudit},
@@ -103,7 +111,7 @@ var roleInfos = []roleInfo{
 	{store.RoleCEO, "CEO", "Voit toute l'activité, chiffres compris. Agit sur les clients, la comptabilité et les annonces."},
 	{store.RoleAccountant, "Comptable", "La comptabilité, et la fiche des clients en lecture. Rien de technique."},
 	{store.RoleStaff, "Staff", "Aide les clients : suspendre, réactiver, publier une annonce. Ne voit aucun chiffre."},
-	{store.RoleTech, "Technicien", "Serveurs, machines, réseau et page de statut. Ne voit ni les fiches clients ni les chiffres."},
+	{store.RoleTech, "Technicien", "Serveurs, machines, logs, réseau et page de statut. Ne voit ni les fiches clients ni les chiffres."},
 	{store.RoleAdmin, "Administrateur", "Tout, y compris les comptes de l'équipe et les jetons d'API."},
 	{store.RoleBilling, "Facturation", "Clients, services et comptabilité, avec toutes leurs actions."},
 	{store.RoleInfra, "Infra", "Serveurs, machines, sauvegardes et page de statut, avec toutes leurs actions."},
@@ -136,20 +144,24 @@ func rolesWith(perm string) []string {
 var areas = []struct{ Label, Perm string }{
 	{"Anomalies", store.PermIssues},
 	{"Clients et services", store.PermCustomers},
+	{"Tickets des clients", store.PermTickets},
 	{"Comptabilité et chiffres", store.PermFinance},
 	{"Serveurs, machines, sauvegardes", store.PermInfra},
+	{"Logs des machines", store.PermLogs},
 	{"Domaines et réseau", store.PermNetwork},
 	{"Page de statut et annonces", store.PermStatus},
 	{"Historique des actions", store.PermAudit},
 	{"Systèmes connectés", store.PermSources},
 	{"Équipe et rôles", store.PermUsers},
 	{"Extensions", store.PermExtensions},
+	{"Automatisations", store.PermAutomations},
+	{"Explications par l'IA", store.PermAssistant},
 	{"Jetons d'API", store.PermTokens},
 	{"Configuration", store.PermSettings},
 }
 
 // Areas where there is nothing to act on: reading them is all there is.
-var readOnlyAreas = []string{store.PermIssues, store.PermAudit, store.PermSources}
+var readOnlyAreas = []string{store.PermIssues, store.PermAudit, store.PermSources, store.PermLogs}
 
 type accessRow struct {
 	Label string

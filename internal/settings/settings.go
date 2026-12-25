@@ -25,10 +25,12 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/assistant"
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/secret"
+	"github.com/kenyrb974/cairn/internal/selfbackup"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tasks"
 )
@@ -76,11 +78,13 @@ var (
 	ErrPVEToken    = UserError("Le jeton Proxmox s'écrit utilisateur@domaine!nom=secret : recopie-le en entier.")
 	ErrPBSToken    = UserError("Le jeton Proxmox Backup Server s'écrit utilisateur@domaine!nom:secret : recopie-le en entier.")
 	ErrCA          = UserError("Le certificat doit commencer par « -----BEGIN CERTIFICATE----- ».")
+	ErrLabel       = UserError("Étiquette ou espace Loki invalide : une étiquette s'écrit sans accent ni espace, par exemple host.")
 	ErrLink        = UserError("Le système lié n'existe pas.")
 	ErrMaxAge      = UserError("Âge maximal invalide : écris par exemple 48h ou 8d, une heure au moins.")
 	ErrBucket      = UserError("Il manque le nom du bucket.")
 	ErrDir         = UserError("Ce dossier n'est pas dans la liste autorisée sur la machine de Cairn (variable CAIRN_BACKUP_DIRS).")
 	ErrFolder      = UserError("Il manque l'identifiant du dossier Google Drive.")
+	ErrDiscord     = UserError("Identifiants Discord invalides : colle les numéros du serveur et des catégories ou salons de tickets, pas leurs noms.")
 	ErrEvents      = UserError("Choisis au moins un type d'alerte.")
 	ErrChat        = UserError("Il manque l'identifiant de la conversation Telegram.")
 	ErrSMTP        = UserError("Serveur d'envoi invalide : écris son nom et son port, par exemple smtp.exemple.fr:587.")
@@ -125,12 +129,23 @@ type State struct {
 	Machines  []Entry[ManualMachine]
 	Services  []Entry[ManualService]
 	Links     core.Mapping // service -> server, set by an administrator
+	// TicketLinks ties a contact or a ticket to a customer, by hand.
+	TicketLinks map[string]string
+
+	Ranges       []Entry[IPRange]       // sorted by address
+	Reservations []Entry[IPReservation] // the ID is the address
 
 	SignIn     SignIn // external sign-in of the team
 	SignInMeta store.Setting
 
 	finance     *finance.Settings
 	FinanceMeta store.Setting
+
+	SelfBackup     *selfbackup.Setting // backups of Cairn itself, nil: not chosen
+	SelfBackupMeta store.Setting
+
+	Assistant     *assistant.Config // nil: off
+	AssistantMeta store.Setting
 
 	Problems []string // settings that could not be read
 }
@@ -347,7 +362,14 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 		}
 		st.SignInMeta = v
 	}
+	if v, ok := set[KeyAssistant]; ok {
+		if err := m.readAssistant(st, v); err != nil {
+			bad(KeyAssistant, err)
+		}
+	}
 	st.manual(list, bad)
+	st.selfBackup(set, bad)
+	st.addresses(list, bad)
 	return st, nil
 }
 
@@ -366,8 +388,8 @@ func parseTasks(raw []byte) (*tasks.Config, error) {
 	return c, nil
 }
 
-// fileTasks is what runs when the console sets nothing: tasks.json, and
-// the inventory every Refresh.
+// fileTasks is what runs when the console sets nothing: tasks.json, or
+// the watch of the expiry dates, and the inventory every Refresh.
 func (m *Manager) fileTasks() (*tasks.Config, Origin) {
 	origin := Default
 	c, _ := tasks.ParseConfig([]byte("{}"), "default")
@@ -375,6 +397,9 @@ func (m *Manager) fileTasks() (*tasks.Config, Origin) {
 	if m.FileTasks != nil {
 		cp := *m.FileTasks
 		c, origin = &cp, File
+	} else if m.Refresh > 0 {
+		c.Expiry = &tasks.ExpirySpec{Spec: tasks.Spec{Schedule: tasks.DefaultExpiry}}
+		c.Expiry.Options.Defaults()
 	}
 	if m.Refresh > 0 && (c.Inventory == nil || c.Inventory.Disabled) {
 		c.Inventory, c.QuietInventory = &tasks.Spec{Schedule: "every " + shortDuration(m.Refresh)}, true

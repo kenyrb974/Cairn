@@ -80,9 +80,15 @@ La CI vérifie aussi `gofmt` avec la version de Go de `go.mod` ; une version plu
 | Avancement, limites connues | `docs/ROADMAP.md` |
 | Livre des recettes, cotisations | `docs/FINANCE.md` |
 | Sauvegardes | `docs/BACKUPS.md` |
+| Sauvegarder et restaurer Cairn lui-même | `docs/RESTORE.md` |
+| Recherche dans les logs, Loki | `docs/LOGS.md` |
 | Page de statut, annonces, incidents | `docs/STATUS.md` |
+| Automatisations | `docs/AUTOMATIONS.md` |
 | Extensions | `docs/EXTENSIONS.md` |
 | Espace client et son API | `docs/PORTAL.md` |
+| Tickets de support | `docs/TICKETS.md` |
+| Distribution personnalisée, apparence | `docs/DISTRIBUTION.md` |
+| Assistant IA, masquage | `docs/ASSISTANT.md` |
 | Rôles et permissions | `internal/store/perms.go` |
 | Menu de la console | `internal/web/nav.go` |
 | Installation et sécurité en production | `docs/INSTALL.md` |

@@ -10,8 +10,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/automate"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/growth"
 	"github.com/kenyrb974/cairn/internal/status"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tenant"
@@ -23,7 +25,10 @@ type Store struct {
 	finance.MemoryBank
 	status.MemoryStatus
 	tenant.MemoryStore
+	automate.MemoryRules
+	growth.Memory
 	extensions
+	brands
 	mu     sync.Mutex
 	invs   []*core.Inventory
 	audit  []store.AuditEvent
@@ -36,6 +41,7 @@ type Store struct {
 	settings    []store.Setting
 	taskRuns    []store.TaskRun
 	taskReports []store.TaskReport
+	expiries    []store.Expiry
 }
 
 func New() *Store { return &Store{} }

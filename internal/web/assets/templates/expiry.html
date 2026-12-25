@@ -1,0 +1,55 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if and $d.Known (not $d.On)}}
+<div class="banner banner-warn">{{icon "clock"}}<div><strong>La surveillance est arrêtée.</strong> Les dates ne sont plus relues et aucune alerte ne part.{{if $d.Settings}} <a href="/systeme/reglages/taches">Activer « Surveiller les expirations »</a>{{end}}</div></div>
+{{else if and $d.Known (not $d.Channel)}}
+<div class="banner banner-warn">{{icon "megaphone"}}<div><strong>Aucune alerte ne partira.</strong> Aucun canal ne reçoit les messages « Domaine ou certificat qui expire ».{{if $d.Settings}} <a href="/systeme/reglages/alertes">Régler les alertes</a>{{end}}</div></div>
+{{end}}
+<div class="toolbar">
+  {{if $d.CanRun}}<form method="post" action="/systeme/reglages/taches/expiry/lancer"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button class="btn btn-ghost" type="submit">{{icon "refresh"}}Vérifier maintenant</button></form>{{end}}
+  {{if $d.Settings}}<a class="btn btn-ghost" href="/systeme/reglages/taches#expirations">{{icon "sliders"}}Régler</a>{{end}}
+  <span class="muted small">{{if $d.Running}}Vérification en cours.{{else if $d.Checked.IsZero}}Aucune vérification pour l'instant.{{else}}Dernière vérification le {{datetime $d.Checked}}.{{if $d.Failed}} <strong>Elle a échoué.</strong>{{end}}{{end}}</span>
+</div>
+{{if $d.Any}}
+{{template "kpis" $d.KPIs}}
+<form class="filters" method="get" action="/reseau/expirations" role="search">
+  <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{print $d.Q}}" placeholder="Nom de domaine"></label>
+  <label class="field"><span class="sr-only">Type</span><select name="type">{{template "options" $d.Kinds}}</select></label>
+  <label class="field"><span class="sr-only">État</span><select name="etat">{{template "options" $d.States}}</select></label>
+  <button class="btn" type="submit">Filtrer</button>
+  <a class="btn btn-ghost" href="/reseau/expirations">Réinitialiser</a>
+</form>
+<section>
+  <div class="card flush">
+  {{if $d.Rows}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Nom</th><th>Type</th><th>État</th><th>Date de fin</th><th>Lu le</th><th>Remarque</th></tr></thead>
+    <tbody>
+    {{range $d.Rows}}
+    <tr>
+      <td>{{if .URL}}<a class="strong" href="{{.URL}}">{{print .Label}}</a>{{else}}<span class="strong">{{print .Label}}</span>{{end}}</td>
+      <td>{{.KindLabel}}</td>
+      <td><span class="badge badge-{{.Tone}}">{{.StateLabel}}</span></td>
+      <td>{{if .At.IsZero}}—{{else}}{{if .Typed}}{{day .Day}}{{else}}{{date .At}}{{end}}<span class="sub">{{if lt .Days 0}}date passée{{else if eq .Days 0}}moins de 24 h{{else}}dans {{.Days}} {{plural .Days "jour" "jours"}}{{end}}{{if .Typed}} · saisie à la main{{else if .Stale}} · ancienne lecture{{end}}</span>{{end}}</td>
+      <td class="small">{{if .ReadAt.IsZero}}—{{else}}{{datetime .ReadAt}}{{end}}</td>
+      <td class="wrap small">{{range .Notes}}<span class="sub">{{.}}</span>{{else}}—{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty"><p>Aucun nom ne correspond.</p></div>{{end}}
+  {{if $d.None}}<div class="card-foot muted"><p><a href="/reseau/expirations?etat=none">{{num $d.None}} {{plural $d.None "nom du DNS ne présente" "noms du DNS ne présentent"}} aucun certificat à son nom</a> : souvent une adresse de jeu ou une adresse sans site. Cairn réessaie chaque semaine.</p></div>{{end}}
+  </div>
+  {{template "pager" $d.Pager}}
+</section>
+{{else}}
+<section class="card empty-state">
+  {{icon "clock"}}
+  <h2>Aucune date lue pour l'instant</h2>
+  <p>Cairn lit chaque jour la date de fin des domaines et des certificats qu'il trouve dans ton DNS et tes panels. Tu peux aussi écrire des noms à la main.</p>
+  {{if $d.Settings}}<a class="btn" href="/systeme/reglages/taches#expirations">{{icon "sliders"}}Régler</a>{{else}}<a class="btn" href="/reseau">{{icon "globe"}}Domaines et réseau</a>{{end}}
+</section>
+{{end}}
+{{end}}

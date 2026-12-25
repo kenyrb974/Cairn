@@ -20,7 +20,7 @@ import (
 func init() {
 	register(command{
 		name:    "tasks",
-		summary: "scheduled tasks: inventory, payments, drift and weekly reports, overdue suspension (see cairn tasks help)",
+		summary: "scheduled tasks: inventory, payments, drift and weekly reports, expiry dates, overdue suspension (see cairn tasks help)",
 		sub: map[string]command{
 			"list":  {name: "list", summary: "list the tasks of tasks.json and their next run", setup: tasksList},
 			"run":   {name: "run", summary: "run one task now (overdue: -simulate forces the simulation)", setup: tasksRun},
@@ -64,6 +64,10 @@ func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, 
 			st.Close(ctx)
 			return nil, nil, errConsoleTasks
 		}
+		if cfg == nil && s.dist.Tasks() != nil && !oneShot {
+			st.Close(ctx)
+			return nil, nil, errDistributionTasks
+		}
 		cfg = state.Tasks
 	}
 	if cfg == nil {
@@ -79,6 +83,9 @@ func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, 
 	alerts := s.monitor(logf)
 	deps := sessionDeps(s, st, alerts, f.settings, f.settle)
 	deps.OneShot = oneShot
+	if saver := s.selfBackupService(env, st, selfBackupFlags{config: f.config, finance: f.settings, tasks: f.tasks}); saver != nil {
+		deps.SelfBackup = saver.Run
+	}
 	list, err := tasks.Build(cfg, deps)
 	if err != nil {
 		st.Close(ctx)
@@ -91,6 +98,8 @@ func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, 
 // errConsoleTasks: tasks set in the console are run by cairn web. A second
 // process would run them twice.
 var errConsoleTasks = errors.New("the tasks are set in the console: cairn web runs them, cairn tasks serve is not needed any more")
+
+var errDistributionTasks = errors.New("the tasks come from the distribution: cairn web runs them, cairn tasks serve is not needed")
 
 // file reads tasks.json; nil when the default one does not exist, since
 // the tasks may be set in the console.
@@ -171,7 +180,7 @@ func tasksList(fs *flag.FlagSet) func(Env) error {
 func tasksRun(fs *flag.FlagSet) func(Env) error {
 	var f tasksFlags
 	f.bind(fs)
-	name := fs.String("name", "", "task to run: inventory, finance_sync, drift_report, weekly_report, dues_reminder, overdue (required)")
+	name := fs.String("name", "", "task to run: inventory, finance_sync, drift_report, weekly_report, dues_reminder, expiry, self_backup, overdue (required)")
 	simulate := fs.Bool("simulate", false, "overdue: report what would be suspended, whatever the mode in tasks.json")
 	return func(env Env) error {
 		if *name == "" {
@@ -197,7 +206,7 @@ func tasksRun(fs *flag.FlagSet) func(Env) error {
 		if err != nil {
 			return err
 		}
-		if *name != tasks.NameInventory && *name != tasks.NameFinanceSync {
+		if *name != tasks.NameInventory && *name != tasks.NameFinanceSync && *name != tasks.NameSelfBackup {
 			if cfg != nil {
 				fmt.Fprintf(env.Out, "Rapport écrit dans %s\n", cfg.ReportsDir)
 			} else {
@@ -230,6 +239,7 @@ func tasksServe(fs *flag.FlagSet) func(Env) error {
 		if len(s.Tasks) == 0 {
 			return fmt.Errorf("no enabled task in %s", f.tasks)
 		}
+		defer keepBeat(st, s.Logf)()
 		reportInterrupted(st, s.Alerts, s.Logf)
 		s.Logf("tâches planifiées lancées (Ctrl-C pour arrêter)")
 		s.Loop(ctx)

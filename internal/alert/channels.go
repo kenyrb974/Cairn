@@ -36,7 +36,7 @@ type Config struct {
 type Channel struct {
 	Type string `json:"type"`           // discord, telegram, email, webhook
 	Name string `json:"name,omitempty"` // defaults to the type
-	// Events limits the channel to some kinds: drift, action, source, due.
+	// Events limits the channel to some kinds: drift, action, source, due, expiry.
 	Events []Kind `json:"events,omitempty"`
 
 	// discord, webhook: the address holds the secret, so it is read from
@@ -58,6 +58,9 @@ type Channel struct {
 
 // Secret is the resolved address, token or password.
 func (c Channel) Secret() string { return c.secret }
+
+// SecretNames are the variables the channel reads.
+func (c Channel) SecretNames() []string { return []string{c.URLEnv, c.TokenEnv, c.PasswordEnv} }
 
 // Resolve reads the secrets and checks every channel.
 func (c *Config) Resolve(getenv func(string) string) error {
@@ -86,7 +89,7 @@ func (c *Config) Resolve(getenv func(string) string) error {
 		seen[ch.Name] = true
 		for _, k := range ch.Events {
 			if !slices.Contains(Kinds, k) {
-				errs = append(errs, fmt.Errorf("%s: unknown event %q (drift, action, source, due)", label, k))
+				errs = append(errs, fmt.Errorf("%s: unknown event %q (drift, action, source, due, expiry, extension)", label, k))
 			}
 		}
 		need := func(env, field string) string {
@@ -238,7 +241,7 @@ func (d *Discord) Name() string { return d.name }
 
 func (d *Discord) Send(ctx context.Context, e Event) error {
 	return postJSON(ctx, d.client, d.url, map[string]any{
-		"username":         "Cairn",
+		"username":         e.app(),
 		"content":          truncate(e.Text(), 2000),
 		"allowed_mentions": map[string]any{"parse": []string{}}, // never ping @everyone from source data
 	})
@@ -378,9 +381,9 @@ func addrOnly(s string) string {
 // message builds a plain text UTF-8 e-mail. Header values are encoded,
 // so source data cannot add headers.
 func (m *Email) message(e Event) []byte {
-	subject := "[Cairn] " + e.Title
+	subject := "[" + e.app() + "] " + e.Title
 	if e.Resolved {
-		subject = "[Cairn] Rétabli : " + e.Title
+		subject = "[" + e.app() + "] Rétabli : " + e.Title
 	}
 	body := strings.TrimPrefix(e.Text(), "⚠️ ")
 	body = strings.TrimPrefix(body, "✅ ")

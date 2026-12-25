@@ -29,11 +29,15 @@ cairn.json (facultatif) + variables d'environnement
 | `internal/action` | plan, confirmation, exécution et relecture d'une suspension |
 | `internal/overdue` | politique des impayés : simulation, plafond, disjoncteur |
 | `internal/tasks` | tâches de `tasks.json` et rapports |
+| `internal/expiry` | fin des domaines (RDAP) et des certificats, rappels |
 | `internal/finance` | livre, achats, cotisations, rentabilité, échéances, impayés, relevés bancaires |
+| `internal/growth` | relevés mensuels des clients et services, arrivées, départs, ancienneté, revenu récurrent |
 | `internal/status` | page de statut, mesures, annonces, incidents |
 | `internal/settings` | sources, tâches, alertes, finances et fiches saisies dans la console |
 | `internal/cflink`, `internal/secret` | comptes Cloudflare liés dans la console, jetons chiffrés |
+| `internal/automate` | automatisations : règles, essai sans effet, historique ; envoie des messages, n'agit jamais |
 | `internal/extension` | extensions : installation, surveillance, permissions, événements, isolation |
+| `internal/brand`, `internal/distribution` | nom, couleur, logos ; dossier de distribution. Ordre : console, fichiers, distribution, Cairn |
 | `sdk` | ce qu'importe l'auteur d'une extension : contrat public `v1`, sans dépendance à `internal` |
 | `internal/store` | interfaces ; `internal/store/mongostore` en production, `internal/store/memory` pour les tests |
 | `internal/cli` | sous-commandes |
@@ -84,4 +88,5 @@ de chaînage : en ajouter un exige `omitempty`, sinon `cairn finance verify` rej
 Cite une décision de la section 11 par son titre : ses numéros (D1, D2…) ressemblent à ceux des règles d'écart.
 
 Avancement et limites connues : `docs/ROADMAP.md`. Dans `docs/DESIGN.md`, la section 10 cite `internal/audit/` et `store/mongo/` : l'audit est dans `internal/store/store.go`, la base dans
-`internal/store/mongostore`. La collection `drifts` n'existe pas. En cas de doute, le code fait foi.
+`internal/store/mongostore`. La collection `drifts` n'existe pas.
+Une nouvelle collection s'ajoute aussi à `collections` dans `internal/store/mongostore/selfbackup.go`, sinon elle manquerait aux sauvegardes de Cairn. En cas de doute, le code fait foi.

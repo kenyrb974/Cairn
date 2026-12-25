@@ -1,0 +1,132 @@
+{{define "bars"}}
+<div class="chart-scroll"><svg class="chart chart-wide" viewBox="0 0 {{.C.W}} {{.C.H}}" role="img" aria-label="{{.Label}}">
+  {{$c := .C}}
+  {{range $c.Ticks}}<line class="grid-line" x1="{{$c.Left}}" x2="{{$c.W}}" y1="{{.Y}}" y2="{{.Y}}"/><text class="axis" x="{{$c.Left}}" dx="-8" y="{{.Y}}" dy="4" text-anchor="end">{{.Label}}</text>{{end}}
+  {{range $c.Slots}}
+  <g class="month">
+    <title>{{.Title}}</title>
+    <rect class="hit" x="{{.X}}" y="{{$c.Top}}" width="{{.W}}" height="{{$c.PlotH}}"/>
+    {{range .Bars}}<rect class="{{.Class}}" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="2"/>{{end}}
+    <text class="axis" x="{{.Mid}}" y="{{$c.LabelY}}" text-anchor="middle">{{.Label}}</text>
+  </g>
+  {{end}}
+  <line class="zero-line" x1="{{$c.Left}}" x2="{{$c.W}}" y1="{{$c.ZeroY}}" y2="{{$c.ZeroY}}"/>
+</svg></div>
+{{end}}
+
+{{define "content"}}
+{{$d := .Data}}
+{{$rep := $d.Report}}
+{{if not $rep.Last}}
+<div class="card empty">{{icon "chart"}}<p>Aucun relevé de clients pour l'instant.</p><p class="muted small">Cairn compte tes clients et tes services dès qu'il lit ta facturation, puis garde un relevé par mois.</p></div>
+{{else}}
+<form class="filters" method="get" action="/facturation/croissance">
+  <label class="field"><span class="sr-only">Période</span><select name="months">{{template "options" $d.Periods}}</select></label>
+  <button class="btn" type="submit">Afficher</button>
+</form>
+{{if $d.Begins}}<div class="banner banner-info">{{icon "clock"}}<div><span>Cairn compte tes clients depuis {{month $rep.First}}. Rien n'est affiché avant, faute de relevé.</span>{{if $d.Alone}}<span class="sub">Les arrivées et les départs apparaîtront à partir du mois suivant.</span>{{end}}</div></div>{{end}}
+{{if $d.Holes}}<div class="banner banner-warn">{{icon "alert"}}<div>Certains mois n'ont pas pu être relevés en entier : ils restent vides, et le mois suivant regroupe leurs arrivées et leurs départs.</div></div>{{end}}
+<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>
+
+<section class="card">
+  <header class="card-head">
+    <h2>Clients arrivés et partis</h2>
+    <ul class="legend">
+      <li><span class="swatch swatch-result"></span>Arrivés</li>
+      <li><span class="swatch swatch-loss"></span>Partis</li>
+    </ul>
+  </header>
+  {{if $d.Alone}}<div class="empty"><p>Il faut au moins deux mois relevés pour comparer.</p></div>
+  {{else if $d.Chart.Empty}}<div class="empty"><p>Aucune arrivée ni aucun départ sur cette période.</p></div>
+  {{else}}{{template "bars" (dict "C" $d.Chart "Label" "Clients arrivés et partis, par mois")}}{{end}}
+</section>
+
+<section class="card flush">
+  <header class="card-head"><h2>Mois par mois</h2><span class="muted small">Chaque fin de mois comparée à la précédente</span></header>
+  <div class="table-wrap">
+  <table class="table table-num">
+    <thead><tr><th>Mois</th><th class="num">Clients</th><th class="num">Arrivés</th><th class="num">Partis</th><th class="num">Part des partis</th><th class="num">Services</th><th class="num">Ajoutés</th><th class="num">Arrêtés</th></tr></thead>
+    <tbody>
+    {{range $d.Counted}}
+    <tr{{if .Current}} class="current"{{end}}>
+      <td class="nowrap">{{month .Month}}{{if .Current}} <span class="badge badge-info">en cours</span>{{end}}{{if not .Since.IsZero}}<span class="sub">depuis {{month .Since}}</span>{{end}}{{range .Joined}}<span class="sub">premier relevé : {{source .}}</span>{{end}}</td>
+      {{if .Known}}
+      <td class="num strong">{{num .Customers}}</td>
+      {{if .Compared}}<td class="num">{{num .NewCustomers}}</td><td class="num">{{num .LostCustomers}}</td><td class="num">{{if ge .LostPct 0.0}}{{rate .LostPct}}{{else}}—{{end}}</td>{{else}}<td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td>{{end}}
+      <td class="num strong">{{num .Services}}</td>
+      {{if .Compared}}<td class="num">{{num .NewServices}}</td><td class="num">{{num .LostServices}}</td>{{else}}<td class="num muted">—</td><td class="num muted">—</td>{{end}}
+      {{else}}
+      <td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td>
+      {{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<div class="grid grid-1-1">
+  <section class="card flush">
+    <header class="card-head"><h2>Depuis quand tes clients sont là</h2></header>
+    {{if $rep.Dated}}
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Ancienneté</th><th class="num">Clients</th><th class="num">Part</th><th></th></tr></thead>
+      <tbody>{{range $d.Bands}}<tr><td class="nowrap">{{.Label}}</td><td class="num strong">{{num .Count}}</td><td class="num">{{.Pct}} %</td><td class="growth-bar">{{template "bar" (dict "Pct" .Pct "Tone" "accent")}}</td></tr>{{end}}</tbody>
+    </table>
+    </div>
+    {{else}}<div class="empty"><p>La facturation n'a pas encore donné la date de début des services.</p></div>{{end}}
+    {{if and $rep.Dated $d.Undated}}<p class="hint growth-note">Sans date connue, donc non comptés ici : {{num $d.Undated}}</p>{{end}}
+  </section>
+  <section class="card flush">
+    <header class="card-head"><h2>Derniers départs</h2>{{if ge $rep.LeftMedian 0}}<span class="muted small">La moitié est restée moins de {{stay $rep.LeftMedian}}</span>{{end}}</header>
+    {{if $d.Departures}}
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Client</th><th>Parti en</th><th class="num">Resté</th></tr></thead>
+      <tbody>{{range $d.Departures}}<tr><td class="wrap">{{if .URL}}<a class="strong" href="{{.URL}}">{{print .Name}}</a>{{else if .Name}}<span class="strong">{{print .Name}}</span>{{else}}<span class="muted">Client effacé de la facturation</span>{{end}}{{with .Sub}}<span class="sub">{{print .}}</span>{{end}}</td><td class="nowrap">{{month .Month}}</td><td class="num">{{stay .Stayed}}</td></tr>{{end}}</tbody>
+    </table>
+    </div>
+    {{if $d.MoreLeft}}<p class="hint growth-note">Autres départs sur la période : {{num $d.MoreLeft}}</p>{{end}}
+    {{else}}<div class="empty">{{icon "check"}}<p>Aucun départ relevé sur cette période.</p></div>{{end}}
+  </section>
+</div>
+
+{{if $d.Money}}
+<section class="card">
+  <header class="card-head">
+    <h2>Ce que tes clients ont payé</h2>
+    <ul class="legend">
+      <li><span class="swatch swatch-turnover"></span>Renouvellements</li>
+      <li><span class="swatch swatch-first"></span>Premiers paiements</li>
+      <li><span class="swatch swatch-other"></span>Autres</li>
+    </ul>
+  </header>
+  {{if not $d.Revenue}}<div class="empty"><p>Aucune recette inscrite dans le livre pour l'instant.</p></div>
+  {{else if $d.RevenueChart.Empty}}<div class="empty"><p>Aucune recette sur cette période.</p></div>
+  {{else}}{{template "bars" (dict "C" $d.RevenueChart "Label" "Renouvellements, premiers paiements et autres recettes, par mois")}}{{end}}
+</section>
+{{if $d.Revenue}}
+<section class="card flush">
+  <header class="card-head"><h2>Revenu mois par mois</h2>{{if $d.BookBegins}}<span class="muted small">Livre des recettes tenu depuis {{month $d.BookFrom}}</span>{{end}}</header>
+  <div class="table-wrap">
+  <table class="table table-num">
+    <thead><tr><th>Mois</th><th class="num">Renouvellements</th><th class="num">Premiers paiements</th><th class="num">Autres</th><th class="num">Total</th></tr></thead>
+    <tbody>
+    {{range $d.Revenue}}
+    <tr{{if .Current}} class="current"{{end}}>
+      <td class="nowrap">{{month .Month}}{{if .Current}} <span class="badge badge-info">en cours</span>{{end}}</td>
+      {{if .Before}}<td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td>
+      {{else}}<td class="num">{{money .Renewal}}</td><td class="num">{{money .First}}</td><td class="num">{{money .Other}}</td><td class="num strong">{{money .Total}}</td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+<p class="hint">Argent reçu, d'après le livre des recettes, remboursements déduits. Un paiement annuel compte en entier dans son mois. « Autres » : recettes sans service indiqué, ou dont rien ne dit si c'est un premier paiement.</p>
+{{end}}
+<p class="hint">Un client compte tant qu'il a au moins un service actif ou suspendu. Quelqu'un qui arrive et repart dans le même mois n'apparaît pas.</p>
+{{end}}
+{{end}}

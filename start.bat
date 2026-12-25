@@ -4,6 +4,8 @@ rem   start.bat        la console : tout se regle ensuite dedans, Reglages, Conf
 rem                    (cairn.json, s'il existe, est encore lu)
 rem   start.bat demo   console avec des donnees fictives, sans aucun systeme reel
 rem   start.bat compte cree un compte administrateur pour agir depuis la console
+rem   start.bat restaurer fichier.cairnbak   remet Cairn dans l'etat d'une sauvegarde
+rem                    (ferme d'abord la console)
 rem Variables facultatives : CAIRN_WEB_PORT (8080), CAIRN_REFRESH (15m).
 setlocal EnableExtensions DisableDelayedExpansion
 chcp 65001 >nul
@@ -25,6 +27,7 @@ call "cairn.env.bat"
 if not exist "cairn.json" if not defined CAIRN_MONGO_URI goto nomongo
 
 if /i "%~1"=="compte" goto account
+if /i "%~1"=="restaurer" goto restore
 
 if not defined CAIRN_WEB_PORT set "CAIRN_WEB_PORT=8080"
 if not defined CAIRN_REFRESH set "CAIRN_REFRESH=15m"
@@ -52,6 +55,18 @@ if errorlevel 1 goto failed
 echo.
 echo Note ce mot de passe : il ne sera plus affiche. Tu pourras le changer dans la console, Mon compte.
 echo Relance start.bat puis connecte-toi.
+goto pause
+
+:restore
+if "%~2"=="" (
+  echo Indique le fichier : start.bat restaurer cairn-20270101-033000.cairnbak
+  goto pause
+)
+echo Compilation de Cairn...
+go build -o cairn.exe .\cmd\cairn
+if errorlevel 1 goto failed
+cairn.exe selfbackup restore "%~2"
+if errorlevel 1 goto failed
 goto pause
 
 :demo

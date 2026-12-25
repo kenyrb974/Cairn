@@ -41,6 +41,7 @@ var eventLabels = map[alert.Kind]string{
 	alert.KindDrift:     "Anomalie critique",
 	alert.KindAction:    "Action ou tâche échouée",
 	alert.KindDue:       "Échéance à payer",
+	alert.KindExpiry:    "Domaine ou certificat qui expire",
 	alert.KindExtension: "Message d'une extension",
 }
 
@@ -217,7 +218,7 @@ func (s *Server) channelSave(w http.ResponseWriter, r *http.Request) {
 	var shown error
 	err = s.audited(ctx, actor, "settings.test", target, ch.Type+" "+ch.SMTP, func() error {
 		one := alert.Config{Channels: []alert.Channel{ch}}
-		raw := (&alert.Monitor{Notifiers: one.Notifiers(), Now: s.Now}).Test(ctx)[ch.Name]
+		raw := (&alert.Monitor{Notifiers: one.Notifiers(), Now: s.Now, App: s.Brand.Name}).Test(ctx)[ch.Name]
 		if raw != nil {
 			s.Logf("web: test de %s : %v", target, raw)
 		}

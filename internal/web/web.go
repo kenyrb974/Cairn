@@ -21,12 +21,17 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/assistant"
+	"github.com/kenyrb974/cairn/internal/automate"
+	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/cflink"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/distribution"
 	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/oidc"
 	"github.com/kenyrb974/cairn/internal/secret"
+	"github.com/kenyrb974/cairn/internal/selfbackup"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tasks"
@@ -82,12 +87,22 @@ type Server struct {
 	PortalBox *secret.Box
 	// PortalOIDC checks a provider before it is saved.
 	PortalOIDC *oidc.Client
+	// Brand is how the console looks (nil: Cairn as it comes), Distribution
+	// what this Cairn was packaged with (nil: nothing).
+	Brand        *brand.Live
+	Distribution *distribution.Distribution
 	// Extensions installs and configures them; Running shows those that
 	// run. Nil: none.
 	Extensions *extension.Admin
 	Running    *extension.Supervisor
+	// SelfBackup saves Cairn itself (nil: it cannot).
+	SelfBackup *selfbackup.Service
+	// Automations applies the rules of the team (nil: none).
+	Automations *automate.Engine
 	// GitHub publishes extensions (nil: api.github.com).
 	GitHub *extension.GitHub
+	// Assistant calls the AI provider set in the console (nil: the real ones).
+	Assistant *assistant.Client
 	// Base, when it ends, makes the actions stop at their next step: Cairn
 	// is being stopped. Nil: never.
 	Base context.Context
@@ -96,6 +111,7 @@ type Server struct {
 	limiter      *limiter
 	loginLimiter *limiter
 	testLimiter  *limiter // tests of an address from the settings
+	logLimiter   *limiter // searches in the logs
 	sessions     sessions
 	challenges   challenges
 	external     external
@@ -105,6 +121,8 @@ type Server struct {
 	bg           sync.WaitGroup
 	hadAccounts  atomic.Bool
 	extUpdates   extUpdates
+	ticketCache  ticketCache
+	explains     explains
 }
 
 // actionLock is held while an action touches the sources.
@@ -132,6 +150,9 @@ func (s *Server) Handler() (http.Handler, error) {
 	if s.Logf == nil {
 		s.Logf = func(string, ...any) {}
 	}
+	if bs, ok := s.Store.(brand.Store); ok && s.Brand == nil {
+		s.Brand = &brand.Live{Store: bs, Logf: s.Logf}
+	}
 	if err := s.parseTemplates(); err != nil {
 		return nil, err
 	}
@@ -142,6 +163,9 @@ func (s *Server) Handler() (http.Handler, error) {
 		s.loginLimiter = newLimiter(5.0/60, 5) // 5 attempts, then one every 12 s
 	}
 
+	if s.logLimiter == nil {
+		s.logLimiter = newLimiter(0.5, 20)
+	}
 	if s.testLimiter == nil {
 		s.testLimiter = newLimiter(6.0/60, 10)
 	}
@@ -193,6 +217,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /facturation/services/{ref}", s.space(cust, s.service))
 	mux.HandleFunc("GET /facturation/services/{ref}/{op}", s.writer(cust, s.actionPlan))
 	mux.HandleFunc("POST /facturation/services/{ref}/{op}", s.writer(cust, s.actionRun))
+	mux.HandleFunc("GET /facturation/croissance", s.space(cust, s.growth)) // amounts: finance only
 	mux.HandleFunc("GET /facturation/rentabilite", s.space(fin, s.financeReport))
 	mux.HandleFunc("GET /facturation/rentabilite.csv", s.space(fin, s.financeReportCSV))
 	mux.HandleFunc("GET /facturation/livre", s.space(fin, s.ledger))
@@ -216,6 +241,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /infra/nodes/{ref}", s.space(infr, s.nodeImpact))
 	mux.HandleFunc("GET /infra/nodes/{ref}/clients.csv", s.space(infr, s.nodeImpactCSV))
 	mux.HandleFunc("GET /infra/sauvegardes", s.space(infr, s.backups))
+	mux.HandleFunc("GET "+logsPath, s.space(store.PermLogs, s.logsPage))
 	mux.HandleFunc("POST /infra/actualiser", s.writer(infr, s.refresh))
 
 	// Réseau.
@@ -223,9 +249,12 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /reseau/domaines/{host}", s.space(netw, s.hostPage))
 	mux.HandleFunc("POST /reseau/domaines/{host}", s.writer(netw, s.hostAssign))
 	mux.HandleFunc("GET /reseau/tunnels/{ref}", s.space(netw, s.tunnelPage))
+	mux.HandleFunc("GET /reseau/expirations", s.space(netw, s.expiries))
 	mux.HandleFunc("GET /reseau/cloudflare", s.space(netw, s.cloudflarePage))
 	mux.HandleFunc("POST /reseau/cloudflare", s.writer(netw, s.cloudflareLink))
 	mux.HandleFunc("POST /reseau/cloudflare/{name}/retirer", s.writer(netw, s.cloudflareUnlink))
+
+	s.addressRoutes(mux)
 
 	// Système.
 	mux.HandleFunc("GET /systeme/journal", s.space(store.PermAudit, s.audit))
@@ -242,10 +271,15 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /systeme/comptes/{name}/mot-de-passe", s.writer(store.PermUsers, s.userReset))
 	mux.HandleFunc("POST /systeme/comptes/{name}/2fa/retirer", s.writer(store.PermUsers, s.userTOTPOff))
 
+	s.ticketRoutes(mux)   // Support
 	s.externalRoutes(mux) // connexion par un fournisseur
 	s.settingsRoutes(mux) // Configuration
-	s.statusRoutes(mux)   // Communication
+	s.appearanceRoutes(mux)
+	s.selfBackupRoutes(mux)
+	s.statusRoutes(mux) // Communication
 	s.extensionRoutes(mux)
+	s.automationRoutes(mux)
+	s.assistantRoutes(mux)
 
 	// Addresses of earlier versions, for bookmarks.
 	for old, now := range legacyPaths {
@@ -262,6 +296,7 @@ func (s *Server) Handler() (http.Handler, error) {
 
 	root := http.NewServeMux()
 	root.Handle("/api/", s.apiHandler()) // bearer tokens, not console sessions
+	root.Handle("GET "+brand.Prefix, s.Brand.Handler())
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("ok\n"))
@@ -285,7 +320,7 @@ func (s *Server) Handler() (http.Handler, error) {
 		return nil, err
 	}
 	root.Handle("/", console)
-	return securityHeaders(s.recoverer(root)), nil
+	return mounted(securityHeaders(s.recoverer(root))), nil
 }
 
 // legacyPaths: old address prefix -> new one.

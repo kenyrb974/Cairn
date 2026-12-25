@@ -1,0 +1,4 @@
+{"current_page":1,"data":[
+{"id":41,"department_id":1,"customer_id":1,"status":"open","priority":"high","subject":"Mon serveur ne démarre plus","related_type":"service","related_id":101,"staff_subscribers":null,"closed_at":null,"close_reason":null,"closed_by":null,"closed_by_id":null,"assigned_to":null,"uuid":"3f1c9a52-0d3c-4a55-9d0e-1a2b3c4d5e6f","created_at":"2026-12-23T16:02:11.000000Z","updated_at":"2026-12-24T15:12:40.000000Z","deleted_at":null,"department":{"id":1,"name":"Technique","description":"","icon":"bi bi-tools"}},
+{"id":40,"department_id":2,"customer_id":null,"status":"answered","priority":"low","subject":"Compte effacé","related_type":"invoice","related_id":7,"created_at":"2026-12-22T09:00:00.000000Z","updated_at":"2026-12-23T09:00:00.000000Z","department":null}
+],"last_page":1,"per_page":100,"total":2}

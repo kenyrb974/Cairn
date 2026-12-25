@@ -20,6 +20,7 @@ type session struct {
 	m         *Manifest
 	proc      *sandbox.Process
 	conn      *conn
+	portal    bool // draws the page of one customer: no inventory, no storage
 	granted   []string
 	config    map[string]string
 	tokenHash [sha256.Size]byte

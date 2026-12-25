@@ -1,0 +1,52 @@
+# Automatisations
+
+Une automatisation dit à Cairn : **quand** il se passe ceci, **à condition que** cela, **alors** écris-moi.
+Par exemple : la mémoire d'une machine dépasse 90 % pendant 10 minutes, entre 8 h et 22 h, écris sur Discord.
+
+Tout se règle dans Réglages › Automatisations. Une automatisation **écrit des messages et rien d'autre** : elle ne touche
+ni aux serveurs, ni aux clients, ni à la facturation.
+
+## Mise en route
+
+1. Règle au moins une alerte (Discord, Telegram, e-mail ou webhook) dans Réglages › Configuration › Alertes.
+2. Dans Réglages › Automatisations, choisis ce que Cairn doit guetter, puis remplis le formulaire.
+3. « Essayer sans rien envoyer » montre qui serait concerné et le message qui partirait. Rien n'est envoyé ni enregistré.
+4. Dans le doute, enregistre-la en « Observer seulement » : Cairn note ce qu'il aurait envoyé, sans écrire à personne.
+
+## Ce que Cairn peut guetter
+
+| Quand | D'où vient l'information |
+|---|---|
+| Mémoire, processeur, disque ou température d'une machine ; machine qui ne donne plus de mesures | la surveillance des machines, si elle est en place : sinon ces choix ne sont pas proposés |
+| Machine arrêtée, machine virtuelle arrêtée | dernière lecture de l'hyperviseur |
+| Mémoire ou disque vendus proches de la limite, peu de ports libres | dernière lecture du panel |
+| Système qui ne répond plus, tunnel coupé | dernière lecture |
+| Sauvegarde en échec, serveur créé ou supprimé, service suspendu ou réactivé, anomalie, extension en erreur | différence entre deux lectures |
+
+La mémoire **vendue** est ce que tu as promis à tes clients. La mémoire **utilisée** est ce que la machine occupe vraiment.
+
+## Conditions et envoi
+
+- **Durée** : elle se compte entre deux mesures, pas depuis l'enregistrement. Une mesure de plus de 10 minutes ne déclenche rien et n'annonce aucun retour à la normale.
+- **Heures et jours** : pour un état qui dure, Cairn attend la reprise et prévient si le problème est toujours là. Un événement survenu en dehors est ignoré.
+- **Rappel et retour à la normale** : facultatifs, pour les états qui durent.
+- **Plusieurs objets** : ce qui est remarqué au même moment part en un seul message.
+- **Limite** : 12 messages par heure et par automatisation. Au-delà, l'historique le note et rien ne part.
+- **Envoi raté** : jusqu'à 5 essais pendant une heure, uniquement vers les alertes qui n'ont pas reçu le message. Un envoi en attente survit à un redémarrage.
+
+L'historique garde 90 jours : ce que Cairn a vu, qui a reçu le message, et ce qui n'est pas parti.
+
+## Qui peut quoi
+
+Permission `automations` : écriture pour les rôles CEO, technicien, `infra` et administrateur. Une automatisation et son historique
+ne se montrent qu'à une personne dont le rôle ouvre aussi la page concernée : un technicien ne voit pas une automatisation sur la facturation
+s'il n'y a pas accès. Chaque création, modification ou retrait est inscrit au journal.
+
+## Limites connues
+
+- Ce qui arrive et repart pendant que Cairn est arrêté n'est pas remarqué. Un état encore présent au redémarrage l'est.
+- L'essai d'un événement compare les inventaires d'un jour à l'autre, sur 7 jours au plus : ce qui a changé puis est revenu le même jour n'y est pas.
+- Un seul `cairn web` doit tourner par base, sinon les messages partent en double.
+- Les messages sont en français, même si la console est en anglais.
+- Cairn prévient déjà tout seul de certains problèmes (voir « Alertes » dans le README) : une automatisation sur le même sujet s'y ajoute.
+- Pas d'action : redémarrer un serveur ou publier une annonce demanderait l'accord d'une personne à chaque fois, et n'existe pas encore.

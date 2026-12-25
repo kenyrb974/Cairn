@@ -36,6 +36,16 @@ type Store interface {
 	AccessesToCustomer(ctx context.Context, customer string) ([]Access, error)
 	RevokeClientAccess(ctx context.Context, id string, at time.Time) error
 
+	// OwnedCustomers lists, once each, the customers an owner can open now.
+	OwnedCustomers(ctx context.Context, now time.Time) ([]string, error)
+
+	// Pages drawn by extensions, written by the console only. See Page.
+	SavePortalPage(ctx context.Context, p Page) error // replaces the same one
+	PortalPages(ctx context.Context, customer string) ([]Page, error)
+	// PrunePortalPages deletes the pages of the extensions not in keep, and
+	// those drawn before a date.
+	PrunePortalPages(ctx context.Context, keep []string, before time.Time) error
+
 	CreateClientInvite(ctx context.Context, i Invite) error
 	ClientInviteByHash(ctx context.Context, hash string) (Invite, error)
 	InvitesToCustomer(ctx context.Context, customer string) ([]Invite, error)

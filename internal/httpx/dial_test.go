@@ -37,3 +37,16 @@ func TestClientRefusesMetadataAddress(t *testing.T) {
 		t.Fatalf("local source: %v", err)
 	}
 }
+
+func TestPublicAddresses(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"1.1.1.1": true, "2606:4700:4700::1111": true,
+		"127.0.0.1": false, "::1": false, "10.0.0.1": false, "172.16.0.1": false, "192.168.1.1": false, "169.254.169.254": false,
+		"100.64.0.1": false, "0.0.0.0": false, "0.1.2.3": false, "224.0.0.1": false, "255.255.255.255": false, "fd12::1": false, "fe80::1": false,
+		"::ffff:192.168.1.1": false, "64:ff9b::c0a8:101": false, "2002:c0a8:101::1": false, "::": false, "198.18.0.1": false,
+	} {
+		if got := public(netip.MustParseAddr(addr)); got != want {
+			t.Errorf("%s: public = %v", addr, got)
+		}
+	}
+}

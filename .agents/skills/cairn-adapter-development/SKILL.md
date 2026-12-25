@@ -25,6 +25,7 @@ description: Ajouter ou modifier un adaptateur Cairn vers un système externe (p
 - Une redirection vers une autre adresse est refusée, et une écriture n'en suit aucune : corrige l'URL, ne contourne pas `internal/httpx`.
 - Certificat privé : `WithCAFile`. Ne désactive jamais la vérification TLS.
 
+Tickets de support : `core.TicketReader`, modèles `adapters/discord` et `adapters/clientxcms/tickets.go`. Rien d'un ticket ne va dans `Collect`, sauf leur nombre.
 Redémarrer un serveur : `core.Restarter`, avec `internal/action/restart.go`.
 Pour suspendre, l'adaptateur implémente `core.Suspender` et la relecture (`core.ServiceReader` ou `core.ServerReader`), avec `Post` ou
 `PostFormWrite`, jamais rejoués. L'appel passe toujours par `action.Runner`. Un « 200 OK » ne prouve rien : c'est la relecture qui compte.

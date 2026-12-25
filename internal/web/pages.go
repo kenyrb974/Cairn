@@ -28,6 +28,7 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) (*index, snapshotI
 	}
 	ix := newIndex(inv)
 	ix.who = viewerOf(r)
+	ix.explain = s.canExplain(ix.who)
 	return ix, info
 }
 
@@ -109,6 +110,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		d.KPIs = append(d.KPIs,
 			kpi{Label: "Clients", Value: num(len(inv.Customers)), Sub: "toutes facturations", Icon: "users", URL: "/facturation/clients"},
 			kpi{Label: "Services actifs", Value: num(active), Sub: num(suspended) + " suspendu" + plural(suspended) + " · " + num(len(inv.Services)) + " au total", Icon: "receipt", URL: "/facturation/services?status=active"})
+	}
+	if who.CanRead(store.PermTickets) {
+		if k, ok := s.ticketKPI(r); ok {
+			d.KPIs = append(d.KPIs, k)
+		}
 	}
 	if who.CanRead(store.PermInfra) {
 		d.KPIs = append(d.KPIs, kpi{Label: "Serveurs", Value: num(len(inv.Servers)), Sub: num(srvSusp) + " suspendu" + plural(srvSusp), Icon: "server", URL: "/infra/serveurs"})
@@ -330,6 +336,7 @@ type customerData struct {
 	BookURL  string // the receipts book filtered on this customer
 	Hosts    []hostRow
 	Portal   *portalCard
+	Tickets  *customerTickets
 }
 
 func (s *Server) customer(w http.ResponseWriter, r *http.Request) {
@@ -351,6 +358,7 @@ func (s *Server) customer(w http.ResponseWriter, r *http.Request) {
 		refs[sv.Ref.String()] = true
 	}
 	d.Findings = ix.findingRows(fs)
+	d.Tickets = s.ticketsOf(r, ix, c)
 	d.Hosts = s.hostsWhere(r, ix, func(h hostRow) bool { return h.Service != nil && refs[h.Service.String()] })
 	d.Receipts, d.Paid = s.receiptsFor(r, refs)
 	d.Receipts, d.More = cut(d.Receipts, recentReceipts)
@@ -716,7 +724,12 @@ var ruleTextFR = map[string]string{
 	"D11": "VM, conteneur ou serveur sans bonne sauvegarde assez récente",
 	"D12": "Dernière sauvegarde d'une VM, d'un conteneur ou d'un serveur en échec",
 	"D13": "Source de sauvegarde sans sauvegarde assez récente",
+	"D14": "Deux serveurs, services ou machines sur la même adresse",
+	"D15": "Adresse réservée, utilisée par autre chose que prévu",
 }
+
+// RuleText is the French text of an anomaly's code, "" when unknown.
+func RuleText(code string) string { return ruleTextFR[code] }
 
 // --- audit ----------------------------------------------------------------
 
@@ -793,5 +806,5 @@ func (s *Server) apiDocs(w http.ResponseWriter, r *http.Request) {
 		scheme = "https"
 	}
 	s.render(w, r, http.StatusOK, "apidocs", view{Title: "Documentation de l'API", Nav: "api", Snapshot: snap, Crumbs: []crumb{{"Jetons d'API", "/systeme/jetons"}},
-		Data: apiDocsData{Routes: s.apiRoutes(), Base: scheme + "://" + r.Host}})
+		Data: apiDocsData{Routes: s.apiRoutes(), Base: scheme + "://" + r.Host + mountOf(r)}})
 }

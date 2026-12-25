@@ -1,0 +1,45 @@
+// Grafana Alloy, sur chaque machine : envoie le journal du système à Loki.
+// À placer dans /etc/alloy/config.alloy. Voir docs/LOGS.md.
+
+loki.source.journal "systeme" {
+	max_age       = "12h"
+	relabel_rules = loki.relabel.journal.rules
+	forward_to    = [loki.process.secrets.receiver]
+}
+
+// Deux étiquettes suffisent : la machine et le service.
+loki.relabel "journal" {
+	forward_to = []
+
+	rule {
+		source_labels = ["__journal__hostname"]
+		target_label  = "host"
+	}
+
+	rule {
+		source_labels = ["__journal__systemd_unit"]
+		target_label  = "unit"
+	}
+}
+
+// Efface les mots de passe évidents avant l'envoi : ce qui n'entre pas dans
+// Loki n'a pas à y être protégé.
+loki.process "secrets" {
+	forward_to = [loki.write.cairn.receiver]
+
+	stage.replace {
+		expression = "(?i)(?:password|passwd|secret|token|api[_-]?key)[\"']?\\s*[=:]\\s*[\"']?([^\\s\"',;&]+)"
+		replace    = "[secret]"
+	}
+}
+
+loki.write "cairn" {
+	endpoint {
+		url = "https://logs.example.com/loki/api/v1/push"
+
+		basic_auth {
+			username      = "machines"
+			password_file = "/etc/alloy/loki-password"
+		}
+	}
+}

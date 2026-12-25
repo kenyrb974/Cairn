@@ -254,7 +254,7 @@ func TestDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := m.State()
-	if st.TasksOrigin != Default || !st.Tasks.SavesInventory() || st.Tasks.Overdue != nil {
+	if st.TasksOrigin != Default || !st.Tasks.SavesInventory() || st.Tasks.Expiry == nil || st.Tasks.Expiry.DomainDays != 30 || st.Tasks.Overdue != nil {
 		t.Fatalf("defaults: %+v", st.Tasks)
 	}
 }

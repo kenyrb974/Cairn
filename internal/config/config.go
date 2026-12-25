@@ -7,12 +7,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/kenyrb974/cairn/internal/alert"
 )
@@ -40,6 +45,12 @@ type Source struct {
 	// CAPEM is that certificate itself, when it was pasted in the console.
 	CAPEM string `json:"ca_pem,omitempty"`
 
+	// Loki (see docs/LOGS.md). HostLabel and ServiceLabel name the labels
+	// that hold the machine and the service; empty: found by Cairn.
+	Tenant       string `json:"tenant,omitempty"`
+	HostLabel    string `json:"host_label,omitempty"`
+	ServiceLabel string `json:"service_label,omitempty"`
+
 	// Backup sources (see docs/BACKUPS.md).
 	Bucket     string `json:"bucket,omitempty"`     // s3
 	Prefix     string `json:"prefix,omitempty"`     // s3
@@ -52,6 +63,11 @@ type Source struct {
 	Storage    string `json:"storage,omitempty"`    // proxmox-backups: one storage, default all
 	Link       string `json:"link,omitempty"`       // name of the source that owns the targets
 	MaxAgeRaw  string `json:"max_age,omitempty"`    // e.g. "48h", "8d"
+
+	// Support tickets (discord): the server, and the categories or channels
+	// that hold the tickets, separated by commas.
+	Guild    string `json:"guild,omitempty"`
+	Channels string `json:"channels,omitempty"`
 
 	Token      string `json:"-"` // resolved from TokenEnv, never serialised
 	Identifier string `json:"-"` // resolved from IdentifierEnv
@@ -72,6 +88,9 @@ func IsBackup(typ string) bool {
 	}
 	return false
 }
+
+// DiscordAPI is the only address of a discord source.
+const DiscordAPI = "https://discord.com/api/v10"
 
 // GoogleAPI is the default url of a gdrive source.
 const GoogleAPI = "https://www.googleapis.com"
@@ -99,6 +118,10 @@ type Config struct {
 	// BackupDirs are the folders of this machine that the console may list
 	// as backup sources, from CAIRN_BACKUP_DIRS.
 	BackupDirs []string `json:"-"`
+	// SelfBackupDir is where Cairn keeps the backups of itself, from
+	// CAIRN_SELF_BACKUP_DIR; default: the folder "backups" next to that of
+	// the extensions, which Cairn can already write.
+	SelfBackupDir string `json:"-"`
 	// Extensions says where the extensions are kept.
 	Extensions Extensions `json:"extensions,omitzero"`
 }
@@ -133,7 +156,66 @@ func Load(path string, getenv func(string) string) (*Config, error) {
 	if c.Extensions.Dir == "" {
 		c.Extensions.Dir = filepath.Join(filepath.Dir(path), "extensions")
 	}
+	c.selfBackupDir(getenv)
 	return &c, nil
+}
+
+// SelfBackupDirEnv moves the backups of Cairn, e.g. to a mounted disk.
+const SelfBackupDirEnv = "CAIRN_SELF_BACKUP_DIR"
+
+func (c *Config) selfBackupDir(getenv func(string) string) {
+	c.SelfBackupDir = cmp.Or(strings.TrimSpace(getenv(SelfBackupDirEnv)), filepath.Join(filepath.Dir(c.Extensions.Dir), "backups"))
+}
+
+// Paths are what the restore of a backup needs to know of cairn.json. It
+// runs on a new machine, where the tokens of the sources may be missing.
+func Paths(path string, getenv func(string) string) (*Config, error) {
+	raw, err := os.ReadFile(path)
+	c := &Config{Store: defaultStore()}
+	if err != nil && (!errors.Is(err, fs.ErrNotExist) || getenv(MongoEnv) == "") {
+		return nil, fmt.Errorf("read config: %w (without it, set %s)", err, MongoEnv)
+	}
+	if err == nil {
+		c.Store = nil
+		if err := json.Unmarshal(raw, c); err != nil {
+			return nil, fmt.Errorf("parse config %s: %w", path, err)
+		}
+		if c.Store == nil {
+			return nil, fmt.Errorf(`no "store" in %s: there is no database to restore`, path)
+		}
+	}
+	if err := errors.Join(c.Store.resolve(getenv)...); err != nil {
+		return nil, err
+	}
+	c.KeyFile = cmp.Or(c.KeyFile, filepath.Join(filepath.Dir(path), "cairn.key"))
+	c.Extensions.Dir = cmp.Or(c.Extensions.Dir, filepath.Join(filepath.Dir(path), "extensions"))
+	c.selfBackupDir(getenv)
+	return c, nil
+}
+
+// SecretNames lists the variables this configuration reads, never their
+// values: after a restore on a new machine, they must be set again.
+func (c *Config) SecretNames() []string {
+	seen := map[string]bool{}
+	add := func(names ...string) {
+		for _, n := range names {
+			if n != "" {
+				seen[n] = true
+			}
+		}
+	}
+	if c.Store != nil {
+		add(c.Store.URIEnv)
+	}
+	for _, s := range c.Sources {
+		add(s.TokenEnv, s.ClientTokenEnv, s.IdentifierEnv)
+	}
+	if c.Alerts != nil {
+		for _, ch := range c.Alerts.Channels {
+			add(ch.SecretNames()...)
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
 }
 
 // BackupDirsEnv lists the folders the console may use, separated like PATH
@@ -247,8 +329,22 @@ func (s *Source) Resolve(getenv func(string) string) error {
 	if s.Type == "gdrive" && s.URL == "" {
 		s.URL = GoogleAPI
 	}
+	if s.Type == "discord" {
+		if s.URL == "" {
+			s.URL = DiscordAPI
+		}
+		if !s.DiscordIDs() {
+			errs = append(errs, fmt.Errorf("source %q: guild and channels must be the numeric ids of the Discord server and of its ticket categories or channels", s.Name))
+		}
+	}
 	if err := checkURL(s.URL); err != nil {
 		errs = append(errs, fmt.Errorf("source %q: %w", s.Name, err))
+	}
+	if s.Type == "loki" {
+		errs = append(errs, s.CheckLabels())
+		if s.TokenEnv == "" && s.IdentifierEnv == "" {
+			return errors.Join(errs...) // Loki itself has no sign-in
+		}
 	}
 	if s.TokenEnv == "" {
 		return errors.Join(append(errs, fmt.Errorf("source %q: missing token_env", s.Name))...)
@@ -264,7 +360,7 @@ func (s *Source) Resolve(getenv func(string) string) error {
 			errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.ClientTokenEnv))
 		}
 	}
-	if s.NeedsIdentifier() {
+	if s.NeedsIdentifier() || s.Type == "loki" && s.IdentifierEnv != "" {
 		if s.IdentifierEnv == "" {
 			errs = append(errs, fmt.Errorf("source %q: %s needs identifier_env", s.Name, s.Type))
 		} else if s.Identifier = getenv(s.IdentifierEnv); s.Identifier == "" {
@@ -276,6 +372,38 @@ func (s *Source) Resolve(getenv func(string) string) error {
 
 // NeedsIdentifier: this type signs in with two values, not one token.
 func (s *Source) NeedsIdentifier() bool { return s.Type == "whmcs" || s.Type == "s3" }
+
+// ChannelIDs splits Channels.
+func (s *Source) ChannelIDs() []string {
+	return strings.FieldsFunc(s.Channels, func(r rune) bool { return r == ',' || r == ';' || unicode.IsSpace(r) })
+}
+
+// DiscordIDs checks the identifiers of a discord source.
+func (s *Source) DiscordIDs() bool {
+	ids := s.ChannelIDs()
+	return isSnowflake(s.Guild) && len(ids) > 0 && !slices.ContainsFunc(ids, func(id string) bool { return !isSnowflake(id) })
+}
+
+// isSnowflake: a Discord identifier.
+func isSnowflake(id string) bool {
+	return len(id) >= 15 && len(id) <= 20 && !strings.ContainsFunc(id, func(r rune) bool { return r < '0' || r > '9' })
+}
+
+var labelRe = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,99}$`)
+
+// CheckLabels validates what only a Loki source has.
+func (s *Source) CheckLabels() error {
+	var errs []error
+	for _, l := range []string{s.HostLabel, s.ServiceLabel} {
+		if l != "" && !labelRe.MatchString(l) {
+			errs = append(errs, fmt.Errorf("source %q: invalid label name %q", s.Name, l))
+		}
+	}
+	if len(s.Tenant) > 150 || strings.ContainsFunc(s.Tenant, func(r rune) bool { return r <= ' ' || r > '~' }) {
+		errs = append(errs, fmt.Errorf("source %q: invalid tenant", s.Name))
+	}
+	return errors.Join(errs...)
+}
 
 // CanRestart: this type restarts servers once it has a client key.
 func (s *Source) CanRestart() bool { return s.Type == "pterodactyl" || s.Type == "pelican" }
@@ -291,6 +419,7 @@ const MongoEnv = "CAIRN_MONGO_URI"
 func Default(getenv func(string) string) (*Config, error) {
 	c := &Config{Store: defaultStore(), KeyFile: "cairn.key",
 		Extensions: Extensions{Dir: "extensions"}}
+	c.selfBackupDir(getenv)
 	return c, c.resolve(getenv)
 }
 

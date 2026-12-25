@@ -64,6 +64,7 @@ const (
 	MethodPage       = "page"     // PageParams -> View
 	MethodWidget     = "widget"   // -> View
 	MethodAPI        = "api"      // APIParams -> any JSON
+	MethodPortal     = "portal"   // PortalParams -> View, without links
 )
 
 // Methods the extension calls on Cairn.
@@ -89,6 +90,9 @@ type InitializeParams struct {
 	Config       map[string]string `json:"config"`
 	TimeZone     string            `json:"time_zone"`
 	Demo         bool              `json:"demo,omitempty"` // fake data
+	// Portal: this process only draws the page of one customer, then ends.
+	// It has no inventory, no storage, no events and no tasks.
+	Portal bool `json:"portal,omitempty"`
 }
 
 type InitializeResult struct {
@@ -148,6 +152,31 @@ type PageParams struct {
 	Path  string            `json:"path"`  // "" for the main page
 	Query map[string]string `json:"query"` // from the address
 	Lang  string            `json:"lang"`  // "fr" or "en"
+}
+
+// PortalParams asks for the page of one customer, in the customer portal.
+// It holds what this customer already sees there, and nothing of the others.
+type PortalParams struct {
+	Lang     string         `json:"lang"` // "fr" or "en"
+	Customer PortalCustomer `json:"customer"`
+}
+
+type PortalCustomer struct {
+	Ref      string          `json:"ref"` // system:instance:id, in the billing system
+	Name     string          `json:"name"`
+	Services []PortalService `json:"services"`
+}
+
+type PortalService struct {
+	ID         string    `json:"id"` // as in the client API
+	Name       string    `json:"name"`
+	Product    string    `json:"product,omitempty"`
+	Status     string    `json:"status"`
+	DueDate    time.Time `json:"due_date,omitzero"`
+	Server     string    `json:"server,omitempty"`    // its name
+	Addresses  []string  `json:"addresses,omitempty"` // public ones
+	Hosts      []string  `json:"hosts,omitempty"`
+	LastBackup time.Time `json:"last_backup,omitzero"` // last good one
 }
 
 // APIParams is a GET on /api/v1/extensions/ID/data/PATH. Cairn has already

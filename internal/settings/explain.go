@@ -198,6 +198,10 @@ func KindOf(typ string) core.Kind {
 		return core.KindHypervisor
 	case "cloudflare":
 		return core.KindNetwork
+	case "discord":
+		return core.KindSupport
+	case "loki":
+		return core.KindLogs
 	}
 	return core.KindBackup
 }

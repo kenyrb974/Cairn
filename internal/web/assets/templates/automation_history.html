@@ -1,0 +1,8 @@
+{{define "content"}}
+{{$d := .Data}}
+{{with $d.Filter}}<p class="muted">Seulement « {{print .}} ». <a href="/systeme/automatisations/historique">Tout voir</a></p>{{end}}
+<section class="card flush">
+  {{template "automationRuns" $d.Runs}}
+</section>
+<p class="hint">{{icon "clock"}}<span>Les 200 dernières lignes. Cairn les garde 90 jours.</span></p>
+{{end}}

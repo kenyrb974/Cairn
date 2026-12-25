@@ -1,0 +1,31 @@
+{{define "content"}}
+{{$d := .Data}}{{$r := $d.Row}}
+{{template "addressLimits" $d.Partial}}
+<section class="card">
+  <dl class="facts">
+    <div><dt>Plage</dt><dd class="mono">{{$r.Prefix}}</dd></div>
+    <div><dt>Passerelle</dt><dd class="mono">{{if $r.Gateway.IsValid}}{{$r.Gateway}}{{else}}—{{end}}</dd></div>
+    <div><dt>Libres</dt><dd>{{if $r.Countable}}{{num $r.Free}}{{else}}Trop grande pour être comptée{{end}}</dd></div>
+    <div><dt>Prochaine libre</dt><dd class="mono">{{if $d.Next}}{{$d.Next}}{{else}}—{{end}}</dd></div>
+    {{with $r.Note}}<div><dt>Note</dt><dd class="wrap">{{print .}}</dd></div>{{end}}
+  </dl>
+  {{if $d.CanEdit}}
+  <div class="toolbar">
+    {{with $d.Next}}<a class="btn" href="/reseau/adresses/reserver?ip={{.}}">{{icon "plus"}}Réserver la prochaine libre</a>{{end}}
+    <a class="btn btn-ghost" href="/reseau/adresses/plages/{{$r.ID}}/modifier">Modifier la plage</a>
+  </div>
+  {{end}}
+</section>
+{{template "addressConflicts" $d.Conflicts}}
+<form class="filters" method="get" action="/reseau/adresses/plages/{{$r.ID}}" role="search">
+  <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{print $d.Q}}" placeholder="Adresse, serveur, client ou raison"></label>
+  <label class="field"><span class="sr-only">État</span><select name="etat">{{template "options" $d.States}}</select></label>
+  <button class="btn" type="submit">Filtrer</button>
+  <a class="btn btn-ghost" href="/reseau/adresses/plages/{{$r.ID}}">Réinitialiser</a>
+</form>
+<section class="card flush">
+  {{if $d.Rows}}{{template "addressTable" $d.Rows}}{{else}}<div class="empty"><p>Aucune adresse ne correspond.</p></div>{{end}}
+  {{if not $d.All}}<div class="card-foot muted"><p>Cette plage est grande : seules les adresses connues de Cairn sont listées. Pour en réserver une autre, pars du bouton ci-dessus et change l'adresse.</p></div>{{end}}
+</section>
+{{template "pager" $d.Pager}}
+{{end}}

@@ -30,7 +30,7 @@ func (s *Server) renderSignIn(w http.ResponseWriter, r *http.Request, code int, 
 	st := s.Settings.State()
 	d := signInData{URL: st.SignIn.URL, Ready: st.SignIn.URL, Version: st.SignInMeta.Version}
 	if d.URL == "" && s.secure(r) {
-		d.URL = "https://" + r.Host // a proposal, saved only if the form is sent
+		d.URL = "https://" + r.Host + mountOf(r) // a proposal, saved only if the form is sent
 	}
 	linked := map[string]int{}
 	if us, ok := s.userStore(); ok {

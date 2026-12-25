@@ -170,6 +170,7 @@ type searchData struct {
 	Nodes      []core.Node
 	VMs        []core.VM
 	DNS        []dnsRow
+	Addresses  []addressRow      // reservations and ranges
 	More       map[string]string // group -> page with every result
 	Empty      bool
 }
@@ -181,6 +182,8 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	}
 	who := viewerOf(r)
 	d := ix.search(r.URL.Query().Get("q"), who.CanRead(store.PermCustomers), who.CanRead(store.PermInfra), who.CanRead(store.PermNetwork))
+	d.Addresses = s.findAddresses(ix, d.Q)
+	d.Empty = d.Empty && len(d.Addresses) == 0
 	s.render(w, r, http.StatusOK, "search", view{Title: "Recherche", Nav: "search", Snapshot: snap, Data: d})
 }
 
