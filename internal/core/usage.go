@@ -1,0 +1,37 @@
+package core
+
+import "context"
+
+// Kinds of Usage.
+const (
+	UsageNode      = "node"
+	UsageVM        = "vm"
+	UsageContainer = "ct"
+	UsageStorage   = "storage"
+)
+
+// Usage is what a machine consumes at one moment, as its system says.
+// What the system does not say stays nil or zero: it is never guessed.
+type Usage struct {
+	Ref  SourceRef
+	Kind string
+	Name string
+	Host string // the node of a guest or of a storage
+
+	CPU       *float64 // share of its processors, 0 to 1
+	MemUsed   int64    // bytes
+	MemTotal  int64    // 0: memory unknown
+	DiskUsed  int64
+	DiskTotal int64 // 0: disk unknown
+
+	// Network, in bytes per second, or as counters since the machine
+	// started when the system only has those.
+	NetIn, NetOut           *float64
+	NetInTotal, NetOutTotal *int64
+}
+
+// Meter is implemented by the adapters that measure machines. It only
+// reads, and is called every few minutes: it must stay cheap.
+type Meter interface {
+	Usage(ctx context.Context) ([]Usage, error)
+}

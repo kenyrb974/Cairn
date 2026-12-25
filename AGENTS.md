@@ -85,6 +85,7 @@ La CI vérifie aussi `gofmt` avec la version de Go de `go.mod` ; une version plu
 | Sauvegarder et restaurer Cairn lui-même | `docs/RESTORE.md` |
 | Recherche dans les logs, Loki | `docs/LOGS.md` |
 | Page de statut, annonces, incidents | `docs/STATUS.md` |
+| Mesures des machines | `docs/PERFORMANCES.md` |
 | Automatisations | `docs/AUTOMATIONS.md` |
 | Extensions | `docs/EXTENSIONS.md` |
 | Espace client et son API | `docs/PORTAL.md` |

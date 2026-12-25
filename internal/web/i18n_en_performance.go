@@ -1,0 +1,55 @@
+package web
+
+import "maps"
+
+// performanceEN translates the performance pages. It joins catalogEN before
+// the init function of i18n_en.go builds the catalog.
+var performanceEN = map[string]string{
+	"Performances": "Performance",
+	"Ce que tes machines consomment, maintenant et depuis un an.":                                           "What your machines consume, now and over the last year.",
+	"Branche Proxmox VE pour suivre ici le processeur, la mémoire, le disque et le réseau de tes machines.": "Connect Proxmox VE to follow the processor, memory, disk and network of your machines here.",
+	"Hôtes":                             "Hosts",
+	"Machines virtuelles et conteneurs": "Virtual machines and containers",
+	"Stockages":                         "Storages",
+	"Mesurés":                           "Measured",
+	"hôtes, machines et stockages":      "hosts, machines and storages",
+	"Presque pleins":                    "Almost full",
+	"à 90 % ou plus en ce moment":       "at 90 % or more right now",
+	"Dernière mesure":                   "Last measure",
+	"une mesure toutes les 5 minutes":   "one measure every 5 minutes",
+	"Le plus chargé":                    "Most loaded",
+	"Les plus chargés d'abord":          "Most loaded first",
+	"Processeur":                        "Processor",
+	"Mémoire":                           "Memory",
+	"Disque":                            "Disk",
+	"Réseau":                            "Network",
+	"Mémoire et disque":                 "Memory and disk",
+	"Reçu":                              "Received",
+	"Envoyé":                            "Sent",
+	"Pic":                               "Peak",
+	"Moyenne":                           "Average",
+	"Plus de mesure":                    "No more measures",
+	"reçu et envoyé, en moyenne":        "received and sent, on average",
+	"en moyenne, %s au plus haut":       "on average, %s at most",
+	"24 heures":                         "24 hours",
+	"7 jours":                           "7 days",
+	"30 jours":                          "30 days",
+	"1 an":                              "1 year",
+	"%s o/s":                            "%s B/s",
+	"%s Ko/s":                           "%s KB/s",
+	"%s Mo/s":                           "%s MB/s",
+	"%s Go/s":                           "%s GB/s",
+	"Mesures données par Proxmox VE. Un tiret veut dire que Proxmox ne donne pas ce chiffre : il ne voit pas l'intérieur du disque d'une VM. Le disque d'un hôte est celui de son système ; les autres sont dans « Stockages ».": "Measures given by Proxmox VE. A dash means that Proxmox does not give this figure: it cannot see inside the disk of a VM. The disk of a host is the one of its system; the others are under “Storages”.",
+	"Aucune mesure pour l'instant.": "No measure yet.",
+	"Cairn mesure les machines Proxmox VE toutes les 5 minutes, tant que cairn web tourne. Les premières apparaissent quelques minutes après son démarrage.": "Cairn measures Proxmox VE machines every 5 minutes, as long as cairn web runs. The first ones show up a few minutes after it starts.",
+	"Plus de mesure depuis le {{datetime $d.Machine.At}}. La machine est arrêtée ou retirée, ou sa source ne répond plus.":                                   "No measure since {{datetime $d.Machine.At}}. The machine is stopped or removed, or its source no longer answers.",
+	"Aucune mesure avant le {{datetime $d.Began}} sur cette période.":                                                                                        "No measure before {{datetime $d.Began}} in this period.",
+	"Aucune mesure sur cette période.": "No measure in this period.",
+	"Un trou dans une courbe veut dire que rien n'a été mesuré à ce moment. Cairn garde chaque mesure 8 jours, puis la moyenne et le pic de chaque heure pendant 400 jours.": "A gap in a line means that nothing was measured at that time. Cairn keeps each measure for 8 days, then the average and the peak of each hour for 400 days.",
+	"Ce que consomment les hôtes, VM, conteneurs et stockages, à la dernière mesure":                                                                                         "What hosts, VMs, containers and storages consume, at the last measure",
+	"Historique d'une machine : moyenne et pic de chaque tranche de temps":                                                                                                   "History of a machine: average and peak of each slice of time",
+	"type de machine": "kind of machine",
+	"durée":           "length",
+}
+
+var _ = func() bool { maps.Copy(catalogEN, performanceEN); return true }()

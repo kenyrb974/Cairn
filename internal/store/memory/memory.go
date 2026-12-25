@@ -14,6 +14,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/growth"
+	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/status"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tenant"
@@ -42,6 +43,7 @@ type Store struct {
 	taskRuns    []store.TaskRun
 	taskReports []store.TaskReport
 	expiries    []store.Expiry
+	usage       []metrics.Sample
 }
 
 func New() *Store { return &Store{} }

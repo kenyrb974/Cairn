@@ -291,6 +291,9 @@ montre l'état actuel, demande de retaper l'identifiant, envoie l'ordre une seul
 Ces panels ne l'autorisent qu'avec une clé **client** (`ptlc_…` ou `pacc_…`) d'un compte administrateur : ajoute-la
 dans Réglages › Configuration › Systèmes, ou dans une variable d'environnement nommée par `client_token_env` à la source dans `cairn.json`. Sans elle, Cairn ne redémarre rien.
 
+**Performances.** Technique › Performances suit le processeur, la mémoire, le disque et le réseau des hôtes, VM, conteneurs et stockages
+Proxmox VE, avec un an d'historique. Rien à installer sur les machines. Voir [docs/PERFORMANCES.md](docs/PERFORMANCES.md).
+
 **Place restante.** Technique › Place restante additionne la mémoire et le disque vendus sur chaque node Pterodactyl ou Pelican,
 dit combien de serveurs d'une taille donnée rentrent encore, et conseille le node du prochain.
 

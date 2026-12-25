@@ -1,0 +1,30 @@
+{{define "usage"}}{{if .Known}}<span class="cap-head"><span class="small nowrap">{{if .Total}}{{size .Used}} / {{size .Total}}{{end}}</span><span class="cap-pct tone-{{.Bar.Tone}}">{{.Pct}} %</span></span>{{template "bar" .Bar}}{{else}}<span class="muted">—</span>{{end}}{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{if $d.Groups}}
+{{template "kpis" $d.KPIs}}
+{{range $d.Groups}}{{$g := .}}
+<section class="card flush">
+  <header class="card-head"><h2>{{.Title}}</h2><span class="muted small">Les plus chargés d'abord</span></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Nom</th>{{if not .Storage}}<th>Processeur</th><th>Mémoire</th>{{end}}<th>Disque</th>{{if not .Storage}}<th class="num">Reçu</th><th class="num">Envoyé</th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Rows}}
+    <tr>
+      <td><a class="strong" href="/infra/performances/{{refURL .Ref}}">{{print (or .Name .Ref.ID)}}</a>{{if .Stale}} <span class="badge badge-warn">Plus de mesure</span>{{end}}<span class="sub">{{system .Ref.System}} · {{print .Ref.Instance}}{{with .Host}} · {{print .}}{{end}}</span></td>
+      {{if not $g.Storage}}<td>{{template "usage" .CPUGauge}}</td><td>{{template "usage" .MemoryGauge}}</td>{{end}}
+      <td>{{template "usage" .DiskGauge}}</td>
+      {{if not $g.Storage}}<td class="num nowrap">{{if .NetIn}}{{byteRate .NetIn}}{{else}}—{{end}}</td><td class="num nowrap">{{if .NetOut}}{{byteRate .NetOut}}{{else}}—{{end}}</td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+<p class="hint">Mesures données par Proxmox VE. Un tiret veut dire que Proxmox ne donne pas ce chiffre : il ne voit pas l'intérieur du disque d'une VM. Le disque d'un hôte est celui de son système ; les autres sont dans « Stockages ».</p>
+{{else}}
+<div class="card empty">{{icon "chart"}}<p>Aucune mesure pour l'instant.</p><p class="muted small">Cairn mesure les machines Proxmox VE toutes les 5 minutes, tant que cairn web tourne. Les premières apparaissent quelques minutes après son démarrage.</p></div>
+{{end}}
+{{end}}

@@ -1,0 +1,175 @@
+package web
+
+import (
+	"context"
+	"math"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/metrics"
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/store/memory"
+)
+
+// demoUsage invents 40 days of measures: one an hour, then every five
+// minutes for the last 8 days, with a gap of three hours yesterday.
+func demoUsage(t testing.TB, st *memory.Store, now time.Time) {
+	t.Helper()
+	now = now.UTC().Truncate(metrics.Every)
+	const gib = 1 << 30
+	machines := []struct {
+		id, kind, name, host string
+		cpu, mem, disk       float64
+		memTotal, diskTotal  int64
+		net                  float64
+	}{
+		{"pve1", core.UsageNode, "pve1", "", 46, 71, 38, 128 * gib, 96 * gib, 9e6},
+		{"100", core.UsageVM, "eu1", "pve1", 58, 82, -1, 64 * gib, 0, 6e6},
+		{"101", core.UsageVM, "eu2", "pve1", 21, 44, -1, 128 * gib, 0, 2e6},
+		{"200", core.UsageContainer, "backup", "pve1", 4, 30, 64, 4 * gib, 500 * gib, 3e5},
+		{"storage/pve1/local-zfs", core.UsageStorage, "local-zfs", "pve1", -1, -1, 91, 0, 3600 * gib, -1},
+	}
+	var list []metrics.Sample
+	add := func(at time.Time) {
+		if ago := now.Sub(at); ago > 20*time.Hour && ago < 23*time.Hour {
+			return
+		}
+		day := math.Sin((float64(at.Hour()) + float64(at.Minute())/60 - 14) / 24 * 2 * math.Pi) // busiest in the evening
+		noise := math.Sin(float64(at.Unix()/300)*1.7) + math.Sin(float64(at.Unix()/300)*0.61)
+		v := func(base, swing float64) *float64 {
+			if base < 0 {
+				return nil
+			}
+			x := min(max(base*(1+swing*day+0.06*noise), 0), 100)
+			return &x
+		}
+		for _, m := range machines {
+			x := metrics.Sample{Ref: ref("proxmox", "pve", m.id), Kind: m.kind, Name: m.name, Host: m.host, At: at,
+				CPU: v(m.cpu, 0.45), Memory: v(m.mem, 0.08), Disk: v(m.disk, 0)}
+			if x.Disk != nil {
+				*x.Disk = m.disk - now.Sub(at).Hours()/24*0.3
+				x.DiskTotal, x.DiskUsed = m.diskTotal, int64(*x.Disk/100*float64(m.diskTotal))
+			}
+			if x.Memory != nil {
+				x.MemoryTotal, x.MemoryUsed = m.memTotal, int64(*x.Memory/100*float64(m.memTotal))
+			}
+			if m.net >= 0 {
+				in, out := m.net*(1+0.6*day+0.1*noise)/4, m.net*(1+0.6*day+0.1*noise)
+				x.NetIn, x.NetOut = &in, &out
+			}
+			list = append(list, x)
+		}
+	}
+	for at := now.Add(-40 * 24 * time.Hour); at.Before(now.Add(-metrics.KeepRecent)); at = at.Add(time.Hour) {
+		add(at)
+	}
+	for at := now.Add(-metrics.KeepRecent); !at.After(now); at = at.Add(metrics.Every) {
+		add(at)
+	}
+	if err := st.SaveUsage(context.Background(), list); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPerformancePages(t *testing.T) {
+	s, st := demoServer(t)
+	demoUsage(t, st, demoNow)
+	old := metrics.Sample{Ref: ref("proxmox", "pve", "300"), Kind: core.UsageVM, Name: "<b>stopped</b>", At: demoNow.Add(-2 * time.Hour), CPU: new(float64)}
+	if err := st.SaveUsage(context.Background(), []metrics.Sample{old}); err != nil {
+		t.Fatal(err)
+	}
+	machine := func(id string) string { return performancePath + "/" + url.PathEscape("proxmox:pve:"+id) }
+	h := handler(t, s)
+	for path, want := range map[string][]string{
+		performancePath:                   {"Hôtes", "Stockages", "local-zfs", "91 %", "Presque pleins", "Plus de mesure", "&lt;b&gt;stopped", "3,2 To / 3,5 To"},
+		machine("pve1"):                   {"Processeur", "Mémoire et disque", "Réseau", "line-peak", "Mo/s", ">12:00<"},
+		machine("pve1") + "?periode=7j":   {"30 jours", "<polyline"},
+		machine("pve1") + "?periode=30j":  {"<polyline"},
+		machine("pve1") + "?periode=1an":  {"Aucune mesure avant le", "<polyline"},
+		machine("pve1") + "?periode=x":    {"<polyline"},
+		machine("storage/pve1/local-zfs"): {"Mémoire et disque", "local-zfs"},
+		machine("300") + "?periode=24h":   {"Plus de mesure depuis le", "<circle"},
+	} {
+		res, body := get(t, h, path)
+		if res.StatusCode != http.StatusOK || strings.Contains(body, "NaN") || strings.Contains(body, "Inf") {
+			t.Errorf("%s: status %d", path, res.StatusCode)
+		}
+		for _, w := range want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: missing %q", path, w)
+			}
+		}
+	}
+	// The gap of yesterday cuts each line in two.
+	_, body := get(t, h, machine("pve1"))
+	if n := strings.Count(body, `class="line line-peak"`); n != 2 {
+		t.Errorf("%d pieces of line, want 2", n)
+	}
+	if _, body := get(t, h, machine("storage/pve1/local-zfs")); strings.Contains(body, "Réseau</h2>") {
+		t.Error("a storage has no network")
+	}
+	if res, _ := get(t, h, machine("nobody")); res.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown machine: %d", res.StatusCode)
+	}
+
+	s.Lang = "en"
+	h = handler(t, s)
+	for _, path := range []string{performancePath, machine("pve1"), machine("pve1") + "?periode=1an", machine("300")} {
+		_, body := get(t, h, path)
+		for _, line := range strings.Split(tagRe.ReplaceAllString(body, "\n"), "\n") {
+			if isFrench(line) || strings.Contains(line, "Mo/s") {
+				t.Errorf("%s: French left: %q", path, strings.TrimSpace(line))
+			}
+		}
+	}
+}
+
+func TestLineChartBounds(t *testing.T) {
+	s := &Server{Loc: time.UTC}
+	p := usagePeriods[0]
+	start := usageStart(demoNow, p)
+	hi := 3.0e9
+	pts := []metrics.Point{{At: start, NetIn: &metrics.Value{Avg: hi, Max: hi}}, {At: start.Add(p.Length - p.Slice), NetIn: &metrics.Value{}}}
+	c := s.drawLines(pts, []lineSeries{{Name: "x", Class: "a", value: func(p metrics.Point) *float64 { return &p.NetIn.Avg }}}, start, p, false)
+	if len(c.Dots) != 2 || len(c.Lines) != 0 || len(c.Slots) != 2 {
+		t.Fatalf("%+v", c)
+	}
+	if c.Dots[0].Y < c.Top || c.Dots[1].Y != c.Bottom || c.Dots[0].X < c.Left || c.Dots[1].X > c.W {
+		t.Errorf("outside the plot: %+v", c.Dots)
+	}
+	if n := len(c.Ticks); n < 3 || n > 6 {
+		t.Errorf("%d ticks", n)
+	}
+}
+
+func TestAPIUsage(t *testing.T) {
+	s, st := demoServer(t)
+	demoUsage(t, st, demoNow)
+	h := handler(t, s)
+	tok := newToken(t, st, store.ScopeInfra)
+	code, body := apiGet(t, h, tok, "/api/v1/usage?kind=node")
+	if code != http.StatusOK || len(data(body)) != 1 {
+		t.Fatalf("%d %v", code, body)
+	}
+	if n := data(body)[0].(map[string]any); n["name"] != "pve1" || n["cpu_pct"] == nil || n["stale"] != false {
+		t.Errorf("%v", n)
+	}
+	path := "/api/v1/usage/" + url.PathEscape("proxmox:pve:pve1")
+	code, body = apiGet(t, h, tok, path+"?period=30d")
+	if points, _ := body["points"].([]any); code != http.StatusOK || body["slice_seconds"] != 4.0*3600 || len(points) < 170 {
+		t.Errorf("%d %v %d points", code, body["slice_seconds"], len(points))
+	}
+	if code, _ := apiGet(t, h, tok, path+"?period=2h"); code != http.StatusBadRequest {
+		t.Errorf("bad period: %d", code)
+	}
+	if code, _ := apiGet(t, h, tok, "/api/v1/usage/x"); code != http.StatusNotFound {
+		t.Errorf("unknown: %d", code)
+	}
+	if code, _ := apiGet(t, h, newToken(t, st, store.PermCustomers), path); code != http.StatusForbidden {
+		t.Errorf("without the right: %d", code)
+	}
+}
