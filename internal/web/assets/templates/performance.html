@@ -24,7 +24,7 @@
 {{end}}
 {{range $d.Groups}}{{$g := .}}
 <section class="card flush">
-  <header class="card-head"><h2>{{.Title}}</h2><span class="muted small">Les plus chargés d'abord</span></header>
+  <header class="card-head"><h2>{{.Title}}</h2>{{if gt .Total (len .Rows)}}<span class="muted small">Les {{len .Rows}} plus chargés sur {{.Total}}</span>{{else}}<span class="muted small">Les plus chargés d'abord</span>{{end}}</header>
   <div class="table-wrap">
   <table class="table">
     <thead><tr><th>Nom</th>{{if not .Storage}}<th>Processeur</th><th>Mémoire</th>{{end}}<th>Disque</th>{{if not .Storage}}<th class="num">Reçu</th><th class="num">Envoyé</th>{{end}}</tr></thead>
@@ -42,8 +42,8 @@
   </div>
 </section>
 {{end}}
-<p class="hint">Mesures données par Proxmox VE. Un tiret veut dire que Proxmox ne donne pas ce chiffre : il ne voit pas l'intérieur du disque d'une VM. Le disque d'un hôte est celui de son système ; les autres sont dans « Stockages ».</p>
+<p class="hint">Mesures données par Proxmox VE et par tes panels. Un tiret veut dire que ce chiffre n'est pas donné, comme le disque d'une VM, ou qu'aucune limite n'est réglée. Le disque d'un hôte est celui de son système ; les autres sont dans « Stockages ».</p>
 {{else}}
-<div class="card empty">{{icon "chart"}}<p>Aucune mesure pour l'instant.</p><p class="muted small">Cairn mesure les machines Proxmox VE toutes les 5 minutes, tant que cairn web tourne. Les premières apparaissent quelques minutes après son démarrage.</p></div>
+<div class="card empty">{{icon "chart"}}<p>Aucune mesure pour l'instant.</p><p class="muted small">Cairn mesure toutes les 5 minutes les machines Proxmox VE, et les serveurs des panels qui ont une clé client, tant que cairn web tourne. Les premières mesures apparaissent quelques minutes après son démarrage.</p></div>
 {{end}}
 {{end}}

@@ -66,7 +66,11 @@ type usageRow struct {
 func (s *Server) usageRow(x metrics.Sample) usageRow {
 	r := usageRow{Sample: x, CPUGauge: newUsageGauge(x.CPU, 0, 0), MemoryGauge: newUsageGauge(x.Memory, x.MemoryUsed, x.MemoryTotal),
 		DiskGauge: newUsageGauge(x.Disk, x.DiskUsed, x.DiskTotal), Stale: s.Now().Sub(x.At) > 3*metrics.Every}
-	for _, v := range []*float64{x.CPU, x.Memory, x.Disk} {
+	memory := x.Memory
+	if x.Kind == core.UsageServer {
+		memory = nil // a Java server takes all it is given from the start
+	}
+	for _, v := range []*float64{x.CPU, memory, x.Disk} {
 		if v != nil {
 			r.worst = max(r.worst, *v)
 		}
@@ -76,9 +80,14 @@ func (s *Server) usageRow(x metrics.Sample) usageRow {
 
 type usageGroup struct {
 	Title   string
+	Total   int // before the cut
 	Storage bool
 	Rows    []usageRow
 }
+
+// usageRows is how many machines of a kind the page shows. The API gives them
+// all, and the page of a server links to its measures.
+const usageRows = 100
 
 type performanceData struct {
 	KPIs   []kpi
@@ -99,13 +108,13 @@ func (s *Server) performance(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d = s.performanceData(list)
-		d.Watch = s.usageWarnings(r)
+		d.Watch = slices.DeleteFunc(s.usageWarnings(r), func(x metrics.Warning) bool { return x.Kind == core.UsageServer })
 	}
 	s.render(w, r, http.StatusOK, "performance", view{Title: "Performances", Nav: "performance", Snapshot: snap, Data: d})
 }
 
 func (s *Server) performanceData(list []metrics.Sample) performanceData {
-	groups := []usageGroup{{Title: "Hôtes"}, {Title: "Machines virtuelles et conteneurs"}, {Title: "Stockages", Storage: true}}
+	groups := []usageGroup{{Title: "Hôtes"}, {Title: "Machines virtuelles et conteneurs"}, {Title: "Stockages", Storage: true}, {Title: "Serveurs des clients"}}
 	var newest time.Time
 	var top usageRow
 	high := 0
@@ -117,12 +126,14 @@ func (s *Server) performanceData(list []metrics.Sample) performanceData {
 			i = 0
 		case core.UsageStorage:
 			i = 2
+		case core.UsageServer:
+			i = 3
 		}
 		groups[i].Rows = append(groups[i].Rows, row)
 		if x.At.After(newest) {
 			newest = x.At
 		}
-		if row.Stale {
+		if row.Stale || i == 3 { // the figures above are about your own machines
 			continue
 		}
 		if capacityTone(int(math.Round(row.worst))) == "bad" {
@@ -146,6 +157,8 @@ func (s *Server) performanceData(list []metrics.Sample) performanceData {
 			}
 			return cmp.Or(cmp.Compare(b.worst, a.worst), strings.Compare(a.Name, b.Name), strings.Compare(a.Ref.String(), b.Ref.String()))
 		})
+		g.Total = len(g.Rows)
+		g.Rows = g.Rows[:min(g.Total, usageRows)]
 		d.Groups = append(d.Groups, g)
 	}
 	if len(d.Groups) == 0 {
@@ -156,7 +169,7 @@ func (s *Server) performanceData(list []metrics.Sample) performanceData {
 		tone = "bad"
 	}
 	d.KPIs = []kpi{
-		{Label: "Mesurés", Value: num(len(list)), Sub: "hôtes, machines et stockages", Icon: "cpu"},
+		{Label: "Mesurés", Value: num(len(list)), Sub: "hôtes, machines, stockages et serveurs", Icon: "cpu"},
 		{Label: "Presque pleins", Value: num(high), Sub: "à 90 % ou plus en ce moment", Icon: "alert", Tone: tone},
 		{Label: "Dernière mesure", Value: s.fmtTime(newest, "15:04"), Sub: "une mesure toutes les 5 minutes", Icon: "clock"},
 	}

@@ -1,12 +1,13 @@
 # Performances des machines
 
-La page **Technique > Performances** montre le processeur, la mémoire, le disque et le réseau de tes hôtes, VM, conteneurs et stockages :
-maintenant, puis sur 24 heures, 7 jours, 30 jours ou un an.
+La page **Technique > Performances** montre le processeur, la mémoire, le disque et le réseau de tes hôtes, VM, conteneurs, stockages
+et serveurs de panel : maintenant, puis sur 24 heures, 7 jours, 30 jours ou un an.
 
 ## Mise en route
 
 Rien à installer ni à régler. Branche Proxmox VE dans **Réglages > Configuration** avec un jeton en lecture seule (rôle `PVEAuditor` sur `/`),
-puis laisse tourner `cairn web`. Il mesure toutes les 5 minutes ; les premiers chiffres arrivent quelques minutes après.
+puis laisse tourner `cairn web`. Pour les serveurs de Pterodactyl et Pelican, ajoute à leur source la **clé client** d'un compte
+administrateur (`ptlc_…` ou `pacc_…`), la même que pour les redémarrer. Il mesure toutes les 5 minutes ; les premiers chiffres arrivent quelques minutes après.
 
 ## Ce qui est mesuré
 
@@ -16,11 +17,16 @@ puis laisse tourner `cairn web`. Il mesure toutes les 5 minutes ; les premiers c
 | VM | Oui | Oui, telle que Proxmox la voit | Non : Proxmox ne voit pas l'intérieur | Oui |
 | Conteneur | Oui | Oui | Oui | Oui |
 | Stockage | | | Oui | |
+| Serveur de panel | Oui, par rapport à sa limite | Oui | Oui | Oui |
 
 - Une VM ou un hôte arrêté n'est pas mesuré : sa courbe s'arrête, elle ne tombe pas à zéro.
 - Le débit d'une VM se calcule entre deux mesures. Il manque donc à la première, et après un redémarrage.
 - Un stockage partagé n'apparaît qu'une fois.
-- Les serveurs de Pterodactyl et Pelican ne sont pas mesurés un par un. Leur VM l'est.
+- Un serveur de panel sans limite de processeur, de mémoire ou de disque n'a pas de pourcentage pour cette ligne. Éteint, seul son disque est mesuré.
+  Suspendu ou en cours d'installation, il ne l'est pas.
+- Un panel ne donne ses mesures qu'un serveur à la fois, et refuse par défaut plus de 256 demandes par minute pour un compte. Cairn en envoie
+  au plus 100 par minute, et mesure 180 serveurs à chaque passage. Au-delà, il les prend à tour de rôle : jusqu'à 360 serveurs, chacun est mesuré
+  toutes les 10 minutes ; avec plus, des courbes auront des trous. Un node qui ne répond pas est laissé de côté jusqu'au passage suivant.
 
 ## Combien de temps
 
@@ -41,6 +47,8 @@ Si Cairn est arrêté, rien n'est mesuré : le graphique montre un trou.
   (événement `capacity`). Un canal sans choix d'événements les reçoit.
 - Le rythme d'un disque vient de ses 14 derniers jours et demande au moins 5 jours de mesures. C'est la médiane des écarts entre les jours :
   un nettoyage ou une grosse copie isolée ne la change pas. C'est une estimation, pas une promesse.
+- Un serveur de panel saturé le dit sur sa page et dans l'API, mais n'envoie pas d'alerte : utiliser tout ce qu'on a acheté n'est pas une panne.
+  Sa mémoire n'est pas prise en compte, car un serveur Java prend dès le départ tout ce qu'on lui donne.
 - La mémoire d'une VM n'alerte jamais : Proxmox y compte souvent le cache du système, qui se libère au besoin.
 - Une machine qui ne répond plus n'est pas annoncée comme revenue à la normale.
 - Au redémarrage de Cairn, un problème encore présent est annoncé de nouveau.
@@ -53,6 +61,6 @@ Droit `infra` : `GET /api/v1/usage` (dernière mesure de chaque machine, avec `w
 
 ## Limites
 
-- Essayé avec un faux serveur Proxmox qui répond comme la documentation, pas encore avec un vrai.
+- Essayé avec de faux serveurs Proxmox et Pterodactyl, qui répondent comme la documentation et le code de ces outils. Pas encore avec de vrais.
 - Les seuils ne se règlent pas encore.
 - Températures, état des disques et inventaire matériel : Proxmox ne les donne pas dans ces appels.

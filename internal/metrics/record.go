@@ -68,8 +68,11 @@ func (r *Recorder) Record(ctx context.Context) error {
 	type answer struct {
 		list []core.Usage
 		err  error
+		at   time.Time
 	}
 	answers := make([]answer, len(names))
+	limited, cancel := context.WithTimeout(ctx, answerTime) // keeps time to save
+	defer cancel()
 	var wg sync.WaitGroup
 	for i, name := range names {
 		wg.Go(func() {
@@ -78,7 +81,8 @@ func (r *Recorder) Record(ctx context.Context) error {
 					answers[i].err = fmt.Errorf("erreur interne : %v", v)
 				}
 			}()
-			answers[i].list, answers[i].err = meters[name].Usage(ctx)
+			answers[i].list, answers[i].err = meters[name].Usage(limited)
+			answers[i].at = r.Now()
 		})
 	}
 	wg.Wait()
@@ -105,7 +109,7 @@ func (r *Recorder) Record(ctx context.Context) error {
 			continue
 		}
 		for _, u := range a.list {
-			if s, ok := r.sample(u, now); ok {
+			if s, ok := r.sample(u, a.at); ok {
 				out = append(out, s)
 			}
 		}
@@ -116,11 +120,19 @@ func (r *Recorder) Record(ctx context.Context) error {
 	return r.Store.SaveUsage(ctx, out)
 }
 
+// answerTime is how long a source may take.
+const answerTime = 2 * time.Minute
+
 // maxGap: a counter older than this says nothing of the present rate.
 const maxGap = 3 * Every
 
-// sample turns an answer into a measure; false when it holds no value.
+// sample turns an answer into a measure; false when it holds no value. The
+// time is that of the measure itself, or a rate would be wrong.
 func (r *Recorder) sample(u core.Usage, now time.Time) (Sample, bool) {
+	if !u.At.IsZero() {
+		now = u.At
+	}
+	now = now.UTC().Truncate(time.Millisecond)
 	s := Sample{Ref: u.Ref, Kind: u.Kind, Name: u.Name, Host: u.Host, At: now, NetIn: u.NetIn, NetOut: u.NetOut}
 	if u.CPU != nil {
 		v := clamp(*u.CPU * 100)

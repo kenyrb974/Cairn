@@ -32,9 +32,10 @@ Deux cas ont été préparés dans la base de données, et non par un usage norm
 
 - Les dossiers `cas-limites/` : cas absents des captures (factures en attente ou refusées,
   client absent, dates SQL, sauvegardes échouées ou en cours...).
+- `pterodactyl/v1/client/cas-limites/resources.json`, d'après `StatsTransformer` de Pterodactyl et `StatsData` de Pelican.
 - `clientxcms/v1/cas-limites/ticket*.json`, d'après le code source de ClientXCMS, et `discord/`, d'après sa documentation.
 - Tous les fichiers des autres systèmes, d'après le code source des panels (`ServerData` de
-  Pelican) ou la forme attendue des API.
+  Pelican) ou la forme attendue des API. Les mesures de Proxmox (`cluster_usage.json`, `node_rrddata.json`) suivent sa documentation.
 
 Remplace-les par des réponses réelles **anonymisées** dès que possible : emails en
 `@example.com`, IP dans `203.0.113.0/24` ou `198.51.100.0/24`, aucun jeton ni nom de

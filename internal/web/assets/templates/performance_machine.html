@@ -14,6 +14,7 @@
   <label class="field"><span class="sr-only">Période</span><select name="periode">{{template "options" $d.Periods}}</select></label>
   <button class="btn" type="submit">Afficher</button>
 </form>
+{{if eq $d.Machine.Kind "server"}}<p><a href="/infra/serveurs/{{refURL $d.Machine.Ref}}">Voir la fiche du serveur</a></p>{{end}}
 {{if $d.Machine.Stale}}<div class="banner banner-warn">{{icon "alert"}}<div>Plus de mesure depuis le {{datetime $d.Machine.At}}. La machine est arrêtée ou retirée, ou sa source ne répond plus.</div></div>{{end}}
 {{range $d.Watch}}<div class="banner banner-warn">{{icon "alert"}}<div>{{template "usageWarning" .}}</div></div>{{end}}
 {{if not $d.Began.IsZero}}<div class="banner banner-info">{{icon "clock"}}<div>Aucune mesure avant le {{datetime $d.Began}} sur cette période.</div></div>{{end}}

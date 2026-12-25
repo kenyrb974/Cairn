@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
+	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/metrics"
 )
 
@@ -32,6 +34,16 @@ func (s *Server) usageWarnings(r *http.Request) []metrics.Warning {
 		s.Logf("mesures : machines à surveiller : %v", err)
 	}
 	return list
+}
+
+// measured tells whether a machine has a performance page.
+func (s *Server) measured(r *http.Request, ref core.SourceRef) bool {
+	ms, ok := s.Store.(metrics.Store)
+	if !ok {
+		return false
+	}
+	list, err := ms.UsageNow(r.Context(), s.Now().Add(-metrics.KeepRecent))
+	return err == nil && slices.ContainsFunc(list, func(x metrics.Sample) bool { return x.Ref == ref })
 }
 
 func warningsOf(list []metrics.Warning, x metrics.Sample) []metrics.Warning {
@@ -68,7 +80,9 @@ func (s *Server) AlertUsage(ctx context.Context) {
 	}
 	current := map[string]string{}
 	for _, x := range list {
-		current[x.Key()] = s.warningText(x)
+		if x.Kind != core.UsageServer { // one that uses all it was sold is not an outage
+			current[x.Key()] = s.warningText(x)
+		}
 	}
 	s.Alerts.Capacity(ctx, current, func(key string) (over, tell bool) {
 		_, ref, _ := strings.Cut(key, ":")

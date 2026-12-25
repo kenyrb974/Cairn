@@ -114,8 +114,10 @@ func (w *Watcher) look(ctx context.Context) error {
 		}
 
 		memory := x.Memory
-		if x.Kind == core.UsageVM {
-			memory = nil // a hypervisor counts the cache of the guest as used
+		if x.Kind == core.UsageVM || x.Kind == core.UsageServer {
+			// A hypervisor counts the cache of the guest as used, and a Java
+			// server takes all it is given from the start.
+			memory = nil
 		}
 		if over(x.CPU, highOff) || over(memory, highOff) || before[CPUHigh+":"+ref] || before[MemoryHigh+":"+ref] {
 			cpu, mem, err := w.lastHour(ctx, ref, now)

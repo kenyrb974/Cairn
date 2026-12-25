@@ -52,8 +52,8 @@
     </details>
     {{end}}
     {{if $i.Has "restart"}}
-    <label class="field"><span class="field-label">Clé client, pour redémarrer les serveurs (facultatif)</span><input type="password" name="client_token" autocomplete="new-password" maxlength="4000" {{if $d.HasClient}}placeholder="Enregistrée. Laisse vide pour la garder"{{end}}></label>
-    <p class="hint field-full">{{icon "refresh"}}<span>Clé client : crée-la sur le panel, dans ton compte administrateur (API Credentials). Elle donne accès à tous les serveurs. Sans elle, Cairn ne redémarre rien.</span></p>
+    <label class="field"><span class="field-label">Clé client, pour mesurer et redémarrer les serveurs (facultatif)</span><input type="password" name="client_token" autocomplete="new-password" maxlength="4000" {{if $d.HasClient}}placeholder="Enregistrée. Laisse vide pour la garder"{{end}}></label>
+    <p class="hint field-full">{{icon "refresh"}}<span>Clé client : crée-la sur le panel, dans ton compte administrateur (API Credentials). Elle donne accès à tous les serveurs. Sans elle, Cairn ne mesure et ne redémarre aucun serveur.</span></p>
     {{if $d.HasClient}}<label class="check field-full"><input type="checkbox" name="client_forget" value="1"><span>Retirer la clé client</span></label>{{end}}
     {{end}}
     <p class="hint field-full">{{icon "key"}}<span>{{$i.Help}}</span></p>

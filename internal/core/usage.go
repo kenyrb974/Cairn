@@ -1,6 +1,9 @@
 package core
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Kinds of Usage.
 const (
@@ -8,6 +11,7 @@ const (
 	UsageVM        = "vm"
 	UsageContainer = "ct"
 	UsageStorage   = "storage"
+	UsageServer    = "server" // a server of a game panel
 )
 
 // Usage is what a machine consumes at one moment, as its system says.
@@ -16,7 +20,8 @@ type Usage struct {
 	Ref  SourceRef
 	Kind string
 	Name string
-	Host string // the node of a guest or of a storage
+	Host string    // the node of a guest, of a storage or of a server
+	At   time.Time // zero: when the answer came
 
 	CPU       *float64 // share of its processors, 0 to 1
 	MemUsed   int64    // bytes
@@ -31,7 +36,7 @@ type Usage struct {
 }
 
 // Meter is implemented by the adapters that measure machines. It only
-// reads, and is called every few minutes: it must stay cheap.
+// reads, and is called every few minutes: it must stay cheap, and end within two minutes.
 type Meter interface {
 	Usage(ctx context.Context) ([]Usage, error)
 }
