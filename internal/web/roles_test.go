@@ -23,7 +23,8 @@ func TestRolesOnEveryPage(t *testing.T) {
 	withConsoleSettings(t, s, st)
 	withAutomations(t, s, st)
 	turnOnAssistant(t, s, "http://localhost:1", 50) // its links show
-	s.loginLimiter = newLimiter(1000, 1000)         // one login per role
+	ipRange := mustRange(t, s, "Paris", "203.0.113.0/24")
+	s.loginLimiter = newLimiter(1000, 1000) // one login per role
 	service := "/facturation/services/" + url.PathEscape("clientxcms:main:101")
 	customer := "/facturation/clients/" + url.PathEscape("clientxcms:main:1")
 	node := "/infra/nodes/" + url.PathEscape("pterodactyl:eu:1")
@@ -49,12 +50,14 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:12"):                 {ceo, staff, tech, infra},
 		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:11") + "/redemarrer": {tech, infra},
 		customersPath + "/nouveau":                                               {ceo, staff, billing}, servicesPath + "/nouveau": {ceo, staff, billing}, machinesPath + "/nouvelle": {tech, infra},
-		"/reseau/expirations":                                   {ceo, staff, tech, network},
+		"/reseau/expirations": {ceo, staff, tech, network},
+		addressesPath:         {ceo, staff, tech, network}, ipRange: {ceo, staff, tech, network}, "/recherche?q=203.0.113.9": all,
+		rangesPath + "/nouvelle": {tech, network}, ipRange + "/modifier": {tech, network}, reservePath: {tech, network}, reservePath + "?ip=203.0.113.10": {tech, network},
 		"/reseau/cloudflare":                                    {ceo, staff, tech, network},
 		"/reseau/domaines/map.example.net":                      {ceo, staff, tech, network},
 		"/reseau/tunnels/" + url.PathEscape("cloudflare:cf:t2"): {ceo, staff, tech, network},
-		"/anomalies":                                            issues,
-		"/facturation/clients":                                  {ceo, accountant, staff, billing}, service: {ceo, accountant, staff, billing},
+		"/anomalies":           issues,
+		"/facturation/clients": {ceo, accountant, staff, billing}, service: {ceo, accountant, staff, billing},
 		service + "/suspendre":         {ceo, staff, billing},
 		"/facturation/rentabilite":     {ceo, accountant, billing},
 		"/facturation/rentabilite.csv": {ceo, accountant, billing},
@@ -95,8 +98,10 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/facturation/echeances/x/arreter":      {ceo, accountant, billing},
 		"/reseau/domaines/map.example.net":      {tech, network},
 		"/reseau/cloudflare":                    {tech, network},
-		"/reseau/cloudflare/x/retirer":          {tech, network},
-		service + "/suspendre":                  {ceo, staff, billing}, service + "/reactiver": {ceo, staff, billing},
+		rangesPath + "/nouvelle":                {tech, network}, ipRange + "/modifier": {tech, network}, ipRange + "/retirer": {tech, network},
+		reservePath: {tech, network}, releasePath: {tech, network},
+		"/reseau/cloudflare/x/retirer": {tech, network},
+		service + "/suspendre":         {ceo, staff, billing}, service + "/reactiver": {ceo, staff, billing},
 		"/facturation/livre/nouvelle":  {ceo, accountant, billing},
 		"/facturation/livre/1/annuler": {ceo, accountant, billing},
 		"/facturation/import":          {ceo, accountant, billing},

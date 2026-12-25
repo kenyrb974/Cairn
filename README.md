@@ -329,6 +329,21 @@ La console est en français par défaut ; `-lang en` la met en anglais, et chacu
 Les anciennes adresses (`/clients`, `/finance`…) redirigent vers les nouvelles.
 Console de démonstration sans `start.bat` : `CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0`.
 
+### Adresses IP
+
+Technique › Adresses IP : inscris tes plages (`203.0.113.0/24`, une seule adresse, IPv6), et Cairn montre ce qui est libre,
+utilisé ou réservé, et par qui. « Réserver » met une adresse de côté pour un client, une machine ou un projet, avec une date
+de fin si tu veux. Deux personnes ne peuvent pas réserver la même. La recherche par adresse montre aussi la réservation.
+
+Dans les plages inscrites, Cairn signale un conflit quand deux serveurs ont le même port sur une adresse, quand deux clients
+ont la même adresse (`D14`), ou quand une adresse réservée sert à autre chose (`D15`). Des serveurs de jeu qui partagent une
+adresse avec des ports différents ne sont pas un conflit.
+
+Limites : c'est un registre, Cairn ne configure rien sur le réseau, dans le panel ni chez le fournisseur. Il ne connaît pas
+l'adresse des VM Proxmox et ne sonde pas le réseau : « libre » veut dire « personne de connu dessus ». Deux plages ne peuvent
+pas se recouvrir, même sur deux sites. Avec WHMCS relié à un panel, règle `panel_type` sur la source, sinon une adresse
+partagée peut passer pour un conflit.
+
 ### Sous-domaines, tunnels et comptes Cloudflare
 
 La page Réseau montre, pour chaque sous-domaine : le client et le service derrière, le chemin (tunnel Cloudflare,

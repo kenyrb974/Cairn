@@ -38,6 +38,7 @@
 </section>
 {{end}}
 
+{{if $d.Addresses}}<section class="card flush"><header class="card-head"><h2>Dans tes plages d'adresses</h2><a class="muted small" href="/reseau/adresses">Adresses IP</a></header>{{template "addressTable" $d.Addresses}}</section>{{end}}
 {{if $d.Customers}}
 <section class="card flush">
   <header class="card-head"><h2>Clients</h2>{{template "seeAll" (index $d.More "customers")}}</header>

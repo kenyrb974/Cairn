@@ -31,7 +31,8 @@ type Finding struct {
 	DNS      *core.SourceRef `json:"dns,omitempty"`
 	Node     *core.SourceRef `json:"node,omitempty"`
 	Backup   *core.SourceRef `json:"backup,omitempty"`
-	Source   string          `json:"source,omitempty"` // backup source (D13)
+	Source   string          `json:"source,omitempty"`  // backup source (D13)
+	Address  string          `json:"address,omitempty"` // D14, D15
 }
 
 type Skipped struct {
@@ -66,6 +67,8 @@ var Rules = []struct {
 	{"D11", Medium, "VM, container or panel server without a good backup newer than the allowed age"},
 	{"D12", High, "newest backup of a VM, container or panel server failed"},
 	{"D13", Medium, "backup source with no backup newer than its allowed age"},
+	{"D14", High, "two servers, services or machines claim the same address of a declared range"},
+	{"D15", Medium, "reserved address used by something else than what it is reserved for"},
 }
 
 // Analyze runs every rule on an inventory.
@@ -207,6 +210,7 @@ func Analyze(inv *core.Inventory) *Report {
 
 	r.d10(inv, add, skip)
 	r.backups(inv, skip)
+	r.addresses(inv)
 
 	sort.SliceStable(r.Findings, func(i, j int) bool {
 		if rank(r.Findings[i].Severity) != rank(r.Findings[j].Severity) {
@@ -411,4 +415,28 @@ func rank(s Severity) int {
 		return 2
 	}
 	return 3
+}
+
+// addresses runs D14 and D15, on the ranges declared in the console only.
+func (r *Report) addresses(inv *core.Inventory) {
+	if len(inv.Ranges) == 0 {
+		return
+	}
+	for _, c := range core.NewAddressBook(inv, inv.CollectedAt).Conflicts() {
+		f := Finding{Code: "D14", Severity: High, Address: c.Addr.String(), Service: c.A.Service, Server: c.A.Server}
+		if c.A.Server == nil {
+			f.Node = c.A.Node
+		}
+		at := f.Address
+		if c.Port != 0 {
+			at = netip.AddrPortFrom(c.Addr, c.Port).String()
+		}
+		if c.Reserved {
+			f.Code, f.Severity = "D15", Medium
+			f.Message = fmt.Sprintf("IP %s is reserved for something else but used by %s", at, c.A)
+		} else {
+			f.Message = fmt.Sprintf("IP %s is claimed by %s and %s", at, c.A, c.B)
+		}
+		r.Findings = append(r.Findings, f)
+	}
 }

@@ -86,6 +86,7 @@ var pageButtons = map[string][]pageAdd{
 	"/infra/capacite":          {{"Brancher un panel", connectURL("machines", "/infra/capacite"), store.PermSettings, true}},
 	backupsPath:                {{"Brancher des sauvegardes", connectURL("sauvegardes", backupsPath), store.PermSettings, true}},
 	"/reseau":                  {{"Lier un compte Cloudflare", cloudflarePath, store.PermNetwork, true}},
+	addressesPath:              {{"Ajouter une plage", rangesPath + "/nouvelle", store.PermNetwork, true}},
 	"/facturation/rentabilite": {{"Régler coûts et offres", financeURL("/facturation/rentabilite"), store.PermSettings, false}},
 	"/facturation/a-payer":     {{"Régler les échéances automatiques", financeURL("/facturation/a-payer"), store.PermSettings, false}},
 	"/systeme/sources":         {{"Brancher un système", sourcesPath, store.PermSettings, true}},

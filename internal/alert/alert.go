@@ -163,7 +163,7 @@ func (m *Monitor) Inventory(ctx context.Context, inv *core.Inventory) {
 		if f.Severity != drift.High {
 			continue
 		}
-		key := "drift:" + f.Code
+		key := "drift:" + f.Code + f.Address
 		for _, r := range []*core.SourceRef{f.Service, f.Server, f.Node} {
 			if r != nil {
 				key += ":" + r.String()
@@ -224,6 +224,7 @@ var ruleSources = map[string][]core.Kind{
 	"D09": {core.KindBilling, core.KindPanel},
 	"D10": {core.KindPanel, core.KindHypervisor},
 	"D12": {core.KindPanel, core.KindHypervisor, core.KindBackup},
+	"D14": {core.KindBilling, core.KindPanel, core.KindNetwork},
 }
 
 // unchecked reports whether a rule lacked a source this time: an anomaly

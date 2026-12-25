@@ -399,7 +399,7 @@ func TestNoSystemAtAll(t *testing.T) {
 		"/": "Bienvenue dans Cairn", "/facturation/clients": "ClientXCMS ou WHMCS", "/facturation/services": "ClientXCMS ou WHMCS",
 		"/facturation/livre": "ClientXCMS ou WHMCS", "/facturation/impayes": "ClientXCMS ou WHMCS", "/infra/serveurs": "Pterodactyl ou Pelican",
 		"/infra/nodes": "Proxmox VE", "/infra/capacite": "Pterodactyl ou Pelican", "/infra/sauvegardes": "Proxmox Backup Server",
-		"/reseau": "Cloudflare", "/anomalies": "ta facturation et ton panel", "/infra/statut": "Tu peux publier la page",
+		"/reseau": "Cloudflare", "/reseau/adresses": "Inscrire ma première plage", "/anomalies": "ta facturation et ton panel", "/infra/statut": "Tu peux publier la page",
 		"/facturation/rentabilite": "Régler les finances", "/facturation/a-payer": "Régler les finances",
 		"/systeme/reglages": "Où en est Cairn", "/systeme/reglages/systemes": "Aucun système branché", "/systeme/reglages/taches": "Laisser Cairn travailler seul",
 		"/systeme/reglages/alertes": "Aucune alerte réglée", "/systeme/reglages/finances": "Ton activité", "/systeme/sources": "",

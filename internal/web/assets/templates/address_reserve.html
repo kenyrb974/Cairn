@@ -1,0 +1,34 @@
+{{define "content"}}
+{{$d := .Data}}{{$v := $d.V}}
+<section class="card form-card">
+  {{template "formError" $d.Error}}
+  <p class="muted">Réserver met l'adresse de côté dans Cairn, pour que personne ne la donne deux fois. Rien n'est réglé sur le réseau ni dans le panel.</p>
+  {{if $d.Uses}}<div class="banner banner-info">{{icon "alert"}}<div>Déjà sur cette adresse :{{range $d.Uses}} {{template "party" .}}{{end}}</div></div>{{end}}
+  <form class="form form-grid" method="post" action="{{$d.Action}}" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="version" value="{{$d.Version}}">
+    <label class="field"><span class="field-label">Adresse</span><input class="mono" name="ip" value="{{$v.Get "ip"}}" placeholder="203.0.113.10" maxlength="60" required{{if $d.Version}} readonly{{end}}></label>
+    <label class="field"><span class="field-label">Pour quoi faire</span><input name="label" value="{{$v.Get "label"}}" placeholder="VPS commandé, routeur, futur node…" maxlength="150" required></label>
+    {{if $d.Customers}}<label class="field"><span class="field-label">Client (facultatif)</span><select name="customer">{{template "options" $d.Customers}}</select></label>{{end}}
+    {{if $d.Machines}}<label class="field"><span class="field-label">Machine (facultatif)</span><select name="host">{{template "options" $d.Machines}}</select></label>{{end}}
+    <label class="field"><span class="field-label">Réservée jusqu'au (facultatif)</span><input type="date" name="until" value="{{$v.Get "until"}}"></label>
+    <label class="field field-full"><span class="field-label">Note (facultatif)</span><textarea name="note" rows="3" maxlength="900">{{$v.Get "note"}}</textarea></label>
+    <div class="toolbar field-full">
+      <button class="btn" type="submit">{{icon "check"}}Enregistrer</button>
+      <a class="btn btn-ghost" href="{{$d.Back}}">Annuler</a>
+    </div>
+  </form>
+  <p class="hint">{{icon "alert"}}Avec un client ou une machine, Cairn sait reconnaître le bon occupant. Sans, il signale tout ce qui se met sur l'adresse.</p>
+</section>
+{{if $d.Remove}}
+<section class="card form-card">
+  <header class="card-head"><h2>Libérer cette adresse</h2></header>
+  <form class="form" method="post" action="{{$d.Remove}}">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="ip" value="{{$v.Get "ip"}}">
+    <label class="check"><input type="checkbox" name="confirm" value="1"><span>Je confirme<span class="sub">L'adresse pourra être donnée à quelqu'un d'autre. Rien ne change sur le réseau.</span></span></label>
+    <div class="toolbar"><button class="btn btn-danger" type="submit">Libérer</button></div>
+  </form>
+</section>
+{{end}}
+{{end}}

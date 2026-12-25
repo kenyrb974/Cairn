@@ -21,6 +21,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 7 sexies | Automatisations | Règles « quand, à condition que, alors préviens-moi », essai sans effet, historique ([AUTOMATIONS.md](AUTOMATIONS.md)). Messages seulement, aucune action | Une règle prévient une fois, au bon moment, et ne change rien d'autre | Testé |
 | 7 septies | Espace client personnalisé | Quatre thèmes, clair ou sombre au choix du client, pages ajoutées par des extensions ([PORTAL.md](PORTAL.md)) | Aucune donnée d'un client dans la page d'un autre | Testé |
 | 7 octies | Croissance | Relevé mensuel des clients et services, arrivées, départs, ancienneté, revenu récurrent d'après le livre | Aucun chiffre avant le premier relevé | Testé |
+| 7 nonies | Adresses IP | Plages, réservations, conflits, prochaine adresse libre | Une adresse n'est jamais réservée deux fois | Testé |
 | 8 | B3. Sauvegarde de Cairn | Archive chiffrée (base, clés, fichiers, extensions), page de la console, tâche de nuit, restauration en ligne de commande ([RESTORE.md](RESTORE.md)) | Une restauration complète testée | Testé |
 | 8 bis | Assistant IA | Explication d'une panne ou d'un journal, en lecture seule, texte masqué et relu avant l'envoi ([ASSISTANT.md](ASSISTANT.md)) | Rien ne part sans confirmation ; essai sur un vrai modèle | Testé (fournisseur simulé) |
 | 9 | F1. Supervision | Métriques Prometheus, historique, seuils | | À faire |

@@ -33,11 +33,14 @@ type Machine struct {
 	Note        string    `json:"note,omitempty"`
 }
 
-// Manual holds every entry.
+// Manual holds every entry. Empty does not count the addresses: they
+// describe what the systems show, they add nothing to it.
 type Manual struct {
 	Customers []Customer
 	Services  []Service
 	Nodes     []Node
+	Ranges    []IPRange
+	Reserved  []IPReservation
 }
 
 func (m Manual) Empty() bool { return len(m.Customers)+len(m.Services)+len(m.Nodes) == 0 }
@@ -53,6 +56,7 @@ func WithManual(inv *Inventory, m Manual) *Inventory {
 	out.Services = without(inv.Services, func(s Service) bool { return s.Ref.Manual() })
 	out.Nodes = without(inv.Nodes, func(n Node) bool { return n.Ref.Manual() })
 	out.Links = without(inv.Links, func(l Link) bool { return l.Service.Manual() })
+	out.Ranges, out.Reserved = m.Ranges, m.Reserved
 	if m.Empty() {
 		return &out
 	}

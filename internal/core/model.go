@@ -108,7 +108,7 @@ type Resources struct {
 	Unlimited int `json:"unlimited_servers"`
 }
 
-// IPRecord comes from DNS in v1 (IPAM later).
+// IPRecord comes from DNS. Who has an address: AddressBook.
 type IPRecord struct {
 	Ref      SourceRef  `json:"ref"`
 	Addr     netip.Addr `json:"addr"`
@@ -207,21 +207,24 @@ type Partial struct {
 }
 
 type Inventory struct {
-	CollectedAt time.Time      `json:"collected_at"`
-	Sources     []SourceInfo   `json:"sources"`
-	Customers   []Customer     `json:"customers"`
-	Services    []Service      `json:"services"`
-	Servers     []Server       `json:"servers"`
-	Nodes       []Node         `json:"nodes"`
-	IPs         []IPRecord     `json:"ips"`
-	Records     []DNSRecord    `json:"records,omitempty"`
-	Zones       []Zone         `json:"zones"`
-	Tunnels     []Tunnel       `json:"tunnels"`
-	VMs         []VM           `json:"vms"`
-	Backups     []Backup       `json:"backups"`
-	Links       []Link         `json:"links"`
-	Errors      []CollectError `json:"errors"`
-	Warnings    []CollectError `json:"warnings,omitempty"`
+	CollectedAt time.Time    `json:"collected_at"`
+	Sources     []SourceInfo `json:"sources"`
+	Customers   []Customer   `json:"customers"`
+	Services    []Service    `json:"services"`
+	Servers     []Server     `json:"servers"`
+	Nodes       []Node       `json:"nodes"`
+	IPs         []IPRecord   `json:"ips"`
+	Records     []DNSRecord  `json:"records,omitempty"`
+	Zones       []Zone       `json:"zones"`
+	Tunnels     []Tunnel     `json:"tunnels"`
+	VMs         []VM         `json:"vms"`
+	Backups     []Backup     `json:"backups"`
+	Links       []Link       `json:"links"`
+	// Typed in the console (see addresses.go).
+	Ranges   []IPRange       `json:"ranges,omitempty"`
+	Reserved []IPReservation `json:"reserved,omitempty"`
+	Errors   []CollectError  `json:"errors"`
+	Warnings []CollectError  `json:"warnings,omitempty"`
 }
 
 type SourceInfo struct {

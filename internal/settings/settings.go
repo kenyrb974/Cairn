@@ -131,6 +131,9 @@ type State struct {
 	// TicketLinks ties a contact or a ticket to a customer, by hand.
 	TicketLinks map[string]string
 
+	Ranges       []Entry[IPRange]       // sorted by address
+	Reservations []Entry[IPReservation] // the ID is the address
+
 	SignIn     SignIn // external sign-in of the team
 	SignInMeta store.Setting
 
@@ -365,6 +368,7 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 	}
 	st.manual(list, bad)
 	st.selfBackup(set, bad)
+	st.addresses(list, bad)
 	return st, nil
 }
 
