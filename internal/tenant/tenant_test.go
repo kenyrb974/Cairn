@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -90,6 +91,44 @@ func TestViewHoldsOnlyWhatIsTheirs(t *testing.T) {
 	}
 	if _, ok := bob.ServiceRefs([]string{tenant.ID("clientxcms:main:100")}); ok {
 		t.Error("Bob may share the service of Alice")
+	}
+}
+
+// What is stored for the portal gives the same views as the inventory and
+// holds nothing internal.
+func TestStoredIndex(t *testing.T) {
+	inv := inventory()
+	inv.Services = append(inv.Services, core.Service{Ref: ref("clientxcms", "300"), CustomerID: "gone", Name: "nobody-s"})
+	inv.Tunnels = []core.Tunnel{{Ref: ref("cloudflare", "t"), Name: "tunnel-secret", RoutesRead: true, Routes: []core.TunnelRoute{{Hostname: "play.example.org", Service: "http://10.9.9.9:80"}}}}
+	ix := tenant.NewIndex(inv, map[string]string{"play.example.org": "clientxcms:main:100"})
+	raw := dump(t, ix)
+	for _, secret := range []string{"@example.net", "10.0.0.5", "10.9.9.9", "100.64", "node-paris", "secret-bucket", "tunnel-secret", "pterodactyl", "srv-bob", "nobody-s"} {
+		if strings.Contains(raw, secret) {
+			t.Errorf("the stored index holds %q: %s", secret, raw)
+		}
+	}
+	var back tenant.Index
+	if err := json.Unmarshal([]byte(raw), &back); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{"1", "2"} {
+		for _, at := range []time.Time{now, now.AddDate(0, 1, 0)} { // later, the backups are late
+			want, err := ix.View(owner(c), at)
+			got, err2 := back.View(owner(c), at)
+			if err != nil || err2 != nil || !reflect.DeepEqual(got, want) {
+				t.Errorf("customer %s: %+v, %v, want %+v, %v", c, got, err2, want, err)
+			}
+		}
+	}
+	v, _ := back.View(owner("1"), now.AddDate(0, 1, 0))
+	if s := v.Services[0]; !s.Backups.Known || !s.Backups.Late || len(s.Hosts) != 1 {
+		t.Errorf("service: %+v", s)
+	}
+	if back.CustomerByEmail(" ALICE@example.net") != "clientxcms:main:1" || back.CustomerByEmail("") != "" || back.CustomerByEmail("x@example.net") != "" {
+		t.Error("customer by address")
+	}
+	if err := json.Unmarshal([]byte(`{"format":99}`), &back); !errors.Is(err, tenant.ErrFormat) {
+		t.Errorf("another format: %v", err)
 	}
 }
 

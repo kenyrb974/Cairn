@@ -2,9 +2,11 @@ package memory
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
 )
 
 func (s *Store) CloudflareAccounts(context.Context) ([]store.CloudflareAccount, error) {
@@ -38,6 +40,24 @@ func (s *Store) HostLinks(context.Context) ([]store.HostLink, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.hostLinks), nil
+}
+
+// PortalIndex goes through JSON, as in a database.
+func (s *Store) PortalIndex(ctx context.Context) (*tenant.Index, error) {
+	inv, err := s.LatestInventory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	links, err := s.HostLinks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(tenant.NewIndex(inv, store.ManualHosts(links)))
+	if err != nil {
+		return nil, err
+	}
+	var ix tenant.Index
+	return &ix, json.Unmarshal(raw, &ix)
 }
 
 func (s *Store) SetHostLink(ctx context.Context, l store.HostLink) error {

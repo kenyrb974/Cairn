@@ -36,8 +36,8 @@ type Task struct {
 	Apart bool
 }
 
-// Scheduler runs tasks one at a time, those Apart excepted. Run it in a single process: two
-// processes with the same tasks would run them twice.
+// Scheduler runs tasks one at a time, those Apart excepted. Only one process
+// may Loop on a database: see duty in internal/cli.
 type Scheduler struct {
 	Tasks []Task
 	Store store.Store // audit log

@@ -240,10 +240,26 @@ func tasksServe(fs *flag.FlagSet) func(Env) error {
 			return fmt.Errorf("no enabled task in %s", f.tasks)
 		}
 		defer keepBeat(st, s.Logf)()
+		turn := newDuty(st, s.Logf)
+		defer turn.release()
+		if !turn.take(ctx) {
+			return nil
+		}
 		reportInterrupted(st, s.Alerts, s.Logf)
 		s.Logf("tâches planifiées lancées (Ctrl-C pour arrêter)")
+		var keep sync.WaitGroup
+		keep.Go(func() {
+			turn.keep(ctx)
+			stop() // lost, or already stopping
+		})
 		s.Loop(ctx)
-		return nil
+		keep.Wait()
+		select {
+		case <-turn.lost:
+			return errDutyLost
+		default:
+			return nil
+		}
 	}
 }
 

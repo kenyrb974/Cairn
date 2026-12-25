@@ -55,6 +55,7 @@ cairn.json (facultatif) + variables d'environnement
 - **Une règle sans données fiables se tait** : elle passe par `skip` (« non évaluée ») au lieu d'inventer un écart.
 - **Un lien ambigu n'existe pas** : deux candidats, aucun lien.
 - **Une seule action à la fois sur les sources** : verrou partagé entre console et tâches (`Server.Busy`).
+- **Un seul processus fait le travail de fond d'une base** (`internal/cli/duty.go`) : une nouvelle boucle se lance après `turn.take`, avec les autres, dans `internal/cli/web.go`.
 - **Écriture jamais rejouée** : une expiration peut cacher une requête reçue. On relit l'objet pour savoir.
 - **Réglages et comptes liés dans la console** : une commande qui enregistre un inventaire appelle `session.attach` (`internal/cli/collect.go`).
   Sinon, leurs données disparaissent de l'inventaire enregistré.
