@@ -1,0 +1,94 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/kenyrb974/cairn/internal/metrics"
+)
+
+// usageWatcher finds the machines to watch, for the pages and the alerts.
+// Nil when the store keeps no measures.
+func (s *Server) usageWatcher() *metrics.Watcher {
+	s.watchOnce.Do(func() {
+		if ms, ok := s.Store.(metrics.Store); ok {
+			s.watcher = &metrics.Watcher{Store: ms, Now: s.Now}
+		}
+	})
+	return s.watcher
+}
+
+// usageWarnings are those a page shows. A failure hides them, not the
+// measures.
+func (s *Server) usageWarnings(r *http.Request) []metrics.Warning {
+	w := s.usageWatcher()
+	if w == nil {
+		return nil
+	}
+	list, err := w.Warnings(r.Context())
+	if err != nil {
+		s.Logf("mesures : machines à surveiller : %v", err)
+	}
+	return list
+}
+
+func warningsOf(list []metrics.Warning, x metrics.Sample) []metrics.Warning {
+	out := []metrics.Warning{}
+	for _, w := range list {
+		if w.Ref == x.Ref {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// AlertUsage looks at the measures and tells the channels what changed.
+// `cairn web` calls it after each measure.
+func (s *Server) AlertUsage(ctx context.Context) {
+	w := s.usageWatcher()
+	if w == nil || !s.Alerts.Enabled() {
+		return
+	}
+	list, measured, err := w.Look(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.Logf("mesures : machines à surveiller : %v", err)
+		}
+		return
+	}
+	recent, err := w.Store.UsageNow(ctx, s.Now().Add(-metrics.KeepRecent))
+	if err != nil {
+		return
+	}
+	known := map[string]bool{}
+	for _, x := range recent {
+		known[x.Ref.String()] = true
+	}
+	current := map[string]string{}
+	for _, x := range list {
+		current[x.Key()] = s.warningText(x)
+	}
+	s.Alerts.Capacity(ctx, current, func(key string) (over, tell bool) {
+		_, ref, _ := strings.Cut(key, ":")
+		return measured[ref] || !known[ref], measured[ref] // a machine gone for good is dropped without a word
+	})
+}
+
+func (s *Server) warningText(w metrics.Warning) string {
+	name := firstNonEmpty(w.Name, w.Ref.ID)
+	if w.Host != "" {
+		name += " (" + w.Host + ")"
+	}
+	switch v := pctText(w.Value); w.What {
+	case metrics.DiskFull:
+		return fmt.Sprintf("%s : disque plein vers le %s à ce rythme, %s aujourd'hui", name, s.fmtTime(w.FullAt, "02/01/2006"), v)
+	case metrics.DiskHigh:
+		return fmt.Sprintf("%s : disque rempli à %s", name, v)
+	case metrics.MemoryHigh:
+		return fmt.Sprintf("%s : mémoire à %s en moyenne depuis une heure", name, v)
+	default:
+		return fmt.Sprintf("%s : processeur à %s en moyenne depuis une heure", name, v)
+	}
+}

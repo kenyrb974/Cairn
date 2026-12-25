@@ -29,6 +29,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/distribution"
 	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/oidc"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/selfbackup"
@@ -109,6 +110,9 @@ type Server struct {
 	// Base, when it ends, makes the actions stop at their next step: Cairn
 	// is being stopped. Nil: never.
 	Base context.Context
+
+	watchOnce sync.Once
+	watcher   *metrics.Watcher
 
 	pages        map[string]*template.Template
 	limiter      *limiter

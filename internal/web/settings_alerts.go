@@ -42,6 +42,7 @@ var eventLabels = map[alert.Kind]string{
 	alert.KindAction:    "Action ou tâche échouée",
 	alert.KindDue:       "Échéance à payer",
 	alert.KindExpiry:    "Domaine ou certificat qui expire",
+	alert.KindCapacity:  "Machine saturée ou disque bientôt plein",
 	alert.KindExtension: "Message d'une extension",
 }
 

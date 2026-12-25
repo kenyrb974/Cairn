@@ -18,6 +18,7 @@ type Recorder struct {
 	Meters func() map[string]core.Meter // by source; asked each time, as settings change
 	Now    func() time.Time
 	Logf   func(format string, args ...any)
+	After  func(ctx context.Context) // called after each round (nil: nothing)
 
 	counters map[string]counters // by reference
 	failing  map[string]bool     // by source, to log a failure once
@@ -53,6 +54,9 @@ func (r *Recorder) tick(ctx context.Context) {
 	defer cancel()
 	if err := r.Record(c); err != nil && ctx.Err() == nil {
 		r.Logf("mesures non enregistrées : %v", err)
+	}
+	if r.After != nil && ctx.Err() == nil {
+		r.After(ctx)
 	}
 }
 

@@ -82,6 +82,7 @@ type usageGroup struct {
 
 type performanceData struct {
 	KPIs   []kpi
+	Watch  []metrics.Warning
 	Groups []usageGroup
 }
 
@@ -98,6 +99,7 @@ func (s *Server) performance(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d = s.performanceData(list)
+		d.Watch = s.usageWarnings(r)
 	}
 	s.render(w, r, http.StatusOK, "performance", view{Title: "Performances", Nav: "performance", Snapshot: snap, Data: d})
 }
@@ -169,6 +171,7 @@ func (s *Server) performanceData(list []metrics.Sample) performanceData {
 
 type usageDetail struct {
 	Machine usageRow
+	Watch   []metrics.Warning
 	Periods []option
 	KPIs    []kpi
 	Charts  []usageChart
@@ -221,7 +224,7 @@ func (s *Server) performanceOf(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	d := usageDetail{Machine: s.usageRow(m)}
+	d := usageDetail{Machine: s.usageRow(m), Watch: warningsOf(s.usageWarnings(r), m)}
 	for _, x := range usagePeriods {
 		d.Periods = append(d.Periods, option{Value: x.Key, Label: x.Label, Selected: x.Key == p.Key})
 	}
@@ -451,11 +454,12 @@ func byteStep(hi int64) int64 {
 
 type usageOut struct {
 	metrics.Sample
-	Stale bool `json:"stale"` // no recent measure: the values are old
+	Stale    bool              `json:"stale"`    // no recent measure: the values are old
+	Warnings []metrics.Warning `json:"warnings"` // short of something, or soon
 }
 
-func (s *Server) usageOut(x metrics.Sample) usageOut {
-	return usageOut{x, s.Now().Sub(x.At) > 3*metrics.Every}
+func (s *Server) usageOut(x metrics.Sample, warnings []metrics.Warning) usageOut {
+	return usageOut{x, s.Now().Sub(x.At) > 3*metrics.Every, warningsOf(warnings, x)}
 }
 
 type usageHistoryOut struct {
@@ -481,7 +485,8 @@ func (s *Server) apiUsage(w http.ResponseWriter, r *http.Request, _ *apiCall) {
 	}
 	kind := r.URL.Query().Get("kind")
 	list = slices.DeleteFunc(list, func(x metrics.Sample) bool { return kind != "" && x.Kind != kind })
-	pageOf(w, r, mapSlice(list, s.usageOut))
+	warnings := s.usageWarnings(r)
+	pageOf(w, r, mapSlice(list, func(x metrics.Sample) usageOut { return s.usageOut(x, warnings) }))
 }
 
 func (s *Server) apiUsageOf(w http.ResponseWriter, r *http.Request, _ *apiCall) {
@@ -502,6 +507,6 @@ func (s *Server) apiUsageOf(w http.ResponseWriter, r *http.Request, _ *apiCall) 
 		if points == nil {
 			points = []metrics.Point{}
 		}
-		writeAPI(w, r, http.StatusOK, usageHistoryOut{Machine: s.usageOut(m), From: usageStart(s.Now(), p), SliceSeconds: int(p.Slice / time.Second), Points: points})
+		writeAPI(w, r, http.StatusOK, usageHistoryOut{Machine: s.usageOut(m, s.usageWarnings(r)), From: usageStart(s.Now(), p), SliceSeconds: int(p.Slice / time.Second), Points: points})
 	}
 }

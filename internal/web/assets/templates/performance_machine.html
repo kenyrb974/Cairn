@@ -15,6 +15,7 @@
   <button class="btn" type="submit">Afficher</button>
 </form>
 {{if $d.Machine.Stale}}<div class="banner banner-warn">{{icon "alert"}}<div>Plus de mesure depuis le {{datetime $d.Machine.At}}. La machine est arrêtée ou retirée, ou sa source ne répond plus.</div></div>{{end}}
+{{range $d.Watch}}<div class="banner banner-warn">{{icon "alert"}}<div>{{template "usageWarning" .}}</div></div>{{end}}
 {{if not $d.Began.IsZero}}<div class="banner banner-info">{{icon "clock"}}<div>Aucune mesure avant le {{datetime $d.Began}} sur cette période.</div></div>{{end}}
 {{if $d.KPIs}}<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>{{end}}
 {{range $d.Charts}}

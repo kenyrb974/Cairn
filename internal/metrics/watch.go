@@ -1,0 +1,215 @@
+package metrics
+
+import (
+	"context"
+	"math"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+)
+
+// What a warning is about.
+const (
+	CPUHigh    = "cpu"
+	MemoryHigh = "memory"
+	DiskHigh   = "disk"
+	DiskFull   = "disk_full" // full soon at the present pace
+)
+
+const (
+	// highOn starts a warning, highOff ends it: a machine that hovers around
+	// the limit does not warn again and again.
+	highOn, highOff = 90, 85
+	// A disk is said to be full soon within fullOn days, and no longer
+	// beyond fullOff. Under fullFrom percent, a pace says little: a new disk
+	// that is being filled is not a problem.
+	fullOn, fullOff, fullFrom = 30, 45, 60
+	// The pace of a disk comes from its last trendDays days, and needs at
+	// least trendMin of them with a measure.
+	trendDays, trendMin = 14, 5
+)
+
+// Warning is a machine that is short of something, or soon will be.
+type Warning struct {
+	Ref  core.SourceRef `json:"-"`
+	Kind string         `json:"-"`
+	Name string         `json:"-"`
+	Host string         `json:"-"`
+	What string         `json:"what"`
+	// Value is a percentage: the average of the last hour for the processor
+	// and the memory, the last measure for a disk.
+	Value  float64   `json:"value_pct"`
+	FullAt time.Time `json:"full_at,omitzero"` // DiskFull only
+}
+
+// Key tells the warnings of a machine apart.
+func (w Warning) Key() string { return w.What + ":" + w.Ref.String() }
+
+// Watcher looks for machines to watch in the measures. It remembers what it
+// found, to end a warning only when things are clearly better.
+type Watcher struct {
+	Store Store
+	Now   func() time.Time
+
+	mu       sync.Mutex
+	at       time.Time
+	found    []Warning
+	measured map[string]bool // references measured the last time
+	trendAt  time.Time
+	fullAt   map[string]time.Time
+}
+
+// Warnings gives what was found a moment ago, or looks again.
+func (w *Watcher) Warnings(ctx context.Context) ([]Warning, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if d := w.Now().Sub(w.at); d < 0 || d >= Every {
+		if err := w.look(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return slices.Clone(w.found), nil
+}
+
+// Look looks now. measured holds the references of the machines that still
+// answer: one that went silent is neither short of anything nor back to normal.
+func (w *Watcher) Look(ctx context.Context) (found []Warning, measured map[string]bool, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if err := w.look(ctx); err != nil {
+		return nil, nil, err
+	}
+	return slices.Clone(w.found), w.measured, nil
+}
+
+func (w *Watcher) look(ctx context.Context) error {
+	now := w.Now()
+	list, err := w.Store.UsageNow(ctx, now.Add(-maxGap))
+	if err != nil {
+		return err
+	}
+	trends := w.fullAt
+	fresh := now.Sub(w.trendAt) >= time.Hour || now.Before(w.trendAt)
+	if fresh {
+		trends = map[string]time.Time{}
+	}
+	before := map[string]bool{}
+	for _, x := range w.found {
+		before[x.Key()] = true
+	}
+	var found []Warning
+	measured := map[string]bool{}
+	for _, x := range list {
+		ref := x.Ref.String()
+		measured[ref] = true
+		warn := Warning{Ref: x.Ref, Kind: x.Kind, Name: x.Name, Host: x.Host}
+		limit := func(what string) float64 {
+			if before[what+":"+ref] {
+				return highOff
+			}
+			return highOn
+		}
+
+		memory := x.Memory
+		if x.Kind == core.UsageVM {
+			memory = nil // a hypervisor counts the cache of the guest as used
+		}
+		if over(x.CPU, highOff) || over(memory, highOff) || before[CPUHigh+":"+ref] || before[MemoryHigh+":"+ref] {
+			cpu, mem, err := w.lastHour(ctx, ref, now)
+			if err != nil {
+				return err
+			}
+			if over(cpu, limit(CPUHigh)) {
+				warn.What, warn.Value = CPUHigh, *cpu
+				found = append(found, warn)
+			}
+			if memory != nil && over(mem, limit(MemoryHigh)) {
+				warn.What, warn.Value = MemoryHigh, *mem
+				found = append(found, warn)
+			}
+		}
+
+		if x.Disk == nil {
+			continue
+		}
+		if over(x.Disk, limit(DiskHigh)) {
+			warn.What, warn.Value = DiskHigh, *x.Disk
+			found = append(found, warn)
+		}
+		if fresh && *x.Disk >= fullFrom {
+			points, err := w.Store.UsageHistory(ctx, ref, now.AddDate(0, 0, -trendDays), true)
+			if err != nil {
+				return err
+			}
+			if at, ok := fullAt(points, *x.Disk, now); ok {
+				trends[ref] = at
+			}
+		}
+		days := time.Duration(fullOn)
+		if before[DiskFull+":"+ref] {
+			days = fullOff
+		}
+		if at, ok := trends[ref]; ok && *x.Disk >= fullFrom && at.Sub(now) <= days*24*time.Hour {
+			warn.What, warn.Value, warn.FullAt = DiskFull, *x.Disk, at
+			found = append(found, warn)
+		}
+	}
+	slices.SortStableFunc(found, func(a, b Warning) int { return strings.Compare(a.Name, b.Name) })
+	if fresh {
+		w.trendAt, w.fullAt = now, trends
+	}
+	w.at, w.found, w.measured = now, found, measured
+	return nil
+}
+
+func over(v *float64, limit float64) bool { return v != nil && *v >= limit }
+
+// lastHour averages the processor and the memory; nil when the hour is not
+// covered.
+func (w *Watcher) lastHour(ctx context.Context, ref string, now time.Time) (cpu, memory *float64, err error) {
+	points, err := w.Store.UsageHistory(ctx, ref, now.Add(-time.Hour), false)
+	if err != nil || len(points) < int(time.Hour/Every)/2 || now.Sub(points[0].At) < 45*time.Minute {
+		return nil, nil, err
+	}
+	all := Reduce(points, points[0].At, 2*time.Hour)[0]
+	if all.CPU != nil {
+		cpu = &all.CPU.Avg
+	}
+	if all.Memory != nil {
+		memory = &all.Memory.Avg
+	}
+	return cpu, memory, nil
+}
+
+// fullAt says when a disk will be full at the pace of its daily averages.
+// The pace is the median of the slopes between every two days, which one
+// clean-up or one large copy does not change.
+func fullAt(points []Point, last float64, now time.Time) (time.Time, bool) {
+	type day struct{ x, y float64 }
+	var days []day
+	for _, p := range Reduce(points, now.AddDate(0, 0, -trendDays), 24*time.Hour) {
+		if p.Disk != nil {
+			days = append(days, day{float64(p.At.Unix()) / 86400, p.Disk.Avg})
+		}
+	}
+	if len(days) < trendMin {
+		return time.Time{}, false
+	}
+	var slopes []float64
+	for i, a := range days {
+		for _, b := range days[i+1:] {
+			slopes = append(slopes, (b.y-a.y)/(b.x-a.x))
+		}
+	}
+	slices.Sort(slopes)
+	n := len(slopes)
+	pace := (slopes[(n-1)/2] + slopes[n/2]) / 2
+	left := math.Max(100-last, 0)
+	if pace <= 0 || left/pace > 365 {
+		return time.Time{}, false
+	}
+	return now.Add(time.Duration(left / pace * float64(24*time.Hour))), true
+}
