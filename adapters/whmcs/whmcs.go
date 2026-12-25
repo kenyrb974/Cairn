@@ -103,6 +103,7 @@ type product struct {
 	DedicatedIP string  `json:"dedicatedip"`
 	AssignedIPs string  `json:"assignedips"`
 	NextDueDate string  `json:"nextduedate"`
+	RegDate     string  `json:"regdate"`
 	Status      string  `json:"status"`
 }
 
@@ -256,6 +257,8 @@ func (a *Adapter) toService(p product, emails map[int]string) (core.Service, err
 		}
 		s.DueDate = d
 	}
+	// "0000-00-00" when unknown. Only used for statistics.
+	s.CreatedAt, _ = time.Parse("2006-01-02", p.RegDate)
 	return s, nil
 }
 

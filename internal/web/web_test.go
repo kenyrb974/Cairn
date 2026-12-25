@@ -330,6 +330,7 @@ func TestDemoServe(t *testing.T) {
 	demoTyped(t, s)
 	demoExpiries(t, st, time.Now().UTC())
 	demoAssistant(t, s)                       // a simulated provider, with an answer written in advance
+	demoGrowth(t, st, time.Now())
 	demoStatus(t, st, time.Now().UTC(), true) // the status page is on /statut
 	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {

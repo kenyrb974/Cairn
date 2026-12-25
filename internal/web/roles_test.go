@@ -37,6 +37,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/recherche/suggestions?q=alice":  all,
 		"/recherche?q=203.0.113.10":       all,
 		ticketsPath:                       {ceo, staff},
+		"/facturation/croissance":         {ceo, accountant, staff, billing},
 		"/facturation/a-payer":            {ceo, accountant, billing},
 		"/facturation/impayes":            {ceo, accountant, billing},
 		"/facturation/reglements":         {ceo, accountant, billing},

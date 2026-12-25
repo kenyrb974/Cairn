@@ -198,6 +198,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		defer stop()
 		var loops sync.WaitGroup
 		loops.Go(func() { srv.WatchStatus(ctx) }) // availability shown on the status page
+		loops.Go(func() { srv.WatchGrowth(ctx) })
 		loops.Go(func() { sched.Loop(ctx) })
 		if ext != nil {
 			loops.Go(func() { ext.Run(ctx) })

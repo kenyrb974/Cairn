@@ -287,6 +287,11 @@ dans Réglages › Configuration › Systèmes, ou dans une variable d'environne
 **Place restante.** Technique › Place restante additionne la mémoire et le disque vendus sur chaque node Pterodactyl ou Pelican,
 dit combien de serveurs d'une taille donnée rentrent encore, et conseille le node du prochain.
 
+**Croissance.** Clients › Croissance montre, mois par mois, les clients et services arrivés et partis, la part des clients restés,
+leur ancienneté et les derniers départs. Cairn garde un relevé par mois et par facturation, même quand `inventory_ttl` efface les inventaires :
+rien n'est affiché avant le premier relevé. Les montants (renouvellements, premiers paiements), tirés du livre des recettes, demandent
+l'accès à la comptabilité.
+
 **Double authentification.** Chaque compte peut l'activer dans Mon compte : Cairn affiche un QR code
 à scanner avec une application d'authentification (Aegis, 2FAS, Google Authenticator, Bitwarden…),
 puis la connexion demande, après le mot de passe, le code à 6 chiffres. Dix codes de secours à usage

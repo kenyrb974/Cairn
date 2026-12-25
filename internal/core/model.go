@@ -55,6 +55,7 @@ type Service struct {
 	Name          string        `json:"name"`
 	Status        ServiceStatus `json:"status"`
 	DueDate       time.Time     `json:"due_date"`
+	CreatedAt     time.Time     `json:"created_at,omitzero"`   // zero: the source does not say
 	PanelType     string        `json:"panel_type,omitempty"`  // e.g. "pterodactyl"
 	ServerHint    string        `json:"server_hint,omitempty"` // native panel server id, if known
 	IPs           []netip.Addr  `json:"ips,omitempty"`

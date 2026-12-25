@@ -13,6 +13,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/automate"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/growth"
 	"github.com/kenyrb974/cairn/internal/status"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tenant"
@@ -25,6 +26,7 @@ type Store struct {
 	status.MemoryStatus
 	tenant.MemoryStore
 	automate.MemoryRules
+	growth.Memory
 	extensions
 	brands
 	mu     sync.Mutex

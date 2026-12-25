@@ -213,6 +213,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /facturation/services/{ref}", s.space(cust, s.service))
 	mux.HandleFunc("GET /facturation/services/{ref}/{op}", s.writer(cust, s.actionPlan))
 	mux.HandleFunc("POST /facturation/services/{ref}/{op}", s.writer(cust, s.actionRun))
+	mux.HandleFunc("GET /facturation/croissance", s.space(cust, s.growth)) // amounts: finance only
 	mux.HandleFunc("GET /facturation/rentabilite", s.space(fin, s.financeReport))
 	mux.HandleFunc("GET /facturation/rentabilite.csv", s.space(fin, s.financeReportCSV))
 	mux.HandleFunc("GET /facturation/livre", s.space(fin, s.ledger))
