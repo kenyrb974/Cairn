@@ -716,6 +716,8 @@ var ruleTextFR = map[string]string{
 	"D11": "VM, conteneur ou serveur sans bonne sauvegarde assez récente",
 	"D12": "Dernière sauvegarde d'une VM, d'un conteneur ou d'un serveur en échec",
 	"D13": "Source de sauvegarde sans sauvegarde assez récente",
+	"D14": "Deux serveurs, services ou machines sur la même adresse",
+	"D15": "Adresse réservée, utilisée par autre chose que prévu",
 }
 
 // --- audit ----------------------------------------------------------------

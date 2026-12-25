@@ -47,5 +47,6 @@ var paths = map[string]string{
 	"plus":      `<path d="M12 5v14M5 12h14"/>`,
 	"pause":     `<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>`,
 	"play":      `<path d="M7 4.5v15l12-7.5z"/>`,
+	"pin":       `<path d="M12 21.5c4.3-4.4 6.5-8 6.5-11a6.5 6.5 0 0 0-13 0c0 3 2.2 6.6 6.5 11z"/><circle cx="12" cy="10.5" r="2.3"/>`,
 	"lock":      `<rect x="4.5" y="10.5" width="15" height="10" rx="1.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>`,
 }

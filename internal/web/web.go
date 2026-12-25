@@ -227,6 +227,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /reseau/cloudflare", s.writer(netw, s.cloudflareLink))
 	mux.HandleFunc("POST /reseau/cloudflare/{name}/retirer", s.writer(netw, s.cloudflareUnlink))
 
+	s.addressRoutes(mux)
+
 	// Système.
 	mux.HandleFunc("GET /systeme/journal", s.space(store.PermAudit, s.audit))
 	mux.HandleFunc("GET /systeme/sources", s.space(store.PermSources, s.sources))

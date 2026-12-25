@@ -13,7 +13,7 @@ description: Comprendre Cairn, le lancer en démonstration sans système réel, 
 - **Service** : abonnement côté facturation. **Serveur** : serveur de panel. **VM** : à part, une VM n'est pas un serveur client.
 - **Lien** : service relié à un serveur. *Sûr* (`mapping`, `external_id`, `server_hint`) ou *probable* (`email+name`), ce dernier étant interdit pour une action.
 - **Extension** : programme isolé ajouté à Cairn, qui lit ce que l'administrateur a approuvé (`cairn-extension-development`).
-- **Écart** : anomalie avec un code stable, `D01` à `D13`. Liste : `cairn drift -rules`.
+- **Écart** : anomalie avec un code stable, `D01` à `D15`. Liste : `cairn drift -rules`.
 
 ## Lancer sans aucun système réel
 
@@ -70,5 +70,5 @@ Base `/api/v1`, en-tête `Authorization: Bearer cairn_…`. Contrat complet : `G
 - Il ne crée, ne restaure et ne supprime aucune sauvegarde de client.
 - La page de statut ne sonde pas les machines : son état vient de l'inventaire et des incidents déclarés (`docs/STATUS.md`).
 
-Pas encore codés : règle `D06`, commande `cairn check`, IPAM, pare-feu, métriques Prometheus. Vérifie avec `grep` et
+Pas encore codés : règle `D06`, commande `cairn check`, adaptateur IPAM externe, pare-feu, métriques Prometheus. Vérifie avec `grep` et
 `docs/ROADMAP.md` : cette liste peut avoir vieilli.

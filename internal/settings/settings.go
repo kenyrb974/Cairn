@@ -126,6 +126,9 @@ type State struct {
 	Services  []Entry[ManualService]
 	Links     core.Mapping // service -> server, set by an administrator
 
+	Ranges       []Entry[IPRange]       // sorted by address
+	Reservations []Entry[IPReservation] // the ID is the address
+
 	SignIn     SignIn // external sign-in of the team
 	SignInMeta store.Setting
 
@@ -348,6 +351,7 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 		st.SignInMeta = v
 	}
 	st.manual(list, bad)
+	st.addresses(list, bad)
 	return st, nil
 }
 

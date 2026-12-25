@@ -149,6 +149,7 @@ func (st *State) Manual() core.Manual {
 		m.Services = append(m.Services, core.Service{Ref: e.Ref(), Name: x.Name, Product: x.Product, Status: x.Status, DueDate: x.Due.Time,
 			IPs: x.IPs, CustomerRef: x.Customer, HostRef: x.Host, Note: x.Note})
 	}
+	m.Ranges, m.Reserved = st.addressBook()
 	return m
 }
 

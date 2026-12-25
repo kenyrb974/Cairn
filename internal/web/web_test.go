@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
 	"regexp"
@@ -59,6 +60,7 @@ func TestEveryPageRenders(t *testing.T) {
 		"/infra/serveurs/" + url.PathEscape("pterodactyl:eu:12"): {"bob-modded", "D01"},
 		"/infra/nodes":                      {"eu1.nodes.example.net", "92 %", "web1", "Plesk", "backup"},
 		"/reseau":                           {"example.net", "play.example.net", "panel"},
+		"/reseau/adresses":                  {"Aucune plage d", "203.0.113.0/24"},
 		"/infra/sauvegardes":                {"Sources de sauvegarde", "Proxmox Backup Server", "Vérification ratée", "En retard", "test-staff", "Dernière en échec", "Google Drive"},
 		"/infra/sauvegardes?state=running":  {"bob-creative", "En cours"},
 		"/anomalies":                        {"D01", "D02", "D03", "D04", "D08", "D11", "D12", "D13", "Règles"},
@@ -131,7 +133,7 @@ func TestSecurityHeadersAndReadOnly(t *testing.T) {
 func TestEmptyStore(t *testing.T) {
 	s := &Server{Store: memory.New(), Version: "test"}
 	h := handler(t, s)
-	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", "/reseau", "/anomalies", "/facturation/rentabilite", "/facturation/livre", "/systeme/journal", "/systeme/sources"} {
+	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", "/reseau", "/reseau/adresses", "/anomalies", "/facturation/rentabilite", "/facturation/livre", "/systeme/journal", "/systeme/sources"} {
 		res, body := get(t, h, p)
 		if res.StatusCode != http.StatusOK {
 			t.Errorf("%s: status %d\n%s", p, res.StatusCode, body)
@@ -284,6 +286,29 @@ func TestStaticAssets(t *testing.T) {
 	}
 }
 
+// demoAddresses adds two ranges, reservations, and two conflicts.
+func demoAddresses(t *testing.T, s *Server) {
+	ctx, day := context.Background(), s.today()
+	mustRange(t, s, "IP publiques Paris", "203.0.113.0/24")
+	mustRange(t, s, "Réseau interne", "10.0.0.0/24")
+	if _, err := s.Settings.SaveService(ctx, "", settings.ManualService{Name: "VPS de David", Customer: "clientxcms:main:4", Status: core.StatusActive, IPs: ips("203.0.113.10")}, 0, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Settings.SaveMachine(ctx, "", settings.ManualMachine{Name: "vps-test", Type: "vps", Address: "203.0.113.30"}, 0, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	for ip, x := range map[string]settings.IPReservation{
+		"203.0.113.2":  {Label: "Routeur de secours"},
+		"203.0.113.20": {Label: "VPS commandé", Customer: "clientxcms:main:2", Until: finance.Date{Time: day.AddDate(0, 0, 14)}},
+		"203.0.113.21": {Label: "Essai gratuit", Customer: "clientxcms:main:3", Until: finance.Date{Time: day.AddDate(0, 0, -3)}},
+		"203.0.113.30": {Label: "Futur node", Host: "pterodactyl:eu:2"},
+	} {
+		if err := s.Settings.Reserve(ctx, netip.MustParseAddr(ip), x, 0, "demo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // demoTyped adds a customer, their VPS and a service, as typed by hand.
 func demoTyped(t *testing.T, s *Server) {
 	ctx := context.Background()
@@ -325,6 +350,7 @@ func TestDemoServe(t *testing.T) {
 	demoBills(t, s, st, time.Now())
 	demoConfiguration(t, s, st)
 	demoTyped(t, s)
+	demoAddresses(t, s)
 	demoStatus(t, st, time.Now().UTC(), true) // the status page is on /statut
 	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {

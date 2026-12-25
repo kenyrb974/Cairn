@@ -459,6 +459,8 @@ input:hover, select:hover { border-color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .facts-wide { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .facts-compact { gap: 8px 16px; margin-top: 14px; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.party { white-space: nowrap; }
+.party .icon { width: 15px; height: 15px; margin-right: 6px; vertical-align: -2px; }
 
 /* capacity bars */
 .cap-head { display: flex; align-items: baseline; gap: 10px; }
