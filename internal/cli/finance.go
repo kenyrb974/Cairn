@@ -28,6 +28,7 @@ func init() {
 			"add-purchase": {name: "add-purchase", summary: "record a purchase in the purchases register", setup: financeAdd(finance.Purchase)},
 			"dues":         {name: "dues", summary: "what you have to pay (URSSAF, CFE, suppliers) and which customers are late", setup: financeDues},
 			"cancel":       {name: "cancel", summary: "cancel an entry with a counter-entry (asks for confirmation)", setup: financeCancel},
+			"refund":       {name: "refund", summary: "record money given back on a receipt, in part or in full (asks for confirmation)", setup: financeRefund},
 			"verify":       {name: "verify", summary: "check that no entry was modified or removed", setup: financeVerify},
 		},
 	})
@@ -460,6 +461,57 @@ func financeAdd(kind finance.Kind) func(fs *flag.FlagSet) func(Env) error {
 			fmt.Fprintf(env.Out, "Écriture n°%d inscrite : %s, %s, %s.\n", e.Seq, e.Date.Format("02/01/2006"), e.Party, e.Amount)
 			return nil
 		}
+	}
+}
+
+func financeRefund(fs *flag.FlagSet) func(Env) error {
+	var f financeFlags
+	f.bind(fs)
+	seq := fs.Int64("seq", 0, "receipt given back (required)")
+	amount := fs.String("amount", "", "euros given back, e.g. 1,50 (required)")
+	date := fs.String("date", "", "day the money went back, YYYY-MM-DD (required)")
+	reason := fs.String("reason", "", "why (required, written in the book)")
+	method := fs.String("method", "", "card, transfer, paypal... (default: like the payment)")
+	actor := fs.String("actor", "", "who records it (default: system user)")
+	return func(env Env) error {
+		who, err := actorOf(env, *actor)
+		if err != nil {
+			return err
+		}
+		if *seq <= 0 || strings.TrimSpace(*reason) == "" {
+			return errors.New("-seq and -reason are required")
+		}
+		cents, err := finance.ParseEUR(*amount)
+		if err != nil || cents <= 0 {
+			return errors.New("-amount must be a positive amount, e.g. 1,50")
+		}
+		d, err := time.Parse("2006-01-02", *date)
+		if err != nil || d.After(time.Now()) {
+			return errors.New("-date must be a past day, YYYY-MM-DD")
+		}
+		fmt.Fprintf(env.Out, "Un remboursement de %s va être inscrit sur le n°%d. Cairn n'envoie pas d'argent. Retape ce numéro pour confirmer : ", cents, *seq)
+		line, _ := bufio.NewReader(env.In).ReadString('\n')
+		if strings.TrimSpace(line) != strconv.FormatInt(*seq, 10) {
+			return errors.New("aborted: confirmation did not match")
+		}
+		ctx, cancel := f.context()
+		defer cancel()
+		l, st, err := f.ledger(ctx, env, who)
+		if err != nil {
+			return err
+		}
+		defer st.Close(ctx)
+		all, err := l.Store.Entries(ctx, finance.EntryFilter{})
+		if err != nil {
+			return err
+		}
+		e, err := l.Refund(ctx, *seq, finance.Refund{Amount: cents, Date: finance.Date{Time: d}, Note: strings.TrimSpace(*reason), Method: *method,
+			Known: finance.RefundsBySeq(all)[*seq].Count})
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(env.Out, "Écriture n°%d inscrite : rembourse le n°%d (%s).\n", e.Seq, *seq, e.Amount)
+		return nil
 	}
 }
 

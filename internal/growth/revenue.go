@@ -80,19 +80,25 @@ func Revenues(entries []finance.Entry, started map[string]time.Time) map[time.Ti
 		}
 		add(e, c)
 	}
+	paidBy := func(e finance.Entry) class { // unknown receipt: other
+		if c, ok := bySeq[e.Refunds]; ok {
+			return c
+		}
+		return byInvoice[invoiceOf(e)]
+	}
 	for _, e := range later {
 		if e.Cancels != 0 {
 			c, ok := bySeq[e.Cancels]
 			if !ok { // the cancellation of a refund
 				i := slices.IndexFunc(later, func(x finance.Entry) bool { return x.Seq == e.Cancels })
 				if i >= 0 {
-					c = byInvoice[invoiceOf(later[i])]
+					c = paidBy(later[i])
 				}
 			}
 			add(e, c)
 			continue
 		}
-		add(e, byInvoice[invoiceOf(e)]) // unknown invoice: other
+		add(e, paidBy(e))
 	}
 	return out
 }

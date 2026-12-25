@@ -42,6 +42,7 @@ var menu = []navGroup{
 		{"prices", "/facturation/prix", "receipt", "Offres et prix", "Ce que chaque offre te coûte, à quel prix la vendre et ce qu'il te reste.", store.PermFinance},
 		{"payables", "/facturation/a-payer", "clock", "À payer", "Ce que tu dois payer, et pour quand.", store.PermFinance},
 		{"contributions", "/facturation/cotisations", "shield", "Cotisations", "Ce que tu dois déclarer à l'URSSAF, et avant quand.", store.PermFinance},
+		{"invoices", invoicesPath, "receipt", "Factures", "Toutes les factures de tes clients : payées, à payer, remboursées.", store.PermFinance},
 		{"debtors", "/facturation/impayes", "alert", "Impayés clients", "Les clients qui te doivent de l'argent, les plus en retard d'abord.", store.PermFinance},
 		{"settlements", "/facturation/reglements", "check", "Règlements", "Chaque somme payée ou reçue, et par quel moyen.", store.PermFinance},
 		{"bank", "/facturation/banque", "receipt", "Banque", "Tes relevés bancaires, comparés à ce qui est inscrit dans Cairn.", store.PermFinance},

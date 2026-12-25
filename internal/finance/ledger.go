@@ -44,6 +44,7 @@ type Entry struct {
 	Planned    string    `json:"planned,omitempty" bson:"planned,omitempty"` // charge of finance.json, already counted by the report
 	Bank       string    `json:"bank,omitempty" bson:"bank,omitempty"`       // BankTx.Key this entry was written from
 	Cancels    int64     `json:"cancels,omitempty" bson:"cancels,omitempty"`
+	Refunds    int64     `json:"refunds,omitempty" bson:"refunds,omitempty"` // receipt this negative one gives back, in part or in full
 	RecordedAt time.Time `json:"recorded_at" bson:"recorded_at"`
 	RecordedBy string    `json:"recorded_by" bson:"recorded_by"`
 	PrevHash   string    `json:"prev_hash" bson:"prev_hash"`
@@ -169,6 +170,9 @@ func (l *Ledger) cancelOnce(ctx context.Context, seq int64, reason string) (Entr
 	}
 	if orig.Cancels != 0 {
 		return Entry{}, fmt.Errorf("entry %d is itself a cancellation", seq)
+	}
+	if RefundsBySeq(all)[seq].Count > 0 {
+		return Entry{}, ErrHasRefunds
 	}
 	c := *orig
 	c.Amount = -orig.Amount

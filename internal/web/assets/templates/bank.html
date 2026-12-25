@@ -40,12 +40,13 @@
         {{else if $l.Ignored}}<span class="badge badge-muted">Ignorée</span><span class="sub">{{print $l.Ignored}}</span>
         {{else if $l.Due}}<span class="badge badge-warn">Échéance probable</span><span class="sub">{{template "dueName" $l.Due}}, {{day $l.Due.Date}}</span>
         {{else if $l.Invoice}}<span class="badge badge-warn">Facture probable</span><span class="sub">{{print $l.Invoice.Reference}}, {{print $l.Invoice.Party}}</span><span class="sub">à marquer payée dans la facturation, pas à inscrire ici</span>
+        {{else if $l.Refund}}<span class="badge badge-warn">Remboursement probable</span><span class="sub">{{print $l.Refund.Reference}}, {{print $l.Refund.Party}}</span>
         {{else}}<span class="badge badge-muted">Rien trouvé</span>{{end}}
       </td>
       {{if $w}}<td>
         {{if $l.Todo}}
         <div class="toolbar">
-          {{if $l.Due}}<a class="btn btn-sm" href="{{dueURL $l.Due.Key}}?banque={{$l.Key}}">Noter le paiement</a>{{end}}
+          {{if $l.Due}}<a class="btn btn-sm" href="{{dueURL $l.Due.Key}}?banque={{$l.Key}}">Noter le paiement</a>{{else if $l.Refund}}<a class="btn btn-sm" href="/facturation/livre/{{$l.Refund.Seq}}/rembourser?banque={{$l.Key}}">Noter le remboursement</a>{{end}}
           <a class="btn btn-ghost btn-sm" href="/facturation/livre/nouvelle?banque={{$l.Key}}">Inscrire</a>
           <form method="post" action="/facturation/banque/{{$l.Key}}/ignorer">{{template "bankKeep" $}}<button class="btn btn-ghost btn-sm" type="submit">Ignorer</button></form>
         </div>

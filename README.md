@@ -146,6 +146,7 @@ go run ./cmd/cairn finance report -year 2026  # filtres : -node, -offer, -source
 go run ./cmd/cairn finance dues               # ce qu'il faut payer (URSSAF, CFE, fournisseurs) et les clients en retard
 go run ./cmd/cairn finance add-purchase -date 2026-02-15 -amount 49,90 -supplier OVH -method card -ref FR-123 -category matériel
 go run ./cmd/cairn finance cancel -seq 12 -reason "doublon"   # écriture d'annulation, jamais de modification
+go run ./cmd/cairn finance refund -seq 12 -amount 1,50 -date 2026-02-15 -reason "panne"   # note un remboursement déjà fait, partiel ou total
 go run ./cmd/cairn finance verify             # vérifie que rien n'a été modifié
 ```
 
@@ -396,6 +397,7 @@ curl -X POST -H "Authorization: Bearer cairn_…" -H "Content-Type: application/
 | `POST /api/v1/services/{ref}/suspend`, `/unsuspend` | `billing:write` | `confirm` = identifiant du service ; `confirm_server` autorise l'action directe sur le panel si le jeton a aussi `infra:write` |
 | `POST /api/v1/finance/entries` | `billing:write` | inscrit une recette ou un achat |
 | `POST /api/v1/finance/entries/{seq}/cancel` | `billing:write` | contre-écriture, `confirm` = le numéro |
+| `POST /api/v1/finance/entries/{seq}/refund` | `billing:write` | note un remboursement partiel ou total ; `known` = remboursements déjà inscrits (n'envoie pas d'argent) |
 | `POST /api/v1/finance/dues/{key}/pay` | `billing:write` | note le paiement d'une échéance (n'envoie pas d'argent) |
 | `POST /api/v1/finance/sync` | `billing:write` | importe les factures payées et relit les impayés |
 | `POST /api/v1/inventory/refresh` | `infra:write` | relit les sources, enregistre l'inventaire |

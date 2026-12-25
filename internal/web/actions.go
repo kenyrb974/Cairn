@@ -430,7 +430,7 @@ func (s *Server) cancelLedgerEntry(ctx context.Context, actor string, seq int64,
 	e, err := l.Cancel(ctx, seq, strings.TrimSpace(reason))
 	if err != nil {
 		s.auditEvent(ctx, actor, "finance.cancel", target, store.StepFailed, err.Error())
-		return e, err
+		return e, ledgerProblem(err)
 	}
 	s.auditEvent(ctx, actor, "finance.cancel", target, store.StepDone, fmt.Sprintf("écriture d'annulation n°%d", e.Seq))
 	return e, nil
@@ -646,8 +646,8 @@ func (s *Server) syncPayments(w http.ResponseWriter, r *http.Request) {
 		s.notify(r, f)
 	}
 	back := "/facturation/livre"
-	if r.PostFormValue("back") == "/facturation/impayes" {
-		back = "/facturation/impayes"
+	if p := r.PostFormValue("back"); p == "/facturation/impayes" || p == invoicesPath {
+		back = p
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }

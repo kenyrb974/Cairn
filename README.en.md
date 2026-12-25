@@ -140,6 +140,7 @@ go run ./cmd/cairn finance report -year 2026  # filters: -node, -offer, -source,
 go run ./cmd/cairn finance dues               # what to pay (URSSAF, CFE, suppliers) and late customers
 go run ./cmd/cairn finance add-purchase -date 2026-02-15 -amount 49,90 -supplier OVH -method card -ref FR-123 -category hardware
 go run ./cmd/cairn finance cancel -seq 12 -reason "duplicate"   # cancelling entry, never an edit
+go run ./cmd/cairn finance refund -seq 12 -amount 1,50 -date 2026-02-15 -reason "outage"   # records a refund already made, partial or full
 go run ./cmd/cairn finance verify             # checks that nothing was changed
 ```
 
@@ -338,6 +339,7 @@ curl -X POST -H "Authorization: Bearer cairn_…" -H "Content-Type: application/
 | `POST /api/v1/services/{ref}/suspend`, `/unsuspend` | `billing:write` | `confirm` = service ID; `confirm_server` allows the direct action on the panel if the token also has `infra:write` |
 | `POST /api/v1/finance/entries` | `billing:write` | records a receipt or a purchase |
 | `POST /api/v1/finance/entries/{seq}/cancel` | `billing:write` | reversing entry, `confirm` = the number |
+| `POST /api/v1/finance/entries/{seq}/refund` | `billing:write` | records a partial or full refund; `known` = refunds already recorded (sends no money) |
 | `POST /api/v1/finance/dues/{key}/pay` | `billing:write` | records the payment of a deadline (sends no money) |
 | `POST /api/v1/finance/sync` | `billing:write` | imports paid invoices and reads the unpaid ones |
 | `POST /api/v1/inventory/refresh` | `infra:write` | reads the sources again, saves the inventory |

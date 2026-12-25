@@ -70,6 +70,8 @@ func TestEveryPageRenders(t *testing.T) {
 		"/facturation/rentabilite?from=2026-03&to=2026-05": {"mars 2026", "mai 2026"},
 		"/facturation/prix":                {"Minecraft 6 Go", "calculé", "Après l'ACRE", "Machine à choisir"},
 		"/facturation/prix?marge=50":       {"Ceci est un essai"},
+		invoicesPath:                       {"FAC-2026-", "Payée", "Remboursé cette année"},
+		invoicesPath + "?q=fac-2026-001":   {"FAC-2026-001"},
 		"/facturation/cotisations":         {"Tes déclarations", "Cotisations T3 2026", "15,9 %"},
 		"/facturation/livre":               {"Registre intègre", "FAC-2026-001"},
 		"/facturation/livre?kind=purchase": {"Registre des achats", "ACH-001"},

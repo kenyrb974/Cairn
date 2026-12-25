@@ -154,10 +154,32 @@ API : `GET /api/v1/finance/prices`.
 **Rentabilité › Retour sur tes frais** divise ce qu'il reste à récupérer depuis la première écriture du livre par le résultat moyen des
 trois derniers mois terminés.
 
-## 8. Limites connues
+## 8. Factures et remboursements
 
-- Un remboursement partiel fait dans la facturation peut ne pas arriver dans le livre : inscris-le à la main, en montant négatif.
-- Remboursements WHMCS non importés : les saisir avec `cairn finance cancel` ou `add-receipt` négatif.
+**Comptabilité › Factures** réunit les factures payées (livre des recettes) et celles à payer (dernière lecture de la facturation).
+Cairn n'en crée pas : ClientXCMS et WHMCS le font déjà, à la main aussi, avec une seule numérotation.
+API : `GET /api/v1/finance/invoices`.
+
+**Rembourser**, à côté d'une recette ou d'une facture payée, note un remboursement partiel ou total déjà fait ailleurs. C'est une recette
+négative, liée à celle d'origine (`refunds`, colonne `rembourse` du CSV) :
+
+- le chiffre d'affaires et l'estimation des cotisations baissent, le mois du remboursement ;
+- le total rendu ne dépasse jamais la recette, et un formulaire envoyé deux fois n'inscrit qu'un remboursement ;
+- pour annuler une recette remboursée, annule d'abord ses remboursements ;
+- si la facturation signale ensuite un remboursement total, Cairn n'inscrit que ce qui n'était pas encore rendu.
+  Si tu annules après coup l'un des remboursements partiels, la relecture ne comble pas l'écart : inscris le reste avec « Rembourser ».
+
+Dans **Banque**, une sortie d'argent vers un client déjà payeur est proposée comme « Remboursement probable » : même nom, et montant
+inférieur ou égal à ce qu'il reste de sa dernière recette de moins d'un an. Un remboursement fait par Stripe ou PayPal n'apparaît pas à
+part sur un relevé : note-le depuis la facture.
+
+Un avoir laissé sur le solde du client dans la boutique ne rend pas d'argent : il ne s'inscrit pas.
+
+## 9. Limites connues
+
+- Un remboursement partiel n'arrive pas tout seul : l'API de ClientXCMS ne donne pas les avoirs (vérifié dans le code de la version 2.17.2).
+  Inscris-le avec « Rembourser », section 8.
+- Aucun remboursement WHMCS n'est importé, même total : inscris-le de la même façon.
 - L'ordre des numéros suit l'ordre d'inscription ; l'affichage du livre est trié par date
   d'encaissement. Un paiement importé en retard reçoit donc un numéro plus grand qu'un paiement
   postérieur : c'est visible et assumé.
