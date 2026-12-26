@@ -1,0 +1,15 @@
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<section class="card form-card">
+  <dl class="facts"><div><dt>{{t "Service"}}</dt><dd class="strong">{{.Name}}</dd></div><div><dt>{{t "Cédé par"}}</dt><dd>{{.FromName}}</dd></div><div><dt>{{t "Lien valable jusqu'au"}}</dt><dd>{{date .ExpiresAt}}</dd></div></dl>
+  {{template "problem" .Error}}
+  {{if .Spaces}}
+  <form class="form" method="post" action="/cession/{{.Secret}}">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label class="field"><span class="field-label">{{t "Compte client qui reçoit le service"}}</span><select name="access" required>{{range .Spaces}}<option value="{{.ID}}" {{if .Current}}selected{{end}}>{{or .Name "—"}}</option>{{end}}</select></label>
+    <p class="hint">{{icon "alert"}}{{t "Une fois le titulaire changé, les prochaines factures de ce service sont pour vous."}}</p>
+    <label class="check"><input type="checkbox" name="agree" value="1" required><span>{{t "J'accepte de recevoir ce service, et que la personne qui le cède voie mon nom et mon adresse e-mail."}}</span></label>
+    <div><button class="btn" type="submit">{{t "Accepter le service"}}</button></div>
+  </form>
+  {{else}}<p class="hint">{{icon "lock"}}{{t "Vous ne pouvez pas recevoir ce service avec ce compte : ouvrez le lien avec le compte du client qui le reçoit."}}</p>{{end}}
+</section>
+{{end}}{{end}}

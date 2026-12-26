@@ -137,6 +137,11 @@ func (s *Server) notices(ctx context.Context, v *visit) ([]notice, error) {
 	out := serviceNotices(v.list(), v.access.Rights, s.Now())
 	published, err := s.published(ctx)
 	out = append(out, published...)
+	if err == nil {
+		var given []notice
+		given, err = s.handoverNotices(ctx, v)
+		out = append(out, given...)
+	}
 	for i := range out {
 		out[i].Read = slices.Contains(v.acc.ReadKeys, out[i].Key)
 	}

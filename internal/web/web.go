@@ -222,6 +222,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	s.jobRoutes(mux)
 	s.transferRoutes(mux)
 	s.runbookRoutes(mux)
+	s.handoverRoutes(mux)
 	mux.HandleFunc("GET "+proposalsPath, s.writer("", s.proposalsPage)) // filtered by role
 	mux.HandleFunc("POST "+proposalsPath+"/{id}/refuser", s.writer("", s.proposalRefuse))
 
@@ -481,47 +482,47 @@ func (s *Server) parseTemplates() error {
 	if err != nil {
 		return err
 	}
+	const login = "login" // standalone page, without the sidebar
 	sources := map[string]string{}
+	shared, pages := []string{"layout"}, []string{}
 	for _, path := range entries {
 		b, err := fs.ReadFile(assets, path)
 		if err != nil {
 			return err
 		}
-		sources[strings.TrimPrefix(path, "assets/templates/")] = string(b)
+		name := strings.TrimSuffix(strings.TrimPrefix(path, "assets/templates/"), ".html")
+		sources[name] = string(b)
+		switch {
+		case strings.HasPrefix(name, "inc_"):
+			shared = append(shared, name)
+		case name != "layout" && name != login:
+			pages = append(pages, name)
+		}
 	}
 	for _, lang := range languages {
-		parse := func(t *template.Template, file string) error {
-			src := translatedTemplate(sources[file], lang)
-			if t.Name() != file {
-				t = t.New(file)
-			}
-			_, err := t.Parse(src)
-			return err
-		}
-		for _, path := range entries {
-			file := strings.TrimPrefix(path, "assets/templates/")
-			name := strings.TrimSuffix(file, ".html")
-			if name == "layout" || strings.HasPrefix(name, "inc_") {
-				continue
-			}
-			files := []string{"layout.html"}
-			if name == "login" { // standalone page, without the sidebar
-				files = []string{file, "inc_lang.html"}
-			} else {
-				for f := range sources {
-					if strings.HasPrefix(f, "inc_") {
-						files = append(files, f)
-					}
-				}
-				files = append(files, file)
-			}
-			t := template.New(files[0]).Funcs(s.funcsFor(lang))
-			for _, f := range files {
-				if err := parse(t, f); err != nil {
+		parse := func(t *template.Template, names ...string) error {
+			for _, name := range names {
+				if _, err := t.New(name + ".html").Parse(translatedTemplate(sources[name], lang)); err != nil {
 					return fmt.Errorf("template %s (%s): %w", name, lang, err)
 				}
 			}
-			s.pages[lang+"/"+name] = t
+			return nil
+		}
+		// What every page has is parsed once, then copied.
+		base, alone := template.New("base").Funcs(s.funcsFor(lang)), template.New("base").Funcs(s.funcsFor(lang))
+		if err := errors.Join(parse(base, shared...), parse(alone, login, "inc_lang")); err != nil {
+			return err
+		}
+		s.pages[lang+"/"+login] = alone.Lookup(login + ".html")
+		for _, name := range pages {
+			t, err := base.Clone()
+			if err != nil {
+				return err
+			}
+			if err := parse(t, name); err != nil {
+				return err
+			}
+			s.pages[lang+"/"+name] = t.Lookup("layout.html")
 		}
 	}
 	return nil

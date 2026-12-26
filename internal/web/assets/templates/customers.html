@@ -5,6 +5,7 @@
   <label class="field"><span class="sr-only">Source</span><select name="source">{{template "options" $d.Sources}}</select></label>
   <button class="btn" type="submit">Filtrer</button>
   <a class="btn btn-ghost" href="/facturation/clients">Réinitialiser</a>
+  {{if $d.Handovers}}<a class="btn btn-ghost" href="/facturation/cessions">Cessions de services</a>{{end}}
 </form>
 
 <section class="card flush">

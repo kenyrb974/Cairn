@@ -1,0 +1,36 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "formError" $d.Problem}}
+<div class="grid grid-2-1">
+  <section class="card">
+    <header class="card-head"><h2>Le serveur</h2></header>
+    <form class="form" method="get" action="/infra/transferts/exporter">
+      <label class="field"><span class="field-label">Exporter les fichiers de</span>
+        <select name="source" required><option value="">Choisir</option>{{range $d.From}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
+      <div class="toolbar"><button class="btn{{if $d.Plan}} btn-ghost{{end}}" type="submit">Vérifier</button></div>
+    </form>
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>Ce qui va se passer</h2></header>
+    <ol class="steps">
+      <li><strong>Une archive</strong> de tous les fichiers, faite et gardée par le panel.</li>
+      <li><strong>La relecture</strong> de toute l'archive, pour savoir qu'elle est bonne.</li>
+      <li><strong>Le téléchargement</strong> par toi, autant de fois qu'il faut.</li>
+      <li><strong>La suppression</strong> de l'archive, quand tu la demandes.</li>
+    </ol>
+    <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur. Les bases de données et les réglages du panel ne sont pas dans l'archive.</p>
+  </section>
+</div>
+{{if $d.Plan}}
+<section class="card">
+  <header class="card-head"><h2>Confirmer</h2><span class="badge badge-info">Lu à l'instant sur le panel</span></header>
+  <dl class="facts"><div><dt>Serveur</dt><dd><strong>{{print $d.Name}}</strong><span class="sub">{{powerLabel $d.State.Power}} · {{size $d.State.DiskUsed}}</span></dd></div></dl>
+  {{if ne $d.State.Power "offline"}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Le serveur tourne : ce qui change pendant l'archive peut manquer. Arrête-le d'abord sur son panel pour une copie exacte.</div></div>{{end}}
+  {{with $d.State.Databases}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Bases de données à exporter toi-même : {{.}}</div></div>{{end}}
+  <form class="form" method="post" action="/infra/transferts/exporter">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="source" value="{{$d.Ref}}">
+    <div class="toolbar"><button class="btn" type="submit">{{icon "archive"}}Faire l'archive</button><a class="btn btn-ghost" href="/infra/transferts">Annuler</a></div>
+  </form>
+</section>
+{{end}}
+{{end}}

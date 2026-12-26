@@ -19,10 +19,10 @@ import (
 // be saved (or to notSaved): TestCollectionsAreListed checks it.
 var collections = []string{
 	"ai_usage", "api_tokens", "audit", "automation_memory", "automation_rules", "automation_runs", "bank_txs", "bill_skips", "bills",
-	"cloudflare_accounts", "expiries",
+	"cloudflare_accounts", "expiries", "exports",
 	"extension_data", "extension_objects", "extension_proposals", "extension_status", "extensions", "growth_marks", "host_links", "inventories", "jobs", "ledger",
 	"metrics_hours", "metrics_now", "metrics_recent",
-	"portal_accesses", "portal_accounts", "portal_index", "portal_invites", "portal_pages", "portal_requests", "portal_settings", "portal_tokens",
+	"portal_accesses", "portal_accounts", "portal_handovers", "portal_index", "portal_invites", "portal_pages", "portal_requests", "portal_settings", "portal_tokens",
 	"receivables", "runbook_uses", "runbooks", "settings", "status_components", "status_notices", "status_page", "status_periods",
 	"task_reports", "task_runs", "transfers", "users",
 }

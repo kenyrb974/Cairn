@@ -1,0 +1,56 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if not $d.On}}<p class="hint">{{icon "alert"}}Les clients ne peuvent pas commencer de cession : cela s'ouvre dans <a href="/systeme/espace-client">Espace client</a>.</p>{{end}}
+{{range $d.Waiting}}
+<section class="card">
+  <header class="card-head"><h2>{{print .Name}}</h2>{{if .Applied}}<span class="badge badge-ok">Déjà au nouveau client</span>{{else}}<span class="badge badge-warn">À faire</span>{{end}}</header>
+  <dl class="facts">
+    <div><dt>De</dt><dd>{{if .FromURL}}<a href="{{.FromURL}}">{{print .FromFile}}</a>{{else}}{{print .FromFile}}{{end}}<span class="sub">Demandée par {{print .FromName}}</span></dd></div>
+    <div><dt>À</dt><dd>{{if .ToURL}}<a href="{{.ToURL}}">{{print .ToFile}}</a>{{else}}{{print .ToFile}}{{end}}<span class="sub">Acceptée par {{print .ToName}}, {{print .ToEmail}}</span></dd></div>
+    <div><dt>Service</dt><dd>{{with .Service}}{{status .Status}}{{else}}Absent de la dernière lecture{{end}}{{if .ServiceURL}} <a href="{{.ServiceURL}}">Ouvrir le service</a>{{end}}</dd></div>
+    {{with .Service}}<div><dt>Échéance</dt><dd>{{if .DueDate.IsZero}}Aucune{{else}}{{date .DueDate}}{{end}}</dd></div>
+    {{with .Server}}<div><dt>Serveur</dt><dd>{{print .Name}}</dd></div>{{end}}{{end}}
+    <div><dt>Confirmée le</dt><dd>{{with .ConfirmedAt}}{{datetime .}}{{end}}</dd></div>
+  </dl>
+  {{if $.Viewer.CanWrite "customers"}}
+  <ol>
+    <li>Vérifie qu'il ne reste pas de facture impayée sur ce service.</li>
+    <li>Change le client du service dans ta facturation.</li>
+    <li>Change le propriétaire du serveur dans le panel et retire les accès de l'ancien.</li>
+    <li>Rafraîchis les données de Cairn, puis termine ici.</li>
+  </ol>
+  <p class="hint">{{icon "shield"}}Cairn ne change rien dans ces systèmes. L'espace client suit la facturation : l'ancien client ne voit plus le service dès que Cairn a relu qu'il a changé de titulaire.</p>
+  <form class="form" method="post" action="/facturation/cessions/{{pathEsc .ID}}/faite">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    {{if not .Applied}}<label class="check"><input type="checkbox" name="sure" value="1" required><span>C'est fait, même si la dernière lecture ne donne pas encore ce service au nouveau client</span></label>{{end}}
+    <div class="toolbar"><button class="btn" type="submit">Marquer comme faite</button></div>
+  </form>
+  <details><summary>Refuser</summary>
+  <form class="form" method="post" action="/facturation/cessions/{{pathEsc .ID}}/refuser">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <label class="field"><span class="field-label">Réponse, que les deux clients liront</span><textarea name="answer" rows="3" maxlength="1000" required></textarea></label>
+    <div class="toolbar"><button class="btn btn-ghost" type="submit">Refuser la cession</button></div>
+  </form></details>
+  {{end}}
+</section>
+{{else}}<section class="card"><div class="empty">{{icon "check"}}<p>Aucune cession à faire.</p></div></section>{{end}}
+{{with $d.Others}}
+<section class="card flush">
+  <header class="card-head"><h2>Autres cessions</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Service</th><th>De</th><th>À</th><th>Commencée le</th><th>État</th></tr></thead>
+    <tbody>{{range .}}
+    <tr>
+      <td class="strong">{{print .Name}}</td>
+      <td>{{print .FromFile}}</td>
+      <td>{{if .ToFile}}{{print .ToFile}}{{else}}—{{end}}</td>
+      <td class="small nowrap">{{datetime .CreatedAt}}</td>
+      <td class="wrap">{{.Label}}{{with .Answer}}<span class="sub">{{print .}}</span>{{end}}{{with .ClosedAt}}<span class="sub">{{datetime .}}</span>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+{{end}}

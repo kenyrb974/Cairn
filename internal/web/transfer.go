@@ -49,6 +49,7 @@ func (s *Server) transferRoutes(mux *http.ServeMux) {
 		mux.HandleFunc("POST "+importPath, s.writer(p, s.importStart))
 		mux.HandleFunc("POST "+transfersPath+"/demandes/{id}/refuser", s.writer(p, s.requestRefuse))
 	}
+	s.exportRoutes(mux)
 	mux.HandleFunc("GET "+transfersPath+"/{id}", s.space(p, s.transferPage))
 	mux.HandleFunc("POST "+transfersPath+"/{id}/garder", s.writer(p, s.transferAccept))
 	mux.HandleFunc("POST "+transfersPath+"/{id}/revenir", s.writer(p, s.transferReturn))
@@ -97,6 +98,7 @@ func (s *Server) mover(ref core.SourceRef) (core.Mover, bool) {
 func (s *Server) registerTransfers() {
 	s.Jobs.Register(jobs.Kind{Name: jobCopy, Label: "Copie d'un serveur", Perm: store.PermInfra, Plan: s.planCopy})
 	s.Jobs.Register(jobs.Kind{Name: jobReturn, Label: "Retour en arrière d'un transfert", Perm: store.PermInfra, Plan: s.planReturn})
+	s.Jobs.Register(jobs.Kind{Name: jobExport, Label: "Export d'un serveur", Perm: store.PermInfra, Plan: s.planExport})
 }
 
 // moving is a transfer under way, shared by the steps of one run.
@@ -421,10 +423,14 @@ func (s *Server) transfersPage(w http.ResponseWriter, r *http.Request) {
 		Able, Import bool
 		List         []store.Transfer
 		Requests     []requestRow
+		Exports      []store.Export
 	}{Able: s.transferStore() != nil && s.Jobs != nil && s.Operator != nil, Import: s.canImport()}
 	if ts := s.transferStore(); ts != nil {
 		var err error
-		if d.List, err = ts.Transfers(r.Context(), transfersShown); err != nil {
+		if d.List, err = ts.Transfers(r.Context(), transfersShown); err == nil {
+			d.Exports, err = ts.Exports(r.Context(), transfersShown)
+		}
+		if err != nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -579,20 +585,25 @@ func (s *Server) launchCopy(ctx context.Context, t store.Transfer) error {
 
 // transferRow finds the newest operation of a transfer.
 func (s *Server) transferRow(ctx context.Context, t store.Transfer, v *viewer) (transferRow, error) {
-	row := transferRow{Transfer: t}
+	job, err := s.jobOf(ctx, t.ID, v, jobCopy, jobReturn)
+	return transferRow{Transfer: t, Job: job}, err
+}
+
+// jobOf finds the newest operation about something, nil without one.
+func (s *Server) jobOf(ctx context.Context, subject string, v *viewer, kinds ...string) (*jobRow, error) {
 	list, err := s.Jobs.Store.Jobs(ctx, 1000)
 	if err != nil {
-		return row, err
+		return nil, err
 	}
 	for _, j := range list { // newest first
-		if j.Subject == t.ID && (j.Kind == jobCopy || j.Kind == jobReturn) {
+		if j.Subject == subject && slices.Contains(kinds, j.Kind) {
 			if x, ok := s.jobRow(j, v); ok {
-				row.Job = &x
+				return &x, nil
 			}
 			break
 		}
 	}
-	return row, nil
+	return nil, nil
 }
 
 func (s *Server) findTransfer(w http.ResponseWriter, r *http.Request) (transferRow, bool) {

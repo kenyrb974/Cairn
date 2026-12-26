@@ -13,15 +13,16 @@ import (
 
 // MemoryStore is the Store of tests and of the demo.
 type MemoryStore struct {
-	mu       sync.Mutex
-	settings Settings
-	accounts []Account
-	accesses []Access
-	invites  []Invite
-	tokens   []Token
-	pages    []Page
-	requests []Request
-	sessions map[string]Session
+	mu        sync.Mutex
+	settings  Settings
+	accounts  []Account
+	accesses  []Access
+	invites   []Invite
+	tokens    []Token
+	pages     []Page
+	requests  []Request
+	handovers []Handover
+	sessions  map[string]Session
 }
 
 func find[T any](list []T, match func(T) bool) (T, error) {

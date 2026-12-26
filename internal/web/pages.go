@@ -110,6 +110,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		d.KPIs = append(d.KPIs,
 			kpi{Label: "Clients", Value: num(len(inv.Customers)), Sub: "toutes facturations", Icon: "users", URL: "/facturation/clients"},
 			kpi{Label: "Services actifs", Value: num(active), Sub: num(suspended) + " suspendu" + plural(suspended) + " · " + num(len(inv.Services)) + " au total", Icon: "receipt", URL: "/facturation/services?status=active"})
+		if n, err := s.waitingHandovers(r.Context()); err != nil {
+			s.Logf("web: cessions : %v", err)
+		} else if n > 0 {
+			d.KPIs = append(d.KPIs, kpi{Label: "Cessions de services", Value: num(n), Sub: "à faire", Tone: "warn", Icon: "arrow", URL: handoversPath})
+		}
 	}
 	if who.CanRead(store.PermTickets) {
 		if k, ok := s.ticketKPI(r); ok {
@@ -281,10 +286,11 @@ type customerRow struct {
 }
 
 type customersData struct {
-	Rows    []customerRow
-	Pager   pager
-	Q       string
-	Sources []option
+	Handovers bool // the customers may give their services away
+	Rows      []customerRow
+	Pager     pager
+	Q         string
+	Sources   []option
 }
 
 func (ix *index) customerServices(c core.Customer) []core.Service {
@@ -326,6 +332,13 @@ func (s *Server) customers(w http.ResponseWriter, r *http.Request) {
 	d := customersData{Pager: p, Q: r.URL.Query().Get("q"), Sources: ix.sourceOptions(src, core.KindBilling, core.KindManual)}
 	for _, c := range all[lo:hi] {
 		d.Rows = append(d.Rows, ix.customerRow(c))
+	}
+	if ts, ok := s.portalStore(); ok {
+		set, err := ts.PortalSettings(r.Context())
+		if err != nil {
+			s.Logf("web: portal: %v", err)
+		}
+		d.Handovers = set.Handovers
 	}
 	s.render(w, r, http.StatusOK, "customers", view{Title: "Clients", Nav: "customers", Snapshot: snap, Data: d})
 }
