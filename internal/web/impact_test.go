@@ -80,7 +80,7 @@ func TestNodeImpactPageRenders(t *testing.T) {
 	h = handler(t, s)
 	for path, want := range map[string]string{
 		"/infra/nodes/pterodactyl:eu:1": "Cairn sends nothing",
-		"/infra/nodes/proxmox:pve:pve1": "Panel nodes on this host",
+		"/infra/nodes/proxmox:pve:pve1": "What it carries",
 		"/infra/nodes":                  "If it goes down",
 	} {
 		_, body := get(t, h, path)

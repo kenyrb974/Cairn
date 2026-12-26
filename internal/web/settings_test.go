@@ -18,6 +18,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -334,6 +335,41 @@ func TestAlertsFromTheConsole(t *testing.T) {
 	}
 	if res, _ := b.post(p, p, url.Values{"repeat": {"24h"}, "version": {"0"}}); res.StatusCode != 303 || s.Settings.State().RepeatEvery != 24*time.Hour {
 		t.Error("reminder not saved")
+	}
+}
+
+func TestUsageLimits(t *testing.T) {
+	s, st, b := settingsBrowser(t)
+	const p = "/systeme/reglages/alertes"
+	if s.usageLimits() != metrics.DefaultLimits {
+		t.Fatalf("by default: %+v", s.usageLimits())
+	}
+	if _, body := b.get(p); !strings.Contains(body, `name="full_days" min="1" max="180" step="1" value="30"`) {
+		t.Error("the page does not show the limits")
+	}
+	for _, v := range []url.Values{{"cpu": {"49"}}, {"disk": {"101"}}, {"full_days": {"181"}}, {"memory": {"0"}}, {"cpu": {"-90"}}, {"cpu": {"many"}}} {
+		b.post(p, limitsPath, v)
+		if s.usageLimits() != metrics.DefaultLimits {
+			t.Fatalf("%v accepted: %+v", v, s.usageLimits())
+		}
+	}
+	v := url.Values{"cpu": {"75"}, "memory": {""}, "disk": {"80"}, "full_days": {"60"}, "version": {"0"}}
+	want := metrics.Limits{CPU: 75, Disk: 80, FullDays: 60}
+	if res, _ := b.post(p, limitsPath, v); res.StatusCode != 303 || s.usageLimits() != want {
+		t.Fatalf("saved: %+v", s.usageLimits())
+	}
+	v.Set("cpu", "95") // typed on a page that is out of date
+	if b.post(p, limitsPath, v); s.usageLimits() != want {
+		t.Error("a change made in between was lost")
+	}
+	if !strings.Contains(auditText(t, st), "cpu=75 memory=0 disk=80 full_days=60") {
+		t.Error("not in the journal")
+	}
+	b2 := &browser{t: t, h: b.h}
+	b2.login("ops", testPassword)
+	v.Set("version", "1")
+	if res, _ := b2.post("/compte", limitsPath, v); res.StatusCode != 403 || s.usageLimits() != want {
+		t.Error("changed without the right")
 	}
 }
 

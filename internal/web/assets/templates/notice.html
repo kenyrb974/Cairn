@@ -12,6 +12,7 @@
       {{if $n.Impact}}<div><dt>Effet</dt><dd>{{stateLabel $n.Impact}}</dd></div>{{end}}
       {{if $n.Stage}}<div><dt>Étape</dt><dd>{{stageLabel $n.Stage}}</dd></div>{{end}}
       {{if $n.Components}}<div><dt>Composants touchés</dt><dd>{{names $n.Components}}</dd></div>{{end}}
+      {{if $d.About}}<div><dt>Machines concernées</dt><dd>{{range $i, $m := $d.About}}{{if $i}}, {{end}}<a href="/infra/nodes/{{$m.Value}}">{{print $m.Label}}</a>{{end}}</dd></div>{{end}}
       <div><dt>Écrit par</dt><dd>{{$n.CreatedBy}}</dd></div>
     </dl>
   </section>

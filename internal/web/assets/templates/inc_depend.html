@@ -1,0 +1,7 @@
+{{define "dependRows"}}{{range .Rows}}
+<tr>
+  <td>{{if .Depth}}<span class="depth depth-{{.Depth}}" aria-hidden="true"></span>{{end}}<a class="strong" href="/infra/nodes/{{refURL .Ref}}">{{print .Name}}</a></td>
+  <td>{{.Kind}}</td>
+  <td>{{if .State}}<span class="badge badge-{{.Tone}}">{{.State}}</span>{{else}}<span class="muted">—</span>{{end}}{{if .Load}} <span class="badge badge-warn">À surveiller</span>{{end}}{{if .Backup}} <span class="badge badge-warn">Sauvegarde à vérifier</span>{{end}}{{if .Incidents}} <span class="badge badge-bad">Incident</span>{{end}}</td>
+  {{if $.Counts}}<td class="num">{{.Servers}}</td><td class="num">{{.Customers}}</td>{{end}}
+</tr>{{end}}{{end}}

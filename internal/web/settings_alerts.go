@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/settings"
 )
 
@@ -54,16 +56,22 @@ type channelLine struct {
 }
 
 type alertListData struct {
-	Channels []channelLine
-	Types    []channelInfo
-	Repeats  []option
-	Version  int
-	Reads    bool // something reads the systems regularly
+	Channels      []channelLine
+	Types         []channelInfo
+	Repeats       []option
+	Version       int
+	Limits        []limitField // machines to watch
+	LimitsVersion int
+	Reads         bool // something reads the systems regularly
 }
 
 func (s *Server) alertList(w http.ResponseWriter, r *http.Request) {
 	st := s.Settings.State()
-	d := alertListData{Types: channelInfos, Version: st.RepeatMeta.Version, Reads: st.Tasks.SavesInventory()}
+	d := alertListData{Types: channelInfos, Version: st.RepeatMeta.Version, Reads: st.Tasks.SavesInventory(), LimitsVersion: st.UsageLimitsMeta.Version}
+	for _, f := range limitFields {
+		f.Value = st.UsageLimits.Of(f.what)
+		d.Limits = append(d.Limits, f)
+	}
 	for _, c := range st.Channels {
 		info, _ := channelInfoOf(c.Type)
 		l := channelLine{Name: c.Name, Label: info.Label, Origin: originLabels[c.Origin], Removable: c.Origin == settings.Console}
@@ -91,6 +99,42 @@ func (s *Server) alertList(w http.ResponseWriter, r *http.Request) {
 		d.Repeats = append(d.Repeats, option{Value: st.Repeat, Label: fmt.Sprintf("Toutes les %s", humanDuration(st.RepeatEvery)), Selected: true})
 	}
 	s.render(w, r, http.StatusOK, "settings_alerts", s.settingsView(r, "Alertes", d))
+}
+
+// limitsPath is not under alertsPath, where a channel may have any name.
+const limitsPath = settingsHome + "/seuils"
+
+type limitField struct {
+	what, Name, Label string
+	Min, Max, Value   int
+}
+
+var limitFields = []limitField{
+	{what: metrics.CPUHigh, Name: "cpu", Label: "Processeur, moyenne d'une heure (%)", Min: metrics.MinLimit, Max: metrics.MaxLimit},
+	{what: metrics.MemoryHigh, Name: "memory", Label: "Mémoire, moyenne d'une heure (%)", Min: metrics.MinLimit, Max: metrics.MaxLimit},
+	{what: metrics.DiskHigh, Name: "disk", Label: "Disque rempli (%)", Min: metrics.MinLimit, Max: metrics.MaxLimit},
+	{what: metrics.DiskFull, Name: "full_days", Label: "Disque plein dans moins de (jours)", Min: metrics.MinFullDays, Max: metrics.MaxFullDays},
+}
+
+func (s *Server) usageLimitsSave(w http.ResponseWriter, r *http.Request) {
+	var l metrics.Limits
+	for name, to := range map[string]*int{"cpu": &l.CPU, "memory": &l.Memory, "disk": &l.Disk, "full_days": &l.FullDays} {
+		raw := strings.TrimSpace(r.PostFormValue(name))
+		if raw == "" {
+			continue // not watched
+		}
+		v, err := strconv.Atoi(raw)
+		if err != nil || v == 0 {
+			s.settingsRefused(w, r, settings.ErrLimits.Error(), alertsPath)
+			return
+		}
+		*to = v
+	}
+	version := formVersion(r)
+	detail := fmt.Sprintf("cpu=%d memory=%d disk=%d full_days=%d", l.CPU, l.Memory, l.Disk, l.FullDays)
+	s.changeSetting(w, r, "settings.usage", "setting:"+settings.KeyUsageLimits, detail, "Seuils enregistrés.", alertsPath, false, func(ctx context.Context, actor string) error {
+		return s.Settings.SaveUsageLimits(ctx, l, version, actor)
+	})
 }
 
 func (s *Server) alertRepeat(w http.ResponseWriter, r *http.Request) {

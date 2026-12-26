@@ -49,13 +49,13 @@ func demoStatus(t testing.TB, st *memory.Store, now time.Time, public bool) {
 	}
 	in := func(d time.Duration) *time.Time { v := now.Add(d); return &v }
 	for _, n := range []status.Notice{
-		{ID: "inc", Kind: status.KindIncident, Title: "Lenteurs à Lille", Body: "Des serveurs répondent lentement.", Components: []string{"lille", "stock"}, Impact: status.Degraded, Stage: status.Identified,
+		{ID: "inc", Kind: status.KindIncident, Title: "Lenteurs à Lille", Body: "Des serveurs répondent lentement.", Components: []string{"lille", "stock"}, Machines: []string{"proxmox:pve:101"}, Impact: status.Degraded, Stage: status.Identified,
 			Public: true, Banner: true, StartsAt: now.Add(-40 * time.Minute), Updates: []status.Update{{At: now.Add(-20 * time.Minute), By: "keny", Stage: status.Identified, Body: "Un disque est en cause, nous le remplaçons."}}},
 		{ID: "maint", Kind: status.KindMaintenance, Title: "Mise à jour du panel", Body: "Le panel sera coupé une demi-heure.", Components: []string{"panel"}, Public: true, StartsAt: now.Add(48 * time.Hour), EndsAt: in(49 * time.Hour)},
 		{ID: "news", Kind: status.KindAnnouncement, Title: "Nouveaux serveurs à Lille", Body: "Ils ouvrent en janvier.", Public: true, Banner: true, StartsAt: now.Add(-time.Hour)},
 		{ID: "old", Kind: status.KindIncident, Title: "Panne du panel", Body: "Le panel ne répondait plus.", Components: []string{"panel"}, Impact: status.Down, Stage: status.Resolved, Public: true,
 			StartsAt: now.AddDate(0, 0, -7), ClosedAt: in(-7*24*time.Hour + 50*time.Minute), Updates: []status.Update{{At: now.AddDate(0, 0, -7).Add(50 * time.Minute), By: "keny", Stage: status.Resolved, Body: "Le panel est revenu."}}},
-		{ID: "secret", Kind: status.KindIncident, Title: "Disque pve1 à changer", Body: "Sur 10.0.0.4", Impact: status.Down, Stage: status.Investigating, StartsAt: now.Add(-time.Hour)},
+		{ID: "secret", Kind: status.KindIncident, Title: "Disque pve1 à changer", Body: "Sur 10.0.0.4", Machines: []string{"proxmox:pve:pve1"}, Impact: status.Down, Stage: status.Investigating, StartsAt: now.Add(-time.Hour)},
 	} {
 		n.CreatedBy = "keny"
 		must(st.InsertNotice(ctx, n))

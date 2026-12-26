@@ -41,9 +41,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P0 | Alertes, assistant IA, tickets Discord et pages d'extension de l'espace client essayés en vrai | Une clé ou un jeton de test |
 | P0 | Première version officielle, avec SBOM et binaires signés | Les lignes au-dessus |
 | **P1. Supervision** | Mesures de Proxmox VE et des serveurs de Pterodactyl et Pelican : fait, à essayer sur de vrais systèmes | Un accès de test |
-| P1 | Seuils réglables (saturation et disque bientôt plein : fait, seuils fixes) | Historique des mesures |
 | P1 | Agent léger, seulement pour ce qu'aucune API ne donne : températures, état des disques, inventaire matériel | Historique des mesures |
-| P1 | Carte des dépendances ; incidents reliés aux machines et aux services | |
 | P1 | Espace client : lien vers le panel de chaque service, double authentification, e-mails, sessions gardées au redémarrage | |
 | P1 | Déconnexion demandée par le fournisseur d'identité (OpenID Connect) | |
 | **P2. Extensions et distributions** | Actions proposées par une extension et approuvées par une personne, exécutées par le noyau | P0 |

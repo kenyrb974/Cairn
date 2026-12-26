@@ -20,17 +20,74 @@ const (
 )
 
 const (
-	// highOn starts a warning, highOff ends it: a machine that hovers around
-	// the limit does not warn again and again.
-	highOn, highOff = 90, 85
-	// A disk is said to be full soon within fullOn days, and no longer
-	// beyond fullOff. Under fullFrom percent, a pace says little: a new disk
-	// that is being filled is not a problem.
-	fullOn, fullOff, fullFrom = 30, 45, 60
+	// A warning ends slack points under the limit that started it: a machine
+	// that hovers around the limit does not warn again and again.
+	slack = 5
+	// Under fullFrom percent, the pace of a disk says little: a new disk that
+	// is being filled is not a problem.
+	fullFrom = 60
 	// The pace of a disk comes from its last trendDays days, and needs at
 	// least trendMin of them with a measure.
 	trendDays, trendMin = 14, 5
 )
+
+// Limits say when a machine is to be watched. Zero: never.
+type Limits struct {
+	CPU      int `json:"cpu"`       // percent
+	Memory   int `json:"memory"`    // percent
+	Disk     int `json:"disk"`      // percent
+	FullDays int `json:"full_days"` // the disk is full within so many days
+}
+
+// Bounds of the limits other than zero.
+const (
+	MinLimit, MaxLimit       = 50, 100
+	MinFullDays, MaxFullDays = 1, 180
+)
+
+var DefaultLimits = Limits{CPU: 90, Memory: 90, Disk: 90, FullDays: 30}
+
+func (l Limits) Valid() bool {
+	in := func(v, low, high int) bool { return v == 0 || v >= low && v <= high }
+	return in(l.CPU, MinLimit, MaxLimit) && in(l.Memory, MinLimit, MaxLimit) && in(l.Disk, MinLimit, MaxLimit) &&
+		in(l.FullDays, MinFullDays, MaxFullDays)
+}
+
+// Of gives the limit behind a kind of warning.
+func (l Limits) Of(what string) int {
+	switch what {
+	case CPUHigh:
+		return l.CPU
+	case MemoryHigh:
+		return l.Memory
+	case DiskHigh:
+		return l.Disk
+	case DiskFull:
+		return l.FullDays
+	}
+	return 0
+}
+
+// percent is where a warning starts, or ends once it is given.
+func (l Limits) percent(what string, given bool) float64 {
+	v := l.Of(what)
+	switch {
+	case v == 0:
+		return math.Inf(1)
+	case given:
+		return float64(v - slack)
+	}
+	return float64(v)
+}
+
+// within is how far a full disk is announced: half as long again once it is.
+func (l Limits) within(given bool) time.Duration {
+	d := time.Duration(l.FullDays) * 24 * time.Hour
+	if given {
+		d += d / 2
+	}
+	return d
+}
 
 // Warning is a machine that is short of something, or soon will be.
 type Warning struct {
@@ -53,9 +110,12 @@ func (w Warning) Key() string { return w.What + ":" + w.Ref.String() }
 type Watcher struct {
 	Store Store
 	Now   func() time.Time
+	// Limits gives the current limits. Nil: DefaultLimits.
+	Limits func() Limits
 
 	mu       sync.Mutex
 	at       time.Time
+	used     Limits // those of the last look
 	found    []Warning
 	measured map[string]bool // references measured the last time
 	trendAt  time.Time
@@ -66,7 +126,7 @@ type Watcher struct {
 func (w *Watcher) Warnings(ctx context.Context) ([]Warning, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if d := w.Now().Sub(w.at); d < 0 || d >= Every {
+	if d := w.Now().Sub(w.at); d < 0 || d >= Every || w.used != w.limits() {
 		if err := w.look(ctx); err != nil {
 			return nil, err
 		}
@@ -85,8 +145,15 @@ func (w *Watcher) Look(ctx context.Context) (found []Warning, measured map[strin
 	return slices.Clone(w.found), w.measured, nil
 }
 
+func (w *Watcher) limits() Limits {
+	if w.Limits == nil {
+		return DefaultLimits
+	}
+	return w.Limits()
+}
+
 func (w *Watcher) look(ctx context.Context) error {
-	now := w.Now()
+	now, limits := w.Now(), w.limits()
 	list, err := w.Store.UsageNow(ctx, now.Add(-maxGap))
 	if err != nil {
 		return err
@@ -106,12 +173,7 @@ func (w *Watcher) look(ctx context.Context) error {
 		ref := x.Ref.String()
 		measured[ref] = true
 		warn := Warning{Ref: x.Ref, Kind: x.Kind, Name: x.Name, Host: x.Host}
-		limit := func(what string) float64 {
-			if before[what+":"+ref] {
-				return highOff
-			}
-			return highOn
-		}
+		limit := func(what string) float64 { return limits.percent(what, before[what+":"+ref]) }
 
 		memory := x.Memory
 		if x.Kind == core.UsageVM || x.Kind == core.UsageServer {
@@ -119,7 +181,7 @@ func (w *Watcher) look(ctx context.Context) error {
 			// server takes all it is given from the start.
 			memory = nil
 		}
-		if over(x.CPU, highOff) || over(memory, highOff) || before[CPUHigh+":"+ref] || before[MemoryHigh+":"+ref] {
+		if over(x.CPU, limits.percent(CPUHigh, true)) || over(memory, limits.percent(MemoryHigh, true)) || before[CPUHigh+":"+ref] || before[MemoryHigh+":"+ref] {
 			cpu, mem, err := w.lastHour(ctx, ref, now)
 			if err != nil {
 				return err
@@ -150,11 +212,7 @@ func (w *Watcher) look(ctx context.Context) error {
 				trends[ref] = at
 			}
 		}
-		days := time.Duration(fullOn)
-		if before[DiskFull+":"+ref] {
-			days = fullOff
-		}
-		if at, ok := trends[ref]; ok && *x.Disk >= fullFrom && at.Sub(now) <= days*24*time.Hour {
+		if at, ok := trends[ref]; ok && *x.Disk >= fullFrom && limits.FullDays > 0 && at.Sub(now) <= limits.within(before[DiskFull+":"+ref]) {
 			warn.What, warn.Value, warn.FullAt = DiskFull, *x.Disk, at
 			found = append(found, warn)
 		}
@@ -163,7 +221,7 @@ func (w *Watcher) look(ctx context.Context) error {
 	if fresh {
 		w.trendAt, w.fullAt = now, trends
 	}
-	w.at, w.found, w.measured = now, found, measured
+	w.at, w.used, w.found, w.measured = now, limits, found, measured
 	return nil
 }
 

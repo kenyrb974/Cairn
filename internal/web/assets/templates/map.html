@@ -1,0 +1,17 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if $d}}
+<p class="hint">Chaque machine est sous celle qui la porte. Si une machine s'arrête, tout ce qui est en dessous s'arrête aussi.</p>
+<section class="card flush">
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Machine</th><th>Type</th><th>État</th><th class="num">Serveurs</th><th class="num">Clients touchés</th></tr></thead>
+    <tbody>{{template "dependRows" (dict "Rows" $d "Counts" true)}}</tbody>
+  </table>
+  </div>
+</section>
+<p class="hint">Un node de panel est rangé sous sa VM quand il porte le même nom qu'elle. Sinon, il est à part, en bas de la liste.</p>
+{{else}}
+<div class="card empty">{{icon "server"}}<p>Aucune machine dans l'inventaire.</p></div>
+{{end}}
+{{end}}

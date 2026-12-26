@@ -109,3 +109,40 @@ func TestWatchDisk(t *testing.T) {
 		}
 	}
 }
+
+// New limits count at once, even on what was looked at a moment ago.
+func TestWatchLimits(t *testing.T) {
+	st := memory.New()
+	now := time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC)
+	var list []metrics.Sample
+	for h := 14 * 24; h >= 0; h-- {
+		v := 82 - float64(h)/24
+		list = append(list, metrics.Sample{Ref: core.SourceRef{ID: "s"}, Kind: core.UsageStorage, At: now.Add(-time.Duration(h) * time.Hour), Disk: &v})
+	}
+	if err := st.SaveUsage(t.Context(), list); err != nil {
+		t.Fatal(err)
+	}
+	limits := metrics.DefaultLimits
+	w := &metrics.Watcher{Store: st, Now: func() time.Time { return now }, Limits: func() metrics.Limits { return limits }}
+	for _, c := range []struct {
+		limits metrics.Limits
+		want   string
+	}{
+		{metrics.DefaultLimits, "disk_full"}, // full in 18 days
+		{metrics.Limits{Disk: 80}, "disk"},
+		{metrics.Limits{Disk: 85, FullDays: 30}, "disk disk_full"}, // still given until 80
+		{metrics.Limits{Disk: 95, FullDays: 13}, "disk_full"},      // still given until 19 days
+		{metrics.Limits{}, ""},
+		{metrics.Limits{Disk: 85, FullDays: 13}, ""},
+	} {
+		limits = c.limits
+		found, err := w.Warnings(t.Context())
+		var got []string
+		for _, x := range found {
+			got = append(got, x.What)
+		}
+		if err != nil || strings.Join(got, " ") != c.want {
+			t.Errorf("%+v: %v %v, want %q", c.limits, got, err, c.want)
+		}
+	}
+}

@@ -82,21 +82,24 @@ type Update struct {
 // Notice is an announcement, a maintenance window or an incident. Its text
 // is never rewritten: what changes is added as an update.
 type Notice struct {
-	ID         string     `json:"id" bson:"id"`
-	Kind       Kind       `json:"kind" bson:"kind"`
-	Title      string     `json:"title" bson:"title"`
-	Body       string     `json:"body" bson:"body"`
-	Components []string   `json:"components,omitempty" bson:"components,omitempty"`
-	Impact     State      `json:"impact,omitempty" bson:"impact,omitempty"` // incident: degraded or down
-	Stage      Stage      `json:"stage,omitempty" bson:"stage,omitempty"`   // incident only
-	Public     bool       `json:"public" bson:"public"`
-	Banner     bool       `json:"banner" bson:"banner"`
-	StartsAt   time.Time  `json:"starts_at" bson:"starts_at"`
-	EndsAt     *time.Time `json:"ends_at,omitempty" bson:"ends_at,omitempty"`
-	ClosedAt   *time.Time `json:"closed_at,omitempty" bson:"closed_at,omitempty"`
-	Updates    []Update   `json:"updates,omitempty" bson:"updates,omitempty"`
-	CreatedAt  time.Time  `json:"created_at" bson:"created_at"`
-	CreatedBy  string     `json:"created_by" bson:"created_by"`
+	ID         string   `json:"id" bson:"id"`
+	Kind       Kind     `json:"kind" bson:"kind"`
+	Title      string   `json:"title" bson:"title"`
+	Body       string   `json:"body" bson:"body"`
+	Components []string `json:"components,omitempty" bson:"components,omitempty"`
+	// Machines are the references of what broke or is worked on: hosts, VMs,
+	// panel nodes. They stay in the console, even when the notice is public.
+	Machines  []string   `json:"machines,omitempty" bson:"machines,omitempty"`
+	Impact    State      `json:"impact,omitempty" bson:"impact,omitempty"` // incident: degraded or down
+	Stage     Stage      `json:"stage,omitempty" bson:"stage,omitempty"`   // incident only
+	Public    bool       `json:"public" bson:"public"`
+	Banner    bool       `json:"banner" bson:"banner"`
+	StartsAt  time.Time  `json:"starts_at" bson:"starts_at"`
+	EndsAt    *time.Time `json:"ends_at,omitempty" bson:"ends_at,omitempty"`
+	ClosedAt  *time.Time `json:"closed_at,omitempty" bson:"closed_at,omitempty"`
+	Updates   []Update   `json:"updates,omitempty" bson:"updates,omitempty"`
+	CreatedAt time.Time  `json:"created_at" bson:"created_at"`
+	CreatedBy string     `json:"created_by" bson:"created_by"`
 }
 
 // Phase of a notice at a given time.

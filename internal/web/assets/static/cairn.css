@@ -686,3 +686,6 @@ details.card-foot .table-wrap { margin: 0 -20px -12px; border-top: 1px solid var
   .log-table td, .log-table td.log-text { min-width: 0; padding: 2px 16px; border-bottom: 0; }
 }
 mark { color: var(--text); background: var(--warn-soft); box-shadow: inset 0 -1px 0 var(--warn); border-radius: 2px; }
+.depth { display: inline-block; width: 12px; height: 12px; margin: 0 8px 0 4px; position: relative; top: -4px; border: solid var(--border-strong); border-width: 0 0 1px 1px; }
+.depth-2 { margin-left: 32px; }
+td .badge + .badge { margin-left: 10px; }

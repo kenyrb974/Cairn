@@ -29,6 +29,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/selfbackup"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -143,6 +144,9 @@ type State struct {
 
 	SelfBackup     *selfbackup.Setting // backups of Cairn itself, nil: not chosen
 	SelfBackupMeta store.Setting
+
+	UsageLimits     metrics.Limits // when a machine is to be watched
+	UsageLimitsMeta store.Setting
 
 	Assistant     *assistant.Config // nil: off
 	AssistantMeta store.Setting
@@ -369,6 +373,7 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 	}
 	st.manual(list, bad)
 	st.selfBackup(set, bad)
+	st.usageLimits(set, bad)
 	st.addresses(list, bad)
 	return st, nil
 }
