@@ -246,6 +246,62 @@ func checkExampleForm(t *testing.T, s *Server, st *memory.Store, h http.Handler,
 	if res, _ := send(staff, url.Values{"champ.about": {"server"}, "champ.text": {"abc"}}); res.StatusCode != http.StatusForbidden {
 		t.Errorf("reader sends: %d", res.StatusCode)
 	}
+	checkExampleRight(t, st, b, staff)
+}
+
+// checkExampleRight: nobody but administrators, then one role, then nobody.
+func checkExampleRight(t *testing.T, st *memory.Store, admin, staff *browser) {
+	t.Helper()
+	const page, notes = extensionsPath + "/" + exampleID, "/extensions/" + exampleID + "/notes"
+	give := func(want int, rights ...string) {
+		t.Helper()
+		if res, _ := admin.post(page, page+"/droits", url.Values{"droit": rights}); res.StatusCode != want {
+			t.Fatalf("rights %v: %d", rights, res.StatusCode)
+		}
+	}
+	shows := func(want bool) {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+			if _, body := staff.get(notes); strings.Contains(body, "Tout effacer") == want {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatalf("form shown: want %t", want)
+			}
+		}
+	}
+	clear := url.Values{"formulaire": {"clear"}, "champ.sure": {"true"}}
+	_, body := admin.get(notes)
+	if !strings.Contains(body, "Tout effacer") {
+		t.Error("an administrator lacks a right")
+	}
+	shows(false)
+	staff.post("/compte", notes, clear)
+	if _, body := staff.get(notes); !strings.Contains(body, "mot-de-la-note") {
+		t.Fatal("cleared without the right")
+	}
+	give(http.StatusUnprocessableEntity, "clear_notes:root")
+	give(http.StatusUnprocessableEntity, "other:staff")
+	give(http.StatusSeeOther, "clear_notes:tech")
+	if _, body := admin.get(page); !strings.Contains(body, `value="clear_notes:tech" checked`) || strings.Contains(body, `value="clear_notes:staff" checked`) {
+		t.Error("the page does not show who holds the right")
+	}
+	shows(false)
+	give(http.StatusSeeOther, "clear_notes:staff")
+	shows(true)
+	if res, _ := staff.post("/compte", notes, clear); res.StatusCode != http.StatusSeeOther {
+		t.Errorf("clear: %d", res.StatusCode)
+	}
+	if _, body := staff.get(notes); strings.Contains(body, "mot-de-la-note") || !strings.Contains(body, "Notes effacées.") {
+		t.Error("not cleared")
+	}
+	give(http.StatusSeeOther)
+	if e, _ := st.ExtensionByID(t.Context(), exampleID); len(e.Rights) != 0 {
+		t.Errorf("left: %v", e.Rights)
+	}
+	if log := auditText(t, st); !strings.Contains(log, "clear_notes : staff") {
+		t.Error("the audit log does not say who got the right")
+	}
 }
 
 // checkExampleHook makes the address in the console, and writes to it from

@@ -52,6 +52,7 @@ type Manifest struct {
 	Dependencies    []Dependency  `json:"dependencies,omitempty"`
 	Config          []ConfigField `json:"config,omitempty"`
 	Tasks           []TaskDecl    `json:"tasks,omitempty"`
+	Rights          []RightDecl   `json:"rights,omitempty"` // of the team, inside this extension
 	UI              *UI           `json:"ui,omitempty"`
 	// Translations: by language ("en"), a text of this manifest and what to
 	// show instead.
@@ -106,10 +107,19 @@ type HookDecl struct {
 	Label string `json:"label"` // which program is expected, for the administrator
 }
 
+// RightDecl is something not everyone of the team may do in the extension.
+// An administrator gives it to roles; until then only administrators have it.
+type RightDecl struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	Help  string `json:"help,omitempty"`
+}
+
 // PageDecl is another entry of the menu.
 type PageDecl struct {
 	Path  string `json:"path"` // what "page" receives
 	Label string `json:"label"`
+	Right string `json:"right,omitempty"` // in rights: who lacks it has neither the entry nor the pages below Path
 }
 
 type UI struct {
@@ -118,6 +128,9 @@ type UI struct {
 	Portal string     `json:"portal,omitempty"` // label of the page in the customer portal; needs portal:page
 	Pages  []PageDecl `json:"pages,omitempty"`  // more entries of the menu, under the one of menu
 }
+
+// maxRights keeps the settings of the roles readable.
+const maxRights = 20
 
 // maxPages keeps the menu readable.
 const maxPages = 6
@@ -393,6 +406,20 @@ func (m *Manifest) Validate() error {
 	if len(m.Tasks) > 0 {
 		need(PermTasks, "tasks")
 	}
+	if len(m.Rights) > maxRights {
+		bad("rights : %d au plus", maxRights)
+	}
+	for _, x := range m.Rights {
+		if !keyRE.MatchString(x.Name) {
+			bad("droit %q : nom invalide", x.Name)
+		}
+		once("droit", x.Name)
+		text("label du droit "+x.Name, x.Label, 80, true)
+		text("help du droit "+x.Name, x.Help, 300, false)
+	}
+	if len(m.Rights) > 0 {
+		need(PermPage, "rights")
+	}
 	if m.UI != nil {
 		text("ui.menu", m.UI.Menu, 30, false)
 		text("ui.widget", m.UI.Widget, 60, false)
@@ -415,6 +442,9 @@ func (m *Manifest) Validate() error {
 			}
 			once("page", p.Path)
 			text("ui.pages", p.Label, 30, true)
+			if p.Right != "" && !m.hasRight(p.Right) {
+				bad("page %q : le droit %q n'est pas dans rights", p.Path, p.Right)
+			}
 		}
 		if m.UI.Widget != "" {
 			need(PermWidget, "ui.widget")

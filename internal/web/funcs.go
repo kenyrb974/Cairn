@@ -87,6 +87,9 @@ func (s *Server) funcs() template.FuncMap {
 		"names":    func(list []string) string { return strings.Join(list, ", ") }, // written by operators: never translated
 		// extensions: what they wrote is printed, never translated
 		"extForm": func(d extensionScreenData, f *protocol.Form) extensionFormData {
+			if f.Right == "" && !d.Acts { // a form with a right only shows to who holds it
+				d.FormURL = ""
+			}
 			return extensionFormData{f, d.FormURL, d.CSRF, d.Errors}
 		},
 		"extTone": func(t string) string {

@@ -9,6 +9,7 @@ package protocol
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -65,7 +66,7 @@ const (
 	MethodWidget     = "widget"   // -> View
 	MethodForm       = "form"     // FormParams -> FormResult; sent once, never again
 	MethodAPI        = "api"      // APIParams -> any JSON
-	MethodCollect    = "collect"  // -> Collected; needs inventory:provide
+	MethodCollect    = "collect"  // -> Collected; needs inventory:provide, -backups or -domains
 	MethodWebhook    = "webhook"  // WebhookParams; an error makes the sender try again
 	MethodPortal     = "portal"   // PortalParams -> View, without links
 )
@@ -175,7 +176,13 @@ type PageParams struct {
 	Path  string            `json:"path"`  // "" for the main page
 	Query map[string]string `json:"query"` // from the address
 	Lang  string            `json:"lang"`  // "fr" or "en"
+	// Rights are those of the manifest this person holds. Say nothing on the
+	// page of what the others may do.
+	Rights []string `json:"rights"`
 }
+
+// Has tells whether the person holds a right of the manifest.
+func (p PageParams) Has(right string) bool { return slices.Contains(p.Rights, right) }
 
 // PortalParams asks for the page of one customer, in the customer portal.
 // It holds what this customer already sees there, and nothing of the others.
@@ -236,6 +243,9 @@ type Form struct {
 	Name   string  `json:"name"` // unique on the page
 	Button string  `json:"button"`
 	Fields []Field `json:"fields"`
+	// Right, one of the manifest: Cairn hides the form from who lacks it, and
+	// refuses what they send.
+	Right string `json:"right,omitempty"`
 }
 
 // Field types.
@@ -272,6 +282,7 @@ type FormParams struct {
 	Lang   string            `json:"lang"`
 	Form   string            `json:"form"`
 	Values map[string]string `json:"values"`
+	Rights []string          `json:"rights"` // as in PageParams
 }
 
 // FormResult says how it went. With Errors, by field name, the form is shown
@@ -320,11 +331,49 @@ type InventoryListResult struct {
 	Items       json.RawMessage `json:"items"` // []Server, []Node...
 }
 
-// Collected is every server and machine of the system the extension reads:
-// what is missing has disappeared. Answer an error rather than a part.
+// Collected is everything the extension reads in its system: what is missing
+// has disappeared. Answer an error rather than a part. Servers and machines
+// need inventory:provide, backups inventory:provide-backups, and zones
+// inventory:provide-domains.
 type Collected struct {
 	Servers []CollectedServer `json:"servers"`
 	Nodes   []CollectedNode   `json:"nodes"`
+	Backups []CollectedBackup `json:"backups,omitempty"`
+	Zones   []CollectedZone   `json:"zones,omitempty"`
+	// BackupMaxAgeHours is how old the newest backup may be before Cairn
+	// reports it; 48 when it is 0.
+	BackupMaxAgeHours int `json:"backup_max_age_hours,omitempty"`
+}
+
+// CollectedBackup says what it is a backup of with ServerID, Server or VMID,
+// one at most. Without any, Cairn tries to recognise the name, as it does
+// for a folder: vzdump-qemu-100-..., or SERVER_UUID/file.tar.gz.
+type CollectedBackup struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Location  string    `json:"location,omitempty"`
+	Size      int64     `json:"size,omitempty"` // bytes
+	CreatedAt time.Time `json:"created_at"`
+	Status    string    `json:"status"`             // ok, failed, running
+	Verified  string    `json:"verified,omitempty"` // ok, failed
+	Encrypted bool      `json:"encrypted,omitempty"`
+	ServerID  string    `json:"server_id,omitempty"` // CollectedServer.ID
+	Server    string    `json:"server,omitempty"`    // Server.Ref, of another system
+	VMID      string    `json:"vmid,omitempty"`      // Proxmox number
+}
+
+// CollectedZone is a domain name with its records.
+type CollectedZone struct {
+	Name    string            `json:"name"`
+	Records []CollectedRecord `json:"records"`
+}
+
+type CollectedRecord struct {
+	ID    string `json:"id"`   // unique in the whole answer
+	Type  string `json:"type"` // A, AAAA, CNAME, SRV: leave the others out
+	Name  string `json:"name"` // in full: play.example.com
+	Value string `json:"value"`
+	Port  uint16 `json:"port,omitempty"` // SRV
 }
 
 // CollectedServer has the ID its system gives it, that never changes.

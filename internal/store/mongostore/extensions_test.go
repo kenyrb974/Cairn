@@ -47,11 +47,14 @@ func extensionContract(t *testing.T, s extensionStore) {
 	if _, err := s.ExtensionByID(ctx, "org.a.x"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("absent: %v", err)
 	}
-	e := store.Extension{ID: "org.a.x", Version: "1.0.0", Granted: []string{"ui:page"}, GrantedAt: now, Config: map[string]string{"k": "v"},
+	e := store.Extension{Rights: map[string][]string{"sell": {"staff", "tech"}}, ID: "org.a.x", Version: "1.0.0", Granted: []string{"ui:page"}, GrantedAt: now, Config: map[string]string{"k": "v"},
 		Packages: []store.ExtensionPackage{{Version: "1.0.0", Manifest: "{}", InstalledAt: now}}}
 	saved, err := s.SaveExtension(ctx, e)
 	if err != nil || saved.Rev != 1 {
 		t.Fatalf("create: %+v %v", saved, err)
+	}
+	if got, err := s.ExtensionByID(ctx, e.ID); err != nil || len(got.Rights["sell"]) != 2 {
+		t.Errorf("rights: %v, %v", got.Rights, err)
 	}
 	if _, err := s.SaveExtension(ctx, e); !errors.Is(err, store.ErrConflict) {
 		t.Errorf("created twice: %v", err)

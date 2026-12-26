@@ -31,6 +31,8 @@ const (
 	PermPropose   = "actions:propose"
 	PermWebhook   = "webhooks:receive"
 	PermProvide   = "inventory:provide"
+	PermBackups   = "inventory:provide-backups"
+	PermDomains   = "inventory:provide-domains"
 	PermPublish   = "events:publish"
 
 	netPrefix = "network:" // network:api.example.com
@@ -48,6 +50,8 @@ var permInfos = []PermInfo{
 	{PermCustomers, "Voir les clients et leurs services, avec leurs noms et adresses e-mail", true},
 	{PermNetwork, "Voir les noms de domaine et les tunnels", false},
 	{PermProvide, "Ajouter à l'inventaire les serveurs et les machines d'un autre système. Toi seul les relies à un client", true},
+	{PermBackups, "Ajouter les sauvegardes d'un autre système. Cairn s'y fie pour dire si un serveur est bien sauvegardé, et les montre à son client", true},
+	{PermDomains, "Ajouter les noms de domaine d'un autre fournisseur. Cairn les relie aux services comme ceux de Cloudflare, et les montre à leur client", true},
 	{PermSources, "Voir l'état des systèmes connectés, sans leurs jetons", false},
 	{PermIssues, "Voir les anomalies", false},
 	{PermEvents, "Être prévenue de ce qui change, dans les domaines qu'elle peut voir", false},

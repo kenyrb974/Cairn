@@ -47,6 +47,10 @@ type Extension struct {
 	// other programs send messages.
 	Hooks map[string]string `json:"-" bson:"hooks,omitempty"`
 
+	// Rights holds, by name, the roles that have a right the extension
+	// declares. Administrators always have it.
+	Rights map[string][]string `json:"rights,omitempty" bson:"rights,omitempty"`
+
 	Rev int64 `json:"rev" bson:"rev"` // grows at each save, see SaveExtension
 }
 

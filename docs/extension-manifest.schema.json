@@ -153,7 +153,7 @@
       "maxItems": 40,
       "items": {
         "type": "string",
-        "pattern": "^(inventory:(infra|customers|network|provide)|sources:read|issues:read|events:(subscribe|publish)|webhooks:receive|alerts:publish|actions:propose|tasks:schedule|portal:page|ui:(page|widget|form)|api:serve|network:[a-z0-9.-]+)$"
+        "pattern": "^(inventory:(infra|customers|network|provide|provide-backups|provide-domains)|sources:read|issues:read|events:(subscribe|publish)|webhooks:receive|alerts:publish|actions:propose|tasks:schedule|portal:page|ui:(page|widget|form)|api:serve|network:[a-z0-9.-]+)$"
       }
     },
     "events": {
@@ -309,6 +309,30 @@
         }
       }
     },
+    "rights": {
+      "type": "array",
+      "description": "What not everyone of the team may do in the extension. An administrator gives each to roles; needs ui:page.",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "label"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "help": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      }
+    },
     "ui": {
       "type": "object",
       "additionalProperties": false,
@@ -345,6 +369,10 @@
               "label": {
                 "type": "string",
                 "maxLength": 30
+              },
+              "right": {
+                "type": "string",
+                "description": "Name of a right: who lacks it has neither the entry nor the pages below path."
               }
             }
           }

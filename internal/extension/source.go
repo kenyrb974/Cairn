@@ -16,14 +16,20 @@ import (
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
-// An extension may bring servers and machines of a system Cairn does not
-// know. Only `cairn web` runs extensions, but several commands save an
+// An extension may bring what a system Cairn does not know holds: servers
+// and machines, backups, domains, each with its own permission. Only `cairn web` runs extensions, but several commands save an
 // inventory: what the extension gives is therefore checked and stored, and
 // every command reads that copy.
 
 const (
 	maxCollected = 5000 // servers, and as many machines
+	maxBackups   = 20000
+	maxZones     = 1000
+	maxRecords   = 20000
 	maxIPs       = 64
+	maxAgeHours  = 365 * 24
+	// ahead: a backup dated later than that would look recent for ever.
+	ahead = time.Hour
 	// staleSource: after that, its objects are no longer believed.
 	staleSource = 30 * time.Minute
 	// freshWait: right after a start, the first answer is on its way.
@@ -34,9 +40,22 @@ var nativeRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/@-]{0,99}$`)
 
 // collected turns the answer into objects of the inventory, or refuses it
 // whole: half a list would look like servers that disappeared.
-func collected(id string, c *protocol.Collected) (*core.Partial, error) {
-	if len(c.Servers) > maxCollected || len(c.Nodes) > maxCollected {
-		return nil, fmt.Errorf("plus de %d serveurs ou machines", maxCollected)
+func collected(id string, granted []string, c *protocol.Collected, now time.Time) (*core.Partial, error) {
+	for _, x := range []struct {
+		perm, what string
+		n, max     int
+	}{
+		{PermProvide, "serveurs", len(c.Servers), maxCollected},
+		{PermProvide, "machines", len(c.Nodes), maxCollected},
+		{PermBackups, "sauvegardes", len(c.Backups), maxBackups},
+		{PermDomains, "domaines", len(c.Zones), maxZones},
+	} {
+		if x.n > 0 && !slices.Contains(granted, x.perm) {
+			return nil, fmt.Errorf("%s envoyés sans la permission %s", x.what, x.perm)
+		}
+		if x.n > x.max {
+			return nil, fmt.Errorf("plus de %d %s", x.max, x.what)
+		}
 	}
 	ref := func(native string) core.SourceRef {
 		return core.SourceRef{System: core.SystemExtension, Instance: id, ID: native}
@@ -85,18 +104,135 @@ func collected(id string, c *protocol.Collected) (*core.Partial, error) {
 		}
 		p.Servers = append(p.Servers, out)
 	}
+	if c.BackupMaxAgeHours < 0 || c.BackupMaxAgeHours > maxAgeHours {
+		return nil, fmt.Errorf("backup_max_age_hours : attendu de 0 à %d", maxAgeHours)
+	}
+	seen := map[string]bool{}
+	for _, b := range c.Backups {
+		if err := check(seen, "sauvegarde", b.ID, b.Name); err != nil {
+			return nil, err
+		}
+		out, err := backupFrom(id, b, servers, now)
+		if err != nil {
+			return nil, fmt.Errorf("sauvegarde %q : %w", b.ID, err)
+		}
+		p.Backups = append(p.Backups, out)
+	}
+	if err := zonesFrom(id, c.Zones, p); err != nil {
+		return nil, err
+	}
 	return p, nil
+}
+
+func backupFrom(id string, b protocol.CollectedBackup, servers map[string]bool, now time.Time) (core.Backup, error) {
+	out := core.Backup{Ref: core.SourceRef{System: core.SystemExtension, Instance: id + backupsSource, ID: b.ID}, Name: cut(b.Name, 300),
+		Location: cut(b.Location, 200), Size: b.Size, CreatedAt: b.CreatedAt.UTC(), Status: core.BackupStatus(b.Status), Verified: b.Verified, Encrypted: b.Encrypted}
+	switch out.Status {
+	case core.BackupOK, core.BackupFailed, core.BackupRunning:
+	default:
+		return out, errors.New("status attendu ok, failed ou running")
+	}
+	switch {
+	case b.Verified != "" && b.Verified != "ok" && b.Verified != "failed":
+		return out, errors.New("verified attendu ok ou failed")
+	case b.Size < 0:
+		return out, errors.New("taille négative")
+	case b.CreatedAt.IsZero() || b.CreatedAt.After(now.Add(ahead)):
+		return out, errors.New("created_at absent ou dans le futur")
+	}
+	n := 0
+	if b.ServerID != "" {
+		if !servers[b.ServerID] {
+			return out, fmt.Errorf("serveur %q inconnu", cut(b.ServerID, 60))
+		}
+		n, out.Hint = n+1, core.BackupHint{Kind: core.HintRef, ID: core.SourceRef{System: core.SystemExtension, Instance: id, ID: b.ServerID}.String()}
+	}
+	if b.Server != "" {
+		n, out.Hint = n+1, core.BackupHint{Kind: core.HintRef, ID: cut(b.Server, 300)}
+	}
+	if b.VMID != "" {
+		n, out.Hint = n+1, core.BackupHint{Kind: core.HintVMID, ID: cut(b.VMID, 20)}
+	}
+	if n > 1 {
+		return out, errors.New("un seul de server_id, server et vmid")
+	}
+	if n == 0 {
+		out.Hint = core.GuessHint(b.Name, "")
+	}
+	return out, nil
+}
+
+var (
+	labelRE = `[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?`
+	dnsRE   = regexp.MustCompile(`^(\*\.)?(` + labelRE + `\.)*` + labelRE + `$`)
+)
+
+func dnsName(raw string) (string, bool) {
+	n := core.CleanHost(raw)
+	return n, len(n) <= 253 && dnsRE.MatchString(n)
+}
+
+func zonesFrom(id string, zones []protocol.CollectedZone, p *core.Partial) error {
+	ref := func(native string) core.SourceRef {
+		return core.SourceRef{System: core.SystemExtension, Instance: id + domainsSource, ID: native}
+	}
+	names, ids := map[string]bool{}, map[string]bool{}
+	for _, z := range zones {
+		zone, ok := dnsName(z.Name)
+		if !ok || !strings.Contains(zone, ".") || strings.HasPrefix(zone, "*") {
+			return fmt.Errorf("domaine %q invalide", cut(z.Name, 60))
+		}
+		if names[zone] {
+			return fmt.Errorf("domaine %q en double", zone)
+		}
+		names[zone] = true
+		p.Zones = append(p.Zones, core.Zone{Ref: ref(zone), Name: zone, Status: "active"})
+		for _, r := range z.Records {
+			if len(ids) >= maxRecords {
+				return fmt.Errorf("plus de %d enregistrements DNS", maxRecords)
+			}
+			if !nativeRE.MatchString(r.ID) || ids[r.ID] {
+				return fmt.Errorf("domaine %q : identifiant d'enregistrement %q invalide ou en double", zone, cut(r.ID, 60))
+			}
+			ids[r.ID] = true
+			name, ok := dnsName(r.Name)
+			if !ok || name != zone && !strings.HasSuffix(name, "."+zone) {
+				return fmt.Errorf("enregistrement %q : le nom %q n'est pas dans %s", r.ID, cut(r.Name, 60), zone)
+			}
+			switch r.Type {
+			case "A", "AAAA":
+				ip, err := netip.ParseAddr(r.Value)
+				if err != nil || ip.Zone() != "" || ip.Is4() != (r.Type == "A") {
+					return fmt.Errorf("enregistrement %q : adresse %q invalide", r.ID, cut(r.Value, 60))
+				}
+				p.IPs = append(p.IPs, core.IPRecord{Ref: ref(r.ID), Addr: ip.Unmap(), Assigned: true, Label: name, Zone: zone})
+			case "CNAME", "SRV":
+				to, ok := dnsName(r.Value)
+				if !ok || r.Type == "SRV" && r.Port == 0 {
+					return fmt.Errorf("enregistrement %q : cible %q invalide ou port absent", r.ID, cut(r.Value, 60))
+				}
+				rec := core.DNSRecord{Ref: ref(r.ID), Type: r.Type, Name: name, Target: to, Zone: zone}
+				if r.Type == "SRV" {
+					rec.Port = r.Port
+				}
+				p.Records = append(p.Records, rec)
+			default:
+				return fmt.Errorf("enregistrement %q : type %q, attendu A, AAAA, CNAME ou SRV", r.ID, cut(r.Type, 10))
+			}
+		}
+	}
+	return nil
 }
 
 // readSource asks for the objects from time to time, and stores them.
 func (ses *session) readSource(ctx context.Context) {
-	if !ses.can(PermProvide) {
+	if !slices.ContainsFunc(parts, func(p part) bool { return ses.can(p.perm) }) {
 		return
 	}
 	s := ses.r.s
 	for {
 		if err := ses.collect(ctx); err != nil && ctx.Err() == nil {
-			ses.r.log.add(s.Now(), "cairn", "serveurs et machines non lus : "+err.Error())
+			ses.r.log.add(s.Now(), "cairn", "liste non lue : "+err.Error())
 		}
 		if !pause(ctx, s.Timing.Source) {
 			return
@@ -111,7 +247,13 @@ func (ses *session) collect(ctx context.Context) error {
 	if err := ses.conn.call(c, protocol.MethodCollect, struct{}{}, &got); err != nil {
 		return err
 	}
-	if _, err := collected(ses.r.ext.ID, &got); err != nil {
+	var granted []string
+	for _, p := range parts {
+		if ses.can(p.perm) {
+			granted = append(granted, p.perm)
+		}
+	}
+	if _, err := collected(ses.r.ext.ID, granted, &got, ses.r.s.Now()); err != nil {
 		return err
 	}
 	raw, err := json.Marshal(got)
@@ -123,42 +265,83 @@ func (ses *session) collect(ctx context.Context) error {
 
 const collectTimeout = time.Minute
 
-// provides: this extension is a source of the inventory now.
-func provides(e store.Extension) bool {
-	if !e.Enabled || e.RevokedAt != nil || !slices.Contains(e.Granted, PermProvide) {
-		return false
-	}
-	m, err := ManifestOf(e, e.Version)
-	return err == nil && slices.Contains(m.Permissions, PermProvide)
+// The name of a source is also the instance of what it brings, and a source
+// is of one kind: the three parts of an answer are three sources.
+const (
+	backupsSource = "/backups"
+	domainsSource = "/domains"
+)
+
+type part struct {
+	perm, suffix string
+	kind         core.Kind
 }
 
-// Sources are the extensions that bring servers and machines, as sources of
-// the inventory. One that was stopped is no longer a source: its servers
-// leave without being reported as deleted.
+var parts = []part{
+	{PermProvide, "", core.KindPanel},
+	{PermBackups, backupsSource, core.KindBackup},
+	{PermDomains, domainsSource, core.KindNetwork},
+}
+
+// provides tells which parts of the inventory this extension brings now.
+func provides(e store.Extension) (out []part) {
+	if !e.Enabled || e.RevokedAt != nil {
+		return nil
+	}
+	m, err := ManifestOf(e, e.Version)
+	if err != nil {
+		return nil
+	}
+	for _, p := range parts {
+		if slices.Contains(e.Granted, p.perm) && slices.Contains(m.Permissions, p.perm) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Sources are the extensions that bring something, as sources of the
+// inventory. One that was stopped is no longer a source: its servers leave
+// without being reported as deleted.
 func Sources(ctx context.Context, st store.ExtensionStore) []core.Collector {
 	list, err := st.Extensions(ctx)
 	if err != nil {
-		return []core.Collector{&source{id: "extensions", err: err}}
+		return []core.Collector{&source{id: "extensions", part: parts[0], err: err}}
 	}
 	var out []core.Collector
 	for _, e := range list {
-		if provides(e) {
-			out = append(out, &source{id: e.ID, st: st, wait: freshWait})
+		for _, p := range provides(e) {
+			out = append(out, &source{id: e.ID, part: p, granted: e.Granted, st: st, wait: freshWait})
 		}
 	}
 	return out
 }
 
 type source struct {
-	id   string
-	st   store.ExtensionStore
-	wait time.Duration
-	err  error
+	id      string
+	part    part
+	granted []string
+	st      store.ExtensionStore
+	wait    time.Duration
+	err     error
+	maxAge  time.Duration // of a backup, as the extension says; set by Collect
 }
 
-func (s *source) Name() string    { return s.id }
-func (s *source) System() string  { return core.SystemExtension }
-func (s *source) Kind() core.Kind { return core.KindPanel }
+func (s *source) Name() string          { return s.id + s.part.suffix }
+func (s *source) System() string        { return core.SystemExtension }
+func (s *source) Kind() core.Kind       { return s.part.kind }
+func (s *source) MaxAge() time.Duration { return s.maxAge }
+
+// only keeps what this source is for.
+func (s *source) only(p *core.Partial) *core.Partial {
+	switch s.part.kind {
+	case core.KindBackup:
+		return &core.Partial{Backups: p.Backups}
+	case core.KindNetwork:
+		return &core.Partial{Zones: p.Zones, IPs: p.IPs, Records: p.Records}
+	}
+	return &core.Partial{Nodes: p.Nodes, Servers: p.Servers}
+}
 
 func (s *source) Collect(ctx context.Context) (*core.Partial, error) {
 	if s.err != nil {
@@ -175,7 +358,12 @@ func (s *source) Collect(ctx context.Context) (*core.Partial, error) {
 			if err := json.Unmarshal([]byte(o.Objects), &c); err != nil {
 				return nil, err
 			}
-			return collected(s.id, &c)
+			p, err := collected(s.id, s.granted, &c, time.Now())
+			if err != nil {
+				return nil, err
+			}
+			s.maxAge = time.Duration(c.BackupMaxAgeHours) * time.Hour
+			return s.only(p), nil
 		}
 		if time.Now().After(end) || !pause(ctx, 500*time.Millisecond) {
 			if err != nil {

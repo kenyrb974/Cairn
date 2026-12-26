@@ -43,7 +43,7 @@ func (s *Server) extensionRoutes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /extensions/{id}", s.extensionScreen)
 	mux.HandleFunc("GET /extensions/{id}/{path...}", s.extensionScreen)
-	// Any account passes the guard: maySend then asks for the rights.
+	// Any account passes the guard: extensionForm then asks for the rights.
 	mux.HandleFunc("POST /extensions/{id}", s.writer("", s.extensionForm))
 	mux.HandleFunc("POST /extensions/{id}/{path...}", s.writer("", s.extensionForm))
 }
@@ -306,6 +306,16 @@ type hookRow struct {
 	Open bool // it has an address
 }
 
+type rightRole struct {
+	roleInfo
+	Checked bool
+}
+
+type rightRow struct {
+	extension.RightDecl
+	Roles []rightRole // administrators left out: they hold every right
+}
+
 type extensionData struct {
 	extensionRow
 	Permissions []permissionRow
@@ -319,6 +329,7 @@ type extensionData struct {
 	Logs        []string
 	UsedBy      []string
 	Hooks       []hookRow
+	Rights      []rightRow
 	DataCopy    bool // a rollback can restore the data
 	Error       string
 	// Approval only: the version to approve and exactly what it asks for.
@@ -345,6 +356,15 @@ func (s *Server) extensionData(ctx context.Context, id, lang string) (*extension
 	d.ask(m, nil)
 	for _, x := range m.Webhooks {
 		d.Hooks = append(d.Hooks, hookRow{x, d.Extension.Hooks[x.Name] != ""})
+	}
+	for _, x := range m.Rights {
+		row := rightRow{RightDecl: x}
+		for _, ri := range roleInfos {
+			if ri.ID != store.RoleAdmin {
+				row.Roles = append(row.Roles, rightRole{ri, slices.Contains(d.Extension.Rights[x.Name], ri.ID)})
+			}
+		}
+		d.Rights = append(d.Rights, row)
 	}
 	settings := m
 	if d.Pending != "" {
@@ -511,6 +531,13 @@ func (s *Server) extensionAct(w http.ResponseWriter, r *http.Request) {
 			values[f.Key] = v
 		}
 		err, done = a.Configure(ctx, actor, id, values), "Réglages enregistrés."
+	case "droits":
+		roles := map[string][]string{}
+		for _, v := range r.PostForm["droit"] {
+			name, role, _ := strings.Cut(v, ":")
+			roles[name] = append(roles[name], role)
+		}
+		err, done = a.SetRights(ctx, actor, id, roles), "Droits de l'équipe enregistrés."
 	case "adresse":
 		name := r.PostFormValue("nom")
 		token, herr := a.NewHook(ctx, actor, id, name)
@@ -565,7 +592,11 @@ func (s *Server) extensionNav(v *viewer, lang string) []navItem {
 			continue
 		}
 		out = append(out, navItem{Key: "ext:" + sc.ID, URL: "/extensions/" + sc.ID, Icon: "plug", Label: sc.Menu, Desc: sc.Name})
+		held := v.rightsIn(sc)
 		for _, p := range sc.Pages {
+			if !sc.Opens(p.Path, held) {
+				continue
+			}
 			out = append(out, navItem{Key: "ext:" + sc.ID + "/" + p.Path, URL: "/extensions/" + sc.ID + "/" + p.Path, Icon: "plug", Label: p.Label, Desc: sc.Name})
 		}
 	}
@@ -578,8 +609,10 @@ type extensionScreenData struct {
 	Error    string
 	// Forms: where they are sent, "" when this account may only look.
 	FormURL string
-	CSRF    string
-	Errors  map[string]string // form.field
+	// Acts: it may also send those that ask for no right of the extension.
+	Acts   bool
+	CSRF   string
+	Errors map[string]string // form.field
 }
 
 type extensionFormData struct {
@@ -593,7 +626,7 @@ type extensionFormData struct {
 func (s *Server) screenOf(w http.ResponseWriter, r *http.Request) (extension.Screen, bool) {
 	id := r.PathValue("id")
 	for _, sc := range s.screens(viewerOf(r), s.langOf(r)) {
-		if sc.ID == id && sc.Menu != "" {
+		if sc.ID == id && sc.Menu != "" && sc.Opens(strings.Trim(r.PathValue("path"), "/"), viewerOf(r).rightsIn(sc)) {
 			return sc, true
 		}
 	}
@@ -615,8 +648,17 @@ func maySend(v *viewer, sc extension.Screen) bool {
 	})
 }
 
-func (s *Server) pageParams(r *http.Request) protocol.PageParams {
-	return protocol.PageParams{Path: strings.Trim(r.PathValue("path"), "/"), Query: firstValues(r.URL.Query()), Lang: s.langOf(r)}
+// rightsIn lists the rights an account holds inside an extension. Without
+// an account, there is no role, hence no right.
+func (v *viewer) rightsIn(sc extension.Screen) []string {
+	if v == nil || v.Anonymous {
+		return []string{}
+	}
+	return sc.Held(v.User.Roles)
+}
+
+func (s *Server) pageParams(r *http.Request, sc extension.Screen) protocol.PageParams {
+	return protocol.PageParams{Rights: viewerOf(r).rightsIn(sc), Path: strings.Trim(r.PathValue("path"), "/"), Query: firstValues(r.URL.Query()), Lang: s.langOf(r)}
 }
 
 func (s *Server) extensionScreen(w http.ResponseWriter, r *http.Request) {
@@ -624,7 +666,7 @@ func (s *Server) extensionScreen(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v, err := s.Running.Page(r.Context(), sc.ID, s.pageParams(r))
+	v, err := s.Running.Page(r.Context(), sc.ID, s.pageParams(r, sc))
 	s.showScreen(w, r, sc, http.StatusOK, extensionScreenData{View: v}, err)
 }
 
@@ -640,8 +682,8 @@ func (s *Server) showScreen(w http.ResponseWriter, r *http.Request, sc extension
 		status, d.Error = http.StatusBadGateway, "L'extension n'a pas pu afficher cette page. Le reste de Cairn n'est pas touché."
 	default:
 		title = cmp.Or(d.View.Title, title)
-		if maySend(viewerOf(r), sc) {
-			d.FormURL, d.CSRF = r.URL.RequestURI(), viewerOf(r).CSRF
+		if who := viewerOf(r); who.CanWrite("") {
+			d.FormURL, d.CSRF, d.Acts = r.URL.RequestURI(), who.CSRF, maySend(who, sc)
 		}
 	}
 	nav, path := "ext:"+sc.ID, strings.Trim(r.PathValue("path"), "/")
@@ -664,12 +706,7 @@ func (s *Server) extensionForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	who := viewerOf(r)
-	if !maySend(who, sc) {
-		i := slices.IndexFunc(sc.Needs, func(p string) bool { return !who.CanWrite(p) && !slices.Contains(readOnlyAreas, p) })
-		s.forbidden(w, r, store.Write(sc.Needs[i]))
-		return
-	}
-	p := s.pageParams(r)
+	p := s.pageParams(r, sc)
 	v, err := s.Running.Page(r.Context(), sc.ID, p)
 	if err != nil {
 		s.showScreen(w, r, sc, http.StatusOK, extensionScreenData{}, err)
@@ -679,6 +716,12 @@ func (s *Server) extensionForm(w http.ResponseWriter, r *http.Request) {
 	if f == nil {
 		s.notify(r, &flash{Tone: "warn", Title: "Ce formulaire a changé entre-temps : recommence."})
 		http.Redirect(w, r, r.URL.RequestURI(), http.StatusSeeOther)
+		return
+	}
+	// A right given by an administrator is enough: it was given for this.
+	if f.Right == "" && !maySend(who, sc) {
+		i := slices.IndexFunc(sc.Needs, func(p string) bool { return !who.CanWrite(p) && !slices.Contains(readOnlyAreas, p) })
+		s.forbidden(w, r, store.Write(sc.Needs[i]))
 		return
 	}
 	again := func(status int, problems map[string]string) {
@@ -699,7 +742,7 @@ func (s *Server) extensionForm(w http.ResponseWriter, r *http.Request) {
 	var failure error
 	// The names, never what was typed.
 	err = s.audited(ctx, who.Name(), "extension.form", sc.ID, p.Path+" "+f.Name, func() error {
-		res, failure = s.Running.Submit(ctx, sc.ID, f, protocol.FormParams{Path: p.Path, Query: p.Query, Lang: p.Lang, Form: f.Name, Values: values})
+		res, failure = s.Running.Submit(ctx, sc.ID, f, protocol.FormParams{Path: p.Path, Query: p.Query, Lang: p.Lang, Form: f.Name, Values: values, Rights: p.Rights})
 		return failure
 	})
 	switch {
@@ -748,9 +791,11 @@ type extensionWidget struct {
 // leaves its own block empty.
 func (s *Server) widgets(r *http.Request) []extensionWidget {
 	var out []extensionWidget
+	var held [][]string
 	for _, sc := range s.screens(viewerOf(r), s.langOf(r)) {
 		if sc.Widget != "" {
 			out = append(out, extensionWidget{extensionScreenData: extensionScreenData{ID: sc.ID, Name: sc.Name}, Title: sc.Widget, Page: sc.Menu != ""})
+			held = append(held, viewerOf(r).rightsIn(sc))
 		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -758,7 +803,7 @@ func (s *Server) widgets(r *http.Request) []extensionWidget {
 	var wg sync.WaitGroup
 	for i := range out {
 		wg.Go(func() {
-			v, err := s.Running.Widget(ctx, out[i].ID, protocol.PageParams{Query: map[string]string{}, Lang: s.langOf(r)})
+			v, err := s.Running.Widget(ctx, out[i].ID, protocol.PageParams{Rights: held[i], Query: map[string]string{}, Lang: s.langOf(r)})
 			if err != nil {
 				s.Logf("web: extension %s: %v", out[i].ID, err)
 				out[i].Error = "Ce bloc n'a pas répondu à temps."

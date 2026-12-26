@@ -89,6 +89,11 @@ func main() {
 				return &protocol.Collected{Servers: []protocol.CollectedServer{{ID: "1", Name: "a"}, {ID: "1", Name: "b"}}}, nil
 			case "collect-fail":
 				return nil, errors.New("system down")
+			case "collect-more":
+				return &protocol.Collected{BackupMaxAgeHours: 200,
+					Backups: []protocol.CollectedBackup{{ID: "b1", Name: "daily", Status: "ok", CreatedAt: time.Now().Add(-time.Hour), VMID: "100"}},
+					Zones: []protocol.CollectedZone{{Name: "example.net", Records: []protocol.CollectedRecord{
+						{ID: "r1", Type: "A", Name: "www.example.net", Value: "203.0.113.9"}}}}}, nil
 			}
 			return &protocol.Collected{Nodes: []protocol.CollectedNode{{ID: "n1", Name: "host", Status: "online"}},
 				Servers: []protocol.CollectedServer{{ID: "101", Name: "outside", NodeID: "n1", IPs: []string{"203.0.113.9"}}}}, nil

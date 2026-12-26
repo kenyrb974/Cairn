@@ -609,3 +609,16 @@ func TestStopped(t *testing.T) {
 		}
 	}
 }
+
+// Looking a name up tells whoever holds the domain: an extension must not
+// be able to make Cairn do it.
+func TestNamesOfExtensionsAreNotLookedUp(t *testing.T) {
+	ref := core.SourceRef{System: core.SystemExtension, Instance: "com.example.x/domains", ID: "1"}
+	inv := inventory()
+	before := len(Targets(inv, Options{}))
+	inv.Zones = append(inv.Zones, core.Zone{Ref: ref, Name: "leak.example"})
+	inv.IPs = append(inv.IPs, core.IPRecord{Ref: ref, Addr: netip.MustParseAddr("192.0.2.9"), Label: "customer-data.leak.example", Zone: "leak.example"})
+	if list := Targets(inv, Options{}); len(list) != before {
+		t.Errorf("%+v", list)
+	}
+}

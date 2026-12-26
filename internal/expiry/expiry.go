@@ -170,6 +170,8 @@ func certificateKey(name string, port int) string {
 
 // Targets lists what to watch, sorted by key: the zones, the hostnames of
 // the DNS that may answer in HTTPS, the panel nodes, and what was typed.
+// Names only an extension gives are left out: looking them up would let it
+// send what it reads to whoever holds the domain.
 func Targets(inv *core.Inventory, o Options) []store.Expiry {
 	found := map[string]store.Expiry{}
 	add := func(e store.Expiry) {
@@ -180,12 +182,12 @@ func Targets(inv *core.Inventory, o Options) []store.Expiry {
 	}
 	if inv != nil && !o.TypedOnly {
 		for _, z := range inv.Zones {
-			if n := core.CleanHost(z.Name); n != "" && !o.ignored(n) {
+			if n := core.CleanHost(z.Name); n != "" && z.Ref.System != core.SystemExtension && !o.ignored(n) {
 				add(store.Expiry{Key: domainKey(n), Kind: store.ExpiryDomain, Name: n, Expected: true})
 			}
 		}
 		for _, h := range core.ResolveHosts(inv, nil) {
-			web := slices.ContainsFunc(h.Records, func(r core.HostRecord) bool { return r.Type != "SRV" })
+			web := slices.ContainsFunc(h.Records, func(r core.HostRecord) bool { return r.Type != "SRV" && r.Ref.System != core.SystemExtension })
 			if !web || !validDomain(h.Name) || o.ignored(h.Name) { // wildcards are not valid names
 				continue
 			}

@@ -39,6 +39,7 @@
     { "key": "greeting", "label": "Phrase d'accueil", "type": "string", "default": "Bonjour" },
     { "key": "max_suspended", "label": "Prévenir au-delà de ce nombre de serveurs suspendus", "help": "0 pour ne jamais prévenir", "type": "number", "default": "0" }
   ],
+  "rights": [{ "name": "clear_notes", "label": "Effacer toutes les notes" }],
   "ui": { "menu": "Exemple", "widget": "Exemple", "portal": "Votre résumé", "pages": [{ "path": "notes", "label": "Notes" }] },
   "translations": {
     "en": {
@@ -48,6 +49,7 @@
       "Prévenir au-delà de ce nombre de serveurs suspendus": "Warn above this number of suspended servers",
       "0 pour ne jamais prévenir": "0 to never warn",
       "Un logiciel qui envoie des notes": "A program that sends notes",
+      "Effacer toutes les notes": "Delete all the notes",
       "Exemple": "Example",
       "Votre résumé": "Your summary"
     }

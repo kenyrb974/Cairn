@@ -233,7 +233,7 @@ func TestSchemaFile(t *testing.T) {
 func TestTranslations(t *testing.T) {
 	with := func(tr map[string]map[string]string) func(*Manifest) {
 		return func(m *Manifest) {
-			m.UI.Pages = []PageDecl{{"notes", "Notes"}}
+			m.UI.Pages = []PageDecl{{Path: "notes", Label: "Notes"}}
 			m.Translations = tr
 		}
 	}

@@ -93,8 +93,9 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `webhooks` | cinq adresses au plus, où d'autres logiciels écrivent : `{"name": "shop", "label": "La boutique"}`, voir [plus bas](#recevoir-un-webhook) |
 | `tasks` | `{"name": "check", "every": "1h"}`, une minute au moins |
 | `dependencies` | `{"id": "org.exemple.autre", "version": "^1.2.0"}` : l'autre doit être installée et démarre avant |
+| `rights` | droits à donner par rôle dans l'extension, 20 au plus : `{"name": "orders", "label": "Gérer les commandes"}`, voir [plus bas](#les-droits-de-léquipe) |
 | `config` | réglages remplis par l'administrateur : `string`, `secret`, `number`, `bool`, `url` |
-| `ui` | `menu`, nom de la page ; `pages`, six autres entrées du menu au plus : `{"path": "notes", "label": "Notes"}` ; `widget`, titre du bloc du tableau de bord ; `portal`, nom de la page dans l'espace client |
+| `ui` | `menu`, nom de la page ; `pages`, six autres entrées du menu au plus : `{"path": "notes", "label": "Notes"}`, avec un `right` si elle est réservée ; `widget`, titre du bloc du tableau de bord ; `portal`, nom de la page dans l'espace client |
 | `translations` | les textes du manifeste dans une autre langue : `{"en": {"Boutique": "Shop"}}`. Un texte sans traduction reste tel quel ; une traduction dont le texte n'existe pas est refusée. |
 
 ## Les permissions
@@ -104,7 +105,9 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `inventory:infra` | `Servers`, `Nodes`, `Backups`, sans adresse e-mail |
 | `inventory:customers` | `Customers`, `Services`, avec noms et adresses e-mail |
 | `inventory:network` | `Domains`, `Tunnels` |
-| `inventory:provide` | `Collect` : ajouter les serveurs et les machines d'un autre système, voir [plus bas](#apporter-des-serveurs-et-des-machines) |
+| `inventory:provide` | `Collect` : ajouter les serveurs et les machines d'un autre système, voir [plus bas](#apporter-des-données) |
+| `inventory:provide-backups` | `Collect` : ajouter des sauvegardes |
+| `inventory:provide-domains` | `Collect` : ajouter des noms de domaine et leurs enregistrements |
 | `sources:read` | `Sources` : état des systèmes connectés |
 | `issues:read` | `Issues` : anomalies |
 | `events:subscribe` | les événements des domaines qu'elle peut lire |
@@ -180,7 +183,7 @@ Form: func(ctx context.Context, c *sdk.Cairn, p protocol.FormParams) (*protocol.
 - Types : `text`, `textarea`, `number`, `date`, `checkbox`, `select` avec ses `Options`. Pas de mot de passe : un secret est un réglage du manifeste.
 - Juste avant, Cairn redemande la page pour connaître ses champs. `Values` a tous ceux du formulaire, vérifiés, et rien d'autre.
 - `Errors` réaffiche le formulaire avec ce qui était écrit. Sinon la personne revient sur la page, ou va à `Path`, avec ton `Message`.
-- Envoyer demande le droit d'**agir** sur les domaines que l'extension lit, pas seulement de les voir. Le journal d'audit note qui a envoyé quel formulaire, jamais son contenu.
+- Envoyer demande le droit d'**agir** sur les domaines que l'extension lit, pas seulement de les voir ; ou le [droit de l'équipe](#les-droits-de-léquipe) du formulaire, s'il en a un. Le journal d'audit note qui a envoyé quel formulaire, jamais son contenu.
 - Un formulaire ne change que ce que l'extension garde. Pour agir sur un système, il y a toujours [`actions:propose`](#proposer-une-action).
 - Dans une page, pas dans un bloc du tableau de bord ni dans l'espace client.
 - Un Cairn qui ne connaît pas encore `ui.pages` ou `ui:form` refuse d'installer l'extension : indique la version voulue dans `compatibility.cairn`.
@@ -205,9 +208,9 @@ Webhook: func(ctx context.Context, c *sdk.Cairn, p protocol.WebhookParams) error
 - Réponse : `204` si ta fonction a réussi, `503` si elle a échoué ou si l'extension est arrêtée. Le message n'est pas gardé par Cairn : c'est à l'autre logiciel de le renvoyer. Il peut donc arriver deux fois.
 - Cinq messages par seconde en moyenne, cinquante d'un coup ; au-delà `429`.
 
-## Apporter des serveurs et des machines
+## Apporter des données
 
-Avec `inventory:provide`, une extension relie un système que Cairn ne connaît pas. `Collect` rend la liste complète :
+Avec `inventory:provide`, `inventory:provide-backups` ou `inventory:provide-domains`, une extension relie un système que Cairn ne connaît pas. `Collect` rend la liste complète :
 
 ```go
 Collect: func(ctx context.Context, c *sdk.Cairn) (*protocol.Collected, error) {
@@ -223,7 +226,36 @@ Collect: func(ctx context.Context, c *sdk.Cairn) (*protocol.Collected, error) {
 - 5 000 serveurs et 5 000 machines au plus, dans la limite de 1 Mo par message.
 - Un administrateur relie lui-même ces serveurs à un service. Cairn ne les suspend pas et ne les redémarre pas.
 - Sans nouvelle liste depuis 30 min, la source passe en erreur.
+- Envoyer une partie sans sa permission fait refuser toute la liste. Chaque partie est une source à part : `<id>`, `<id>/backups`, `<id>/domains`.
 - Les clients, les services et les paiements ne passent pas par là : il faut un adaptateur dans Cairn.
+
+Pour les sauvegardes et les domaines :
+
+```go
+Backups: []protocol.CollectedBackup{{ID: "b1", Name: "nuit", Status: "ok", CreatedAt: at, ServerID: "101"}},
+BackupMaxAgeHours: 200, // sauvegardes hebdomadaires ; 48 h sinon
+Zones: []protocol.CollectedZone{{Name: "example.net", Records: []protocol.CollectedRecord{
+	{ID: "r1", Type: "A", Name: "www.example.net", Value: "203.0.113.9"},
+}}},
+```
+
+- Une sauvegarde dit ce qu'elle protège par `ServerID` (un serveur de la même liste), `Server` (la référence donnée par `Servers`) ou `VMID` (un numéro Proxmox). Sans aucun des trois, Cairn essaie de reconnaître son nom. Les règles D11 à D13 s'y appliquent, et le client voit les sauvegardes de son serveur.
+- 20 000 sauvegardes, 1 000 domaines et 20 000 enregistrements au plus : `A`, `AAAA`, `CNAME` et `SRV`. Laisse les autres de côté.
+- Les noms sont reliés aux services comme ceux de Cloudflare. Un nom ou une zone que donne déjà un adaptateur lui reste : l'extension ajoute, elle ne remplace pas. Entre deux extensions, la première dans l'ordre des identifiants garde la zone.
+- Cairn ne cherche pas l'échéance de ces noms ni de leurs certificats, sauf si un administrateur les ajoute dans Expirations : une simple recherche DNS dirait au propriétaire du domaine ce que contient le nom.
+
+## Les droits de l'équipe
+
+Une extension peut réserver une page ou un formulaire. Elle nomme ses droits dans `rights` ; un administrateur coche, sur la page de l'extension, les rôles qui ont chacun.
+
+```go
+{Type: "form", Form: &protocol.Form{Name: "clear", Right: "clear_notes", Button: "Tout effacer", Fields: ...}}
+```
+
+- Au départ, seuls les administrateurs ont ces droits. Un changement s'applique sans redémarrer l'extension.
+- Cairn retire la page (`ui.pages[].right`, avec ce qui est en dessous) ou le formulaire à qui n'a pas le droit, et refuse ce qu'il enverrait quand même.
+- `p.Rights` liste les droits de la personne, dans `Page`, `Widget` et `Form` : `p.Has("clear_notes")`. Sers-t'en pour ne pas écrire dans un texte ou un tableau ce qui est réservé.
+- Un droit ne vaut que dans l'extension. Il faut toujours pouvoir lire dans Cairn ce que l'extension lit. L'API n'a pas ces droits : n'y rends rien de réservé.
 
 ## Parler à une autre extension
 
