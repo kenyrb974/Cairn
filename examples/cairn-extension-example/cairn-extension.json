@@ -30,9 +30,10 @@
     "ui:widget",
     "ui:form",
     "portal:page",
+    "portal:form",
     "api:serve"
   ],
-  "events": ["inventory.updated", "server.created", "server.updated", "server.deleted", "backup.failed"],
+  "events": ["inventory.updated", "server.created", "server.updated", "server.deleted", "backup.failed", "portal.form"],
   "publishes": ["note.added"],
   "webhooks": [{ "name": "note", "label": "Un logiciel qui envoie des notes" }],
   "tasks": [{ "name": "check", "every": "1h" }],

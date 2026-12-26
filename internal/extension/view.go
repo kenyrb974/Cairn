@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kenyrb974/cairn/internal/webkit"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
@@ -23,7 +24,7 @@ const (
 	maxBlocks = 50
 	maxRows   = 500
 	maxCols   = 12
-	maxText   = 4000
+	maxText   = webkit.MaxText
 	maxCell   = 500
 
 	maxLongRows = 2000 // of a table cut into pages

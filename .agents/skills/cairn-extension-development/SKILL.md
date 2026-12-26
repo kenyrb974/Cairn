@@ -78,6 +78,7 @@ ne l'affiche pas et ne la mets pas dans un dépôt. Publier une version sur GitH
 | Webhooks et événements entre extensions | `internal/extension/hook.go`, `extensionHook` dans `internal/web/extensions.go` |
 | Traductions du manifeste | `internal/extension/translate.go` |
 | Page d'un client, dans l'espace client | `internal/extension/portal.go`, `internal/portal/extension.go` |
+| Formulaire d'un client | `internal/extension/entry.go`, `internal/tenant/entry.go`, lecture des champs dans `internal/webkit/form.go` |
 | Requêtes sortantes | `internal/extension/fetch.go` |
 | Archives et signatures | `internal/extension/archive.go`, `internal/extension/pack.go` |
 | Isolation par plateforme | `internal/extension/sandbox` |
@@ -88,7 +89,7 @@ Invariants :
 - **`v1` ne fait que grandir** : on ajoute un champ, un événement ou un type de bloc, on ne renomme et on ne retire rien.
 - `Admin` écrit en base ce que veut l'administrateur ; `Supervisor`, dans `cairn web`, l'applique. Console et commandes passent par `Admin`.
 - Chaque demande vérifie le jeton **puis** la permission. Une donnée nouvelle a sa permission, sa phrase d'approbation et son droit de console (`consolePerms`).
-- Le programme lancé pour un client ne reçoit que ses données : n'y ajoute ni inventaire, ni stockage, ni permission (`portalPerm`).
+- Le programme lancé pour un client ne reçoit que ses données : n'y ajoute ni inventaire, ni stockage hors de ses clés (`@customer/`), ni permission (`portalPerm`).
 - Aucune permission d'écriture, de comptabilité, de compte ou de secret sans décision de la personne, notée dans `docs/DESIGN.md`.
 - Tout ce qui vient d'une extension est hostile : taille, nombre et délai bornés, texte seulement.
 - Sans isolation complète, Cairn refuse de lancer. Ne transforme pas ce refus en avertissement.

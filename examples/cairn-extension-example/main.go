@@ -23,17 +23,18 @@ import (
 func main() {
 	x := &example{}
 	sdk.Run(sdk.Extension{
-		Start:   x.start,
-		Event:   x.event,
-		Tasks:   map[string]func(context.Context, *sdk.Cairn) error{"check": x.check},
-		Jobs:    map[string]func(context.Context, *sdk.Cairn, *sdk.Job) error{"report": report},
-		Page:    x.page,
-		Form:    x.form,
-		Webhook: x.webhook,
-		Widget:  x.widget,
-		Portal:  portal,
-		API:     x.api,
-		Stop:    func(_ context.Context, c *sdk.Cairn) { c.Logf("goodbye") },
+		Start:      x.start,
+		Event:      x.event,
+		Tasks:      map[string]func(context.Context, *sdk.Cairn) error{"check": x.check},
+		Jobs:       map[string]func(context.Context, *sdk.Cairn, *sdk.Job) error{"report": report},
+		Page:       x.page,
+		Form:       x.form,
+		Webhook:    x.webhook,
+		Widget:     x.widget,
+		Portal:     portal,
+		PortalForm: portalForm,
+		API:        x.api,
+		Stop:       func(_ context.Context, c *sdk.Cairn) { c.Logf("goodbye") },
 	})
 }
 
@@ -89,6 +90,16 @@ func (x *example) event(ctx context.Context, c *sdk.Cairn, e protocol.Event) err
 			return err
 		}
 		what = b.Ref
+	case protocol.EventPortalForm:
+		var f protocol.PortalFormEvent
+		if err := json.Unmarshal(e.Data, &f); err != nil {
+			return err
+		}
+		var n contact // what the page of this customer stored
+		if _, err := c.Get(ctx, protocol.CustomerKey(f.Customer, "contact"), &n); err != nil {
+			return err
+		}
+		what = f.Customer + " " + n.How
 	}
 	x.mu.Lock()
 	defer x.mu.Unlock()
@@ -425,7 +436,7 @@ func (x *example) widget(ctx context.Context, c *sdk.Cairn, p protocol.PageParam
 
 // portal draws the page of one customer, in the customer portal. It runs in
 // a process of its own, which only knows this customer.
-func portal(_ context.Context, _ *sdk.Cairn, p protocol.PortalParams) (*protocol.View, error) {
+func portal(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*protocol.View, error) {
 	fr := func(fr, en string) string { return text(protocol.PageParams{Lang: p.Lang}, fr, en) }
 	rows, soon := [][]string{}, 0
 	for _, s := range p.Customer.Services {
@@ -451,7 +462,37 @@ func portal(_ context.Context, _ *sdk.Cairn, p protocol.PortalParams) (*protocol
 		v.Blocks = append(v.Blocks, protocol.Block{Type: "table",
 			Columns: []string{fr("Service", "Service"), fr("Échéance", "Due"), fr("Dernière sauvegarde", "Last backup")}, Rows: rows})
 	}
+	var n contact // of this customer: the page cannot read those of the others
+	if _, err := c.Get(ctx, "contact", &n); err != nil {
+		return nil, err
+	}
+	v.Blocks = append(v.Blocks, protocol.Block{Type: "section", Text: fr("Nous joindre, vous joindre", "Keeping in touch")},
+		protocol.Block{Type: "form", Form: &protocol.Form{Name: "contact", Button: fr("Enregistrer", "Save"), Fields: []protocol.Field{
+			{Name: "how", Label: fr("En cas d'incident, nous vous prévenons par", "In case of an incident, we reach you by"), Type: protocol.FieldSelect, Required: true, Value: n.How,
+				Options: []protocol.Option{{Value: "email", Label: fr("E-mail", "E-mail")}, {Value: "phone", Label: fr("Téléphone", "Phone")}}},
+			{Name: "phone", Label: fr("Numéro de téléphone", "Phone number"), Type: protocol.FieldText, Value: n.Phone, Help: fr("Seulement si vous l'avez choisi.", "Only if you chose it.")},
+		}}})
 	return v, nil
+}
+
+// contact is how a customer wants to be warned.
+type contact struct {
+	How   string `json:"how"`
+	Phone string `json:"phone,omitempty"`
+}
+
+// portalForm runs in the process of one customer too. The page is drawn
+// again right after, and the main program receives the event portal.form.
+func portalForm(ctx context.Context, c *sdk.Cairn, p protocol.PortalFormParams) (*protocol.FormResult, error) {
+	fr := func(fr, en string) string { return text(protocol.PageParams{Lang: p.Lang}, fr, en) }
+	n := contact{How: p.Values["how"], Phone: p.Values["phone"]}
+	if n.How == "phone" && n.Phone == "" {
+		return &protocol.FormResult{Errors: map[string]string{"phone": fr("Donnez votre numéro.", "Enter your number.")}}, nil
+	}
+	if err := c.Set(ctx, "contact", n); err != nil {
+		return nil, err
+	}
+	return &protocol.FormResult{Message: fr("C'est noté, merci.", "Noted, thank you.")}, nil
 }
 
 // --- API ------------------------------------------------------------------------------

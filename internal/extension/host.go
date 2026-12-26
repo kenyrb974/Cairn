@@ -21,6 +21,10 @@ import (
 const (
 	maxPageItems  = 200
 	storageQuota  = 10 << 20
+	portalQuota   = 50 << 20 // when its customers write too
+	customerKeys  = 50       // for each customer
+	customerKey   = 64       // bytes
+	customerValue = 16 << 10
 	maxValue      = 64 << 10
 	maxKey        = 128
 	maxKeysListed = 1000
@@ -70,7 +74,7 @@ func (ses *session) handle(ctx context.Context, m *protocol.Message) (any, *prot
 	if subtle.ConstantTimeCompare(got[:], ses.tokenHash[:]) != 1 || ses.revoked.Load() {
 		return nil, fail(protocol.CodeUnauthorized, "unknown or revoked token")
 	}
-	if ses.portal && m.Method != protocol.MethodFetch {
+	if ses.customer != "" && m.Method != protocol.MethodFetch && !(ses.can(PermEntries) && storageMethods[m.Method]) {
 		return nil, ses.forbidden(m.Method + " (page d'un client)")
 	}
 	perm, ok := methodPerm[m.Method]
@@ -170,6 +174,13 @@ func (ses *session) unavailable(err error) *protocol.Error {
 
 func (ses *session) store(ctx context.Context, method string, p protocol.StorageParams) (any, *protocol.Error) {
 	st, id := ses.r.s.Store, ses.r.ext.ID
+	own := "" // before the keys of a customer, which it does not see
+	if ses.customer != "" {
+		own = protocol.CustomerKey(ses.customer, "")
+		if len(p.Key) > customerKey || len(p.Prefix) > customerKey {
+			return nil, fail(protocol.CodeInvalidParams, "key: 64 bytes at most for a customer")
+		}
+	}
 	badKey := func(k string) bool { return len(k) > maxKey || !utf8.ValidString(k) || strings.ContainsRune(k, 0) }
 	if method != protocol.MethodStorageList && (p.Key == "" || badKey(p.Key)) || badKey(p.Prefix) {
 		return nil, fail(protocol.CodeInvalidParams, "key: 1 to 128 bytes of UTF-8")
@@ -178,7 +189,7 @@ func (ses *session) store(ctx context.Context, method string, p protocol.Storage
 	switch method {
 	case protocol.MethodStorageGet:
 		var v json.RawMessage
-		if v, err = st.ExtensionData(ctx, id, p.Key); err == nil {
+		if v, err = st.ExtensionData(ctx, id, own+p.Key); err == nil {
 			return protocol.StorageValue{Value: v}, nil
 		}
 	case protocol.MethodStorageSet:
@@ -188,19 +199,24 @@ func (ses *session) store(ctx context.Context, method string, p protocol.Storage
 		if len(p.Value) > maxValue {
 			return nil, fail(protocol.CodeQuota, "value: 64 KiB at most")
 		}
-		ses.storage.Lock()
-		err = st.SetExtensionData(ctx, id, p.Key, p.Value, storageQuota)
-		ses.storage.Unlock()
-		if err == nil {
+		if own != "" && len(p.Value) > customerValue {
+			return nil, fail(protocol.CodeQuota, "value: 16 KiB at most for a customer")
+		}
+		if err = ses.write(ctx, own, own+p.Key, p.Value); err == nil {
+			ses.touched(p.Key)
 			return struct{}{}, nil
 		}
 	case protocol.MethodStorageDelete:
-		if err = st.DeleteExtensionData(ctx, id, p.Key); err == nil {
+		if err = st.DeleteExtensionData(ctx, id, own+p.Key); err == nil {
+			ses.touched(p.Key)
 			return struct{}{}, nil
 		}
 	case protocol.MethodStorageList:
 		var keys []string
-		if keys, err = st.ExtensionKeys(ctx, id, p.Prefix, maxKeysListed); err == nil {
+		if keys, err = st.ExtensionKeys(ctx, id, own+p.Prefix, maxKeysListed); err == nil {
+			for i := range keys {
+				keys[i] = strings.TrimPrefix(keys[i], own)
+			}
 			return protocol.StorageKeys{Keys: append([]string{}, keys...)}, nil
 		}
 	}
@@ -208,9 +224,46 @@ func (ses *session) store(ctx context.Context, method string, p protocol.Storage
 	case errors.Is(err, store.ErrNotFound):
 		return nil, fail(protocol.CodeNotFound, "no such key")
 	case errors.Is(err, store.ErrQuota):
-		return nil, fail(protocol.CodeQuota, "storage is full: 10 MiB at most")
+		return nil, fail(protocol.CodeQuota, "storage is full")
 	}
 	return nil, ses.unavailable(err)
+}
+
+var storageMethods = map[string]bool{protocol.MethodStorageGet: true, protocol.MethodStorageSet: true, protocol.MethodStorageDelete: true, protocol.MethodStorageList: true}
+
+// write keeps to the quotas. Several programs of one extension may write:
+// they are counted one at a time.
+func (ses *session) write(ctx context.Context, own, key string, v json.RawMessage) error {
+	r := ses.r
+	r.storage.Lock()
+	defer r.storage.Unlock()
+	st, id := r.s.Store, r.ext.ID
+	if own != "" {
+		keys, err := st.ExtensionKeys(ctx, id, own, customerKeys+1)
+		if err != nil {
+			return err
+		}
+		if len(keys) >= customerKeys && !slices.Contains(keys, key) {
+			return store.ErrQuota
+		}
+	}
+	return st.SetExtensionData(ctx, id, key, v, quotaOf(ses.granted))
+}
+
+func quotaOf(granted []string) int {
+	if slices.Contains(granted, PermEntries) {
+		return portalQuota
+	}
+	return storageQuota
+}
+
+// touched has the page of a customer drawn again, when the program that runs
+// all the time changes what it shows.
+func (ses *session) touched(key string) {
+	rest, ok := strings.CutPrefix(key, protocol.CustomerPrefix)
+	if customer, _, found := strings.Cut(rest, "/"); ok && found && ses.customer == "" {
+		ses.r.s.stale.Store([2]string{ses.r.ext.ID, customer}, true)
+	}
 }
 
 func (ses *session) publishAlert(ctx context.Context, p protocol.AlertParams) *protocol.Error {

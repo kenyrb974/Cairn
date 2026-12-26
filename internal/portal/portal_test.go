@@ -950,6 +950,100 @@ func TestExtensionPages(t *testing.T) {
 	}
 }
 
+// A form of an extension is left for the console, checked, once, for the
+// customer of the current access, and its answer is shown to them only.
+func TestExtensionForms(t *testing.T) {
+	b := newBench(t)
+	b.srv.patience = 300 * time.Millisecond
+	ctx := context.Background()
+	const address = "/pages/org.exemple.stats"
+	save := func(customer, id string) {
+		view := protocol.View{Blocks: []protocol.Block{{Type: "form", Form: &protocol.Form{Name: "order", Button: "Commander", Confirm: "Je confirme", Fields: []protocol.Field{
+			{Name: "size", Label: "Taille <i>", Type: "number", Required: true}, {Name: "id", Type: "hidden", Value: id}}}}}}
+		b.must(b.st.SavePortalPage(ctx, tenant.Page{Extension: "org.exemple.stats", Customer: ref("clientxcms", customer).String(), Label: "Mes visites",
+			Views: map[string]protocol.View{"fr": view, "en": view}, At: b.now()}))
+	}
+	save("1", "7")
+	alice, bob := b.as("alice"), b.as("bob")
+	version := regexp.MustCompile(`name="version" value="([^"]+)"`)
+	form := func() url.Values {
+		_, body, _ := alice.get(address)
+		contains(t, "form", body, "Taille &lt;i&gt;", "Commander", "Je confirme")
+		lacks(t, "form", body, `value="7"`) // a hidden field stays here
+		return url.Values{"formulaire": {"order"}, "version": {version.FindStringSubmatch(body)[1]}, "champ.size": {"3"}, "confirmation": {"oui"}}
+	}
+	// answer plays the console.
+	answer := func(e tenant.Entry) <-chan tenant.Entry {
+		got := make(chan tenant.Entry, 1)
+		go func() {
+			for range 200 {
+				if x, err := b.st.TakeEntry(ctx, b.now()); err == nil {
+					got <- x
+					x.State, x.Message, x.Tone, x.Errors, x.Written = e.State, e.Message, e.Tone, e.Errors, e.Written
+					_ = b.st.EndEntry(ctx, x)
+					return
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			close(got)
+		}()
+		return got
+	}
+
+	for name, change := range map[string]func(url.Values){
+		"Écrivez un nombre.":                func(f url.Values) { f.Set("champ.size", "x") },
+		"Ce champ est obligatoire.":         func(f url.Values) { f.Del("champ.size") },
+		"Cochez la case":                    func(f url.Values) { f.Del("confirmation") },
+		"Cette page a changé entre-temps.":  func(f url.Values) { f.Set("version", "0") },
+		"Cette page a changé entre-temps. ": func(f url.Values) { f.Set("formulaire", "other") },
+	} {
+		f := form()
+		change(f)
+		if code, body, _ := alice.post(address, f); code != 422 && code != 409 || !strings.Contains(body, name) {
+			t.Errorf("%s: %d %s", name, code, body)
+		}
+	}
+	if _, err := b.st.TakeEntry(ctx, b.now()); err == nil {
+		t.Fatal("something was sent")
+	}
+
+	got := answer(tenant.Entry{State: tenant.EntryDone, Message: "Merci <b>", Written: true})
+	_, body, _ := alice.post(address, form())
+	contains(t, "answer", body, "Merci &lt;b&gt;", "banner-ok")
+	e := <-got
+	if e.Customer != ref("clientxcms", "1").String() || e.Values["size"] != "3" || e.Values["id"] != "7" || len(e.Values) != 2 || e.Lang != "fr" {
+		t.Errorf("sent: %+v", e)
+	}
+	save("2", "9")
+	_, body, _ = alice.get(address + "?envoi=" + e.ID)
+	contains(t, "answer, later", body, "Merci")
+	_, body, _ = bob.get(address + "?envoi=" + e.ID)
+	lacks(t, "the answer of Alice, to Bob", body, "Merci", "banner-ok")
+
+	// Refused by the extension: what was typed is still there.
+	answer(tenant.Entry{State: tenant.EntryDone, Errors: map[string]string{"size": "Trop grand"}, Written: true})
+	code, body, _ := alice.post(address, form())
+	contains(t, "refused", body, "Trop grand", `value="3"`, "Corrigez les champs")
+	if code != 422 {
+		t.Errorf("refused: %d", code)
+	}
+	answer(tenant.Entry{State: tenant.EntryFailed, Message: "Cette page n'est pas disponible pour le moment. Réessayez plus tard."})
+	_, body, _ = alice.post(address, form())
+	contains(t, "failed", body, "disponible pour le moment", "banner-bad")
+
+	// Nobody answers: they come back, and cannot pile up forms.
+	for range tenant.MaxEntriesOpen {
+		_, body, _ = alice.post(address, form())
+	}
+	contains(t, "waiting", body, "en cours de traitement", "Actualiser")
+	if code, body, _ := alice.post(address, form()); code != 429 || !strings.Contains(body, "Trop d&#39;envois") {
+		t.Errorf("too many: %d", code)
+	}
+	if code, _, _ := bob.post("/pages/org.exemple.rien", url.Values{}); code != 404 {
+		t.Errorf("unknown page: %d", code)
+	}
+}
+
 // Someone who owns two customers only sees the pages of the chosen one.
 func TestExtensionPagesFollowTheSpace(t *testing.T) {
 	b := newBench(t)

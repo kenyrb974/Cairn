@@ -394,4 +394,20 @@ var english = map[string]string{
 	"Jeton créé. Copiez-le maintenant : il ne sera plus affiché.":                    "Token created. Copy it now: it will not be shown again.",
 	"Jeton révoqué.": "Token revoked.",
 	"10 jetons au plus : révoquez-en un d'abord": "10 tokens at most: revoke one first",
+
+	// Forms of extensions.
+	"Votre envoi est en cours de traitement.": "What you sent is being handled.",
+	"Actualiser":                                      "Refresh",
+	"C'est envoyé.":                                   "Sent.",
+	"Ce champ est obligatoire.":                       "This field is required.",
+	"Ce texte est trop long, ou illisible.":           "This text is too long, or cannot be read.",
+	"Écrivez un nombre.":                              "Enter a number.",
+	"Écrivez une date.":                               "Enter a date.",
+	"Choisissez dans la liste.":                       "Choose from the list.",
+	"Corrigez les champs signalés, puis recommencez.": "Correct the fields marked below, then try again.",
+	"Cette page a changé entre-temps. Relisez-la, puis recommencez.":           "This page has changed in the meantime. Read it again, then try again.",
+	"Trop d'envois à la suite. Attendez un peu, puis recommencez.":             "Too many forms in a row. Wait a little, then try again.",
+	"Les envois ne sont pas disponibles pour le moment : contactez-nous":       "Forms are not available for now: contact us",
+	"Cet envoi n'a pas pu être traité. Vérifiez la page avant de recommencer.": "This could not be handled. Check the page before trying again.",
+	"Cette page n'est pas disponible pour le moment. Réessayez plus tard.":     "This page is not available for now. Try again later.",
 }

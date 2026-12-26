@@ -41,6 +41,9 @@ type Extension struct {
 	Event func(ctx context.Context, c *Cairn, e protocol.Event) error
 	// Tasks are the scheduled tasks of the manifest, by name.
 	Tasks map[string]func(ctx context.Context, c *Cairn) error
+	// PortalForm receives a form of the page Portal draws, in the same kind of
+	// process. Its storage only holds what belongs to this customer.
+	PortalForm func(ctx context.Context, c *Cairn, p protocol.PortalFormParams) (*protocol.FormResult, error)
 	// Jobs are the long ones of the manifest, by name, started with
 	// Cairn.StartJob. ctx ends when someone stops the job: return soon.
 	Jobs map[string]func(ctx context.Context, c *Cairn, j *Job) error
@@ -278,6 +281,15 @@ func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message,
 			return nil, unknown
 		}
 		return e.Portal(ctx, c, p)
+	case protocol.MethodPortalForm:
+		var p protocol.PortalFormParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, err
+		}
+		if e.PortalForm == nil {
+			return nil, unknown
+		}
+		return e.PortalForm(ctx, c, p)
 	case protocol.MethodPage, protocol.MethodWidget:
 		var p protocol.PageParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {

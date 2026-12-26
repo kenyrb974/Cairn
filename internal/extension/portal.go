@@ -23,6 +23,10 @@ type PortalStore interface {
 	PortalSettings(ctx context.Context) (tenant.Settings, error)
 	OwnedCustomers(ctx context.Context, now time.Time) ([]string, error)
 	SavePortalPage(ctx context.Context, p tenant.Page) error
+	PortalPages(ctx context.Context, customer string) ([]tenant.Page, error)
+	TakeEntry(ctx context.Context, now time.Time) (tenant.Entry, error)
+	EndEntry(ctx context.Context, e tenant.Entry) error
+	InterruptEntries(ctx context.Context, now time.Time) error
 	PrunePortalPages(ctx context.Context, keep []string, before time.Time) error
 	HostLinks(ctx context.Context) ([]store.HostLink, error)
 }
@@ -130,7 +134,7 @@ func (s *Supervisor) drawExtension(ctx context.Context, e store.Extension, ix *t
 			return
 		}
 		id := [2]string{e.ID, c}
-		if fresh(s.pages.drawn[id]) {
+		if _, changed := s.stale.LoadAndDelete(id); !changed && fresh(s.pages.drawn[id]) {
 			continue
 		}
 		view, err := ix.View(tenant.Access{Customer: c, Rights: tenant.OwnerRights()}, s.Now())
@@ -159,13 +163,26 @@ func (s *Supervisor) drawExtension(ctx context.Context, e store.Extension, ix *t
 
 // drawPage draws the page of one customer in a process of its own.
 func (s *Supervisor) drawPage(ctx context.Context, r *runner, e store.Extension, customer string, view *tenant.View) error {
-	ses, end, err := r.launch(ctx, e, true)
+	release, err := s.reserve(ctx, e.ID, customer)
+	if err != nil {
+		return err
+	}
+	defer release()
+	// Two languages, two answers: the process has no more time than that.
+	return s.forCustomer(ctx, r, e, customer, time.Duration(len(portalLangs))*s.Timing.Call, func(c context.Context, ses *session) error {
+		return s.drawViews(ctx, c, ses, e, customer, view)
+	})
+}
+
+// forCustomer starts the program once more, for one customer only, and kills
+// it after work.
+func (s *Supervisor) forCustomer(ctx context.Context, r *runner, e store.Extension, customer string, limit time.Duration, work func(ctx context.Context, ses *session) error) error {
+	ses, end, err := r.launch(ctx, e, customer)
 	if err != nil {
 		return err
 	}
 	defer end()
-	// Two languages, two answers: the process has no more time than that.
-	c, cancel := context.WithTimeoutCause(ctx, time.Duration(len(portalLangs))*s.Timing.Call, errors.New("elle n'a pas répondu à temps"))
+	c, cancel := context.WithTimeoutCause(ctx, limit, errors.New("elle n'a pas répondu à temps"))
 	defer cancel()
 	c, tooBig := context.WithCancelCause(c)
 	defer tooBig(nil)
@@ -183,21 +200,37 @@ func (s *Supervisor) drawPage(ctx context.Context, r *runner, e store.Extension,
 			}
 		}
 	}()
+	if err = work(c, ses); err != nil && c.Err() != nil {
+		err = context.Cause(c)
+	}
+	return err
+}
+
+// checkPortalView refuses what has no sense in a page of the portal.
+func checkPortalView(v *protocol.View, forms bool) error {
+	for _, b := range v.Blocks {
+		switch {
+		case slices.Contains([]string{"links", "tabs", "job"}, b.Type) || b.Table != nil && len(b.Table.Paths) > 0:
+			return fmt.Errorf("bloc %q refusé : un client n'a qu'une page par extension, sans lien ni travail", b.Type)
+		case b.Type == "form" && !forms:
+			return fmt.Errorf("formulaire refusé : il faut la permission %s", PermEntries)
+		case b.Type == "form" && b.Form != nil && b.Form.Right != "":
+			return errors.New("formulaire refusé : les droits de l'équipe ne valent pas pour un client")
+		}
+	}
+	return checkView(v)
+}
+
+// drawViews asks for the page in each language, then saves it. The answers
+// have until c ends, saving until ctx does.
+func (s *Supervisor) drawViews(ctx, c context.Context, ses *session, e store.Extension, customer string, view *tenant.View) error {
 	page := tenant.Page{Extension: e.ID, Customer: customer, Label: portalLabel(e, ""), Labels: map[string]string{}, Views: map[string]protocol.View{}}
 	for _, lang := range portalLangs {
 		var v protocol.View
 		if err := ses.conn.call(c, protocol.MethodPortal, protocol.PortalParams{Lang: lang, Customer: view.Protocol(customer)}, &v); err != nil {
-			if c.Err() != nil {
-				err = context.Cause(c)
-			}
 			return err
 		}
-		if slices.ContainsFunc(v.Blocks, func(b protocol.Block) bool {
-			return slices.Contains([]string{"links", "tabs", "form", "job"}, b.Type) || b.Table != nil && len(b.Table.Paths) > 0
-		}) {
-			return errors.New("bloc \"links\", \"tabs\", \"form\" ou \"job\", ou tableau avec des liens, refusé : elle n'a qu'une page par client, à lire")
-		}
-		if err := checkView(&v); err != nil {
+		if err := checkPortalView(&v, ses.can(PermEntries)); err != nil {
 			return err
 		}
 		page.Views[lang], page.Labels[lang] = v, portalLabel(e, lang)
@@ -207,7 +240,7 @@ func (s *Supervisor) drawPage(ctx context.Context, r *runner, e store.Extension,
 	if err != nil {
 		return err
 	}
-	if portalLabel(now, "") == "" || runKey(now) != r.key {
+	if portalLabel(now, "") == "" || runKey(now) != ses.r.key {
 		return errors.New("elle vient d'être arrêtée ou changée")
 	}
 	page.At = s.Now().UTC().Truncate(time.Millisecond)

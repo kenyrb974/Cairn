@@ -20,6 +20,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/turn"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
@@ -41,13 +42,14 @@ type Timing struct {
 	Source        time.Duration // between two readings of the servers it brings
 	Portal        time.Duration // between two looks at the pages of the portal
 	PortalEvery   time.Duration // a page of the portal is drawn again after this
+	Entries       time.Duration // between two looks at what customers sent
 }
 
 var DefaultTiming = Timing{
 	Poll: 2 * time.Second, Start: 10 * time.Second, Stop: 5 * time.Second,
 	Health: 15 * time.Second, HealthTimeout: 5 * time.Second, Watch: time.Second, Trial: 30 * time.Second,
 	Backoff: time.Second, MaxBackoff: 5 * time.Minute, FailureWindow: 10 * time.Minute, MaxFailures: 5,
-	CPUWindow: time.Minute, Call: 5 * time.Second, Source: 5 * time.Minute, Portal: 10 * time.Second, PortalEvery: 15 * time.Minute,
+	CPUWindow: time.Minute, Call: 5 * time.Second, Source: 5 * time.Minute, Portal: 10 * time.Second, PortalEvery: 15 * time.Minute, Entries: time.Second,
 }
 
 const maxMissedHealth = 3
@@ -74,6 +76,8 @@ type Supervisor struct {
 	Listen func(...protocol.Event)
 
 	jobs    *jobs.Runner // see RegisterJobs
+	entries turn.Keys    // customers whose form is being handled
+	stale   sync.Map     // pages of customers to draw again: [extension, customer]
 	reports sync.Map     // jobs under way: id -> *jobReport
 
 	wake    chan struct{}
@@ -105,6 +109,9 @@ func (s *Supervisor) init() {
 		}
 		if s.Timing.Portal == 0 {
 			s.Timing.Portal, s.Timing.PortalEvery = DefaultTiming.Portal, DefaultTiming.PortalEvery
+		}
+		if s.Timing.Entries == 0 {
+			s.Timing.Entries = DefaultTiming.Entries
 		}
 	})
 }
@@ -143,6 +150,7 @@ func (s *Supervisor) Run(ctx context.Context) {
 	bus.Go(func() { s.watchInventory(ctx) })
 	if s.Portal != nil {
 		bus.Go(func() { s.watchPortal(ctx) })
+		bus.Go(func() { s.watchEntries(ctx) })
 	}
 	t := time.NewTicker(s.Timing.Poll)
 	defer t.Stop()
@@ -331,6 +339,8 @@ type runner struct {
 	log    *logFile
 	// dataReady: prepareData is done for this version. Only run uses it.
 	dataReady bool
+
+	storage sync.Mutex // one write to its storage at a time, for the quotas
 
 	mu  sync.Mutex
 	ses *session
@@ -529,7 +539,7 @@ func (r *runner) once(ctx context.Context) error {
 		}
 		r.dataReady = true
 	}
-	ses, end, err := r.launch(ctx, r.ext, false)
+	ses, end, err := r.launch(ctx, r.ext, "")
 	if err != nil {
 		return err
 	}
@@ -541,12 +551,15 @@ func (r *runner) once(ctx context.Context) error {
 }
 
 // portalPerm: all that a process drawing the page of one customer keeps.
-// Anything else, the storage included, could hold what belongs to others.
-func portalPerm(p string) bool { return p == PermPortal || strings.HasPrefix(p, netPrefix) }
+// Anything else could show what belongs to others. With PermEntries, the
+// storage it sees is only that of this customer.
+func portalPerm(p string) bool {
+	return p == PermPortal || p == PermEntries || strings.HasPrefix(p, netPrefix)
+}
 
 // launch checks the package, starts the program and introduces it. The
 // function it returns kills it and waits. A portal process is one more, for one customer.
-func (r *runner) launch(ctx context.Context, e store.Extension, portal bool) (*session, func(), error) {
+func (r *runner) launch(ctx context.Context, e store.Extension, customer string) (*session, func(), error) {
 	s, t := r.s, r.s.Timing
 	pkg, ok := Package(e, e.Version)
 	if !ok {
@@ -562,7 +575,7 @@ func (r *runner) launch(ctx context.Context, e store.Extension, portal bool) (*s
 	if err != nil {
 		return nil, nil, final(err)
 	}
-	granted := slices.DeleteFunc(slices.Clone(m.Permissions), func(p string) bool { return !slices.Contains(e.Granted, p) || portal && !portalPerm(p) })
+	granted := slices.DeleteFunc(slices.Clone(m.Permissions), func(p string) bool { return !slices.Contains(e.Granted, p) || customer != "" && !portalPerm(p) })
 	config, err := openConfig(m, e, s.Secrets)
 	if err != nil {
 		return nil, nil, final(err)
@@ -607,9 +620,9 @@ func (r *runner) launch(ctx context.Context, e store.Extension, portal bool) (*s
 		return nil, nil, err
 	}
 	plain := base64.RawURLEncoding.EncodeToString(token)
-	ses := &session{r: r, m: m, proc: proc, portal: portal, granted: granted, config: config, tokenHash: sha256.Sum256([]byte(plain)),
+	ses := &session{r: r, m: m, proc: proc, customer: customer, granted: granted, config: config, tokenHash: sha256.Sum256([]byte(plain)),
 		alerts: newBucket(alertRate, alertBurst), events: newBucket(publishRate, publishBurst), hooks: newBucket(hookRate, hookBurst), starts: newBucket(jobRate, jobBurst)}
-	if !portal {
+	if customer == "" {
 		r.mu.Lock()
 		r.ses = ses
 		r.st.Confinement = string(proc.Level)
@@ -646,7 +659,7 @@ func (r *runner) launch(ctx context.Context, e store.Extension, portal bool) (*s
 	ictx, cancel := context.WithTimeout(ctx, t.Start)
 	var hello protocol.InitializeResult
 	err = ses.conn.call(ictx, protocol.MethodInitialize, protocol.InitializeParams{APIVersion: protocol.Version, CairnVersion: s.Version,
-		ExtensionID: e.ID, Version: e.Version, Token: plain, Permissions: granted, Config: config, TimeZone: s.Zone, Demo: s.Demo, Portal: portal}, &hello)
+		ExtensionID: e.ID, Version: e.Version, Token: plain, Permissions: granted, Config: config, TimeZone: s.Zone, Demo: s.Demo, Portal: customer != ""}, &hello)
 	cancel()
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()

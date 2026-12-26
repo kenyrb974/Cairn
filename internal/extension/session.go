@@ -20,7 +20,7 @@ type session struct {
 	m         *Manifest
 	proc      *sandbox.Process
 	conn      *conn
-	portal    bool // draws the page of one customer: no inventory, no storage
+	customer  string // the only one it knows, when it draws their page
 	granted   []string
 	config    map[string]string
 	tokenHash [sha256.Size]byte
@@ -31,7 +31,6 @@ type session struct {
 	events    *bucket    // sent to other extensions
 	hooks     *bucket    // received from other programs
 	starts    *bucket    // long works
-	storage   sync.Mutex // one write at a time, to count the quota
 	asking    sync.Mutex // one proposal at a time, to count them
 }
 

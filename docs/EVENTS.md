@@ -24,6 +24,7 @@ de son manifeste, si elle a `events:subscribe` **et** la permission du domaine c
 | `backup.completed`, `backup.failed` | une sauvegarde se termine | `Backup` | `inventory:infra` |
 | `service.suspended`, `service.reactivated` | un service change d'état chez la facturation | `Service` | `inventory:customers` |
 | `drift.detected`, `drift.resolved` | une anomalie apparaît, disparaît | `Issue` | `issues:read` |
+| `portal.form` | un client a envoyé un formulaire de cette extension, accepté par elle ; aucune autre ne le reçoit | `customer`, `form` | `portal:form` |
 | `extension.started`, `extension.stopped`, `extension.failed` | une extension change d'état | `extension`, `version` | |
 
 Les formes `Source`, `Server`, `Node`... sont dans [`sdk/protocol`](../sdk/protocol/protocol.go).

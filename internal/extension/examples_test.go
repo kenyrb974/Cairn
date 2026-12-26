@@ -23,6 +23,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/extension/sandbox"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
@@ -125,6 +126,20 @@ func TestExample(t *testing.T) {
 	if out, err := b.sup.API(t.Context(), id, protocol.APIParams{Path: "summary"}); err != nil || string(out) != `{"servers":2,"suspended":1}` {
 		t.Errorf("API: %s %v", out, err)
 	}
+	// A customer answers its form: only their page changes, and the program
+	// that runs all the time is told.
+	b.portalFor(next)
+	e := b.send(id, alice, "contact", map[string]string{"how": "phone", "phone": ""})
+	if e.State != tenant.EntryDone || e.Errors["phone"] == "" {
+		t.Errorf("without a number: %+v", e)
+	}
+	if e = b.send(id, alice, "contact", map[string]string{"how": "phone", "phone": "0102030405"}); !e.Written || len(e.Errors) > 0 {
+		t.Errorf("form: %+v", e)
+	}
+	b.wait(id, "the form in its history", func(store.ExtensionStatus) bool {
+		v, _ := b.st.ExtensionData(t.Context(), id, "history")
+		return strings.Contains(string(v), alice+" phone")
+	})
 	// A setting it refuses is told to the administrator.
 	if err := b.a.Configure(t.Context(), "keny", id, map[string]string{"max_suspended": "-1"}); err != nil {
 		t.Fatal(err)

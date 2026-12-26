@@ -157,8 +157,11 @@ Une extension qui demande la permission `portal:page` ajoute une page au menu de
 environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas de la page.
 
 - Pour chaque client, la console lance le programme une fois de plus, à part. Il ne reçoit que ce que ce client voit déjà et n'a accès ni à
-  l'inventaire, ni à ses données enregistrées, ni aux alertes. Il s'arrête ensuite.
+  l'inventaire, ni aux données enregistrées pour d'autres clients, ni aux alertes. Il s'arrête ensuite.
 - L'espace client lit seulement la page enregistrée pour le client affiché. Il ne lance aucune extension et ne lui parle pas.
+- Avec la permission `portal:form`, la page peut contenir des formulaires. L'espace client dépose l'envoi dans la base (`portal_entries`), et la
+  console le donne à l'extension en une seconde environ. Ce qui a été écrit est effacé dès la réponse ; la réponse disparaît après 24 heures.
+  Chaque envoi est dans le journal d'audit (`client.form`), sans son contenu. Si la console est arrêtée, l'envoi attend 10 minutes puis est abandonné.
 - Seuls les clients qui ont un accès ont une page. Un collaborateur n'en voit aucune : son accès peut être limité à certains services, la
   page ne l'est pas.
 - Éteindre, révoquer ou désinstaller l'extension retire ses pages en quelques secondes. Une page qui n'a pas pu être refaite depuis 24 heures
@@ -168,7 +171,7 @@ environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas 
 
 1. Mets à jour la console et démarre-la une fois : elle prépare `portal_index`, ce que l'espace client lit de l'inventaire.
 2. Mets à jour l'espace client.
-3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index` et de `portal_pages`, l'usage de `portal_sessions`, de `portal_requests` et de `portal_handovers`,
+3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index` et de `portal_pages`, l'usage de `portal_sessions`, de `portal_entries`, de `portal_requests` et de `portal_handovers`,
    et perd la lecture des inventaires entiers.
 
 **Depuis la v0.1.0** : l'espace client refuse maintenant de démarrer avec des réglages dangereux ([la liste](#ce-que-cairn-refuse-en-production)).
@@ -176,7 +179,7 @@ Vérifie-les avant de le mettre à jour. La console enregistre aussi un document
 
 Sans l'étape 3, l'espace client marche encore, mais son compte lit toujours l'inventaire de tous les clients. Les pages d'extensions
 manquent alors si `portal_pages` n'était pas permis, et un redémarrage déconnecte les clients si `portal_sessions` ne l'était pas. Le journal
-de `cairn portal` le dit. Les demandes et les cessions donnent une erreur : relance le script avant
+de `cairn portal` le dit. Les demandes, les cessions et les formulaires d'extensions donnent une erreur : relance le script avant
 de les permettre.
 
 **Revenir en arrière** : une version plus ancienne a besoin de lire les inventaires. Relance le `deploy/mongo-portal.js` de cette version

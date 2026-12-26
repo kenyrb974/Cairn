@@ -2,15 +2,23 @@ package portal
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"net/http"
+	"net/url"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/tenant"
+	"github.com/kenyrb974/cairn/internal/webkit"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
 // Pages of extensions. The console had them drawn, one process for each
 // customer, and saved them (tenant.Page): the portal only reads those of the
-// customer of the current access, never runs an extension nor talks to one.
+// customer of the current access, never runs an extension nor talks to one. A
+// form is left in the database (tenant.Entry), where the console takes it.
 
 // extensionPages: only an owner sees them, and only while the customer can be
 // read. A failure hides them, not the portal: the MongoDB account may date
@@ -34,21 +42,180 @@ func (s *Server) extensionMenu(ctx context.Context, v *visit, lang string) []men
 	return out
 }
 
+const (
+	entryPatience = 8 * time.Second // then the customer comes back later
+	entryEvery    = 200 * time.Millisecond
+)
+
 type extensionData struct {
 	tenant.Page
-	View protocol.View
+	View     protocol.View
+	Versions map[string]string // by form, see formVersion
+	Errors   map[string]msg    // by form and field: "order.size"
+	Problem  msg               // nothing was sent
+	Result   *flash            // of the form
+	Pending  string            // entry with no answer yet
 }
 
 func (s *Server) extensionPage(w http.ResponseWriter, r *http.Request, v *visit) {
-	for _, p := range s.extensionPages(r.Context(), v) {
-		if view, ok := p.Views[s.langOf(r)]; ok && p.Extension == r.PathValue("extension") {
-			title := view.Title
-			if title == "" {
-				title = p.LabelIn(s.langOf(r))
-			}
-			s.render(w, r, http.StatusOK, "extension", v, page{Title: title, Literal: true, Nav: "ext:" + p.Extension, Data: extensionData{p, view}})
-			return
+	d := s.extensionData(r, v)
+	if id := r.URL.Query().Get("envoi"); d != nil && id != "" {
+		// Theirs, or it does not exist.
+		if e, err := s.Store.EntryByID(r.Context(), id); err == nil && e.Customer == v.access.Customer && e.Extension == d.Extension {
+			s.showEntry(d, e)
 		}
 	}
-	s.render(w, r, http.StatusNotFound, "error", v, page{Title: "Page introuvable", Data: "Cette page n'existe pas, ou n'est plus proposée."})
+	s.showExtension(w, r, http.StatusOK, v, d)
+}
+
+// extensionData: nil when this customer has no such page.
+func (s *Server) extensionData(r *http.Request, v *visit) *extensionData {
+	for _, p := range s.extensionPages(r.Context(), v) {
+		if view, ok := p.Views[s.langOf(r)]; ok && p.Extension == r.PathValue("extension") {
+			d := &extensionData{Page: p, View: webkit.CopyForms(view), Versions: map[string]string{}, Errors: map[string]msg{}}
+			for _, b := range d.View.Blocks {
+				if b.Form != nil {
+					d.Versions[b.Form.Name] = formVersion(b.Form)
+				}
+			}
+			return d
+		}
+	}
+	return nil
+}
+
+func (s *Server) showExtension(w http.ResponseWriter, r *http.Request, code int, v *visit, d *extensionData) {
+	if d == nil {
+		s.render(w, r, http.StatusNotFound, "error", v, page{Title: "Page introuvable", Data: "Cette page n'existe pas, ou n'est plus proposée."})
+		return
+	}
+	title := d.View.Title
+	if title == "" {
+		title = d.LabelIn(s.langOf(r))
+	}
+	s.render(w, r, code, "extension", v, page{Title: title, Literal: true, Nav: "ext:" + d.Extension, Data: *d})
+}
+
+// showEntry puts the answer to a form in its page.
+func (s *Server) showEntry(d *extensionData, e tenant.Entry) {
+	if !e.Over(s.Now()) {
+		d.Pending = e.ID
+		return
+	}
+	d.Result = &flash{Tone: "bad", Text: m("Cet envoi n'a pas pu être traité. Vérifiez la page avant de recommencer.")}
+	switch {
+	case e.Written:
+		d.Result.Text = raw(e.Message)
+		if e.Tone != "error" && len(e.Errors) == 0 {
+			d.Result.Tone = "ok"
+			if e.Tone == "warn" {
+				d.Result.Tone = "warn"
+			}
+			if e.Message == "" {
+				d.Result.Text = m("C'est envoyé.")
+			}
+		} else if e.Message == "" {
+			d.Result.Text = m("Corrigez les champs signalés, puis recommencez.")
+		}
+	case english[e.Message] != "":
+		d.Result.Text = m(e.Message)
+	}
+	for name, text := range e.Errors {
+		d.Errors[e.Form+"."+name] = raw(text)
+	}
+}
+
+// inputProblems: the words of webkit.ReadForm, as the portal speaks.
+var inputProblems = map[string]string{
+	"Écris un nombre.":       "Écrivez un nombre.",
+	"Écris une date.":        "Écrivez une date.",
+	"Choisis dans la liste.": "Choisissez dans la liste.",
+}
+
+var errEntries = errors.New("Les envois ne sont pas disponibles pour le moment : contactez-nous")
+
+func (s *Server) extensionSend(w http.ResponseWriter, r *http.Request, v *visit) {
+	d := s.extensionData(r, v)
+	if d == nil {
+		s.showExtension(w, r, 0, v, nil)
+		return
+	}
+	refuse := func(code int, text msg) {
+		d.Problem = text
+		s.showExtension(w, r, code, v, d)
+	}
+	f := webkit.FormOf(&d.View, r.PostFormValue("formulaire"))
+	// What they agreed to is what they saw, hidden fields included.
+	if f == nil || r.PostFormValue("version") != d.Versions[f.Name] {
+		refuse(http.StatusConflict, m("Cette page a changé entre-temps. Relisez-la, puis recommencez."))
+		return
+	}
+	values, problems := webkit.ReadForm(f, func(name string) string { return r.PostFormValue("champ." + name) })
+	for name, text := range problems {
+		if own := inputProblems[text]; own != "" {
+			text = own
+		}
+		d.Errors[f.Name+"."+name] = m(text)
+	}
+	if f.Confirm != "" && r.PostFormValue("confirmation") != "oui" {
+		d.Errors[f.Name+"."] = m("Cochez la case pour donner votre accord")
+	}
+	if len(d.Errors) > 0 {
+		refuse(http.StatusUnprocessableEntity, m("Corrigez les champs signalés, puis recommencez."))
+		return
+	}
+	ctx, now := r.Context(), s.Now().UTC()
+	open, err := s.Store.OpenEntries(ctx, v.access.Customer, now)
+	switch {
+	case err != nil:
+		s.Logf("portal: form of an extension (are the rights of deploy/mongo-portal.js up to date?): %v", err)
+		refuse(http.StatusServiceUnavailable, m(errEntries.Error()))
+		return
+	case open >= tenant.MaxEntriesOpen || !s.entries.Allow(v.access.Customer, now):
+		refuse(http.StatusTooManyRequests, m("Trop d'envois à la suite. Attendez un peu, puis recommencez."))
+		return
+	}
+	e := tenant.Entry{ID: tenant.NewID(), Extension: d.Extension, Customer: v.access.Customer, Form: f.Name, Lang: s.langOf(r), Values: values,
+		State: tenant.EntryWaiting, CreatedAt: now, ExpiresAt: now.Add(tenant.EntryTTL)}
+	err = s.audited(r, v.acc.ID, "client.form", v.access.Customer, "extension "+e.Extension+", formulaire "+e.Form, func(ctx context.Context) error {
+		return s.Store.SendEntry(ctx, e)
+	})
+	if err != nil {
+		s.Logf("portal: form of an extension: %v", err)
+		refuse(http.StatusServiceUnavailable, m(errEntries.Error()))
+		return
+	}
+	if e = s.waitEntry(ctx, e); len(e.Errors) > 0 {
+		// Shown again with what was typed: nothing was done.
+		s.showEntry(d, e)
+		s.showExtension(w, r, http.StatusUnprocessableEntity, v, d)
+		return
+	}
+	s.redirect(w, r, v, "/pages/"+url.PathEscape(d.Extension)+"?envoi="+url.QueryEscape(e.ID), nil)
+}
+
+func (s *Server) waitEntry(ctx context.Context, e tenant.Entry) tenant.Entry {
+	ctx, cancel := context.WithTimeout(ctx, s.patience)
+	defer cancel()
+	t := time.NewTicker(entryEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return e
+		case <-t.C:
+		}
+		if now, err := s.Store.EntryByID(ctx, e.ID); err == nil {
+			if e = now; e.Over(s.Now()) {
+				return e
+			}
+		}
+	}
+}
+
+// formVersion changes with what the form asks or would do.
+func formVersion(f *protocol.Form) string {
+	raw, _ := json.Marshal(f)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:8])
 }
