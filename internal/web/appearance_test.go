@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -123,5 +124,53 @@ func TestDistributionInConsole(t *testing.T) {
 	b.login("keny", testPassword)
 	if _, body := b.get(appearancePath); !strings.Contains(body, "Démo Cloud 2.1.0") || !strings.Contains(body, "celui de la distribution") || !strings.Contains(body, "<title>Apparence · Démo Cloud</title>") {
 		t.Errorf("%.3000s", body)
+	}
+}
+
+// The links customers see: those of the distribution until the console
+// changes them, and the exported distribution carries them on.
+func TestPortalShortcutsInConsole(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, distribution.File), []byte(`{"distribution_version":1,"id":"demo","name":"Démo Cloud","version":"2.1.0",
+		"defaults":{"portal":{"theme":"arcade","mode":"dark","links":[{"label":"Boutique","url":"https://shop.example.com"}]}}}`), 0o644)
+	d, err := distribution.Load(dir, "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, st, _, h := liveServer(t)
+	s.Distribution = d
+	b := &browser{t: t, h: h}
+	b.login("keny", testPassword)
+	if _, body := b.get(portalSet); !strings.Contains(body, `value="https://shop.example.com"`) || !strings.Contains(body, `value="arcade" checked`) {
+		t.Error("the page does not show what the distribution sets")
+	}
+	form := func(theme, label, link string) url.Values {
+		return url.Values{"title": {"T"}, "theme": {theme}, "mode": {"dark"}, "link_label": {label, ""}, "link_url": {link, ""}}
+	}
+	// Saved as it was: still that of the distribution.
+	b.post(portalSet, portalSet, form("arcade", "Boutique", "https://shop.example.com"))
+	if set, _ := st.PortalSettings(t.Context()); set.Theme != "" || set.Mode != "" || set.Links != nil {
+		t.Errorf("not a choice: %+v", set)
+	}
+	if res, _ := b.post(portalSet, portalSet, form("arcade", "Piège", "javascript:alert(1)")); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("script as a link: %d", res.StatusCode)
+	}
+	b.post(portalSet, portalSet, form("foret", "", ""))
+	if set, _ := st.PortalSettings(t.Context()); set.Theme != "foret" || set.Links == nil || len(set.Links) != 0 {
+		t.Errorf("links removed on purpose: %+v", set)
+	}
+	b.post(portalSet, portalSet, form("foret", "Factures", "https://bill.example.com"))
+	_, archive := b.get(appearancePath + "/distribution.zip")
+	z, err := zip.NewReader(strings.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := z.Open(distribution.File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(f)
+	if !strings.Contains(string(raw), "https://bill.example.com") || !strings.Contains(string(raw), `"theme": "foret"`) {
+		t.Errorf("exported: %s", raw)
 	}
 }

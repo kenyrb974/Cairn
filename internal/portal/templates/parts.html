@@ -15,3 +15,5 @@
 {{define "noServices"}}<section class="card"><div class="empty">{{icon "server"}}<p>{{t "Aucun service à afficher ici."}}</p></div></section>{{end}}
 
 {{define "problem"}}{{with say .}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}{{end}}
+
+{{define "noticeText"}}{{if .URL}}<a href="{{.URL}}">{{say .Text}}</a>{{else}}{{say .Text}}{{end}}{{end}}

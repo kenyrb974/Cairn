@@ -281,6 +281,9 @@ type Settings struct {
 	// Handovers lets the owners give a service to another customer: see
 	// Handover.
 	Handovers bool `bson:"handovers,omitempty"`
+	// Links lead to the other sites of the hoster. nil: never chosen, a
+	// distribution may have its own; empty: none is wanted.
+	Links []Shortcut `bson:"links"`
 }
 
 // Panel is where customers open a game panel. Cairn itself may reach it at
@@ -437,6 +440,11 @@ func (s *Settings) Validate() error {
 		panels = append(panels, p)
 	}
 	s.Panels = panels
+	links, err := CleanShortcuts(s.Links)
+	if err != nil {
+		return err
+	}
+	s.Links = links
 	if s.Open && s.PublicURL == "" {
 		return errors.New("Adresse publique : à remplir avant d'ouvrir l'espace client")
 	}

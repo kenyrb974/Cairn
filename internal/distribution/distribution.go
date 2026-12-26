@@ -23,6 +23,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/tasks"
+	"github.com/kenyrb974/cairn/internal/tenant"
 )
 
 const (
@@ -69,6 +70,8 @@ type Defaults struct {
 	TimeZone string          `json:"time_zone,omitempty"` // e.g. "Europe/Paris"
 	Tasks    json.RawMessage `json:"tasks,omitempty"`     // as in tasks.json
 	Menu     *settings.Menu  `json:"menu,omitempty"`      // pages hidden from the menu, and links
+	// Portal is how the customer portal looks, and where it leads.
+	Portal *tenant.Defaults `json:"portal,omitempty"`
 	// Catalogues are the addresses of extension catalogues to offer.
 	Catalogues []string `json:"catalogues,omitempty"`
 }
@@ -221,6 +224,11 @@ func (f Defaults) check(out **tasks.Config) []error {
 			errs = append(errs, fmt.Errorf("defaults.menu : %w Pages qui peuvent être cachées : %s", err, strings.Join(settings.MenuKeys, ", ")))
 		}
 	}
+	if f.Portal != nil {
+		if err := f.Portal.Validate(); err != nil {
+			errs = append(errs, fmt.Errorf("defaults.portal : %w", err))
+		}
+	}
 	if len(f.Tasks) == 0 {
 		return errs
 	}
@@ -296,6 +304,14 @@ func (d *Distribution) Menu() settings.Menu {
 		return settings.Menu{}
 	}
 	return *d.Defaults.Menu
+}
+
+// Portal is what it sets for the customer portal, empty without any.
+func (d *Distribution) Portal() tenant.Defaults {
+	if d == nil || d.Defaults.Portal == nil {
+		return tenant.Defaults{}
+	}
+	return *d.Defaults.Portal
 }
 
 // Lang and TimeZone return other when the distribution sets nothing.

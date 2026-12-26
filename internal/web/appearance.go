@@ -15,6 +15,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/distribution"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
 )
 
 // Appearance: the name, the colour and the logos, and the distribution
@@ -169,6 +170,17 @@ func (s *Server) distributionExport(w http.ResponseWriter, r *http.Request) {
 	def := distribution.Defaults{Lang: s.lang(), TimeZone: s.Loc.String()}
 	if m := s.menu(); len(m.Hidden)+len(m.Links) > 0 {
 		def.Menu = &m
+	}
+	if ts, ok := s.portalStore(); ok {
+		set, err := ts.PortalSettings(r.Context())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		set = set.With(s.Distribution.Portal())
+		if p := (tenant.Defaults{Theme: set.Theme, Mode: set.Mode, Links: set.Links}); p.Theme+p.Mode != "" || len(p.Links) > 0 {
+			def.Portal = &p
+		}
 	}
 	if s.Settings != nil {
 		def.Catalogues = s.catalogueList()

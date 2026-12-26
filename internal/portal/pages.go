@@ -15,10 +15,6 @@ import (
 	"github.com/kenyrb974/cairn/internal/tenant"
 )
 
-func (s *Server) home(w http.ResponseWriter, r *http.Request, v *visit) {
-	http.Redirect(w, r, v.menu()[0].URL, http.StatusSeeOther) // notifications are open to all
-}
-
 // list is the services of the view, none when it could not be read.
 func (v *visit) list() []tenant.Service {
 	if v.view == nil {

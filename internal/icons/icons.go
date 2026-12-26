@@ -29,6 +29,7 @@ var paths = map[string]string{
 	"download":  `<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>`,
 	"search":    `<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>`,
 	"check":     `<path d="M4 12.5 9 17.5 20 6.5"/>`,
+	"menu":      `<path d="M4 7h16M4 12h16M4 17h16"/>`,
 	"x":         `<path d="M6 6l12 12M18 6 6 18"/>`,
 	"clock":     `<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>`,
 	"link":      `<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>`,

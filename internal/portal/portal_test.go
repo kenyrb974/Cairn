@@ -239,7 +239,7 @@ func lacks(t testing.TB, what, body string, not ...string) {
 	}
 }
 
-var pages = []string{"/services", "/statistiques", "/sauvegardes", "/protections", "/collaborateurs", "/notifications", "/compte"}
+var pages = []string{"/", "/services", "/statistiques", "/sauvegardes", "/protections", "/collaborateurs", "/notifications", "/compte"}
 
 // The portal must stay unable to act on the hoster's systems.
 func TestPortalImports(t *testing.T) {
@@ -259,6 +259,7 @@ func TestPages(t *testing.T) {
 	b := newBench(t)
 	alice := b.as("alice")
 	want := map[string][]string{
+		"/":               {"mc-alice", "web-alice", "8.8.4.4:25565", "À regarder", "mc-alice : la dernière sauvegarde a échoué"},
 		"/services":       {"mc-alice", "web-alice", "Suspendu", "8.8.4.4:25565"},
 		"/statistiques":   {"mc-alice", "3,0 Mio", "ne sont pas mesurés"},
 		"/sauvegardes":    {"save-alice-old", "save-alice-new", "Échouée"},
@@ -349,7 +350,7 @@ func TestCollaborator(t *testing.T) {
 		t.Errorf("short password: %d", code)
 	}
 	code, body, at := carol.do("POST", link, url.Values{"name": {"Carol"}, "new": {password}, "again": {password}}, nil)
-	if code != 200 || at != "/services" {
+	if code != 200 || at != "/" {
 		t.Fatalf("join: %d at %s: %s", code, at, body)
 	}
 	contains(t, "services of Carol", body, "web-alice", "Collaborateur")
@@ -406,7 +407,7 @@ func TestSignIn(t *testing.T) {
 	// Open redirects.
 	for _, next := range []string{"https://evil.example/", "//evil.example", `/\evil.example`} {
 		_, _, at := b.visitor().do("POST", "/connexion", url.Values{"email": {"alice@example.net"}, "password": {password}, "next": {next}}, nil)
-		if at != "/services" {
+		if at != "/" {
 			t.Errorf("next %q leads to %s", next, at)
 		}
 	}
@@ -1005,7 +1006,7 @@ func TestTheme(t *testing.T) {
 			t.Errorf("%s: %d", p, code)
 		}
 	}
-	if _, _, at := alice.get("/affichage/light?next=//evil.example"); at != "/services" {
+	if _, _, at := alice.get("/affichage/light?next=//evil.example"); at != "/" {
 		t.Errorf("led to %s", at)
 	}
 }
