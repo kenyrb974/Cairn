@@ -104,6 +104,14 @@ func TestMongoStore(t *testing.T) {
 	if err != nil || len(ev) != 2 || ev[0].Step != store.StepDone {
 		t.Fatalf("audit = %+v, %v", ev, err)
 	}
+	before, err := s.ListAudit(ctx, store.AuditFilter{Target: "x:y:1", Until: ev[1].Time.Add(-time.Millisecond)})
+	if err != nil || len(before) != 0 {
+		t.Errorf("until: %+v, %v", before, err)
+	}
+	intents, err := s.ListAudit(ctx, store.AuditFilter{Step: store.StepIntent, Since: ev[1].Time, Until: ev[1].Time})
+	if err != nil || len(intents) != 1 || intents[0].Step != store.StepIntent {
+		t.Errorf("step and until: %+v, %v", intents, err)
+	}
 
 	// API tokens: hash only, round-trip, revocation.
 	secret, tok, err := store.NewToken("t", []string{store.ScopeInfra}, "t", time.Now(), 0)

@@ -36,7 +36,9 @@ type AuditEvent struct {
 
 type AuditFilter struct {
 	Target string
-	Since  time.Time
+	Step   AuditStep
+	Since  time.Time // this instant included
+	Until  time.Time // this instant included
 	Limit  int
 }
 

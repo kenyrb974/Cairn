@@ -92,7 +92,10 @@ func (s *Store) ListAudit(_ context.Context, f store.AuditFilter) ([]store.Audit
 		if f.Target != "" && e.Target != f.Target {
 			continue
 		}
-		if !f.Since.IsZero() && e.Time.Before(f.Since) {
+		if f.Step != "" && e.Step != f.Step {
+			continue
+		}
+		if !f.Since.IsZero() && e.Time.Before(f.Since) || !f.Until.IsZero() && e.Time.After(f.Until) {
 			continue
 		}
 		out = append(out, e)
