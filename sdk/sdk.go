@@ -41,6 +41,12 @@ type Extension struct {
 	Event func(ctx context.Context, c *Cairn, e protocol.Event) error
 	// Tasks are the scheduled tasks of the manifest, by name.
 	Tasks map[string]func(ctx context.Context, c *Cairn) error
+	// Commands are those of the manifest, by name, typed on the server of
+	// Cairn: cairn extensions run ID NAME ARGS. Each runs in a process of its
+	// own, for five minutes at most, where Start and Stop do not run. It reads
+	// the inventory and the storage, and may use Fetch; an error is shown, and
+	// the command then fails. A nil View shows nothing.
+	Commands map[string]func(ctx context.Context, c *Cairn, args []string) (*protocol.View, error)
 	// PortalForm receives a form of the page Portal draws, in the same kind of
 	// process. Its storage only holds what belongs to this customer.
 	PortalForm func(ctx context.Context, c *Cairn, p protocol.PortalFormParams) (*protocol.FormResult, error)
@@ -198,7 +204,7 @@ func Serve(ctx context.Context, e Extension, r io.Reader, w io.Writer) error {
 			// this loop reads.
 			go func() {
 				var err error
-				if e.Start != nil && !c.Info.Portal {
+				if e.Start != nil && !c.Info.Portal && !c.Info.Command {
 					err = safely(func() error { return e.Start(ctx, c) })
 				}
 				c.answer(m.ID, protocol.InitializeResult{APIVersion: protocol.Version}, err)
@@ -207,7 +213,7 @@ func Serve(ctx context.Context, e Extension, r io.Reader, w io.Writer) error {
 			c.answer(m.ID, nil, &protocol.Error{Code: protocol.CodeInvalidRequest, Message: "initialize first"})
 		case m.Method == protocol.MethodShutdown:
 			go func() {
-				if e.Stop != nil && !c.Info.Portal {
+				if e.Stop != nil && !c.Info.Portal && !c.Info.Command {
 					_ = safely(func() error { e.Stop(ctx, c); return nil })
 				}
 				c.answer(m.ID, struct{}{}, nil)
@@ -281,6 +287,20 @@ func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message,
 		jctx, done := working.add(ctx, p.ID)
 		defer done()
 		return struct{}{}, f(jctx, c, &Job{JobParams: p, c: c})
+	case protocol.MethodCommand:
+		var p protocol.CommandParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, err
+		}
+		f := e.Commands[p.Name]
+		if f == nil {
+			return nil, unknown
+		}
+		v, err := f(ctx, c, p.Args)
+		if v == nil {
+			v = &protocol.View{Blocks: []protocol.Block{}}
+		}
+		return v, err
 	case protocol.MethodJobStop:
 		var p protocol.JobStopParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {

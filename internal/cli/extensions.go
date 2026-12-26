@@ -35,6 +35,7 @@ func init() {
 		cmd("restart", "<id>", "stop and start again", extRestart),
 		cmd("revoke", "<id>", "withdraw the access at once", extRevoke),
 		cmd("config", "<id> [key=value...]", "show or change the settings", extConfig),
+		cmd("run", "<id> [command] [-- arguments]", "run a command of an extension, or list them", extRun),
 		cmd("updates", "", "ask GitHub for newer versions", extUpdates),
 		cmd("update", "<id> [source]", "install the latest version, or the given one", extUpdate),
 		cmd("channel", "<id> [stable|beta|dev]", "show or choose which versions are offered as updates", extChannel),
@@ -56,6 +57,7 @@ func init() {
 // extEnv is what the commands on installed extensions share.
 type extEnv struct {
 	Env
+	s     *session
 	st    extension.Store
 	admin *extension.Admin
 	ctx   context.Context
@@ -97,7 +99,7 @@ func (f *extFlags) open(env Env) (*extEnv, error) {
 		end()
 		return nil, errors.New("this store cannot hold extensions")
 	}
-	return &extEnv{Env: env, st: es, ctx: ctx, actor: who, close: end, admin: s.extensionAdmin(es, env)}, nil
+	return &extEnv{Env: env, s: s, st: es, ctx: ctx, actor: who, close: end, admin: s.extensionAdmin(es, env)}, nil
 }
 
 func (s *session) extensionAdmin(st extension.Store, env Env) *extension.Admin {

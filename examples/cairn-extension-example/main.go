@@ -27,6 +27,7 @@ func main() {
 		Event:      x.event,
 		Tasks:      map[string]func(context.Context, *sdk.Cairn) error{"check": x.check},
 		Jobs:       map[string]func(context.Context, *sdk.Cairn, *sdk.Job) error{"report": report},
+		Commands:   map[string]func(context.Context, *sdk.Cairn, []string) (*protocol.View, error){"servers": servers},
 		Page:       x.page,
 		Form:       x.form,
 		Webhook:    x.webhook,
@@ -109,6 +110,27 @@ func (x *example) event(ctx context.Context, c *sdk.Cairn, e protocol.Event) err
 	}
 	list = append([]seen{{e.Time, e.Type, what}}, list...)
 	return c.Set(ctx, "history", list[:min(len(list), keep)])
+}
+
+// --- command ----------------------------------------------------------------------
+
+// servers answers `cairn extensions run org.cairn.example servers [text]`, in
+// a process that does nothing else.
+func servers(ctx context.Context, c *sdk.Cairn, args []string) (*protocol.View, error) {
+	if len(args) > 1 {
+		return nil, errors.New("one text at most: a part of the name")
+	}
+	list, err := c.Servers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows := [][]string{}
+	for _, s := range list {
+		if len(args) == 0 || strings.Contains(s.Name, args[0]) {
+			rows = append(rows, []string{s.Name, s.Ref})
+		}
+	}
+	return &protocol.View{Blocks: []protocol.Block{{Type: "table", Columns: []string{"Serveur", "Référence"}, Rows: rows}}}, nil
 }
 
 // --- task and alert ---------------------------------------------------------------

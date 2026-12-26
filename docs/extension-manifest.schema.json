@@ -153,7 +153,7 @@
       "maxItems": 40,
       "items": {
         "type": "string",
-        "pattern": "^(inventory:(infra|customers|network|provide|provide-backups|provide-domains)|sources:read|issues:read|events:(subscribe|publish)|webhooks:receive|alerts:publish|actions:propose|tasks:schedule|jobs:run|portal:(page|form)|ui:(page|widget|form)|api:serve|network:[a-z0-9.-]+)$"
+        "pattern": "^(inventory:(infra|customers|network|provide|provide-backups|provide-domains)|sources:read|issues:read|events:(subscribe|publish)|webhooks:receive|alerts:publish|actions:propose|tasks:schedule|jobs:run|cli:command|portal:(page|form)|ui:(page|widget|form)|api:serve|network:[a-z0-9.-]+)$"
       }
     },
     "events": {
@@ -359,6 +359,27 @@
           "resume": {
             "type": "boolean",
             "description": "Run it again by itself after a restart in the middle. Only for a work that does nothing twice."
+          }
+        }
+      }
+    },
+    "commands": {
+      "type": "array",
+      "description": "Commands of `cairn extensions run`; needs cli:command.",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "label"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "What it does, and what it expects."
           }
         }
       }

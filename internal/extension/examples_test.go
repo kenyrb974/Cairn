@@ -126,6 +126,16 @@ func TestExample(t *testing.T) {
 	if out, err := b.sup.API(t.Context(), id, protocol.APIParams{Path: "summary"}); err != nil || string(out) != `{"servers":2,"suspended":1}` {
 		t.Errorf("API: %s %v", out, err)
 	}
+	// A command runs next to it, in a process of its own.
+	if v, err := b.a.Command(t.Context(), b.sup, "keny", id, "servers", []string{"bet"}); err != nil || len(v.Blocks) != 1 || len(v.Blocks[0].Rows) != 1 || v.Blocks[0].Rows[0][0] != "beta" {
+		t.Errorf("command: %+v %v", v, err)
+	}
+	if _, err := b.a.Command(t.Context(), b.sup, "keny", id, "servers", []string{"a", "b"}); err == nil || !strings.Contains(err.Error(), "one text at most") {
+		t.Errorf("command with too many arguments: %v", err)
+	}
+	if _, err := b.a.Command(t.Context(), b.sup, "keny", id, "unknown", nil); err == nil {
+		t.Error("unknown command accepted")
+	}
 	// A customer answers its form: only their page changes, and the program
 	// that runs all the time is told.
 	b.portalFor(next)

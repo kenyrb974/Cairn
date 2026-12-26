@@ -544,7 +544,7 @@ func (r *runner) once(ctx context.Context) error {
 		}
 		r.dataReady = true
 	}
-	ses, end, err := r.launch(ctx, r.ext, "")
+	ses, end, err := r.launch(ctx, r.ext, "", false)
 	if err != nil {
 		return err
 	}
@@ -563,8 +563,9 @@ func portalPerm(p string, granted []string) bool {
 }
 
 // launch checks the package, starts the program and introduces it. The
-// function it returns kills it and waits. A portal process is one more, for one customer.
-func (r *runner) launch(ctx context.Context, e store.Extension, customer string) (*session, func(), error) {
+// function it returns kills it and waits. A portal process is one more, for one
+// customer; so is the one of a command.
+func (r *runner) launch(ctx context.Context, e store.Extension, customer string, command bool) (*session, func(), error) {
 	s, t := r.s, r.s.Timing
 	pkg, ok := Package(e, e.Version)
 	if !ok {
@@ -581,7 +582,7 @@ func (r *runner) launch(ctx context.Context, e store.Extension, customer string)
 		return nil, nil, final(err)
 	}
 	granted := slices.DeleteFunc(slices.Clone(m.Permissions), func(p string) bool {
-		return !slices.Contains(e.Granted, p) || customer != "" && !portalPerm(p, e.Granted)
+		return !slices.Contains(e.Granted, p) || customer != "" && !portalPerm(p, e.Granted) || command && !commandPerm(p)
 	})
 	config, err := openConfig(m, e, s.Secrets)
 	if err != nil {
@@ -666,7 +667,7 @@ func (r *runner) launch(ctx context.Context, e store.Extension, customer string)
 	ictx, cancel := context.WithTimeout(ctx, t.Start)
 	var hello protocol.InitializeResult
 	err = ses.conn.call(ictx, protocol.MethodInitialize, protocol.InitializeParams{APIVersion: protocol.Version, CairnVersion: s.Version,
-		ExtensionID: e.ID, Version: e.Version, Token: plain, Permissions: granted, Config: config, TimeZone: s.Zone, Demo: s.Demo, Portal: customer != ""}, &hello)
+		ExtensionID: e.ID, Version: e.Version, Token: plain, Permissions: granted, Config: config, TimeZone: s.Zone, Demo: s.Demo, Portal: customer != "", Command: command}, &hello)
 	cancel()
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()

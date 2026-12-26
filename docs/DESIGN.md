@@ -463,6 +463,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
   Les refus sont donc ceux de Cairn, dans tous les langages, et un auteur n'a besoin ni de MongoDB ni d'une installation. Écarté : un faux Cairn dans le SDK, dont les règles finiraient par différer.
 - **D91. Canaux d'une extension** (26/12/2026) : le numéro de version dit le canal (`-beta`, `-rc` : bêta ; tout autre suffixe : développement), sans rien de plus à publier. Le choix se fait par extension, au départ `stable`, et n'installe rien.
   Une version non stable que son auteur a oublié de marquer sur GitHub n'est plus proposée au canal stable. Écarté : un canal écrit dans le manifeste, qui pourrait contredire le numéro.
+- **D92. Commandes apportées par une extension** (26/12/2026) : `cairn extensions run` lance le programme une fois de plus, isolé comme les autres, au lieu de demander à `cairn web` : la commande marche même quand il est arrêté, et aucune porte ne s'ouvre entre les deux.
+  Elle perd ce que seul `cairn web` tient (alertes, événements, travaux, propositions). Écarté : des commandes au premier niveau (`cairn boutique`), qu'une version de Cairn pourrait prendre un jour.
 
 Notes techniques sur les adaptateurs :
 

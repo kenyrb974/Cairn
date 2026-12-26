@@ -100,6 +100,7 @@ Pour une première installation en bêta, donne la version : `cairn extensions i
 | `... restart <id>` | arrête et relance |
 | `... revoke <id>` | retire l'accès tout de suite ; il faut approuver de nouveau |
 | `... config <id> [clé=valeur]` | montre ou change les réglages ; `-secret clé` lit un secret sur l'entrée standard, `-forget clé` l'efface |
+| `... run <id> [commande] [-- arguments]` | lance une commande apportée par l'extension, ou liste ses commandes |
 | `... updates` | demande à GitHub s'il y a plus récent |
 | `... update <id> [source]` | met à jour |
 | `... channel <id> [stable\|beta\|dev]` | choisit les versions proposées ([canaux](#canaux)) |

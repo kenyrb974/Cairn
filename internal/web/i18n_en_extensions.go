@@ -101,6 +101,7 @@ var extensionsEN = map[string]string{
 	"Être prévenue de ce qui change, dans les domaines qu'elle peut voir":                                                       "Be told what changes, in the areas it may see",
 	"Envoyer des alertes sur les canaux de Cairn":                                                                               "Send alerts on Cairn's channels",
 	"Travailler à intervalle régulier":                                                                                          "Work at regular intervals",
+	"Ajouter des commandes à cairn, pour qui a accès au serveur de Cairn":                                                       "Add commands to cairn, for whoever has access to the server of Cairn",
 	"Lancer des travaux longs en arrière-plan, un à la fois. Ils se suivent et s'arrêtent dans Opérations":                      "Run long works in the background, one at a time. They are followed and stopped in Operations",
 	"Afficher une page dans la console":                                                                                         "Show a page in the console",
 	"Afficher un bloc sur le tableau de bord":                                                                                   "Show a block on the dashboard",

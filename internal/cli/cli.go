@@ -120,6 +120,10 @@ func Run(args []string, env Env) error {
 		if c.args == "" {
 			return fmt.Errorf("%s: unexpected argument %q", name, fs.Arg(0))
 		}
+		if i := len(args) - fs.NArg() - 1; i >= 0 && args[i] == "--" { // only arguments from there
+			env.Args = append(env.Args, fs.Args()...)
+			break
+		}
 		env.Args = append(env.Args, fs.Arg(0)) // flags may follow
 		args = fs.Args()[1:]
 	}

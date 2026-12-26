@@ -73,6 +73,7 @@ const (
 	MethodPortalForm = "portal.form" // PortalFormParams -> FormResult
 	MethodJob        = "job"         // JobParams; answers at the end of the work
 	MethodJobStop    = "job.stop"    // JobStopParams: end this one soon
+	MethodCommand    = "command"     // CommandParams -> View, shown as text in the terminal
 
 	// About the servers Collect brings. Cairn asks, on the order of a person,
 	// then checks with MethodState.
@@ -165,6 +166,9 @@ type InitializeParams struct {
 	// Portal: this process only draws the page of one customer, then ends.
 	// It has no inventory, no storage, no events and no tasks.
 	Portal bool `json:"portal,omitempty"`
+	// Command: this process only runs one command, then ends. Others of the
+	// same extension run at the same time.
+	Command bool `json:"command,omitempty"`
 }
 
 type InitializeResult struct {
@@ -238,6 +242,12 @@ type WebhookParams struct {
 	Headers map[string]string `json:"headers"` // names in lower case; only those about the message
 	Query   map[string]string `json:"query"`
 	Body    string            `json:"body"` // 128 KiB at most
+}
+
+// CommandParams is a command of the manifest someone typed on the server.
+type CommandParams struct {
+	Name string   `json:"name"`
+	Args []string `json:"args"`
 }
 
 type TaskParams struct {

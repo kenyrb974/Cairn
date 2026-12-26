@@ -25,6 +25,7 @@
     "webhooks:receive",
     "tasks:schedule",
     "jobs:run",
+    "cli:command",
     "alerts:publish",
     "actions:propose",
     "ui:page",
@@ -39,6 +40,7 @@
   "webhooks": [{ "name": "note", "label": "Un logiciel qui envoie des notes" }],
   "tasks": [{ "name": "check", "every": "1h" }],
   "jobs": [{ "name": "report", "label": "Rapport sur les serveurs", "resume": true }],
+  "commands": [{ "name": "servers", "label": "Liste les serveurs dont le nom contient un texte" }],
   "config": [
     { "key": "greeting", "label": "Phrase d'accueil", "type": "string", "default": "Bonjour" },
     { "key": "max_suspended", "label": "Prévenir au-delà de ce nombre de serveurs suspendus", "help": "0 pour ne jamais prévenir", "type": "number", "default": "0" }
@@ -55,6 +57,7 @@
       "Un logiciel qui envoie des notes": "A program that sends notes",
       "Effacer toutes les notes": "Delete all the notes",
       "Rapport sur les serveurs": "Report on the servers",
+      "Liste les serveurs dont le nom contient un texte": "Lists the servers whose name holds a text",
       "Exemple": "Example",
       "Votre résumé": "Your summary",
       "Vous joindre": "Reaching you"
