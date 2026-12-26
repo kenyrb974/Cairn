@@ -461,6 +461,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
   Un lien ne mène qu'à une page déclarée : l'espace client n'appelle pas l'extension, il ne peut pas en dessiner une à la demande. Écarté : des paramètres dans l'adresse.
 - **D90. Créer et essayer une extension** (26/12/2026) : `cairn extensions new` écrit une première extension, `cairn extensions try` la lance avec le vrai superviseur, un stockage en mémoire et un hébergeur inventé.
   Les refus sont donc ceux de Cairn, dans tous les langages, et un auteur n'a besoin ni de MongoDB ni d'une installation. Écarté : un faux Cairn dans le SDK, dont les règles finiraient par différer.
+- **D91. Canaux d'une extension** (26/12/2026) : le numéro de version dit le canal (`-beta`, `-rc` : bêta ; tout autre suffixe : développement), sans rien de plus à publier. Le choix se fait par extension, au départ `stable`, et n'installe rien.
+  Une version non stable que son auteur a oublié de marquer sur GitHub n'est plus proposée au canal stable. Écarté : un canal écrit dans le manifeste, qui pourrait contredire le numéro.
 
 Notes techniques sur les adaptateurs :
 

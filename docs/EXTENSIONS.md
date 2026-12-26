@@ -74,6 +74,19 @@ Pour publier le tien, mets ce fichier à une adresse https :
 Le catalogue lui-même n'est pas signé : qui contrôle son adresse choisit les clés. N'ajoute que ceux en qui tu as confiance.
 Une extension privée se livre plutôt avec une [distribution](DISTRIBUTION.md#extensions-livrées).
 
+## Canaux
+
+Une extension venue de GitHub peut publier des versions pas encore stables. Tu choisis lesquelles Cairn propose, extension par extension : dans sa page, « Versions proposées », ou avec `cairn extensions channel`.
+
+| Canal | Propose | Numéro de version |
+|---|---|---|
+| `stable` (au départ) | les versions stables | `1.2.0` |
+| `beta` | aussi les versions presque prêtes | `1.2.0-beta.1`, `1.2.0-rc.1` |
+| `dev` | tout | `1.2.0-dev.3`, `1.2.0-alpha.1` |
+
+Le canal n'installe rien et ne change pas les contrôles : signature, permissions, retour arrière. Revenir à `stable` garde la version installée jusqu'à une version stable plus récente ; pour revenir avant, `rollback`.
+Pour une première installation en bêta, donne la version : `cairn extensions install github:proprietaire/depot@v1.2.0-beta.1`. Un catalogue installe la dernière version stable.
+
 ## Commandes
 
 | Commande | Effet |
@@ -89,6 +102,7 @@ Une extension privée se livre plutôt avec une [distribution](DISTRIBUTION.md#e
 | `... config <id> [clé=valeur]` | montre ou change les réglages ; `-secret clé` lit un secret sur l'entrée standard, `-forget clé` l'efface |
 | `... updates` | demande à GitHub s'il y a plus récent |
 | `... update <id> [source]` | met à jour |
+| `... channel <id> [stable\|beta\|dev]` | choisit les versions proposées ([canaux](#canaux)) |
 | `... rollback <id>` | revient à la version précédente ; `-restore-data` remet aussi ses données |
 | `... uninstall <id>` | efface programme, réglages, données et journal |
 | `... logs <id>` | dernières lignes du journal |

@@ -504,7 +504,8 @@ cairn extensions pack dist -key ma-cle
 ```
 
 Mets l'archive et son `.sig` dans une version publiée (release) du dépôt GitHub, étiquetée `v1.0.0`. Une archive par plateforme est possible
-si son nom finit par `-linux-amd64.tar.gz`. Publie aussi l'empreinte de ta clé dans le README du dépôt : c'est elle que l'administrateur compare.
+si son nom finit par `-linux-amd64.tar.gz`. Une version `1.1.0-beta.1` ou `1.1.0-dev.1`, cochée « pre-release » sur GitHub, n'est proposée qu'à ceux qui ont choisi ce [canal](EXTENSIONS.md#canaux).
+Publie aussi l'empreinte de ta clé dans le README du dépôt : c'est elle que l'administrateur compare.
 Perdre la clé, c'est ne plus pouvoir mettre à jour : il faudra désinstaller puis réinstaller.
 
 ## Sans le SDK

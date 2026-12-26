@@ -72,6 +72,21 @@
 </div>
 {{end}}
 
+{{if $d.Repo}}
+<section class="card form-card" id="canal">
+  <header class="card-head"><h2>Versions proposées</h2></header>
+  <form class="form" method="post" action="/systeme/extensions/{{$d.ID}}/canal">{{template "csrf" $}}
+    <fieldset class="checks"><legend class="field-label">Mises à jour à chercher dans {{print $d.Repo}}</legend>
+      <label class="check"><input type="radio" name="canal" value="stable"{{if not $d.Channel}} checked{{end}}><span>Stables<span class="sub">Le choix normal.</span></span></label>
+      <label class="check"><input type="radio" name="canal" value="beta"{{if eq $d.Channel "beta"}} checked{{end}}><span>Bêta aussi<span class="sub">Presque prêtes, pour les essayer avant les autres.</span></span></label>
+      <label class="check"><input type="radio" name="canal" value="dev"{{if eq $d.Channel "dev"}} checked{{end}}><span>Toutes, même en développement<span class="sub">Elles peuvent ne pas marcher : seulement sur une installation d'essai.</span></span></label>
+    </fieldset>
+    <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>
+  </form>
+  <p class="hint">{{icon "lock"}}<span>Rien ne s'installe seul. Revenir aux stables garde la version installée jusqu'à une version stable plus récente.</span></p>
+</section>
+{{end}}
+
 {{if $d.Hooks}}
 <section class="card flush" id="adresses">
   <header class="card-head"><h2>Messages d'autres logiciels</h2></header>

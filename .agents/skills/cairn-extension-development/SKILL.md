@@ -68,6 +68,7 @@ ne l'affiche pas et ne la mets pas dans un dépôt. Publier une version sur GitH
 |---|---|
 | Manifeste et compatibilité | `internal/extension/manifest.go`, `docs/extension-manifest.schema.json` |
 | Création et essai pour les auteurs | `internal/extension/project.go`, `internal/extension/tryout.go`, `internal/cli/extension_author.go` |
+| Canaux de mise à jour, versions GitHub | `internal/extension/channel.go`, `internal/extension/github.go` |
 | Dépendances et incompatibilités | `internal/extension/relations.go` |
 | Liste fermée des permissions | `internal/extension/perms.go` |
 | Installation, approbation, réglages, retour arrière (`Admin`) | `internal/extension/admin.go` |

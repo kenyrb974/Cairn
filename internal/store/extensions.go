@@ -30,6 +30,9 @@ type Extension struct {
 	// Pending is an installed update that asks for more permissions: it
 	// waits for an approval while Version keeps running.
 	Pending string `json:"pending,omitempty" bson:"pending,omitempty"`
+	// Channel is which published versions are offered as updates: "" for
+	// the stable ones, beta or dev.
+	Channel string `json:"channel,omitempty" bson:"channel,omitempty"`
 
 	// RestoreData: before the next start, put back the data saved when
 	// Version was replaced.

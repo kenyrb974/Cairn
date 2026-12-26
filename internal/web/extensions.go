@@ -99,10 +99,13 @@ type extUpdates struct {
 }
 
 type extUpdate struct {
-	from string // version installed when asked
+	from string // updateKey when asked
 	rel  *extension.Release
 	err  string
 }
+
+// updateKey changes when what was found is no longer an update.
+func updateKey(e store.Extension) string { return cmp.Or(e.Pending, e.Version) + " " + e.Channel }
 
 func (u *extUpdates) set(id string, x extUpdate) {
 	u.mu.Lock()
@@ -116,7 +119,7 @@ func (u *extUpdates) set(id string, x extUpdate) {
 func (u *extUpdates) of(e store.Extension) extUpdate {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if x := u.m[e.ID]; x.from == cmp.Or(e.Pending, e.Version) {
+	if x := u.m[e.ID]; x.from == updateKey(e) {
 		return x
 	}
 	return extUpdate{}
@@ -272,7 +275,7 @@ func (s *Server) extensionUpdates(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	found := 0
 	for _, e := range list {
-		x := extUpdate{from: cmp.Or(e.Pending, e.Version)}
+		x := extUpdate{from: updateKey(e)}
 		if x.rel, err = s.github().Newer(ctx, e); err != nil {
 			x.err = err.Error()
 		}
@@ -335,8 +338,9 @@ type extensionData struct {
 	Automatic   []autoRow // actions that can do without a person
 	AutoPerHour int
 	AutoMax     int
-	DataCopy    bool // a rollback can restore the data
-	Waiting     int  // events not delivered yet
+	Repo        string // where its updates are published
+	DataCopy    bool   // a rollback can restore the data
+	Waiting     int    // events not delivered yet
 	Failed      []store.ExtensionEvent
 	Error       string
 	// Approval only: the version to approve and exactly what it asks for.
@@ -360,6 +364,7 @@ func (s *Server) extensionData(ctx context.Context, id, lang string) (*extension
 	d.Confined = d.Status.Confinement == string(sandbox.Confined)
 	d.MemoryMax, d.CPUMax = m.MemoryBytes(), m.CPUPercent()
 	d.DataCopy = d.Previous != "" && s.Extensions.HasDataCopy(d.Extension)
+	d.Repo = extension.RepoOf(d.Extension)
 	d.ask(m, nil)
 	for _, x := range m.Webhooks {
 		d.Hooks = append(d.Hooks, hookRow{x, d.Extension.Hooks[x.Name] != ""})
@@ -559,6 +564,12 @@ func (s *Server) extensionAct(w http.ResponseWriter, r *http.Request) {
 			values[f.Key] = v
 		}
 		err, done = a.Configure(ctx, actor, id, values), "Réglages enregistrés."
+	case "canal":
+		channel := r.PostFormValue("canal")
+		if channel == "stable" {
+			channel = extension.ChannelStable
+		}
+		err, done, to = a.SetChannel(ctx, actor, id, channel), "Canal enregistré. Cherche les mises à jour pour voir ce qu'il propose.", to+"#canal"
 	case "effacer-secret":
 		err, done, to = a.ForgetSecret(ctx, actor, id, r.PostFormValue("nom")), "Secret effacé.", to+"#secrets"
 	case "droits":

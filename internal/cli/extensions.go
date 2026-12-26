@@ -37,6 +37,7 @@ func init() {
 		cmd("config", "<id> [key=value...]", "show or change the settings", extConfig),
 		cmd("updates", "", "ask GitHub for newer versions", extUpdates),
 		cmd("update", "<id> [source]", "install the latest version, or the given one", extUpdate),
+		cmd("channel", "<id> [stable|beta|dev]", "show or choose which versions are offered as updates", extChannel),
 		cmd("rollback", "<id>", "go back to the version before the last update", extRollback),
 		cmd("uninstall", "<id>", "remove with settings and data (asks for confirmation)", extUninstall),
 		cmd("logs", "<id>", "last lines of the journal", extLogs),
@@ -242,6 +243,7 @@ func extInfo(fs *flag.FlagSet) func(Env) error {
 		row("Version", x.Version)
 		row("Version précédente", x.Previous)
 		row("En attente", x.Pending)
+		row("Canal", x.Channel)
 		row("État", extension.StateLabel(state))
 		row("Détail", st.Detail)
 		if extension.Alive(st, now) {
@@ -494,6 +496,28 @@ func extUpdate(fs *flag.FlagSet) func(Env) error {
 			return nil
 		}
 		return e.report(f.install(e, "github:"+rel.Repo+"@"+rel.Tag, x.ID))
+	})
+}
+
+func extChannel(fs *flag.FlagSet) func(Env) error {
+	return withExt(fs, 1, 2, func(e *extEnv) error {
+		x, _, err := e.read(e.Args[0])
+		if err != nil {
+			return err
+		}
+		if len(e.Args) == 1 {
+			e.say("%s", firstNonEmpty(x.Channel, "stable"))
+			return nil
+		}
+		channel := e.Args[1]
+		if channel == "stable" {
+			channel = extension.ChannelStable
+		}
+		if err := e.admin.SetChannel(e.ctx, e.actor, x.ID, channel); err != nil {
+			return err
+		}
+		e.say("Canal %s enregistré. Rien n'est installé : cairn extensions updates", e.Args[1])
+		return nil
 	})
 }
 

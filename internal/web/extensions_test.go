@@ -651,6 +651,9 @@ func TestExtensionFromGitHub(t *testing.T) {
 		}
 		tag := latest
 		switch r.URL.Path {
+		case "/repos/kenyrb974/demo/releases":
+			w.Write([]byte(`[{"tag_name":"v1.3.0-beta.2","assets":[{"name":"a.tar.gz"}]}]`))
+			return
 		case "/repos/kenyrb974/demo/releases/latest":
 		case "/repos/kenyrb974/demo/releases/tags/v1.0.0", "/repos/kenyrb974/demo/releases/tags/v1.1.0":
 			tag = path.Base(r.URL.Path)
@@ -702,6 +705,18 @@ func TestExtensionFromGitHub(t *testing.T) {
 	}
 	if _, body := b.get(extensionsPath); strings.Contains(body, "disponible</span>") {
 		t.Error("the update is still offered")
+	}
+
+	if res, _ := b.post(page, page+"/canal", url.Values{"canal": {"beta"}}); res.StatusCode != http.StatusSeeOther {
+		t.Errorf("channel: %d", res.StatusCode)
+	}
+	b.post(extensionsPath, extensionsPath+"/mises-a-jour", url.Values{})
+	if _, body := b.get(page); !strings.Contains(body, "1.3.0-beta.2 disponible") || !strings.Contains(body, `value="beta" checked`) {
+		t.Error("the beta is not offered")
+	}
+	b.post(page, page+"/canal", url.Values{"canal": {"stable"}})
+	if _, body := b.get(page); strings.Contains(body, "beta.2 disponible") {
+		t.Error("the beta is still offered to a stable installation")
 	}
 }
 

@@ -126,31 +126,74 @@ func (g *GitHub) small(ctx context.Context, address, accept string, max int64) (
 	return b, err
 }
 
+type release struct {
+	Tag    string  `json:"tag_name"`
+	Page   string  `json:"html_url"`
+	Draft  bool    `json:"draft"`
+	Assets []asset `json:"assets"`
+}
+
+func (g *GitHub) ask(ctx context.Context, repo, path string, out any) error {
+	api := g.API
+	if api == "" {
+		api = "https://api.github.com"
+	}
+	raw, err := g.small(ctx, api+"/repos/"+repo+path, "application/vnd.github+json", 8<<20)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("réponse de GitHub illisible : %w", err)
+	}
+	return nil
+}
+
 // Release finds a version, the latest one when tag is empty.
 func (g *GitHub) Release(ctx context.Context, repo, tag string) (*Release, error) {
 	if r, t, ok := ParseGitHub(repo + "@" + tag); !ok || r != repo || t != tag {
 		return nil, fmt.Errorf("dépôt %q invalide : attendu propriétaire/dépôt", repo)
 	}
-	api := g.API
-	if api == "" {
-		api = "https://api.github.com"
-	}
-	address := api + "/repos/" + repo + "/releases/latest"
+	path := "/releases/latest"
 	if tag != "" {
-		address = api + "/repos/" + repo + "/releases/tags/" + url.PathEscape(tag)
+		path = "/releases/tags/" + url.PathEscape(tag)
 	}
-	raw, err := g.small(ctx, address, "application/vnd.github+json", 4<<20)
-	if err != nil {
+	var doc release
+	if err := g.ask(ctx, repo, path, &doc); err != nil {
 		return nil, err
 	}
-	var doc struct {
-		Tag    string  `json:"tag_name"`
-		Page   string  `json:"html_url"`
-		Assets []asset `json:"assets"`
+	return doc.forHere(repo)
+}
+
+// latest finds the highest version a channel takes, among the last
+// releases. Nil when there is none.
+func (g *GitHub) latest(ctx context.Context, repo, channel string) (*Release, error) {
+	if channel == ChannelStable {
+		return g.Release(ctx, repo, "")
 	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, fmt.Errorf("réponse de GitHub illisible : %w", err)
+	if r, t, ok := ParseGitHub(repo); !ok || r != repo || t != "" {
+		return nil, fmt.Errorf("dépôt %q invalide : attendu propriétaire/dépôt", repo)
 	}
+	var list []release
+	if err := g.ask(ctx, repo, "/releases?per_page=30", &list); err != nil {
+		return nil, err
+	}
+	var best *release
+	var high Semver
+	for i, r := range list {
+		v, err := ParseSemver(strings.TrimPrefix(r.Tag, "v"))
+		if err != nil || r.Draft || !follows(channel, v) || best != nil && v.Compare(high) <= 0 {
+			continue
+		}
+		best, high = &list[i], v
+	}
+	if best == nil {
+		return nil, nil
+	}
+	return best.forHere(repo)
+}
+
+func (doc release) forHere(repo string) (*Release, error) {
+	var err error
 	rel := &Release{Repo: repo, Tag: doc.Tag, Page: doc.Page}
 	if v, err := ParseSemver(strings.TrimPrefix(doc.Tag, "v")); err == nil {
 		rel.Version = v.String()
@@ -265,20 +308,23 @@ func RepoOf(e store.Extension) string {
 // ErrNoRepo: no repository to ask for updates.
 var ErrNoRepo = errors.New("elle n'indique aucun dépôt GitHub : installe la nouvelle version à partir de son archive")
 
-// Newer returns the latest release when it is newer than what is
+// Newer returns the latest release of its channel when it is newer than what is
 // installed, waiting versions included. Nil: up to date.
 func (g *GitHub) Newer(ctx context.Context, e store.Extension) (*Release, error) {
 	repo := RepoOf(e)
 	if repo == "" {
 		return nil, ErrNoRepo
 	}
-	rel, err := g.Release(ctx, repo, "")
-	if err != nil {
+	rel, err := g.latest(ctx, repo, e.Channel)
+	if rel == nil || err != nil {
 		return nil, err
 	}
 	there, err := ParseSemver(rel.Version)
 	if err != nil {
 		return nil, fmt.Errorf("le nom de la dernière version publiée (%s) n'est pas un numéro de version", cut(rel.Tag, 40))
+	}
+	if !follows(e.Channel, there) { // the author did not mark it as a pre-release
+		return nil, fmt.Errorf("la dernière version publiée (%s) n'est pas une version stable. Pour l'avoir quand même, choisis le canal bêta ou développement", rel.Version)
 	}
 	for _, v := range []string{e.Version, e.Pending} {
 		if here, err := ParseSemver(v); err == nil && there.Compare(here) <= 0 {
