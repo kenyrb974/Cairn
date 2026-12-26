@@ -1,0 +1,53 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "formError" $d.Problem}}
+<div class="grid grid-2-1">
+  <section class="card">
+    <header class="card-head"><h2>Le serveur à copier</h2></header>
+    <form class="form" method="get" action="/infra/transferts/creer">
+      <label class="field"><span class="field-label">Copier</span>
+        <select name="source" required><option value="">Choisir</option>{{range $d.From}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
+      <div class="toolbar"><button class="btn{{if $d.Plan}} btn-ghost{{end}}" type="submit">Vérifier</button></div>
+    </form>
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>Ce qui va se passer</h2></header>
+    <ol class="steps">
+      <li><strong>Un nouveau serveur</strong> sur le même panel, pour le même client, avec le même type de jeu et les mêmes variables. Le panel l'installe.</li>
+      <li><strong>La copie</strong> des fichiers, puis la comparaison de chacun.</li>
+      <li><strong>Ta décision</strong> : garder, ou vider le nouveau serveur.</li>
+    </ol>
+    <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur de départ. Cairn ne supprime jamais un serveur, même celui qu'il vient de créer.</p>
+  </section>
+</div>
+{{if and $d.Plan (not $d.Problem)}}
+<section class="card">
+  <header class="card-head"><h2>Le nouveau serveur</h2><span class="badge badge-info">Lu à l'instant sur le panel</span></header>
+  {{if ne $d.Source.Power "offline"}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Le serveur de départ tourne : ce qui change pendant sa sauvegarde peut manquer. Arrête-le d'abord sur son panel pour une copie exacte.</div></div>{{end}}
+  {{template "formError" $d.Refused}}
+  <form class="form" method="post" action="/infra/transferts/creer">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="source" value="{{$d.FromRef}}">
+    <label class="field"><span class="field-label">Nom</span>
+      <input name="name" value="{{print $d.Name}}" maxlength="191" autocomplete="off" required></label>
+    <label class="field"><span class="field-label">Machine</span>
+      <select name="node" required><option value="">Choisir</option>{{range $d.Nodes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{tr .Label}}</option>{{end}}</select>
+      <span class="sub">Cairn y prend les premiers ports libres : {{$d.Ports}}.</span></label>
+    <label class="field"><span class="field-label">Mémoire, en Mio (0 : sans limite)</span>
+      <input type="number" name="memory" min="0" step="1" value="{{print $d.Memory}}" required></label>
+    <label class="field"><span class="field-label">Disque, en Mio (0 : sans limite)</span>
+      <input type="number" name="disk" min="0" step="1" value="{{print $d.Disk}}" required>
+      <span class="sub">Le serveur de départ occupe {{size $d.Source.DiskUsed}}.</span></label>
+    <label class="field"><span class="field-label">Processeur, en % d'un cœur (0 : sans limite)</span>
+      <input type="number" name="cpu" min="0" step="1" value="{{print $d.CPU}}" required></label>
+    {{template "scheduleChoice" $d.Setup}}
+    {{template "databaseChoice" $d.Setup.Databases}}
+    {{template "copyOptions" $d.Options}}
+    <p class="hint">{{icon "archive"}}Il pourra garder au moins deux sauvegardes, même si celui de départ en a moins : la copie en a besoin.</p>
+    <label class="field"><span class="field-label">Retape l'identifiant du serveur à copier : <strong class="mono">{{$d.Confirm}}</strong></span>
+      <input name="confirm" autocomplete="off" spellcheck="false" required></label>
+    <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "plus"}}Créer le serveur et copier</button><a class="btn btn-ghost" href="/infra/transferts">Annuler</a></div>
+  </form>
+</section>
+{{end}}
+{{end}}

@@ -5,7 +5,7 @@ Dans la console : **Technique › Transferts**, ou « Copier sur un autre serveu
 
 ## Avant
 
-- Crée le serveur de destination sur son panel, avec le même type de jeu et la même version. Laisse-le **éteint**.
+- Crée le serveur de destination sur son panel, avec le même type de jeu et la même version. Laisse-le **éteint**. Sur le même panel, Cairn peut aussi [le faire créer](#cloner-ou-copier-dans-un-nouveau-serveur).
 - Ajoute la **clé client** d'un administrateur dans la configuration de chaque panel (la même que pour redémarrer).
 - Il faut pouvoir garder une sauvegarde de plus au départ et deux à l'arrivée. Pterodactyl en accepte souvent deux par serveur toutes les dix minutes.
 - Cairn doit joindre les nodes eux-mêmes, pas seulement le panel : les fichiers passent par lui. Il lui faut jusqu'à 576 Mo libres dans son dossier temporaire, par copie en cours, et il le vérifie.
@@ -83,12 +83,27 @@ Un serveur ne sert qu'à une opération à la fois. Pendant une copie ou un expo
 
 Si Cairn est tué net, ses serveurs restent réservés deux minutes au plus.
 
+## Cloner, ou copier dans un nouveau serveur
+
+« Cloner… » sur la fiche d'un serveur, ou « copie dans un nouveau serveur » dans le formulaire de copie. Cela sert à changer de machine, à préparer un environnement d'essai, ou à garder un double.
+
+Cairn fait créer le serveur par le panel, attend son installation, puis copie comme d'habitude. Tu choisis son nom, sa machine, sa mémoire, son disque et son processeur.
+
+- **Même panel, même client, même type de jeu.** La commande de démarrage, l'image et toutes les variables sont reprises, même celles réservées à l'administration.
+- **Les ports changent** : Cairn prend les premiers ports libres de la machine, autant qu'au départ, sur la même adresse IP si possible. Une variable qui contient un port du départ reçoit celui qui le remplace. Un port écrit dans un fichier est à changer toi-même ; la page donne l'ancien et le nouveau.
+- Cairn refuse si la machine n'a plus assez de mémoire, de disque ou de ports à donner.
+- Le nouveau serveur peut garder au moins deux sauvegardes, la copie en a besoin.
+- Il arrive éteint. **Revenir en arrière le vide, sans le supprimer** : Cairn ne supprime jamais un serveur. Fais-le sur le panel s'il ne sert plus.
+- La facturation n'est pas touchée. Un clone gardé n'est lié à aucun service tant que tu ne le relies pas : Cairn le signale comme serveur sans service.
+
+Il faut une clé Application qui peut **écrire** les serveurs, comme pour suspendre.
+
 ## Ce que Cairn ne fait pas
 
 - Copier les bases PostgreSQL ou MongoDB : aucun panel relié à Cairn ne sait en créer. Une base installée dans les fichiers du serveur, comme SQLite, est copiée avec eux.
 - Changer les réglages des plugins : le nouveau nom et le nouveau mot de passe d'une base copiée sont à y écrire toi-même.
 - Copier les bases d'un serveur importé d'un autre hébergeur : Cairn dit combien il y en a ; exporte-les depuis phpMyAdmin ou avec `mysqldump`.
-- Copier les ports, la commande de démarrage ou l'image Docker : c'est le panel qui les donne au nouveau serveur.
+- Copier les ports, la commande de démarrage ou l'image Docker vers un serveur qui existe déjà : c'est le panel qui les lui donne.
 - Changer un nom de domaine, supprimer l'ancien serveur : c'est à toi.
 - Envoyer un fichier qui, compressé, dépasse la limite d'envoi du node (« Upload Size ») : augmente-la.
 

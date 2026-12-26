@@ -46,6 +46,8 @@ func (s *Server) transferRoutes(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET "+transfersPath+"/nouveau", s.writer(p, s.transferNew))
 	mux.HandleFunc("POST "+transfersPath+"/nouveau", s.writer(p, s.transferStart))
+	mux.HandleFunc("GET "+buildPath, s.writer(p, s.buildNew))
+	mux.HandleFunc("POST "+buildPath, s.writer(p, s.buildStart))
 	if s.canImport() {
 		mux.HandleFunc("GET "+importPath, s.writer(p, s.importNew))
 		mux.HandleFunc("POST "+importPath, s.writer(p, s.importStart))
@@ -177,7 +179,7 @@ func (s *Server) moving(ctx context.Context, j store.Job, state string) (*moving
 		return nil, err
 	}
 	m := &moving{s: s, t: t}
-	if m.dst, err = s.place(ctx, inv, t.To); err != nil {
+	if m.dst, err = s.target(ctx, inv, t); err != nil {
 		return nil, fmt.Errorf("serveur de destination : %w", err)
 	}
 	if m.src, err = s.source(ctx, inv, t); err != nil && state == store.TransferCopying {
@@ -190,6 +192,26 @@ func (s *Server) moving(ctx context.Context, j store.Job, state string) (*moving
 		m.slowSrc = limit.Source(m.src)
 	}
 	return m, nil
+}
+
+// target finds where it goes. One Cairn just made is not in the inventory.
+func (s *Server) target(ctx context.Context, inv *core.Inventory, t store.Transfer) (core.Place, error) {
+	if !t.Built || slices.ContainsFunc(inv.Servers, func(x core.Server) bool { return x.Ref.String() == t.To }) {
+		return s.place(ctx, inv, t.To)
+	}
+	i := slices.IndexFunc(inv.Servers, func(x core.Server) bool { return x.Ref.String() == t.From })
+	if i < 0 {
+		return nil, errors.New("ce serveur n'est plus dans l'inventaire")
+	}
+	b, ok := s.builder(inv.Servers[i].Ref) // both are on the same panel
+	if !ok {
+		return nil, errNoOperator
+	}
+	srv, err := b.Server(ctx, t.To[strings.LastIndex(t.To, ":")+1:])
+	if err != nil {
+		return nil, err
+	}
+	return b.Place(ctx, srv)
 }
 
 // source finds what is copied: nil with an error.
@@ -274,7 +296,11 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 	if err != nil {
 		return nil, err
 	}
-	steps := []jobs.Step{
+	var steps []jobs.Step
+	if m.t.Built {
+		steps = append(steps, m.step(j, "install", "Attendre l'installation du nouveau serveur", m.installed))
+	}
+	steps = append(steps,
 		m.step(j, "check", "Vérifier les deux serveurs", func(ctx context.Context, p *jobs.Progress) error {
 			src, dst, err := m.states(ctx)
 			if err != nil {
@@ -298,7 +324,7 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 			return m.snapshot(ctx, m.dst, &m.t.Before, "Cairn : avant la copie")
 		}),
 		m.step(j, "copy", "Copier les fichiers (Mo)", m.copy),
-	}
+	)
 	if m.t.Setup() {
 		steps = append(steps, m.step(j, "setup", "Reprendre les réglages du serveur", m.copySetup))
 	}
@@ -546,8 +572,9 @@ func (s *Server) transfersPage(w http.ResponseWriter, r *http.Request) {
 
 type transferForm struct {
 	From, To []option
-	Import   bool // a server of another provider can be copied too
-	Plan     bool // both are chosen
+	BuildURL string // to copy into a server that does not exist yet
+	Import   bool   // a server of another provider can be copied too
+	Plan     bool   // both are chosen
 	FromRef  string
 	ToRef    string
 	FromName string
@@ -561,13 +588,17 @@ type transferForm struct {
 	Refused  string // it can, but what was sent was not accepted
 }
 
+func serverLabel(x core.Server) string {
+	return firstNonEmpty(x.Name, x.Ref.ID) + " · " + x.Ref.Instance + " n° " + x.Ref.ID
+}
+
 // movable lists the servers Cairn can copy, or copy over.
 func (s *Server) movable(inv *core.Inventory, selected string) []option {
 	var out []option
 	for _, x := range inv.Servers {
 		if _, ok := s.mover(x.Ref); ok {
 			ref := x.Ref.String()
-			out = append(out, option{Value: ref, Label: firstNonEmpty(x.Name, x.Ref.ID) + " · " + x.Ref.Instance + " n° " + x.Ref.ID, Selected: ref == selected})
+			out = append(out, option{Value: ref, Label: serverLabel(x), Selected: ref == selected})
 		}
 	}
 	return out
@@ -575,7 +606,10 @@ func (s *Server) movable(inv *core.Inventory, selected string) []option {
 
 // transferForm: posted is nil when the form opens.
 func (s *Server) transferForm(ctx context.Context, inv *core.Inventory, from, to string, posted url.Values) transferForm {
-	d := transferForm{FromRef: from, ToRef: to, From: s.movable(inv, from), To: s.movable(inv, to), Import: s.canImport(), Options: typedOptions(posted)}
+	d := transferForm{FromRef: from, ToRef: to, From: s.movable(inv, from), To: s.movable(inv, to), Import: s.canImport(), Options: typedOptions(posted), BuildURL: buildPath}
+	if from != "" {
+		d.BuildURL += "?source=" + url.QueryEscape(from)
+	}
 	for i, x := range d.From {
 		if x.Selected {
 			d.FromName = x.Label

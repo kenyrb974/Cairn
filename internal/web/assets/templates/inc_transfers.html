@@ -10,3 +10,7 @@
         <input type="datetime-local" name="start_at" value="{{print .StartAt}}">
         <span class="sub">Le serveur de destination doit être arrêté à ce moment-là. Tu peux annuler d'ici là.</span></label>
     </details>{{end}}
+{{define "scheduleChoice"}}{{$d := .}}{{with $d.Schedules}}<label class="check"><input type="checkbox" name="schedules" value="1"{{if $d.Carry}} checked{{end}}><span>Reprendre les tâches planifiées<span class="sub">{{range $i, $n := .}}{{if $i}}, {{end}}{{print $n}}{{end}}. Elles restent en pause jusqu'à ta décision.</span></span></label>{{end}}{{end}}
+{{define "databaseChoice"}}{{with .}}<fieldset class="checks"><legend class="field-label">Bases de données à copier</legend>
+      {{range .}}<label class="check"><input type="checkbox" name="database" value="{{print .Name}}"{{if .Checked}} checked{{end}}{{if and .Problem (not .Checked)}} disabled{{end}}><span><span class="mono">{{print .Name}}</span>{{with .Problem}}<span class="sub">{{.}}</span>{{end}}</span></label>{{end}}
+      <p class="hint">Chacune va dans une nouvelle base du serveur de destination, avec un autre nom, un autre compte et un autre mot de passe : il faudra les écrire dans les réglages des plugins.</p></fieldset>{{end}}{{end}}

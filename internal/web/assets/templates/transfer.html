@@ -10,9 +10,12 @@
     {{with $d.StartAt}}<div><dt>Départ prévu</dt><dd>{{datetime .}}</dd></div>{{end}}
     {{with $d.Rate}}<div><dt>Vitesse maximale</dt><dd>{{tr (printf "%d Mo/s" .)}}</dd></div>{{end}}
     {{with $d.Skip}}<div><dt>Laissé de côté</dt><dd>{{range $i, $n := .}}{{if $i}}, {{end}}<span class="mono">{{print $n}}</span>{{end}}</dd></div>{{end}}
+    {{with $d.Ports}}<div><dt>Ports</dt><dd>{{range $i, $p := .}}{{if $i}}, {{end}}<span class="mono">{{print $p.From}} → {{print $p.To}}</span>{{end}}</dd></div>{{end}}
     {{with $d.DecidedBy}}<div><dt>Décidé par</dt><dd>{{print .}}</dd></div>{{end}}
   </dl>
 </section>
+{{if $d.Built}}{{if eq $state "returned"}}<div class="banner banner-warn">{{icon "alert"}}<div>Le serveur créé pour cette copie existe toujours. Supprime-le sur le panel s'il ne sert plus.</div></div>
+{{else if $d.Ports}}<div class="banner banner-info">{{icon "globe"}}<div>Le nouveau serveur a ses propres ports. Vérifie ceux qui sont écrits dans les fichiers de réglages des plugins, puis change l'adresse que tes clients utilisent.</div></div>{{end}}{{end}}
 {{with $d.Job}}
 <section class="card flush">
   <header class="card-head"><h2>Étapes</h2><a href="/operations/{{pathEsc .ID}}">Suivre, arrêter ou reprendre l'opération</a></header>

@@ -35,6 +35,10 @@ type Transfer struct {
 	Rate    int             `json:"rate,omitempty" bson:"rate,omitempty"`
 	StartAt *time.Time      `json:"start_at,omitempty" bson:"start_at,omitempty"`
 	Report  *TransferReport `json:"report,omitempty" bson:"report,omitempty"`
+	// Built: Cairn asked for the target, for this copy. Ports are the ones of
+	// the source, then of the target, in the same order.
+	Built bool            `json:"built,omitempty" bson:"built,omitempty"`
+	Ports []TransferPorts `json:"ports,omitempty" bson:"ports,omitempty"`
 	// Undo puts them back, sealed: it holds values. Erased at the end.
 	Undo string         `json:"-" bson:"undo,omitempty"`
 	Left []TransferLeft `json:"left,omitempty" bson:"left,omitempty"` // to do by hand
@@ -66,6 +70,12 @@ type TransferReport struct {
 	Special      int                `json:"special,omitempty" bson:"special,omitempty"`     // sockets, devices
 	Databases    int                `json:"databases,omitempty" bson:"databases,omitempty"` // of the source
 	Copied       []TransferDatabase `json:"copied,omitempty" bson:"copied,omitempty"`
+}
+
+// TransferPorts is a port that changed with the server.
+type TransferPorts struct {
+	From int `json:"from" bson:"from"`
+	To   int `json:"to" bson:"to"`
 }
 
 // TransferDatabase is one that was copied: its new name and address have to

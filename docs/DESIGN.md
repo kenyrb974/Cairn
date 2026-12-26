@@ -440,6 +440,9 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
 - **D83. Bases d'un serveur copié : par le protocole MySQL, dans une nouvelle base** (26/12/2026) : le panel donne l'accès d'une base, pas son contenu. Cairn s'y connecte avec le compte du serveur, lit dans une transaction figée, écrit dans une base neuve, puis relit les deux côtés et compare une empreinte par table, sans dépendre de l'ordre des lignes.
   Troisième dépendance directe : `github.com/go-sql-driver/mysql`, pilote courant, sans rien d'autre qu'une petite bibliothèque de chiffrement. Écarté : lancer `mysqldump` et `mysql`. Il faudrait les installer partout, et leur client exécute des commandes trouvées dans le texte qu'on lui donne, alors que le nom d'une table ou un commentaire est écrit par le client.
   Chaque base créée est notée, chiffrée, avant d'être remplie : le retour en arrière et la reprise ne suppriment que celles-là, et seulement si elles étaient vides à l'arrivée de Cairn, car un panel rend sans le dire une base du même nom déjà présente sur le serveur MySQL. Un échec sur une base n'annule pas la copie des fichiers.
+- **D84. Cloner un serveur : Cairn demande au panel, et ne supprime jamais** (26/12/2026) : `core.Builder` lit de quoi un serveur est fait et en fait créer un pareil sur le même panel. La suite est une copie ordinaire, avec sa vérification et son retour en arrière.
+  Le serveur est créé avant l'opération, pendant la requête : une création sans réponse n'est jamais relancée toute seule, sinon il pourrait y en avoir deux. Revenir en arrière vide le nouveau serveur sans le supprimer.
+  Cela ne remplace pas la facturation : livrer un serveur payé reste son travail. Écarté : créer sur un autre panel, où ni le type de jeu ni le client n'ont le même numéro.
 
 Notes techniques sur les adaptateurs :
 

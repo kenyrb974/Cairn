@@ -36,18 +36,22 @@ func (s *Server) copier(l *transfer.Limiter) transfer.DatabaseCopier {
 
 // databasePlan tries to enter each database now: most hosters keep them on a
 // private network, and it is better known before the copy. room is how many
-// more the target accepts, -1 without a limit. nil: nothing to choose.
+// more the target accepts, -1 without a limit. dst is nil for a server that is
+// not made yet. The answer is nil when there is nothing to choose.
 func (s *Server) databasePlan(ctx context.Context, src, dst core.Place, room int, posted url.Values) []databaseChoice {
 	from, ok := src.(core.DatabaseSource)
 	to, ok2 := dst.(core.DatabaseMaker)
-	if !ok || !ok2 || s.AccountBox == nil {
+	if !ok || !ok2 && dst != nil || s.AccountBox == nil {
 		return nil
 	}
 	list, err := from.Databases(ctx)
 	if err != nil || len(list) == 0 {
 		return nil // the number of databases is told apart
 	}
-	there, err := to.Databases(ctx)
+	var there []core.Database
+	if dst != nil {
+		there, err = to.Databases(ctx)
+	}
 	out := make([]databaseChoice, len(list))
 	var wg sync.WaitGroup
 	for i, d := range list {
