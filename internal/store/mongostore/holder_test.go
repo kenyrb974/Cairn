@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+
+	"github.com/kenyrb974/cairn/internal/turn"
 )
 
 func TestOneHolder(t *testing.T) {
@@ -90,5 +92,50 @@ func TestOneHolder(t *testing.T) {
 	}
 	if ok, _ := hold(who); !ok {
 		t.Error("not freed by its holder")
+	}
+}
+
+// The place of an action is not the one of the background work.
+func TestActionPlace(t *testing.T) {
+	uri := os.Getenv("CAIRN_TEST_MONGO_URI")
+	if uri == "" {
+		t.Skip("CAIRN_TEST_MONGO_URI not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	s, err := Open(ctx, Options{URI: uri, Database: fmt.Sprintf("cairn_test_action_%d", time.Now().UnixNano())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.db.Drop(ctx); _ = s.Close(ctx) }()
+	if ok, _, err := s.Hold(ctx, "web", "a"); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	one, two := &turn.Shared{Place: s, Beat: time.Hour, Logf: t.Logf}, &turn.Shared{Place: s, Beat: time.Hour, Logf: t.Logf}
+	if !one.TryLock() || two.TryLock() {
+		t.Fatal("not one at a time")
+	}
+	one.Unlock()
+	// Taking and freeing at the same moment is no error, and never two at once.
+	var inside atomic.Int32
+	var all sync.WaitGroup
+	for _, l := range []turn.Lock{one, two} {
+		all.Go(func() {
+			for range 10 {
+				if !turn.Wait(ctx, l) {
+					t.Error("no turn")
+					return
+				}
+				if inside.Add(1) != 1 {
+					t.Error("two at once")
+				}
+				inside.Add(-1)
+				l.Unlock()
+			}
+		})
+	}
+	all.Wait()
+	if ok, _, _ := s.Hold(ctx, "other", "b"); ok {
+		t.Error("an action freed the background work")
 	}
 }

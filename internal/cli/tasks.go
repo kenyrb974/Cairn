@@ -92,7 +92,7 @@ func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, 
 		return nil, nil, err
 	}
 	runs, _ := st.(store.TaskRunStore)
-	return &tasks.Scheduler{Tasks: list, Store: st, Timeout: f.timeout, Logf: logf, Alerts: alerts, Runs: runs}, st, nil
+	return &tasks.Scheduler{Tasks: list, Store: st, Lock: sharedTurn(st, logf), Timeout: f.timeout, Logf: logf, Alerts: alerts, Runs: runs}, st, nil
 }
 
 // errConsoleTasks: tasks set in the console are run by cairn web. A second

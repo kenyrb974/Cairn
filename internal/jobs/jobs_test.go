@@ -223,7 +223,7 @@ func TestLockIsHeldForOneStep(t *testing.T) {
 			return nil
 		}
 		r.Register(Kind{Name: "a", Plan: plan(step("1", held), step("2", held))})
-		r.Lock.Lock()
+		r.Lock.TryLock()
 		id := add(t, r, "a")
 		stop := start(t, r)
 		time.Sleep(time.Second)

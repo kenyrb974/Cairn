@@ -17,6 +17,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/turn"
 )
 
 // Task is one scheduled job.
@@ -43,7 +44,7 @@ type Scheduler struct {
 	Store store.Store // audit log
 	// Lock is held while a task runs. Share it with the web console so a
 	// task and a console action never touch the sources at the same time.
-	Lock    *sync.Mutex
+	Lock    turn.Lock
 	Timeout time.Duration // per run; default 10m
 	Now     func() time.Time
 	Logf    func(format string, args ...any)
@@ -259,11 +260,10 @@ func (s *Scheduler) run(ctx context.Context, t Task) (string, error) {
 	if t.Apart {
 		lock = &s.apart
 	}
-	lock.Lock()
-	defer lock.Unlock()
-	if err := ctx.Err(); err != nil {
-		return "", err // stopped while waiting for its turn
+	if !turn.Wait(ctx, lock) {
+		return "", ctx.Err()
 	}
+	defer lock.Unlock()
 	// The settings may have changed while it waited: a suspension that was
 	// just turned off must not run.
 	t, ok := s.task(t.Name)

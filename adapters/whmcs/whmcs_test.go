@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/finance"
 )
 
 type fake struct {
@@ -164,6 +165,32 @@ func TestPaymentsContract(t *testing.T) {
 	later, _ := New("old", f.server(t).URL, "id", "sec", "").Payments(context.Background(), time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC))
 	if len(later) != 1 {
 		t.Errorf("since: %d", len(later))
+	}
+}
+
+// An invoice recorded already costs no call of its own: only the first
+// import reads the details.
+func TestPaymentsReadOnce(t *testing.T) {
+	f := &fake{}
+	src := []finance.PaymentSource{New("old", f.server(t).URL, "id", "sec", "")}
+	book := &finance.MemoryLedger{}
+	l := &finance.Ledger{Store: book, Now: time.Now, Actor: "sync"}
+	for i, want := range []struct{ added, skipped, details int }{{2, 0, 2}, {0, 2, 0}} {
+		f.actions = nil
+		r := finance.Sync(context.Background(), l, src, nil, &finance.Settings{}, time.Time{}, time.UTC)[0]
+		details := 0
+		for _, a := range f.actions {
+			if a == "GetInvoice" {
+				details++
+			}
+		}
+		if r.Err != nil || r.Added != want.added || r.Skipped != want.skipped || details != want.details {
+			t.Errorf("import %d: %+v, %d details read", i+1, r, details)
+		}
+	}
+	all, _ := book.Entries(context.Background(), finance.EntryFilter{})
+	if len(all) != 2 || len(all[0].Services)+len(all[1].Services) != 1 {
+		t.Errorf("book: %+v", all)
 	}
 }
 

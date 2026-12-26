@@ -32,13 +32,20 @@ type PaymentSource interface {
 	Payments(ctx context.Context, since time.Time) ([]Payment, error)
 }
 
+// NewPaymentSource is implemented by a source that needs one more call per
+// payment to know the services paid. It may leave Services empty for a
+// payment that is recorded already.
+type NewPaymentSource interface {
+	NewPayments(ctx context.Context, since time.Time, recorded func(source, externalID string) bool) ([]Payment, error)
+}
+
 type SyncResult struct {
 	Source   string
 	Added    int
 	Skipped  int // already in the ledger
 	Zero     int // free invoices: paid, but no receipt
 	Err      error
-	Unplaced int // payments whose node could not be found
+	Unplaced int // new payments whose node could not be found
 }
 
 // Sync writes new payments into the receipts book, oldest first.
@@ -54,11 +61,23 @@ func SyncFollowed(ctx context.Context, l *Ledger, sources []PaymentSource, inv *
 	att := newAttributor(inv, s)
 	var out []SyncResult
 	book, bookErr := l.Store.Entries(ctx, EntryFilter{Kind: Receipt}) // to settle the refunds
+	inBook := map[[2]string]bool{}
+	for _, e := range book {
+		if e.ExternalID != "" {
+			inBook[[2]string{e.Source, e.ExternalID}] = true
+		}
+	}
+	recorded := func(source, id string) bool { return inBook[[2]string{source, id}] }
 	for _, src := range sources {
 		res := SyncResult{Source: src.Name()}
-		pays, err := src.Payments(ctx, since)
+		var pays []Payment
+		err := bookErr
 		if err == nil {
-			err = bookErr
+			if n, ok := src.(NewPaymentSource); ok {
+				pays, err = n.NewPayments(ctx, since, recorded)
+			} else {
+				pays, err = src.Payments(ctx, since)
+			}
 		}
 		if err != nil {
 			res.Err = err
@@ -75,15 +94,16 @@ func SyncFollowed(ctx context.Context, l *Ledger, sources []PaymentSource, inv *
 				res.Zero++
 				continue
 			}
+			if recorded(p.Source, p.ExternalID) {
+				res.Skipped++
+				continue
+			}
 			refunds, left := settleRefund(p, book)
 			if left == 0 { // already given back in parts
 				res.Skipped++
 				continue
 			}
 			node, products := att.place(p.Services)
-			if node == "" {
-				res.Unplaced++
-			}
 			e, err := l.Append(ctx, Entry{
 				Kind: Receipt, Date: payDay(p, loc), Amount: left, Refunds: refunds,
 				Party: p.Party, Method: p.Method, Reference: p.Reference,
@@ -96,6 +116,9 @@ func SyncFollowed(ctx context.Context, l *Ledger, sources []PaymentSource, inv *
 				res.Err = fmt.Errorf("%s %s: %w", p.Source, p.ExternalID, err)
 			default:
 				res.Added++
+				if node == "" {
+					res.Unplaced++
+				}
 				book = append(book, e)
 			}
 			if res.Err != nil {

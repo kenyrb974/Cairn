@@ -54,7 +54,7 @@ func TestSetStopsAWaitingTask(t *testing.T) {
 	task := Task{Name: "suspend", Schedule: at(t, "daily 09:00"), Run: func(context.Context) (string, error) { ran = true; return "", nil }}
 	s := &Scheduler{Store: memory.New(), Tasks: []Task{task}}
 	s.defaults()
-	s.Lock.Lock()
+	s.Lock.TryLock()
 	done := make(chan error)
 	go func() { _, err := s.RunNow(context.Background(), "suspend"); done <- err }()
 	time.Sleep(20 * time.Millisecond)

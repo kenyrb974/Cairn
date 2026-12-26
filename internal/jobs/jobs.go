@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/turn"
 )
 
 const (
@@ -60,7 +61,7 @@ type Runner struct {
 	Store store.JobStore
 	// Lock is shared with the actions and the tasks. It is held for one
 	// step at a time, so that a long job lets an action through.
-	Lock sync.Locker
+	Lock turn.Lock
 	Now  func() time.Time
 	Logf func(string, ...any)
 
@@ -68,8 +69,6 @@ type Runner struct {
 	kinds []Kind
 	wake  chan struct{}
 }
-
-type tryLocker interface{ TryLock() bool }
 
 func (r *Runner) Register(k Kind) {
 	r.mu.Lock()
@@ -373,17 +372,7 @@ func (r *Runner) lock(ctx context.Context) bool {
 	if r.Lock == nil {
 		return ctx.Err() == nil
 	}
-	try := r.Lock.(tryLocker)
-	for ctx.Err() == nil {
-		if try.TryLock() {
-			return true
-		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(200 * time.Millisecond):
-		}
-	}
-	return false
+	return turn.Wait(ctx, r.Lock)
 }
 
 func (w *work) set(i int, change func(*store.JobStep)) {
