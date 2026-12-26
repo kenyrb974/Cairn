@@ -3,6 +3,7 @@
 <form class="filters" method="get" action="/systeme/journal" role="search">
   <label class="field field-grow"><span class="sr-only">Cible</span>{{icon "search"}}<input type="search" name="target" value="{{$d.Target}}" placeholder="Cible exacte, ex. clientxcms:main:1234"></label>
   <label class="field"><span class="sr-only">Étape</span><select name="step">{{template "options" $d.Steps}}</select></label>
+  <label class="field"><span class="field-label">Jusqu'au</span><input type="date" name="until" value="{{$d.Until}}"></label>
   <button class="btn" type="submit">Filtrer</button>
   <a class="btn btn-ghost" href="/systeme/journal">Réinitialiser</a>
 </form>
@@ -10,5 +11,6 @@
   {{template "auditRows" $d.Rows}}
 </section>
 {{template "pager" $d.Pager}}
+{{with $d.Older}}<p class="toolbar"><a class="btn btn-ghost" href="{{.}}">Voir les actions plus anciennes</a></p>{{end}}
 <p class="hint">{{icon "lock"}}L'historique est en ajout seul : chaque action écrit son intention avant de toucher un système, puis son résultat.</p>
 {{end}}

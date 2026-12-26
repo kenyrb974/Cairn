@@ -771,8 +771,13 @@ type auditData struct {
 	Rows   []store.AuditEvent
 	Pager  pager
 	Target string
+	Until  string // a day
 	Steps  []option
+	Older  string // where the log goes on, when it is longer than one reading
 }
+
+// auditRead is how many events the page reads at once.
+const auditRead = 1000
 
 func (s *Server) audit(w http.ResponseWriter, r *http.Request) {
 	_, snap, err := s.loadInventory(r.Context())
@@ -781,25 +786,32 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	qv := r.URL.Query()
-	target := strings.TrimSpace(qv.Get("target"))
 	step := qv.Get("step")
-	events, err := s.Store.ListAudit(r.Context(), store.AuditFilter{Target: target, Limit: 1000})
+	f := store.AuditFilter{Target: strings.TrimSpace(qv.Get("target")), Step: store.AuditStep(step), Limit: auditRead + 1}
+	d := auditData{Target: f.Target,
+		Steps: options(step, "", "Toutes les étapes", "intent", "Intention", "done", "Réussie", "failed", "Échec", "unknown", "Résultat inconnu")}
+	if t, err := time.Parse(time.RFC3339Nano, qv.Get("until")); err == nil { // the "older" link
+		f.Until, d.Until = t, t.In(s.Loc).Format(time.DateOnly)
+	} else if day, err := time.ParseInLocation(time.DateOnly, qv.Get("until"), s.Loc); err == nil {
+		f.Until, d.Until = day.AddDate(0, 0, 1).Add(-time.Millisecond), day.Format(time.DateOnly)
+	}
+	events, err := s.Store.ListAudit(r.Context(), f)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if step != "" {
-		kept := events[:0]
-		for _, e := range events {
-			if string(e.Step) == step {
-				kept = append(kept, e)
-			}
-		}
-		events = kept
+	if len(events) > auditRead {
+		// Goes on at the first event not shown. Others of the same instant
+		// may be shown twice, none is missing.
+		next := *r.URL
+		q := next.Query()
+		q.Del("page")
+		next.RawQuery = q.Encode()
+		d.Older = withQuery(&next, "until", events[auditRead].Time.UTC().Format(time.RFC3339Nano))
+		events = events[:auditRead]
 	}
 	p, lo, hi := paginate(r, len(events), 100)
-	d := auditData{Rows: events[lo:hi], Pager: p, Target: target,
-		Steps: options(step, "", "Toutes les étapes", "intent", "Intention", "done", "Réussie", "failed", "Échec", "unknown", "Résultat inconnu")}
+	d.Rows, d.Pager = events[lo:hi], p
 	s.render(w, r, http.StatusOK, "audit", view{Title: "Historique des actions", Nav: "audit", Snapshot: snap, Data: d})
 }
 

@@ -562,7 +562,7 @@ func (s *Server) apiRules(w http.ResponseWriter, r *http.Request, _ *apiCall) {
 
 func (s *Server) apiAudit(w http.ResponseWriter, r *http.Request, _ *apiCall) {
 	qv := r.URL.Query()
-	f := store.AuditFilter{Target: strings.TrimSpace(qv.Get("target")), Limit: 5000}
+	f := store.AuditFilter{Target: strings.TrimSpace(qv.Get("target")), Step: store.AuditStep(qv.Get("step")), Limit: 5000}
 	if v := qv.Get("since"); v != "" {
 		t, err := time.Parse(time.RFC3339, v)
 		if err != nil {
@@ -571,20 +571,19 @@ func (s *Server) apiAudit(w http.ResponseWriter, r *http.Request, _ *apiCall) {
 		}
 		f.Since = t
 	}
+	if v := qv.Get("until"); v != "" {
+		t, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			apiFail(w, r, http.StatusBadRequest, "bad_request", "until doit être au format RFC 3339, ex. 2026-12-01T00:00:00Z")
+			return
+		}
+		f.Until = t
+	}
 	events, err := s.Store.ListAudit(r.Context(), f)
 	if err != nil {
 		s.Logf("api: audit: %v", err)
 		apiFail(w, r, http.StatusServiceUnavailable, "unavailable", "journal indisponible")
 		return
-	}
-	if step := qv.Get("step"); step != "" {
-		kept := events[:0]
-		for _, e := range events {
-			if string(e.Step) == step {
-				kept = append(kept, e)
-			}
-		}
-		events = kept
 	}
 	pageOf(w, r, events)
 }

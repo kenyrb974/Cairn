@@ -115,7 +115,7 @@ func (s *Server) apiRoutes() []apiRoute {
 		{Path: "/api/v1/extensions/{ref}", Scope: store.PermExtensions, Summary: "Une extension", Out: extensionOut{}, Handler: s.apiExtension},
 		{Path: "/api/v1/extensions/{ref}/data/{path...}", Scope: store.PermExtensions, Summary: "Réponse d'une extension, au format qu'elle choisit ; le jeton doit aussi avoir les droits de lecture qu'elle utilise", Handler: s.apiExtensionData},
 		{Path: "/api/v1/audit", Scope: store.ScopeAudit, Summary: "Journal des actions, du plus récent au plus ancien", List: true,
-			Params: []apiParam{{Name: "target", Desc: "cible exacte, ex. clientxcms:main:1234"}, {Name: "step", Desc: "étape", Enum: []string{"intent", "done", "failed", "unknown"}}, {Name: "since", Desc: "RFC 3339"}}, Out: store.AuditEvent{}, Handler: s.apiAudit},
+			Params: []apiParam{{Name: "target", Desc: "cible exacte, ex. clientxcms:main:1234"}, {Name: "step", Desc: "étape", Enum: []string{"intent", "done", "failed", "unknown"}}, {Name: "since", Desc: "RFC 3339"}, {Name: "until", Desc: "RFC 3339 ; pour lire au-delà des 5 000 lignes les plus récentes"}}, Out: store.AuditEvent{}, Handler: s.apiAudit},
 	}
 }
 

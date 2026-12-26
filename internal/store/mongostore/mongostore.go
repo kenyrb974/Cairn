@@ -279,8 +279,18 @@ func (s *Store) ListAudit(ctx context.Context, f store.AuditFilter) ([]store.Aud
 	if f.Target != "" {
 		q = append(q, bson.E{Key: "target", Value: f.Target})
 	}
+	if f.Step != "" {
+		q = append(q, bson.E{Key: "step", Value: f.Step})
+	}
+	when := bson.D{}
 	if !f.Since.IsZero() {
-		q = append(q, bson.E{Key: "time", Value: bson.D{{Key: "$gte", Value: f.Since}}})
+		when = append(when, bson.E{Key: "$gte", Value: f.Since})
+	}
+	if !f.Until.IsZero() {
+		when = append(when, bson.E{Key: "$lte", Value: f.Until})
+	}
+	if len(when) > 0 {
+		q = append(q, bson.E{Key: "time", Value: when})
 	}
 	// Times are kept to the millisecond: _id, which grows, orders the
 	// events of the same instant.
