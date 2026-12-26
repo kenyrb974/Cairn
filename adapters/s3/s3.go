@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -30,6 +31,9 @@ import (
 const MaxObjects = 50000
 
 const emptySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+// ErrRegion: the bucket is in another region than the one of the settings.
+var ErrRegion = errors.New("wrong region")
 
 type Options struct {
 	Name, Endpoint, Bucket, Prefix, Region string
@@ -97,6 +101,9 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 		err := a.http.GetWith(ctx, u.String(), "s3 "+a.o.Bucket+" list", a.sign, func(r io.Reader) error {
 			return xml.NewDecoder(r).Decode(&res)
 		})
+		if wrongRegion(err) {
+			return nil, fmt.Errorf("bucket %s: %w: %w", a.o.Bucket, ErrRegion, err)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("bucket %s: %w", a.o.Bucket, err)
 		}
@@ -129,6 +136,12 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 		}
 		token = res.NextContinuationToken
 	}
+}
+
+// wrongRegion recognises the answers of Amazon S3 and of compatible servers.
+func wrongRegion(err error) bool {
+	var se *httpx.StatusError
+	return errors.As(err, &se) && (strings.Contains(se.Body, "<Code>AuthorizationHeaderMalformed<") || strings.Contains(se.Body, "<Code>PermanentRedirect<"))
 }
 
 // sign adds the SigV4 headers to a GET request without body.

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/adapters/cloudflare"
+	"github.com/kenyrb974/cairn/adapters/s3"
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/httpx"
@@ -23,6 +24,7 @@ import (
 var (
 	errDenied      = UserError("L'adresse répond mais refuse la connexion : vérifie le jeton, ou l'identifiant et le mot de passe, et ses droits de lecture.")
 	errNotFound    = UserError("L'adresse répond, mais pas comme ce type de système : vérifie l'adresse et le type choisi.")
+	errRegion      = UserError("Le bucket est dans une autre région : recopie celle que donne ton fournisseur dans « Région ».")
 	errDown        = UserError("L'adresse répond par une erreur interne : le système est peut-être en panne ou en maintenance.")
 	errMoved       = UserError("L'adresse renvoie vers une autre : écris l'adresse finale.")
 	errNoAnswer    = UserError("Aucune réponse à cette adresse et ce port : vérifie-les, et que Cairn a le droit d'y accéder (pare-feu).")
@@ -55,6 +57,8 @@ func Explain(err error) error {
 		return ErrUnreadable
 	case errors.Is(err, httpx.ErrForbiddenAddress):
 		return errForbidden
+	case errors.Is(err, s3.ErrRegion):
+		return errRegion
 	case errors.As(err, &status):
 		switch {
 		case status.Code == 401 || status.Code == 403:

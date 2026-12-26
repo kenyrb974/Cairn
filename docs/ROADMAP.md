@@ -37,13 +37,13 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 
 | Niveau | Travail | Dépend de |
 | --- | --- | --- |
-| **P0. Base stable** | Essai réel de chaque connecteur sur un système de test : WHMCS, Pelican, Proxmox, PBS, Cloudflare, S3, Google Drive | Un accès de test par système |
+| **P0. Base stable** | Essai réel de chaque connecteur sur un système de test : WHMCS, Pelican, Proxmox, PBS, Cloudflare, Google Drive. Fait : Pterodactyl, et S3 sur un serveur Garage | Un accès de test par système |
 | P0 | Alertes, assistant IA, tickets Discord et pages d'extension de l'espace client essayés en vrai | Une clé ou un jeton de test |
 | P0 | Première version officielle, avec SBOM et binaires signés | Les lignes au-dessus |
 | **P1. Supervision** | Mesures de Proxmox VE et des serveurs de Pterodactyl et Pelican : fait, à essayer sur de vrais systèmes | Un accès de test |
 | P1 | Agent léger, seulement pour ce qu'aucune API ne donne : températures, disques des machines sans Proxmox (matériel et disques des hôtes Proxmox : fait) | Une machine de test |
-| P1 | Espace client : lien vers le panel, sessions gardées au redémarrage, double authentification et e-mails : fait, à essayer avec un vrai serveur d'envoi | Un compte d'envoi |
-| P1 | Déconnexion demandée par le fournisseur d'identité (OpenID Connect), équipe et clients : fait, à essayer avec un vrai fournisseur | Un Keycloak ou équivalent de test |
+| P1 | Espace client : lien vers le panel, sessions gardées au redémarrage, double authentification et e-mails : fait, essayé avec un serveur d'envoi jetable sans TLS sur la même machine. Reste la réception dans de vraies boîtes | Un compte d'envoi |
+| P1 | Déconnexion demandée par le fournisseur d'identité (OpenID Connect), équipe et clients : fait et essayé sur un vrai Keycloak | |
 | **P2. Extensions et distributions** | Actions proposées par une extension et approuvées par une personne : fait pour suspendre, réactiver et redémarrer | |
 | P2 | Plusieurs pages, formulaires, webhooks entrants, événements entre extensions traductions du manifeste et droits donnés par rôle dans une extension : fait | |
 | P2 | Extension comme source de données : fait pour les serveurs, les machines, les sauvegardes et les domaines, essayé avec un faux système | Un vrai système à relier |

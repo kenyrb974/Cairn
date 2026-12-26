@@ -40,6 +40,7 @@ func init() {
 				if *coverage {
 					cov := core.Coverage(inv)
 					if f.json {
+						printErrors(env.Err, inv) // the list alone would look complete
 						return writeJSON(env.Out, cov)
 					}
 					printCoverage(env.Out, cov, inv.CollectedAt)
@@ -49,6 +50,7 @@ func init() {
 						list = list[:*limit]
 					}
 					if f.json {
+						printErrors(env.Err, inv)
 						return writeJSON(env.Out, list)
 					}
 					printBackups(env.Out, list, len(inv.Backups))
