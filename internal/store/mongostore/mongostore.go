@@ -27,6 +27,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/mongo/writeconcern"
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -68,6 +69,24 @@ func firstPing(ctx context.Context, client *mongo.Client, limit time.Duration) e
 	return client.Ping(ctx, nil)
 }
 
+// clientOptions asks MongoDB to answer a write once it is on the disk. It
+// otherwise answers up to a tenth of a second before: a power cut would then
+// lose a line of the ledger, or the trace of an action that took place. How
+// many servers must have it stays the choice of the cluster or of the URI.
+func clientOptions(o Options) *options.ClientOptions {
+	c := options.Client().ApplyURI(o.URI).SetServerSelectionTimeout(o.ConnectTimeout)
+	var wc writeconcern.WriteConcern
+	if c.WriteConcern != nil {
+		wc = *c.WriteConcern
+	}
+	if wc.Journal == nil && wc.Acknowledged() {
+		on := true
+		wc.Journal = &on
+		c.SetWriteConcern(&wc)
+	}
+	return c
+}
+
 // Open connects, checks the server answers and ensures indexes.
 func Open(ctx context.Context, o Options) (*Store, error) {
 	if o.Database == "" {
@@ -76,7 +95,7 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	if o.ConnectTimeout == 0 {
 		o.ConnectTimeout = 10 * time.Second
 	}
-	client, err := mongo.Connect(options.Client().ApplyURI(o.URI).SetServerSelectionTimeout(o.ConnectTimeout))
+	client, err := mongo.Connect(clientOptions(o))
 	if err != nil {
 		return nil, fmt.Errorf("mongo connect: %w", err)
 	}
