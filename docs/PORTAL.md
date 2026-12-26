@@ -222,8 +222,8 @@ les mesures des serveurs manquent alors si `portal_pages` et `portal_usage` n'é
 de `cairn portal` le dit. Les demandes, les cessions et les formulaires d'extensions donnent une erreur : relance le script avant
 de les permettre.
 
-**Revenir en arrière** : une version plus ancienne a besoin de lire les inventaires. Relance le `deploy/mongo-portal.js` de cette version
-avant de la démarrer. Aucune donnée n'est perdue.
+**Revenir en arrière** : relance le `deploy/mongo-portal.js` de la version que tu remets, avant de la démarrer. Restaurer une sauvegarde ne
+change pas ces droits, et une version publiée après la v0.1.0, ouverte au réseau, refuse de démarrer si le compte en a plus qu'elle n'en connaît. Aucune donnée n'est perdue.
 
 ## Isolation
 
