@@ -122,7 +122,8 @@ func (s *Supervisor) Cut(id string) {
 	}
 }
 
-// Run applies the decisions until ctx ends, then stops every extension.
+// Run applies the decisions until ctx ends, then stops every extension. It
+// may be called again after that.
 func (s *Supervisor) Run(ctx context.Context) {
 	s.init()
 	var bus sync.WaitGroup
@@ -145,6 +146,9 @@ func (s *Supervisor) Run(ctx context.Context) {
 			for _, r := range list {
 				<-r.done
 			}
+			s.mu.Lock()
+			clear(s.runners) // a later Run starts from the decisions, not from these
+			s.mu.Unlock()
 			bus.Wait()
 			return
 		case <-t.C:
