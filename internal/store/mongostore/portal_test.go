@@ -478,7 +478,7 @@ func TestPortalRights(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := map[string][]string{}
-	for _, m := range regexp.MustCompile(`(?m)^  on\((.+)\),$`).FindAllStringSubmatch(string(js), -1) {
+	for _, m := range regexp.MustCompile(`(?m)^  on\((.+)\),\r?$`).FindAllStringSubmatch(string(js), -1) {
 		var words []string
 		for w := range strings.SplitSeq(m[1], ",") {
 			words = append(words, strings.Trim(w, ` "`))
