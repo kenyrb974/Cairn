@@ -39,7 +39,7 @@ func TestCollectionsAreListed(t *testing.T) {
 		}
 	}
 	for name := range found {
-		if name != "meta" && name != "admin" && !slices.Contains(collections, name) {
+		if name != "meta" && name != "admin" && !slices.Contains(collections, name) && !slices.Contains(notSaved, name) {
 			t.Errorf("%q is not in collections", name)
 		}
 	}
@@ -68,7 +68,7 @@ func TestDumpKeepsOneInventoryPerDay(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, n := range names {
-		if n != "meta" && !slices.Contains(collections, n) {
+		if n != "meta" && !slices.Contains(collections, n) && !slices.Contains(notSaved, n) {
 			t.Errorf("%q exists but is not listed", n)
 		}
 	}

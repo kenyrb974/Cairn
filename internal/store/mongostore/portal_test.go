@@ -149,6 +149,22 @@ func TestPortalStore(t *testing.T) {
 		t.Errorf("revoked token: %+v, %v", l, err)
 	}
 
+	ses := tenant.Session{Hash: "h1", Account: acc.ID, Stamp: "s", Provider: "p", Created: now, Seen: now, Expires: until}
+	check("session", s.CreateClientSession(ctx, ses))
+	ses.Access, ses.Seen = "a1", now.Add(time.Minute)
+	check("session", s.UpdateClientSession(ctx, ses))
+	gotSession, err := s.ClientSession(ctx, "h1")
+	check("session", err)
+	same("session", gotSession, ses)
+	check("end session", s.DeleteClientSession(ctx, "h1"))
+	check("end session twice", s.DeleteClientSession(ctx, "h1"))
+	if err := s.UpdateClientSession(ctx, ses); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("an ended session came back: %v", err)
+	}
+	if _, err := s.ClientSession(ctx, "h1"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("ended session: %v", err)
+	}
+
 	// What the page reads elsewhere, through the customer number.
 	check("inventory", console.SaveInventory(ctx, &core.Inventory{CollectedAt: now, Services: []core.Service{{Name: "s", CustomerID: "42"}}}))
 	if inv, err := s.LatestInventory(ctx); err != nil || inv.Services[0].CustomerID != "42" {
@@ -276,6 +292,10 @@ func TestPortalIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("hostname taken back", "new", 0)
+	if err := s.SavePortalSettings(ctx, tenant.Settings{Panels: []tenant.Panel{{Source: "pterodactyl:main", URL: "https://panel.example.com"}}}); err != nil {
+		t.Fatal(err)
+	}
+	check("panel address saved", "new", 0)
 
 	index := s.db.Collection("portal_index")
 	if _, err := index.UpdateOne(ctx, bson.D{}, bson.D{{Key: "$set", Value: bson.D{{Key: "json", Value: `{"format":99}`}}}}); err != nil {

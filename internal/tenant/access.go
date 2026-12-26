@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kenyrb974/cairn/internal/brand"
+	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/webkit"
 )
 
@@ -53,8 +54,9 @@ type Identity struct {
 	Since    time.Time `bson:"since"`
 }
 
-// Stamp changes when the password does, which ends the other sessions.
-func (a Account) Stamp() string { return a.PasswordHash }
+// Stamp changes when the password does, which ends the other sessions. It
+// is kept with them, and says nothing of the password.
+func (a Account) Stamp() string { return Hash("stamp|" + a.PasswordHash) }
 
 // Rights are what an access opens for one customer.
 type Rights struct {
@@ -247,7 +249,18 @@ type Settings struct {
 	Providers []Provider `bson:"providers,omitempty"`
 	Theme     string     `bson:"theme,omitempty"` // brand.Themes; "" for the first one
 	Mode      string     `bson:"mode,omitempty"`  // brand.Modes; customers may choose another
+	Panels    []Panel    `bson:"panels,omitempty"`
 }
+
+// Panel is where customers open a game panel. Cairn itself may reach it at
+// another address, which they must not see.
+type Panel struct {
+	Source string `bson:"source"` // PanelSource of its servers
+	URL    string `bson:"url"`    // without a final slash
+}
+
+// PanelSource names the panel of a server, as "system:instance".
+func PanelSource(s core.Server) string { return s.Ref.System + ":" + s.Ref.Instance }
 
 const DefaultTitle = "Espace client"
 
@@ -374,6 +387,20 @@ func (s *Settings) Validate() error {
 			return errors.New("Adresse publique : sans chemin, par exemple https://clients.example.com")
 		}
 	}
+	var panels []Panel
+	for _, p := range s.Panels {
+		if p.URL = strings.TrimRight(strings.TrimSpace(p.URL), "/"); p.URL == "" {
+			continue // no link to this one
+		}
+		if err := CheckURL(p.URL); err != nil {
+			return fmt.Errorf("Adresse du panel : %w", err)
+		}
+		if u, _ := url.Parse(p.URL); u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || len(p.URL) > 300 {
+			return errors.New("Adresse du panel : sans « ? » ni « # », par exemple https://panel.example.com")
+		}
+		panels = append(panels, p)
+	}
+	s.Panels = panels
 	if s.Open && s.PublicURL == "" {
 		return errors.New("Adresse publique : à remplir avant d'ouvrir l'espace client")
 	}

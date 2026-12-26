@@ -52,7 +52,11 @@ func (s *Store) PortalIndex(ctx context.Context) (*tenant.Index, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := json.Marshal(tenant.NewIndex(inv, store.ManualHosts(links)))
+	set, err := s.PortalSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(tenant.NewIndex(inv, store.ManualHosts(links), set.Panels))
 	if err != nil {
 		return nil, err
 	}

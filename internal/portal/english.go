@@ -144,7 +144,9 @@ var english = map[string]string{
 	"Réussie":                        "Good",
 	"Les plus récentes seulement.":   "Only the most recent ones.",
 	"Aucune sauvegarde trouvée.":     "No backup found.",
-	"Nous ne savons pas dire si ce service est sauvegardé. Posez-nous la question avant de compter dessus.":   "We cannot tell whether this service is backed up. Ask us before relying on it.",
+	"Nous ne savons pas dire si ce service est sauvegardé. Posez-nous la question avant de compter dessus.": "We cannot tell whether this service is backed up. Ask us before relying on it.",
+	"Gérer le serveur dans son panneau":                                                                       "Manage the server in its panel",
+	"Le panneau peut vous demander de vous connecter, avec le compte que vous y avez.":                        "The panel may ask you to sign in, with the account you have there.",
 	"Pour restaurer ou télécharger une sauvegarde, passez par le panneau de votre serveur ou contactez-nous.": "To restore or download a backup, use the panel of your server or contact us.",
 
 	// protections

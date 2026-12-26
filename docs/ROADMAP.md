@@ -14,7 +14,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 5 | C. Base des extensions | Processus séparés, contrat versionné, manifeste strict, identité, permissions, stockage isolé | Une extension en panne n'affecte pas Cairn | Testé |
 | 6 | D. SDK et événements | SDK Go, bus d'événements, API, commandes, section web | Contrats documentés et versionnés | Testé |
 | 7 | E. Validation | `cairn-extension-example` et ses scénarios de test | Tous les scénarios passent | Testé |
-| 7 bis | Espace client | Isolation par client, espace client et API client dans un processus à part, connexion OpenID Connect ou depuis le site de l'hébergeur ([PORTAL.md](PORTAL.md)) | Aucun accès croisé entre deux clients | Testé |
+| 7 bis | Espace client | Isolation par client, espace client et API client dans un processus à part, connexion OpenID Connect ou depuis le site de l'hébergeur, lien vers le panel, sessions gardées au redémarrage ([PORTAL.md](PORTAL.md)) | Aucun accès croisé entre deux clients | Testé |
 | 7 ter | Expirations | Alertes avant la fin des domaines (RDAP) et des certificats, page, réglages, dates saisies | Aucune date devinée, réseau local non contacté | Testé |
 | 7 quater | Tickets de support | Tickets ClientXCMS et Discord en lecture, reliés aux clients ([TICKETS.md](TICKETS.md)) | Aucun ticket enregistré ni montré hors de la permission `tickets` | Testé |
 | 7 quinquies | Distribution personnalisée | Nom, couleur et logo dans la console, dossier de distribution, extensions livrées, image Docker ([DISTRIBUTION.md](DISTRIBUTION.md)) | Un hébergeur a sa version sans modifier le code | Testé |
@@ -42,7 +42,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P0 | Première version officielle, avec SBOM et binaires signés | Les lignes au-dessus |
 | **P1. Supervision** | Mesures de Proxmox VE et des serveurs de Pterodactyl et Pelican : fait, à essayer sur de vrais systèmes | Un accès de test |
 | P1 | Agent léger, seulement pour ce qu'aucune API ne donne : températures, disques des machines sans Proxmox (matériel et disques des hôtes Proxmox : fait) | Une machine de test |
-| P1 | Espace client : lien vers le panel de chaque service, double authentification, e-mails, sessions gardées au redémarrage | |
+| P1 | Espace client : double authentification, e-mails (lien vers le panel et sessions gardées au redémarrage : faits) | |
 | P1 | Déconnexion demandée par le fournisseur d'identité (OpenID Connect) | |
 | **P2. Extensions et distributions** | Actions proposées par une extension et approuvées par une personne, exécutées par le noyau | P0 |
 | P2 | Plusieurs pages par extension, formulaires, webhooks entrants, traductions, permissions propres, événements entre extensions | |

@@ -17,7 +17,8 @@ import (
 
 // The customer portal: portal_settings (one document, written by the
 // console only), portal_accounts, portal_accesses, portal_invites and
-// portal_tokens (hashes only). Nothing in them is ever deleted. portal_pages
+// portal_tokens (hashes only). Nothing in them is ever deleted.
+// portal_sessions holds who is signed in, until they leave. portal_pages
 // holds the pages of extensions, drawn by the console and replaced each time. The rights
 // the portal needs on each collection are in deploy/mongo-portal.js.
 
@@ -49,6 +50,7 @@ func (s *Store) ensurePortalIndexes(ctx context.Context) error {
 		"portal_accesses": {unique("id"), index("account", "created_at"), index("customer", "created_at")},
 		"portal_invites":  {unique("id"), unique("hash"), index("customer", "created_at")},
 		"portal_pages":    {unique("extension", "customer"), index("customer")},
+		"portal_sessions": {{Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
 		"portal_tokens":   {unique("id"), unique("hash"), index("access", "created_at")},
 	} {
 		if _, err := s.db.Collection(coll).Indexes().CreateMany(ctx, idx); err != nil {
@@ -61,8 +63,8 @@ func (s *Store) ensurePortalIndexes(ctx context.Context) error {
 // --- what the portal knows of the inventory -----------------------------------
 
 // portalIndexID: portal_index holds one document, made from the last
-// inventory and the hostnames attached by hand. Whatever changes one of
-// them makes it again.
+// inventory, the hostnames attached by hand and the addresses of the
+// panels. Whatever changes one of them makes it again.
 const portalIndexID = "latest"
 
 // PublishPortal makes what the portal reads from the last inventory saved.
@@ -79,11 +81,11 @@ func (s *Store) PublishPortal(ctx context.Context) error {
 }
 
 func (s *Store) publishPortal(ctx context.Context, inv *core.Inventory) error {
-	links, err := s.HostLinks(ctx)
+	ix, err := s.newPortalIndex(ctx, inv)
 	if err != nil {
 		return err
 	}
-	d, err := pack(inv.CollectedAt, tenant.NewIndex(inv, store.ManualHosts(links)))
+	d, err := pack(inv.CollectedAt, ix)
 	if err != nil {
 		return err
 	}
@@ -121,11 +123,19 @@ func (s *Store) PortalIndex(ctx context.Context) (*tenant.Index, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.newPortalIndex(ctx, inv)
+}
+
+func (s *Store) newPortalIndex(ctx context.Context, inv *core.Inventory) (*tenant.Index, error) {
 	links, err := s.HostLinks(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return tenant.NewIndex(inv, store.ManualHosts(links)), nil
+	set, err := s.PortalSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return tenant.NewIndex(inv, store.ManualHosts(links), set.Panels), nil
 }
 
 func index(keys ...string) mongo.IndexModel {
@@ -175,7 +185,10 @@ func (s *Store) PortalSettings(ctx context.Context) (tenant.Settings, error) {
 
 func (s *Store) SavePortalSettings(ctx context.Context, v tenant.Settings) error {
 	_, err := s.db.Collection("portal_settings").ReplaceOne(ctx, by("_id", "portal"), v, options.Replace().SetUpsert(true))
-	return err
+	if err != nil {
+		return err
+	}
+	return s.PublishPortal(ctx)
 }
 
 func (s *Store) accounts() *mongo.Collection { return s.db.Collection("portal_accounts") }
@@ -326,4 +339,36 @@ func (s *Store) PrunePortalPages(ctx context.Context, keep []string, before time
 	}
 	_, err := s.db.Collection("portal_pages").DeleteMany(ctx, by("$or", bson.A{by("extension", by("$nin", keep)), by("at", by("$lt", before))}))
 	return err
+}
+
+func (s *Store) sessions() *mongo.Collection { return s.db.Collection("portal_sessions") }
+
+func sessionErr(err error) error {
+	if hasCode(err, codeUnauthorized) {
+		return tenant.ErrNoSessions
+	}
+	return err
+}
+
+func (s *Store) CreateClientSession(ctx context.Context, v tenant.Session) error {
+	_, err := s.sessions().InsertOne(ctx, v)
+	return sessionErr(err)
+}
+
+func (s *Store) ClientSession(ctx context.Context, hash string) (tenant.Session, error) {
+	v, err := one[tenant.Session](ctx, s.sessions(), by("_id", hash))
+	return v, sessionErr(err)
+}
+
+func (s *Store) UpdateClientSession(ctx context.Context, v tenant.Session) error {
+	res, err := s.sessions().ReplaceOne(ctx, by("_id", v.Hash), v)
+	if err == nil && res.MatchedCount == 0 {
+		return store.ErrNotFound
+	}
+	return sessionErr(err)
+}
+
+func (s *Store) DeleteClientSession(ctx context.Context, hash string) error {
+	_, err := s.sessions().DeleteOne(ctx, by("_id", hash))
+	return sessionErr(err)
 }

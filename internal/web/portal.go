@@ -197,6 +197,7 @@ type portalData struct {
 	CanSeal   bool
 	Themes    []themeChoice
 	Modes     []option
+	Panels    []tenant.Panel // every known one, its address empty when not set
 }
 
 type themeChoice struct {
@@ -245,7 +246,24 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 	for _, b := range billingSystems(inv) {
 		d.Billings = append(d.Billings, option{Value: b, Label: b, Selected: b == d.Site.Billing})
 	}
+	d.Panels = portalPanels(inv, d.Set.Panels)
 	s.render(w, r, code, "portal", view{Title: "Espace client", Nav: "portal", Snapshot: snap, Data: d})
+}
+
+// portalPanels lists the panels that have servers, and those already set,
+// whose source may be down.
+func portalPanels(inv *core.Inventory, set []tenant.Panel) []tenant.Panel {
+	out := slices.Clone(set)
+	if inv != nil {
+		for _, srv := range inv.Servers {
+			src := tenant.PanelSource(srv)
+			if srv.UUID != "" && !slices.ContainsFunc(out, func(p tenant.Panel) bool { return p.Source == src }) {
+				out = append(out, tenant.Panel{Source: src})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b tenant.Panel) int { return strings.Compare(a.Source, b.Source) })
+	return out
 }
 
 func (s *Server) portalPage(w http.ResponseWriter, r *http.Request) {
@@ -268,6 +286,17 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	set.Open, set.Title = r.PostFormValue("open") != "", r.PostFormValue("title")
 	set.PublicURL, set.Support = r.PostFormValue("public_url"), r.PostFormValue("support")
 	set.Theme, set.Mode = r.PostFormValue("theme"), r.PostFormValue("mode")
+	inv, _, err := s.loadInventory(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	set.Panels = portalPanels(inv, set.Panels)
+	for i, p := range set.Panels {
+		if urls, sent := r.PostForm["panel:"+p.Source]; sent {
+			set.Panels[i].URL = urls[0]
+		}
+	}
 	if err := set.Validate(); err != nil {
 		s.renderPortal(w, r, http.StatusUnprocessableEntity, func(d *portalData) { d.Set, d.Error = set, err.Error() })
 		return

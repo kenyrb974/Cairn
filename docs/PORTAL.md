@@ -55,6 +55,20 @@ docker compose -f deploy/compose.yaml --profile portal up -d
 | Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Réservées au titulaire ; rien si aucune extension n'en propose |
 | Mes notifications | Suspension, échéance, sauvegarde en échec ou en retard, annonces publiques | Aucun e-mail |
 
+## Lien vers le panel
+
+Dans **Réglages > Espace client**, donne l'adresse à laquelle tes clients ouvrent chaque panel Pterodactyl ou Pelican, par exemple
+`https://panel.example.com`. La page d'un service montre alors un bouton vers son serveur dans ce panel.
+
+- Cairn ne reprend pas l'adresse de `cairn.json` : elle peut être interne. Sans adresse remplie, il n'y a pas de bouton.
+- Le bouton n'apparaît que si le lien entre le service et le serveur est sûr. Il ne connecte pas le client : le panel lui demande son compte.
+- L'adresse contient le début de l'identifiant du serveur, que le client voit déjà dans son panel. Elle n'ouvre rien à elle seule.
+
+## Sessions
+
+Un client reste connecté quand `cairn portal` redémarre : 12 heures au plus, 2 heures sans visite. MongoDB garde l'empreinte du cookie,
+jamais le cookie, et efface les sessions finies. Elles ne sont pas dans les sauvegardes de Cairn : une restauration ne reconnecte personne.
+
 ## Apparence
 
 Dans **Réglages > Espace client**, choisis un thème (Granit, Clarté, Forêt ou Arcade) et l'affichage de départ : comme l'appareil du
@@ -79,11 +93,12 @@ environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas 
 
 1. Mets à jour la console et démarre-la une fois : elle prépare `portal_index`, ce que l'espace client lit de l'inventaire.
 2. Mets à jour l'espace client.
-3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index` et de `portal_pages`, et perd celle des inventaires
-   entiers.
+3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index` et de `portal_pages`, l'usage de `portal_sessions`,
+   et perd la lecture des inventaires entiers.
 
 Sans l'étape 3, l'espace client marche encore, mais son compte lit toujours l'inventaire de tous les clients. Les pages d'extensions
-manquent alors si `portal_pages` n'était pas permis, et le journal de `cairn portal` le dit.
+manquent alors si `portal_pages` n'était pas permis, et un redémarrage déconnecte les clients si `portal_sessions` ne l'était pas. Le journal
+de `cairn portal` le dit.
 
 **Revenir en arrière** : une version plus ancienne a besoin de lire les inventaires. Relance le `deploy/mongo-portal.js` de cette version
 avant de la démarrer. Aucune donnée n'est perdue.
@@ -188,12 +203,13 @@ curl -H "Authorization: Bearer cairnc_..." https://clients.example.com/api/v1/se
 | `GET /api/v1/notifications` | Tous, limité à ce que le jeton ouvre. Sans `at` quand la date est inconnue |
 
 Réponse : `{"data": …, "meta": {"collected_at", "partial", "unavailable"}}`. `unavailable` cite ce que Cairn ne mesure pas.
+Un service relié à un serveur donne aussi `server.panel_url`, si l'hébergeur a rempli l'adresse du panel.
 Erreur : `{"error": {"code", "message"}}`, avec 401, 403, 404, 405, 429 ou 503. Limite : 5 appels par seconde et par jeton, 30 d'un coup.
 
 ## Limites
 
 - Pas de double authentification pour les mots de passe des clients. Un fournisseur externe peut l'imposer.
 - Pas d'e-mail : ni invitation, ni notification, ni mot de passe oublié. Un nouveau mot de passe se donne depuis la fiche du client.
-- Les sessions sont en mémoire : un redémarrage déconnecte les clients, et il faut un seul `cairn portal` par adresse publique.
+- Un seul `cairn portal` par adresse publique : une connexion externe en cours et les messages d'une page à l'autre restent en mémoire.
 - La connexion externe des clients et celle de l'équipe (INSTALL.md) se règlent à part, même chez un seul fournisseur.
 - Les VPS (machines virtuelles) apparaissent comme services, sans leurs adresses ni leurs sauvegardes.

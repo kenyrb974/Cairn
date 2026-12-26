@@ -503,7 +503,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, v *visit
 		return s.Store.SetClientPassword(ctx, v.acc.ID, hash)
 	})
 	if err == nil {
-		s.sessions.change(v.sess.id, func(x *session) { x.stamp = hash }) // the others end
+		s.keep(r, v.sess.id, func(x *session) { x.stamp = tenant.Account{PasswordHash: hash}.Stamp() }) // the others end
 	}
 	s.after(w, r, v, "/compte", m("Mot de passe enregistré. Vos autres sessions sont fermées."), err)
 }
@@ -522,7 +522,7 @@ func (s *Server) externalUnlink(w http.ResponseWriter, r *http.Request, v *visit
 		return s.Store.RemoveClientIdentity(ctx, v.acc.ID, p.Key())
 	})
 	if err == nil { // the one asking stays, the others opened this way end
-		s.sessions.change(v.sess.id, func(x *session) { x.provider = "" })
+		s.keep(r, v.sess.id, func(x *session) { x.provider = "" })
 	}
 	s.after(w, r, v, "/compte", m("Connexion externe retirée. Les autres sessions ouvertes par elle sont fermées."), err)
 }
@@ -574,7 +574,7 @@ func (s *Server) tokenRevoke(w http.ResponseWriter, r *http.Request, v *visit) {
 func (s *Server) switchAccess(w http.ResponseWriter, r *http.Request, v *visit) {
 	id := r.PostFormValue("access")
 	if slices.ContainsFunc(v.accesses, func(a tenant.Access) bool { return a.ID == id }) {
-		s.sessions.change(v.sess.id, func(x *session) { x.access = id })
+		s.keep(r, v.sess.id, func(x *session) { x.access = id })
 	}
 	s.redirect(w, r, v, "/", nil)
 }
