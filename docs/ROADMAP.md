@@ -77,8 +77,8 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 
 ## Extensions : prévu plus tard
 
-- Fichiers de traduction, factures et paiements apportés par une extension, copie d'un serveur par une extension, fournisseurs d'identité.
-- Connecteur apporté par une extension (serveurs, machines, domaines, sauvegardes, mesures, redémarrage, clients, services, suspension, changement DNS) : fait. Suspension essayée sur un vrai Pterodactyl avec une facturation inventée ; changement DNS testé seulement avec un DNS simulé. Mesures et redémarrage essayés sur un vrai Docker ; sauvegardes testées seulement avec un système simulé.
+- Fichiers de traduction, factures et paiements apportés par une extension, bases de données et réglages dans la copie d'un serveur d'extension, fournisseurs d'identité.
+- Connecteur apporté par une extension (serveurs, machines, domaines, sauvegardes, mesures, redémarrage, clients, services, suspension, changement DNS) : fait. Suspension essayée sur un vrai Pterodactyl avec une facturation inventée ; changement DNS testé seulement avec un DNS simulé. Copie d'un serveur vers un vrai Pterodactyl et l'inverse : essayée avec une extension d'essai. Mesures et redémarrage essayés sur un vrai Docker ; sauvegardes testées seulement avec un système simulé.
 - Actions directes sur les systèmes que Cairn connaît déjà : aucune permission ne le permet, une extension passe par une demande.
 - Essai sur un vrai poste Windows : seuls les tests automatiques y ont tourné.
 

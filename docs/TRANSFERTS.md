@@ -173,5 +173,6 @@ Import : le même serveur lu avec la seule clé client, et des archives `.zip` e
 
 ## Ajouter un autre système
 
+Une extension peut aussi donner et recevoir ses serveurs : voir [EXTENSION-SDK.md](EXTENSION-SDK.md#copier-un-serveur-apporté).
 Un adaptateur qui remplit `core.Mover` et `core.Place` (`internal/core/place.go`) sait donner et recevoir un serveur : une sauvegarde lue en `tar.gz`,
 un `tar.gz` à dépaqueter. Pour lire seulement, `core.Source` suffit. `core.Tuned` et `core.Tuner` (`internal/core/setup.go`) ajoutent les variables et les tâches. Le reste (`internal/transfer`, pages, reprise) ne change pas. Pour essayer sur un panel jetable, voir `internal/transfer/live_test.go`.

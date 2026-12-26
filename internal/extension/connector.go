@@ -211,7 +211,11 @@ func (v *vault) State(ctx context.Context) (core.PlaceState, error) {
 	if err != nil {
 		return core.PlaceState{}, err
 	}
-	out := core.PlaceState{Power: st.Power, Busy: st.Busy || st.Suspended, Snapshots: unknownSpace}
+	if st.DiskUsed < 0 || st.DiskTotal < 0 || st.MaxUpload < 0 || st.Databases < 0 {
+		return core.PlaceState{}, errors.New("taille ou nombre négatif dans l'état du serveur")
+	}
+	out := core.PlaceState{Power: st.Power, Busy: st.Busy || st.Suspended, Snapshots: unknownSpace,
+		DiskUsed: st.DiskUsed, DiskTotal: st.DiskTotal, MaxPiece: st.MaxUpload, Databases: st.Databases}
 	if st.BackupsLeft != nil {
 		out.Snapshots = *st.BackupsLeft
 	}
