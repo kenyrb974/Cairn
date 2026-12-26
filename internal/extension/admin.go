@@ -562,6 +562,47 @@ func (a *Admin) Restart(ctx context.Context, actor, id string) error {
 	})
 }
 
+// RetryEvents sends again the events set aside, or only the one given.
+func (a *Admin) RetryEvents(ctx context.Context, actor, id, event string) (n int, err error) {
+	return a.failedEvents(ctx, actor, "events.retry", id, event, func(key string) error {
+		return a.Store.RetryEvent(ctx, key, nextSeq(a.now()), a.now())
+	})
+}
+
+// DropEvents forgets the events set aside, or only the one given.
+func (a *Admin) DropEvents(ctx context.Context, actor, id, event string) (n int, err error) {
+	return a.failedEvents(ctx, actor, "events.drop", id, event, func(key string) error { return a.Store.DropEvent(ctx, key) })
+}
+
+func (a *Admin) failedEvents(ctx context.Context, actor, action, id, event string, do func(key string) error) (n int, err error) {
+	if _, err := a.Store.ExtensionByID(ctx, id); err != nil {
+		return 0, err
+	}
+	err = a.audited(ctx, actor, action, id, cut(event, 60), func() error {
+		list, err := a.Store.ExtensionEvents(ctx, id, store.EventFailed, maxFailed)
+		if err != nil {
+			return err
+		}
+		slices.Reverse(list) // in their first order
+		for _, e := range list {
+			if event != "" && e.ID != event {
+				continue
+			}
+			switch err := do(e.Key); {
+			case err == nil:
+				n++
+			case !errors.Is(err, store.ErrNotFound): // else someone else was faster
+				return err
+			}
+		}
+		if n == 0 {
+			return errors.New("aucun événement mis de côté ne correspond")
+		}
+		return nil
+	})
+	return n, err
+}
+
 // Rollback goes back to the version before the last update, with the
 // permissions it had. Its data stays as the newer version left it, unless
 // restore asks for the copy made just before the update.

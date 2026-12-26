@@ -40,6 +40,7 @@ func init() {
 		cmd("rollback", "<id>", "go back to the version before the last update", extRollback),
 		cmd("uninstall", "<id>", "remove with settings and data (asks for confirmation)", extUninstall),
 		cmd("logs", "<id>", "last lines of the journal", extLogs),
+		cmd("events", "<id>", "events it could not handle; -retry sends them again, -drop forgets them", extEvents),
 		cmd("validate", "<path>", "check a folder or an archive without installing it", extValidate),
 		cmd("keygen", "<file>", "for authors: create a signing key", extKeygen),
 		cmd("pack", "<folder>", "for authors: make the archive, and sign it with -key", extPack),
@@ -341,6 +342,55 @@ func extLogs(fs *flag.FlagSet) func(Env) error {
 			fmt.Fprintln(e.Out, l)
 		}
 		return nil
+	})
+}
+
+func extEvents(fs *flag.FlagSet) func(Env) error {
+	retry := fs.Bool("retry", false, "send again those set aside")
+	drop := fs.Bool("drop", false, "forget those set aside")
+	event := fs.String("event", "", "only the one with this id")
+	asJSON := fs.Bool("json", false, "JSON output")
+	return withExt(fs, 1, 1, func(e *extEnv) error {
+		x, _, err := e.read(e.Args[0])
+		if err != nil {
+			return err
+		}
+		if *retry && *drop {
+			return errors.New("-retry ou -drop, pas les deux")
+		}
+		if *retry || *drop {
+			do, done := e.admin.RetryEvents, "à renvoyer"
+			if *drop {
+				do, done = e.admin.DropEvents, "oubliés"
+			}
+			n, err := do(e.ctx, e.actor, x.ID, *event)
+			if err != nil {
+				return err
+			}
+			e.say("Événements %s : %d.", done, n)
+			return nil
+		}
+		waiting, err := e.st.CountEvents(e.ctx, x.ID, store.EventWaiting)
+		if err != nil {
+			return err
+		}
+		failed, err := e.st.ExtensionEvents(e.ctx, x.ID, store.EventFailed, 1000)
+		if err != nil {
+			return err
+		}
+		if *asJSON {
+			return writeJSON(e.Out, map[string]any{"waiting": waiting, "failed": append([]store.ExtensionEvent{}, failed...)})
+		}
+		e.say("En attente : %d. Mis de côté : %d.", waiting, len(failed))
+		if len(failed) == 0 {
+			return nil
+		}
+		tw := tabwriter.NewWriter(e.Out, 0, 2, 3, ' ', 0)
+		fmt.Fprintln(tw, "ID\tTYPE\tDATE\tRAISON")
+		for _, f := range failed {
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", f.ID, f.Type, f.EndedAt.Local().Format("2006-01-02 15:04"), f.Error)
+		}
+		return tw.Flush()
 	})
 }
 

@@ -24,7 +24,7 @@ Elle ne peut rien modifier dans tes systèmes par Cairn. Avec `actions:propose`,
 9. **Avant une action proposée.** Seuls ceux qui ont déjà le droit de faire l'action voient la demande. Approuver, c'est faire l'action soi-même : plan relu, identifiant retapé, journal d'audit.
 10. **Entre les clients.** La page de l'espace client est préparée par un programme lancé pour un seul client, qui ne reçoit que ses données et perd toutes les permissions sauf `network:...`. Elle est enregistrée sous ce client par Cairn, jamais d'après ce que répond l'extension.
 11. **Pour les messages d'autres logiciels.** Une adresse n'existe que si un administrateur la crée. Son secret de 256 bits n'est gardé que sous forme d'empreinte ; adresse fausse, fermée ou inconnue donnent la même réponse. Taille et débit sont limités.
-12. **Entre extensions.** Un événement n'arrive qu'à une extension qui peut lire au moins les mêmes domaines que celle qui l'envoie.
+12. **Entre extensions.** Un événement n'arrive qu'à une extension qui peut lire au moins les mêmes domaines que celle qui l'envoie, à la mise en file et encore à la livraison.
 
 Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suite puis arrête le programme. Depuis la ligne de commande, `cairn web` le voit en deux secondes.
 
@@ -75,4 +75,6 @@ CAIRN_TEST_SANDBOX=required go test ./internal/extension/...   # avec un compte 
 | 21 | Page d'un client sans donnée d'un autre | `TestPortalPagesAreApart`, `TestExtensionPages`, `TestExtensionPagesFollowTheSpace` |
 | 22 | Page d'un client en panne | `TestPortalPageFailures` |
 | 23 | Adresse de webhook fausse, changée ou fermée | `TestWebhookReceived`, `TestExtensionFromTheConsole` |
-| 24 | Événement vers une extension qui lit moins de choses | `TestEventsBetweenExtensions` |
+| 24 | Événement vers une extension qui lit moins de choses | `TestEventsBetweenExtensions`, `TestEventAfterRightsChanged` |
+| 25 | Arrêt de Cairn avec des événements en attente, sans perte ni doublon | `TestEventsSurviveCairn` |
+| 26 | Événement qui fait tomber l'extension à chaque fois | `TestPoisonEvent` |

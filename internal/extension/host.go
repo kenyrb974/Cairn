@@ -112,7 +112,7 @@ func (ses *session) handle(ctx context.Context, m *protocol.Message) (any, *prot
 		if err := decode(&p); err != nil {
 			return nil, err
 		}
-		if err := ses.publishEvent(p); err != nil {
+		if err := ses.publishEvent(ctx, p); err != nil {
 			return nil, err
 		}
 		return struct{}{}, nil

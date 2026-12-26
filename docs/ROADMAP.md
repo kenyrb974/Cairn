@@ -61,13 +61,14 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 
 - Fait : arrêt propre, pannes isolées, tâches de fond attendues, actions suivies jusqu'à leur résultat, version de schéma.
 - Fait : table unique des permissions (rôles), chiffrement des secrets enregistrés (Cloudflare).
+- Fait : événements des extensions gardés dans la base, repris après un arrêt, mis de côté après quatre échecs et renvoyés à la demande.
 - Fait avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), contrat v1.
 
 ## Extensions : prévu plus tard
 
 - Commandes `cairn` apportées par une extension, thèmes livrés par une extension, fichiers de traduction, connecteurs complets (facturation, sauvegardes, réseau), fournisseurs d'identité.
 - Actions sur les systèmes connectés : aucune permission ne le permet aujourd'hui.
-- Effacer un réglage secret (aujourd'hui, il se remplace) et garder les événements en attente quand Cairn s'arrête.
+- Effacer un réglage secret (aujourd'hui, il se remplace).
 - Essai sur un vrai poste Windows : seuls les tests automatiques y ont tourné.
 
 ## Limites connues du noyau

@@ -267,6 +267,7 @@ err := c.Publish(ctx, "order.paid", map[string]int{"total": 12})
 
 - Une extension qui peut lire moins de choses que l'expéditrice ne reçoit rien, et son journal le dit : un message ne doit pas porter ce qui lui a été refusé.
 - 64 Kio par message. L'expéditrice ne sait pas qui a reçu.
+- Une réponse sans erreur veut dire que le message est enregistré : il survit à un arrêt. Avec `PublishOnce(ctx, "order.paid", "commande-42", data)`, le même identifiant renvoyé dans les sept jours n'arrive qu'une fois.
 
 ## La page d'un client
 

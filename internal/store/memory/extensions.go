@@ -20,6 +20,8 @@ type extensions struct {
 	data     map[string]map[string]json.RawMessage
 	asked    []store.Proposal
 	objects  map[string]store.ExtensionObjects
+	events   map[string]store.ExtensionEvent
+	cursor   time.Time
 }
 
 func cloneExtension(e store.Extension) store.Extension {
@@ -74,6 +76,7 @@ func (s *extensions) DeleteExtension(_ context.Context, id string) error {
 	delete(s.statuses, id)
 	delete(s.objects, id)
 	delete(s.data, id)
+	maps.DeleteFunc(s.events, func(_ string, e store.ExtensionEvent) bool { return e.Extension == id })
 	s.asked = slices.DeleteFunc(s.asked, func(p store.Proposal) bool { return p.Extension == id })
 	return nil
 }

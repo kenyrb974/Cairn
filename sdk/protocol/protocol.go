@@ -120,6 +120,9 @@ type Event struct {
 	Source        string          `json:"source"` // "cairn", or the name of a connected system
 	SchemaVersion int             `json:"schema_version"`
 	Data          json.RawMessage `json:"data"`
+	// Attempt is 1 the first time. Above, an earlier delivery failed or was
+	// cut: part of the work may be done already.
+	Attempt int `json:"attempt,omitempty"`
 }
 
 // Event types of v1. Only what Cairn really observes is listed.
@@ -156,6 +159,9 @@ var EventTypes = []string{
 type PublishParams struct {
 	Event string          `json:"event"` // one of publishes, in the manifest
 	Data  json.RawMessage `json:"data"`  // 64 KiB at most
+	// ID, optional, names what happened: the same event sent again with the
+	// same ID within seven days is not received twice. 100 bytes at most.
+	ID string `json:"id,omitempty"`
 }
 
 // WebhookParams is a message another program sent. Cairn checked the secret

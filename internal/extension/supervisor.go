@@ -78,6 +78,7 @@ type Supervisor struct {
 	runners map[string]*runner
 	roles   map[string]map[string][]string // of the rights, by extension; replaced whole
 	boxes   map[string]*mailbox            // survive restarts of the extension
+	running context.Context                // of Run
 	inv     inventoryCache
 	pages   portalPages
 }
@@ -131,6 +132,9 @@ func (s *Supervisor) Cut(id string) {
 // may be called again after that.
 func (s *Supervisor) Run(ctx context.Context) {
 	s.init()
+	s.mu.Lock()
+	s.running = ctx
+	s.mu.Unlock()
 	var bus sync.WaitGroup
 	bus.Go(func() { s.watchInventory(ctx) })
 	if s.Portal != nil {
@@ -158,8 +162,20 @@ func (s *Supervisor) Run(ctx context.Context) {
 			return
 		case <-t.C:
 		case <-s.wake:
+			s.mu.Lock()
+			for _, b := range s.boxes {
+				b.ring()
+			}
+			s.mu.Unlock()
 		}
 	}
+}
+
+// stopping: Cairn itself is ending.
+func (s *Supervisor) stopping() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.running != nil && s.running.Err() != nil
 }
 
 // guard keeps a mistake here from ending Cairn.
@@ -365,8 +381,12 @@ func (r *runner) setState(ctx context.Context, state, detail string) {
 	r.s.Logf("extension %s : %s %s", r.ext.ID, state, detail)
 	r.log.add(r.s.Now(), "cairn", strings.TrimSpace(state+" "+detail))
 	typ := map[string]string{StateRunning: protocol.EventExtensionStarted, StateDisabled: protocol.EventExtensionStopped, StateFailed: protocol.EventExtensionFailed}[state]
-	if typ != "" {
-		r.s.Publish(newEvent(typ, r.ext.ID, "cairn", r.s.Now(), map[string]string{"extension": r.ext.ID, "version": r.ext.Version}))
+	if typ != "" && !r.s.stopping() { // every extension stops with Cairn: no news
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if err := r.s.Publish(c, newEvent(typ, r.ext.ID, "cairn", r.s.Now(), map[string]string{"extension": r.ext.ID, "version": r.ext.Version})); err != nil {
+			r.s.Logf("extension %s : %s non annoncé : %v", r.ext.ID, typ, err)
+		}
 	}
 }
 

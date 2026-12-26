@@ -50,7 +50,7 @@ Pièges :
 
 - La sortie standard appartient au dialogue. Journal : `c.Logf` ou la sortie d'erreur, sans secret ni donnée de client.
 - Pas de réseau, pas d'écriture sur le disque, pas d'autre programme. Données : `c.Set` ; requêtes HTTP : `c.Fetch`.
-- Un événement peut arriver deux fois, avec le même `id`, et ce qui change pendant un arrêt de Cairn n'est pas annoncé : relis la liste dans `Start`.
+- Un événement peut arriver deux fois, avec le même `id` et `attempt` supérieur à 1. Délais et cas où il faut relire la liste dans `Start` : `docs/EVENTS.md`.
 - Les fonctions sont appelées en même temps : protège l'état partagé.
 - Une page est une liste de blocs, sans HTML. Un formulaire (`ui:form`) est un bloc que Cairn dessine et vérifie.
 - Avec `inventory:customers` et `network:...`, des données personnelles peuvent sortir. Dis-le clairement à la personne.
@@ -69,7 +69,7 @@ ne l'affiche pas et ne la mets pas dans un dépôt. Publier une version sur GitH
 | Lancement, pannes, essai d'une mise à jour (`Supervisor`) | `internal/extension/supervisor.go` |
 | Réponses aux demandes de l'extension | `internal/extension/host.go` |
 | Actions proposées | `internal/extension/propose.go`, `internal/web/proposals.go` |
-| Événements | `internal/extension/events.go` |
+| Événements, file dans la base | `internal/extension/events.go`, `internal/store/events.go` |
 | Contrôle des pages et des droits de qui regarde | `internal/extension/view.go`, `internal/web/extensions.go` |
 | Formulaires | `internal/extension/form.go`, `extensionForm` dans `internal/web/extensions.go` |
 | Webhooks et événements entre extensions | `internal/extension/hook.go`, `extensionHook` dans `internal/web/extensions.go` |

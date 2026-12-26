@@ -63,6 +63,14 @@ func main() {
 			var n int
 			_, _ = c.Get(ctx, "tries", &n)
 			_ = c.Set(ctx, "tries", n+1)
+			if mode == "poison" && e.Type == protocol.EventServerCreated {
+				os.Exit(5)
+			}
+			if mode == "refuse" {
+				if ok, _ := c.Get(ctx, "fixed", new(bool)); !ok {
+					return errors.New("not configured")
+				}
+			}
 			if mode == "clumsy" && n == 0 {
 				return errors.New("not this time")
 			}

@@ -131,6 +131,35 @@
 {{end}}
 {{end}}
 
+{{if or $d.Waiting $d.Failed}}
+<section class="card flush" id="evenements">
+  <header class="card-head"><h2>Événements</h2>{{if $d.Waiting}}<span class="badge">{{$d.Waiting}} en attente</span>{{end}}</header>
+  {{if $d.Failed}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Mis de côté</th><th>Raison</th><th></th></tr></thead>
+    <tbody>
+    {{range $d.Failed}}
+    <tr>
+      <td><span class="mono">{{print .Type}}</span><span class="sub">{{datetime .EndedAt}}</span></td>
+      <td class="wrap">{{print .Error}}</td>
+      <td class="num">{{if $write}}<div class="toolbar">
+        <form method="post" action="/systeme/extensions/{{$d.ID}}/renvoyer">{{template "csrf" $}}<input type="hidden" name="evenement" value="{{.ID}}"><button class="btn btn-ghost btn-sm" type="submit">Renvoyer</button></form>
+        <form method="post" action="/systeme/extensions/{{$d.ID}}/oublier">{{template "csrf" $}}<input type="hidden" name="evenement" value="{{.ID}}"><button class="btn btn-ghost btn-sm" type="submit">Oublier</button></form>
+      </div>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{if $write}}<div class="card-foot"><form method="post" action="/systeme/extensions/{{$d.ID}}/renvoyer">{{template "csrf" $}}<button class="btn btn-ghost" type="submit">{{icon "refresh"}}Tout renvoyer</button></form></div>{{end}}
+  <p class="card-foot muted">L'extension n'a pas pu traiter ces événements après quatre essais. Lis son journal, corrige la cause, puis renvoie-les. Ils s'effacent au bout de 30 jours.</p>
+  {{else}}
+  <p class="card-foot muted">Ils arrivent dans l'ordre, dès que l'extension tourne. Au bout de sept jours, ils s'effacent.</p>
+  {{end}}
+</section>
+{{end}}
+
 <section class="card">
   <header class="card-head"><h2>Journal de l'extension</h2></header>
   {{if $d.Logs}}<pre class="code-block" tabindex="0">{{range $d.Logs}}{{print .}}

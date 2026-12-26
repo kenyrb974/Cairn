@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/kenyrb974/cairn/internal/store"
@@ -30,6 +31,7 @@ const (
 	hookBurst      = 50.0
 
 	maxPublished = 64 << 10
+	maxEventID   = 100
 	publishRate  = 5.0
 	publishBurst = 100.0
 )
@@ -169,9 +171,12 @@ func checkForeign(typ, self string) error {
 // publishEvent sends an event of this extension to those that asked for it.
 // One that may read less than the sender receives nothing: a message must not
 // carry what was refused to it.
-func (ses *session) publishEvent(p protocol.PublishParams) *protocol.Error {
+func (ses *session) publishEvent(ctx context.Context, p protocol.PublishParams) *protocol.Error {
 	if !slices.Contains(ses.m.Publishes, p.Event) {
 		return fail(protocol.CodeInvalidParams, "event not declared in publishes: "+cut(p.Event, 60))
+	}
+	if len(p.ID) > maxEventID || !utf8.ValidString(p.ID) {
+		return fail(protocol.CodeInvalidParams, "id: 100 bytes at most")
 	}
 	if len(p.Data) > maxPublished {
 		return fail(protocol.CodeQuota, "data larger than 64 KiB")
@@ -186,19 +191,32 @@ func (ses *session) publishEvent(p protocol.PublishParams) *protocol.Error {
 	}
 	from := ses.r.ext.ID
 	e := newEvent(from+":"+p.Event, rand.Text(), from, now, p.Data)
+	if p.ID != "" { // its own id: published twice, received once
+		sum := sha256.Sum256([]byte(e.Type + "\x00" + p.ID))
+		e.ID = hex.EncodeToString(sum[:16])
+	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, r := range s.runners {
-		m, err := ManifestOf(r.ext, r.ext.Version)
-		if err != nil || r.ended() || !wantsEvent(m, r.ext.Granted, e.Type) {
+	c, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	list, err := s.Store.Extensions(c)
+	if err != nil {
+		return ses.unavailable(err)
+	}
+	needs := ConsolePerms(ses.granted)
+	var out []store.ExtensionEvent
+	for _, x := range list {
+		m := receives(x)
+		if m == nil || !wantsEvent(m, x.Granted, e.Type) {
 			continue
 		}
-		if missing := Missing(ConsolePerms(ses.granted), ConsolePerms(r.ext.Granted)); len(missing) > 0 {
-			r.log.add(now, "cairn", "événement "+e.Type+" non reçu : "+from+" peut lire plus de choses qu'elle")
+		if len(Missing(needs, ConsolePerms(x.Granted))) > 0 {
+			s.note(x.ID, "événement "+e.Type+" non reçu : "+from+" peut lire plus de choses qu'elle")
 			continue
 		}
-		r.box.push(e)
+		out = append(out, s.envelope(x.ID, e, needs))
+	}
+	if err := s.queue(c, out); err != nil {
+		return ses.unavailable(err)
 	}
 	return nil
 }
