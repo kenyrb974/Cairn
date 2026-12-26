@@ -1,16 +1,24 @@
 {{define "extView"}}
 {{$id := .ID}}{{$root := .}}
 {{range .View.Blocks}}
-{{if eq .Type "heading"}}<h3 class="sub-title">{{print .Text}}</h3>
+{{if and (eq .Type "section") $root.Page}}</section><section class="card"><header class="card-head"><h2>{{print .Text}}</h2></header>
+{{else if or (eq .Type "heading") (eq .Type "section")}}<h3 class="sub-title">{{print .Text}}</h3>
 {{else if eq .Type "text"}}<p class="prose">{{print .Text}}</p>
 {{else if eq .Type "notice"}}<div class="banner banner-{{extTone .Tone}} inline">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>{{print .Text}}</div></div>
 {{else if eq .Type "stats"}}<dl class="facts">{{range .Stats}}<div><dt>{{print .Label}}</dt><dd class="big{{with .Tone}} tone-{{extTone .}}{{end}}">{{print .Value}}</dd></div>{{end}}</dl>
 {{else if eq .Type "list"}}<ul class="list">{{range .Items}}<li><span class="list-main">{{print .}}</span></li>{{end}}</ul>
 {{else if eq .Type "links"}}<div class="toolbar">{{range .Links}}<a class="btn btn-ghost btn-sm" href="/extensions/{{$id}}/{{extLink .Path}}">{{print .Label}}</a>{{end}}</div>
-{{else if eq .Type "table"}}<div class="table-wrap"><table class="table">
-  <thead><tr>{{range .Columns}}<th>{{print .}}</th>{{end}}</tr></thead>
-  <tbody>{{range .Rows}}<tr>{{range .}}<td class="wrap">{{print .}}</td>{{end}}</tr>{{end}}</tbody>
-</table></div>
+{{else if eq .Type "tabs"}}<nav class="tabs">{{range .Links}}<a href="/extensions/{{$id}}/{{extLink .Path}}"{{if tabOpen $root .Path}} aria-current="page"{{end}}>{{print .Label}}</a>{{end}}</nav>
+{{else if eq .Type "chart"}}<figure class="ext-chart"><figcaption class="sub-title">{{print .Chart.Title}}</figcaption>{{extChart .Chart}}
+<details class="small"><summary class="muted">Voir les chiffres</summary><div class="table-wrap"><table class="table"><thead><tr><th></th>{{range .Chart.Series}}<th>{{print .Name}}</th>{{end}}</tr></thead><tbody>{{range chartRows .Chart}}<tr>{{range .}}<td>{{print .}}</td>{{end}}</tr>{{end}}</tbody></table></div></details></figure>
+{{else if eq .Type "progress"}}{{$pct := percent .Done .Total}}<div class="ext-progress"><p><span>{{print .Text}}</span> <span class="muted small">{{num .Done}} / {{num .Total}}</span></p>{{template "bar" (dict "Pct" $pct "Tone" (or (and .Tone (extTone .Tone)) "accent"))}}</div>
+{{else if eq .Type "job"}}{{with index $root.Jobs .Job}}<div class="ext-progress"><p><a class="strong" href="/operations/{{pathEsc .ID}}">{{print .Label}}</a> {{template "jobState" .State}}{{if .Current}}{{if .Current.Total}} <span class="muted small">{{num .Current.Done}} / {{num .Current.Total}}</span>{{end}}{{end}}</p>{{if .Current}}{{template "bar" .Bar}}{{end}}{{if .Steps}}{{with (index .Steps 0).Note}}<p class="muted small">{{print .}}</p>{{end}}{{end}}</div>{{end}}
+{{else if eq .Type "table"}}{{$t := extTable $root .}}{{if and $t.Search $root.Page}}<form class="filters" method="get">{{range $t.Keep}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}<label class="field"><span class="sr-only">Rechercher dans le tableau</span><input type="search" name="{{$t.Name}}" value="{{$t.Typed}}" maxlength="100"></label><button class="btn btn-ghost" type="submit">Rechercher</button></form>{{end}}
+{{if $t.Nothing}}<div class="empty"><p>Rien ne correspond à cette recherche.</p></div>{{else}}<div class="table-wrap"><table class="table">
+  <thead><tr>{{range $t.Columns}}{{if and .URL $root.Page}}<th{{with .Dir}} aria-sort="{{.}}"{{end}}><a href="{{.URL}}">{{print .Label}}{{if eq .Dir "ascending"}} ▲{{else if .Dir}} ▼{{end}}</a></th>{{else}}<th>{{print .Label}}</th>{{end}}{{end}}</tr></thead>
+  <tbody>{{range $t.Rows}}{{$path := .Path}}<tr>{{range $i, $c := .Cells}}<td class="wrap">{{if .Tone}}<span class="badge badge-{{extTone .Tone}}">{{print .Text}}</span>{{else if and $path (eq $i 0)}}<a class="strong" href="/extensions/{{$id}}/{{extLink $path}}">{{print .Text}}</a>{{else}}{{print .Text}}{{end}}</td>{{end}}</tr>{{end}}</tbody>
+</table></div>{{end}}
+{{if and $t.Pager $root.Page (not $t.Nothing)}}{{template "pager" $t.Pager}}{{end}}
 {{else if eq .Type "form"}}{{template "extForm" (extForm $root .Form)}}{{end}}
 {{end}}
 {{end}}
@@ -21,14 +29,15 @@
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <input type="hidden" name="formulaire" value="{{print $f.Name}}">
   {{range $f.Fields}}{{$error := index $errors (print $f.Name "." .Name)}}{{$name := print "champ." .Name}}
-  {{if eq .Type "checkbox"}}<label class="check field-full"><input type="checkbox" name="{{$name}}" value="true"{{if .Value}} checked{{end}}{{if .Required}} required{{end}}><span>{{print .Label}}{{with .Help}}<span class="sub">{{print .}}</span>{{end}}{{with $error}}<span class="sub tone-bad" role="alert">{{.}}</span>{{end}}</span></label>
+  {{if eq .Type "hidden"}}{{else if eq .Type "checkbox"}}<label class="check field-full"><input type="checkbox" name="{{$name}}" value="true"{{if .Value}} checked{{end}}{{if .Required}} required{{end}}><span>{{print .Label}}{{with .Help}}<span class="sub">{{print .}}</span>{{end}}{{with $error}}<span class="sub tone-bad" role="alert">{{.}}</span>{{end}}</span></label>
   {{else}}<label class="field{{if eq .Type "textarea"}} field-full{{end}}"><span class="field-label">{{print .Label}}</span>
     {{if eq .Type "textarea"}}<textarea name="{{$name}}" rows="4" maxlength="4000"{{if .Required}} required{{end}}{{if $error}} aria-invalid="true"{{end}}>{{print .Value}}</textarea>
     {{else if eq .Type "select"}}{{$value := .Value}}<select name="{{$name}}"{{if .Required}} required{{end}}{{if $error}} aria-invalid="true"{{end}}>{{range .Options}}<option value="{{print .Value}}"{{if eq .Value $value}} selected{{end}}>{{print .Label}}</option>{{end}}</select>
     {{else}}<input type="{{if eq .Type "number"}}number{{else if eq .Type "date"}}date{{else}}text{{end}}"{{if eq .Type "number"}} step="any"{{end}} name="{{$name}}" value="{{print .Value}}" maxlength="500"{{if .Required}} required{{end}}{{if $error}} aria-invalid="true"{{end}}>{{end}}
     {{with .Help}}<span class="sub">{{print .}}</span>{{end}}{{with $error}}<span class="sub tone-bad" role="alert">{{.}}</span>{{end}}</label>{{end}}
   {{end}}
-  <div class="toolbar field-full">{{if .URL}}<button class="btn" type="submit">{{print $f.Button}}</button>{{else}}<span class="muted small">{{icon "lock"}} Ton compte ne permet pas d'envoyer ce formulaire.</span>{{end}}</div>
+  {{if and $f.Confirm .URL}}{{$error := index $errors (print $f.Name ".")}}<label class="check field-full"><input type="checkbox" name="confirmation" value="oui" required><span>{{print $f.Confirm}}{{with $error}}<span class="sub tone-bad" role="alert">{{.}}</span>{{end}}</span></label>{{end}}
+  <div class="toolbar field-full">{{if .URL}}<button class="btn{{if $f.Danger}} btn-danger{{end}}" type="submit">{{print $f.Button}}</button>{{else}}<span class="muted small">{{icon "lock"}} Ton compte ne permet pas d'envoyer ce formulaire.</span>{{end}}</div>
 </form>
 {{end}}
 

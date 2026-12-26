@@ -14,6 +14,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/icons"
 	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/internal/webkit"
+	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
 // The portal is written in French; english.go gives the English of each
@@ -158,7 +159,16 @@ func (s *Server) funcs(lang string) template.FuncMap {
 			}
 			return "muted"
 		},
-		"recent": func(list []tenant.Backup) []tenant.Backup { return list[:min(len(list), backupsShown)] },
+		"recent":    func(list []tenant.Backup) []tenant.Backup { return list[:min(len(list), backupsShown)] },
+		"extChart":  webkit.Chart,
+		"chartRows": webkit.ChartRows,
+		"percent":   func(done, total int) int { return done * 100 / max(total, 1) },
+		"cellTone": func(o *protocol.TableOptions, text string) string {
+			if o == nil {
+				return ""
+			}
+			return o.Tones[text]
+		},
 		"extTone": func(t string) string { // package extension has checked it
 			if t == "error" {
 				return "bad"

@@ -192,8 +192,10 @@ func (s *Supervisor) drawPage(ctx context.Context, r *runner, e store.Extension,
 			}
 			return err
 		}
-		if slices.ContainsFunc(v.Blocks, func(b protocol.Block) bool { return b.Type == "links" || b.Type == "form" }) {
-			return errors.New("bloc \"links\" ou \"form\" refusé : elle n'a qu'une page par client, à lire")
+		if slices.ContainsFunc(v.Blocks, func(b protocol.Block) bool {
+			return slices.Contains([]string{"links", "tabs", "form", "job"}, b.Type) || b.Table != nil && len(b.Table.Paths) > 0
+		}) {
+			return errors.New("bloc \"links\", \"tabs\", \"form\" ou \"job\", ou tableau avec des liens, refusé : elle n'a qu'une page par client, à lire")
 		}
 		if err := checkView(&v); err != nil {
 			return err

@@ -280,6 +280,18 @@ func TestPortalPagesStore(t *testing.T) {
 	if err := s.PrunePortalPages(ctx, []string{"x"}, now.Add(-time.Minute)); err != nil {
 		t.Fatal(err)
 	}
+	// Every kind of block comes back as it was.
+	n := 1.5
+	full := page("x", "d", "full", now)
+	full.Views["fr"] = protocol.View{Blocks: []protocol.Block{{Type: "progress", Done: 1, Total: 2},
+		{Type: "table", Columns: []string{"c"}, Rows: [][]string{{"a.b"}}, Table: &protocol.TableOptions{Name: "t", PageSize: 5, Tones: map[string]string{"a.b": "ok", "$x": "warn"}}},
+		{Type: "chart", Chart: &protocol.Chart{Kind: "lines", Title: "t", Labels: []string{"1", "2"}, Series: []protocol.ChartSeries{{Name: "s", Values: []*float64{&n, nil}}}}}}}
+	if err := s.SavePortalPage(ctx, full); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := s.PortalPages(ctx, "d"); err != nil || len(list) != 1 || !reflect.DeepEqual(list[0].Views, full.Views) {
+		t.Errorf("full page: %+v %v", list, err)
+	}
 	got, err := s.PortalPages(ctx, "a")
 	if err != nil || len(got) != 1 || fmt.Sprintf("%+v", got[0]) != fmt.Sprintf("%+v", want) {
 		t.Errorf("pages of a: %+v, %v", got, err)

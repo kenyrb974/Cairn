@@ -162,9 +162,28 @@ Une vue est une liste de blocs :
 | `list` | `Items` |
 | `links` | `Links` : `Label`, `Path` vers une autre page de l'extension, par exemple `serveurs?page=2` |
 | `form` | `Form`, avec la permission `ui:form` |
+| `section` | `Text` : commence un nouveau cadre, avec ce titre |
+| `tabs` | `Links`, comme `links`. Cairn marque celui de la page ouverte |
+| `chart` | `Chart` : `Kind` (`bars`, `lines`), `Title`, `Unit`, `Labels`, `Series`. Une valeur `nil` est un trou ; `protocol.Values(1, 2)` remplit une série |
+| `progress` | `Text`, `Done`, `Total`, `Tone` |
+| `job` | `Job`, l'`ID` rendu par `StartJob` : état, avancement et résultat, à jour toutes les 3 s si la page n'a rien à remplir |
 
 `PageParams.Path` vaut `""` pour la page principale, sinon ce qui suit ; `Query` porte les paramètres, `Lang` vaut `fr` ou `en`.
-Au plus 50 blocs, 500 lignes et 12 colonnes par tableau.
+Au plus 50 blocs, 500 lignes et 12 colonnes par tableau, 4 séries et 120 valeurs par graphique.
+
+**Tableaux.** Avec `Table`, Cairn trie, cherche et découpe lui-même. Donne toujours toutes les lignes, tu n'as rien d'autre à écrire :
+
+```go
+{Type: "table", Columns: []string{"Nom", "État"}, Rows: rows, Table: &protocol.TableOptions{
+	Name: "servers", Sort: true, Search: true, PageSize: 20,    // avec PageSize : 2 000 lignes au plus
+	Tones: map[string]string{"en service": "ok", "suspendu": "warn"}, // ces cases deviennent des états colorés
+	Paths: paths,                                               // un par ligne : la première case devient un lien
+}}
+```
+
+Le tri comprend les nombres avec leur unité. Écris les dates `2026-12-26` pour qu'elles se trient bien.
+Dans un bloc du tableau de bord et dans l'espace client, le tableau s'affiche entier, sans tri ni recherche. `tabs`, `job` et `Paths` sont refusés dans l'espace client.
+Un Cairn plus ancien refuse une page dont il ne connaît pas un bloc : indique la version voulue dans `compatibility.cairn`.
 
 ## Les formulaires
 
@@ -183,7 +202,10 @@ Form: func(ctx context.Context, c *sdk.Cairn, p protocol.FormParams) (*protocol.
 },
 ```
 
-- Types : `text`, `textarea`, `number`, `date`, `checkbox`, `select` avec ses `Options`. Pas de mot de passe : un secret est un réglage du manifeste.
+- Types : `text`, `textarea`, `number`, `date`, `checkbox`, `select` avec ses `Options`, `hidden`.
+- `hidden` porte par exemple l'identifiant de l'objet de la page. Tu reçois ce que ta page dit, jamais ce que le navigateur envoie.
+- Sans champ, le formulaire est un simple bouton. `Danger` le met en rouge ; `Confirm` ajoute une phrase à cocher, que Cairn exige.
+- Pas de champ de mot de passe : un secret est un réglage du manifeste.
 - Juste avant, Cairn redemande la page pour connaître ses champs. `Values` a tous ceux du formulaire, vérifiés, et rien d'autre.
 - `Errors` réaffiche le formulaire avec ce qui était écrit. Sinon la personne revient sur la page, ou va à `Path`, avec ton `Message`.
 - Envoyer demande le droit d'**agir** sur les domaines que l'extension lit, pas seulement de les voir ; ou le [droit de l'équipe](#les-droits-de-léquipe) du formulaire, s'il en a un. Le journal d'audit note qui a envoyé quel formulaire, jamais son contenu.

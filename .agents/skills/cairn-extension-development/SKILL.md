@@ -72,6 +72,7 @@ ne l'affiche pas et ne la mets pas dans un dépôt. Publier une version sur GitH
 | Actions proposées | `internal/extension/propose.go`, `internal/web/proposals.go` |
 | Événements, file dans la base | `internal/extension/events.go`, `internal/store/events.go` |
 | Contrôle des pages et des droits de qui regarde | `internal/extension/view.go`, `internal/web/extensions.go` |
+| Tableaux triables, graphiques | `internal/web/extension_blocks.go`, `internal/webkit/chart.go` |
 | Formulaires | `internal/extension/form.go`, `extensionForm` dans `internal/web/extensions.go` |
 | Travaux longs | `internal/extension/job.go`, `jobRow` dans `internal/web/jobs.go` |
 | Webhooks et événements entre extensions | `internal/extension/hook.go`, `extensionHook` dans `internal/web/extensions.go` |

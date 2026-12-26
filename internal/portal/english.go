@@ -368,6 +368,7 @@ var english = map[string]string{
 	"Clair":                       "Light",
 	"Sombre":                      "Dark",
 	"Cette page n'existe pas, ou n'est plus proposée.": "This page does not exist, or is no longer offered.",
+	"Voir les chiffres":                            "See the figures",
 	"Page préparée le":                             "Page prepared on",
 	"Mot de passe actuel":                          "Current password",
 	"Nouveau mot de passe, 12 caractères au moins": "New password, at least 12 characters",

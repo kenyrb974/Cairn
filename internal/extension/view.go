@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"slices"
 	"strings"
@@ -24,6 +25,10 @@ const (
 	maxCols   = 12
 	maxText   = 4000
 	maxCell   = 500
+
+	maxLongRows = 2000 // of a table cut into pages
+	maxSeries   = 4
+	maxPoints   = 120
 )
 
 // Screen is what the console may offer for a running extension.
@@ -147,7 +152,7 @@ func checkView(v *protocol.View) error {
 	}
 	v.Title = cut(v.Title, 120)
 	tones := []string{"", "ok", "warn", "error", "info"}
-	forms := map[string]bool{}
+	forms, tables := map[string]bool{}, map[string]bool{}
 	for i := range v.Blocks {
 		b := &v.Blocks[i]
 		if !slices.Contains(tones, b.Tone) {
@@ -155,7 +160,7 @@ func checkView(v *protocol.View) error {
 		}
 		b.Text = cut(b.Text, maxText)
 		switch b.Type {
-		case "heading", "text", "notice":
+		case "heading", "text", "notice", "section":
 		case "stats":
 			if len(b.Stats) > maxCols {
 				return fmt.Errorf("plus de %d chiffres dans un bloc", maxCols)
@@ -167,8 +172,21 @@ func checkView(v *protocol.View) error {
 				b.Stats[j].Label, b.Stats[j].Value = cut(b.Stats[j].Label, 80), cut(b.Stats[j].Value, 80)
 			}
 		case "table":
-			if len(b.Columns) == 0 || len(b.Columns) > maxCols || len(b.Rows) > maxRows {
-				return fmt.Errorf("tableau : 1 à %d colonnes et %d lignes au plus", maxCols, maxRows)
+			rows := maxRows
+			if o := b.Table; o != nil {
+				if err := checkTable(o, len(b.Rows), tones); err != nil {
+					return fmt.Errorf("tableau %q : %w", cut(o.Name, 40), err)
+				}
+				if tables[o.Name] {
+					return fmt.Errorf("deux tableaux %q", o.Name)
+				}
+				tables[o.Name] = true
+				if o.PageSize > 0 {
+					rows = maxLongRows
+				}
+			}
+			if len(b.Columns) == 0 || len(b.Columns) > maxCols || len(b.Rows) > rows {
+				return fmt.Errorf("tableau : 1 à %d colonnes et %d lignes au plus", maxCols, rows)
 			}
 			for j := range b.Columns {
 				b.Columns[j] = cut(b.Columns[j], 80)
@@ -188,7 +206,7 @@ func checkView(v *protocol.View) error {
 			for j := range b.Items {
 				b.Items[j] = cut(b.Items[j], maxCell)
 			}
-		case "links":
+		case "links", "tabs":
 			if len(b.Links) > maxRows {
 				return fmt.Errorf("plus de %d liens dans un bloc", maxRows)
 			}
@@ -206,8 +224,76 @@ func checkView(v *protocol.View) error {
 				return fmt.Errorf("formulaire %q : %w", cut(b.Form.Name, 40), err)
 			}
 			forms[b.Form.Name] = true
+		case "chart":
+			if b.Chart == nil {
+				return errors.New("graphique vide")
+			}
+			if err := checkChart(b.Chart); err != nil {
+				return fmt.Errorf("graphique %q : %w", cut(b.Chart.Title, 40), err)
+			}
+		case "progress":
+			if b.Total <= 0 || b.Done < 0 || b.Done > b.Total {
+				return errors.New("avancement : entre 0 et un total positif")
+			}
+		case "job":
+			if b.Job == "" || len(b.Job) > 40 {
+				return errors.New("travail sans identifiant valable")
+			}
 		default:
 			return fmt.Errorf("bloc %q inconnu", cut(b.Type, 40))
+		}
+	}
+	return nil
+}
+
+func checkTable(o *protocol.TableOptions, rows int, tones []string) error {
+	switch {
+	case !keyRE.MatchString(o.Name):
+		return errors.New("nom invalide")
+	case o.PageSize != 0 && (o.PageSize < 5 || o.PageSize > 100):
+		return errors.New("page_size : entre 5 et 100")
+	case len(o.Paths) != 0 && len(o.Paths) != rows:
+		return errors.New("paths : un par ligne")
+	case len(o.Tones) > 50:
+		return errors.New("tones : 50 au plus")
+	}
+	for text, tone := range o.Tones {
+		if tone == "" || !slices.Contains(tones, tone) {
+			return fmt.Errorf("ton %q inconnu pour %q", cut(tone, 40), cut(text, 40))
+		}
+	}
+	for _, p := range o.Paths {
+		if err := checkLink(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkChart(c *protocol.Chart) error {
+	if c.Title = cut(c.Title, 120); c.Title == "" {
+		return errors.New("il manque son titre")
+	}
+	if c.Kind != protocol.ChartBars && c.Kind != protocol.ChartLines {
+		return fmt.Errorf("genre %q inconnu", cut(c.Kind, 40))
+	}
+	if len(c.Series) == 0 || len(c.Series) > maxSeries || len(c.Labels) == 0 || len(c.Labels) > maxPoints {
+		return fmt.Errorf("1 à %d séries et 1 à %d valeurs", maxSeries, maxPoints)
+	}
+	c.Unit = cut(c.Unit, 10)
+	for i := range c.Labels {
+		c.Labels[i] = cut(c.Labels[i], 40)
+	}
+	for i := range c.Series {
+		x := &c.Series[i]
+		x.Name = cut(x.Name, 60)
+		if len(x.Values) != len(c.Labels) {
+			return fmt.Errorf("la série %q n'a pas une valeur par étiquette", x.Name)
+		}
+		for _, v := range x.Values {
+			if v != nil && math.Abs(*v) > 1e15 {
+				return errors.New("valeur trop grande")
+			}
 		}
 	}
 	return nil

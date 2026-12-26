@@ -271,7 +271,7 @@ func checkExampleRight(t *testing.T, st *memory.Store, admin, staff *browser) {
 			}
 		}
 	}
-	clear := url.Values{"formulaire": {"clear"}, "champ.sure": {"true"}}
+	clear := url.Values{"formulaire": {"clear"}, "confirmation": {"oui"}}
 	_, body := admin.get(notes)
 	if !strings.Contains(body, "Tout effacer") {
 		t.Error("an administrator lacks a right")
@@ -413,7 +413,7 @@ func TestExtensionFromTheConsole(t *testing.T) {
 
 	// Page, links, widget, menu.
 	_, body := b.get("/extensions/" + exampleID)
-	for _, want := range []string{"Bonjour ! Cette page vient d", "survie-alice", "Page fournie par", `href="/extensions/org.cairn.example/history"`, `aria-current="page"`} {
+	for _, want := range []string{"Bonjour ! Cette page vient d", "Page fournie par", `href="/extensions/org.cairn.example/history"`, `aria-current="page"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page without %q", want)
 		}
@@ -429,6 +429,7 @@ func TestExtensionFromTheConsole(t *testing.T) {
 	}
 
 	checkExampleForm(t, s, st, h, b)
+	checkExampleBlocks(t, b)
 	checkExampleHook(t, st, h, b)
 
 	// Settings.

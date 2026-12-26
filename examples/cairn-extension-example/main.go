@@ -4,12 +4,15 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -141,6 +144,8 @@ func (x *example) page(ctx context.Context, c *sdk.Cairn, p protocol.PageParams)
 	switch p.Path {
 	case "":
 		return x.home(ctx, c, p)
+	case "servers":
+		return x.servers(ctx, c, p)
 	case "history":
 		return x.history(ctx, c, p)
 	case "notes":
@@ -164,24 +169,12 @@ func (x *example) home(ctx context.Context, c *sdk.Cairn, p protocol.PageParams)
 	if err != nil {
 		return nil, err
 	}
-	rows := [][]string{}
-	slices.SortFunc(servers, func(a, b protocol.Server) int { return len(b.IPs) - len(a.IPs) })
-	for _, s := range servers[:min(len(servers), 20)] {
-		state := text(p, "en service", "running")
-		if s.Suspended {
-			state = text(p, "suspendu", "suspended")
-		}
-		rows = append(rows, []string{s.Name, s.Ref, state})
-	}
 	tone := "ok"
 	if suspended > 0 {
 		tone = "warn"
 	}
-	last, err := lastReport(ctx, c, p)
-	if err != nil {
-		return nil, err
-	}
-	return &protocol.View{Title: text(p, "Exemple", "Example"), Blocks: []protocol.Block{
+	v := &protocol.View{Title: text(p, "Exemple", "Example"), Blocks: []protocol.Block{
+		tabs(p),
 		{Type: "text", Text: c.Config("greeting") + text(p, " ! Cette page vient d'une extension.", "! This page comes from an extension.")},
 		{Type: "stats", Stats: []protocol.Stat{
 			{Label: text(p, "Serveurs", "Servers"), Value: strconv.Itoa(len(servers))},
@@ -191,14 +184,68 @@ func (x *example) home(ctx context.Context, c *sdk.Cairn, p protocol.PageParams)
 			{Label: text(p, "Événements reçus", "Events received"), Path: "history"},
 			{Label: text(p, "Mes permissions", "My permissions"), Path: "permissions"},
 		}},
-		{Type: "heading", Text: text(p, "Serveurs", "Servers")},
-		{Type: "table", Columns: []string{text(p, "Nom", "Name"), text(p, "Référence", "Reference"), text(p, "État", "State")}, Rows: rows},
-		{Type: "heading", Text: text(p, "Rapport", "Report")},
-		{Type: "text", Text: last},
+		{Type: "section", Text: text(p, "Rapport", "Report")},
 		{Type: "form", Form: &protocol.Form{Name: "report", Button: text(p, "Lancer le rapport", "Start the report"), Fields: []protocol.Field{
 			{Name: "which", Label: text(p, "Serveurs", "Servers"), Type: protocol.FieldSelect, Required: true, Options: []protocol.Option{
 				{Value: "all", Label: text(p, "Tous", "All")}, {Value: "suspended", Label: text(p, "Suspendus", "Suspended")}}}}}},
-	}}, nil
+	}}
+	reports, err := c.Jobs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(reports) > 0 { // Cairn draws its state, its progress and its result
+		v.Blocks = append(v.Blocks, protocol.Block{Type: "job", Job: reports[0].ID})
+	}
+	return v, nil
+}
+
+func tabs(p protocol.PageParams) protocol.Block {
+	return protocol.Block{Type: "tabs", Links: []protocol.Link{{Label: text(p, "Résumé", "Summary"), Path: ""}, {Label: text(p, "Serveurs", "Servers"), Path: "servers"}}}
+}
+
+// servers gives every row: Cairn sorts, searches and cuts the table.
+func (x *example) servers(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {
+	list, err := c.Servers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	running, suspended := text(p, "en service", "running"), text(p, "suspendu", "suspended")
+	machines, err := c.Nodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	for _, m := range machines {
+		names[m.Ref] = m.Name
+	}
+	rows, nodes := [][]string{}, map[string][2]float64{}
+	for _, s := range list {
+		machine := cmp.Or(names[s.Ref[:strings.LastIndex(s.Ref, ":")+1]+s.NodeID], s.NodeID, "?")
+		state, n := running, nodes[machine]
+		if s.Suspended {
+			state = suspended
+			n[1]++
+		} else {
+			n[0]++
+		}
+		nodes[machine] = n
+		rows = append(rows, []string{s.Name, s.Ref, state, strconv.Itoa(len(s.IPs))})
+	}
+	chart := &protocol.Chart{Kind: protocol.ChartBars, Title: text(p, "Serveurs par machine", "Servers by machine")}
+	var on, off []float64
+	for _, name := range slices.Sorted(maps.Keys(nodes))[:min(len(nodes), 30)] {
+		chart.Labels = append(chart.Labels, name)
+		on, off = append(on, nodes[name][0]), append(off, nodes[name][1])
+	}
+	chart.Series = []protocol.ChartSeries{{Name: running, Values: protocol.Values(on...)}, {Name: suspended, Values: protocol.Values(off...)}}
+	v := &protocol.View{Title: text(p, "Serveurs", "Servers"), Blocks: []protocol.Block{tabs(p),
+		{Type: "table", Columns: []string{text(p, "Nom", "Name"), text(p, "Référence", "Reference"), text(p, "État", "State"), text(p, "Adresses", "Addresses")}, Rows: rows,
+			Table: &protocol.TableOptions{Name: "servers", Sort: true, Search: true, PageSize: 20, Tones: map[string]string{running: "ok", suspended: "warn"}}},
+	}}
+	if len(chart.Labels) > 0 {
+		v.Blocks = append(v.Blocks, protocol.Block{Type: "section", Text: text(p, "Machines", "Machines")}, protocol.Block{Type: "chart", Chart: chart})
+	}
+	return v, nil
 }
 
 // --- a long work -----------------------------------------------------------------------
@@ -234,24 +281,6 @@ func report(ctx context.Context, c *sdk.Cairn, j *sdk.Job) error {
 	return nil
 }
 
-func lastReport(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (string, error) {
-	list, err := c.Jobs(ctx)
-	if err != nil {
-		return "", err
-	}
-	if len(list) == 0 {
-		return text(p, "Aucun rapport pour l'instant.", "No report yet."), nil
-	}
-	switch last := list[0]; last.State {
-	case "done":
-		return last.Note, nil
-	case "queued", "running":
-		return text(p, "En cours.", "Under way."), nil
-	default:
-		return text(p, "Le dernier rapport n'est pas allé au bout.", "The last report did not finish."), nil
-	}
-}
-
 // --- a second page, with a form ------------------------------------------------------
 
 type note struct {
@@ -285,8 +314,8 @@ func (x *example) notes(ctx context.Context, c *sdk.Cairn, p protocol.PageParams
 		{Type: "table", Columns: []string{text(p, "À propos de", "About"), text(p, "Note", "Note"), text(p, "Jusqu'au", "Until")}, Rows: rows},
 	}}
 	if len(list) > 0 { // Cairn removes this form for who does not hold the right
-		v.Blocks = append(v.Blocks, protocol.Block{Type: "form", Form: &protocol.Form{Name: "clear", Right: "clear_notes", Button: text(p, "Tout effacer", "Delete all"),
-			Fields: []protocol.Field{{Name: "sure", Label: text(p, "Oui, effacer toutes les notes", "Yes, delete all the notes"), Type: protocol.FieldCheckbox, Required: true}}}})
+		v.Blocks = append(v.Blocks, protocol.Block{Type: "form", Form: &protocol.Form{Name: "clear", Right: "clear_notes", Button: text(p, "Tout effacer", "Delete all"), Danger: true,
+			Confirm: text(p, "Oui, effacer toutes les notes", "Yes, delete all the notes")}})
 	}
 	return v, nil
 }

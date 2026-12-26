@@ -18,6 +18,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/icons"
 	"github.com/kenyrb974/cairn/internal/status"
 	static "github.com/kenyrb974/cairn/internal/web/assets"
+	"github.com/kenyrb974/cairn/internal/webkit"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
@@ -92,6 +93,11 @@ func (s *Server) funcs() template.FuncMap {
 			}
 			return extensionFormData{f, d.FormURL, d.CSRF, d.Errors}
 		},
+		"extTable":  func(d extensionScreenData, b protocol.Block) extTable { return arrangeTable(b, d.At) },
+		"extChart":  webkit.Chart,
+		"chartRows": webkit.ChartRows,
+		"tabOpen":   tabOpen,
+		"percent":   func(done, total int) int { return done * 100 / max(total, 1) },
 		"extTone": func(t string) string {
 			if t == "error" {
 				return "bad"

@@ -302,16 +302,70 @@ type View struct {
 
 // Block is one element, chosen by Type.
 type Block struct {
-	Type string `json:"type"`           // heading, text, notice, stats, table, list, links, form
-	Text string `json:"text,omitempty"` // heading, text, notice
-	Tone string `json:"tone,omitempty"` // notice, stats: ok, warn, error, info
+	Type string `json:"type"`           // heading, text, notice, stats, table, list, links, form, section, tabs, chart, progress, job
+	Text string `json:"text,omitempty"` // heading, text, notice, section, progress
+	Tone string `json:"tone,omitempty"` // notice, stats, progress: ok, warn, error, info
 
 	Stats   []Stat     `json:"stats,omitempty"`
 	Columns []string   `json:"columns,omitempty"` // table
 	Rows    [][]string `json:"rows,omitempty"`    // table
 	Items   []string   `json:"items,omitempty"`   // list
-	Links   []Link     `json:"links,omitempty"`   // links
+	Links   []Link     `json:"links,omitempty"`   // links; tabs: Cairn marks the one that is open
 	Form    *Form      `json:"form,omitempty"`    // form, on a page only; needs ui:form
+
+	// Table: more of the same block. Cairn sorts, searches and cuts the rows
+	// by itself: the extension always gives them all.
+	Table *TableOptions `json:"table,omitempty"`
+
+	Chart *Chart `json:"chart,omitempty"`
+	Done  int    `json:"done,omitempty"`  // progress
+	Total int    `json:"total,omitempty"` // progress
+	Job   string `json:"job,omitempty"`   // job: the id of a long work of this extension, not in the customer portal
+}
+
+// TableOptions makes a table one can work with.
+type TableOptions struct {
+	Name     string `json:"name"` // unique on the page
+	Sort     bool   `json:"sort,omitempty"`
+	Search   bool   `json:"search,omitempty"`
+	PageSize int    `json:"page_size,omitempty"` // 5 to 100: 2000 rows are accepted instead of 500
+	// Tones shows a cell that holds exactly this text as a state, in the
+	// color of the tone: {"suspended": "warn"}.
+	Tones map[string]string `json:"tones,omitempty"`
+	// Paths, one for each row, make its first cell a link, like in a Link;
+	// "" for none.
+	Paths []string `json:"paths,omitempty"`
+}
+
+// Chart kinds.
+const (
+	ChartBars  = "bars"
+	ChartLines = "lines"
+)
+
+// Chart is drawn by Cairn, with its figures in a table below. At most four
+// series and 120 labels.
+type Chart struct {
+	Kind   string        `json:"kind"`
+	Title  string        `json:"title"`          // also read aloud
+	Unit   string        `json:"unit,omitempty"` // after each figure
+	Labels []string      `json:"labels"`         // along the bottom
+	Series []ChartSeries `json:"series"`
+}
+
+// ChartSeries has one value for each label; nil where there is no measure.
+type ChartSeries struct {
+	Name   string     `json:"name"`
+	Values []*float64 `json:"values"`
+}
+
+// Values fills a series when no measure is missing.
+func Values(v ...float64) []*float64 {
+	out := make([]*float64, len(v))
+	for i := range v {
+		out[i] = &v[i]
+	}
+	return out
 }
 
 // Form asks a person of the team for something. Cairn draws it, checks what
@@ -319,7 +373,11 @@ type Block struct {
 type Form struct {
 	Name   string  `json:"name"` // unique on the page
 	Button string  `json:"button"`
-	Fields []Field `json:"fields"`
+	Fields []Field `json:"fields"` // none: only a button
+	// Confirm is a sentence the person must tick before sending, checked by
+	// Cairn: "Yes, delete the 12 orders".
+	Confirm string `json:"confirm,omitempty"`
+	Danger  bool   `json:"danger,omitempty"` // the button warns
 	// Right, one of the manifest: Cairn hides the form from who lacks it, and
 	// refuses what they send.
 	Right string `json:"right,omitempty"`
@@ -333,6 +391,7 @@ const (
 	FieldDate     = "date"     // 2006-01-02
 	FieldCheckbox = "checkbox" // "true", or "" when not ticked
 	FieldSelect   = "select"
+	FieldHidden   = "hidden" // Value comes back as the page gives it, never as the browser does
 )
 
 // Field is one input. There is no type for a secret: those are settings.
