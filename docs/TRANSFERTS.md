@@ -22,6 +22,28 @@ Dans la console : **Technique › Transferts**, ou « Copier sur un autre serveu
 Une copie coupée se reprend depuis la page **Opérations** : les sauvegardes déjà faites servent encore.
 Les sauvegardes de travail sont supprimées à la fin. Celle de la destination d'avant la copie reste sur le panel.
 
+Pendant la copie, la page donne le temps qui reste, estimé sur la vitesse mesurée depuis son début. Rien n'est affiché les dix premières secondes.
+Une alerte part quand la copie attend ta décision (événement `transfer`, voir le README). Une version plus ancienne de Cairn ne connaît pas cet événement : décoche-le sur tes canaux avant d'y revenir.
+
+## Variables de démarrage et tâches planifiées
+
+Au moment de confirmer, Cairn montre les variables qui diffèrent et les tâches planifiées du serveur de départ : tu coches ce qu'il doit reprendre.
+
+- Seul le **nom** des variables est affiché, une valeur peut être un mot de passe. Les ports et les adresses ne sont pas cochés d'avance.
+- Une variable que le panel réserve à son administration est signalée : change-la toi-même. Une variable cachée aux utilisateurs n'est pas visible par Cairn, donc pas signalée.
+- Les tâches arrivent **en pause**, pour que deux serveurs ne fassent pas le même travail. Garder la copie active celles qui l'étaient au départ. Mets alors en pause celles de l'ancien serveur, que Cairn ne touche pas.
+- Une tâche déjà présente à l'arrivée n'est pas créée deux fois.
+- Revenir en arrière remet les anciennes valeurs, gardées chiffrées avec `cairn.key` jusqu'à ta décision, et supprime les tâches ajoutées.
+- Ce que le panel refuse n'arrête pas la copie : la page le liste sous « À refaire à la main ».
+
+La clé client doit pouvoir lire et changer le démarrage et les tâches des deux serveurs. Sans `cairn.key`, seuls les fichiers sont copiés.
+Pour un import depuis un autre panel, deux cases reprennent toutes les variables sauf les ports et les adresses, et toutes les tâches.
+
+## Relier le service
+
+Une fois la copie gardée, Cairn propose de relier au nouveau serveur le service qui était sur l'ancien, ou celui pour lequel le client a demandé l'import.
+C'est le même lien que sur la fiche du service. Il faut le droit de changer les réglages. Rien ne change dans la facturation.
+
 ## Plusieurs copies en même temps
 
 Deux copies avancent ensemble. Le nombre se règle de 1 à 5 en bas de la page **Opérations** (droit de changer les réglages) ; il compte aussi les exports et les retours en arrière. Les autres attendent leur tour, un retour en arrière passe devant.
@@ -33,8 +55,8 @@ Si Cairn est tué net, ses serveurs restent réservés deux minutes au plus.
 ## Ce que Cairn ne fait pas
 
 - Copier les bases de données : le panel ne donne pas leur contenu. Cairn dit combien il y en a ; exporte-les depuis phpMyAdmin ou avec `mysqldump`.
-- Copier les réglages de démarrage, les ports ou les tâches planifiées du panel.
-- Relier le service du client au nouveau serveur, changer un nom de domaine, supprimer l'ancien serveur : c'est à toi.
+- Copier les ports, la commande de démarrage ou l'image Docker : c'est le panel qui les donne au nouveau serveur.
+- Changer un nom de domaine, supprimer l'ancien serveur : c'est à toi.
 - Envoyer un fichier qui, compressé, dépasse la limite d'envoi du node (« Upload Size ») : augmente-la.
 
 ## Importer depuis un autre hébergeur
@@ -78,9 +100,11 @@ Cairn ne prévient ni l'équipe ni le client par message : il faut regarder la p
 
 Avec Pterodactyl 1.15.3 et Wings 1.13.6, deux nodes, 409 fichiers et 189 Mo : copie, retour en arrière, Cairn tué en pleine copie puis reprise,
 deuxième copie qui n'envoie que ce qui a changé.
+Avec le même panel, un node, 206 fichiers et 251 Mo : variables et tâches reprises, puis remises comme avant, puis gardées et activées ; service relié, et le client voit le nouveau serveur.
+Seulement avec des tests automatiques : le temps restant (cette copie était trop courte pour l'afficher), l'alerte, les réglages lus chez un autre hébergeur.
 Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : seulement avec un faux panel ; la sauvegarde et la lecture qu'il utilise sont celles de la copie, essayée. Pas encore essayé : le panel d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
 
 ## Ajouter un autre système
 
 Un adaptateur qui remplit `core.Mover` et `core.Place` (`internal/core/place.go`) sait donner et recevoir un serveur : une sauvegarde lue en `tar.gz`,
-un `tar.gz` à dépaqueter. Pour lire seulement, `core.Source` suffit. Le reste (`internal/transfer`, pages, reprise) ne change pas. Pour essayer sur un panel jetable, voir `internal/transfer/live_test.go`.
+un `tar.gz` à dépaqueter. Pour lire seulement, `core.Source` suffit. `core.Tuned` et `core.Tuner` (`internal/core/setup.go`) ajoutent les variables et les tâches. Le reste (`internal/transfer`, pages, reprise) ne change pas. Pour essayer sur un panel jetable, voir `internal/transfer/live_test.go`.

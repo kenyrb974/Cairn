@@ -235,6 +235,20 @@ const maxBody = 64 << 20
 // a timeout may hide a request that did reach the server, and the caller
 // verifies the result by reading the object again.
 func (c *Client) Post(ctx context.Context, url string, body any, out any) error {
+	return c.send(ctx, http.MethodPost, url, body, out)
+}
+
+// Put is like Post.
+func (c *Client) Put(ctx context.Context, url string, body any, out any) error {
+	return c.send(ctx, http.MethodPut, url, body, out)
+}
+
+// Delete is like Post, without a body.
+func (c *Client) Delete(ctx context.Context, url string) error {
+	return c.send(ctx, http.MethodDelete, url, nil, nil)
+}
+
+func (c *Client) send(ctx context.Context, method, url string, body any, out any) error {
 	var rd io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -243,14 +257,14 @@ func (c *Client) Post(ctx context.Context, url string, body any, out any) error 
 		}
 		rd = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, rd)
+	req, err := http.NewRequestWithContext(ctx, method, url, rd)
 	if err != nil {
 		return err
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	return c.write(req, "POST "+url, out)
+	return c.write(req, method+" "+url, out)
 }
 
 // write sends a request once.

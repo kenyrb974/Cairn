@@ -37,13 +37,15 @@ const (
 	// KindCapacity: a machine short of processor, memory or disk, or a disk
 	// full soon.
 	KindCapacity Kind = "capacity"
+	// KindTransfer: the copy of a server waits for a decision.
+	KindTransfer Kind = "transfer"
 	// KindRule: written by an automation, which chooses its channels itself.
 	// Not in Kinds: no channel subscribes to it.
 	KindRule Kind = "rule"
 	KindTest Kind = "test" // `cairn alert test`, sent to every channel
 )
 
-var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindCapacity, KindExtension}
+var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindCapacity, KindTransfer, KindExtension}
 
 // Event is one message.
 type Event struct {
@@ -390,6 +392,18 @@ func (m *Monitor) ActionFailed(ctx context.Context, actor, action, target, detai
 		lines = append(lines, detail)
 	}
 	m.send(ctx, Event{Kind: KindAction, Title: "action échouée : " + action + " " + target, Lines: lines, Time: m.now()})
+}
+
+// TransferReady: a person must now keep the copy or go back.
+func (m *Monitor) TransferReady(ctx context.Context, from, to, by string, left int) {
+	if !m.Enabled() {
+		return
+	}
+	lines := []string{"De : " + from, "Vers : " + to, "Par : " + by}
+	if left > 0 {
+		lines = append(lines, fmt.Sprintf("À refaire à la main : %d réglage(s)", left))
+	}
+	m.send(ctx, Event{Kind: KindTransfer, Title: "copie de serveur prête, à valider", Lines: lines, Time: m.now()})
 }
 
 // Due reminds of bills to pay. The caller decides when to repeat.

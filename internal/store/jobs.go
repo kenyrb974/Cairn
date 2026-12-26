@@ -52,6 +52,26 @@ type JobStep struct {
 	Note  string `json:"note,omitempty" bson:"note,omitempty"` // the result, or the error
 	Done  int    `json:"done,omitempty" bson:"done,omitempty"`
 	Total int    `json:"total,omitempty" bson:"total,omitempty"` // 0: unknown
+	// Since and First are the beginning of the count: they give its speed.
+	Since *time.Time `json:"since,omitempty" bson:"since,omitempty"`
+	First int        `json:"first,omitempty" bson:"first,omitempty"`
+}
+
+// Remaining estimates the time left at the speed seen so far. It says
+// nothing while that would be a guess.
+func (s JobStep) Remaining(now time.Time) (time.Duration, bool) {
+	if s.State != JobRunning || s.Since == nil || s.Done <= s.First || s.Done >= s.Total {
+		return 0, false
+	}
+	spent := now.Sub(*s.Since)
+	if spent < 10*time.Second {
+		return 0, false
+	}
+	left := spent.Seconds() * float64(s.Total-s.Done) / float64(s.Done-s.First)
+	if left > (30 * 24 * time.Hour).Seconds() {
+		return 0, false
+	}
+	return time.Duration(left * float64(time.Second)), true
 }
 
 // JobStore holds the queue and the history. Any console adds, cancels and

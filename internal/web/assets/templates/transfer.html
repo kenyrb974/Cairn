@@ -21,21 +21,36 @@
     <tr>
       <td><span class="strong">{{.Label}}</span></td>
       <td>{{template "jobState" .State}}</td>
-      <td class="wrap">{{if eq (print .State) "failed"}}{{print .Note}}{{else if and (eq (print .State) "running") .Total}}{{num .Done}} / {{num .Total}}{{else}}{{.Note}}{{end}}</td>
+      <td class="wrap">{{if eq (print .State) "failed"}}{{print .Note}}{{else if and (eq (print .State) "running") .Total}}{{num .Done}} / {{num .Total}}{{with remaining .}}<span class="sub">{{.}}</span>{{end}}{{else}}{{.Note}}{{end}}</td>
     </tr>{{end}}
     </tbody>
   </table>
   </div>
 </section>
 {{end}}
+{{with $d.Left}}
+<section class="card">
+  <header class="card-head"><h2>À refaire à la main</h2></header>
+  <p>Ces réglages n'ont pas pu être repris ou remis. Change-les sur le panel.</p>
+  <ul class="list">{{range .}}<li><span class="list-main"><strong class="mono">{{print .Name}}</strong><span class="sub">{{.Why}}</span></span></li>{{end}}</ul>
+</section>
+{{end}}
 {{if and $write (eq $state "ready")}}
 <section class="card">
   <header class="card-head"><h2>Garder la copie</h2></header>
   <p>Chaque fichier est arrivé identique. Démarre le serveur de destination sur son panel et regarde s'il marche bien avant de décider.</p>
+  {{if $d.Schedules}}<p class="hint">{{icon "clock"}}Les tâches planifiées reprises sont en pause. Garder la copie active celles qui l'étaient au départ : mets alors en pause celles de l'ancien serveur.</p>{{end}}
   <form method="post" action="/infra/transferts/{{pathEsc $d.ID}}/garder"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Garder la copie</button></div></form>
   <p class="hint">{{icon "link"}}Pense ensuite à relier le service du client à ce serveur, et à changer l'adresse que tes clients utilisent.</p>
 </section>
 {{end}}
+{{if $write}}{{with $d.Link}}
+<section class="card">
+  <header class="card-head"><h2>Relier le service</h2></header>
+  <p>Le service <a href="/facturation/services/{{pathEsc .Ref}}">{{print .Name}}</a> est encore relié à l'ancien serveur, ou à aucun. Le client verra le nouveau serveur, et une suspension portera sur lui.</p>
+  <form method="post" action="/infra/transferts/{{pathEsc $d.ID}}/relier"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="service" value="{{print .Ref}}"><div class="toolbar"><button class="btn" type="submit">{{icon "link"}}Relier au nouveau serveur</button></div></form>
+</section>
+{{end}}{{end}}
 {{if and $write $d.CanReturn}}
 <section class="card">
   <header class="card-head"><h2>Revenir en arrière</h2></header>

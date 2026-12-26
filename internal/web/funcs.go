@@ -97,6 +97,7 @@ func (s *Server) funcs() template.FuncMap {
 		"extChart":  webkit.Chart,
 		"chartRows": webkit.ChartRows,
 		"tabOpen":   tabOpen,
+		"remaining": remainingLabel,
 		"percent":   func(done, total int) int { return done * 100 / max(total, 1) },
 		"extTone": func(t string) string {
 			if t == "error" {

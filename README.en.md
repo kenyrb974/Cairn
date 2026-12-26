@@ -261,7 +261,7 @@ These panels only allow it with a **client** key (`ptlc_…` or `pacc_…`) of a
 Settings › Configuration › Systems, or in an environment variable named by `client_token_env` in the source of `cairn.json`. Without it, Cairn restarts nothing.
 
 **Transfer a server.** "Copy to another server…" sends the files of a Pterodactyl or Pelican server to another one, across nodes or panels,
-compares every file, then lets you keep the copy or go back. The source server is never changed. A server of another provider is imported from its panel or from an archive. See [docs/TRANSFERTS.md](docs/TRANSFERTS.md) (in French).
+compares every file, then lets you keep the copy or go back. It can carry over the startup variables and the schedules, then link the service to the new server. The source server is never changed. A server of another provider is imported from its panel or from an archive. See [docs/TRANSFERTS.md](docs/TRANSFERTS.md) (in French).
 
 **Runbooks.** Write once what to do when a problem comes up. Cairn offers the runbook on the matching anomaly and keeps who did what. See [docs/PROCEDURES.md](docs/PROCEDURES.md) (in French).
 
@@ -357,7 +357,7 @@ The audit log names the author `api:<token name>/<id>`. API error messages are i
 ## Alerts
 
 Cairn warns you on Discord, Telegram, by email or on any webhook when a serious issue appears (`drift`), a source stops
-answering (`source`), an action or scheduled task fails (`action`), a bill of yours is due soon or late (`due`), a domain name or certificate is about to expire (`expiry`), or a machine is saturated or a disk soon full (`capacity`), and again when issues and sources are back to normal.
+answering (`source`), an action or scheduled task fails (`action`), a bill of yours is due soon or late (`due`), a domain name or certificate is about to expire (`expiry`), a server copy waits for your decision (`transfer`), or a machine is saturated or a disk soon full (`capacity`), and again when issues and sources are back to normal.
 Channels are set in the console, or declared in the `alerts` section of `cairn.json` (see `cairn.example.json`); secrets stay in environment variables.
 A problem is sent once, then again every `repeat` (6 h by default, `"0"` for never). Messages are in French for now.
 

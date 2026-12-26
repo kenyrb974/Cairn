@@ -22,7 +22,7 @@
       <li><strong>La comparaison</strong> de chaque fichier copié.</li>
       <li><strong>Ta décision</strong> : garder, ou remettre la destination comme avant.</li>
     </ol>
-    <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur de départ. Les bases de données ne sont pas copiées.</p>
+    <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur de départ. Les bases de données et les ports ne sont pas copiés.</p>
   </section>
 </div>
 {{if and $d.Plan (not $d.Problem)}}
@@ -34,10 +34,18 @@
   </dl>
   {{if ne $d.Source.Power "offline"}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Le serveur de départ tourne : ce qui change pendant sa sauvegarde peut manquer. Arrête-le d'abord sur son panel pour une copie exacte.</div></div>{{end}}
   {{with $d.Source.Databases}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Bases de données du serveur de départ, à copier toi-même : {{.}}</div></div>{{end}}
+  {{with $d.Setup.Problem}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Les réglages des deux serveurs ne peuvent pas être lus, seuls les fichiers seront copiés : {{.}}</div></div>{{end}}
   {{template "formError" $d.Refused}}
   <form class="form" method="post" action="/infra/transferts/nouveau">
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
     <input type="hidden" name="source" value="{{$d.FromRef}}"><input type="hidden" name="target" value="{{$d.ToRef}}">
+    {{if $d.Setup.Can}}
+    {{with $d.Setup.Variables}}<fieldset class="checks"><legend class="field-label">Variables de démarrage différentes, à reprendre</legend>
+      {{range .}}<label class="check"><input type="checkbox" name="variable" value="{{print .Name}}"{{if .Checked}} checked{{end}}><span class="mono">{{print .Name}}</span></label>{{end}}
+      <p class="hint">Laisse décoché ce qui est propre au serveur de destination, comme ses ports.</p></fieldset>{{else}}<p class="hint">{{icon "check"}}Aucune variable de démarrage à reprendre.</p>{{end}}
+    {{with $d.Setup.Locked}}<p class="hint">{{icon "lock"}}<span>À changer toi-même dans l'administration du panel : {{range $i, $n := .}}{{if $i}}, {{end}}<span class="mono">{{print $n}}</span>{{end}}</span></p>{{end}}
+    {{with $d.Setup.Schedules}}<label class="check"><input type="checkbox" name="schedules" value="1"{{if $d.Setup.Carry}} checked{{end}}><span>Reprendre les tâches planifiées<span class="sub">{{range $i, $n := .}}{{if $i}}, {{end}}{{print $n}}{{end}}. Elles restent en pause jusqu'à ta décision.</span></span></label>{{end}}
+    {{end}}
     <label class="field"><span class="field-label">Retape l'identifiant du serveur de destination : <strong class="mono">{{$d.Confirm}}</strong></span>
       <input name="confirm" autocomplete="off" spellcheck="false" required></label>
     <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "arrow"}}Lancer la copie</button><a class="btn btn-ghost" href="/infra/transferts">Annuler</a></div>
