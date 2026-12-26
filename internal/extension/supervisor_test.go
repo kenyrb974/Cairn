@@ -586,7 +586,7 @@ for line in sys.stdin:
     r = {"api_version": "v1"} if m["method"] == "initialize" else {"ok": True}
     if m["method"] == "page":
         try:
-            socket.create_connection(("127.0.0.1", PORT)); t = "open"
+            socket.create_connection(("127.0.0.1", PORT), 1); t = "open"  # Windows drops the packets: no answer
         except PermissionError:
             t = "closed"
         except OSError as e:
@@ -600,6 +600,7 @@ rl.on("line", l => { const m = JSON.parse(l);
   if (m.method === "initialize") return send(m.id, {api_version: "v1"});
   if (m.method !== "page") return send(m.id, {ok: true});
   const s = require("node:net").connect(PORT, "127.0.0.1");
+  s.setTimeout(1000, () => { s.destroy(); send(m.id, {blocks: [{type: "text", text: "no answer"}]}); }); // Windows drops the packets
   s.on("connect", () => send(m.id, {blocks: [{type: "text", text: "open"}]}));
   s.on("error", e => send(m.id, {blocks: [{type: "text", text: e.code === "EPERM" ? "closed" : e.code}]}));
 });`,
