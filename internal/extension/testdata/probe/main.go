@@ -158,7 +158,7 @@ func main() {
 			}
 			switch mode {
 			case "portal-links":
-				return &protocol.View{Blocks: []protocol.Block{{Type: "links"}}}, nil
+				return &protocol.View{Blocks: []protocol.Block{{Type: "links", Links: []protocol.Link{{Label: "x", Path: "elsewhere"}}}}}, nil
 			case "portal-hang":
 				select {}
 			case "portal-eat":
@@ -243,7 +243,7 @@ func main() {
 				big := c.Set(ctx, "k1", strings.Repeat("x", 17<<10))
 				return &protocol.FormResult{Message: fmt.Sprintf("%d %d %d", n, sdk.Code(last), sdk.Code(big))}, nil
 			default:
-				return &protocol.FormResult{Message: "took " + what + " " + p.Values["id"]}, c.Set(ctx, "order", what)
+				return &protocol.FormResult{Message: strings.TrimSpace("took " + what + " " + p.Values["id"] + " " + p.Path)}, c.Set(ctx, "order", what)
 			}
 			return nil, nil
 		},

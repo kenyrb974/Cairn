@@ -160,7 +160,7 @@ func TestPortalPageFailures(t *testing.T) {
 			t.Errorf("not in the journal: %q", log)
 		}
 	})
-	for mode, want := range map[string]string{"portal-links": "links", "portal-hang": "à temps", "portal-eat": "mémoire"} {
+	for mode, want := range map[string]string{"portal-links": "elsewhere", "portal-hang": "à temps", "portal-eat": "mémoire"} {
 		t.Run(mode, func(t *testing.T) {
 			if mode == "portal-eat" && runtime.GOOS == "windows" {
 				t.Skip("Windows stops the program itself")
@@ -210,9 +210,14 @@ func forms(m *Manifest) {
 // send does what the portal does, and waits for the answer.
 func (b *bench) send(id, customer, form string, values map[string]string) tenant.Entry {
 	b.t.Helper()
+	return b.sendFrom(id, customer, "", form, values)
+}
+
+func (b *bench) sendFrom(id, customer, path, form string, values map[string]string) tenant.Entry {
+	b.t.Helper()
 	b.until("the page of "+customer, func() bool { return len(b.pages(customer)) == 1 })
 	now := time.Now()
-	e := tenant.Entry{ID: tenant.NewID(), Extension: id, Customer: customer, Form: form, Lang: "fr", Values: values, State: tenant.EntryWaiting, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
+	e := tenant.Entry{ID: tenant.NewID(), Extension: id, Customer: customer, Path: path, Form: form, Lang: "fr", Values: values, State: tenant.EntryWaiting, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
 	if err := b.st.SendEntry(b.t.Context(), e); err != nil {
 		b.t.Fatal(err)
 	}
@@ -320,6 +325,57 @@ func TestPortalFormsRefused(t *testing.T) {
 	}
 	if err := probeManifest(func(m *Manifest) { m.Permissions = append(m.Permissions, PermEntries) }).Validate(); err == nil || !strings.Contains(err.Error(), PermEntries) {
 		t.Errorf("manifest: %v", err)
+	}
+}
+
+// More pages: each is asked for by its path, saved with the main one, and
+// has its own forms.
+func TestPortalSubPages(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	more := func(m *Manifest) {
+		m.UI.PortalPages = []PortalPageDecl{{"orders", "Commandes"}, {"orders/old", "Anciennes"}}
+		m.Translations = map[string]map[string]string{"en": {"Commandes": "Orders"}}
+	}
+	t.Run("drawn", func(t *testing.T) {
+		b := newBench(t, fast)
+		b.customers()
+		b.running("", portalPage, more)
+		b.until("the pages", func() bool { return len(b.pages(alice)) == 1 && len(b.pages(bob)) == 1 })
+		p := b.pages(alice)[0]
+		if len(p.More) != 2 || p.More[0].LabelIn("en") != "Orders" || p.More[0].LabelIn("fr") != "Commandes" || p.More[1].LabelIn("en") != "Anciennes" {
+			t.Fatalf("pages: %+v", p.More)
+		}
+		for path, want := range map[string]string{"": `{"lang":"en"`, "orders": `{"path":"orders","lang":"en"`, "orders/old": `{"path":"orders/old","lang":"en"`} {
+			sub, ok := p.Open(path)
+			if text := sub.Views["en"].Blocks[0].Text; !ok || !strings.HasPrefix(text, want) || !strings.Contains(text, "svc-alice") || strings.Contains(text, "svc-bob") {
+				t.Errorf("%q: %s", path, text)
+			}
+		}
+		if _, ok := p.Open("nowhere"); ok {
+			t.Error("a page nobody declared")
+		}
+	})
+	t.Run("forms", func(t *testing.T) {
+		b := newBench(t, fast)
+		b.customers()
+		id := b.running("entries", forms, more)
+		if e := b.sendFrom(id, alice, "orders", "order", order("thing")); e.Message != "took thing 7 orders" {
+			t.Errorf("%+v", e)
+		}
+		if e := b.sendFrom(id, alice, "nowhere", "order", order("thing")); e.State != tenant.EntryFailed || e.Message != entryChanged {
+			t.Errorf("unknown page: %+v", e)
+		}
+	})
+	for name, edit := range map[string]func(*Manifest){
+		"no main page": func(m *Manifest) { m.UI.PortalPages = []PortalPageDecl{{"a", "A"}} },
+		"twice":        func(m *Manifest) { portalPage(m); m.UI.PortalPages = []PortalPageDecl{{"a", "A"}, {"a", "B"}} },
+		"path":         func(m *Manifest) { portalPage(m); m.UI.PortalPages = []PortalPageDecl{{"../a", "A"}} },
+		"no label":     func(m *Manifest) { portalPage(m); m.UI.PortalPages = []PortalPageDecl{{"a", ""}} },
+	} {
+		if probeManifest(edit).Validate() == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }
 

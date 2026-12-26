@@ -236,6 +236,35 @@
           "version": {
             "type": "string",
             "description": "e.g. \"^1.2.0\""
+          },
+          "optional": {
+            "type": "boolean",
+            "description": "It also works without the other one"
+          }
+        }
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*){2,}$"
+          },
+          "version": {
+            "type": "string",
+            "description": "Versions it cannot run with, e.g. \"<2.0.0\"; absent: all"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200
           }
         }
       }
@@ -377,6 +406,26 @@
           "type": "string",
           "description": "Label of the page in the customer portal; needs portal:page.",
           "maxLength": 30
+        },
+        "portal_pages": {
+          "type": "array",
+          "description": "More pages in the customer portal, under the one of portal.",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "label"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,40}(/[a-z0-9][a-z0-9-]{0,40}){0,3}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 30
+              }
+            }
+          }
         },
         "pages": {
           "type": "array",

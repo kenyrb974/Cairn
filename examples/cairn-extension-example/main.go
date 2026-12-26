@@ -438,6 +438,10 @@ func (x *example) widget(ctx context.Context, c *sdk.Cairn, p protocol.PageParam
 // a process of its own, which only knows this customer.
 func portal(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*protocol.View, error) {
 	fr := func(fr, en string) string { return text(protocol.PageParams{Lang: p.Lang}, fr, en) }
+	tabs := protocol.Block{Type: "tabs", Links: []protocol.Link{{Label: fr("Votre résumé", "Your summary")}, {Label: fr("Vous joindre", "Reaching you"), Path: "contact"}}}
+	if p.Path == "contact" { // in ui.portal_pages
+		return portalContact(ctx, c, p, tabs)
+	}
 	rows, soon := [][]string{}, 0
 	for _, s := range p.Customer.Services {
 		due, backup := "—", "—"
@@ -453,6 +457,7 @@ func portal(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*protoc
 		rows = append(rows, []string{s.Name, due, backup})
 	}
 	v := &protocol.View{Title: fr("Votre résumé", "Your summary"), Blocks: []protocol.Block{
+		tabs,
 		{Type: "stats", Stats: []protocol.Stat{
 			{Label: fr("Services", "Services"), Value: strconv.Itoa(len(rows))},
 			{Label: fr("Échéances dans les 30 jours", "Due within 30 days"), Value: strconv.Itoa(soon)},
@@ -465,11 +470,18 @@ func portal(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*protoc
 	if err := restartForm(ctx, c, p, v); err != nil {
 		return nil, err
 	}
+	return v, nil
+}
+
+// portalContact is the other page of the customer.
+func portalContact(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams, tabs protocol.Block) (*protocol.View, error) {
+	fr := func(fr, en string) string { return text(protocol.PageParams{Lang: p.Lang}, fr, en) }
+	v := &protocol.View{Title: fr("Vous joindre", "Reaching you"), Blocks: []protocol.Block{tabs}}
 	var n contact // of this customer: the page cannot read those of the others
 	if _, err := c.Get(ctx, "contact", &n); err != nil {
 		return nil, err
 	}
-	v.Blocks = append(v.Blocks, protocol.Block{Type: "section", Text: fr("Nous joindre, vous joindre", "Keeping in touch")},
+	v.Blocks = append(v.Blocks,
 		protocol.Block{Type: "form", Form: &protocol.Form{Name: "contact", Button: fr("Enregistrer", "Save"), Fields: []protocol.Field{
 			{Name: "how", Label: fr("En cas d'incident, nous vous prévenons par", "In case of an incident, we reach you by"), Type: protocol.FieldSelect, Required: true, Value: n.How,
 				Options: []protocol.Option{{Value: "email", Label: fr("E-mail", "E-mail")}, {Value: "phone", Label: fr("Téléphone", "Phone")}}},

@@ -42,6 +42,8 @@ func init() {
 		cmd("logs", "<id>", "last lines of the journal", extLogs),
 		cmd("events", "<id>", "events it could not handle; -retry sends them again, -drop forgets them", extEvents),
 		cmd("validate", "<path>", "check a folder or an archive without installing it", extValidate),
+		cmd("new", "<folder>", "for authors: write a first extension that works, in Go or Python", extNew),
+		cmd("try", "<path>", "for authors: run a folder or an archive on invented data and show its pages", extTry),
 		cmd("keygen", "<file>", "for authors: create a signing key", extKeygen),
 		cmd("pack", "<folder>", "for authors: make the archive, and sign it with -key", extPack),
 	} {
@@ -255,7 +257,14 @@ func extInfo(fs *flag.FlagSet) func(Env) error {
 			row("SHA-256", p.ArchiveSHA256)
 		}
 		for _, d := range m.Dependencies {
-			row("A besoin de", d.ID+" "+d.Version)
+			if d.Optional {
+				row("Marche aussi avec", d.ID+" "+d.Version)
+			} else {
+				row("A besoin de", d.ID+" "+d.Version)
+			}
+		}
+		for _, c := range m.Conflicts {
+			row("Incompatible avec", strings.TrimSpace(c.ID+" "+c.Version+" "+c.Reason))
 		}
 		row("Permissions", strings.Join(m.Permissions, ", "))
 		return tw.Flush()
@@ -629,10 +638,21 @@ func extUninstall(fs *flag.FlagSet) func(Env) error {
 
 func extConfig(fs *flag.FlagSet) func(Env) error {
 	secretKey := fs.String("secret", "", "read this setting from the standard input, to keep it out of the shell history")
+	forget := fs.String("forget", "", "erase this secret")
 	return withExt(fs, 1, 1000, func(e *extEnv) error {
 		x, m, err := e.read(e.Args[0])
 		if err != nil {
 			return err
+		}
+		if *forget != "" {
+			if len(e.Args) > 1 || *secretKey != "" {
+				return errors.New("-forget s'utilise seul")
+			}
+			if err := e.admin.ForgetSecret(e.ctx, e.actor, x.ID, *forget); err != nil {
+				return err
+			}
+			e.say("Secret effacé. Annule-le aussi chez le fournisseur, si besoin.")
+			return nil
 		}
 		if x.Pending != "" {
 			if m, err = extension.ManifestOf(x, x.Pending); err != nil {
@@ -664,7 +684,7 @@ func extConfig(fs *flag.FlagSet) func(Env) error {
 			e.say("Réglages enregistrés. L'extension redémarre avec, si elle est active.")
 			return nil
 		}
-		if len(m.Config) == 0 {
+		if len(m.Config) == 0 && len(x.Config) == 0 {
 			e.say("Cette extension n'a pas de réglage.")
 			return nil
 		}
@@ -675,6 +695,11 @@ func extConfig(fs *flag.FlagSet) func(Env) error {
 				v = "(enregistré)"
 			}
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", f.Key, v, f.Type, f.Label)
+		}
+		for _, k := range extension.Secrets(x) {
+			if k.Unused {
+				fmt.Fprintf(tw, "%s\t(enregistré, ne sert plus)\tsecret\t%s\n", k.Key, k.Label)
+			}
 		}
 		return tw.Flush()
 	})

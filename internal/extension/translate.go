@@ -44,6 +44,10 @@ func (m *Manifest) translated(texts map[string]string) (*Manifest, []string) {
 	for i := range out.Jobs {
 		tr(&out.Jobs[i].Label)
 	}
+	out.Conflicts = slices.Clone(m.Conflicts)
+	for i := range out.Conflicts {
+		tr(&out.Conflicts[i].Reason)
+	}
 	out.Rights = slices.Clone(m.Rights)
 	for i := range out.Rights {
 		tr(&out.Rights[i].Label)
@@ -57,6 +61,10 @@ func (m *Manifest) translated(texts map[string]string) (*Manifest, []string) {
 		ui.Pages = slices.Clone(ui.Pages)
 		for i := range ui.Pages {
 			tr(&ui.Pages[i].Label)
+		}
+		ui.PortalPages = slices.Clone(ui.PortalPages)
+		for i := range ui.PortalPages {
+			tr(&ui.PortalPages[i].Label)
 		}
 		out.UI = &ui
 	}

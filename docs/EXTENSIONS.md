@@ -86,7 +86,7 @@ Une extension privée se livre plutôt avec une [distribution](DISTRIBUTION.md#e
 | `... disable <id>` | arrête ; réglages et données restent |
 | `... restart <id>` | arrête et relance |
 | `... revoke <id>` | retire l'accès tout de suite ; il faut approuver de nouveau |
-| `... config <id> [clé=valeur]` | montre ou change les réglages ; `-secret clé` lit un secret sur l'entrée standard |
+| `... config <id> [clé=valeur]` | montre ou change les réglages ; `-secret clé` lit un secret sur l'entrée standard, `-forget clé` l'efface |
 | `... updates` | demande à GitHub s'il y a plus récent |
 | `... update <id> [source]` | met à jour |
 | `... rollback <id>` | revient à la version précédente ; `-restore-data` remet aussi ses données |
@@ -94,6 +94,7 @@ Une extension privée se livre plutôt avec une [distribution](DISTRIBUTION.md#e
 | `... logs <id>` | dernières lignes du journal |
 | `... events <id>` | événements en attente et mis de côté ; `-retry` les renvoie, `-drop` les oublie |
 | `... validate <chemin>` | vérifie un dossier, une archive ou un catalogue `.json`, sans rien installer |
+| `... new <dossier>`, `... try <chemin>` | pour les auteurs : première extension prête à modifier, essai avec des données inventées ([guide](EXTENSION-SDK.md)) |
 | `... keygen <fichier>`, `... pack <dossier>` | pour les auteurs : clé de signature, archive |
 
 Lance-les avec le même compte et le même environnement que `cairn web`. Chaque changement est écrit dans le journal d'audit.
@@ -127,6 +128,11 @@ Une extension arrêtée n'agit plus et ne mesure plus. Révoquée ou désactivé
 
 Pour Docker, l'API donne la main sur toute la machine : ne l'ouvre qu'à Cairn, ou place devant un proxy qui ne laisse passer que `/info`, la lecture des conteneurs et leur redémarrage.
 
+## Effacer un secret
+
+La page de l'extension liste ses « Secrets enregistrés », même ceux dont la version installée ne se sert plus. Effacer relance l'extension sans lui.
+Un secret obligatoire ne s'efface que si l'extension est désactivée. Annule-le aussi chez le fournisseur : les sauvegardes de Cairn faites avant le gardent, chiffré.
+
 ## Mettre à jour et revenir en arrière
 
 Cairn ne cherche des mises à jour que si tu le demandes. La nouvelle version doit porter la même signature que l'ancienne.
@@ -134,6 +140,8 @@ Cairn ne cherche des mises à jour que si tu le demandes. La nouvelle version do
 1. Cairn copie les données de l'extension, puis lance la nouvelle version à l'essai pendant 30 secondes.
 2. Si elle s'arrête ou ne répond pas, il remet l'ancienne version et ses données, et envoie une alerte.
 3. Si elle demande plus de permissions, l'ancienne continue de tourner jusqu'à ton accord.
+
+Une mise à jour est refusée si une extension active a besoin d'une autre version, ou si les deux sont incompatibles : le message dit laquelle mettre à jour ou désactiver d'abord.
 
 Le retour en arrière à la main garde les données actuelles, sauf si tu demandes de remettre la copie :
 ce que l'extension a noté depuis la mise à jour est alors perdu.

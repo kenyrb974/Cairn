@@ -1044,6 +1044,56 @@ func TestExtensionForms(t *testing.T) {
 	}
 }
 
+// The other pages of an extension: in the menu, linked, with their own forms.
+func TestExtensionSubPages(t *testing.T) {
+	b := newBench(t)
+	b.srv.patience = 50 * time.Millisecond
+	ctx := context.Background()
+	both := func(v protocol.View) map[string]protocol.View { return map[string]protocol.View{"fr": v, "en": v} }
+	tabs := protocol.Block{Type: "tabs", Links: []protocol.Link{{Label: "Résumé <b>", Path: ""}, {Label: "Commander", Path: "orders"}}}
+	b.must(b.st.SavePortalPage(ctx, tenant.Page{Extension: "org.exemple.stats", Customer: ref("clientxcms", "1").String(), Label: "Mes visites", At: b.now(),
+		Views: both(protocol.View{Blocks: []protocol.Block{tabs, {Type: "text", Text: "accueil"}}}),
+		More: []tenant.SubPage{{Path: "orders", Label: "Commandes <i>", Labels: map[string]string{"en": "Orders"}, Views: both(protocol.View{Blocks: []protocol.Block{tabs,
+			{Type: "links", Links: []protocol.Link{{Label: "Retour", Path: ""}}},
+			{Type: "form", Form: &protocol.Form{Name: "order", Button: "Go", Fields: []protocol.Field{{Name: "size", Label: "Taille", Type: "text"}}}}}})}}}))
+	alice, bob := b.as("alice"), b.as("bob")
+	const main, sub = "/pages/org.exemple.stats", "/pages/org.exemple.stats/orders"
+	_, body, _ := alice.get(main)
+	contains(t, "main page", body, "accueil", "Résumé &lt;b&gt;", `href="`+sub+`" class="nav-sub"`, "Commandes &lt;i&gt;", `<a href="`+main+`" aria-current="page">Résumé`)
+	code, body, _ := alice.get(sub)
+	contains(t, "sub page", body, `action="`+sub+`"`, `<a href="`+sub+`" aria-current="page">Commander`, `class="nav-sub" aria-current="page"`, `<title>Commandes &lt;i&gt;`)
+	lacks(t, "sub page", body, "accueil")
+	if code != 200 {
+		t.Errorf("sub page: %d", code)
+	}
+	version := regexp.MustCompile(`name="version" value="([^"]+)"`).FindStringSubmatch(body)[1]
+	f := url.Values{"formulaire": {"order"}, "version": {version}, "champ.size": {"3"}}
+	if code, _, _ := alice.post(main, f); code != 409 {
+		t.Errorf("a form of the other page: %d", code)
+	}
+	_, body, _ = alice.post(sub, f)
+	contains(t, "sent", body, "en cours de traitement", `action="`+sub+`"`)
+	e, err := b.st.TakeEntry(ctx, false, b.now())
+	b.must(err)
+	if e.Path != "orders" || e.Form != "order" {
+		t.Errorf("left: %+v", e)
+	}
+	e.State, e.Message, e.Written = tenant.EntryDone, "Merci", true
+	b.must(b.st.EndEntry(ctx, e))
+	if _, body, _ := alice.get(sub + "?envoi=" + e.ID); !strings.Contains(body, "Merci") {
+		t.Error("the answer is not on its page")
+	}
+	if _, body, _ := alice.get(main + "?envoi=" + e.ID); strings.Contains(body, "Merci") {
+		t.Error("the answer is on another page")
+	}
+	if code, body, _ := bob.get(sub); code != 404 || strings.Contains(body, "Commandes") {
+		t.Errorf("Bob: %d", code)
+	}
+	if code, _, _ := alice.get(sub + "/nowhere"); code != 404 {
+		t.Errorf("unknown path: %d", code)
+	}
+}
+
 // Someone who owns two customers only sees the pages of the chosen one.
 func TestExtensionPagesFollowTheSpace(t *testing.T) {
 	b := newBench(t)

@@ -293,11 +293,11 @@ func (s *Supervisor) waitsFor(e store.Extension, all []store.Extension) string {
 	if err != nil {
 		return "" // start says what is wrong
 	}
-	if err := checkDependencies(m, all); err != nil {
+	if err := checkRelations(m, all); err != nil {
 		return err.Error()
 	}
 	for _, d := range m.Dependencies {
-		if s.session(d.ID) == nil {
+		if !d.Optional && s.session(d.ID) == nil { // two optional ones would wait for each other
 			return "attend l'extension " + d.ID
 		}
 	}

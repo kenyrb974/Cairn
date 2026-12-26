@@ -4,8 +4,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/distribution"
@@ -52,18 +50,8 @@ func distributionInit(fs *flag.FlagSet) func(Env) error {
 			return err
 		}
 		dir := env.Args[0]
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := writeProject(dir, files); err != nil {
 			return err
-		}
-		if list, err := os.ReadDir(dir); err != nil {
-			return err
-		} else if len(list) > 0 {
-			return fmt.Errorf("%s n'est pas vide : rien n'a été écrit", dir)
-		}
-		for n, data := range files {
-			if err := os.WriteFile(filepath.Join(dir, n), data, 0o644); err != nil {
-				return err
-			}
 		}
 		fmt.Fprintf(env.Out, "Distribution créée dans %s. La suite est dans LISEZMOI.md.\n", dir)
 		return nil

@@ -16,7 +16,8 @@ func TestManifestValid(t *testing.T) {
 		m.Homepage, m.Repository = "https://example.org/x", "cairn/probe"
 		m.Permissions = append(m.Permissions, PermEvents, PermTasks, PermWidget, "network:api.example.org")
 		m.Events = []string{"server.created"}
-		m.Dependencies = []Dependency{{"org.cairn.other", "^1.2.0"}}
+		m.Dependencies = []Dependency{{ID: "org.cairn.other", Version: "^1.2.0"}, {ID: "org.cairn.maybe", Version: "^1.0.0", Optional: true}}
+		m.Conflicts = []Conflict{{ID: "org.cairn.twin", Reason: "same page"}, {ID: "org.cairn.maybe", Version: "=1.3.0"}}
 		m.Config = []ConfigField{{Key: "url", Label: "Address", Type: "url"}, {Key: "n", Label: "N", Type: "number", Default: "3"}}
 		m.Tasks = []TaskDecl{{"tick", "5m"}}
 		m.UI.Widget = "Probe"
@@ -73,16 +74,23 @@ func TestManifestRefused(t *testing.T) {
 		"tasks without permission":   func(m *Manifest) { m.Tasks = []TaskDecl{{"a", "5m"}} },
 		"task too often":             func(m *Manifest) { m.Permissions = append(m.Permissions, PermTasks); m.Tasks = []TaskDecl{{"a", "1s"}} },
 		"page without permission":    func(m *Manifest) { m.Permissions = nil },
-		"depends on itself":          func(m *Manifest) { m.Dependencies = []Dependency{{probeID, "1.0.0"}} },
-		"dependency without version": func(m *Manifest) { m.Dependencies = []Dependency{{"org.cairn.other", ""}} },
-		"command outside":            func(m *Manifest) { m.Runtime.Commands = map[string]string{"linux/amd64": "../../bin/sh"} },
-		"absolute command":           func(m *Manifest) { m.Runtime.Commands = map[string]string{"linux/amd64": "/bin/sh"} },
-		"no command":                 func(m *Manifest) { m.Runtime.Commands = nil },
-		"any without interpreter":    func(m *Manifest) { m.Runtime.Commands = map[string]string{"any": "x"} },
-		"interpreter":                func(m *Manifest) { m.Runtime.Interpreter = "bash" },
-		"runtime":                    func(m *Manifest) { m.Runtime.Type = "docker" },
-		"too much memory":            func(m *Manifest) { m.Runtime.Resources.MemoryMB = 9000 },
-		"secret with a default":      func(m *Manifest) { m.Config = []ConfigField{{Key: "k", Label: "K", Type: "secret", Default: "x"}} },
+		"depends on itself":          func(m *Manifest) { m.Dependencies = []Dependency{{ID: probeID, Version: "1.0.0"}} },
+		"dependency without version": func(m *Manifest) { m.Dependencies = []Dependency{{ID: "org.cairn.other", Version: ""}} },
+		"conflicts with itself":      func(m *Manifest) { m.Conflicts = []Conflict{{ID: probeID}} },
+		"conflict twice": func(m *Manifest) {
+			m.Conflicts = []Conflict{{ID: "org.cairn.other"}, {ID: "org.cairn.other", Version: "1.0.0"}}
+		},
+		"needs what it refuses": func(m *Manifest) {
+			m.Dependencies, m.Conflicts = []Dependency{{ID: "org.cairn.other", Version: "1.0.0"}}, []Conflict{{ID: "org.cairn.other"}}
+		},
+		"command outside":         func(m *Manifest) { m.Runtime.Commands = map[string]string{"linux/amd64": "../../bin/sh"} },
+		"absolute command":        func(m *Manifest) { m.Runtime.Commands = map[string]string{"linux/amd64": "/bin/sh"} },
+		"no command":              func(m *Manifest) { m.Runtime.Commands = nil },
+		"any without interpreter": func(m *Manifest) { m.Runtime.Commands = map[string]string{"any": "x"} },
+		"interpreter":             func(m *Manifest) { m.Runtime.Interpreter = "bash" },
+		"runtime":                 func(m *Manifest) { m.Runtime.Type = "docker" },
+		"too much memory":         func(m *Manifest) { m.Runtime.Resources.MemoryMB = 9000 },
+		"secret with a default":   func(m *Manifest) { m.Config = []ConfigField{{Key: "k", Label: "K", Type: "secret", Default: "x"}} },
 		"address with a default": func(m *Manifest) {
 			m.Config = []ConfigField{{Key: "k", Label: "K", Type: "url", Default: "http://127.0.0.1"}}
 		},

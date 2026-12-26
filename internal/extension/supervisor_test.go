@@ -628,7 +628,7 @@ func TestDependencyOrder(t *testing.T) {
 	needSandbox(t)
 	b := newBench(t, fast)
 	b.install(probeArchive(t, "exit"))
-	b.install(probeArchive(t, "", id("org.cairn.child"), func(m *Manifest) { m.Dependencies = []Dependency{{probeID, "^1.0.0"}} }))
+	b.install(probeArchive(t, "", id("org.cairn.child"), func(m *Manifest) { m.Dependencies = []Dependency{{ID: probeID, Version: "^1.0.0"}} }))
 	b.enable(probeID)
 	b.enable("org.cairn.child")
 	b.waitState(probeID, StateFailed)

@@ -2,6 +2,7 @@ package extension
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -33,6 +34,7 @@ type PortalStore interface {
 
 const (
 	portalKeep     = 24 * time.Hour // a page that could not be drawn again goes away
+	maxPortalViews = 8 << 20        // of one customer: MongoDB keeps them together
 	portalFailures = 3              // in a row: leave the other customers for later
 )
 
@@ -168,10 +170,25 @@ func (s *Supervisor) drawPage(ctx context.Context, r *runner, e store.Extension,
 		return err
 	}
 	defer release()
-	// Two languages, two answers: the process has no more time than that.
-	return s.forCustomer(ctx, r, e, customer, time.Duration(len(portalLangs))*s.Timing.Call, func(c context.Context, ses *session) error {
+	return s.forCustomer(ctx, r, e, customer, s.drawTime(e), func(c context.Context, ses *session) error {
 		return s.drawViews(ctx, c, ses, e, customer, view)
 	})
+}
+
+// drawTime: one answer for each page and language, and no more time than that.
+func (s *Supervisor) drawTime(e store.Extension) time.Duration {
+	n := 1
+	if m, err := ManifestOf(e, e.Version); err == nil {
+		n += len(portalPagesOf(m))
+	}
+	return time.Duration(n*len(portalLangs)) * s.Timing.Call
+}
+
+func portalPagesOf(m *Manifest) []PortalPageDecl {
+	if m.UI == nil {
+		return nil
+	}
+	return m.UI.PortalPages
 }
 
 // forCustomer starts the program once more, for one customer only, and kills
@@ -206,12 +223,19 @@ func (s *Supervisor) forCustomer(ctx context.Context, r *runner, e store.Extensi
 	return err
 }
 
-// checkPortalView refuses what has no sense in a page of the portal.
-func checkPortalView(v *protocol.View, forms bool) error {
+// checkPortalView refuses what has no sense in a page of the portal. A link
+// leads to one of paths, "" being the main page.
+func checkPortalView(v *protocol.View, forms bool, paths []string) error {
 	for _, b := range v.Blocks {
 		switch {
-		case slices.Contains([]string{"links", "tabs", "job"}, b.Type) || b.Table != nil && len(b.Table.Paths) > 0:
-			return fmt.Errorf("bloc %q refusé : un client n'a qu'une page par extension, sans lien ni travail", b.Type)
+		case b.Type == "job" || b.Table != nil && len(b.Table.Paths) > 0:
+			return fmt.Errorf("bloc %q refusé : ni travail ni lien de tableau dans l'espace client", b.Type)
+		case b.Type == "links" || b.Type == "tabs":
+			for _, l := range b.Links {
+				if !slices.Contains(paths, l.Path) {
+					return fmt.Errorf("lien %q refusé : attendu \"\" ou une page de ui.portal_pages", cut(l.Path, 60))
+				}
+			}
 		case b.Type == "form" && !forms:
 			return fmt.Errorf("formulaire refusé : il faut la permission %s", PermEntries)
 		case b.Type == "form" && b.Form != nil && b.Form.Right != "":
@@ -225,16 +249,49 @@ func checkPortalView(v *protocol.View, forms bool) error {
 // have until c ends, saving until ctx does.
 func (s *Supervisor) drawViews(ctx, c context.Context, ses *session, e store.Extension, customer string, view *tenant.View) error {
 	ses.view.Store(view)
-	page := tenant.Page{Extension: e.ID, Customer: customer, Label: portalLabel(e, ""), Labels: map[string]string{}, Views: map[string]protocol.View{}}
+	page := tenant.Page{Extension: e.ID, Customer: customer, Label: portalLabel(e, ""), Labels: map[string]string{}}
+	pages := portalPagesOf(ses.m)
+	paths, size := []string{""}, 0
+	for _, p := range pages {
+		paths = append(paths, p.Path)
+	}
+	draw := func(path string) (map[string]protocol.View, error) {
+		views := map[string]protocol.View{}
+		for _, lang := range portalLangs {
+			var v protocol.View
+			if err := ses.conn.call(c, protocol.MethodPortal, protocol.PortalParams{Path: path, Lang: lang, Customer: view.Protocol(customer)}, &v); err != nil {
+				return nil, err
+			}
+			if err := checkPortalView(&v, ses.can(PermEntries), paths); err != nil {
+				return nil, err
+			}
+			raw, err := json.Marshal(v)
+			if err != nil {
+				return nil, err
+			}
+			if size += len(raw); size > maxPortalViews {
+				return nil, fmt.Errorf("ses pages dépassent %d Mio pour un client", maxPortalViews>>20)
+			}
+			views[lang] = v
+		}
+		return views, nil
+	}
+	var err error
+	if page.Views, err = draw(""); err != nil {
+		return err
+	}
+	for i, p := range pages {
+		sub := tenant.SubPage{Path: p.Path, Label: p.Label, Labels: map[string]string{}}
+		if sub.Views, err = draw(p.Path); err != nil {
+			return fmt.Errorf("page %q : %w", p.Path, err)
+		}
+		for _, lang := range portalLangs {
+			sub.Labels[lang] = portalPagesOf(ses.m.In(lang))[i].Label
+		}
+		page.More = append(page.More, sub)
+	}
 	for _, lang := range portalLangs {
-		var v protocol.View
-		if err := ses.conn.call(c, protocol.MethodPortal, protocol.PortalParams{Lang: lang, Customer: view.Protocol(customer)}, &v); err != nil {
-			return err
-		}
-		if err := checkPortalView(&v, ses.can(PermEntries)); err != nil {
-			return err
-		}
-		page.Views[lang], page.Labels[lang] = v, portalLabel(e, lang)
+		page.Labels[lang] = portalLabel(e, lang)
 	}
 	// It may have been stopped while it was drawing.
 	now, err := s.Store.ExtensionByID(ctx, e.ID)

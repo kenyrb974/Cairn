@@ -452,6 +452,16 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
   Il exige la valeur d'avant et n'écrit rien si elle a changé. Une personne choisit chaque valeur, avec les droits infrastructure et réseau. La demande est notée dans le transfert avant l'écriture, pour qu'un arrêt de Cairn n'en cache aucune, et chaque nom peut être remis.
   Le droit d'écriture du jeton reste facultatif : c'est lui qui ouvre la fonction. Écarté : changer les domaines tout seul à la fin d'une copie, et deviner à qui est une adresse partagée.
 
+- **D88. Relations entre extensions** (26/12/2026) : une dépendance peut être facultative, et une extension peut en déclarer d'autres incompatibles. L'incompatibilité vaut dans les deux sens, car l'autre auteur peut ne pas la connaître.
+  Une mise à jour qui casserait une extension active est refusée avant de changer quoi que ce soit ; avant, l'autre s'arrêtait au démarrage suivant. Une dépendance facultative n'est pas attendue au démarrage : deux extensions qui se citent s'attendraient sans fin.
+  Le retour en arrière n'est pas bloqué par ces règles : il sert à réparer. Un secret d'extension s'efface sans désinstaller, y compris celui d'une ancienne version. Les champs s'ajoutent au contrat `v1`.
+
+- **D89. Plusieurs pages par extension dans l'espace client** (26/12/2026) : elles sont déclarées dans le manifeste, préparées par le même programme lancé pour un seul client, et gardées dans un seul document `portal_pages`.
+  Les droits MongoDB de l'espace client ne changent donc pas, une page n'est jamais plus ancienne que les autres, et un espace client plus ancien montre encore la première.
+  Un lien ne mène qu'à une page déclarée : l'espace client n'appelle pas l'extension, il ne peut pas en dessiner une à la demande. Écarté : des paramètres dans l'adresse.
+- **D90. Créer et essayer une extension** (26/12/2026) : `cairn extensions new` écrit une première extension, `cairn extensions try` la lance avec le vrai superviseur, un stockage en mémoire et un hébergeur inventé.
+  Les refus sont donc ceux de Cairn, dans tous les langages, et un auteur n'a besoin ni de MongoDB ni d'une installation. Écarté : un faux Cairn dans le SDK, dont les règles finiraient par différer.
+
 Notes techniques sur les adaptateurs :
 
 - **ClientXCMS (`suspend`)** : Cairn ne fait pas confiance uniquement au code retour de `POST /api/application/services/{id}/suspend` ; il relit le statut du service et signale tout échec.

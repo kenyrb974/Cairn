@@ -122,7 +122,11 @@ func (s *Supervisor) runEntry(ctx context.Context, e tenant.Entry) (*protocol.Fo
 	if i < 0 {
 		return nil, errEntryChanged
 	}
-	v := webkit.CopyForms(pages[i].Views[e.Lang])
+	page, ok := pages[i].Open(e.Path)
+	if !ok {
+		return nil, errEntryChanged
+	}
+	v := webkit.CopyForms(page.Views[e.Lang])
 	f := FormOf(&v, e.Form)
 	if f == nil {
 		return nil, errEntryChanged
@@ -141,16 +145,16 @@ func (s *Supervisor) runEntry(ctx context.Context, e tenant.Entry) (*protocol.Fo
 	}
 	defer release()
 	var res protocol.FormResult
-	err = s.forCustomer(ctx, ses.r, ext, e.Customer, time.Duration(1+len(portalLangs))*s.Timing.Call, func(c context.Context, one *session) error {
+	err = s.forCustomer(ctx, ses.r, ext, e.Customer, s.Timing.Call+s.drawTime(ext), func(c context.Context, one *session) error {
 		one.view.Store(view)
 		one.acting.Store(true)
 		first, cancel := context.WithTimeout(c, s.Timing.Call)
 		defer cancel()
-		if err := one.conn.call(first, protocol.MethodPortalForm, protocol.PortalFormParams{Lang: e.Lang, Customer: view.Protocol(e.Customer), Form: e.Form, Values: values}, &res); err != nil {
+		if err := one.conn.call(first, protocol.MethodPortalForm, protocol.PortalFormParams{Path: e.Path, Lang: e.Lang, Customer: view.Protocol(e.Customer), Form: e.Form, Values: values}, &res); err != nil {
 			return err
 		}
 		one.acting.Store(false)
-		res.Path = nil // a customer has one page only
+		res.Path = nil // they stay on the page of the form
 		if err := checkResult(f, &res); err != nil {
 			return err
 		}
@@ -168,7 +172,7 @@ func (s *Supervisor) runEntry(ctx context.Context, e tenant.Entry) (*protocol.Fo
 		return nil, err
 	}
 	if m := receives(ext); len(res.Errors) == 0 && m != nil && wantsEvent(m, ext.Granted, protocol.EventPortalForm) {
-		data, _ := json.Marshal(protocol.PortalFormEvent{Customer: e.Customer, Form: e.Form})
+		data, _ := json.Marshal(protocol.PortalFormEvent{Customer: e.Customer, Path: e.Path, Form: e.Form})
 		ev := protocol.Event{ID: "entry-" + e.ID, Type: protocol.EventPortalForm, Time: s.Now().UTC(), SchemaVersion: 1, Data: data}
 		if err := s.queue(ctx, []store.ExtensionEvent{s.envelope(e.Extension, ev, nil)}); err != nil {
 			s.note(e.Extension, "événement portal.form perdu : "+err.Error())

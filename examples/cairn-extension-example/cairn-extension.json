@@ -44,7 +44,7 @@
     { "key": "max_suspended", "label": "Prévenir au-delà de ce nombre de serveurs suspendus", "help": "0 pour ne jamais prévenir", "type": "number", "default": "0" }
   ],
   "rights": [{ "name": "clear_notes", "label": "Effacer toutes les notes" }],
-  "ui": { "menu": "Exemple", "widget": "Exemple", "portal": "Votre résumé", "pages": [{ "path": "notes", "label": "Notes" }] },
+  "ui": { "menu": "Exemple", "widget": "Exemple", "portal": "Votre résumé", "portal_pages": [{ "path": "contact", "label": "Vous joindre" }], "pages": [{ "path": "notes", "label": "Notes" }] },
   "translations": {
     "en": {
       "Exemple Cairn": "Cairn example",
@@ -56,7 +56,8 @@
       "Effacer toutes les notes": "Delete all the notes",
       "Rapport sur les serveurs": "Report on the servers",
       "Exemple": "Example",
-      "Votre résumé": "Your summary"
+      "Votre résumé": "Your summary",
+      "Vous joindre": "Reaching you"
     }
   }
 }

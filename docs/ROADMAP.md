@@ -46,6 +46,9 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P1 | Déconnexion demandée par le fournisseur d'identité (OpenID Connect), équipe et clients : fait et essayé sur un vrai Keycloak | |
 | **P2. Extensions et distributions** | Actions proposées par une extension et approuvées par une personne : fait pour suspendre, réactiver et redémarrer | |
 | P2 | Plusieurs pages, formulaires, webhooks entrants, événements entre extensions traductions du manifeste et droits donnés par rôle dans une extension : fait | |
+| P2 | Dépendances facultatives, extensions incompatibles, effacement d'un secret d'extension : fait, tests automatiques | |
+| P2 | Créer une extension en Go ou en Python avec une commande, et l'essayer sans installer Cairn : fait, essayé sous Linux avec les deux langages | |
+| P2 | Plusieurs pages par extension dans l'espace client, avec onglets et liens : fait, essayé avec des données fictives | |
 | P2 | Extension comme source de données : fait pour les serveurs, les machines, les sauvegardes et les domaines, essayé avec un faux système | Un vrai système à relier |
 | P2 | Distribution : pages visibles et raccourcis du menu : fait. Connexion externe : elle se règle sur chaque installation, car elle a besoin d'un secret | |
 | P2 | Tâches longues : file, progression, reprise, annulation, historique : fait, utilisé par l'import des paiements et les sauvegardes de Cairn lancées à la main | |
@@ -67,7 +70,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 - Fait : événements des extensions gardés dans la base, repris après un arrêt, mis de côté après quatre échecs et renvoyés à la demande.
 - Fait : opérations longues en parallèle, avec limites, priorités et réservation des serveurs. Deux copies simultanées : tests automatiques seulement, jamais essayé sur de vrais panels.
 - Fait : travaux longs lancés par une extension, avec avancement, arrêt et reprise. Tests automatiques et démonstration ; aucune extension réelle ne s'en sert encore.
-- Fait : composants de pages (graphiques, tableaux triables avec recherche, onglets, avancement, confirmation). Formulaires d'extensions dans l'espace client, avec un stockage par client (essayés avec des données fictives). Actions permises d'avance avec un nombre par heure, et redémarrage demandé par un client pour son serveur (essayés avec des données fictives). Reste : une seule page par extension pour un client.
+- Fait : composants de pages (graphiques, tableaux triables avec recherche, onglets, avancement, confirmation). Formulaires d'extensions dans l'espace client, avec un stockage par client (essayés avec des données fictives). Actions permises d'avance avec un nombre par heure, et redémarrage demandé par un client pour son serveur (essayés avec des données fictives).
 - Fait avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), contrat v1.
 
 ## Extensions : prévu plus tard

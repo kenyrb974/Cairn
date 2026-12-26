@@ -3,9 +3,18 @@
 Il faut savoir écrire un petit programme, pas connaître Cairn. En Go, le paquet `sdk` fait le dialogue ;
 dans un autre langage, il suffit de lire et d'écrire des lignes JSON ([plus bas](#sans-le-sdk)).
 
+## Commencer en une commande
+
+```sh
+cairn extensions new compteur -id org.exemple.compteur -author "Moi"      # en Go ; -lang python pour Python
+```
+
+Le dossier contient une extension qui marche : le manifeste, une page avec un tableau, un réglage, et un `LISEZMOI.md` avec les commandes à taper.
+`-portal` ajoute une page pour les clients. Choisis bien l'`id` : il ne changera plus. Pour la voir tourner sans installer Cairn : [Essayer](#essayer).
+
 ## La première, en Go
 
-Un dossier, deux fichiers.
+Ou à la main : un dossier, deux fichiers.
 
 `cairn-extension.json`, ce qu'elle est et ce qu'elle demande :
 
@@ -93,10 +102,11 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `webhooks` | cinq adresses au plus, où d'autres logiciels écrivent : `{"name": "shop", "label": "La boutique"}`, voir [plus bas](#recevoir-un-webhook) |
 | `tasks` | `{"name": "check", "every": "1h"}`, une minute au moins |
 | `jobs` | dix travaux longs au plus : `{"name": "report", "label": "Rapport", "resume": true}`, voir [plus bas](#les-travaux-longs) |
-| `dependencies` | `{"id": "org.exemple.autre", "version": "^1.2.0"}` : l'autre doit être installée et démarre avant |
+| `dependencies` | `{"id": "org.exemple.autre", "version": "^1.2.0"}` : l'autre doit être installée et démarre avant. Avec `"optional": true`, tu marches aussi sans elle : Cairn n'attend pas son démarrage, et vérifie sa version seulement quand elle est active. |
+| `conflicts` | `{"id": "org.exemple.jumelle", "version": "<2.0.0", "reason": "elles dessinent la même page"}` : les deux ne tournent jamais ensemble, quelle que soit celle qui le déclare. Sans `version`, toutes les versions. Champ inconnu de la v0.1.0, qui refuse le manifeste, comme `optional`. |
 | `rights` | droits à donner par rôle dans l'extension, 20 au plus : `{"name": "orders", "label": "Gérer les commandes"}`, voir [plus bas](#les-droits-de-léquipe) |
 | `config` | réglages remplis par l'administrateur : `string`, `secret`, `number`, `bool`, `url` |
-| `ui` | `menu`, nom de la page ; `pages`, six autres entrées du menu au plus : `{"path": "notes", "label": "Notes"}`, avec un `right` si elle est réservée ; `widget`, titre du bloc du tableau de bord ; `portal`, nom de la page dans l'espace client |
+| `ui` | `menu`, nom de la page ; `pages`, six autres entrées du menu au plus : `{"path": "notes", "label": "Notes"}`, avec un `right` si elle est réservée ; `widget`, titre du bloc du tableau de bord ; `portal`, nom de la page dans l'espace client ; `portal_pages`, six autres au plus |
 | `translations` | les textes du manifeste dans une autre langue : `{"en": {"Boutique": "Shop"}}`. Un texte sans traduction reste tel quel ; une traduction dont le texte n'existe pas est refusée. |
 
 ## Les permissions
@@ -151,7 +161,7 @@ Toutes ces fonctions sont facultatives et peuvent être appelées en même temps
 | `Connector.Restart`, `Link` | à la demande d'une personne ou d'un client | 30 s |
 | `Connector.Backup`, `Restore` | à la demande d'un client. Réponds à la fin | 12 h |
 | `Connector.Usage` | toutes les 5 min | 1 min |
-| `Portal` | pour chaque client de l'espace client, dans un programme à part, en français puis en anglais | 10 s en tout |
+| `Portal` | pour chaque client de l'espace client, dans un programme à part, en français puis en anglais | 10 s par page, en tout |
 | `API` | à chaque question. Rends n'importe quelle valeur JSON, ou `sdk.ErrNotFound`. | 5 s |
 | `Health` | toutes les 15 s. Trois problèmes à la suite : redémarrage. | 5 s |
 | `Stop` | avant l'arrêt | 5 s |
@@ -382,7 +392,9 @@ Portal: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*proto
 - Seuls marchent les réglages (`c.Config`) et `c.Fetch`, si une permission `network:...` est approuvée. Inventaire, stockage (sans `portal:form`), anomalies et alertes
   répondent « permission absente », même si ton extension les a ailleurs.
 - `Start` et `Stop` n'y sont pas appelées. Sans le kit, `initialize` porte alors `"portal": true`, puis vient la méthode `portal`.
-- Les blocs sont ceux des autres pages, sauf `links`, `tabs`, `job` et les liens de tableau : un client n'a qu'une page par extension.
+- **Plusieurs pages** : `"portal_pages": [{"path": "commandes", "label": "Commandes"}]` dans `ui`, six au plus, sous la première dans le menu. `Portal` est
+  appelée pour chacune avec `p.Path`, vide pour la première. Toutes sont préparées et gardées ensemble, 8 Mio en tout : si l'une échoue, aucune n'est changée.
+- Les blocs sont ceux des autres pages, sauf `job` et les liens de tableau. `links` et `tabs` ne mènent qu'aux pages du manifeste, ou à la première avec un chemin vide.
 - Si tu interroges ton propre service, c'est à lui de ne répondre que pour `p.Customer.Ref`.
 
 ### Un formulaire pour tes clients
@@ -399,10 +411,10 @@ PortalForm: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalFormParams)
 - **Le stockage** y marche, mais ne montre que les clés de ce client : 50 clés de 64 octets, 16 Kio par valeur. `Portal` les relit pour dessiner la page.
   Ton programme principal voit la même valeur sous `protocol.CustomerKey(ref, "choix")` ; s'il la change, la page est refaite en quelques secondes.
   L'extension a alors 50 Mio en tout, au lieu de 10.
-- **Pour prévenir ton programme principal**, mets `portal.form` dans `events` : il reçoit `customer` et `form`, puis lit le stockage. Lui seul peut
+- **Pour prévenir ton programme principal**, mets `portal.form` dans `events` : il reçoit `customer`, `form` et `path`, puis lit le stockage. Lui seul peut
   prévenir l'équipe ou lancer un travail sans demander. Pour un redémarrage, le formulaire peut [le proposer lui-même](#pour-un-client). Vérifie ce qu'il lit : un client l'a écrit.
 - **Une seule fois** : un envoi n'est jamais rejoué. Si ton programme s'arrête en route, le client lit de vérifier la page avant de recommencer.
-- La page est refaite juste après, sauf si tu réponds avec `Errors`. `Path` n'a pas d'effet, et `Right` est refusé : les droits de l'équipe ne valent pas pour un client.
+- `p.Path` dit sur quelle page est le formulaire. Les pages sont refaites juste après, sauf si tu réponds avec `Errors`. `Path` n'a pas d'effet, et `Right` est refusé : les droits de l'équipe ne valent pas pour un client.
 - Réponds vite : au bout de 8 secondes, le client voit « en cours de traitement » et actualise la page.
 - Trois envois en attente au plus par client, dix à la suite, puis un toutes les 30 secondes. Seul le titulaire peut envoyer.
 
@@ -468,7 +480,20 @@ N'écris pas un secret dans le journal, une page ou une erreur.
 
 ## Essayer
 
-`sdk.Serve` fait tourner l'extension sur deux flux au choix, pour un test Go. Pour la voir, `start.bat demo` ou
+```sh
+cairn extensions try dist                      # un dossier, ou une archive
+cairn extensions try dist -page "notes?tri=nom" -set limite=5 -lang en
+```
+
+`try` la lance dans la même isolation que Cairn, avec les permissions de son manifeste et un hébergeur inventé : trois serveurs, deux clients. Il demande chaque page, le bloc du
+tableau de bord, les pages du premier client, les données apportées et chaque tâche, montre le résultat en texte, puis le journal. Un essai en échec donne un code de sortie différent de 0 : utile dans une CI.
+Rien n'est gardé, aucune alerte ne part, `c.Info.Demo` est vrai. Seules les requêtes de `c.Fetch` sont réelles : donne-lui l'adresse d'un système de test.
+
+- Il ne demande ni `cairn.json` ni MongoDB. Un réglage secret se donne avec `-secret clé`, sur l'entrée standard.
+- Il n'essaie pas les formulaires, les événements, les webhooks, les travaux longs, l'API ni le connecteur.
+- Sous Linux, lance-le avec un compte ordinaire, pas en root. Là où Cairn ne sait pas isoler, `-allow-unconfined` lance quand même un programme qui est le tien.
+
+`sdk.Serve` fait tourner l'extension sur deux flux au choix, pour un test Go. Pour la voir dans une vraie page et essayer le reste, `start.bat demo` ou
 `CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0` ouvre une console aux données fictives, où tu peux installer ton archive.
 
 ## Publier

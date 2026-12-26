@@ -1,0 +1,36 @@
+# {{.Name}}
+
+Extension pour [Cairn](https://github.com/kenyrb974/Cairn), écrite en {{if .Python}}Python, sans autre bibliothèque{{else}}Go{{end}}.
+
+| Fichier | Rôle |
+|---|---|
+| `{{.Folder}}cairn-extension.json` | ce qu'elle est, ce qu'elle demande |
+{{- if .Python}}
+| `extension/main.py` | ce qu'elle fait |
+| `extension/cairn.py` | le dialogue avec Cairn, à garder tel quel |
+{{- else}}
+| `main.go` | ce qu'elle fait |
+{{- end}}
+
+## Essayer
+{{if not .Python}}
+La première fois :
+
+    go get github.com/kenyrb974/cairn@{{.SDK}} && go mod tidy
+
+Puis après chaque changement :
+
+    go run github.com/kenyrb974/cairn/sdk/cairn-build
+{{end}}
+    cairn extensions try {{.Dist}}
+
+`try` la lance avec un hébergeur inventé et montre ses pages. Elle a exactement les droits de son manifeste.
+
+## Publier
+
+    cairn extensions keygen ma-cle        # une seule fois ; ne mets jamais ce fichier dans le dépôt
+    cairn extensions pack {{.Dist}} -key ma-cle
+
+Avant de publier : relis `description` et `license` dans le manifeste. L'identifiant `{{.ID}}` ne pourra plus changer.
+
+Guide complet : docs/EXTENSION-SDK.md dans le dépôt de Cairn.

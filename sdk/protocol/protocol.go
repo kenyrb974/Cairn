@@ -69,7 +69,7 @@ const (
 	MethodAPI        = "api"         // APIParams -> any JSON
 	MethodCollect    = "collect"     // -> Collected; needs inventory:provide, -backups or -domains
 	MethodWebhook    = "webhook"     // WebhookParams; an error makes the sender try again
-	MethodPortal     = "portal"      // PortalParams -> View, without links
+	MethodPortal     = "portal"      // PortalParams -> View, links only to the pages of the manifest
 	MethodPortalForm = "portal.form" // PortalFormParams -> FormResult
 	MethodJob        = "job"         // JobParams; answers at the end of the work
 	MethodJobStop    = "job.stop"    // JobStopParams: end this one soon
@@ -259,6 +259,8 @@ func (p PageParams) Has(right string) bool { return slices.Contains(p.Rights, ri
 // PortalParams asks for the page of one customer, in the customer portal.
 // It holds what this customer already sees there, and nothing of the others.
 type PortalParams struct {
+	// Path is "" for the main page, or one of ui.portal_pages.
+	Path     string         `json:"path,omitempty"`
 	Lang     string         `json:"lang"` // "fr" or "en"
 	Customer PortalCustomer `json:"customer"`
 }
@@ -266,6 +268,7 @@ type PortalParams struct {
 // PortalFormParams is a form of the page of a customer, sent by its owner.
 // As for the page, the program that receives it knows this customer only.
 type PortalFormParams struct {
+	Path     string            `json:"path,omitempty"` // of the page it is on
 	Lang     string            `json:"lang"`
 	Customer PortalCustomer    `json:"customer"`
 	Form     string            `json:"form"`
@@ -276,6 +279,7 @@ type PortalFormParams struct {
 // sent a form, and that PortalForm accepted it.
 type PortalFormEvent struct {
 	Customer string `json:"customer"` // PortalCustomer.Ref
+	Path     string `json:"path,omitempty"`
 	Form     string `json:"form"`
 }
 

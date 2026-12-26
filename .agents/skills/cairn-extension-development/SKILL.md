@@ -35,13 +35,14 @@ Ouvre seulement la ligne utile. Ne recopie pas ces documents ailleurs.
 
 ## Écrire une extension
 
-1. Pars d'un exemple. Une extension a son propre dossier ou dépôt : elle n'importe que `sdk` et `sdk/protocol`, jamais `internal/`.
+1. Pars de `cairn extensions new <dossier> -id ... -author ...` (`-lang python`, `-portal`), ou d'un exemple. Une extension a son propre dossier ou dépôt : elle n'importe que `sdk` et `sdk/protocol`, jamais `internal/`.
 2. Remplis `cairn-extension.json`. L'`id` ne change plus jamais. Demande le moins de permissions possible : tout est accepté ou tout est refusé.
 3. Compile et vérifie, sans rien installer :
 
 ```sh
 go run github.com/kenyrb974/cairn/sdk/cairn-build   # dans le dossier de l'extension, vers dist/
 cairn extensions validate dist
+cairn extensions try dist                           # la lance avec des données inventées ; Fetch contacte vraiment
 cairn extensions pack dist
 ```
 
@@ -66,6 +67,8 @@ ne l'affiche pas et ne la mets pas dans un dépôt. Publier une version sur GitH
 | Partie | Code |
 |---|---|
 | Manifeste et compatibilité | `internal/extension/manifest.go`, `docs/extension-manifest.schema.json` |
+| Création et essai pour les auteurs | `internal/extension/project.go`, `internal/extension/tryout.go`, `internal/cli/extension_author.go` |
+| Dépendances et incompatibilités | `internal/extension/relations.go` |
 | Liste fermée des permissions | `internal/extension/perms.go` |
 | Installation, approbation, réglages, retour arrière (`Admin`) | `internal/extension/admin.go` |
 | Lancement, pannes, essai d'une mise à jour (`Supervisor`) | `internal/extension/supervisor.go` |

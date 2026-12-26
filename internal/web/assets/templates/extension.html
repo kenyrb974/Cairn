@@ -21,9 +21,10 @@
       {{end}}
       {{with $d.Manifest.Homepage}}<div><dt>Site</dt><dd><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{print .}}</a></dd></div>{{end}}
     </dl>
-    {{if or $d.Manifest.Dependencies $d.UsedBy}}
+    {{if or $d.Manifest.Dependencies $d.Manifest.Conflicts $d.UsedBy}}
     <dl class="facts">
-      {{range $d.Manifest.Dependencies}}<div><dt>A besoin de</dt><dd class="mono">{{print .ID}} {{print .Version}}</dd></div>{{end}}
+      {{range $d.Manifest.Dependencies}}<div><dt>{{if .Optional}}Marche aussi avec{{else}}A besoin de{{end}}</dt><dd class="mono">{{print .ID}} {{print .Version}}</dd></div>{{end}}
+      {{range $d.Manifest.Conflicts}}<div><dt>Incompatible avec</dt><dd><span class="mono">{{print .ID}}{{with .Version}} {{print .}}{{end}}</span>{{with .Reason}}<span class="sub">{{print .}}</span>{{end}}</dd></div>{{end}}
       {{range $d.UsedBy}}<div><dt>Utilisée par</dt><dd class="mono">{{print .}}</dd></div>{{end}}
     </dl>
     {{end}}
@@ -141,6 +142,26 @@
     <div class="toolbar field-full"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>
   </form>
   <p class="hint">{{icon "lock"}}<span>Les secrets sont chiffrés avant d'être enregistrés et ne s'affichent plus jamais. Une extension active redémarre avec ses nouveaux réglages.</span></p>
+</section>
+{{end}}
+
+{{if $d.Secrets}}
+<section class="card flush" id="secrets">
+  <header class="card-head"><h2>Secrets enregistrés</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Secret</th><th></th></tr></thead>
+    <tbody>
+    {{range $d.Secrets}}
+    <tr>
+      <td class="wrap">{{print .Label}}{{if .Unused}}<span class="sub">La version installée ne s'en sert pas.</span>{{else if and .Required $d.Enabled}}<span class="sub">Obligatoire : désactive l'extension pour l'effacer, ou enregistre une autre valeur.</span>{{end}}</td>
+      <td class="num">{{if not (and .Required $d.Enabled)}}<form method="post" action="/systeme/extensions/{{$d.ID}}/effacer-secret">{{template "csrf" $}}<input type="hidden" name="nom" value="{{.Key}}"><button class="btn btn-ghost btn-sm" type="submit" title="Sa valeur sera perdue. Une extension active redémarre sans lui.">Effacer</button></form>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  <p class="card-foot muted">Effacer un secret ici ne l'annule pas chez le fournisseur : fais-le aussi chez lui. Les anciennes sauvegardes de Cairn le gardent, chiffré.</p>
 </section>
 {{end}}
 {{end}}

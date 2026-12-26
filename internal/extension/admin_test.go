@@ -269,7 +269,7 @@ func TestDependencies(t *testing.T) {
 	}
 	const child = "org.cairn.child"
 	all := []string{PermInfra, PermPage}
-	put(id(child), func(m *Manifest) { m.Dependencies = []Dependency{{probeID, "^1.1.0"}} })
+	put(id(child), func(m *Manifest) { m.Dependencies = []Dependency{{ID: probeID, Version: "^1.1.0"}} })
 	if err := a.Enable(ctx, "keny", child, "1.0.0", all); err == nil {
 		t.Error("enabled without its dependency")
 	}
@@ -289,6 +289,121 @@ func TestDependencies(t *testing.T) {
 	}
 	if err := errors.Join(a.Disable(ctx, "keny", child), a.Disable(ctx, "keny", probeID)); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestRelations(t *testing.T) {
+	t.Parallel()
+	a, st := newAdmin(t)
+	ctx := t.Context()
+	const other = "org.cairn.other"
+	install := func(edit ...func(*Manifest)) error {
+		raw := archiveOf(t, file{name: ManifestFile, body: manifestJSON(t, probeManifest(edit...))}, file{name: "bin/probe.exe", body: []byte("x")})
+		_, err := a.Install(ctx, "keny", offer(raw))
+		return err
+	}
+	enable := func(id, v string) error { return a.Enable(ctx, "keny", id, v, []string{PermInfra, PermPage}) }
+	refused := func(what string, err error, parts ...string) {
+		t.Helper()
+		if err == nil {
+			t.Errorf("%s: accepted", what)
+			return
+		}
+		for _, p := range parts {
+			if !strings.Contains(err.Error(), p) {
+				t.Errorf("%s: %q does not say %q", what, err, p)
+			}
+		}
+	}
+	ok := func(errs ...error) {
+		t.Helper()
+		if err := errors.Join(errs...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	optional := func(m *Manifest) { m.Dependencies = []Dependency{{ID: probeID, Version: "^1.0.0", Optional: true}} }
+	clash := func(m *Manifest) { m.Conflicts = []Conflict{{ID: probeID, Version: ">=1.5.0", Reason: "same page"}} }
+
+	// Works alone, and does not keep the other from stopping.
+	ok(install(id(other), optional), enable(other, "1.0.0"), install(), enable(probeID, "1.0.0"), a.Disable(ctx, "keny", probeID), enable(probeID, "1.0.0"))
+
+	// An update that another one does not fit is refused, and changes nothing.
+	refused("update a dependent cannot follow", install(version("2.0.0")), other, "^1.0.0")
+	if e, err := st.ExtensionByID(ctx, probeID); err != nil || e.Version != "1.0.0" || len(e.Packages) != 1 {
+		t.Errorf("after a refused update: %+v, %v", e, err)
+	}
+	ok(a.Disable(ctx, "keny", other), install(version("2.0.0")))
+	refused("optional dependency of another version", enable(other, "1.0.0"), probeID, "2.0.0")
+
+	// A conflict counts whichever of the two is enabled last.
+	ok(install(id(other), version("1.1.0"), clash))
+	refused("conflict", enable(other, "1.1.0"), probeID, "same page")
+	ok(a.Disable(ctx, "keny", probeID), enable(other, "1.1.0"))
+	refused("conflict, seen from the other side", enable(probeID, "2.0.0"), other, "same page")
+	// It is only with some versions.
+	if err := checkRelations(probeManifest(version("1.4.0")), must(st.Extensions(ctx))(t)); err != nil {
+		t.Errorf("version out of the conflict: %v", err)
+	}
+}
+
+func must[T any](v T, err error) func(testing.TB) T {
+	return func(t testing.TB) T {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+}
+
+func TestForgetSecret(t *testing.T) {
+	t.Parallel()
+	a, st := newAdmin(t)
+	ctx := t.Context()
+	put := func(edit ...func(*Manifest)) {
+		t.Helper()
+		raw := archiveOf(t, file{name: ManifestFile, body: manifestJSON(t, probeManifest(edit...))}, file{name: "bin/probe.exe", body: []byte("x")})
+		if _, err := a.Install(ctx, "keny", offer(raw)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key := ConfigField{Key: "key", Label: "API key", Type: "secret", Required: true}
+	put(func(m *Manifest) {
+		m.Config = []ConfigField{key, {Key: "old", Label: "Old key", Type: "secret"}, {Key: "n", Label: "Number", Type: "number"}}
+	})
+	if err := errors.Join(a.Configure(ctx, "keny", probeID, map[string]string{"key": "s3cret", "old": "0ld", "n": "4"}),
+		a.Enable(ctx, "keny", probeID, "1.0.0", []string{PermInfra, PermPage})); err != nil {
+		t.Fatal(err)
+	}
+	put(version("1.1.0"), func(m *Manifest) { m.Config = []ConfigField{key} })
+	record := func() store.Extension { t.Helper(); return must(st.ExtensionByID(ctx, probeID))(t) }
+	if got, want := Secrets(record()), []Secret{{Key: "key", Label: "API key", Required: true}, {Key: "old", Label: "Old key", Unused: true}}; !slices.Equal(got, want) {
+		t.Errorf("secrets %+v, want %+v", got, want)
+	}
+	before := runKey(record())
+	for _, k := range []string{"key", "n", "nothing"} { // required, not a secret, unknown
+		if err := a.ForgetSecret(ctx, "keny", probeID, k); err == nil {
+			t.Errorf("%s: erased", k)
+		}
+	}
+	if err := a.ForgetSecret(ctx, "keny", probeID, "old"); err != nil {
+		t.Fatal(err)
+	}
+	e := record()
+	if e.Config["old"] != "" || e.Config["key"] == "" || e.Config["n"] != "4" {
+		t.Errorf("config after: %v", e.Config)
+	}
+	if runKey(e) == before {
+		t.Error("a running extension would keep the secret")
+	}
+	if err := errors.Join(a.Disable(ctx, "keny", probeID), a.ForgetSecret(ctx, "keny", probeID, "key")); err != nil {
+		t.Fatal(err)
+	}
+	if e := record(); len(Secrets(e)) != 0 {
+		t.Errorf("left: %v", Secrets(e))
+	}
+	if err := a.Enable(ctx, "keny", probeID, "1.1.0", []string{PermInfra, PermPage}); err == nil {
+		t.Error("enabled without its required secret")
 	}
 }
 

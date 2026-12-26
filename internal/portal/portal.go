@@ -167,6 +167,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /notifications", s.member("", s.markRead))
 	mux.HandleFunc("GET /pages/{extension}", s.member(ownerOnly, s.extensionPage))
 	mux.HandleFunc("POST /pages/{extension}", s.member(ownerOnly, s.extensionSend))
+	mux.HandleFunc("GET /pages/{extension}/{path...}", s.member(ownerOnly, s.extensionPage))
+	mux.HandleFunc("POST /pages/{extension}/{path...}", s.member(ownerOnly, s.extensionSend))
 	mux.HandleFunc("GET /collaborateurs", s.member(ownerOnly, s.members))
 	mux.HandleFunc("POST /collaborateurs", s.member(ownerOnly, s.invite))
 	mux.HandleFunc("POST /collaborateurs/{id}/retirer", s.member(ownerOnly, s.memberRemove))
@@ -468,6 +470,7 @@ func (s *Server) audited(r *http.Request, account, action, target, detail string
 type menuItem struct {
 	Key, URL, Icon, Label, Section string
 	Literal                        bool // Label comes from an extension: never translated
+	Sub                            bool // under the entry before
 }
 
 var menu = []menuItem{
