@@ -51,5 +51,6 @@ Un processus à part (`cairn portal`), seul exposé à internet, en lecture seul
 go test ./internal/tenant ./internal/portal
 ```
 
-`newBench` (`internal/portal/portal_test.go`) donne Alice, Bob et un fournisseur OpenID Connect fictif. Toute page ou route s'ajoute à
-`TestCrossAccess` : essaie-la avec l'identifiant d'un service de l'autre client, et avec un collaborateur limité.
+`newBench` (`internal/portal/portal_test.go`) donne Alice, Bob et un fournisseur OpenID Connect fictif. `TestIsolationSweep`
+(`isolation_test.go`) envoie toutes les adresses et tous les formulaires d'Alice depuis le compte de Bob, puis d'un collaborateur limité.
+Il échoue si une nouvelle route avec un identifiant n'y est pas essayée : donne-lui une adresse d'Alice. Ne l'ajoute à `openRoutes` que si elle n'appartient à aucun client.
