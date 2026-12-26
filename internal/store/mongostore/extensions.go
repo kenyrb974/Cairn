@@ -25,6 +25,14 @@ func (s *Store) ensureExtensionIndexes(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("mongo index extension_data: %w", err)
 	}
+	_, err = s.db.Collection("extension_proposals").Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{Keys: bson.D{{Key: "extension", Value: 1}, {Key: "created_at", Value: -1}}, Options: options.Index().SetName("extension_created")},
+		// What was decided stays in the audit log.
+		{Keys: bson.D{{Key: "created_at", Value: 1}}, Options: options.Index().SetName("created_ttl").SetExpireAfterSeconds(int32((90 * 24 * time.Hour).Seconds()))},
+	})
+	if err != nil {
+		return fmt.Errorf("mongo index extension_proposals: %w", err)
+	}
 	return nil
 }
 
@@ -72,6 +80,9 @@ func (s *Store) SaveExtension(ctx context.Context, e store.Extension) (store.Ext
 // extension is still listed and the call can be made again.
 func (s *Store) DeleteExtension(ctx context.Context, id string) error {
 	if _, err := s.db.Collection("extension_data").DeleteMany(ctx, bson.D{{Key: "ext", Value: id}}); err != nil {
+		return err
+	}
+	if _, err := s.proposals().DeleteMany(ctx, bson.D{{Key: "extension", Value: id}}); err != nil {
 		return err
 	}
 	if _, err := s.db.Collection("extension_status").DeleteOne(ctx, byID(id)); err != nil {
@@ -169,6 +180,45 @@ func (s *Store) ExtensionKeys(ctx context.Context, id, prefix string, limit int)
 		out = append(out, d.Key)
 	}
 	return out, nil
+}
+
+func (s *Store) proposals() *mongo.Collection { return s.db.Collection("extension_proposals") }
+
+func (s *Store) AddProposal(ctx context.Context, p store.Proposal) error {
+	_, err := s.proposals().InsertOne(ctx, p)
+	return err
+}
+
+func (s *Store) Proposals(ctx context.Context, ext string, limit int) ([]store.Proposal, error) {
+	q := bson.D{}
+	if ext != "" {
+		q = bson.D{{Key: "extension", Value: ext}}
+	}
+	cur, err := s.proposals().Find(ctx, q, options.Find().SetSort(bson.D{{Key: "created_at", Value: -1}}).SetLimit(int64(limit)))
+	if err != nil {
+		return nil, err
+	}
+	var out []store.Proposal
+	err = cur.All(ctx, &out)
+	return out, err
+}
+
+func (s *Store) ProposalByID(ctx context.Context, id string) (store.Proposal, error) {
+	var p store.Proposal
+	err := s.proposals().FindOne(ctx, byID(id)).Decode(&p)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return p, store.ErrNotFound
+	}
+	return p, err
+}
+
+func (s *Store) DecideProposal(ctx context.Context, id, state, by string, at time.Time) error {
+	res, err := s.proposals().UpdateOne(ctx, append(byID(id), bson.E{Key: "state", Value: store.ProposalOpen}),
+		bson.D{{Key: "$set", Value: bson.D{{Key: "state", Value: state}, {Key: "decided_by", Value: by}, {Key: "decided_at", Value: at}}}})
+	if err == nil && res.MatchedCount == 0 {
+		return store.ErrConflict
+	}
+	return err
 }
 
 func (s *Store) InventoryTime(ctx context.Context) (time.Time, error) {

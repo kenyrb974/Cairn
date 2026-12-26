@@ -1,5 +1,6 @@
 {{define "content"}}
 {{$d := .Data}}
+{{with $d.Proposal}}{{template "proposalNote" .}}{{end}}
 {{if $d.Problem}}
 <section class="card empty-state">
   {{icon "alert"}}
@@ -36,6 +37,7 @@
     <header class="card-head"><h2>Confirmer</h2></header>
     <form class="form" method="post" action="/infra/serveurs/{{pathEsc $d.Ref}}/redemarrer">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      {{with $d.Proposal}}<input type="hidden" name="demande" value="{{.ID}}">{{end}}
       <label class="field"><span class="field-label">Retape l'identifiant du serveur : <strong class="mono">{{.Server.Ref.ID}}</strong></span>
         <input name="confirm" autocomplete="off" spellcheck="false" required></label>
       <div class="toolbar">

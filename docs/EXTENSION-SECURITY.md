@@ -6,7 +6,7 @@ Une extension est du code écrit par quelqu'un d'autre. Cairn part du principe q
 
 La base MongoDB, les jetons des systèmes connectés, `cairn.env`, `cairn.key`, la comptabilité, les comptes, les sessions, les jetons d'API,
 les réglages et les données d'une autre extension, le socket Docker, les droits root. Aucune permission ne les donne.
-Elle ne peut rien modifier dans tes systèmes par Cairn : toutes les permissions sont en lecture.
+Elle ne peut rien modifier dans tes systèmes par Cairn. Avec `actions:propose`, elle peut seulement demander à une personne de suspendre, réactiver ou redémarrer.
 
 ## Les barrières
 
@@ -21,12 +21,14 @@ Elle ne peut rien modifier dans tes systèmes par Cairn : toutes les permissions
 6. **Vers l'extérieur.** Cairn fait la requête et contrôle l'adresse réellement jointe : un nom public ne peut pas mener au réseau interne, et l'adresse des métadonnées des hébergeurs est toujours refusée.
 7. **À l'affichage.** Elle rend du texte, jamais du HTML. La console n'exécute aucun script.
 8. **Pour les personnes.** Une page ou une réponse d'API n'est montrée qu'à qui peut déjà lire les mêmes domaines.
-9. **Entre les clients.** La page de l'espace client est préparée par un programme lancé pour un seul client, qui ne reçoit que ses données et perd toutes les permissions sauf `network:...`. Elle est enregistrée sous ce client par Cairn, jamais d'après ce que répond l'extension.
+9. **Avant une action proposée.** Seuls ceux qui ont déjà le droit de faire l'action voient la demande. Approuver, c'est faire l'action soi-même : plan relu, identifiant retapé, journal d'audit.
+10. **Entre les clients.** La page de l'espace client est préparée par un programme lancé pour un seul client, qui ne reçoit que ses données et perd toutes les permissions sauf `network:...`. Elle est enregistrée sous ce client par Cairn, jamais d'après ce que répond l'extension.
 
 Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suite puis arrête le programme. Depuis la ligne de commande, `cairn web` le voit en deux secondes.
 
 ## Ce qui reste possible
 
+- **Une demande peut mentir.** Le motif est écrit par l'extension : vérifie-le avant d'approuver. Le plan, lui, est relu par Cairn dans tes systèmes.
 - **Une extension approuvée peut mal se servir de ce que tu lui donnes.** Avec `inventory:customers` et un `network:...`, elle peut envoyer la liste des clients à ce nom. La console marque ces permissions « Sensible ».
 - **Une signature ne dit pas que le code est honnête**, seulement qu'il vient de la même clé.
 - **Une faille du noyau Linux** pourrait contourner l'isolation. Garde le système à jour.

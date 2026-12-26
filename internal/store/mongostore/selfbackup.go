@@ -20,7 +20,7 @@ import (
 var collections = []string{
 	"api_tokens", "audit", "automation_memory", "automation_rules", "automation_runs", "bank_txs", "bill_skips", "bills",
 	"cloudflare_accounts", "expiries",
-	"extension_data", "extension_status", "extensions", "growth_marks", "host_links", "inventories", "ledger",
+	"extension_data", "extension_proposals", "extension_status", "extensions", "growth_marks", "host_links", "inventories", "ledger",
 	"metrics_hours", "metrics_now", "metrics_recent",
 	"portal_accesses", "portal_accounts", "portal_index", "portal_invites", "portal_pages", "portal_settings", "portal_tokens",
 	"receivables", "settings", "status_components", "status_notices", "status_page", "status_periods",

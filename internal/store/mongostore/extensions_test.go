@@ -109,8 +109,35 @@ func extensionContract(t *testing.T, s extensionStore) {
 	if err := errors.Join(s.DeleteExtensionData(ctx, "org.a.x", "a_b"), s.DeleteExtensionData(ctx, "org.a.x", "a_b")); err != nil {
 		t.Error(err)
 	}
+	for i, ext := range []string{"org.a.x", "org.a.b", "org.a.x"} {
+		p := store.Proposal{ID: fmt.Sprint("p", i), Extension: ext, Action: store.ProposeRestart, Target: "t", Reason: "r", State: store.ProposalOpen, CreatedAt: now.Add(time.Duration(i) * time.Second), ExpiresAt: now.Add(time.Hour)}
+		if err := s.AddProposal(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DecideProposal(ctx, "p0", store.ProposalRefused, "keny", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DecideProposal(ctx, "p0", store.ProposalDone, "bob", now); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("decided twice: %v", err)
+	}
+	if p, err := s.ProposalByID(ctx, "p0"); err != nil || p.State != store.ProposalRefused || p.DecidedBy != "keny" || !p.DecidedAt.Equal(now) || p.Now(now.Add(2*time.Hour)) != store.ProposalRefused {
+		t.Errorf("decided: %+v, %v", p, err)
+	}
+	if _, err := s.ProposalByID(ctx, "p9"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("absent: %v", err)
+	}
+	if l, err := s.Proposals(ctx, "org.a.x", 10); err != nil || len(l) != 2 || l[0].ID != "p2" || l[0].Now(now) != store.ProposalOpen || l[0].Now(now.Add(2*time.Hour)) != store.ProposalExpired {
+		t.Errorf("of one extension: %+v, %v", l, err)
+	}
+	if l, err := s.Proposals(ctx, "", 1); err != nil || len(l) != 1 || l[0].ID != "p2" {
+		t.Errorf("newest: %+v, %v", l, err)
+	}
 	if err := s.DeleteExtension(ctx, "org.a.x"); err != nil {
 		t.Fatal(err)
+	}
+	if l, _ := s.Proposals(ctx, "", 10); len(l) != 1 || l[0].ID != "p1" {
+		t.Errorf("requests left: %+v", l)
 	}
 	if keys, _ := s.ExtensionKeys(ctx, "org.a.x", "", 10); len(keys) != 0 {
 		t.Errorf("data left: %v", keys)

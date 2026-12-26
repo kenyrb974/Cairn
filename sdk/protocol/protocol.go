@@ -77,6 +77,8 @@ const (
 	MethodStorageDelete = "storage.delete"
 	MethodStorageList   = "storage.list"
 	MethodAlertPublish  = "alerts.publish"
+	MethodPropose       = "actions.propose" // ProposeParams -> Proposal
+	MethodProposals     = "actions.list"    // -> Proposals, its own
 	MethodFetch         = "network.fetch"
 )
 
@@ -340,4 +342,34 @@ type FetchResult struct {
 	Status  int               `json:"status"`
 	Headers map[string]string `json:"headers"`
 	Body    string            `json:"body"`
+}
+
+// Actions an extension may propose.
+const (
+	ActionSuspend   = "service.suspend"
+	ActionUnsuspend = "service.unsuspend"
+	ActionRestart   = "server.restart"
+)
+
+// ProposeParams asks a person to run an action. Nothing happens without them.
+type ProposeParams struct {
+	Action string `json:"action"`
+	Target string `json:"target"` // Service.Ref or Server.Ref
+	Reason string `json:"reason"` // plain text shown to the person, 500 characters at most
+}
+
+// Proposal states: open, refused, done, failed, expired.
+type Proposal struct {
+	ID        string     `json:"id"`
+	Action    string     `json:"action"`
+	Target    string     `json:"target"`
+	Reason    string     `json:"reason"`
+	State     string     `json:"state"`
+	CreatedAt time.Time  `json:"created_at"`
+	ExpiresAt time.Time  `json:"expires_at"`
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
+}
+
+type Proposals struct {
+	Proposals []Proposal `json:"proposals"` // newest first, 100 at most
 }

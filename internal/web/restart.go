@@ -12,6 +12,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/action"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/httpx"
+	"github.com/kenyrb974/cairn/internal/store"
 )
 
 // powerLabels names the states of a server's process.
@@ -44,11 +45,12 @@ func restartErrorFR(err error) string {
 }
 
 type restartPage struct {
-	Ref     string
-	Plan    *action.RestartPlan
-	Problem string
-	NoKey   bool
-	Source  string
+	Ref      string
+	Plan     *action.RestartPlan
+	Problem  string
+	NoKey    bool
+	Source   string
+	Proposal *proposalRow
 }
 
 func (s *Server) planRestart(ctx context.Context, ref string) (*action.RestartPlan, error) {
@@ -77,6 +79,12 @@ func (s *Server) restartPlan(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	d := restartPage{Ref: ref, Source: srv.Ref.Instance}
 	status := http.StatusOK
+	var err error
+	if d.Proposal, err = s.proposal(r, r.URL.Query().Get(proposalField), store.ProposeRestart, ref); err != nil {
+		s.notify(r, &flash{Tone: "warn", Title: errProposalGone.Error()})
+		http.Redirect(w, r, proposalsPath, http.StatusSeeOther)
+		return
+	}
 	p, err := s.planRestart(ctx, ref)
 	if err != nil {
 		d.Problem, d.NoKey, status = restartErrorFR(err), errors.Is(err, core.ErrNoPower), http.StatusConflict
@@ -86,19 +94,23 @@ func (s *Server) restartPlan(w http.ResponseWriter, r *http.Request) {
 		Crumbs: []crumb{{"Serveurs des clients", "/infra/serveurs"}, {firstNonEmpty(srv.Name, ref), "/infra/serveurs/" + url.PathEscape(ref)}}, Data: d})
 }
 
-// runRestart reads the panel again, then restarts.
-func (s *Server) runRestart(ctx context.Context, ref, actor, confirm string) error {
+// runRestart reads the panel again, then restarts. tried: the person
+// confirmed, so it was not given up before the order.
+func (s *Server) runRestart(ctx context.Context, ref, actor, confirm string) (tried bool, err error) {
 	if !s.actionLock().TryLock() {
-		return errBusy
+		return false, errBusy
 	}
 	defer s.actionLock().Unlock()
 	p, err := s.planRestart(ctx, ref)
 	if err != nil {
-		return err
+		return false, err
 	}
 	runner := &action.RestartRunner{Watch: s.RestartWatch, Every: min(3*time.Second, s.RestartWatch/10), Runner: action.Runner{
 		Store: s.Store, Actor: actor, Out: io.Discard, Now: func() time.Time { return s.Now().UTC() },
-		Confirm: func(_, expected string) bool { return strings.TrimSpace(confirm) == expected },
+		Confirm: func(_, expected string) bool {
+			tried = strings.TrimSpace(confirm) == expected
+			return tried
+		},
 	}}
 	err = runner.Run(ctx, p)
 	if err != nil && !errors.Is(err, action.ErrAborted) && !errors.Is(err, action.ErrNotSeen) {
@@ -106,7 +118,7 @@ func (s *Server) runRestart(ctx context.Context, ref, actor, confirm string) err
 			s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, string(action.Restart), ref, restartErrorFR(err))
 		})
 	}
-	return err
+	return tried, err
 }
 
 func (s *Server) restartRun(w http.ResponseWriter, r *http.Request) {
@@ -114,7 +126,17 @@ func (s *Server) restartRun(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := s.detached(r)
 	defer cancel()
 	page := "/infra/serveurs/" + url.PathEscape(ref)
-	err := s.runRestart(ctx, ref, viewerOf(r).Name(), r.PostFormValue("confirm"))
+	by := viewerOf(r).Name()
+	prop, err := s.proposal(r, r.PostFormValue(proposalField), store.ProposeRestart, ref)
+	if err != nil {
+		s.notify(r, &flash{Tone: "warn", Title: errProposalGone.Error()})
+		http.Redirect(w, r, proposalsPath, http.StatusSeeOther)
+		return
+	}
+	tried, err := s.runRestart(ctx, ref, by, r.PostFormValue("confirm"))
+	if tried {
+		s.settle(ctx, prop, by, err == nil || errors.Is(err, action.ErrNotSeen))
+	}
 	switch {
 	case err == nil:
 		s.notify(r, &flash{Tone: "ok", Title: "Redémarrage vérifié : le serveur est reparti."})
@@ -123,7 +145,7 @@ func (s *Server) restartRun(w http.ResponseWriter, r *http.Request) {
 	default:
 		s.notify(r, &flash{Tone: "error", Title: restartErrorFR(err)})
 		if errors.Is(err, action.ErrAborted) {
-			page += "/redemarrer"
+			page += "/redemarrer" + prop.query()
 		}
 	}
 	http.Redirect(w, r, page, http.StatusSeeOther)

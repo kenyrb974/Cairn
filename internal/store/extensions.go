@@ -83,6 +83,7 @@ var ErrQuota = errors.New("storage quota reached")
 // ExtensionStore keeps the extensions and their isolated data. Every data
 // call names the extension: one never reads another's.
 type ExtensionStore interface {
+	ProposalStore
 	Extensions(ctx context.Context) ([]Extension, error)                                    // by ID
 	ExtensionByID(ctx context.Context, id string) (Extension, error)                        // ErrNotFound
 	SaveExtension(ctx context.Context, e Extension) (Extension, error)                      // creates when Rev is 0; ErrConflict

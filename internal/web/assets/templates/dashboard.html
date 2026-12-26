@@ -14,6 +14,8 @@
 </section>
 {{end}}
 
+{{with .Viewer.Asks}}<div class="banner banner-info">{{icon "check"}}<div><strong>{{if eq . 1}}Une extension te propose une action.{{else}}{{printf "Des extensions te proposent %d actions." .}}{{end}}</strong> <a href="/demandes">Voir les demandes</a></div></div>{{end}}
+
 {{template "kpis" $d.KPIs}}
 
 <div class="grid grid-auto">

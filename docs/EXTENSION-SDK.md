@@ -106,12 +106,13 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `events:subscribe` | les événements des domaines qu'elle peut lire |
 | `tasks:schedule` | les tâches du manifeste |
 | `alerts:publish` | `Alert`, dix par heure |
+| `actions:propose` | `Propose`, `Proposals` : demander une action à une personne, voir [plus bas](#proposer-une-action) |
 | `ui:page`, `ui:widget` | une page, un bloc du tableau de bord |
 | `portal:page` | une page par client dans l'espace client, voir [plus bas](#la-page-dun-client) |
 | `api:serve` | répondre sous `/api/v1/extensions/<id>/data/` |
 | `network:api.exemple.org` | `Fetch` en HTTPS vers ce nom, s'il mène à une adresse publique |
 
-Il n'y en a pas d'autres. Rien ne donne accès à la comptabilité, aux comptes, aux jetons ni aux actions.
+Il n'y en a pas d'autres. Rien ne donne accès à la comptabilité, aux comptes ni aux jetons, et aucune ne fait agir une extension d'elle-même.
 Une personne ne voit la page d'une extension que si son rôle permet déjà de lire les mêmes domaines.
 
 Un refus est une erreur ordinaire : `sdk.Code(err) == protocol.CodeForbidden`.
@@ -168,6 +169,24 @@ Portal: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*proto
 - `Start` et `Stop` n'y sont pas appelées. Sans le kit, `initialize` porte alors `"portal": true`, puis vient la méthode `portal`.
 - Les blocs sont ceux des autres pages, sauf `links` : un client n'a qu'une page par extension.
 - Si tu interroges ton propre service, c'est à lui de ne répondre que pour `p.Customer.Ref`.
+
+## Proposer une action
+
+Ton extension n'agit jamais elle-même. Avec `actions:propose`, elle demande, et une personne décide dans la page « Demandes à approuver » :
+
+```go
+p, err := c.Propose(ctx, protocol.ProposeParams{Action: protocol.ActionRestart, Target: server.Ref, Reason: "Ne répond plus depuis 10 minutes."})
+```
+
+| Action | Cible | Permission de lecture nécessaire en plus |
+|---|---|---|
+| `service.suspend`, `service.unsuspend` | `Service.Ref` | `inventory:customers` |
+| `server.restart` | `Server.Ref` | `inventory:infra` |
+
+- La personne voit ton motif (500 caractères au plus), relit le plan et confirme comme pour toute action de Cairn, avec ses propres droits.
+- `c.Proposals(ctx)` donne l'état de tes demandes : `open`, `refused`, `done`, `failed` ou `expired`. Rien ne dit qui a décidé.
+- La même demande, encore ouverte ou refusée depuis moins de 24 heures, rend l'ancienne. 20 demandes ouvertes au plus ; chacune se ferme après 7 jours.
+- Si l'extension est désactivée ou révoquée, ses demandes ne peuvent plus être approuvées.
 
 ## Garder des données
 
@@ -227,7 +246,7 @@ extension  {"jsonrpc":"2.0","id":2,"result":{"title":"Compteur","blocks":[{"type
 
 - Chaque côté numérote ses propres questions. Chaque question de l'extension porte le `token` reçu dans `initialize`.
 - À traiter : `initialize`, `health` (réponds `{"ok":true}`), `shutdown` (réponds puis quitte), et ce que le manifeste annonce : `event`, `task`, `page`, `widget`, `api`, `portal`.
-- À appeler : `inventory.list`, `sources.list`, `issues.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `network.fetch`.
+- À appeler : `inventory.list`, `sources.list`, `issues.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `actions.propose`, `actions.list`, `network.fetch`.
 - Pour le reste, réponds l'erreur `-32601`.
 
 | Code | Sens |

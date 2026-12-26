@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/store"
 )
@@ -17,6 +18,7 @@ type extensions struct {
 	exts     map[string]store.Extension
 	statuses map[string]store.ExtensionStatus
 	data     map[string]map[string]json.RawMessage
+	asked    []store.Proposal
 }
 
 func cloneExtension(e store.Extension) store.Extension {
@@ -66,6 +68,7 @@ func (s *extensions) DeleteExtension(_ context.Context, id string) error {
 	delete(s.exts, id)
 	delete(s.statuses, id)
 	delete(s.data, id)
+	s.asked = slices.DeleteFunc(s.asked, func(p store.Proposal) bool { return p.Extension == id })
 	return nil
 }
 
@@ -137,4 +140,52 @@ func (s *extensions) ExtensionKeys(_ context.Context, id, prefix string, limit i
 		}
 	}
 	return out, nil
+}
+
+func (s *extensions) AddProposal(_ context.Context, p store.Proposal) error {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	s.asked = append(s.asked, p)
+	return nil
+}
+
+func (s *extensions) Proposals(_ context.Context, ext string, limit int) ([]store.Proposal, error) {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	var out []store.Proposal
+	for _, p := range slices.Backward(s.asked) {
+		if (ext == "" || p.Extension == ext) && len(out) < limit {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+func (s *extensions) proposal(id string) (*store.Proposal, error) {
+	i := slices.IndexFunc(s.asked, func(p store.Proposal) bool { return p.ID == id })
+	if i < 0 {
+		return nil, store.ErrNotFound
+	}
+	return &s.asked[i], nil
+}
+
+func (s *extensions) ProposalByID(_ context.Context, id string) (store.Proposal, error) {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	p, err := s.proposal(id)
+	if err != nil {
+		return store.Proposal{}, err
+	}
+	return *p, nil
+}
+
+func (s *extensions) DecideProposal(_ context.Context, id, state, by string, at time.Time) error {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	p, err := s.proposal(id)
+	if err != nil || p.State != store.ProposalOpen {
+		return store.ErrConflict
+	}
+	p.State, p.DecidedBy, p.DecidedAt = state, by, &at
+	return nil
 }

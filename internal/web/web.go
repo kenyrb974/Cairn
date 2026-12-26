@@ -208,6 +208,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /recherche", s.search)    // results filtered by role
 	mux.HandleFunc("GET /recherche/suggestions", s.suggest)
 	mux.HandleFunc("GET /anomalies", s.space(store.PermIssues, s.anomalies))
+	mux.HandleFunc("GET "+proposalsPath, s.writer("", s.proposalsPage)) // filtered by role
+	mux.HandleFunc("POST "+proposalsPath+"/{id}/refuser", s.writer("", s.proposalRefuse))
 
 	// Facturation.
 	mux.HandleFunc("GET /facturation/clients", s.space(cust, s.customers))
@@ -527,6 +529,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 		v.Viewer = &viewer{Anonymous: true}
 	}
 	v.Viewer.screens = s.extensionNav(v.Viewer)
+	if open, past, err := s.proposals(r.Context(), v.Viewer); err != nil {
+		s.Logf("web: demandes : %v", err)
+	} else {
+		v.Viewer.Asks, v.Viewer.asked = len(open), len(open)+len(past) > 0
+	}
 	if v.Desc == "" && status == http.StatusOK {
 		v.Desc = navDesc(r.URL.Path)
 	}
