@@ -9,6 +9,8 @@ Rien à installer ni à régler. Branche Proxmox VE dans **Réglages > Configura
 puis laisse tourner `cairn web`. Pour les serveurs de Pterodactyl et Pelican, ajoute à leur source la **clé client** d'un compte
 administrateur (`ptlc_…` ou `pacc_…`), la même que pour les redémarrer. Il mesure toutes les 5 minutes ; les premiers chiffres arrivent quelques minutes après.
 
+Pour les températures, tous les disques, ou une machine sans Proxmox VE, installe l'agent, facultatif : [AGENT.md](AGENT.md).
+
 ## Ce qui est mesuré
 
 | | Processeur | Mémoire | Disque | Réseau |
@@ -41,6 +43,8 @@ Si Cairn est arrêté, rien n'est mesuré : le graphique montre un trou.
 | Processeur | 90 % en moyenne sur une heure | sous 85 % |
 | Mémoire d'un hôte ou d'un conteneur | 90 % en moyenne sur une heure | sous 85 % |
 | Disque presque plein | 90 % | sous 85 % |
+| Processeur trop chaud, avec l'agent | 90 °C en moyenne sur un quart d'heure | sous 85 °C |
+| Disque trop chaud, avec l'agent | 70 °C en moyenne sur un quart d'heure | sous 65 °C |
 | Disque bientôt plein | rempli à 60 % ou plus, et plein dans 30 jours à son rythme | plein dans plus de 45 jours, ou sous 60 % |
 
 - Ce sont les valeurs de départ. Un administrateur les change dans **Réglages > Alertes > Machines à surveiller** ; un champ vide arrête cette surveillance.
@@ -79,4 +83,4 @@ Un client voit les mesures de ses propres serveurs dans son espace : [PORTAL.md]
 
 - Essayé avec de faux serveurs Proxmox et Pterodactyl, qui répondent comme la documentation et le code de ces outils. Pas encore avec de vrais.
 - Les seuils sont les mêmes pour toutes les machines.
-- Températures : Proxmox ne les donne pas.
+- Températures : Proxmox ne les donne pas, il faut l'agent.

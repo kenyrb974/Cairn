@@ -33,6 +33,14 @@ type Usage struct {
 	// started when the system only has those.
 	NetIn, NetOut           *float64
 	NetInTotal, NetOutTotal *int64
+
+	// Temperature in °C: the hottest sensor of the processor, and the
+	// hottest disk.
+	CPUTemp, DiskTemp *float64
+
+	// Extra completes what another source says of the same machine: only
+	// what that one lacks is taken.
+	Extra bool
 }
 
 // Meter is implemented by the adapters that measure machines. It only
