@@ -298,6 +298,8 @@ Proxmox VE, et des serveurs Pterodactyl et Pelican (avec une clé client), sur u
 **Transférer un serveur.** « Copier sur un autre serveur… » envoie les fichiers d'un serveur Pterodactyl ou Pelican sur un autre, d'un node ou d'un panel à l'autre,
 compare chaque fichier, puis te laisse garder ou revenir en arrière. Le serveur de départ n'est jamais modifié. Un serveur d'un autre hébergeur s'importe depuis son panel ou depuis une archive. Voir [docs/TRANSFERTS.md](docs/TRANSFERTS.md).
 
+**Procédures.** Écris une fois ce qu'il faut faire quand un problème arrive. Cairn propose la procédure sur l'anomalie concernée et garde qui a fait quoi. Voir [docs/PROCEDURES.md](docs/PROCEDURES.md).
+
 **Carte des dépendances.** Technique › Machines › Carte des dépendances montre quel hôte porte quelle VM, quel node et combien de clients.
 La page d'une machine dit qui prévenir si elle s'arrête, de quoi elle dépend, quels domaines mènent à elle,
 quelles sauvegardes sont en retard et quels incidents la concernent.

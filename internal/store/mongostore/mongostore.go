@@ -136,6 +136,9 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	if err == nil {
 		err = s.ensureTransferIndexes(ctx)
 	}
+	if err == nil {
+		err = s.ensureRunbookIndexes(ctx)
+	}
 	if err != nil {
 		_ = client.Disconnect(ctx)
 		return nil, err

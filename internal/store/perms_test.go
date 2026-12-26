@@ -6,17 +6,17 @@ import (
 )
 
 func TestRolePermissions(t *testing.T) {
-	all := []string{PermIssues, PermCustomers, PermFinance, PermInfra, PermNetwork, PermStatus, PermAudit, PermSources, PermUsers, PermTokens, PermAssistant, PermLogs}
+	all := []string{PermIssues, PermCustomers, PermFinance, PermInfra, PermNetwork, PermStatus, PermAudit, PermSources, PermUsers, PermTokens, PermAssistant, PermLogs, PermRunbooks}
 	// r: reads, w: reads and acts; anything not listed must be refused.
 	want := map[string]map[string]string{
 		RoleCEO: {PermIssues: "r", PermCustomers: "w", PermFinance: "w", PermInfra: "r", PermNetwork: "r", PermStatus: "w",
-			PermAudit: "r", PermSources: "r", PermUsers: "r", PermAssistant: "w"},
+			PermAudit: "r", PermSources: "r", PermUsers: "r", PermAssistant: "w", PermRunbooks: "w"},
 		RoleAccountant: {PermCustomers: "r", PermFinance: "w"},
-		RoleStaff:      {PermIssues: "r", PermCustomers: "w", PermInfra: "r", PermNetwork: "r", PermStatus: "w", PermAssistant: "w"},
-		RoleTech:       {PermIssues: "r", PermInfra: "w", PermNetwork: "w", PermStatus: "w", PermSources: "r", PermAssistant: "w", PermLogs: "r"},
-		RoleBilling:    {PermIssues: "r", PermCustomers: "w", PermFinance: "w"},
-		RoleInfra:      {PermIssues: "r", PermInfra: "w", PermStatus: "w"},
-		RoleNetwork:    {PermIssues: "r", PermNetwork: "w"},
+		RoleStaff:      {PermIssues: "r", PermCustomers: "w", PermInfra: "r", PermNetwork: "r", PermStatus: "w", PermAssistant: "w", PermRunbooks: "w"},
+		RoleTech:       {PermIssues: "r", PermInfra: "w", PermNetwork: "w", PermStatus: "w", PermSources: "r", PermAssistant: "w", PermRunbooks: "w", PermLogs: "r"},
+		RoleBilling:    {PermIssues: "r", PermCustomers: "w", PermFinance: "w", PermRunbooks: "r"},
+		RoleInfra:      {PermIssues: "r", PermInfra: "w", PermStatus: "w", PermRunbooks: "w"},
+		RoleNetwork:    {PermIssues: "r", PermNetwork: "w", PermRunbooks: "r"},
 	}
 	for _, role := range Roles {
 		u := User{Roles: []string{role}}

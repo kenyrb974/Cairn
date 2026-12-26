@@ -1,0 +1,40 @@
+{{define "content"}}
+{{$d := .Data}}{{$can := and (.Viewer.CanWrite "runbooks") (not $d.EndedAt)}}
+<section class="card">
+  <header class="card-head"><h2>{{print $d.Title}}</h2>{{template "runbookState" $d}}</header>
+  <dl class="facts">
+    {{with $d.About}}<div><dt>Pour</dt><dd>{{print .}}</dd></div>{{end}}
+    <div><dt>Commencée le</dt><dd>{{datetime $d.StartedAt}}<span class="sub">{{print $d.By}}</span></dd></div>
+    {{with $d.EndedAt}}<div><dt>Terminée le</dt><dd>{{datetime .}}<span class="sub">{{print $d.EndedBy}}</span></dd></div>{{end}}
+  </dl>
+  {{with $d.Note}}<p class="prose">{{print .}}</p>{{end}}
+  <p><a href="/procedures/{{pathEsc $d.Runbook}}">Voir la procédure</a></p>
+</section>
+<section class="card">
+  <ol class="steps">{{range $i, $s := $d.Steps}}
+    <li id="etape-{{$i}}">{{print $s.Text}}{{template "stepLink" $s}}
+      {{if $s.State}}
+      <span class="sub">{{if eq $s.State "done"}}<span class="badge badge-ok">Fait</span>{{else}}<span class="badge badge-muted">Passé</span>{{end}} {{print $s.By}}, {{datetime $s.At}}</span>
+      {{with $s.Note}}<p class="prose">{{print .}}</p>{{end}}
+      {{if $can}}<form method="post" action="/suivis/{{pathEsc $d.ID}}/etape"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="step" value="{{$i}}"><button class="btn btn-ghost btn-sm" type="submit">Annuler la réponse</button></form>{{end}}
+      {{else if and $can (eq $i $d.Next)}}
+      <form class="form" method="post" action="/suivis/{{pathEsc $d.ID}}/etape">
+        <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="step" value="{{$i}}">
+        <label class="field"><span class="field-label">Note (facultatif)</span><input name="note" maxlength="500" autocomplete="off"></label>
+        <div class="toolbar"><button class="btn btn-sm" name="state" value="done">{{icon "check"}}Fait</button><button class="btn btn-ghost btn-sm" name="state" value="skipped">Passer</button></div>
+      </form>
+      {{end}}
+    </li>{{end}}
+  </ol>
+</section>
+{{if $can}}
+<section class="card">
+  <header class="card-head"><h2>Terminer</h2></header>
+  <form class="form" method="post" action="/suivis/{{pathEsc $d.ID}}/finir">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <label class="field"><span class="field-label">Ce qu'il faut retenir (facultatif)</span><textarea name="note" rows="3" maxlength="1000"></textarea></label>
+    <div class="toolbar"><button class="btn" name="solved" value="yes">Terminer : réglé</button><button class="btn btn-ghost" name="solved" value="no">Terminer : pas réglé</button></div>
+  </form>
+</section>
+{{end}}
+{{end}}

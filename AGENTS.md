@@ -90,6 +90,7 @@ La CI vérifie aussi `gofmt` avec la version de Go de `go.mod` ; une version plu
 | Extensions | `docs/EXTENSIONS.md` |
 | Espace client et son API | `docs/PORTAL.md` |
 | Transfert d'un serveur à un autre | `docs/TRANSFERTS.md` |
+| Procédures d'intervention | `docs/PROCEDURES.md` |
 | Tickets de support | `docs/TICKETS.md` |
 | Distribution personnalisée, apparence | `docs/DISTRIBUTION.md` |
 | Assistant IA, masquage | `docs/ASSISTANT.md` |

@@ -10,6 +10,7 @@
   <button class="btn" type="submit">Filtrer</button>
   <a class="btn btn-ghost" href="/anomalies">Réinitialiser</a>
 </form>
+{{with $d.Runbooks}}<p class="hint">{{icon "book"}}<span>Quoi faire : {{range $i, $r := .}}{{if $i}}, {{end}}<a href="/procedures/{{pathEsc $r.ID}}">{{print $r.Title}}</a>{{end}}</span></p>{{else}}{{if $d.NewRunbook}}<p class="hint">{{icon "book"}}<a href="{{$d.NewRunbook}}">Écrire une procédure pour cette anomalie</a></p>{{end}}{{end}}
 <section class="card flush">
   {{template "findings" $d.Rows}}
 </section>
@@ -25,7 +26,7 @@
     <tr>
       <td><a class="code" href="/anomalies?code={{.Code}}">{{.Code}}</a></td>
       <td>{{template "sevBadge" .Severity}}</td>
-      <td class="wrap">{{.Text}}</td>
+      <td class="wrap">{{.Text}}{{range .Runbooks}}<span class="sub"><a href="/procedures/{{pathEsc .ID}}">{{print .Title}}</a></span>{{end}}</td>
       <td class="num">{{.Count}}</td>
       <td>{{if .Skipped}}<span class="badge badge-muted" title="{{.Skipped}}">Non évaluée</span><span class="sub">{{.Skipped}}</span>{{else}}<span class="badge badge-ok">Évaluée</span>{{end}}</td>
     </tr>

@@ -1,0 +1,35 @@
+{{define "content"}}
+{{$x := .Data}}{{$can := .Viewer.CanWrite "runbooks"}}
+<div class="grid grid-2-1">
+  <section class="card">
+    <header class="card-head"><h2>{{print $x.Title}}</h2>{{if $can}}<a class="btn btn-ghost btn-sm" href="/procedures/{{pathEsc $x.ID}}/modifier">Modifier</a>{{end}}</header>
+    {{with $x.When}}<p class="prose">{{print .}}</p>{{end}}
+    <ol class="steps">{{range $x.Steps}}<li>{{print .Text}}{{template "stepLink" .}}</li>{{end}}</ol>
+  </section>
+  <section class="card">
+    {{if $can}}
+    <header class="card-head"><h2>Suivre cette procédure</h2></header>
+    <form class="form" method="post" action="/procedures/{{pathEsc $x.ID}}/suivre">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">Pour quoi (serveur, client, panne…)</span><input name="about" maxlength="200" autocomplete="off"></label>
+      <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Commencer</button></div>
+    </form>
+    {{end}}
+    <p class="hint">{{icon "shield"}}Cairn ne fait aucune étape à ta place : il garde qui a fait quoi, et quand.</p>
+    <dl class="facts">
+      <div><dt>Anomalies</dt><dd>{{range $x.Codes}}<span class="sub"><a class="code" href="/anomalies?code={{.}}">{{.}}</a> {{rule .}}</span>{{else}}Aucune{{end}}</dd></div>
+      <div><dt>Modifiée le</dt><dd>{{datetime $x.UpdatedAt}}<span class="sub">{{print $x.By}}</span></dd></div>
+    </dl>
+  </section>
+</div>
+{{if $can}}
+<section class="card">
+  <header class="card-head"><h2>Supprimer</h2></header>
+  <form class="form" method="post" action="/procedures/{{pathEsc $x.ID}}/supprimer">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <label class="check"><input type="checkbox" name="sure" value="yes" required><span>Oui, supprimer cette procédure<span class="sub">Ses suivis passés restent lisibles.</span></span></label>
+    <div class="toolbar"><button class="btn btn-ghost" type="submit">Supprimer la procédure</button></div>
+  </form>
+</section>
+{{end}}
+{{end}}
