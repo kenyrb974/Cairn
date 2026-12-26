@@ -97,7 +97,7 @@ func TestCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	var seen int64
-	did, err := Copy(t.Context(), src, "", dst, want, have, dst.max, t.TempDir(), func(n int64) { seen = n })
+	did, err := Copy(t.Context(), src, "", dst, want, have, nil, dst.max, t.TempDir(), func(n int64) { seen = n })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestCopyRefusals(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, err = Copy(t.Context(), src, "", &fakePlace{max: 1 << 20, files: map[string]string{}, fail: fail}, want, nil, 1<<20, t.TempDir(), nil)
+		_, err = Copy(t.Context(), src, "", &fakePlace{max: 1 << 20, files: map[string]string{}, fail: fail}, want, nil, nil, 1<<20, t.TempDir(), nil)
 		return err
 	}
 	good := archive(t, entry{name: "a", body: noise(200 << 10)})

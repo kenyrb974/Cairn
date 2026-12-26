@@ -8,7 +8,7 @@ Dans la console : **Technique › Transferts**, ou « Copier sur un autre serveu
 - Crée le serveur de destination sur son panel, avec le même type de jeu et la même version. Laisse-le **éteint**.
 - Ajoute la **clé client** d'un administrateur dans la configuration de chaque panel (la même que pour redémarrer).
 - Il faut pouvoir garder une sauvegarde de plus au départ et deux à l'arrivée. Pterodactyl en accepte souvent deux par serveur toutes les dix minutes.
-- Cairn doit joindre les nodes eux-mêmes, pas seulement le panel : les fichiers passent par lui. Il lui faut jusqu'à 512 Mo libres dans son dossier temporaire, par copie en cours.
+- Cairn doit joindre les nodes eux-mêmes, pas seulement le panel : les fichiers passent par lui. Il lui faut jusqu'à 576 Mo libres dans son dossier temporaire, par copie en cours, et il le vérifie.
 - Pour une copie exacte, arrête aussi le serveur de départ. **Il y a donc une coupure** : Cairn ne déplace pas un serveur allumé.
 
 ## Ce que Cairn fait
@@ -24,6 +24,18 @@ Les sauvegardes de travail sont supprimées à la fin. Celle de la destination d
 
 Pendant la copie, la page donne le temps qui reste, estimé sur la vitesse mesurée depuis son début. Rien n'est affiché les dix premières secondes.
 Une alerte part quand la copie attend ta décision (événement `transfer`, voir le README). Une version plus ancienne de Cairn ne connaît pas cet événement : décoche-le sur tes canaux avant d'y revenir.
+
+## Choisir, limiter, partir plus tard
+
+Dans le formulaire, sous « Laisser des fichiers de côté… » :
+
+- **Fichiers à ne pas copier** : un par ligne. `logs` ou `*.log` sont cherchés partout, `plugins/dynmap/web` part de la racine du serveur, `/cache` ne vise que la racine. À l'arrivée, ce qui porte ces noms ne change pas.
+- **Vitesse maximale** : elle vaut pour ce que Cairn lit et envoie, comparaison comprise. À 10 Mo/s, 1 Go demande plusieurs minutes : il est lu, envoyé, puis relu.
+  Elle ne freine pas les sauvegardes que font les panels.
+- **Départ** : jusqu'à 60 jours d'avance. Les deux serveurs sont vérifiés de nouveau à ce moment-là, et celui de destination doit être arrêté. D'ici là, annule depuis l'opération. Si le départ échoue, une alerte part comme pour toute copie.
+  Une version plus ancienne de Cairn ne connaît pas l'heure prévue : si tu y reviens, la copie part tout de suite.
+
+Une fois la copie vérifiée, un **bilan** reste sur la page du transfert : fichiers et taille à copier, envoyés, renvoyés, gardés, laissés de côté, bases de données à copier toi-même.
 
 ## Variables de démarrage et tâches planifiées
 
@@ -101,7 +113,8 @@ Cairn ne prévient ni l'équipe ni le client par message : il faut regarder la p
 Avec Pterodactyl 1.15.3 et Wings 1.13.6, deux nodes, 409 fichiers et 189 Mo : copie, retour en arrière, Cairn tué en pleine copie puis reprise,
 deuxième copie qui n'envoie que ce qui a changé.
 Avec le même panel, un node, 206 fichiers et 251 Mo : variables et tâches reprises, puis remises comme avant, puis gardées et activées ; service relié, et le client voit le nouveau serveur.
-Seulement avec des tests automatiques : le temps restant (cette copie était trop courte pour l'afficher), l'alerte, les réglages lus chez un autre hébergeur.
+Le même jour, 207 fichiers et 269 Mo : départ une minute plus tard, vitesse limitée à 4 puis à 40 Mo/s, temps restant, dossiers laissés de côté, bilan.
+Seulement avec des tests automatiques : l'alerte, les réglages lus chez un autre hébergeur.
 Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : seulement avec un faux panel ; la sauvegarde et la lecture qu'il utilise sont celles de la copie, essayée. Pas encore essayé : le panel d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
 
 ## Ajouter un autre système

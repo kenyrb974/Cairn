@@ -122,7 +122,8 @@ type jobRow struct {
 	Ended   int            // steps done
 	Stuck   bool           // nobody does the queue
 	About   string         // the page of what it works on
-	needs   string         // the area whose write permission is missing to act
+	now     time.Time
+	needs   string // the area whose write permission is missing to act
 }
 
 // jobStuckAfter: a job is started within seconds, unless another one runs
@@ -134,7 +135,7 @@ func (s *Server) jobRow(j store.Job, v *viewer, lang string) (jobRow, bool) {
 	if !ok {
 		return jobRow{}, false
 	}
-	row := jobRow{Job: j, Label: k.Label, needs: k.Perm, CanAct: v.CanWrite(k.Perm)}
+	row := jobRow{Job: j, now: s.Now(), Label: k.Label, needs: k.Perm, CanAct: v.CanWrite(k.Perm)}
 	if j.Extension != "" { // the same rules as for its pages and its forms
 		if v == nil || s.Running == nil || slices.ContainsFunc(j.Needs, func(p string) bool { return !v.CanRead(p) }) {
 			return jobRow{}, false
@@ -244,7 +245,7 @@ func (s *Server) jobPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if row.State == store.JobQueued && s.Now().Sub(row.QueuedAt) > jobStuckAfter {
+	if row.State == store.JobQueued && !row.Waits() && s.Now().Sub(row.QueuedAt) > jobStuckAfter {
 		open, err := s.Jobs.Store.OpenJobs(r.Context())
 		row.Stuck = err == nil && !slices.ContainsFunc(open, func(j store.Job) bool { return j.State == store.JobRunning })
 	}
