@@ -77,6 +77,10 @@ func (s *Server) settingsRoutes(mux *http.ServeMux) {
 	post(signInPath+"/fournisseurs", s.signInAdd)
 	post(signInPath+"/fournisseurs/{id}/retirer", s.signInRemove)
 
+	read(menuPath, s.menuSettings)
+	post(menuPath, s.menuSave)
+	post(menuPath+"/origine", s.menuReset)
+
 	read(assistantSettings, s.assistantSettingsPage)
 	post(assistantSettings, s.assistantSettingsSave)
 	read(assistantUsage, s.assistantUsagePage)

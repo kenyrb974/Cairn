@@ -21,6 +21,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/extension"
+	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/tasks"
 )
 
@@ -67,6 +68,7 @@ type Defaults struct {
 	Lang     string          `json:"lang,omitempty"`      // fr or en
 	TimeZone string          `json:"time_zone,omitempty"` // e.g. "Europe/Paris"
 	Tasks    json.RawMessage `json:"tasks,omitempty"`     // as in tasks.json
+	Menu     *settings.Menu  `json:"menu,omitempty"`      // pages hidden from the menu, and links
 }
 
 // Extension is an archive shipped in the folder.
@@ -209,6 +211,11 @@ func (f Defaults) check(out **tasks.Config) []error {
 			errs = append(errs, fmt.Errorf("defaults.time_zone : %w", err))
 		}
 	}
+	if f.Menu != nil {
+		if err := f.Menu.Validate(); err != nil {
+			errs = append(errs, fmt.Errorf("defaults.menu : %w Pages qui peuvent être cachées : %s", err, strings.Join(settings.MenuKeys, ", ")))
+		}
+	}
 	if len(f.Tasks) == 0 {
 		return errs
 	}
@@ -267,6 +274,14 @@ func (d *Distribution) Tasks() *tasks.Config {
 	}
 	c := *d.tasks
 	return &c
+}
+
+// Menu is the one it sets, empty without any.
+func (d *Distribution) Menu() settings.Menu {
+	if d == nil || d.Defaults.Menu == nil {
+		return settings.Menu{}
+	}
+	return *d.Defaults.Menu
 }
 
 // Lang and TimeZone return other when the distribution sets nothing.

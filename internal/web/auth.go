@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/totp"
 	"github.com/kenyrb974/cairn/internal/webkit"
@@ -37,8 +38,10 @@ type viewer struct {
 	CSRF      string
 	sessionID string
 	screens   []navItem // pages of extensions this account may open
-	Asks      int       // proposals of extensions waiting for this account
-	asked     bool      // there are or were some
+	hidden    []string  // entries left out of the menu
+	Links     []settings.MenuLink
+	Asks      int  // proposals of extensions waiting for this account
+	asked     bool // there are or were some
 }
 
 func (v *viewer) Name() string {

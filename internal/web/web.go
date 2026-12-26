@@ -535,6 +535,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	if v.Viewer == nil {
 		v.Viewer = &viewer{Anonymous: true}
 	}
+	v.Viewer.hidden, v.Viewer.Links = s.menuOf(v.Viewer)
 	v.Viewer.screens = s.extensionNav(v.Viewer, s.langOf(r))
 	if open, past, err := s.proposals(r.Context(), v.Viewer); err != nil {
 		s.Logf("web: demandes : %v", err)

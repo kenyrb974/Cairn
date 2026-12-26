@@ -47,7 +47,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | **P2. Extensions et distributions** | Actions proposées par une extension et approuvées par une personne : fait pour suspendre, réactiver et redémarrer | |
 | P2 | Plusieurs pages, formulaires, webhooks entrants, événements entre extensions et traductions du manifeste : fait. Reste : permissions propres | |
 | P2 | Extension comme source de données (connecteur) | Actions approuvées |
-| P2 | Distribution : navigation, fonctions visibles, connexion externe | |
+| P2 | Distribution : pages visibles et raccourcis du menu : fait. Connexion externe : elle se règle sur chaque installation, car elle a besoin d'un secret | |
 | P2 | Tâches longues : file, progression, reprise, annulation, historique : fait, utilisé par l'import des paiements ; à étendre aux sauvegardes de Cairn | |
 | P2 | Budget de jetons et journal de consommation de l'assistant IA : fait, à essayer avec un vrai fournisseur | Une clé de test |
 | **P3. Transferts et automatisation** | Transferts : plan, contrôle de place, copie, vérification, bascule, retour arrière ; la source reste intacte jusqu'à la validation | Tâches longues, actions approuvées |

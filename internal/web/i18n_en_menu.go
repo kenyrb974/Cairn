@@ -1,0 +1,23 @@
+package web
+
+import "maps"
+
+var menuEN = map[string]string{
+	"Menu":          "Menu",
+	"Pages du menu": "Pages of the menu",
+	"Général":       "General",
+	"Raccourcis":    "Shortcuts",
+	"Décoche ce que ton équipe n'utilise pas. Une page cachée reste ouverte par son adresse et par les liens des autres pages : pour en interdire l'accès, change les rôles dans": "Untick what your team does not use. A hidden page still opens by its address and by the links of other pages: to forbid it, change the roles in",
+	"Des liens vers tes autres outils, en bas du menu, pour toute l'équipe : ta boutique, ton panel, ta documentation.":                                                           "Links to your other tools, at the bottom of the menu, for the whole team: your shop, your panel, your documentation.",
+	"Vide une ligne pour la retirer.":                     "Empty a line to remove it.",
+	"Reprendre le menu de la distribution":                "Go back to the menu of the distribution",
+	"Remettre le menu d'origine":                          "Put the original menu back",
+	"Menu enregistré.":                                    "Menu saved.",
+	"Menu d'origine remis.":                               "Original menu put back.",
+	"Une page à cacher est inconnue.":                     "A page to hide is unknown.",
+	"Dix liens au plus.":                                  "Ten links at most.",
+	"Un lien a besoin d'un nom de 30 caractères au plus.": "A link needs a name of 30 characters at most.",
+	"L'adresse d'un lien commence par https:// ou http://, sans identifiant ni mot de passe.": "The address of a link starts with https:// or http://, without user name or password.",
+}
+
+var _ = func() bool { maps.Copy(catalogEN, menuEN); return true }()

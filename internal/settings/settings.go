@@ -148,6 +148,9 @@ type State struct {
 	UsageLimits     metrics.Limits // when a machine is to be watched
 	UsageLimitsMeta store.Setting
 
+	Menu     *Menu // nil: that of the distribution, or everything
+	MenuMeta store.Setting
+
 	Assistant     *assistant.Config // nil: off
 	AssistantMeta store.Setting
 
@@ -374,6 +377,7 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 	st.manual(list, bad)
 	st.selfBackup(set, bad)
 	st.usageLimits(set, bad)
+	st.menu(set, bad)
 	st.addresses(list, bad)
 	return st, nil
 }

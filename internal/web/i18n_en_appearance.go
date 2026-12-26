@@ -23,7 +23,7 @@ var appearanceEN = map[string]string{
 	"Cette console est livrée avec une distribution : son apparence et ses réglages valent tant que tu n'en choisis pas d'autres ici.": "This console comes with a distribution: its appearance and settings apply until you choose others here.",
 	"Extension livrée": "Extension included",
 	"Une distribution est un dossier qui garde ton nom, ton logo, tes extensions et tes réglages par défaut. Posé à côté du Cairn public, il en fait ta version, sans toucher au code : tu continues à recevoir les mises à jour.": "A distribution is a folder that holds your name, your logo, your extensions and your default settings. Next to the public Cairn, it makes it your version without touching the code: you keep getting updates.",
-	"Le fichier contient l'apparence en cours, la langue et les tâches automatiques. Il ne contient ni jeton, ni système, ni client, ni la suspension des impayés. Les extensions s'y ajoutent à la main.":                         "The file holds the current appearance, the language and the automatic tasks. It holds no token, no system, no customer and no suspension of unpaid services. Extensions are added to it by hand.",
+	"Le fichier contient l'apparence en cours, la langue, le menu et les tâches automatiques. Il ne contient ni jeton, ni système, ni client, ni la suspension des impayés. Les extensions s'y ajoutent à la main.":                "The file holds the current appearance, the language, the menu and the automatic tasks. It holds no token, no system, no customer and no suspension of unpaid services. Extensions are added to it by hand.",
 	"Télécharger ma distribution": "Download my distribution",
 	"Installée":                   "Installed",
 	"Illisible":                   "Unreadable",
