@@ -44,6 +44,9 @@ type Extension struct {
 	// Page and Widget describe what the console shows.
 	Page   func(ctx context.Context, c *Cairn, p protocol.PageParams) (*protocol.View, error)
 	Widget func(ctx context.Context, c *Cairn, p protocol.PageParams) (*protocol.View, error)
+	// Form receives what someone typed in a form of a page. It is called once
+	// per sending: two people may send the same form.
+	Form func(ctx context.Context, c *Cairn, p protocol.FormParams) (*protocol.FormResult, error)
 	// Portal describes the page of one customer in the customer portal. It
 	// runs in a process of its own for each customer, where only p, the
 	// settings and Fetch are available; Start and Stop do not run there.
@@ -207,6 +210,19 @@ func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message,
 			return nil, unknown
 		}
 		return e.API(ctx, c, p)
+	case protocol.MethodForm:
+		var p protocol.FormParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, err
+		}
+		if e.Form == nil {
+			return nil, unknown
+		}
+		r, err := e.Form(ctx, c, p)
+		if r == nil && err == nil {
+			r = &protocol.FormResult{}
+		}
+		return r, err
 	case protocol.MethodPortal:
 		var p protocol.PortalParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {

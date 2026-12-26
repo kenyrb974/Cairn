@@ -1,5 +1,5 @@
 {{define "extView"}}
-{{$id := .ID}}
+{{$id := .ID}}{{$root := .}}
 {{range .View.Blocks}}
 {{if eq .Type "heading"}}<h3 class="sub-title">{{print .Text}}</h3>
 {{else if eq .Type "text"}}<p class="prose">{{print .Text}}</p>
@@ -10,8 +10,26 @@
 {{else if eq .Type "table"}}<div class="table-wrap"><table class="table">
   <thead><tr>{{range .Columns}}<th>{{print .}}</th>{{end}}</tr></thead>
   <tbody>{{range .Rows}}<tr>{{range .}}<td class="wrap">{{print .}}</td>{{end}}</tr>{{end}}</tbody>
-</table></div>{{end}}
+</table></div>
+{{else if eq .Type "form"}}{{template "extForm" (extForm $root .Form)}}{{end}}
 {{end}}
+{{end}}
+
+{{define "extForm"}}
+{{$f := .Form}}{{$errors := .Errors}}
+<form class="form form-grid" method="post" action="{{.URL}}" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="formulaire" value="{{print $f.Name}}">
+  {{range $f.Fields}}{{$error := index $errors (print $f.Name "." .Name)}}{{$name := print "champ." .Name}}
+  {{if eq .Type "checkbox"}}<label class="check field-full"><input type="checkbox" name="{{$name}}" value="true"{{if .Value}} checked{{end}}{{if .Required}} required{{end}}><span>{{print .Label}}{{with .Help}}<span class="sub">{{print .}}</span>{{end}}{{with $error}}<span class="sub tone-bad" role="alert">{{.}}</span>{{end}}</span></label>
+  {{else}}<label class="field{{if eq .Type "textarea"}} field-full{{end}}"><span class="field-label">{{print .Label}}</span>
+    {{if eq .Type "textarea"}}<textarea name="{{$name}}" rows="4" maxlength="4000"{{if .Required}} required{{end}}{{if $error}} aria-invalid="true"{{end}}>{{print .Value}}</textarea>
+    {{else if eq .Type "select"}}{{$value := .Value}}<select name="{{$name}}"{{if .Required}} required{{end}}{{if $error}} aria-invalid="true"{{end}}>{{range .Options}}<option value="{{print .Value}}"{{if eq .Value $value}} selected{{end}}>{{print .Label}}</option>{{end}}</select>
+    {{else}}<input type="{{if eq .Type "number"}}number{{else if eq .Type "date"}}date{{else}}text{{end}}"{{if eq .Type "number"}} step="any"{{end}} name="{{$name}}" value="{{print .Value}}" maxlength="500"{{if .Required}} required{{end}}{{if $error}} aria-invalid="true"{{end}}>{{end}}
+    {{with .Help}}<span class="sub">{{print .}}</span>{{end}}{{with $error}}<span class="sub tone-bad" role="alert">{{.}}</span>{{end}}</label>{{end}}
+  {{end}}
+  <div class="toolbar field-full">{{if .URL}}<button class="btn" type="submit">{{print $f.Button}}</button>{{else}}<span class="muted small">{{icon "lock"}} Ton compte ne permet pas d'envoyer ce formulaire.</span>{{end}}</div>
+</form>
 {{end}}
 
 {{define "extWidgets"}}

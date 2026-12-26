@@ -477,6 +477,7 @@ type ledgerData struct {
 	Cancelled     map[int64]bool // entries already cancelled
 	Refunds       map[int64]finance.Refunds
 	CanImport     bool
+	JobsURL       string // the latest imports
 }
 
 func (s *Server) ledgerQuery(r *http.Request) (finance.EntryFilter, string, error) {
@@ -555,6 +556,9 @@ func (s *Server) ledger(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Refunds = finance.RefundsBySeq(all)
 	d.CanImport = s.Operator != nil
+	if s.Jobs != nil {
+		d.JobsURL = jobsPath
+	}
 	if err := finance.Verify(all); err != nil {
 		d.ChainErr = err.Error()
 	} else {

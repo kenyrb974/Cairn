@@ -191,6 +191,63 @@ func waitVersion(t *testing.T, st *memory.Store, id, version string) {
 	}
 }
 
+// checkExampleForm uses the second page of the example, and its form.
+func checkExampleForm(t *testing.T, s *Server, st *memory.Store, h http.Handler, b *browser) {
+	t.Helper()
+	const notes = "/extensions/" + exampleID + "/notes"
+	_, body := b.get(notes)
+	if !strings.Contains(body, `href="`+notes+`" title="Exemple Cairn" aria-current="page"`) || strings.Count(body, `aria-current="page"`) != 1 {
+		t.Error("the second page is not in the menu, or not marked")
+	}
+	if !strings.Contains(body, "Ajouter la note") || !strings.Contains(body, `name="champ.until"`) {
+		t.Fatal("no form")
+	}
+	send := func(who *browser, v url.Values) (*http.Response, string) {
+		v.Set("formulaire", "add")
+		return who.post("/compte", notes, v)
+	}
+	for name, c := range map[string]struct {
+		v    url.Values
+		want string
+	}{
+		"empty":        {url.Values{"champ.about": {"server"}}, "Ce champ est obligatoire."},
+		"other choice": {url.Values{"champ.about": {"root"}, "champ.text": {"abc"}}, "Choisis dans la liste."},
+		"bad date":     {url.Values{"champ.about": {"server"}, "champ.until": {"demain"}, "champ.text": {"abc"}}, "Écris une date."},
+		"its own rule": {url.Values{"champ.about": {"server"}, "champ.text": {"é"}}, "Écris au moins trois lettres."},
+	} {
+		if res, body := send(b, c.v); res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, c.want) {
+			t.Errorf("%s: %d without %q", name, res.StatusCode, c.want)
+		}
+	}
+	if _, body := send(b, url.Values{"champ.about": {"other"}, "champ.until": {"demain"}, "champ.text": {"<b>garde-moi</b>"}}); !strings.Contains(body, "&lt;b&gt;garde-moi&lt;/b&gt;</textarea>") || !strings.Contains(body, `value="other" selected`) {
+		t.Error("what was typed is lost, or is not escaped")
+	}
+	res, _ := send(b, url.Values{"champ.about": {"server"}, "champ.text": {"mot-de-la-note"}, "champ.admin": {"1"}})
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != notes {
+		t.Fatalf("sent: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	if _, body := b.get(notes); !strings.Contains(body, "Note ajoutée.") || !strings.Contains(body, "mot-de-la-note") {
+		t.Error("the note is not there")
+	}
+	if log := auditText(t, st); !strings.Contains(log, "extension.form") || strings.Contains(log, "mot-de-la-note") {
+		t.Error("the audit log misses the form, or holds what was typed")
+	}
+	if res, _ := b.do(http.MethodPost, notes, url.Values{"formulaire": {"add"}, "champ.about": {"server"}, "champ.text": {"abc"}}); res.StatusCode != http.StatusForbidden {
+		t.Errorf("without the token of the session: %d", res.StatusCode)
+	}
+	if res, _ := b.post("/compte", notes, url.Values{"formulaire": {"nope"}}); res.StatusCode != http.StatusSeeOther {
+		t.Errorf("unknown form: %d", res.StatusCode)
+	}
+	// Staff reads the servers, so sees the page, but cannot act on them.
+	staff := loginAs(t, st, h, "lectrice", store.RoleStaff)
+	if res, body := staff.get(notes); res.StatusCode != 200 || strings.Contains(body, "Ajouter la note") || !strings.Contains(body, "Ton compte ne permet pas") {
+		t.Errorf("reader: %d, or a button that does nothing", res.StatusCode)
+	}
+	if res, _ := send(staff, url.Values{"champ.about": {"server"}, "champ.text": {"abc"}}); res.StatusCode != http.StatusForbidden {
+		t.Errorf("reader sends: %d", res.StatusCode)
+	}
+}
+
 func TestExtensionFromTheConsole(t *testing.T) {
 	needSandbox(t)
 	s, st, _, h := liveServer(t)
@@ -252,6 +309,8 @@ func TestExtensionFromTheConsole(t *testing.T) {
 	if _, body := b.get("/"); !strings.Contains(body, "Exemple") || !strings.Contains(body, `href="/extensions/org.cairn.example"`) {
 		t.Error("no widget or menu entry")
 	}
+
+	checkExampleForm(t, s, st, h, b)
 
 	// Settings.
 	b.post(page, page+"/reglages", url.Values{"reglage.greeting": {"<b>Salut</b>"}, "reglage.max_suspended": {"0"}})

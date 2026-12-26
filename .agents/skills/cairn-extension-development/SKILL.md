@@ -52,7 +52,7 @@ Pièges :
 - Pas de réseau, pas d'écriture sur le disque, pas d'autre programme. Données : `c.Set` ; requêtes HTTP : `c.Fetch`.
 - Un événement peut arriver deux fois, avec le même `id`, et ce qui change pendant un arrêt de Cairn n'est pas annoncé : relis la liste dans `Start`.
 - Les fonctions sont appelées en même temps : protège l'état partagé.
-- Une page est une liste de blocs, sans HTML ni formulaire.
+- Une page est une liste de blocs, sans HTML. Un formulaire (`ui:form`) est un bloc que Cairn dessine et vérifie.
 - Avec `inventory:customers` et `network:...`, des données personnelles peuvent sortir. Dis-le clairement à la personne.
 
 **Installer, approuver, configurer ou retirer** une extension sur une vraie installation demande l'accord de la personne. C'est elle qui lit les
@@ -71,6 +71,7 @@ ne l'affiche pas et ne la mets pas dans un dépôt. Publier une version sur GitH
 | Actions proposées | `internal/extension/propose.go`, `internal/web/proposals.go` |
 | Événements | `internal/extension/events.go` |
 | Contrôle des pages et des droits de qui regarde | `internal/extension/view.go`, `internal/web/extensions.go` |
+| Formulaires | `internal/extension/form.go`, `extensionForm` dans `internal/web/extensions.go` |
 | Page d'un client, dans l'espace client | `internal/extension/portal.go`, `internal/portal/extension.go` |
 | Requêtes sortantes | `internal/extension/fetch.go` |
 | Archives et signatures | `internal/extension/archive.go`, `internal/extension/pack.go` |

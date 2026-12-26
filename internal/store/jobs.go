@@ -1,0 +1,66 @@
+package store
+
+import (
+	"context"
+	"time"
+)
+
+const (
+	JobQueued      = "queued"
+	JobRunning     = "running"
+	JobDone        = "done"
+	JobFailed      = "failed" // at least one step
+	JobCanceled    = "canceled"
+	JobInterrupted = "interrupted" // Cairn stopped, and it cannot go on by itself
+)
+
+// JobAge is how long an ended job stays in the history.
+const JobAge = 90 * 24 * time.Hour
+
+// Job is a long work done in the background, step by step.
+type Job struct {
+	ID        string     `json:"id" bson:"_id"`
+	Kind      string     `json:"kind" bson:"kind"`
+	By        string     `json:"by" bson:"by"`
+	State     string     `json:"state" bson:"state"`
+	Steps     []JobStep  `json:"steps,omitempty" bson:"steps,omitempty"`
+	CreatedAt time.Time  `json:"created_at" bson:"created_at"`
+	QueuedAt  time.Time  `json:"queued_at" bson:"queued_at"` // its place in the queue
+	StartedAt *time.Time `json:"started_at,omitempty" bson:"started_at,omitempty"`
+	EndedAt   *time.Time `json:"ended_at,omitempty" bson:"ended_at,omitempty"`
+	CancelBy  string     `json:"cancel_by,omitempty" bson:"cancel_by,omitempty"`
+	Cuts      int        `json:"cuts,omitempty" bson:"cuts,omitempty"` // times it was found running after a crash
+	Error     string     `json:"error,omitempty" bson:"error,omitempty"`
+}
+
+// Open: waiting or running.
+func (j Job) Open() bool { return j.State == JobQueued || j.State == JobRunning }
+
+// JobStep uses the states of a job; "" while it was not tried.
+type JobStep struct {
+	Key   string `json:"key" bson:"key"`
+	Label string `json:"label" bson:"label"`
+	About string `json:"about,omitempty" bson:"about,omitempty"` // a name: never translated
+	State string `json:"state,omitempty" bson:"state,omitempty"`
+	Note  string `json:"note,omitempty" bson:"note,omitempty"` // the result, or the error
+	Done  int    `json:"done,omitempty" bson:"done,omitempty"`
+	Total int    `json:"total,omitempty" bson:"total,omitempty"` // 0: unknown
+}
+
+// JobStore holds the queue and the history. Any console adds, cancels and
+// resumes; only the Cairn that does the background work starts and saves.
+type JobStore interface {
+	AddJob(ctx context.Context, j Job) error
+	JobByID(ctx context.Context, id string) (Job, error)                // ErrNotFound
+	Jobs(ctx context.Context, limit int) ([]Job, error)                 // newest first
+	OpenJobs(ctx context.Context) ([]Job, error)                        // in the order of the queue
+	StartJob(ctx context.Context, id string, at time.Time) (Job, error) // ErrConflict unless queued
+	// SaveJob writes the steps, state, end, cuts and error of a job that is
+	// still running (ErrConflict otherwise), and returns who canceled it.
+	SaveJob(ctx context.Context, j Job) (canceledBy string, err error)
+	// CancelJob ends a waiting job at once and asks a running one to stop.
+	// ErrConflict once it ended.
+	CancelJob(ctx context.Context, id, by string, at time.Time) error
+	// ResumeJob puts an ended job that is not done back in the queue.
+	ResumeJob(ctx context.Context, id, by string, at time.Time) error
+}

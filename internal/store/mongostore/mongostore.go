@@ -8,7 +8,7 @@
 // (see status.go), the bills and unpaid invoices (see bills.go), the
 // network space (see network.go), the console settings (see settings.go),
 // the customer portal (see portal.go), the extensions (see extensions.go), the
-// use of the assistant (see aiuse.go), the monthly marks of the growth page
+// use of the assistant (see aiuse.go), the long works (see jobs.go), the monthly marks of the growth page
 // (see growth.go) and meta (schema version, see schema.go, and marks, see
 // selfbackup.go).
 package mongostore
@@ -129,6 +129,9 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	}
 	if err == nil {
 		err = s.ensureAIUseIndexes(ctx)
+	}
+	if err == nil {
+		err = s.ensureJobIndexes(ctx)
 	}
 	if err != nil {
 		_ = client.Disconnect(ctx)

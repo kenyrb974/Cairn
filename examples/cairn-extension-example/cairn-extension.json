@@ -25,6 +25,7 @@
     "alerts:publish",
     "ui:page",
     "ui:widget",
+    "ui:form",
     "portal:page",
     "api:serve"
   ],
@@ -34,5 +35,5 @@
     { "key": "greeting", "label": "Phrase d'accueil", "type": "string", "default": "Bonjour" },
     { "key": "max_suspended", "label": "Prévenir au-delà de ce nombre de serveurs suspendus", "help": "0 pour ne jamais prévenir", "type": "number", "default": "0" }
   ],
-  "ui": { "menu": "Exemple", "widget": "Exemple", "portal": "Votre résumé" }
+  "ui": { "menu": "Exemple", "widget": "Exemple", "portal": "Votre résumé", "pages": [{ "path": "notes", "label": "Notes" }] }
 }

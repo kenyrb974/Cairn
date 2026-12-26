@@ -16,6 +16,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
@@ -386,6 +387,9 @@ func TestDemoServe(t *testing.T) {
 	if portalAddr := os.Getenv("CAIRN_PORTAL_DEMO"); portalAddr != "" {
 		demoPortal(t, s, st, portalAddr)
 	}
+	s.Jobs = &jobs.Runner{Store: st, Lock: s.actionLock(), Now: time.Now, Logf: t.Logf}
+	s.RegisterJobs()
+	go s.Jobs.Loop(context.Background())
 	h := handler(t, s)
 	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	fmt.Printf("Console de démonstration : http://%s  (comptes demo, ceo, comptable, staff, technicien ; mot de passe demo-cairn-2026 ; données et systèmes fictifs)\n", addr)

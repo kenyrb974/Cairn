@@ -41,6 +41,9 @@ func (s *Server) extensionRoutes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /extensions/{id}", s.extensionScreen)
 	mux.HandleFunc("GET /extensions/{id}/{path...}", s.extensionScreen)
+	// Any account passes the guard: maySend then asks for the rights.
+	mux.HandleFunc("POST /extensions/{id}", s.writer("", s.extensionForm))
+	mux.HandleFunc("POST /extensions/{id}/{path...}", s.writer("", s.extensionForm))
 }
 
 func (s *Server) withExtensions(h http.HandlerFunc) http.HandlerFunc {
@@ -527,8 +530,12 @@ func (s *Server) screens(v *viewer) []extension.Screen {
 func (s *Server) extensionNav(v *viewer) []navItem {
 	var out []navItem
 	for _, sc := range s.screens(v) {
-		if sc.Menu != "" {
-			out = append(out, navItem{Key: "ext:" + sc.ID, URL: "/extensions/" + sc.ID, Icon: "plug", Label: sc.Menu, Desc: sc.Name})
+		if sc.Menu == "" {
+			continue
+		}
+		out = append(out, navItem{Key: "ext:" + sc.ID, URL: "/extensions/" + sc.ID, Icon: "plug", Label: sc.Menu, Desc: sc.Name})
+		for _, p := range sc.Pages {
+			out = append(out, navItem{Key: "ext:" + sc.ID + "/" + p.Path, URL: "/extensions/" + sc.ID + "/" + p.Path, Icon: "plug", Label: p.Label, Desc: sc.Name})
 		}
 	}
 	return out
@@ -538,36 +545,156 @@ type extensionScreenData struct {
 	ID, Name string
 	View     *protocol.View
 	Error    string
+	// Forms: where they are sent, "" when this account may only look.
+	FormURL string
+	CSRF    string
+	Errors  map[string]string // form.field
+}
+
+type extensionFormData struct {
+	Form      *protocol.Form
+	URL, CSRF string
+	Errors    map[string]string
+}
+
+// screenOf finds the page of an extension among those the viewer may see.
+// It answers the request itself when there is none.
+func (s *Server) screenOf(w http.ResponseWriter, r *http.Request) (extension.Screen, bool) {
+	id := r.PathValue("id")
+	for _, sc := range s.screens(viewerOf(r)) {
+		if sc.ID == id && sc.Menu != "" {
+			return sc, true
+		}
+	}
+	// Same answer whether it does not exist, is off or may not be seen.
+	_, snap, _ := s.loadInventory(r.Context())
+	s.render(w, r, http.StatusNotFound, "error", view{Title: "Page introuvable", Snapshot: snap, Data: errorData{
+		Message: "Aucune extension en marche n'affiche cette page, ou ton rôle ne permet pas de la voir."}})
+	return extension.Screen{}, false
+}
+
+// maySend: sending a form is acting, so reading the areas of the extension
+// is not enough, except for those where there is nothing to act on.
+func maySend(v *viewer, sc extension.Screen) bool {
+	if v == nil || v.Anonymous {
+		return false
+	}
+	return !slices.ContainsFunc(sc.Needs, func(p string) bool {
+		return !v.CanWrite(p) && !slices.Contains(readOnlyAreas, p)
+	})
+}
+
+func (s *Server) pageParams(r *http.Request) protocol.PageParams {
+	return protocol.PageParams{Path: strings.Trim(r.PathValue("path"), "/"), Query: firstValues(r.URL.Query()), Lang: s.langOf(r)}
 }
 
 func (s *Server) extensionScreen(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	list := s.screens(viewerOf(r))
-	i := slices.IndexFunc(list, func(sc extension.Screen) bool { return sc.ID == id && sc.Menu != "" })
-	if i < 0 {
-		// Same answer whether it does not exist, is off or may not be seen.
-		_, snap, _ := s.loadInventory(r.Context())
-		s.render(w, r, http.StatusNotFound, "error", view{Title: "Page introuvable", Snapshot: snap, Data: errorData{
-			Message: "Aucune extension en marche n'affiche cette page, ou ton rôle ne permet pas de la voir."}})
+	sc, ok := s.screenOf(w, r)
+	if !ok {
 		return
 	}
-	sc := list[i]
-	d := extensionScreenData{ID: id, Name: sc.Name}
-	v, err := s.Running.Page(r.Context(), id, protocol.PageParams{Path: strings.Trim(r.PathValue("path"), "/"), Query: firstValues(r.URL.Query()), Lang: s.langOf(r)})
-	title, status := sc.Menu, http.StatusOK
+	v, err := s.Running.Page(r.Context(), sc.ID, s.pageParams(r))
+	s.showScreen(w, r, sc, http.StatusOK, extensionScreenData{View: v}, err)
+}
+
+func (s *Server) showScreen(w http.ResponseWriter, r *http.Request, sc extension.Screen, status int, d extensionScreenData, err error) {
+	d.ID, d.Name = sc.ID, sc.Name
+	title := sc.Menu
 	var pe *protocol.Error
 	switch {
 	case errors.As(err, &pe) && pe.Code == protocol.CodeNotFound:
 		status, d.Error = http.StatusNotFound, "Cette page de l'extension n'existe pas."
 	case err != nil:
-		s.Logf("web: extension %s: %v", id, err)
+		s.Logf("web: extension %s: %v", sc.ID, err)
 		status, d.Error = http.StatusBadGateway, "L'extension n'a pas pu afficher cette page. Le reste de Cairn n'est pas touché."
 	default:
-		d.View = v
-		title = cmp.Or(v.Title, title)
+		title = cmp.Or(d.View.Title, title)
+		if maySend(viewerOf(r), sc) {
+			d.FormURL, d.CSRF = r.URL.RequestURI(), viewerOf(r).CSRF
+		}
+	}
+	nav, path := "ext:"+sc.ID, strings.Trim(r.PathValue("path"), "/")
+	for _, p := range sc.Pages {
+		if path == p.Path || strings.HasPrefix(path, p.Path+"/") {
+			nav = "ext:" + sc.ID + "/" + p.Path
+		}
 	}
 	_, snap, _ := s.loadInventory(r.Context())
-	s.render(w, r, status, "extension_screen", view{Title: title, Nav: "ext:" + id, Snapshot: snap, Back: r.URL.Path, Data: d})
+	s.render(w, r, status, "extension_screen", view{Title: title, Nav: nav, Snapshot: snap, Back: r.URL.Path, Data: d})
+}
+
+const fieldPrefix = "champ." // apart from csrf and formulaire
+
+// extensionForm receives a form of a page. The page is drawn again to know
+// its fields: what the browser says of them is not trusted.
+func (s *Server) extensionForm(w http.ResponseWriter, r *http.Request) {
+	sc, ok := s.screenOf(w, r)
+	if !ok {
+		return
+	}
+	who := viewerOf(r)
+	if !maySend(who, sc) {
+		i := slices.IndexFunc(sc.Needs, func(p string) bool { return !who.CanWrite(p) && !slices.Contains(readOnlyAreas, p) })
+		s.forbidden(w, r, store.Write(sc.Needs[i]))
+		return
+	}
+	p := s.pageParams(r)
+	v, err := s.Running.Page(r.Context(), sc.ID, p)
+	if err != nil {
+		s.showScreen(w, r, sc, http.StatusOK, extensionScreenData{}, err)
+		return
+	}
+	f := extension.FormOf(v, r.PostFormValue("formulaire"))
+	if f == nil {
+		s.notify(r, &flash{Tone: "warn", Title: "Ce formulaire a changé entre-temps : recommence."})
+		http.Redirect(w, r, r.URL.RequestURI(), http.StatusSeeOther)
+		return
+	}
+	again := func(status int, problems map[string]string) {
+		d := extensionScreenData{View: v, Errors: map[string]string{}}
+		for name, text := range problems {
+			d.Errors[f.Name+"."+name] = text
+		}
+		s.showScreen(w, r, sc, status, d, nil)
+	}
+	values, problems := extension.ReadForm(f, func(name string) string { return r.PostFormValue(fieldPrefix + name) })
+	if len(problems) > 0 {
+		again(http.StatusUnprocessableEntity, problems)
+		return
+	}
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	var res *protocol.FormResult
+	var failure error
+	// The names, never what was typed.
+	err = s.audited(ctx, who.Name(), "extension.form", sc.ID, p.Path+" "+f.Name, func() error {
+		res, failure = s.Running.Submit(ctx, sc.ID, f, protocol.FormParams{Path: p.Path, Query: p.Query, Lang: p.Lang, Form: f.Name, Values: values})
+		return failure
+	})
+	switch {
+	case failure != nil:
+		s.Logf("web: extension %s: form %s: %v", sc.ID, f.Name, failure)
+		s.notify(r, &flash{Tone: "error", Title: "L'extension n'a pas confirmé cet envoi. Vérifie sur sa page avant de recommencer."})
+		http.Redirect(w, r, r.URL.RequestURI(), http.StatusSeeOther)
+		return
+	case err != nil:
+		s.fail(w, r, err)
+		return
+	case len(res.Errors) > 0:
+		again(http.StatusUnprocessableEntity, res.Errors)
+		return
+	}
+	if res.Message != "" {
+		s.notify(r, &flash{Tone: cmp.Or(res.Tone, "ok"), Title: sc.Name + " : " + res.Message})
+	}
+	to := r.URL.RequestURI()
+	if res.Path != nil {
+		to = "/extensions/" + url.PathEscape(sc.ID)
+		if *res.Path != "" {
+			to += "/" + *res.Path // checked like a link
+		}
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 func firstValues(q url.Values) map[string]string {

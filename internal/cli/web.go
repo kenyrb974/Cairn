@@ -22,6 +22,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -157,6 +158,10 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang,
 			RequireTOTP: *require2FA, Alerts: alerts, Cloudflare: sess.linker,
 			AccountBox: sess.settings.Box, PortalBox: portalBox(env, f.config), Brand: sess.brand, Distribution: sess.dist, SelfBackup: saver}
+		if js, ok := st.(store.JobStore); ok {
+			srv.Jobs = &jobs.Runner{Store: js, Lock: busy, Now: time.Now, Logf: logf}
+			srv.RegisterJobs()
+		}
 		base, cancelBase := context.WithCancel(context.Background())
 		defer cancelBase()
 		srv.Base = base
@@ -222,6 +227,9 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 				loops.Go(func() { rec.Run(ctx) })
 			}
 			loops.Go(func() { sched.Loop(ctx) })
+			if srv.Jobs != nil {
+				loops.Go(func() { srv.Jobs.Loop(ctx) })
+			}
 			if ext != nil {
 				loops.Go(func() { ext.Run(ctx) })
 			}

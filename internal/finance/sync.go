@@ -46,6 +46,11 @@ type SyncResult struct {
 // so running it twice is harmless.
 // loc is the business time zone: the day of payment is taken there.
 func Sync(ctx context.Context, l *Ledger, sources []PaymentSource, inv *core.Inventory, s *Settings, since time.Time, loc *time.Location) []SyncResult {
+	return SyncFollowed(ctx, l, sources, inv, s, since, loc, func(int, int) {})
+}
+
+// SyncFollowed is Sync, telling how many payments of a source were seen.
+func SyncFollowed(ctx context.Context, l *Ledger, sources []PaymentSource, inv *core.Inventory, s *Settings, since time.Time, loc *time.Location, seen func(done, total int)) []SyncResult {
 	att := newAttributor(inv, s)
 	var out []SyncResult
 	book, bookErr := l.Store.Entries(ctx, EntryFilter{Kind: Receipt}) // to settle the refunds
@@ -61,7 +66,11 @@ func Sync(ctx context.Context, l *Ledger, sources []PaymentSource, inv *core.Inv
 			continue
 		}
 		sort.SliceStable(pays, func(i, j int) bool { return pays[i].Date.Before(pays[j].Date) })
-		for _, p := range pays {
+		for i, p := range pays {
+			if res.Err = ctx.Err(); res.Err != nil {
+				break
+			}
+			seen(i, len(pays))
 			if p.Amount == 0 {
 				res.Zero++
 				continue

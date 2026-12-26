@@ -1,0 +1,233 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/jobs"
+	"github.com/kenyrb974/cairn/internal/store"
+)
+
+// The long works: started from the page that needs one, followed, stopped
+// and resumed here. Package jobs runs them.
+
+const (
+	jobsPath  = "/operations"
+	jobsShown = 100
+	jobImport = "finance.import"
+)
+
+func (s *Server) jobRoutes(mux *http.ServeMux) {
+	if s.Jobs == nil {
+		return
+	}
+	// Any account passes the guard: each job then asks for the right of its kind.
+	mux.HandleFunc("GET "+jobsPath, s.writer("", s.jobsPage))
+	mux.HandleFunc("GET "+jobsPath+"/{id}", s.writer("", s.jobPage))
+	mux.HandleFunc("POST "+jobsPath+"/{id}/arreter", s.writer("", s.jobCancel))
+	mux.HandleFunc("POST "+jobsPath+"/{id}/reprendre", s.writer("", s.jobResume))
+}
+
+// RegisterJobs tells Jobs what this console can do.
+func (s *Server) RegisterJobs() {
+	s.Jobs.Register(jobs.Kind{Name: jobImport, Label: "Import des paiements", Perm: store.PermFinance, AutoResume: true, Plan: s.planImport})
+}
+
+// --- payment import ---------------------------------------------------------------------
+
+// planImport has two steps per billing system. A payment already recorded
+// is skipped, so a step may run twice.
+func (s *Server) planImport(ctx context.Context, j store.Job) ([]jobs.Step, error) {
+	if s.Operator == nil {
+		return nil, errNoOperator
+	}
+	sources := s.Operator.PaymentSources()
+	if len(sources) == 0 {
+		return nil, errors.New("aucune source de facturation (ClientXCMS, WHMCS) dans la configuration")
+	}
+	set, err := s.settings()
+	if err != nil {
+		return nil, fmt.Errorf("configuration des finances : %w", err)
+	}
+	if set == nil {
+		set = &finance.Settings{}
+	}
+	l, err := s.ledgerFor(j.By)
+	if err != nil {
+		return nil, err
+	}
+	// Read by the first step that needs it, to place payments on machines.
+	inventory := sync.OnceValue(func() *core.Inventory { return s.Operator.Collect(ctx) })
+	bills, hasBills := s.billStore()
+	var out []jobs.Step
+	for _, src := range sources {
+		out = append(out, jobs.Step{Key: "payments:" + src.Name(), Label: "Paiements reçus", About: src.Name(), Run: func(ctx context.Context, p *jobs.Progress) error {
+			r := s.importFrom(ctx, j.By, l, src, inventory(), set, p.Set)
+			p.Note(fmt.Sprintf("%d ajoutée(s), %d déjà inscrite(s), %d sans machine identifiée", r.Added, r.Skipped, r.Unplaced))
+			return r.Err
+		}})
+		if _, ok := src.(finance.UnpaidSource); ok && hasBills {
+			out = append(out, jobs.Step{Key: "unpaid:" + src.Name(), Label: "Factures impayées", About: src.Name(), Run: func(ctx context.Context, _ *jobs.Progress) error {
+				return finance.SyncUnpaid(ctx, bills, []finance.PaymentSource{src}, s.Now(), s.Loc)[src.Name()]
+			}})
+		}
+	}
+	return out, nil
+}
+
+// --- pages ------------------------------------------------------------------------------
+
+type jobRow struct {
+	store.Job
+	Label   string
+	Perm    string
+	CanAct  bool
+	Current *store.JobStep // under way
+	Ended   int            // steps done
+	Stuck   bool           // nobody does the queue
+}
+
+// jobStuckAfter: a job is started within seconds, unless another one runs
+// or no Cairn does the background work.
+const jobStuckAfter = time.Minute
+
+func (s *Server) jobRow(j store.Job, v *viewer) (jobRow, bool) {
+	k, ok := s.Jobs.Kind(j.Kind)
+	if !ok || !v.CanRead(k.Perm) {
+		return jobRow{}, false
+	}
+	row := jobRow{Job: j, Label: k.Label, Perm: k.Perm, CanAct: v.CanWrite(k.Perm)}
+	for i, st := range j.Steps {
+		switch st.State {
+		case store.JobRunning:
+			row.Current = &j.Steps[i]
+		case store.JobDone:
+			row.Ended++
+		}
+	}
+	return row, true
+}
+
+func (r jobRow) Bar() barData {
+	if r.Current == nil || r.Current.Total == 0 {
+		return barData{Pct: 0, Tone: "accent"}
+	}
+	return barData{Pct: r.Current.Done * 100 / r.Current.Total, Tone: "accent"}
+}
+
+func (r jobRow) CanResume() bool { return r.CanAct && !r.Open() && r.State != store.JobDone }
+
+func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Jobs.Store.Jobs(r.Context(), jobsShown)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var rows []jobRow
+	for _, j := range list {
+		if row, ok := s.jobRow(j, viewerOf(r)); ok {
+			rows = append(rows, row)
+		}
+	}
+	if slices.ContainsFunc(rows, func(r jobRow) bool { return r.Open() }) {
+		w.Header().Set("Refresh", "5") // no script: the page asks again
+	}
+	_, snap, _ := s.loadInventory(r.Context())
+	s.render(w, r, http.StatusOK, "jobs", view{Title: "Opérations", Nav: "ledger", Snapshot: snap, Data: rows})
+}
+
+// findJob answers the request itself when the job is not theirs to see:
+// as if it did not exist.
+func (s *Server) findJob(w http.ResponseWriter, r *http.Request) (jobRow, bool) {
+	j, err := s.Jobs.Store.JobByID(r.Context(), r.PathValue("id"))
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.fail(w, r, err)
+		return jobRow{}, false
+	}
+	row, ok := s.jobRow(j, viewerOf(r))
+	if err != nil || !ok {
+		s.notFound(w, r)
+		return jobRow{}, false
+	}
+	return row, true
+}
+
+func (s *Server) jobPage(w http.ResponseWriter, r *http.Request) {
+	row, ok := s.findJob(w, r)
+	if !ok {
+		return
+	}
+	if row.State == store.JobQueued && s.Now().Sub(row.QueuedAt) > jobStuckAfter {
+		open, err := s.Jobs.Store.OpenJobs(r.Context())
+		row.Stuck = err == nil && !slices.ContainsFunc(open, func(j store.Job) bool { return j.State == store.JobRunning })
+	}
+	if row.Open() {
+		w.Header().Set("Refresh", "3")
+	}
+	_, snap, _ := s.loadInventory(r.Context())
+	s.render(w, r, http.StatusOK, "job", view{Title: row.Label, Nav: "ledger", Snapshot: snap, Back: jobsPath, Crumbs: []crumb{{"Opérations", jobsPath}}, Data: row})
+}
+
+func jobURL(id string) string { return jobsPath + "/" + url.PathEscape(id) }
+
+// startJob adds a job and leads to its page. The caller checked the right.
+func (s *Server) startJob(w http.ResponseWriter, r *http.Request, kind string) {
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	j, added, err := s.Jobs.Add(ctx, kind, viewerOf(r).Name())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !added {
+		s.notify(r, &flash{Tone: "warn", Title: "Cette opération est déjà en cours : la voici."})
+	}
+	http.Redirect(w, r, jobURL(j.ID), http.StatusSeeOther)
+}
+
+func (s *Server) jobCancel(w http.ResponseWriter, r *http.Request) {
+	s.changeJob(w, r, "job.cancel", "Arrêt demandé : ce qui est déjà fait est gardé.", func(ctx context.Context, id, by string) error {
+		return s.Jobs.Store.CancelJob(ctx, id, by, s.Now().UTC())
+	})
+}
+
+func (s *Server) jobResume(w http.ResponseWriter, r *http.Request) {
+	s.changeJob(w, r, "job.resume", "Opération reprise : seul ce qui manque est refait.", func(ctx context.Context, id, by string) error {
+		err := s.Jobs.Store.ResumeJob(ctx, id, by, s.Now().UTC())
+		s.Jobs.Wake()
+		return err
+	})
+}
+
+func (s *Server) changeJob(w http.ResponseWriter, r *http.Request, action, said string, change func(ctx context.Context, id, by string) error) {
+	row, ok := s.findJob(w, r)
+	if !ok {
+		return
+	}
+	v := viewerOf(r)
+	if !v.CanWrite(row.Perm) {
+		s.forbidden(w, r, store.Write(row.Perm))
+		return
+	}
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	err := s.audited(ctx, v.Name(), action, "job:"+row.ID, row.Kind, func() error { return change(ctx, row.ID, v.Name()) })
+	switch {
+	case errors.Is(err, store.ErrConflict):
+		s.notify(r, &flash{Tone: "warn", Title: "Cette opération a changé entre-temps : voici où elle en est."})
+	case err != nil:
+		s.fail(w, r, err)
+		return
+	default:
+		s.notify(r, &flash{Tone: "ok", Title: said})
+	}
+	http.Redirect(w, r, jobURL(row.ID), http.StatusSeeOther)
+}

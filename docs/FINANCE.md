@@ -28,6 +28,7 @@ Conforme aux mentions demandées par service-public.fr (F23266) :
   modification après coup détectable (`cairn finance verify`) ;
 - conservation 10 ans : MongoDB, export CSV pour archivage.
 
+Dans la console, l'import se fait en arrière-plan : la page **Opérations** montre où il en est, permet de l'arrêter et de reprendre ce qui manque.
 L'import depuis la facturation est idempotent : une facture déjà inscrite (même source, même
 numéro) n'est jamais réinscrite.
 

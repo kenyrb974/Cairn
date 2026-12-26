@@ -29,8 +29,9 @@ const (
 // Screen is what the console may offer for a running extension.
 type Screen struct {
 	ID, Name     string
-	Menu, Widget string   // "" when it has none
-	Needs        []string // console permissions an account must hold to see it
+	Menu, Widget string     // "" when it has none
+	Pages        []PageDecl // more entries of the menu
+	Needs        []string   // console permissions an account must hold to see it
 }
 
 // Screens lists the pages and blocks of the running extensions, by name.
@@ -51,7 +52,7 @@ func (s *Supervisor) Screens() []Screen {
 		}
 		sc := Screen{ID: id, Name: ses.m.Name, Needs: ConsolePerms(ses.granted)}
 		if ses.can(PermPage) {
-			sc.Menu = ses.m.UI.Menu
+			sc.Menu, sc.Pages = ses.m.UI.Menu, ses.m.UI.Pages
 		}
 		if ses.can(PermWidget) {
 			sc.Widget = ses.m.UI.Widget
@@ -109,6 +110,9 @@ func (s *Supervisor) view(ctx context.Context, id, perm, method string, p protoc
 	if err := checkView(&v); err != nil {
 		return nil, err
 	}
+	if slices.ContainsFunc(v.Blocks, func(b protocol.Block) bool { return b.Type == "form" }) && (perm != PermPage || !ses.can(PermForm)) {
+		return nil, fmt.Errorf("formulaire refusé : seulement dans une page, avec la permission %s", PermForm)
+	}
 	return &v, nil
 }
 
@@ -130,6 +134,7 @@ func checkView(v *protocol.View) error {
 	}
 	v.Title = cut(v.Title, 120)
 	tones := []string{"", "ok", "warn", "error", "info"}
+	forms := map[string]bool{}
 	for i := range v.Blocks {
 		b := &v.Blocks[i]
 		if !slices.Contains(tones, b.Tone) {
@@ -180,6 +185,14 @@ func checkView(v *protocol.View) error {
 				}
 				b.Links[j].Label = cut(b.Links[j].Label, maxCell)
 			}
+		case "form":
+			if b.Form == nil || forms[b.Form.Name] {
+				return errors.New("formulaire vide, ou deux du même nom")
+			}
+			if err := checkForm(b.Form); err != nil {
+				return fmt.Errorf("formulaire %q : %w", cut(b.Form.Name, 40), err)
+			}
+			forms[b.Form.Name] = true
 		default:
 			return fmt.Errorf("bloc %q inconnu", cut(b.Type, 40))
 		}

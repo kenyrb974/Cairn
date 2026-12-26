@@ -25,6 +25,7 @@ const (
 	PermTasks     = "tasks:schedule"
 	PermPage      = "ui:page"
 	PermWidget    = "ui:widget"
+	PermForm      = "ui:form"
 	PermAPI       = "api:serve"
 	PermPortal    = "portal:page"
 	PermPropose   = "actions:propose"
@@ -50,6 +51,7 @@ var permInfos = []PermInfo{
 	{PermTasks, "Travailler à intervalle régulier", false},
 	{PermPage, "Afficher une page dans la console", false},
 	{PermWidget, "Afficher un bloc sur le tableau de bord", false},
+	{PermForm, "Mettre des formulaires dans ses pages, et recevoir ce que ton équipe y écrit", true},
 	{PermAPI, "Répondre à d'autres logiciels par l'API de Cairn, avec un jeton qui a les mêmes droits de lecture", false},
 	{PermPortal, "Afficher une page à tes clients, dans l'espace client. Elle est préparée à part pour chacun, avec ses seuls services", true},
 	{PermPropose, "Te proposer de suspendre ou réactiver un service, ou de redémarrer un serveur, parmi ce qu'elle peut voir. Rien ne se fait sans l'accord d'une personne", true},

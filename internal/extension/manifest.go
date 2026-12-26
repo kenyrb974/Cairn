@@ -95,11 +95,23 @@ type TaskDecl struct {
 	Every string `json:"every"` // Go duration, at least 1m
 }
 
-type UI struct {
-	Menu   string `json:"menu,omitempty"`   // label of the page; needs ui:page
-	Widget string `json:"widget,omitempty"` // title of the dashboard block; needs ui:widget
-	Portal string `json:"portal,omitempty"` // label of the page in the customer portal; needs portal:page
+// PageDecl is another entry of the menu.
+type PageDecl struct {
+	Path  string `json:"path"` // what "page" receives
+	Label string `json:"label"`
 }
+
+type UI struct {
+	Menu   string     `json:"menu,omitempty"`   // label of the page; needs ui:page
+	Widget string     `json:"widget,omitempty"` // title of the dashboard block; needs ui:widget
+	Portal string     `json:"portal,omitempty"` // label of the page in the customer portal; needs portal:page
+	Pages  []PageDecl `json:"pages,omitempty"`  // more entries of the menu, under the one of menu
+}
+
+// maxPages keeps the menu readable.
+const maxPages = 6
+
+var pageRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}(/[a-z0-9][a-z0-9-]{0,40}){0,3}$`)
 
 const (
 	defaultMemoryMB = 128
@@ -354,6 +366,19 @@ func (m *Manifest) Validate() error {
 		}
 		if m.UI.Menu != "" {
 			need(PermPage, "ui.menu")
+		}
+		if len(m.UI.Pages) > 0 && m.UI.Menu == "" {
+			bad("ui.pages : ui.menu, le nom de la page principale, manque")
+		}
+		if len(m.UI.Pages) > maxPages {
+			bad("ui.pages : %d pages au plus", maxPages)
+		}
+		for _, p := range m.UI.Pages {
+			if !pageRE.MatchString(p.Path) {
+				bad("page %q : chemin invalide", p.Path)
+			}
+			once("page", p.Path)
+			text("ui.pages", p.Label, 30, true)
 		}
 		if m.UI.Widget != "" {
 			need(PermWidget, "ui.widget")

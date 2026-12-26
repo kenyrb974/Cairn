@@ -15,6 +15,7 @@
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
     <button class="btn btn-ghost" type="submit">{{icon "download"}}Importer les paiements de la facturation</button>
   </form>
+  {{if $d.JobsURL}}<a class="btn btn-ghost" href="{{$d.JobsURL}}">{{icon "history"}}Derniers imports</a>{{end}}
   {{end}}
 </div>
 {{end}}

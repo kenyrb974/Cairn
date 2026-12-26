@@ -63,6 +63,7 @@ const (
 	MethodTask       = "task"     // TaskParams
 	MethodPage       = "page"     // PageParams -> View
 	MethodWidget     = "widget"   // -> View
+	MethodForm       = "form"     // FormParams -> FormResult; sent once, never again
 	MethodAPI        = "api"      // APIParams -> any JSON
 	MethodPortal     = "portal"   // PortalParams -> View, without links
 )
@@ -197,7 +198,7 @@ type View struct {
 
 // Block is one element, chosen by Type.
 type Block struct {
-	Type string `json:"type"`           // heading, text, notice, stats, table, list, links
+	Type string `json:"type"`           // heading, text, notice, stats, table, list, links, form
 	Text string `json:"text,omitempty"` // heading, text, notice
 	Tone string `json:"tone,omitempty"` // notice, stats: ok, warn, error, info
 
@@ -206,6 +207,61 @@ type Block struct {
 	Rows    [][]string `json:"rows,omitempty"`    // table
 	Items   []string   `json:"items,omitempty"`   // list
 	Links   []Link     `json:"links,omitempty"`   // links
+	Form    *Form      `json:"form,omitempty"`    // form, on a page only; needs ui:form
+}
+
+// Form asks a person of the team for something. Cairn draws it, checks what
+// is typed against its fields, then calls "form".
+type Form struct {
+	Name   string  `json:"name"` // unique on the page
+	Button string  `json:"button"`
+	Fields []Field `json:"fields"`
+}
+
+// Field types.
+const (
+	FieldText     = "text"
+	FieldTextarea = "textarea"
+	FieldNumber   = "number"
+	FieldDate     = "date"     // 2006-01-02
+	FieldCheckbox = "checkbox" // "true", or "" when not ticked
+	FieldSelect   = "select"
+)
+
+// Field is one input. There is no type for a secret: those are settings.
+type Field struct {
+	Name     string   `json:"name"`
+	Label    string   `json:"label"`
+	Type     string   `json:"type"`
+	Help     string   `json:"help,omitempty"`
+	Value    string   `json:"value,omitempty"` // at first
+	Required bool     `json:"required,omitempty"`
+	Options  []Option `json:"options,omitempty"` // select
+}
+
+type Option struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
+// FormParams is a form someone sent, from the page at Path with Query. Every
+// field of the form is in Values, and nothing else.
+type FormParams struct {
+	Path   string            `json:"path"`
+	Query  map[string]string `json:"query"`
+	Lang   string            `json:"lang"`
+	Form   string            `json:"form"`
+	Values map[string]string `json:"values"`
+}
+
+// FormResult says how it went. With Errors, by field name, the form is shown
+// again as it was typed. Otherwise Message shows above the page at Path,
+// written like in a Link, or above the same page when it is nil.
+type FormResult struct {
+	Message string            `json:"message,omitempty"`
+	Tone    string            `json:"tone,omitempty"` // ok (default), warn, error
+	Path    *string           `json:"path,omitempty"`
+	Errors  map[string]string `json:"errors,omitempty"`
 }
 
 // Link leads to another page of the same extension. Path is relative, and
