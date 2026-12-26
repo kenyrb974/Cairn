@@ -130,6 +130,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		// The monitor and the scheduler always exist: a channel or a task may
 		// be added from the console at any time.
 		alerts := &alert.Monitor{Now: time.Now, Logf: logf, App: sess.brand.Name}
+		alerts.Memory, _ = st.(alert.Memory)
 		runs, _ := st.(store.TaskRunStore)
 		sched := &tasks.Scheduler{Store: st, Lock: busy, Timeout: 10 * time.Minute, Logf: logf, Alerts: alerts, Runs: runs}
 		saver := sess.selfBackupService(env, st, selfBackupFlags{config: f.config, finance: *financePath, tasks: cmp.Or(*tasksFile, defaultTasks)})
