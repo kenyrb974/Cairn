@@ -48,7 +48,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P2 | Plusieurs pages, formulaires, webhooks entrants, événements entre extensions et traductions du manifeste : fait. Reste : permissions propres | |
 | P2 | Extension comme source de données : fait pour les serveurs et les machines, essayé avec un faux système. Reste : sauvegardes, domaines | Un vrai système à relier |
 | P2 | Distribution : pages visibles et raccourcis du menu : fait. Connexion externe : elle se règle sur chaque installation, car elle a besoin d'un secret | |
-| P2 | Tâches longues : file, progression, reprise, annulation, historique : fait, utilisé par l'import des paiements ; à étendre aux sauvegardes de Cairn | |
+| P2 | Tâches longues : file, progression, reprise, annulation, historique : fait, utilisé par l'import des paiements et les sauvegardes de Cairn lancées à la main | |
 | P2 | Budget de jetons et journal de consommation de l'assistant IA : fait, à essayer avec un vrai fournisseur | Une clé de test |
 | **P3. Transferts et automatisation** | Transferts : plan, contrôle de place, copie, vérification, bascule, retour arrière ; la source reste intacte jusqu'à la validation | Tâches longues, actions approuvées |
 | P3 | Éditeur visuel d'automatisations, runbooks, registre d'extensions, déploiement de services | Actions approuvées |

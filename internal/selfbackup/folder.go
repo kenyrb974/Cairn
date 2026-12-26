@@ -116,6 +116,8 @@ func (f *Folder) create(ctx context.Context, to Recipient, c Content, tag string
 	if err != nil {
 		return Info{}, nil, err
 	}
+	n := len(wrote.Manifest.Collections)
+	c.progress(n, n)
 	size, err := tmp.Seek(0, 1)
 	if err != nil {
 		return Info{}, nil, err

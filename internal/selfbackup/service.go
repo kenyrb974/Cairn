@@ -39,7 +39,10 @@ func (s *Service) Running() bool { return s.running.Load() }
 
 // Run makes a backup, checks it, then deletes the ones in excess. An old
 // one is never deleted when the new one failed.
-func (s *Service) Run(ctx context.Context) (string, error) {
+func (s *Service) Run(ctx context.Context) (string, error) { return s.RunWith(ctx, nil) }
+
+// RunWith is Run, and tells progress how many parts are done.
+func (s *Service) RunWith(ctx context.Context, progress func(done, total int)) (string, error) {
 	set := s.Setting()
 	if set == nil {
 		return "", ErrNoPassword
@@ -52,6 +55,7 @@ func (s *Service) Run(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	c.Progress = progress
 	b, sum, err := s.Folder.Create(ctx, set.Recipient, c)
 	if err != nil {
 		return "", err

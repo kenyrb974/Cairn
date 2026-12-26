@@ -35,7 +35,9 @@ type Step struct {
 	About string // a name shown next to the label
 	// Required: the steps after it make no sense if it failed.
 	Required bool
-	Run      func(ctx context.Context, p *Progress) error
+	// Alone: it touches no connected system, so it does not hold Lock.
+	Alone bool
+	Run   func(ctx context.Context, p *Progress) error
 }
 
 // Kind is a sort of job.
@@ -328,11 +330,13 @@ func (w *work) steps(ctx context.Context) error {
 
 func (w *work) step(ctx context.Context, i int, p Step) error {
 	w.save(ctx, true) // shows the steps while it waits
-	if !w.r.lock(ctx) {
-		return ctx.Err()
-	}
-	if w.r.Lock != nil {
-		defer w.r.Lock.Unlock()
+	if !p.Alone {
+		if !w.r.lock(ctx) {
+			return ctx.Err()
+		}
+		if w.r.Lock != nil {
+			defer w.r.Lock.Unlock()
+		}
 	}
 	w.set(i, func(st *store.JobStep) { st.State = store.JobRunning })
 	w.save(ctx, true)

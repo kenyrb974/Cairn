@@ -13,6 +13,48 @@ import (
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
+func TestBackupInTheBackground(t *testing.T) {
+	s, st, _ := settingsBrowser(t)
+	withSelfBackup(t, s)
+	s.Jobs = &jobs.Runner{Store: st, Lock: s.actionLock(), Now: s.Now, Logf: s.Logf}
+	s.RegisterJobs()
+	b := loginAs(t, st, handler(t, s), "keny")
+	const secret = "cheval pile agrafe correct"
+	b.post(selfBackupPath, selfBackupPath, url.Values{"new_password": {secret}, "again": {secret}, "password": {testPassword}, "keep": {"14"}, "version": {"0"}})
+	res, _ := b.post(selfBackupPath, selfBackupPath+"/lancer", url.Values{})
+	page := res.Header.Get("Location")
+	if !strings.HasPrefix(page, jobsPath+"/") {
+		t.Fatalf("%d %s", res.StatusCode, page)
+	}
+	// A backup touches no system: an action under way does not hold it back.
+	s.actionLock().Lock()
+	defer s.actionLock().Unlock()
+	loop, stop := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	go func() { defer close(ended); s.Jobs.Loop(loop) }()
+	id := strings.TrimPrefix(page, jobsPath+"/")
+	for range 200 {
+		if j, _ := st.JobByID(loop, id); !j.Open() {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	stop()
+	<-ended
+	if j, _ := st.JobByID(context.Background(), id); j.State != store.JobDone || len(j.Steps) != 1 || j.Steps[0].Total != 2 || j.Steps[0].Done != 1 {
+		t.Fatalf("%+v", j)
+	}
+	if list, _ := s.SelfBackup.Folder.List(); len(list) != 1 {
+		t.Errorf("list: %v", list)
+	}
+	if _, body := b.get(page); !strings.Contains(body, "relue et complète") {
+		t.Error("the result is not on the page")
+	}
+	if _, body := b.get(selfBackupPath); !strings.Contains(body, "relue et complète") {
+		t.Error("the backup page does not know")
+	}
+}
+
 func TestImportInTheBackground(t *testing.T) {
 	s, st, _, _ := liveServer(t)
 	s.Jobs = &jobs.Runner{Store: st, Lock: s.actionLock(), Now: s.Now, Logf: s.Logf}

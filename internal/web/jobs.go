@@ -23,6 +23,7 @@ const (
 	jobsPath  = "/operations"
 	jobsShown = 100
 	jobImport = "finance.import"
+	jobBackup = "selfbackup"
 )
 
 func (s *Server) jobRoutes(mux *http.ServeMux) {
@@ -39,6 +40,9 @@ func (s *Server) jobRoutes(mux *http.ServeMux) {
 // RegisterJobs tells Jobs what this console can do.
 func (s *Server) RegisterJobs() {
 	s.Jobs.Register(jobs.Kind{Name: jobImport, Label: "Import des paiements", Perm: store.PermFinance, AutoResume: true, Plan: s.planImport})
+	if s.SelfBackup != nil {
+		s.Jobs.Register(jobs.Kind{Name: jobBackup, Label: "Sauvegarde de Cairn", Perm: store.PermSettings, Plan: s.planBackup})
+	}
 }
 
 // --- payment import ---------------------------------------------------------------------
@@ -81,6 +85,13 @@ func (s *Server) planImport(ctx context.Context, j store.Job) ([]jobs.Step, erro
 		}
 	}
 	return out, nil
+}
+
+// planBackup has one step: half a backup is worth nothing.
+func (s *Server) planBackup(_ context.Context, j store.Job) ([]jobs.Step, error) {
+	return []jobs.Step{{Key: "backup", Label: "Copie chiffrée, puis relecture", Alone: true, Run: func(ctx context.Context, p *jobs.Progress) error {
+		return s.selfBackupNow(ctx, j.By, p)
+	}}}, nil
 }
 
 // --- pages ------------------------------------------------------------------------------
@@ -172,8 +183,12 @@ func (s *Server) jobPage(w http.ResponseWriter, r *http.Request) {
 	if row.Open() {
 		w.Header().Set("Refresh", "3")
 	}
+	nav := "ledger"
+	if row.Kind == jobBackup {
+		nav = "selfbackup"
+	}
 	_, snap, _ := s.loadInventory(r.Context())
-	s.render(w, r, http.StatusOK, "job", view{Title: row.Label, Nav: "ledger", Snapshot: snap, Back: jobsPath, Crumbs: []crumb{{"Opérations", jobsPath}}, Data: row})
+	s.render(w, r, http.StatusOK, "job", view{Title: row.Label, Nav: nav, Snapshot: snap, Back: jobsPath, Crumbs: []crumb{{"Opérations", jobsPath}}, Data: row})
 }
 
 func jobURL(id string) string { return jobsPath + "/" + url.PathEscape(id) }
