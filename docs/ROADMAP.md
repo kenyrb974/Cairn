@@ -75,7 +75,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 ## Limites connues du noyau
 
 - `cairn suspend` et `cairn finance sync`, lancés à la main, n'attendent pas la fin d'une action de la console (D65).
-- Le compte MongoDB réduit de l'espace client lit un document qui couvre tous les clients (`portal_index`, sans donnée interne) : la séparation entre clients est faite par le programme, pas par la base.
+- Le compte MongoDB réduit de l'espace client peut lire les documents de tous les clients (`portal_index`, sans donnée interne), même si une page n'en charge qu'un : MongoDB n'a pas de droit par document.
 - Les secrets de double authentification des comptes sont chiffrés avec `cairn.key` : sans cette clé, seuls les codes de secours ou `cairn user 2fa-off` rouvrent un compte.
 - L'import WHMCS relit la liste des factures payées à chaque passage, et le détail des seules nouvelles ; une suspension relit toutes les sources.
 - Les réponses de test sont écrites à la main. Sur de vrais systèmes, seuls Pterodactyl, ClientXCMS, S3 (Garage), OpenID Connect (Keycloak) et l'envoi d'e-mails sans TLS ont été essayés.

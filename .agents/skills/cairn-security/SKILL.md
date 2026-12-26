@@ -67,7 +67,7 @@ description: Règles de sécurité de Cairn à appliquer pour tout changement to
 
 À ne pas présenter comme résolues, et à vérifier dans le code :
 
-- le compte MongoDB de l'espace client lit l'inventaire entier : l'isolation est dans `internal/tenant` ;
+- le compte MongoDB de l'espace client peut lire les documents de tous les clients dans `portal_index` ; l'espace client n'en charge qu'un ;
 - avec `-tls-proxy`, l'adresse du visiteur est la dernière de `X-Forwarded-For` ; sans cet en-tête, tous partagent la même limite d'essais ;
 - les sessions sont en mémoire : un redémarrage déconnecte tout le monde ;
 - sans aucun compte, la console est lisible sans connexion, depuis la machine de Cairn seulement, jamais à travers un proxy.

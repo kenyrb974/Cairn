@@ -127,7 +127,7 @@ func (s *Server) siteReturn(w http.ResponseWriter, r *http.Request, set tenant.S
 		return
 	}
 	linked := err == nil
-	ix, err := s.index(r.Context())
+	ix, err := s.index(r.Context(), customer)
 	if err != nil {
 		s.fail(w, r, set, err)
 		return

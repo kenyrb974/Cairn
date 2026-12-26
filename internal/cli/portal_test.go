@@ -3,14 +3,17 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/kenyrb974/cairn/internal/config"
+	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
+	"github.com/kenyrb974/cairn/internal/store/mongostore"
 )
 
 func portalConfig(t *testing.T) string {
@@ -89,6 +92,83 @@ func TestPortalWithoutConfig(t *testing.T) {
 			}
 		} else if !errors.Is(err, stop) || got != tc.want+"/cairn" {
 			t.Errorf("%s: %q, %v", name, got, err)
+		}
+	}
+}
+
+type reachStore struct {
+	*memory.Store
+	r   mongostore.Reach
+	err error
+}
+
+func (s reachStore) PortalReach(context.Context) (mongostore.Reach, error) { return s.r, s.err }
+
+func TestPortalSafety(t *testing.T) {
+	good := map[string]string{config.PortalURIEnv: "narrow"}
+	with := func(k, v string) map[string]string { return map[string]string{config.PortalURIEnv: "narrow", k: v} }
+	for name, tc := range map[string]struct {
+		env   map[string]string
+		reach mongostore.Reach
+		err   error
+		key   bool // cairn.key next to cairn.json
+		want  string
+	}{
+		"as documented":      {env: good},
+		"older account":      {env: good, reach: mongostore.Reach{Inventories: true}},
+		"key of the console": {env: with(secret.KeyEnv, "s3cret-value"), want: secret.KeyEnv},
+		"readable key file":  {env: good, key: true, want: "cairn.key"},
+		"console account":    {env: with(config.MongoEnv, "s3cret-value"), want: config.MongoEnv},
+		"no password":        {env: good, reach: mongostore.Reach{Open: true}, want: "does not enforce"},
+		"too many rights":    {env: good, reach: mongostore.Reach{Extra: []string{"find on ledger"}}, want: "find on ledger"},
+		"rights unknown":     {env: good, err: errors.New("no such command"), want: "no such command"},
+	} {
+		cfg := portalConfig(t)
+		if tc.key {
+			if err := os.WriteFile(filepath.Join(filepath.Dir(cfg), "cairn.key"), []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run := func(strict bool) (error, string) {
+			var log strings.Builder
+			err := portalSafety(Env{Getenv: func(k string) string { return tc.env[k] }}, cfg, reachStore{memory.New(), tc.reach, tc.err}, strict,
+				func(f string, a ...any) { fmt.Fprintf(&log, f+"\n", a...) })
+			return err, log.String()
+		}
+		err, _ := run(true)
+		if (err != nil) != (tc.want != "") || err != nil && !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "s3cret-value") {
+			t.Errorf("%s: the message gives a secret away", name)
+		}
+		if err, log := run(false); err != nil || !strings.Contains(log, tc.want) {
+			t.Errorf("%s, on this machine: %v, %q", name, err, log)
+		}
+	}
+}
+
+// The network is never served like that, this machine is.
+func TestPortalRefusesTheNetwork(t *testing.T) {
+	cfg := portalConfig(t)
+	for name, tc := range map[string]struct {
+		args   []string
+		refuse bool
+	}{
+		"behind a proxy": {[]string{"-tls-proxy"}, true},
+		"on the network": {[]string{"-listen", "0.0.0.0:0", "-tls-proxy"}, true},
+		"repair":         {[]string{"-tls-proxy", "-allow-unsafe"}, false},
+		"trial":          {nil, false},
+	} {
+		out := &strings.Builder{}
+		// No such port: what passes the check stops there.
+		err := Run(append([]string{"portal", "-config", cfg, "-tz", "Europe/Paris", "-listen", "127.0.0.1:99999"}, tc.args...), Env{In: strings.NewReader(""), Out: out, Err: out,
+			Getenv: func(k string) string { return map[string]string{config.PortalURIEnv: "narrow"}[k] },
+			OpenStore: func(context.Context, *config.Config) (store.Store, error) {
+				return reachStore{memory.New(), mongostore.Reach{Open: true}, nil}, nil
+			}})
+		if refused := err != nil && strings.Contains(err.Error(), "does not start on the network"); refused != tc.refuse || err == nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

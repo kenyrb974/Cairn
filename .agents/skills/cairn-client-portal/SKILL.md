@@ -12,7 +12,7 @@ Un processus à part (`cairn portal`), seul exposé à internet, en lecture seul
 | Besoin | Fichier |
 |---|---|
 | Ce qu'un client a le droit de voir | `internal/tenant/view.go` (`Index.View`, seul point de passage) |
-| Ce que la console enregistre pour l'espace client | `tenant.NewIndex`, puis `PublishPortal` et `PortalIndex` dans `internal/store/mongostore/portal.go` |
+| Ce que la console enregistre pour l'espace client | `tenant.NewIndex`, puis `PublishPortal` et `PortalCustomer` dans `internal/store/mongostore/portal.go` |
 | Comptes, accès, invitations, jetons, réglages | `internal/tenant/access.go`, règles dans `internal/tenant/store.go` |
 | Routes, contrôle de chaque requête, menu | `internal/portal/portal.go` |
 | Connexion, OpenID Connect | `internal/portal/auth.go`, `internal/oidc` |
@@ -26,14 +26,15 @@ Un processus à part (`cairn portal`), seul exposé à internet, en lecture seul
 | API client | `internal/portal/api.go` |
 | Traductions | `internal/portal/english.go` |
 | Pages d'extensions | `internal/portal/extension.go`, `internal/extension/portal.go` |
-| Droits du compte MongoDB | `deploy/mongo-portal.js` |
+| Droits du compte MongoDB | `deploy/mongo-portal.js`, les mêmes dans `portalRights` (`internal/store/mongostore/reach.go`) |
+| Refus au démarrage | `internal/cli/portal_safety.go` |
 | Réglages faits par l'équipe | `internal/web/portal.go` |
 
 ## Règles
 
 - N'importe ni `internal/web`, ni `internal/action`, ni un adaptateur (`TestPortalImports`).
 - Une donnée nouvelle passe par `tenant.View`. N'y mets ni identifiant interne, ni machine, ni adresse privée, ni lien « probable ».
-- L'espace client ne lit jamais l'inventaire, seulement `portal_index`. Un champ ajouté à `tenant.Service` y est enregistré : augmente
+- L'espace client ne lit jamais l'inventaire, seulement le document du client dans `portal_index` (`PortalCustomer`). Un champ ajouté à `tenant.Service` y est enregistré : augmente
   `indexFormat` si son sens change, et complète `TestStoredIndex`.
 - Une page s'inscrit avec `s.member(section, …)`, une route d'API avec `s.token(section, …)`. Cacher un bouton n'est pas un contrôle.
 - Ce qui est à un autre client répond comme ce qui n'existe pas : 404.

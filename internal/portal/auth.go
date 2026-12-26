@@ -581,12 +581,11 @@ func (s *Server) matchEmail(w http.ResponseWriter, r *http.Request, set tenant.S
 		s.message(w, r, set, http.StatusForbidden, title, text)
 		return
 	}
-	ix, err := s.index(r.Context())
-	if err != nil {
+	customer, err := s.Store.PortalCustomerByEmail(r.Context(), email)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.fail(w, r, set, err)
 		return
 	}
-	customer := ix.CustomerByEmail(email)
 	_, err = s.Store.ClientByEmail(r.Context(), email)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.fail(w, r, set, err)

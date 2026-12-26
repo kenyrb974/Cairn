@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -48,6 +49,7 @@ func (s *Store) ensurePortalIndexes(ctx context.Context) error {
 	for coll, idx := range map[string][]mongo.IndexModel{
 		"portal_accounts":  {unique("id"), unique("email"), identity},
 		"portal_accesses":  {unique("id"), index("account", "created_at"), index("customer", "created_at")},
+		"portal_index":     {index("email")},
 		"portal_invites":   {unique("id"), unique("hash"), index("customer", "created_at")},
 		"portal_pages":     {unique("extension", "customer"), index("customer")},
 		"portal_handovers": {unique("id"), unique("hash"), index("from", "created_at"), index("to", "created_at"), index("created_at")},
@@ -64,10 +66,27 @@ func (s *Store) ensurePortalIndexes(ctx context.Context) error {
 
 // --- what the portal knows of the inventory -----------------------------------
 
-// portalIndexID: portal_index holds one document, made from the last
-// inventory, the hostnames attached by hand and the addresses of the
-// panels. Whatever changes one of them makes it again.
-const portalIndexID = "latest"
+// portal_index is made from the last inventory, the hostnames attached by
+// hand and the addresses of the panels. Whatever changes one of them makes it
+// again. It holds one document per customer (customerDoc), all that the
+// portal reads, and one of them all (wholeDoc), for the portals of before.
+const (
+	portalIndexID  = "latest"
+	portalCustomer = "c:" // then the reference of the customer
+)
+
+type wholeDoc struct {
+	Doc inventoryDoc `bson:",inline"`
+	// Split: the documents of the customers were written too. An older
+	// console replaces this one without it, and they no longer count.
+	Split bool `bson:"split,omitempty"`
+}
+
+type customerDoc struct {
+	ID    string       `bson:"_id"`
+	Doc   inventoryDoc `bson:",inline"`
+	Email string       `bson:"email,omitempty"` // tenant.EmailKey
+}
 
 // PublishPortal makes what the portal reads from the last inventory saved.
 // Without an inventory there is nothing to do.
@@ -90,28 +109,134 @@ func (s *Store) publishPortal(ctx context.Context, inv *core.Inventory) error {
 	if err != nil {
 		return err
 	}
+	if err := s.publishCustomers(ctx, inv.CollectedAt, ix.Split()); err != nil {
+		return fmt.Errorf("customer portal: %w", err)
+	}
 	d, err := pack(inv.CollectedAt, ix)
 	if err != nil {
 		return err
 	}
 	// An older inventory never replaces a newer one: the filter then finds
 	// nothing and the insert hits the document in place.
-	_, err = s.db.Collection("portal_index").ReplaceOne(ctx,
-		bson.D{{Key: "_id", Value: portalIndexID}, {Key: "collected_at", Value: bson.D{{Key: "$lte", Value: inv.CollectedAt}}}},
-		d, options.Replace().SetUpsert(true))
+	_, err = s.db.Collection("portal_index").ReplaceOne(ctx, notNewer(portalIndexID, inv.CollectedAt),
+		wholeDoc{Doc: d, Split: true}, options.Replace().SetUpsert(true))
 	if err != nil && !mongo.IsDuplicateKeyError(err) {
 		return fmt.Errorf("customer portal: %w", err)
 	}
 	return nil
 }
 
-// PortalIndex reads what PublishPortal wrote. The MongoDB account of a
-// portal installed before portal_index existed may not read it, but may
-// read the inventories: they serve until deploy/mongo-portal.js is run
-// again. They also serve until a console of this version has started.
-func (s *Store) PortalIndex(ctx context.Context) (*tenant.Index, error) {
+func notNewer(id any, at time.Time) bson.D {
+	return bson.D{{Key: "_id", Value: id}, {Key: "collected_at", Value: bson.D{{Key: "$lte", Value: at}}}}
+}
+
+// notOlder leaves out the customer who left, whom a console late by one
+// inventory wrote again.
+func notOlder(what bson.E, whole time.Time) bson.D {
+	return bson.D{what, {Key: "collected_at", Value: bson.D{{Key: "$gte", Value: whole}}}}
+}
+
+func (s *Store) publishCustomers(ctx context.Context, at time.Time, parts []tenant.Part) error {
+	index := s.db.Collection("portal_index")
+	ids := []string{portalIndexID}
+	var writes []mongo.WriteModel
+	for _, p := range parts {
+		d, err := pack(at, p.Index)
+		if err != nil {
+			return err
+		}
+		id := portalCustomer + p.Customer
+		ids = append(ids, id)
+		writes = append(writes, mongo.NewReplaceOneModel().SetFilter(notNewer(id, at)).SetUpsert(true).
+			SetReplacement(customerDoc{ID: id, Doc: d, Email: p.Email}))
+	}
+	if len(writes) > 0 {
+		// A duplicate key is a newer document in place, as above.
+		if _, err := index.BulkWrite(ctx, writes, options.BulkWrite().SetOrdered(false)); err != nil && !onlyDuplicates(err) {
+			return err
+		}
+	}
+	// Customers who left, unless a newer inventory has them.
+	_, err := index.DeleteMany(ctx, notNewer(bson.D{{Key: "$nin", Value: ids}}, at))
+	return err
+}
+
+// PortalCustomer is what the portal knows of one customer, and nothing of
+// the others: an empty index when the last inventory does not have them,
+// store.ErrNotFound when there is none yet.
+func (s *Store) PortalCustomer(ctx context.Context, customer string) (*tenant.Index, error) {
+	split, at, err := s.portalSplit(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if split {
+		var d customerDoc
+		err := s.db.Collection("portal_index").FindOne(ctx, notOlder(bson.E{Key: "_id", Value: portalCustomer + customer}, at)).Decode(&d)
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return tenant.NewIndex(&core.Inventory{CollectedAt: at}, nil, nil), nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		var ix tenant.Index
+		if err := d.Doc.unpack(&ix); !errors.Is(err, tenant.ErrFormat) {
+			return &ix, err
+		}
+	}
+	ix, err := s.wholePortalIndex(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return ix.Of(customer), nil
+}
+
+// PortalCustomerByEmail finds the only customer, of all billing systems, with
+// an address. "" when there is none or more than one.
+func (s *Store) PortalCustomerByEmail(ctx context.Context, email string) (string, error) {
+	key := tenant.EmailKey(email)
+	if key == "" {
+		return "", nil
+	}
+	split, at, err := s.portalSplit(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !split {
+		ix, err := s.wholePortalIndex(ctx)
+		if err != nil {
+			return "", err
+		}
+		return ix.CustomerByEmail(email), nil
+	}
+	cur, err := s.db.Collection("portal_index").Find(ctx, notOlder(bson.E{Key: "email", Value: key}, at), options.Find().SetLimit(2).SetProjection(bson.D{{Key: "_id", Value: 1}}))
+	if err != nil {
+		return "", err
+	}
+	var found []customerDoc
+	if err := cur.All(ctx, &found); err != nil || len(found) != 1 {
+		return "", err
+	}
+	return strings.TrimPrefix(found[0].ID, portalCustomer), nil
+}
+
+// portalSplit tells whether portal_index has a document per customer.
+func (s *Store) portalSplit(ctx context.Context) (split bool, at time.Time, err error) {
+	var d wholeDoc
+	err = s.db.Collection("portal_index").FindOne(ctx, by("_id", portalIndexID),
+		options.FindOne().SetProjection(bson.D{{Key: "split", Value: 1}, {Key: "collected_at", Value: 1}})).Decode(&d)
+	if errors.Is(err, mongo.ErrNoDocuments) || hasCode(err, codeUnauthorized) {
+		return false, at, nil
+	}
+	return d.Split, d.Doc.CollectedAt, err
+}
+
+// wholePortalIndex serves until a console of this version has started. The
+// MongoDB account of a portal installed before portal_index existed may not
+// read it, but may read the inventories: they serve until
+// deploy/mongo-portal.js is run again.
+func (s *Store) wholePortalIndex(ctx context.Context) (*tenant.Index, error) {
 	var d inventoryDoc
-	err := s.db.Collection("portal_index").FindOne(ctx, bson.D{{Key: "_id", Value: portalIndexID}}).Decode(&d)
+	err := s.db.Collection("portal_index").FindOne(ctx, by("_id", portalIndexID)).Decode(&d)
 	if err == nil {
 		var ix tenant.Index
 		if err = d.unpack(&ix); err == nil {
