@@ -7,4 +7,3 @@
 {{else}}<section class="card"><div class="empty">{{icon "check"}}<p>{{t "Rien à signaler."}}</p></div></section>{{end}}
 <p class="hint">{{icon "megaphone"}}{{t "Ces notifications s'affichent ici seulement : aucun e-mail n'est envoyé."}}</p>
 {{end}}
-{{define "noticeText"}}{{if .URL}}<a href="{{.URL}}">{{say .Text}}</a>{{else}}{{say .Text}}{{end}}{{end}}

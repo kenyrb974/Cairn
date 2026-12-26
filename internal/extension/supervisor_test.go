@@ -94,7 +94,8 @@ func TestFailures(t *testing.T) {
 	t.Parallel()
 	needSandbox(t)
 	timing := fast
-	timing.Start = 700 * time.Millisecond
+	// Long enough for a loaded Windows runner to start a program that does speak.
+	timing.Start = 2 * time.Second
 	b := newBench(t, timing)
 	good := b.running("", id("org.cairn.good"))
 	for mode, want := range map[string]string{

@@ -1,0 +1,35 @@
+{{define "content"}}{{with .Data}}
+{{if or .CanServices .CanBackups}}
+<section class="kpis">
+  {{if .CanServices}}<div class="kpi"><span class="kpi-value">{{.Stats.Active}}</span><span class="kpi-label">{{t "Services actifs"}}</span><span class="kpi-sub">{{t "sur"}} {{.Stats.Total}}</span></div>
+  <div class="kpi"><span class="kpi-value">{{with .Stats.NextDue}}{{date .}}{{else}}—{{end}}</span><span class="kpi-label">{{t "Prochaine échéance"}}</span></div>{{end}}
+  {{if .CanBackups}}<div class="kpi"><span class="kpi-value">{{with .LastOK}}{{date .}}{{else}}—{{end}}</span><span class="kpi-label">{{t "Dernière sauvegarde réussie"}}</span></div>{{end}}
+</section>
+{{end}}
+{{if .Notices}}
+<section class="card">
+  <header class="card-head"><h2>{{t "À regarder"}}</h2></header>
+  <ul class="list">{{range .Notices}}<li><span class="dot dot-{{.Tone}}" aria-hidden="true"></span><span class="list-main">{{template "noticeText" .}}</span>{{if not .At.IsZero}}<time class="muted small nowrap" datetime="{{iso .At}}">{{date .At}}</time>{{end}}</li>
+  {{end}}</ul>
+  <p class="card-foot"><a href="/notifications">{{t "Toutes les notifications"}}{{with .More}} (+{{.}}){{end}}</a></p>
+</section>
+{{else if .Readable}}
+<section class="card"><p class="hint">{{icon "check"}}{{t "Rien ne demande votre attention."}}</p></section>
+{{end}}
+{{if .CanServices}}
+{{if .Services}}
+<section class="grid grid-auto service-cards" aria-label="{{t "Mes services"}}">
+{{range .Services}}<article class="card service-card">
+  <header class="card-head"><h2><a href="/services/{{.ID}}">{{.Name}}</a></h2>{{template "status" .Status}}</header>
+  <dl class="facts">
+    {{if and .Product (ne .Product .Name)}}<div><dt>{{t "Formule"}}</dt><dd>{{.Product}}</dd></div>{{end}}
+    <div><dt>{{t "Échéance"}}</dt><dd>{{if .Due.IsZero}}{{t "Aucune"}}{{else}}{{date .Due}}{{end}}</dd></div>
+    {{with .Server}}{{with .Addresses}}<div><dt>{{t "Adresse"}}</dt><dd class="mono">{{index . 0}}</dd></div>{{end}}{{end}}
+  </dl>
+  <div class="toolbar">{{with .Server}}{{with .PanelURL}}<a class="btn btn-sm" href="{{.}}" rel="noopener noreferrer">{{icon "server"}}{{t "Gérer le serveur"}}</a>{{end}}{{end}}<a class="btn btn-ghost btn-sm" href="/services/{{.ID}}" aria-label="{{t "Détails de"}} {{.Name}}">{{t "Détails"}}</a></div>
+</article>
+{{end}}</section>
+{{if .Rest}}<p><a href="/services">{{t "Voir tous mes services"}}</a></p>{{end}}
+{{else if .Readable}}{{template "noServices"}}{{end}}
+{{end}}
+{{end}}{{end}}

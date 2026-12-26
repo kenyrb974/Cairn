@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/action"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/totp"
 )
@@ -182,5 +183,17 @@ func TestSecondFactorWithoutKey(t *testing.T) {
 	v := b.visitor()
 	if code, _ := v.answer(v.challenge("alice"), codes[0]); code != 200 || !v.in() {
 		t.Errorf("recovery code without the key: %d", code)
+	}
+}
+
+// What a customer did to the end is not reported as interrupted at the next
+// start of Cairn.
+func TestFinishedActionsAreClosed(t *testing.T) {
+	b := newBench(t)
+	b.as("alice").secured()
+	open, err := action.CloseInterrupted(context.Background(), b.st, b.start)
+	b.must(err)
+	for _, e := range open {
+		t.Errorf("%s reported as interrupted", e.Action)
 	}
 }

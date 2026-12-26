@@ -7,11 +7,11 @@
   {{else if .Backups.Late}}<span class="badge badge-warn">{{t "Dernière réussie trop ancienne"}}</span>
   {{else}}<span class="badge badge-ok">{{t "À jour"}}</span>{{end}}</div>
   {{if .Backups.List}}
-  <div class="table-wrap"><table class="table">
+  <div class="table-wrap"><table class="table table-cards">
   <thead><tr><th>{{t "Date"}}</th><th>{{t "Nom"}}</th><th>{{t "Résultat"}}</th><th class="num">{{t "Taille"}}</th></tr></thead>
-  <tbody>{{range recent .Backups.List}}<tr><td>{{datetime .At}}</td><td>{{.Name}}</td>
-  <td>{{if eq .Verified "failed"}}<span class="badge badge-bad">{{t "Contrôle échoué"}}</span>{{else if eq .Status "failed"}}<span class="badge badge-bad">{{t "Échouée"}}</span>{{else if eq .Status "running"}}<span class="badge badge-info">{{t "En cours"}}</span>{{else if eq .Verified "ok"}}<span class="badge badge-ok">{{t "Réussie et contrôlée"}}</span>{{else}}<span class="badge badge-ok">{{t "Réussie"}}</span>{{end}}</td>
-  <td class="num">{{if .Size}}{{size .Size}}{{end}}</td></tr>{{end}}</tbody></table></div>
+  <tbody>{{range recent .Backups.List}}<tr><td>{{datetime .At}}</td><td data-label="{{t "Nom"}}">{{.Name}}</td>
+  <td data-label="{{t "Résultat"}}">{{if eq .Verified "failed"}}<span class="badge badge-bad">{{t "Contrôle échoué"}}</span>{{else if eq .Status "failed"}}<span class="badge badge-bad">{{t "Échouée"}}</span>{{else if eq .Status "running"}}<span class="badge badge-info">{{t "En cours"}}</span>{{else if eq .Verified "ok"}}<span class="badge badge-ok">{{t "Réussie et contrôlée"}}</span>{{else}}<span class="badge badge-ok">{{t "Réussie"}}</span>{{end}}</td>
+  <td data-label="{{t "Taille"}}" class="num">{{if .Size}}{{size .Size}}{{end}}</td></tr>{{end}}</tbody></table></div>
   {{if gt (len .Backups.List) (len (recent .Backups.List))}}<p class="card-foot muted">{{t "Les plus récentes seulement."}}</p>{{end}}
   {{else}}<p class="card-foot muted">{{if .Backups.Known}}{{t "Aucune sauvegarde trouvée."}}{{else}}{{t "Nous ne savons pas dire si ce service est sauvegardé. Posez-nous la question avant de compter dessus."}}{{end}}</p>{{end}}
 </section>

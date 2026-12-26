@@ -9,9 +9,9 @@
     <form method="post" action="/cessions/{{.ID}}/annuler"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-ghost" type="submit">{{t "Annuler la cession"}}</button></form>
   </div>
 </section>{{end}}{{end}}
-{{if .List}}<section class="card flush"><div class="table-wrap"><table class="table">
+{{if .List}}<section class="card flush"><div class="table-wrap"><table class="table table-cards">
 <thead><tr><th>{{t "Service"}}</th><th>{{t "Avec"}}</th><th>{{t "Commencée le"}}</th><th>{{t "État"}}</th><th></th></tr></thead><tbody>
-{{range .List}}<tr><td class="strong">{{.Name}}</td><td>{{if .Given}}{{with .ToName}}{{t "À"}} {{.}}{{else}}<span class="muted">{{t "Personne encore"}}</span>{{end}}{{else}}{{t "De"}} {{.FromName}}{{end}}</td><td>{{date .CreatedAt}}</td><td class="wrap">{{t .Label}}{{with .Answer}}<span class="sub prose">{{.}}</span>{{end}}</td>
+{{range .List}}<tr><td class="strong">{{.Name}}</td><td data-label="{{t "Avec"}}">{{if .Given}}{{with .ToName}}{{t "À"}} {{.}}{{else}}<span class="muted">{{t "Personne encore"}}</span>{{end}}{{else}}{{t "De"}} {{.FromName}}{{end}}</td><td data-label="{{t "Commencée le"}}">{{date .CreatedAt}}</td><td data-label="{{t "État"}}" class="wrap">{{t .Label}}{{with .Answer}}<span class="sub prose">{{.}}</span>{{end}}</td>
 <td>{{if and .Cancel (not .Confirm)}}<form method="post" action="/cessions/{{.ID}}/annuler"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-ghost btn-sm" type="submit">{{t "Annuler la cession"}}</button></form>{{end}}</td></tr>{{end}}
 </tbody></table></div></section>{{end}}
 

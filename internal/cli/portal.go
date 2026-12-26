@@ -91,7 +91,7 @@ func portalSetup(flags *flag.FlagSet) func(Env) error {
 		defer closeStore()
 
 		srv := &portal.Server{Store: st, Loc: loc, Version: Version, Lang: *lang, BehindTLSProxy: *tlsProxy, Box: portalBox(env, *path), Logf: logf,
-			Brand: liveBrand(dist, st, logf)}
+			Brand: liveBrand(dist, st, logf), Defaults: dist.Portal()}
 		h, err := srv.Handler()
 		if err != nil {
 			return err

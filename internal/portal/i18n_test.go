@@ -81,7 +81,7 @@ func TestLanguage(t *testing.T) {
 			t.Errorf("%s: French left: %s", p, body[max(0, i[0]-60):min(len(body), i[1]+40)])
 		}
 	}
-	if _, _, at := v.get("/langue/fr?next=//evil.example"); at != "/services" {
+	if _, _, at := v.get("/langue/fr?next=//evil.example"); at != "/" {
 		t.Errorf("language change leads to %s", at)
 	}
 }

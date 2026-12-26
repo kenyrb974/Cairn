@@ -60,8 +60,8 @@
   <div class="card-head"><h2>{{t "Jetons d'API"}}</h2></div>
   <p class="muted">{{t "Pour lire vos informations depuis un programme, en lecture seule."}}</p>
   <pre class="code-block">curl -H "Authorization: Bearer cairnc_…" {{.API}}</pre>
-  {{if .Tokens}}<div class="table-wrap"><table class="table"><thead><tr><th>{{t "Nom"}}</th><th>{{t "Peut lire"}}</th><th>{{t "Expire le"}}</th><th></th></tr></thead>
-  <tbody>{{range .Tokens}}<tr><td class="strong">{{.Name}}</td><td>{{range $i, $s := .Sections}}{{if $i}}, {{end}}{{section $s}}{{end}}</td><td>{{date .ExpiresAt}}</td><td><form method="post" action="/compte/jetons/{{.ID}}/revoquer"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-danger btn-sm" type="submit">{{t "Révoquer"}}<span class="sr-only"> {{.Name}}</span></button></form></td></tr>{{end}}</tbody></table></div>{{end}}
+  {{if .Tokens}}<div class="table-wrap"><table class="table table-cards"><thead><tr><th>{{t "Nom"}}</th><th>{{t "Peut lire"}}</th><th>{{t "Expire le"}}</th><th></th></tr></thead>
+  <tbody>{{range .Tokens}}<tr><td class="strong">{{.Name}}</td><td data-label="{{t "Peut lire"}}">{{range $i, $s := .Sections}}{{if $i}}, {{end}}{{section $s}}{{end}}</td><td data-label="{{t "Expire le"}}">{{date .ExpiresAt}}</td><td><form method="post" action="/compte/jetons/{{.ID}}/revoquer"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-danger btn-sm" type="submit">{{t "Révoquer"}}<span class="sr-only"> {{.Name}}</span></button></form></td></tr>{{end}}</tbody></table></div>{{end}}
   <form class="form external form-card" method="post" action="/compte/jetons">
     <input type="hidden" name="csrf" value="{{$csrf}}">
     <div class="form-grid">

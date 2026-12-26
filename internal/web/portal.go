@@ -227,7 +227,8 @@ type portalData struct {
 	CanSeal   bool
 	Themes    []themeChoice
 	Modes     []option
-	Panels    []tenant.Panel // every known one, its address empty when not set
+	Panels    []tenant.Panel    // every known one, its address empty when not set
+	Links     []tenant.Shortcut // with empty lines to fill
 }
 
 type themeChoice struct {
@@ -255,7 +256,7 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 		s.fail(w, r, err)
 		return
 	}
-	d := portalData{Set: set, CanSeal: s.PortalBox != nil}
+	d := portalData{Set: set.With(s.Distribution.Portal()), CanSeal: s.PortalBox != nil}
 	if d.Set.Title == "" {
 		d.Set.Title = cmp.Or(s.Brand.Current().Name, tenant.DefaultTitle)
 	}
@@ -275,6 +276,10 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 	}
 	for _, m := range [][2]string{{brand.ModeAuto, "Comme l'appareil du client"}, {brand.ModeLight, "Clair"}, {brand.ModeDark, "Sombre"}} {
 		d.Modes = append(d.Modes, option{Value: m[0], Label: m[1], Selected: cmp.Or(d.Set.Mode, brand.ModeAuto) == m[0]})
+	}
+	d.Links = slices.Clone(d.Set.Links)
+	for i := 0; i < 2 && len(d.Links) < tenant.MaxShortcuts; i++ {
+		d.Links = append(d.Links, tenant.Shortcut{})
 	}
 	inv, snap, _ := s.loadInventory(r.Context())
 	for _, b := range billingSystems(inv) {
@@ -332,6 +337,14 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 			set.Panels[i].URL = urls[0]
 		}
 	}
+	if labels, urls := r.PostForm["link_label"], r.PostForm["link_url"]; len(labels) > 0 {
+		set.Links = []tenant.Shortcut{} // all emptied: none, even if a distribution has some
+		for i := range min(len(labels), len(urls)) {
+			if strings.TrimSpace(labels[i]+urls[i]) != "" {
+				set.Links = append(set.Links, tenant.Shortcut{Label: labels[i], URL: urls[i]})
+			}
+		}
+	}
 	err = set.Validate()
 	if err == nil && set.Requests {
 		// The portal seals with this key and never makes it.
@@ -345,6 +358,7 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 		s.renderPortal(w, r, http.StatusUnprocessableEntity, func(d *portalData) { d.Set, d.Error = set, err.Error() })
 		return
 	}
+	set = set.Without(s.Distribution.Portal())
 	state := "fermé"
 	if set.Open {
 		state = "ouvert"

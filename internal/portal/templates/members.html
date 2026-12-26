@@ -1,10 +1,10 @@
 {{define "rights"}}{{if .Owner}}{{t "Tout"}}{{else}}{{range $i, $s := .Sections}}{{if $i}}, {{end}}{{t $s}}{{end}}<span class="sub">{{if .AllServices}}{{t "Tous les services"}}{{else}}{{range $i, $s := .Services}}{{if $i}}, {{end}}{{$s}}{{else}}{{t "Aucun service restant"}}{{end}}{{end}}</span>{{end}}{{end}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
-<section class="card flush"><div class="table-wrap"><table class="table">
+<section class="card flush"><div class="table-wrap"><table class="table table-cards">
 <thead><tr><th>{{t "Personne"}}</th><th>{{t "Peut ouvrir"}}</th><th>{{t "Jusqu'au"}}</th><th></th></tr></thead><tbody>
-{{range .Members}}<tr><td><span class="strong">{{.Name}}</span>{{if .You}} <span class="muted">{{t "(vous)"}}</span>{{end}}<span class="sub">{{.Email}}</span></td><td class="wrap">{{template "rights" .}}</td><td>{{with .Until}}{{date .}}{{else}}<span class="muted">{{t "Sans limite"}}</span>{{end}}</td>
+{{range .Members}}<tr><td><span class="strong">{{.Name}}</span>{{if .You}} <span class="muted">{{t "(vous)"}}</span>{{end}}<span class="sub">{{.Email}}</span></td><td data-label="{{t "Peut ouvrir"}}" class="wrap">{{template "rights" .}}</td><td data-label="{{t "Jusqu'au"}}">{{with .Until}}{{date .}}{{else}}<span class="muted">{{t "Sans limite"}}</span>{{end}}</td>
 <td>{{if .Removable}}<form method="post" action="/collaborateurs/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-danger btn-sm" type="submit">{{t "Retirer"}}<span class="sr-only"> {{.Email}}</span></button></form>{{end}}</td></tr>{{end}}
-{{range .Pending}}<tr><td><span class="strong">{{.Email}}</span><span class="sub">{{t "Invitation en attente"}}</span></td><td class="wrap">{{template "rights" .}}</td><td>{{with .Until}}{{t "Lien valable jusqu'au"}} {{date .}}{{end}}</td>
+{{range .Pending}}<tr><td><span class="strong">{{.Email}}</span><span class="sub">{{t "Invitation en attente"}}</span></td><td data-label="{{t "Peut ouvrir"}}" class="wrap">{{template "rights" .}}</td><td data-label="{{t "Jusqu'au"}}">{{with .Until}}{{t "Lien valable jusqu'au"}} {{date .}}{{end}}</td>
 <td>{{if .Removable}}<form method="post" action="/collaborateurs/invitations/{{.ID}}/annuler"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-ghost btn-sm" type="submit">{{t "Annuler"}}<span class="sr-only"> {{.Email}}</span></button></form>{{end}}</td></tr>{{end}}
 </tbody></table></div></section>
 
