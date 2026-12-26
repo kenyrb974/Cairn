@@ -66,7 +66,8 @@ type placeInfo struct {
 			Disk int64 `json:"disk"`
 		} `json:"limits"`
 		Features struct {
-			Backups int `json:"backups"`
+			Backups   int  `json:"backups"`
+			Databases *int `json:"databases"` // null: no limit
 		} `json:"feature_limits"`
 	} `json:"attributes"`
 }
@@ -102,6 +103,10 @@ func (p *place) State(ctx context.Context) (core.PlaceState, error) {
 	}
 	if p.a.power.GetJSON(ctx, p.url("/databases"), &dbs) == nil {
 		st.Databases = len(dbs.Data)
+		st.DatabaseRoom = -1
+		if n := info.Attributes.Features.Databases; n != nil {
+			st.DatabaseRoom = max(*n-st.Databases, 0)
+		}
 	}
 	if p.a.http == nil {
 		return st, nil // a panel of someone else: only read

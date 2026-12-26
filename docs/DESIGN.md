@@ -281,7 +281,7 @@ type Store interface {
 - `growth_marks` : un document par mois et par source de facturation (identifiants et dates seulement), gardé sans limite de durée.
 - Un inventaire de plus de 8 Mo est enregistré compressé (`gz` au lieu de `json`) : MongoDB refuse les documents de plus de 16 Mo.
 - `meta` : version du schéma. Les migrations (`internal/store/mongostore/schema.go`) s'exécutent à l'ouverture, dans l'ordre, chacune pouvant être rejouée sans risque. Un Cairn plus ancien que la base refuse de l'ouvrir, sauf les versions d'avant ce numéro (jusqu'à la 4132d8d) : elles ne le lisent pas et ouvrent la base sans avertir.
-- Pilote officiel `go.mongodb.org/mongo-driver/v2` : seule dépendance externe du noyau, isolée dans `internal/store/mongo`.
+- Pilote officiel `go.mongodb.org/mongo-driver/v2` : isolé dans `internal/store/mongo`.
 - Utilisateur MongoDB dédié avec le rôle `readWrite` sur la seule base `cairn`.
 - Une implémentation en mémoire (`internal/store/memory`) sert aux tests, pour qu'aucun test n'ait besoin d'une vraie base.
 
@@ -437,6 +437,9 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
   Limites : « Program Files » reste lisible, et le réseau n'est coupé que si le service du pare-feu tourne, sinon Cairn refuse. `allow_unconfined` ne sert plus que là où le conteneur ne peut pas être créé.
 - **D82. Options d'une copie de serveur** (26/12/2026) : ce qui est laissé de côté est retiré de la liste des fichiers voulus, donc aussi de la comparaison finale, et n'est jamais supprimé à l'arrivée. La limite de vitesse porte sur les flux de Cairn, pas sur le travail des panels.
   Un départ programmé est une opération en attente avec une heure (`not_before`) : pas de second planificateur, l'annulation et l'historique sont ceux des opérations. Le bilan est gardé avec le transfert, car les opérations s'effacent après 90 jours.
+- **D83. Bases d'un serveur copié : par le protocole MySQL, dans une nouvelle base** (26/12/2026) : le panel donne l'accès d'une base, pas son contenu. Cairn s'y connecte avec le compte du serveur, lit dans une transaction figée, écrit dans une base neuve, puis relit les deux côtés et compare une empreinte par table, sans dépendre de l'ordre des lignes.
+  Troisième dépendance directe : `github.com/go-sql-driver/mysql`, pilote courant, sans rien d'autre qu'une petite bibliothèque de chiffrement. Écarté : lancer `mysqldump` et `mysql`. Il faudrait les installer partout, et leur client exécute des commandes trouvées dans le texte qu'on lui donne, alors que le nom d'une table ou un commentaire est écrit par le client.
+  Chaque base créée est notée, chiffrée, avant d'être remplie : le retour en arrière et la reprise ne suppriment que celles-là, et seulement si elles étaient vides à l'arrivée de Cairn, car un panel rend sans le dire une base du même nom déjà présente sur le serveur MySQL. Un échec sur une base n'annule pas la copie des fichiers.
 
 Notes techniques sur les adaptateurs :
 

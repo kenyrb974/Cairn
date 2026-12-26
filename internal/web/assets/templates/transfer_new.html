@@ -22,7 +22,7 @@
       <li><strong>La comparaison</strong> de chaque fichier copié.</li>
       <li><strong>Ta décision</strong> : garder, ou remettre la destination comme avant.</li>
     </ol>
-    <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur de départ. Les bases de données et les ports ne sont pas copiés.</p>
+    <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur de départ. Les bases de données choisies sont copiées dans de nouvelles bases. Les ports ne changent pas.</p>
   </section>
 </div>
 {{if and $d.Plan (not $d.Problem)}}
@@ -33,7 +33,7 @@
     <div><dt>Arrivée</dt><dd><strong>{{print $d.ToName}}</strong><span class="sub">{{powerLabel $d.Target.Power}} · {{size $d.Target.DiskUsed}}</span></dd></div>
   </dl>
   {{if ne $d.Source.Power "offline"}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Le serveur de départ tourne : ce qui change pendant sa sauvegarde peut manquer. Arrête-le d'abord sur son panel pour une copie exacte.</div></div>{{end}}
-  {{with $d.Source.Databases}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Bases de données du serveur de départ, à copier toi-même : {{.}}</div></div>{{end}}
+  {{if not $d.Setup.Databases}}{{with $d.Source.Databases}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Bases de données du serveur de départ, à copier toi-même : {{.}}</div></div>{{end}}{{end}}
   {{with $d.Setup.Problem}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Les réglages des deux serveurs ne peuvent pas être lus, seuls les fichiers seront copiés : {{.}}</div></div>{{end}}
   {{template "formError" $d.Refused}}
   <form class="form" method="post" action="/infra/transferts/nouveau">
@@ -46,6 +46,9 @@
     {{with $d.Setup.Locked}}<p class="hint">{{icon "lock"}}<span>À changer toi-même dans l'administration du panel : {{range $i, $n := .}}{{if $i}}, {{end}}<span class="mono">{{print $n}}</span>{{end}}</span></p>{{end}}
     {{with $d.Setup.Schedules}}<label class="check"><input type="checkbox" name="schedules" value="1"{{if $d.Setup.Carry}} checked{{end}}><span>Reprendre les tâches planifiées<span class="sub">{{range $i, $n := .}}{{if $i}}, {{end}}{{print $n}}{{end}}. Elles restent en pause jusqu'à ta décision.</span></span></label>{{end}}
     {{end}}
+    {{with $d.Setup.Databases}}<fieldset class="checks"><legend class="field-label">Bases de données à copier</legend>
+      {{range .}}<label class="check"><input type="checkbox" name="database" value="{{print .Name}}"{{if .Checked}} checked{{end}}{{if and .Problem (not .Checked)}} disabled{{end}}><span><span class="mono">{{print .Name}}</span>{{with .Problem}}<span class="sub">{{.}}</span>{{end}}</span></label>{{end}}
+      <p class="hint">Chacune va dans une nouvelle base du serveur de destination, avec un autre nom, un autre compte et un autre mot de passe : il faudra les écrire dans les réglages des plugins.</p></fieldset>{{end}}
     {{template "copyOptions" $d.Options}}
     <label class="field"><span class="field-label">Retape l'identifiant du serveur de destination : <strong class="mono">{{$d.Confirm}}</strong></span>
       <input name="confirm" autocomplete="off" spellcheck="false" required></label>

@@ -38,6 +38,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tasks"
+	"github.com/kenyrb974/cairn/internal/transfer"
 	"github.com/kenyrb974/cairn/internal/turn"
 	static "github.com/kenyrb974/cairn/internal/web/assets"
 )
@@ -98,6 +99,8 @@ type Server struct {
 	AccountBox *secret.Box
 	// Outside opens a server of another provider (nil: no import).
 	Outside OutsideSource
+	// Copier replaces the copy of databases (nil: the real one).
+	Copier transfer.DatabaseCopier
 	// PortalBox seals the client secrets of the customer portal, with a key
 	// apart from that of the console (nil: no provider can be added).
 	PortalBox *secret.Box

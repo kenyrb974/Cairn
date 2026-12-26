@@ -1,0 +1,257 @@
+package transfer
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/dbcopy"
+	"github.com/kenyrb974/cairn/internal/httpx"
+)
+
+// The databases a panel made for a server, copied row by row into new ones
+// at the target. Those that were there are never touched.
+
+// serverPrefix is what a panel puts before the name of a database.
+var serverPrefix = regexp.MustCompile(`^s[0-9]+_`)
+
+// DatabaseName is the name a person gave, the same on both servers.
+func DatabaseName(name string) string { return serverPrefix.ReplaceAllString(name, "") }
+
+// HasDatabase tells whether list has one of that name.
+func HasDatabase(list []core.Database, name string) bool {
+	return slices.ContainsFunc(list, func(d core.Database) bool { return DatabaseName(d.Name) == DatabaseName(name) })
+}
+
+// ErrNoPassword: the key may see the database, not enter it.
+var ErrNoPassword = errors.New("la clé du panel ne donne pas le mot de passe de cette base")
+
+func (l *Limiter) open(ctx context.Context, d core.Database) (*dbcopy.DB, error) {
+	if d.Password == "" {
+		return nil, ErrNoPassword
+	}
+	dial := (&net.Dialer{}).DialContext
+	return dbcopy.Open(ctx, dbcopy.Access{Host: d.Host, Port: d.Port, Name: d.Name, User: d.User, Password: d.Password}, func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := dial(ctx, network, addr)
+		if err != nil || l.rate <= 0 {
+			return c, err
+		}
+		return limitedConn{c, limited{c, context.Background(), l}}, nil
+	})
+}
+
+type limitedConn struct {
+	net.Conn
+	in limited
+}
+
+func (c limitedConn) Read(p []byte) (int, error) { return c.in.Read(p) }
+
+// DatabaseCopier copies one database into another, which is empty.
+type DatabaseCopier interface {
+	// Try says why Cairn cannot enter d.
+	Try(ctx context.Context, d core.Database) error
+	// Empty tells whether d holds nothing yet.
+	Empty(ctx context.Context, d core.Database) (bool, error)
+	Copy(ctx context.Context, src, dst core.Database, progress func(done, total int64)) (dbcopy.Result, error)
+}
+
+func (l *Limiter) Try(ctx context.Context, d core.Database) error {
+	db, err := l.open(ctx, d)
+	if err == nil {
+		db.Close()
+	}
+	return err
+}
+
+func (l *Limiter) Empty(ctx context.Context, d core.Database) (bool, error) {
+	db, err := NewLimiter(0).open(ctx, d)
+	if err != nil {
+		return false, err
+	}
+	defer db.Close()
+	return db.Empty(ctx)
+}
+
+func (l *Limiter) Copy(ctx context.Context, src, dst core.Database, progress func(done, total int64)) (dbcopy.Result, error) {
+	from, err := l.open(ctx, src)
+	if err != nil {
+		return dbcopy.Result{}, err
+	}
+	defer from.Close()
+	// Only what is read counts: the same bytes would be paid twice.
+	to, err := NewLimiter(0).open(ctx, dst)
+	if err != nil {
+		return dbcopy.Result{}, err
+	}
+	defer to.Close()
+	return dbcopy.Copy(ctx, from, to, progress)
+}
+
+// MadeDatabase is one Cairn made at the target.
+type MadeDatabase struct {
+	From, To string // names
+	ID       string
+	Host     string // with its port
+	// Ours: it was empty when Cairn entered it. A panel asked for a new
+	// database gives, without a word, one of the same name that its server
+	// already had, of another panel for example: that one is never deleted.
+	Ours   bool
+	Done   bool // it holds all the rows
+	Tables int
+	Rows   int64
+	Left   []Left
+}
+
+// CopyDatabases makes and fills one database for each name of src in want.
+// A database that cannot be copied is removed from the target and told in
+// left: the others go on. An error means: run it again. u.Databases says what
+// was made.
+func CopyDatabases(ctx context.Context, src core.DatabaseSource, dst core.DatabaseMaker, by DatabaseCopier, want []string, u *Undo, save func() error, progress func(done, total int64)) (left []Left, err error) {
+	have, err := src.Databases(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var before int64
+	for _, name := range want {
+		var to core.Database
+		if i := slices.IndexFunc(u.Databases, func(m MadeDatabase) bool { return m.From == name }); i >= 0 {
+			if u.Databases[i].Done {
+				left = append(left, u.Databases[i].Left...)
+				continue
+			}
+			if u.Databases[i].Ours {
+				err = dropDatabase(ctx, dst, u, i, save)
+			} else {
+				to, err = madeDatabase(ctx, dst, u.Databases[i].ID)
+				u.Databases = slices.Delete(u.Databases, i, i+1)
+			}
+			if err != nil {
+				return left, err
+			}
+		}
+		i := slices.IndexFunc(have, func(d core.Database) bool { return d.Name == name })
+		if i < 0 {
+			left = append(left, Left{name, "n'existe plus au départ"})
+			continue
+		}
+		if to.ID == "" {
+			to, err = makeDatabase(ctx, dst, DatabaseName(name), have[i].Remote)
+		}
+		if why, ok := refused(err); ok {
+			left = append(left, Left{name, "base non créée : " + why + " ; vérifie que le nom est libre et la limite de bases du serveur d'arrivée"})
+			continue
+		} else if err != nil {
+			return left, err
+		}
+		u.Databases = append(u.Databases, MadeDatabase{From: name, To: to.Name, ID: to.ID, Host: net.JoinHostPort(to.Host, strconv.Itoa(to.Port))})
+		if err := save(); err != nil {
+			return left, err
+		}
+		made := len(u.Databases) - 1
+		empty, err := by.Empty(ctx, to)
+		if ctx.Err() != nil {
+			return left, ctx.Err()
+		}
+		if err != nil || !empty {
+			why := "une base " + to.Name + " existait déjà sur ce serveur MySQL, sans être sur le panel. Cairn n'y a pas touché ; ne la supprime sur le panel que si son contenu ne sert à rien"
+			if err != nil {
+				why = "base " + to.Name + " créée mais non copiée, supprime-la sur le panel : " + err.Error()
+			}
+			left = append(left, Left{name, why})
+			u.Databases = slices.Delete(u.Databases, made, made+1)
+			if err := save(); err != nil {
+				return left, err
+			}
+			continue
+		}
+		u.Databases[made].Ours = true
+		if err := save(); err != nil {
+			return left, err
+		}
+		var now, all int64
+		res, err := by.Copy(ctx, have[i], to, func(done, total int64) {
+			now, all = done, total
+			progress(before+now, before+all)
+		})
+		if ctx.Err() != nil {
+			return left, ctx.Err()
+		}
+		if err != nil {
+			left = append(left, Left{name, "base non copiée : " + err.Error()})
+			if err := dropDatabase(ctx, dst, u, made, save); err != nil {
+				return left, err
+			}
+			continue
+		}
+		before += now
+		m := &u.Databases[made]
+		m.Done, m.Tables, m.Rows = true, res.Tables, res.Rows
+		for _, l := range res.Left {
+			m.Left = append(m.Left, Left{name + " : " + l.Name, l.Why})
+		}
+		left = append(left, m.Left...)
+		if err := save(); err != nil {
+			return left, err
+		}
+	}
+	return left, nil
+}
+
+// makeDatabase waits when the panel wants it: Pterodactyl makes two a minute
+// for one server.
+func makeDatabase(ctx context.Context, dst core.DatabaseMaker, name, remote string) (core.Database, error) {
+	for try := 1; ; try++ {
+		d, err := dst.AddDatabase(ctx, name, remote)
+		var se *httpx.StatusError
+		if err == nil || try == 15 || !errors.As(err, &se) || se.Code != http.StatusTooManyRequests {
+			return d, err
+		}
+		select {
+		case <-ctx.Done():
+			return d, ctx.Err()
+		case <-time.After(20 * time.Second):
+		}
+	}
+}
+
+// madeDatabase finds one again, to enter it. One that is gone has no ID.
+func madeDatabase(ctx context.Context, dst core.DatabaseMaker, id string) (core.Database, error) {
+	list, err := dst.Databases(ctx)
+	if i := slices.IndexFunc(list, func(d core.Database) bool { return d.ID == id }); i >= 0 {
+		return list[i], nil
+	}
+	return core.Database{}, err
+}
+
+func dropDatabase(ctx context.Context, dst core.DatabaseMaker, u *Undo, i int, save func() error) error {
+	if err := dst.DeleteDatabase(ctx, u.Databases[i].ID); err != nil {
+		return err
+	}
+	u.Databases = slices.Delete(u.Databases, i, i+1)
+	return save()
+}
+
+// DropDatabases deletes those CopyDatabases made, as often as needed.
+func DropDatabases(ctx context.Context, dst core.DatabaseMaker, u *Undo, save func() error) (left []Left, err error) {
+	for i := len(u.Databases) - 1; i >= 0; i-- {
+		name := u.Databases[i].From
+		if !u.Databases[i].Ours {
+			left = append(left, Left{name, "base " + u.Databases[i].To + " créée par la copie, coupée avant de savoir si elle était vide : regarde-la avant de la supprimer sur le panel"})
+			continue
+		}
+		err := dropDatabase(ctx, dst, u, i, save)
+		if why, ok := refused(err); ok {
+			left = append(left, Left{name, "sa copie n'a pas pu être supprimée : " + why})
+		} else if err != nil {
+			return left, err
+		}
+	}
+	return left, nil
+}

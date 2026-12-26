@@ -25,6 +25,8 @@ import (
 
 // movePanel keeps the files of its servers in memory.
 type movePanel struct {
+	data   *databasePanel
+	room   int // databases it still accepts
 	mu     sync.Mutex
 	files  map[string]map[string]string // by server
 	snaps  map[string]map[string]string
@@ -57,7 +59,7 @@ type movePlace struct {
 func (x *movePlace) State(context.Context) (core.PlaceState, error) {
 	x.p.mu.Lock()
 	defer x.p.mu.Unlock()
-	return core.PlaceState{Power: x.p.power[x.id], Snapshots: 5, DiskTotal: 1 << 30, MaxPiece: 1 << 20, Databases: x.p.dbs}, nil
+	return core.PlaceState{Power: x.p.power[x.id], Snapshots: 5, DiskTotal: 1 << 30, MaxPiece: 1 << 20, Databases: x.p.dbs, DatabaseRoom: x.p.room}, nil
 }
 
 func (x *movePlace) Snapshot(context.Context, string) (string, error) {
@@ -135,7 +137,7 @@ func (x *movePlace) Unpack(_ context.Context, _ int64, r io.Reader) error {
 // moveServer has two servers of the demo that can be copied.
 func moveServer(t *testing.T) (s *Server, st *memory.Store, p *movePanel, from, to core.Server, run func(page string)) {
 	s, st, f, _ := liveServer(t)
-	p = &movePanel{snaps: map[string]map[string]string{}, power: map[string]string{}}
+	p = &movePanel{snaps: map[string]map[string]string{}, power: map[string]string{}, room: -1}
 	s.Operator = moveOperator{fakeOperator{f}, p}
 	inv, _, err := s.loadInventory(t.Context())
 	if err != nil {

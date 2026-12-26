@@ -35,7 +35,7 @@ Dans le formulaire, sous « Laisser des fichiers de côté… » :
 - **Départ** : jusqu'à 60 jours d'avance. Les deux serveurs sont vérifiés de nouveau à ce moment-là, et celui de destination doit être arrêté. D'ici là, annule depuis l'opération. Si le départ échoue, une alerte part comme pour toute copie.
   Une version plus ancienne de Cairn ne connaît pas l'heure prévue : si tu y reviens, la copie part tout de suite.
 
-Une fois la copie vérifiée, un **bilan** reste sur la page du transfert : fichiers et taille à copier, envoyés, renvoyés, gardés, laissés de côté, bases de données à copier toi-même.
+Une fois la copie vérifiée, un **bilan** reste sur la page du transfert : fichiers et taille à copier, envoyés, renvoyés, gardés, laissés de côté, bases de données copiées ou à copier toi-même.
 
 ## Variables de démarrage et tâches planifiées
 
@@ -50,6 +50,25 @@ Au moment de confirmer, Cairn montre les variables qui diffèrent et les tâches
 
 La clé client doit pouvoir lire et changer le démarrage et les tâches des deux serveurs. Sans `cairn.key`, seuls les fichiers sont copiés.
 Pour un import depuis un autre panel, deux cases reprennent toutes les variables sauf les ports et les adresses, et toutes les tâches.
+
+## Bases de données MySQL et MariaDB
+
+Cairn montre les bases que le panel a créées pour le serveur de départ, et essaie d'entrer dans chacune avec le compte que donne le panel. Tu coches celles à copier.
+
+**Il faut que la machine de Cairn puisse joindre les serveurs MySQL ou MariaDB**, au départ comme à l'arrivée, à l'adresse que montre le panel. Souvent ils n'écoutent que sur la machine du node : la case est alors grisée, avec la raison. Deux choses à regarder :
+
+- l'hôte de base de données du panel doit avoir une adresse que Cairn joint, pas `127.0.0.1` ;
+- la base doit accepter les connexions depuis la machine de Cairn (« Connexions depuis » dans le panel). Cairn reprend cette valeur telle quelle pour la nouvelle base.
+
+Pour chaque base cochée, Cairn en fait créer une nouvelle par le panel, copie tables, vues, déclencheurs, fonctions, procédures et événements, puis **relit chaque ligne des deux côtés et compare**. Une base déjà là n'est jamais touchée, celles de départ sont seulement lues.
+
+- La nouvelle base a un autre nom (`s12_…`), un autre compte et un autre mot de passe. La page du transfert donne le nom et l'adresse ; écris-les dans les réglages des plugins avant de démarrer le serveur.
+- La base est lue telle qu'elle était au début de sa copie. Ce qu'un serveur allumé y écrit ensuite manque : arrête-le pour une copie exacte. Une table MyISAM ou Aria n'a pas cette garantie.
+- Une base qui ne passe pas est retirée de l'arrivée et listée sous « À refaire à la main ». Les autres continuent. Une procédure dont le compte n'a pas le droit de lire le contenu y est aussi.
+- Pterodactyl ne crée que deux bases par minute et par serveur : au-delà, Cairn attend.
+- Revenir en arrière supprime les bases que la copie a créées, et rien d'autre. Si deux panels partagent un serveur MySQL, une base du même nom peut déjà s'y trouver : le panel la rend sans le dire. Cairn regarde donc si elle est vide avant d'écrire ; sinon il n'y touche pas, ne la supprime pas et le signale.
+- Si Cairn est coupé en pleine copie, la reprise supprime la base inachevée et la refait.
+- La vitesse maximale vaut aussi pour la lecture des bases.
 
 ## Relier le service
 
@@ -66,7 +85,9 @@ Si Cairn est tué net, ses serveurs restent réservés deux minutes au plus.
 
 ## Ce que Cairn ne fait pas
 
-- Copier les bases de données : le panel ne donne pas leur contenu. Cairn dit combien il y en a ; exporte-les depuis phpMyAdmin ou avec `mysqldump`.
+- Copier les bases PostgreSQL ou MongoDB : aucun panel relié à Cairn ne sait en créer. Une base installée dans les fichiers du serveur, comme SQLite, est copiée avec eux.
+- Changer les réglages des plugins : le nouveau nom et le nouveau mot de passe d'une base copiée sont à y écrire toi-même.
+- Copier les bases d'un serveur importé d'un autre hébergeur : Cairn dit combien il y en a ; exporte-les depuis phpMyAdmin ou avec `mysqldump`.
 - Copier les ports, la commande de démarrage ou l'image Docker : c'est le panel qui les donne au nouveau serveur.
 - Changer un nom de domaine, supprimer l'ancien serveur : c'est à toi.
 - Envoyer un fichier qui, compressé, dépasse la limite d'envoi du node (« Upload Size ») : augmente-la.

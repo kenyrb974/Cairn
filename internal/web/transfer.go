@@ -152,6 +152,7 @@ type moving struct {
 	// The same two under the speed limit, to read and send files.
 	slowSrc core.Source
 	slowDst core.Place
+	limit   *transfer.Limiter
 }
 
 func (m *moving) skip() transfer.Skip { return transfer.Skip(m.t.Skip) }
@@ -183,6 +184,7 @@ func (s *Server) moving(ctx context.Context, j store.Job, state string) (*moving
 		return nil, fmt.Errorf("serveur de départ : %w", err)
 	}
 	limit := transfer.NewLimiter(int64(t.Rate) * mega)
+	m.limit = limit
 	m.slowDst = limit.Place(m.dst)
 	if m.src != nil {
 		m.slowSrc = limit.Source(m.src)
@@ -279,8 +281,8 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 				return err
 			}
 			m.report().Databases = src.Databases
-			if src.Databases > 0 {
-				p.Note(fmt.Sprintf("%s, et %d base(s) de données à copier toi-même", transfer.Size(src.DiskUsed), src.Databases))
+			if n := src.Databases - len(m.t.Databases); n > 0 {
+				p.Note(fmt.Sprintf("%s, et %d base(s) de données à copier toi-même", transfer.Size(src.DiskUsed), n))
 			} else {
 				p.Note(transfer.Size(src.DiskUsed))
 			}
@@ -299,6 +301,9 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 	}
 	if m.t.Setup() {
 		steps = append(steps, m.step(j, "setup", "Reprendre les réglages du serveur", m.copySetup))
+	}
+	if len(m.t.Databases) > 0 {
+		steps = append(steps, m.step(j, "databases", "Copier les bases de données (lignes)", m.copyDatabases))
 	}
 	return append(steps, m.step(j, "verify", "Comparer chaque fichier", m.verify)), nil
 }
@@ -465,6 +470,9 @@ func (s *Server) planReturn(ctx context.Context, j store.Job) ([]jobs.Step, erro
 	if m.t.Setup() {
 		steps = append(steps, m.step(j, "setup", "Remettre ses réglages comme avant", m.putSetupBack))
 	}
+	if len(m.t.Databases) > 0 {
+		steps = append(steps, m.step(j, "databases", "Supprimer les bases de données créées par la copie", m.dropDatabases))
+	}
 	return append(steps,
 		m.step(j, "end", "Terminer", func(ctx context.Context, _ *jobs.Progress) error {
 			m.forget(ctx)
@@ -607,6 +615,7 @@ func (s *Server) transferForm(ctx context.Context, inv *core.Inventory, from, to
 			return err
 		}
 		d.Setup = s.setupPlan(ctx, src, dst, posted)
+		d.Setup.Databases = s.databasePlan(ctx, src, dst, d.Target.DatabaseRoom, posted)
 		return nil
 	}()
 	if errors.Is(err, core.ErrNoPower) {
@@ -652,6 +661,9 @@ func (s *Server) transferStart(w http.ResponseWriter, r *http.Request) {
 	}
 	by := viewerOf(r).Name()
 	t := store.Transfer{ID: rand.Text()[:20], From: d.FromRef, To: d.ToRef, FromName: d.FromName, ToName: d.ToName, By: by, CreatedAt: s.Now().UTC(), State: store.TransferCopying}
+	if d.Refused == "" {
+		d.Refused = d.Setup.refusedDatabase(d.Target.DatabaseRoom)
+	}
 	if d.Refused == "" {
 		if err := s.applyOptions(d.Options, &t); err != nil {
 			d.Refused = err.Error()
