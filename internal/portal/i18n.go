@@ -12,7 +12,6 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/icons"
-	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/internal/webkit"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
@@ -93,7 +92,7 @@ func (s *Server) setLang(w http.ResponseWriter, r *http.Request) {
 func (s *Server) date(t time.Time) string { return t.In(s.Loc).Format("02/01/2006") }
 
 var (
-	withMenu    = []string{"home", "services", "service", "statistics", "usage", "backups", "protections", "notifications", "members", "requests", "handovers", "handover", "account", "twofactor", "extension", "error"}
+	withMenu    = []string{"home", "services", "service", "statistics", "usage", "backups", "backup", "protections", "notifications", "members", "requests", "handovers", "handover", "account", "twofactor", "extension", "error"}
 	withoutMenu = []string{"login", "code", "forgot", "reset", "invite", "message", "noaccess"}
 )
 
@@ -159,7 +158,6 @@ func (s *Server) funcs(lang string) template.FuncMap {
 			}
 			return "muted"
 		},
-		"recent": func(list []tenant.Backup) []tenant.Backup { return list[:min(len(list), backupsShown)] },
 		"share": func(v *float64) string {
 			if v == nil {
 				return "—"

@@ -131,12 +131,20 @@ func (r *RestartRunner) Run(ctx context.Context, p *RestartPlan) error {
 	if sent != nil {
 		return fmt.Errorf("%w: %w", ErrUnknownOutcome, sent)
 	}
+	if last == "offline" {
+		return ErrDown
+	}
 	return ErrNotSeen
 }
 
 // ErrNotSeen: the panel accepted the restart, but the server had not come
 // back when Cairn stopped looking. A server may take minutes to stop.
 var ErrNotSeen = errors.New("restart accepted, not seen yet")
+
+// ErrDown: the server was still stopped when Cairn stopped looking. The new
+// process may have fallen before the panel, which keeps its answers for
+// 20 seconds, showed it.
+var ErrDown = errors.New("restart accepted, the server is down")
 
 // ErrStopped: the server did restart, then went down by itself.
 var ErrStopped = errors.New("restarted, then stopped")

@@ -217,12 +217,25 @@ type Backups struct {
 }
 
 type Backup struct {
+	ID       string `json:",omitempty"` // "" when only the hoster can use it
 	Name     string
 	At       time.Time
 	Size     int64
 	Status   core.BackupStatus
 	Verified string // "ok", "failed", "" when not checked
 }
+
+// Backup finds one the customer may restore or download.
+func (s Service) Backup(id string) (Backup, bool) {
+	i := slices.IndexFunc(s.Backups.List, func(b Backup) bool { return id != "" && b.ID == id })
+	if i < 0 {
+		return Backup{}, false
+	}
+	return s.Backups.List[i], true
+}
+
+// BackupID is the public identifier of a backup, silent like ID.
+func BackupID(ref core.SourceRef) string { return Hash("backup|" + ref.String())[:16] }
 
 func (b Backup) Failed() bool { return b.Status == core.BackupFailed || b.Verified == "failed" }
 
@@ -369,7 +382,11 @@ func (src *source) service(s core.Service) (out Service, maxAge time.Duration) {
 		out.Backups.LastOK = &at
 	}
 	for _, b := range src.backups[key] {
-		out.Backups.List = append(out.Backups.List, Backup{Name: b.Name, At: b.CreatedAt, Size: b.Size, Status: b.Status, Verified: b.Verified})
+		show := Backup{Name: b.Name, At: b.CreatedAt, Size: b.Size, Status: b.Status, Verified: b.Verified}
+		if b.Ref.System == srv.Ref.System+"-backups" && !show.Failed() && b.Status == core.BackupOK {
+			show.ID = BackupID(b.Ref)
+		}
+		out.Backups.List = append(out.Backups.List, show)
 	}
 	slices.SortStableFunc(out.Backups.List, func(a, b Backup) int { return b.At.Compare(a.At) })
 	return out, c.MaxAge

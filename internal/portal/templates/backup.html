@@ -1,0 +1,29 @@
+{{define "content"}}{{$d := .Data}}
+<p><a href="/sauvegardes#{{$d.Service.ID}}">{{t "Toutes les sauvegardes"}}</a></p>
+{{template "backupNow" $d.Now}}
+<section class="card">
+  <div class="card-head"><h2>{{t "Sauvegarde du"}} {{datetime $d.Backup.At}}</h2></div>
+  <dl class="facts">
+    <div><dt>{{t "Nom"}}</dt><dd>{{$d.Backup.Name}}</dd></div>
+    <div><dt>{{t "Résultat"}}</dt><dd>{{template "backupState" $d.Backup}}</dd></div>
+    {{if $d.Backup.Size}}<div><dt>{{t "Taille"}}</dt><dd>{{size $d.Backup.Size}}</dd></div>{{end}}
+  </dl>
+</section>
+{{if $d.Download}}
+<section class="card">
+  <div class="card-head"><h2>{{t "Télécharger"}}</h2></div>
+  <form class="form" method="post" action="/sauvegardes/{{$d.Service.ID}}/{{$d.Backup.ID}}/telecharger"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <p class="muted">{{t "Le fichier contient tout votre serveur, mots de passe compris : ne le donnez à personne."}}</p>
+    <div class="toolbar"><button class="btn btn-ghost" type="submit"{{if $d.Now.Busy}} disabled{{end}}>{{icon "download"}}{{t "Préparer le téléchargement"}}</button></div></form>
+</section>{{end}}
+{{if $d.Restore}}
+<section class="card">
+  <div class="card-head"><h2>{{t "Restaurer"}}</h2></div>
+  <form class="form" method="post" action="/sauvegardes/{{$d.Service.ID}}/{{$d.Backup.ID}}/restaurer">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <label class="check"><input type="checkbox" name="confirmation" value="oui" required><span>{{t "Je veux remplacer les fichiers actuels par ceux de cette sauvegarde"}}<span class="sub">{{t "Le serveur s'arrête. Ce qui a changé depuis est perdu, et les bases de données ne reviennent pas en arrière."}}</span></span></label>
+    <div class="toolbar"><button class="btn btn-danger" type="submit"{{if $d.Now.Busy}} disabled{{end}}>{{icon "refresh"}}{{t "Restaurer cette sauvegarde"}}</button></div>
+  </form>
+</section>{{end}}
+{{if not (or $d.Download $d.Restore)}}<p class="hint">{{icon "archive"}}{{t "Pour restaurer ou télécharger une sauvegarde, passez par le panneau de votre serveur ou contactez-nous."}}</p>{{end}}
+{{end}}

@@ -118,10 +118,6 @@ func (s *Server) statistics(w http.ResponseWriter, r *http.Request, v *visit) {
 
 const backupsShown = 50 // per service
 
-func (s *Server) backups(w http.ResponseWriter, r *http.Request, v *visit) {
-	s.render(w, r, http.StatusOK, "backups", v, page{Title: "Mes sauvegardes", Desc: "Ce qui est sauvegardé, depuis quand, et ce qui a échoué.", Nav: "backups", Data: v.list()})
-}
-
 func (s *Server) protections(w http.ResponseWriter, r *http.Request, v *visit) {
 	s.render(w, r, http.StatusOK, "protections", v, page{Title: "Mes protections", Desc: "Ce qui protège vos services et vos données aujourd'hui.", Nav: "protections", Data: v.list()})
 }
@@ -286,7 +282,12 @@ var sectionLabels = map[string]string{
 	tenant.SecBackups:     "Sauvegardes",
 	tenant.SecProtections: "Protections",
 	tenant.SecRestart:     "Redémarrer les serveurs",
-	tenant.SecPages:       "Pages supplémentaires et leurs formulaires",
+
+	tenant.SecBackupMake:     "Créer des sauvegardes",
+	tenant.SecBackupRestore:  "Restaurer des sauvegardes",
+	tenant.SecBackupDownload: "Télécharger des sauvegardes",
+
+	tenant.SecPages: "Pages supplémentaires et leurs formulaires",
 }
 
 type memberRow struct {
@@ -308,12 +309,12 @@ type membersData struct {
 	Email    string
 }
 
-// sectionChoices is what an owner can give: to restart only where the hoster
+// sectionChoices is what an owner can give: to act only where the hoster
 // allows it.
 func sectionChoices(set tenant.Settings, rights tenant.Rights) [][2]string {
 	var out [][2]string
 	for _, k := range tenant.Sections {
-		if rights.Can(k) && (k != tenant.SecRestart || set.Restart) {
+		if rights.Can(k) && (set.Lets(k)) {
 			out = append(out, [2]string{k, sectionLabels[k]})
 		}
 	}

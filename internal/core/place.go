@@ -2,7 +2,17 @@ package core
 
 import (
 	"context"
+	"errors"
 	"io"
+)
+
+var (
+	// ErrAccepted: the system took the order, then its end was not seen.
+	ErrAccepted = errors.New("accepted, but its end was not seen")
+	// ErrUnconfirmed: it ended, and the system does not say how.
+	ErrUnconfirmed = errors.New("ended, but the system does not say whether it worked")
+	// ErrFailedThere: the system tried, and says that it failed.
+	ErrFailedThere = errors.New("the system says that it failed")
 )
 
 // Mover is implemented by the panels whose servers can be copied to
@@ -24,11 +34,17 @@ type Source interface {
 	DeleteSnapshot(ctx context.Context, id string) error
 }
 
+// Linker is a Source whose snapshots can be downloaded by someone else, from
+// an address that works for a few minutes and opens nothing else.
+type Linker interface {
+	SnapshotURL(ctx context.Context, id string) (string, error)
+}
+
 // Place is the files of one server that can also receive some.
 type Place interface {
 	Source
 	// RestoreSnapshot puts the server back as it was, whatever was added
-	// since, and waits for the end.
+	// since, and waits for the end. The server is left stopped.
 	RestoreSnapshot(ctx context.Context, id string) error
 	// Unpack writes the files of a tar.gz over those of the server.
 	Unpack(ctx context.Context, size int64, r io.Reader) error

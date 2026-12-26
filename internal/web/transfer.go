@@ -387,7 +387,12 @@ func (s *Server) planReturn(ctx context.Context, j store.Job) ([]jobs.Step, erro
 			if st.Power != "offline" {
 				return transfer.ErrRunning
 			}
-			return m.dst.RestoreSnapshot(ctx, m.t.Before)
+			err = m.dst.RestoreSnapshot(ctx, m.t.Before)
+			if errors.Is(err, core.ErrUnconfirmed) {
+				p.Note("Le panel ne dit pas si la restauration a réussi : regarde les fichiers du serveur")
+				return nil
+			}
+			return err
 		}),
 		m.step(j, "end", "Terminer", func(ctx context.Context, _ *jobs.Progress) error {
 			m.forget(ctx)

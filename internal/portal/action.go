@@ -14,36 +14,63 @@ import (
 // in the database, where the console checks it again and does it.
 
 type actionState struct {
-	Offered bool // this access may restart it now
+	Form    string
+	Offered bool // this access may do it now
 	Busy    bool
 	Last    *flash
+	Link    string // to a download, for who asked for it
+	Page    string // to look again
 	At      time.Time
 }
 
-var errNotOffered = errors.New(tenant.RestartRefused)
+// may: the hoster and the owner of the account both allow it.
+func may(set tenant.Settings, a tenant.Access, action string) bool {
+	x := tenant.Actions[action]
+	return x.Allowed(set) && a.Can(x.Section)
+}
+
+func (s *Server) actionsOf(ctx context.Context, customer string) []tenant.Entry {
+	list, err := s.Store.ActionsOf(ctx, customer)
+	if err != nil {
+		s.Logf("portal: actions (are the rights of deploy/mongo-portal.js up to date?): %v", err)
+	}
+	return list
+}
 
 // restartOf: nil when this access never restarts anything.
 func (s *Server) restartOf(ctx context.Context, set tenant.Settings, a tenant.Access, sv tenant.Service) *actionState {
-	if !set.Restart || !a.Can(tenant.SecRestart) || sv.Server == nil {
+	if !may(set, a, tenant.ActionRestart) || sv.Server == nil {
 		return nil
 	}
-	list, err := s.Store.ActionsOf(ctx, a.Customer)
-	if err != nil {
-		s.Logf("portal: actions (are the rights of deploy/mongo-portal.js up to date?): %v", err)
-		return nil
-	}
-	st := &actionState{Offered: sv.CanRestart()}
+	st := s.lastOf(s.actionsOf(ctx, a.Customer), sv, a.Account, func(e tenant.Entry) bool { return e.Form == tenant.ActionRestart })
+	st.Offered = sv.CanAct()
+	return &st
+}
+
+// lastOf is the newest of these actions on a service.
+func (s *Server) lastOf(list []tenant.Entry, sv tenant.Service, account string, which func(tenant.Entry) bool) (st actionState) {
 	for _, e := range list {
-		if e.Service != sv.ID || e.Form != tenant.ActionRestart {
+		if e.Service != sv.ID || !which(e) {
 			continue
 		}
-		st.At = e.CreatedAt
+		st.Form, st.At = e.Form, e.CreatedAt
 		if st.Busy = !e.Over(s.Now()); !st.Busy {
 			st.Last = actionResult(e)
+			if st.Link = s.linkOf(e, account); st.Link == "" && e.Message == tenant.BackupLink {
+				st.Last = nil // too late, or someone else's
+			}
 		}
 		break
 	}
 	return st
+}
+
+// linkOf: "" once it is over, and for anyone but who asked.
+func (s *Server) linkOf(e tenant.Entry, account string) string {
+	if e.Link == "" || e.Account != account || e.LinkUntil == nil || !s.Now().Before(*e.LinkUntil) {
+		return ""
+	}
+	return e.Link
 }
 
 func actionResult(e tenant.Entry) *flash {
@@ -52,34 +79,49 @@ func actionResult(e tenant.Entry) *flash {
 		return &flash{Tone: "warn", Text: m("Cette demande n'a pas pu être suivie jusqu'au bout. Regardez l'état de votre serveur avant de recommencer.")}
 	case e.State != tenant.EntryDone:
 		return &flash{Tone: "bad", Text: m(e.Message)}
-	case e.Message == tenant.RestartNotSeen, e.Message == tenant.RestartStopped:
+	}
+	switch e.Message {
+	case tenant.RestartNotSeen, tenant.RestartStopped, tenant.RestartDown, tenant.BackupUnsure, tenant.RestoreOff, tenant.RestoreNotUp, tenant.RestoreUnsure:
 		return &flash{Tone: "warn", Text: m(e.Message)}
 	}
 	return &flash{Tone: "ok", Text: m(e.Message)}
 }
 
-// sendRestart leaves a restart to the console. The status is 0 when it was
+// sendAction leaves an action to the console. The status is 0 when it was
 // left; otherwise err is for the customer.
-func (s *Server) sendRestart(r *http.Request, set tenant.Settings, a tenant.Access, sv tenant.Service, by string) (tenant.Entry, int, error) {
+func (s *Server) sendAction(r *http.Request, set tenant.Settings, a tenant.Access, action string, sv tenant.Service, backup, by string) (tenant.Entry, int, error) {
 	ctx, now := r.Context(), s.Now().UTC().Truncate(time.Millisecond)
-	if !set.Restart || !sv.CanRestart() {
-		return tenant.Entry{}, http.StatusConflict, errNotOffered
+	if !tenant.Actions[action].Allowed(set) || !sv.CanAct() {
+		return tenant.Entry{}, http.StatusConflict, errors.New(tenant.Actions[action].Refused)
 	}
-	e := tenant.Entry{ID: tenant.NewID(), Customer: a.Customer, Form: tenant.ActionRestart, Lang: s.langOf(r), Account: a.Account, Access: a.ID, Service: sv.ID,
+	e := tenant.Entry{ID: tenant.NewID(), Customer: a.Customer, Form: action, Lang: s.langOf(r), Account: a.Account, Access: a.ID, Service: sv.ID, Backup: backup,
 		State: tenant.EntryWaiting, CreatedAt: now, ExpiresAt: now.Add(tenant.EntryTTL)}
 	day, err := s.Store.ActionsOf(ctx, a.Customer)
 	if err == nil {
-		if err := tenant.MayRestart(day, "", sv.ID, now); err != nil {
+		if err := tenant.MayAct(day, "", action, sv.ID, now); err != nil {
 			return e, http.StatusTooManyRequests, err
 		}
-		err = s.audited(r, a.Account, "client.restart", a.Customer, "service "+sv.Name+by, func(ctx context.Context) error { return s.Store.SendEntry(ctx, e) })
+		detail := "service " + sv.Name
+		if backup != "" {
+			detail += ", sauvegarde " + backup
+		}
+		err = s.audited(r, a.Account, auditNames[action], a.Customer, detail+by, func(ctx context.Context) error { return s.Store.SendEntry(ctx, e) })
 	}
 	if err != nil {
-		s.Logf("portal: restart (are the rights of deploy/mongo-portal.js up to date?): %v", err)
+		s.Logf("portal: %s (are the rights of deploy/mongo-portal.js up to date?): %v", action, err)
 		return e, http.StatusServiceUnavailable, errEntries
 	}
 	return e, 0, nil
 }
+
+var auditNames = map[string]string{
+	tenant.ActionRestart:  "client.restart",
+	tenant.ActionBackup:   "client.backup",
+	tenant.ActionRestore:  "client.restore",
+	tenant.ActionDownload: "client.download",
+}
+
+const noService = "Ce service n'existe pas, ou n'est pas compris dans votre accès."
 
 func (s *Server) serviceRestart(w http.ResponseWriter, r *http.Request, v *visit) {
 	if v.view != nil {
@@ -88,19 +130,126 @@ func (s *Server) serviceRestart(w http.ResponseWriter, r *http.Request, v *visit
 			if !v.access.Can(tenant.SecServices) {
 				page = "/"
 			}
-			if r.PostFormValue("confirmation") != "oui" {
-				s.redirect(w, r, v, page, &flash{Tone: "bad", Text: m("Cochez la case pour donner votre accord")})
-				return
-			}
-			e, code, err := s.sendRestart(r, v.set, v.access, sv, "")
-			if code != 0 {
-				s.redirect(w, r, v, page, &flash{Tone: "bad", Text: m(err.Error())})
-				return
-			}
-			s.waitEntry(r.Context(), e)
-			s.redirect(w, r, v, page, nil)
+			s.act(w, r, v, tenant.ActionRestart, sv, "", page)
 			return
 		}
 	}
-	s.render(w, r, http.StatusNotFound, "error", v, page{Title: "Page introuvable", Nav: "services", Data: "Ce service n'existe pas, ou n'est pas compris dans votre accès."})
+	s.render(w, r, http.StatusNotFound, "error", v, page{Title: "Page introuvable", Nav: "services", Data: noService})
+}
+
+// act leaves the action, then shows page.
+func (s *Server) act(w http.ResponseWriter, r *http.Request, v *visit, action string, sv tenant.Service, backup, page string) {
+	if (action == tenant.ActionRestart || action == tenant.ActionRestore) && r.PostFormValue("confirmation") != "oui" {
+		s.redirect(w, r, v, page, &flash{Tone: "bad", Text: m("Cochez la case pour donner votre accord")})
+		return
+	}
+	e, code, err := s.sendAction(r, v.set, v.access, action, sv, backup, "")
+	if code != 0 {
+		s.redirect(w, r, v, page, &flash{Tone: "bad", Text: m(err.Error())})
+		return
+	}
+	s.waitEntry(r.Context(), e)
+	s.redirect(w, r, v, page, nil)
+}
+
+// --- backups -------------------------------------------------------------------
+
+type backupRow struct {
+	tenant.Backup
+	Open bool // it has a page: something can be done of it
+}
+
+type backupsOf struct {
+	tenant.Service
+	List []backupRow
+	More bool // than List
+	Make bool // the button
+	Now  actionState
+}
+
+func (s *Server) backups(w http.ResponseWriter, r *http.Request, v *visit) {
+	var out []backupsOf
+	make, open := may(v.set, v.access, tenant.ActionBackup), may(v.set, v.access, tenant.ActionRestore) || may(v.set, v.access, tenant.ActionDownload)
+	var day []tenant.Entry
+	if make || open {
+		day = s.actionsOf(r.Context(), v.access.Customer)
+	}
+	for _, sv := range v.list() {
+		b := backupsOf{Service: sv, Make: make && sv.CanAct(), More: len(sv.Backups.List) > backupsShown}
+		b.Now = s.lastOf(day, sv, v.acc.ID, func(e tenant.Entry) bool { return e.Form != tenant.ActionRestart && may(v.set, v.access, e.Form) })
+		b.Now.Page = "/sauvegardes?a=" + b.Now.At.Format("150405") + "#" + sv.ID
+		for _, x := range sv.Backups.List[:min(len(sv.Backups.List), backupsShown)] {
+			b.List = append(b.List, backupRow{x, open && x.ID != "" && sv.CanAct()})
+		}
+		out = append(out, b)
+	}
+	s.render(w, r, http.StatusOK, "backups", v, page{Title: "Mes sauvegardes", Desc: "Ce qui est sauvegardé, depuis quand, et ce qui a échoué.", Nav: "backups", Data: out})
+}
+
+func (s *Server) backupMake(w http.ResponseWriter, r *http.Request, v *visit) {
+	if v.view != nil {
+		if sv, ok := v.view.Service(r.PathValue("id")); ok {
+			page := "/"
+			if v.access.Can(tenant.SecBackups) {
+				page = "/sauvegardes#" + sv.ID
+			}
+			s.act(w, r, v, tenant.ActionBackup, sv, "", page)
+			return
+		}
+	}
+	s.render(w, r, http.StatusNotFound, "error", v, page{Title: "Page introuvable", Nav: "backups", Data: noService})
+}
+
+type backupData struct {
+	Service           tenant.Service
+	Backup            tenant.Backup
+	Restore, Download bool
+	Now               actionState
+}
+
+// aBackup finds the backup of a page: nil when it is not theirs.
+func aBackup(v *visit, r *http.Request) *backupData {
+	if v.view == nil {
+		return nil
+	}
+	sv, ok := v.view.Service(r.PathValue("id"))
+	b, found := sv.Backup(r.PathValue("backup"))
+	if !ok || !found {
+		return nil
+	}
+	return &backupData{Service: sv, Backup: b, Restore: may(v.set, v.access, tenant.ActionRestore) && sv.CanAct(), Download: may(v.set, v.access, tenant.ActionDownload) && sv.CanAct()}
+}
+
+func (s *Server) backupPage(w http.ResponseWriter, r *http.Request, v *visit) {
+	d := aBackup(v, r)
+	if d == nil {
+		s.noBackup(w, r, v)
+		return
+	}
+	if d.Restore || d.Download {
+		d.Now = s.lastOf(s.actionsOf(r.Context(), v.access.Customer), d.Service, v.acc.ID, func(e tenant.Entry) bool {
+			return e.Backup == d.Backup.ID && may(v.set, v.access, e.Form)
+		})
+	}
+	d.Now.Page = r.URL.Path
+	s.render(w, r, http.StatusOK, "backup", v, page{Title: d.Service.Name, Literal: true, Nav: "backups", Data: d})
+}
+
+func (s *Server) noBackup(w http.ResponseWriter, r *http.Request, v *visit) {
+	s.render(w, r, http.StatusNotFound, "error", v, page{Title: "Page introuvable", Nav: "backups", Data: "Cette sauvegarde n'existe plus, ou n'est pas comprise dans votre accès."})
+}
+
+func (s *Server) backupAct(action string) func(http.ResponseWriter, *http.Request, *visit) {
+	return func(w http.ResponseWriter, r *http.Request, v *visit) {
+		d := aBackup(v, r)
+		if d == nil {
+			s.noBackup(w, r, v)
+			return
+		}
+		page := "/"
+		if v.access.Can(tenant.SecBackups) {
+			page = "/sauvegardes/" + d.Service.ID + "/" + d.Backup.ID
+		}
+		s.act(w, r, v, action, d.Service, d.Backup.ID, page)
+	}
 }
