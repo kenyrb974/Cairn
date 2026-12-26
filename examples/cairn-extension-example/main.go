@@ -462,6 +462,9 @@ func portal(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*protoc
 		v.Blocks = append(v.Blocks, protocol.Block{Type: "table",
 			Columns: []string{fr("Service", "Service"), fr("Échéance", "Due"), fr("Dernière sauvegarde", "Last backup")}, Rows: rows})
 	}
+	if err := restartForm(ctx, c, p, v); err != nil {
+		return nil, err
+	}
 	var n contact // of this customer: the page cannot read those of the others
 	if _, err := c.Get(ctx, "contact", &n); err != nil {
 		return nil, err
@@ -475,6 +478,41 @@ func portal(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*protoc
 	return v, nil
 }
 
+// restartForm lets a customer ask for the restart of their server. Cairn, or
+// a person of the team, does it: this program never can.
+func restartForm(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams, v *protocol.View) error {
+	fr := func(fr, en string) string { return text(protocol.PageParams{Lang: p.Lang}, fr, en) }
+	var servers []protocol.Option
+	names := map[string]string{}
+	for _, s := range p.Customer.Services {
+		if s.Server != "" {
+			servers = append(servers, protocol.Option{Value: s.ID, Label: s.Name})
+			names[s.ID] = s.Name
+		}
+	}
+	if len(servers) == 0 {
+		return nil
+	}
+	v.Blocks = append(v.Blocks, protocol.Block{Type: "section", Text: fr("Redémarrer un serveur", "Restart a server")})
+	asked, err := c.Proposals(ctx) // of this customer only
+	if err != nil {
+		return err
+	}
+	if len(asked) > 0 {
+		states := map[string]string{"open": fr("En attente de notre équipe", "Waiting for our team"), "running": fr("En cours", "Under way"), "done": fr("Fait", "Done"),
+			"failed": fr("Échec", "Failed"), "refused": fr("Refusé", "Refused"), "expired": fr("Sans réponse", "No answer")}
+		rows := [][]string{}
+		for _, x := range asked[:min(len(asked), 5)] {
+			rows = append(rows, []string{names[x.Target], x.CreatedAt.Format("2006-01-02 15:04"), states[x.State]})
+		}
+		v.Blocks = append(v.Blocks, protocol.Block{Type: "table", Columns: []string{fr("Service", "Service"), fr("Demandé le (UTC)", "Asked on (UTC)"), fr("État", "State")}, Rows: rows})
+	}
+	v.Blocks = append(v.Blocks, protocol.Block{Type: "form", Form: &protocol.Form{Name: "restart", Button: fr("Redémarrer", "Restart"), Danger: true,
+		Confirm: fr("J'ai compris : les personnes connectées à ce serveur seront coupées.", "I understand: the people connected to this server will be cut off."),
+		Fields:  []protocol.Field{{Name: "service", Label: fr("Serveur", "Server"), Type: protocol.FieldSelect, Required: true, Options: servers}}}})
+	return nil
+}
+
 // contact is how a customer wants to be warned.
 type contact struct {
 	How   string `json:"how"`
@@ -485,6 +523,18 @@ type contact struct {
 // again right after, and the main program receives the event portal.form.
 func portalForm(ctx context.Context, c *sdk.Cairn, p protocol.PortalFormParams) (*protocol.FormResult, error) {
 	fr := func(fr, en string) string { return text(protocol.PageParams{Lang: p.Lang}, fr, en) }
+	if p.Form == "restart" {
+		got, err := c.Propose(ctx, protocol.ProposeParams{Action: protocol.ActionRestart, Target: p.Values["service"], Reason: fr("Demandé depuis l'espace client.", "Asked from the customer portal.")})
+		switch {
+		case sdk.Code(err) == protocol.CodeRateLimited:
+			return &protocol.FormResult{Tone: "warn", Message: fr("Il vient d'être redémarré. Attendez cinq minutes.", "It was restarted a moment ago. Wait five minutes.")}, nil
+		case err != nil:
+			return nil, err
+		case got.State == "running":
+			return &protocol.FormResult{Message: fr("Redémarrage lancé.", "Restart started.")}, nil
+		}
+		return &protocol.FormResult{Message: fr("Demande envoyée à notre équipe.", "Request sent to our team.")}, nil
+	}
 	n := contact{How: p.Values["how"], Phone: p.Values["phone"]}
 	if n.How == "phone" && n.Phone == "" {
 		return &protocol.FormResult{Errors: map[string]string{"phone": fr("Donnez votre numéro.", "Enter your number.")}}, nil

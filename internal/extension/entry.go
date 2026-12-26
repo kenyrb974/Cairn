@@ -142,11 +142,14 @@ func (s *Supervisor) runEntry(ctx context.Context, e tenant.Entry) (*protocol.Fo
 	defer release()
 	var res protocol.FormResult
 	err = s.forCustomer(ctx, ses.r, ext, e.Customer, time.Duration(1+len(portalLangs))*s.Timing.Call, func(c context.Context, one *session) error {
+		one.view.Store(view)
+		one.acting.Store(true)
 		first, cancel := context.WithTimeout(c, s.Timing.Call)
 		defer cancel()
 		if err := one.conn.call(first, protocol.MethodPortalForm, protocol.PortalFormParams{Lang: e.Lang, Customer: view.Protocol(e.Customer), Form: e.Form, Values: values}, &res); err != nil {
 			return err
 		}
+		one.acting.Store(false)
 		res.Path = nil // a customer has one page only
 		if err := checkResult(f, &res); err != nil {
 			return err

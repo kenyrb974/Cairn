@@ -10,10 +10,10 @@
     {{range $d.Open}}
     <tr>
       <td class="wrap"><span class="strong">{{.Label}}</span>{{with .Name}}<span class="sub">{{print .}}</span>{{end}}<span class="sub mono">{{print .Target}}</span></td>
-      <td class="wrap">{{print .Reason}}<span class="sub">{{print .From}}</span></td>
+      <td class="wrap">{{print .Reason}}<span class="sub">{{print .From}}{{with .Client}} · <span>Demandé par le client</span> {{print .}}{{end}}</span>{{with .Args}}<details class="small"><summary class="muted">Ce que l'extension transmet</summary><pre class="wrap">{{print .}}</pre></details>{{end}}</td>
       <td class="small">{{datetime .CreatedAt}}</td>
       <td class="small">{{date .ExpiresAt}}</td>
-      <td><div class="toolbar"><a class="btn btn-sm" href="{{.Review}}">Examiner</a><form method="post" action="/demandes/{{pathEsc .ID}}/refuser"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Refuser</button></form></div></td>
+      <td><div class="toolbar">{{if .Review}}<a class="btn btn-sm" href="{{.Review}}">Examiner</a>{{else}}<form method="post" action="/demandes/{{pathEsc .ID}}/approuver"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-sm" type="submit">Approuver</button></form>{{end}}<form method="post" action="/demandes/{{pathEsc .ID}}/refuser"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Refuser</button></form></div></td>
     </tr>
     {{end}}
     </tbody>
@@ -32,9 +32,9 @@
     {{range $d.Past}}
     <tr>
       <td class="wrap"><span class="strong">{{.Label}}</span>{{with .Name}}<span class="sub">{{print .}}</span>{{end}}<span class="sub mono">{{print .Target}}</span></td>
-      <td class="wrap">{{print .Reason}}<span class="sub">{{print .From}}</span></td>
+      <td class="wrap">{{print .Reason}}<span class="sub">{{print .From}}{{with .Client}} · <span>Demandé par le client</span> {{print .}}{{end}}</span>{{with .Args}}<details class="small"><summary class="muted">Ce que l'extension transmet</summary><pre class="wrap">{{print .}}</pre></details>{{end}}</td>
       <td class="small">{{datetime .CreatedAt}}</td>
-      <td>{{template "proposalState" .State}}{{with .DecidedBy}}<span class="sub">{{print .}}</span>{{end}}</td>
+      <td>{{template "proposalState" .State}}{{if .Auto}}<span class="sub">Permise d'avance, sans approbation</span>{{end}}{{with .DecidedBy}}<span class="sub">{{print .}}</span>{{end}}</td>
     </tr>
     {{end}}
     </tbody>

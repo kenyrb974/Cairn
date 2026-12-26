@@ -26,6 +26,7 @@
     "tasks:schedule",
     "jobs:run",
     "alerts:publish",
+    "actions:propose",
     "ui:page",
     "ui:widget",
     "ui:form",

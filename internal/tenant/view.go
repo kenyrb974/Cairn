@@ -466,3 +466,25 @@ func firstOf(list ...string) string {
 	}
 	return ""
 }
+
+// ServerOf is the server of a service of the view, by the reference its
+// panel gives it. "" when it is not surely theirs, or when someone else has
+// a service on it too.
+func (v *View) ServerOf(inv *core.Inventory, id string) string {
+	s, ok := v.Service(id)
+	if !ok || s.Server == nil {
+		return ""
+	}
+	server := ""
+	for _, l := range inv.Links {
+		if l.Safe() && l.Service.String() == s.ref {
+			server = l.Server.String()
+		}
+	}
+	for _, l := range inv.Links {
+		if l.Safe() && l.Server.String() == server && !slices.ContainsFunc(v.Services, func(x Service) bool { return x.ref == l.Service.String() }) {
+			return ""
+		}
+	}
+	return server
+}

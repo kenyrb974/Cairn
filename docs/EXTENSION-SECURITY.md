@@ -6,7 +6,7 @@ Une extension est du code écrit par quelqu'un d'autre. Cairn part du principe q
 
 La base MongoDB, les jetons des systèmes connectés, `cairn.env`, `cairn.key`, la comptabilité, les comptes, les sessions, les jetons d'API,
 les réglages et les données d'une autre extension, le socket Docker, les droits root. Aucune permission ne les donne.
-Elle ne peut rien modifier dans tes systèmes par Cairn. Avec `actions:propose`, elle peut seulement demander à une personne de suspendre, réactiver ou redémarrer.
+Elle ne peut rien modifier dans tes systèmes par Cairn. Avec `actions:propose`, elle peut seulement demander à une personne de suspendre, réactiver ou redémarrer. Un administrateur peut permettre d'avance les redémarrages : c'est alors Cairn qui les fait, comme d'habitude.
 
 ## Les barrières
 
@@ -21,7 +21,7 @@ Elle ne peut rien modifier dans tes systèmes par Cairn. Avec `actions:propose`,
 6. **Vers l'extérieur.** Cairn fait la requête et contrôle l'adresse réellement jointe : un nom public ne peut pas mener au réseau interne, et l'adresse des métadonnées des hébergeurs est toujours refusée.
 7. **À l'affichage.** Elle rend du texte, jamais du HTML. La console n'exécute aucun script.
 8. **Pour les personnes.** Une page ou une réponse d'API n'est montrée qu'à qui peut déjà lire les mêmes domaines.
-9. **Avant une action proposée.** Seuls ceux qui ont déjà le droit de faire l'action voient la demande. Approuver, c'est faire l'action soi-même : plan relu, identifiant retapé, journal d'audit.
+9. **Avant une action proposée.** Seuls ceux qui ont déjà le droit de faire l'action voient la demande. Approuver, c'est faire l'action soi-même : plan relu, identifiant retapé, journal d'audit. Permise d'avance, l'action passe par la même file, avec un nombre par heure et une pause de cinq minutes par serveur ; l'autorisation est relue juste avant. Un client ne peut viser que son serveur, et seulement en envoyant un formulaire.
 10. **Entre les clients.** La page de l'espace client est préparée par un programme lancé pour un seul client, qui ne reçoit que ses données et perd toutes les permissions sauf `network:...`. Avec `portal:form`, il garde un stockage limité aux clés de ce client. Un formulaire passe par la base : l'espace client l'y dépose, la console le relit, le contrôle avec la page de ce client et le donne une seule fois au programme. La page est enregistrée sous ce client par Cairn, jamais d'après ce que répond l'extension.
 11. **Pour les messages d'autres logiciels.** Une adresse n'existe que si un administrateur la crée. Son secret de 256 bits n'est gardé que sous forme d'empreinte ; adresse fausse, fermée ou inconnue donnent la même réponse. Taille et débit sont limités.
 12. **Entre extensions.** Un événement n'arrive qu'à une extension qui peut lire au moins les mêmes domaines que celle qui l'envoie, à la mise en file et encore à la livraison.
@@ -42,6 +42,7 @@ Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suit
 - **Ce qu'un client envoie n'est pas sûr**, même contrôlé : une extension qui s'en sert dans son programme principal doit le traiter comme un texte écrit par un inconnu.
 - **Avec `portal:page` et un `network:...`**, l'extension peut envoyer les données d'un client à ce nom et afficher ce qu'il répond : l'isolation entre clients dépend alors aussi de ce service. Sans isolation (Windows, `allow_unconfined`), le programme pourrait aussi lire ailleurs sur la machine.
 - L'isolation a été essayée sous Linux amd64, dont dans un conteneur Docker sans droits et en lecture seule. Elle a aussi été vérifiée sous l'unité systemd fournie (Debian 13, noyau 6.12, amd64). Pas encore sous arm64. Sous Windows, les tests automatiques passent, sans isolation.
+- **Permettre les redémarrages d'avance, c'est laisser l'extension couper des serveurs**, dans la limite choisie. Commence par un petit nombre ; décocher la case ou révoquer l'extension l'arrête tout de suite.
 
 ## Vérifier
 
@@ -71,6 +72,7 @@ CAIRN_TEST_SANDBOX=required go test ./internal/extension/...   # avec un compte 
 | 15 | Désinstallation propre | `TestLifeCycle` |
 | 16 | Isolation entre deux extensions | `TestStorageIsIsolated`, `TestConfinement` |
 | 16 bis | Isolation entre deux clients | `TestPortalPagesAreApart`, `TestPortalForms` |
+| 16 ter | Action d'un client, permise d'avance ou non | `TestCustomersAct`, `TestActionsInAdvance` |
 | 17 | Événements | `TestEventsAndTasks`, `TestDiff`, `TestExample` |
 | 18 | Secrets hors d'atteinte | `TestConfinement`, `TestConfigure` |
 | 19 | Fonctions existantes intactes | la suite complète, `TestRolesOnEveryPage` |

@@ -64,7 +64,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 - Fait : événements des extensions gardés dans la base, repris après un arrêt, mis de côté après quatre échecs et renvoyés à la demande.
 - Fait : opérations longues en parallèle, avec limites, priorités et réservation des serveurs. Deux copies simultanées : tests automatiques seulement, jamais essayé sur de vrais panels.
 - Fait : travaux longs lancés par une extension, avec avancement, arrêt et reprise. Tests automatiques et démonstration ; aucune extension réelle ne s'en sert encore.
-- Fait : composants de pages (graphiques, tableaux triables avec recherche, onglets, avancement, confirmation). Formulaires d'extensions dans l'espace client, avec un stockage par client (essayés avec des données fictives). Reste : une seule page par extension pour un client.
+- Fait : composants de pages (graphiques, tableaux triables avec recherche, onglets, avancement, confirmation). Formulaires d'extensions dans l'espace client, avec un stockage par client (essayés avec des données fictives). Actions permises d'avance avec un nombre par heure, et redémarrage demandé par un client pour son serveur (essayés avec des données fictives). Reste : une seule page par extension pour un client.
 - Fait avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), contrat v1.
 
 ## Extensions : prévu plus tard

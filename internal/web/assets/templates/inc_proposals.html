@@ -3,10 +3,11 @@
   <header class="card-head"><h2>Demande d'une extension</h2><a class="muted small" href="/demandes">Voir les demandes</a></header>
   <dl class="facts facts-wide">
     <div><dt>Extension</dt><dd>{{print .From}}</dd></div>
+    {{with .Client}}<div><dt>Demandé par le client</dt><dd class="mono">{{print .}}</dd></div>{{end}}
     <div><dt>Demandée</dt><dd>{{datetime .CreatedAt}}</dd></div>
     <div><dt>Motif donné par l'extension</dt><dd>{{print .Reason}}</dd></div>
   </dl>
 </section>
 {{end}}
 
-{{define "proposalState"}}{{if eq . "done"}}<span class="badge badge-ok">Faite</span>{{else if eq . "failed"}}<span class="badge badge-bad">Approuvée, puis échec</span>{{else if eq . "refused"}}<span class="badge badge-muted">Refusée</span>{{else}}<span class="badge badge-muted">Sans réponse, close</span>{{end}}{{end}}
+{{define "proposalState"}}{{if eq . "done"}}<span class="badge badge-ok">Faite</span>{{else if eq . "running"}}<span class="badge badge-info">En cours</span>{{else if eq . "failed"}}<span class="badge badge-bad">Échec</span>{{else if eq . "refused"}}<span class="badge badge-muted">Refusée</span>{{else}}<span class="badge badge-muted">Sans réponse, close</span>{{end}}{{end}}

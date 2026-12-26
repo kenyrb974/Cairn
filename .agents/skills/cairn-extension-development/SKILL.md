@@ -16,7 +16,7 @@ des lignes JSON-RPC 2.0 sur l'entrée et la sortie standard (contrat `v1`). Elle
 | Page, bloc du tableau de bord, réponse d'API, réaction à un événement, travail régulier | extension |
 | Page pour les clients, dans l'espace client | extension avec `portal:page`, un programme lancé par client |
 | Import, export, rapport : plus de quelques secondes | extension avec `jobs:run`, suivie dans « Opérations » |
-| Faire suspendre, réactiver ou redémarrer | extension avec `actions:propose` : elle demande, une personne fait l'action |
+| Faire suspendre, réactiver ou redémarrer | extension avec `actions:propose` : elle demande, une personne décide, ou un administrateur l'a permis d'avance (redémarrage) |
 | Agir seule sur un système, lire la comptabilité ou les comptes | impossible par extension : aucune permission n'existe |
 | Outil externe qui interroge Cairn | API `/api/v1` (`cairn-core`) |
 

@@ -110,6 +110,20 @@
 </section>
 {{end}}
 
+{{if $d.Automatic}}
+<section class="card form-card" id="actions">
+  <header class="card-head"><h2>Actions sans approbation</h2></header>
+  <form class="form" method="post" action="/systeme/extensions/{{$d.ID}}/actions">{{template "csrf" $}}
+    <fieldset class="checks"><legend class="field-label">Ce que Cairn fait tout de suite quand cette extension ou un de ses clients le demande</legend>
+      {{range $d.Automatic}}<label class="check"><input type="checkbox" name="action" value="{{.Name}}"{{if .On}} checked{{end}}><span>{{.Label}}</span></label>{{end}}
+    </fieldset>
+    <label class="field"><span class="field-label">Actions par heure, au plus</span><input type="number" name="par_heure" min="1" max="{{$d.AutoMax}}" value="{{$d.AutoPerHour}}" required></label>
+    <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>
+  </form>
+  <p class="hint">{{icon "lock"}}<span>Rien n'est coché au départ : chaque demande attend une personne. Au-delà du nombre par heure, elles attendent aussi. Un client n'agit que sur son propre serveur. Une suspension demande toujours une personne.</span></p>
+</section>
+{{end}}
+
 {{if $d.Settings}}
 <section class="card form-card" id="reglages">
   <header class="card-head"><h2>Réglages</h2></header>

@@ -3,8 +3,11 @@ package extension
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -105,5 +108,95 @@ func TestMayPropose(t *testing.T) {
 		if MayPropose(tc.e) != tc.want {
 			t.Errorf("%+v: want %v", tc.e, tc.want)
 		}
+	}
+}
+
+// A customer asks from their page, for their own server only, and an
+// administrator may let Cairn do it at once.
+func TestCustomersAct(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	b.customers()
+	var acted []store.Proposal
+	var mu sync.Mutex
+	b.sup.Act = func(_ context.Context, p store.Proposal) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if acted = append(acted, p); p.Customer == bob {
+			return "", errors.New("the panel refused")
+		}
+		return "seen", nil
+	}
+	id := b.running("entries-act", perms(PermInfra, PermPropose), forms, withJobs)
+	mine := func(customer string) string { return b.pages(customer)[0].Views["fr"].Blocks[0].Text }
+
+	// Each their own server, by the name they know it by; a server by its
+	// reference, or a suspension, never.
+	if e := b.send(id, alice, "order", order("restart")); e.Message != fmt.Sprintf("open,true,0 ,false,%d", protocol.CodeNotFound) {
+		t.Fatalf("%+v", e)
+	}
+	if e := b.send(id, alice, "order", order("suspend")); !strings.HasPrefix(e.Message, ",false,-32002") {
+		t.Errorf("suspension: %+v", e)
+	}
+	if got := mine(alice); got != "mine=-32002 <nil> server.restart:open:true" {
+		t.Errorf("page of Alice: %s", got)
+	}
+	if got := mine(bob); got != "mine=-32002 <nil>" {
+		t.Errorf("page of Bob: %s", got)
+	}
+	list, _ := b.st.Proposals(t.Context(), id, 10)
+	if len(list) != 1 || list[0].Target != "pterodactyl:eu:1" || list[0].Customer != alice || list[0].Auto {
+		t.Fatalf("%+v", list)
+	}
+	if err := b.st.DecideProposal(t.Context(), list[0].ID, store.ProposalDone, "keny", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	// Allowed in advance: at once, and the customer sees the outcome.
+	if err := b.a.SetAuto(t.Context(), "keny", id, []string{store.ProposeSuspend}, 5); err == nil {
+		t.Error("suspensions without a person")
+	}
+	if err := b.a.SetAuto(t.Context(), "keny", id, []string{store.ProposeRestart, store.ProposeJob}, 3); err != nil {
+		t.Fatal(err)
+	}
+	if e := b.send(id, alice, "order", order("restart")); !strings.HasPrefix(e.Message, "running,true,0") {
+		t.Errorf("allowed: %+v", e)
+	}
+	b.until("the outcome", func() bool { return strings.HasPrefix(mine(alice), "mine=-32002 <nil> server.restart:done:true") })
+	b.send(id, bob, "order", order("restart"))
+	b.until("the failure", func() bool { return mine(bob) == "mine=-32002 <nil> server.restart:failed:true" })
+	mu.Lock()
+	if len(acted) != 2 || acted[0].Target != "pterodactyl:eu:1" || acted[1].Target != "pterodactyl:eu:2" {
+		t.Errorf("acted: %+v", acted)
+	}
+	mu.Unlock()
+	if e := b.send(id, alice, "order", order("restart")); !strings.HasPrefix(e.Message, fmt.Sprintf(",false,%d", protocol.CodeRateLimited)) {
+		t.Errorf("twice in a row: %+v", e)
+	}
+	// Its own work, started once; then the hour is used up and a person decides.
+	if e := b.send(id, alice, "order", order("work")); !strings.HasPrefix(e.Message, "done,true,0") {
+		t.Errorf("work: %+v", e)
+	}
+	b.until("the work", func() bool {
+		jobs, _ := b.st.Jobs(t.Context(), 10)
+		return slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Subject == id+"/copy/"+alice && j.State == store.JobDone })
+	})
+	if e := b.send(id, bob, "order", order("work")); !strings.HasPrefix(e.Message, "open,true,0") {
+		t.Errorf("above the limit: %+v", e)
+	}
+	// What is no longer allowed is not done, even if it was waiting.
+	p := store.Proposal{ID: "late", Extension: id, Action: store.ProposeRestart, Target: "pterodactyl:eu:1", State: store.ProposalRunning, Auto: true, CreatedAt: time.Now()}
+	if err := b.st.AddProposal(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.a.SetAuto(t.Context(), "keny", id, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.sup.runAction(t.Context(), "late", func(string) {}); err == nil {
+		t.Error("done although it was taken back")
+	}
+	if p, _ = b.st.ProposalByID(t.Context(), "late"); p.State != store.ProposalFailed {
+		t.Errorf("left %s", p.State)
 	}
 }
