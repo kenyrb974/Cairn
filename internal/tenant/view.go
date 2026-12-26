@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -62,9 +63,13 @@ func (ix *Index) UnmarshalJSON(b []byte) error {
 }
 
 // NewIndex prepares an inventory. manual are the hostnames attached to a
-// service by hand (hostname -> SourceRef string).
-func NewIndex(inv *core.Inventory, manual map[string]string) *Index {
+// service by hand (hostname -> SourceRef string), panels the addresses
+// customers reach the panels at.
+func NewIndex(inv *core.Inventory, manual map[string]string, panels []Panel) *Index {
 	src := newSource(inv, manual)
+	for _, p := range panels {
+		src.panels[p.Source] = p.URL
+	}
 	ix := &Index{d: indexData{Format: indexFormat, At: inv.CollectedAt, Partial: len(inv.Errors) > 0}}
 	for _, c := range inv.Customers {
 		ix.d.Customers = append(ix.d.Customers, indexCustomer{Ref: c.Ref.String(), Name: firstOf(c.Name, c.Email), Email: emailHash(c.Email)})
@@ -93,12 +98,13 @@ type source struct {
 	servers   map[string]core.Server
 	links     map[string]core.Link       // safe ones, by service
 	customers map[string]bool            // by reference
+	panels    map[string]string          // public address, by Panel.Source
 	emails    map[string][]core.Customer // by system, instance and address
 }
 
 func newSource(inv *core.Inventory, manual map[string]string) *source {
 	src := &source{hosts: map[string][]core.Host{}, backups: map[string][]core.Backup{}, coverage: map[string]core.BackupCoverage{},
-		servers: map[string]core.Server{}, links: map[string]core.Link{}, customers: map[string]bool{}, emails: map[string][]core.Customer{}}
+		servers: map[string]core.Server{}, links: map[string]core.Link{}, customers: map[string]bool{}, panels: map[string]string{}, emails: map[string][]core.Customer{}}
 	for _, c := range inv.Customers {
 		src.customers[c.Ref.String()] = true
 		if h := emailHash(c.Email); h != "" {
@@ -186,6 +192,7 @@ type Server struct {
 	Name      string
 	Suspended bool
 	Addresses []string // public ones
+	PanelURL  string   `json:",omitempty"` // its page in the panel; "" when the hoster gave no address
 }
 
 type Host struct {
@@ -293,7 +300,7 @@ func (src *source) service(s core.Service) (out Service, maxAge time.Duration) {
 	if !ok {
 		return out, 0
 	}
-	out.Server = &Server{Name: srv.Name, Suspended: srv.Suspended, Addresses: publicAddresses(srv)}
+	out.Server = &Server{Name: srv.Name, Suspended: srv.Suspended, Addresses: publicAddresses(srv), PanelURL: src.panelURL(srv)}
 	key := srv.Ref.String()
 	c := src.coverage[key]
 	out.Backups.Known = c.Covered
@@ -306,6 +313,19 @@ func (src *source) service(s core.Service) (out Service, maxAge time.Duration) {
 	}
 	slices.SortStableFunc(out.Backups.List, func(a, b Backup) int { return b.At.Compare(a.At) })
 	return out, c.MaxAge
+}
+
+var panelUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f-]{27}$`)
+
+// panelURL is the page of a server in its panel. Pterodactyl and Pelican
+// name it there by the start of its uuid, which opens nothing by itself:
+// the panel asks who is there.
+func (src *source) panelURL(s core.Server) string {
+	base, uuid := src.panels[PanelSource(s)], strings.ToLower(s.UUID)
+	if base == "" || !panelUUID.MatchString(uuid) {
+		return ""
+	}
+	return base + "/server/" + uuid[:8]
 }
 
 func publicAddresses(s core.Server) []string {

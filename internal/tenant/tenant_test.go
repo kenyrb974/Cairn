@@ -64,7 +64,7 @@ func dump(t *testing.T, v any) string {
 }
 
 func TestViewHoldsOnlyWhatIsTheirs(t *testing.T) {
-	ix := tenant.NewIndex(inventory(), nil)
+	ix := tenant.NewIndex(inventory(), nil, nil)
 	alice, err := ix.View(owner("1"), now)
 	if err != nil || len(alice.Services) != 1 {
 		t.Fatalf("alice: %+v, %v", alice, err)
@@ -100,7 +100,7 @@ func TestStoredIndex(t *testing.T) {
 	inv := inventory()
 	inv.Services = append(inv.Services, core.Service{Ref: ref("clientxcms", "300"), CustomerID: "gone", Name: "nobody-s"})
 	inv.Tunnels = []core.Tunnel{{Ref: ref("cloudflare", "t"), Name: "tunnel-secret", RoutesRead: true, Routes: []core.TunnelRoute{{Hostname: "play.example.org", Service: "http://10.9.9.9:80"}}}}
-	ix := tenant.NewIndex(inv, map[string]string{"play.example.org": "clientxcms:main:100"})
+	ix := tenant.NewIndex(inv, map[string]string{"play.example.org": "clientxcms:main:100"}, []tenant.Panel{{Source: "pterodactyl:main", URL: "https://panel.example.com"}})
 	raw := dump(t, ix)
 	for _, secret := range []string{"@example.net", "10.0.0.5", "10.9.9.9", "100.64", "node-paris", "secret-bucket", "tunnel-secret", "pterodactyl", "srv-bob", "nobody-s"} {
 		if strings.Contains(raw, secret) {
@@ -133,7 +133,7 @@ func TestStoredIndex(t *testing.T) {
 }
 
 func TestUnknownCustomerSeesNothing(t *testing.T) {
-	ix := tenant.NewIndex(inventory(), nil)
+	ix := tenant.NewIndex(inventory(), nil, nil)
 	for _, c := range []string{"", "1", "clientxcms:main:3", "clientxcms:other:1", "whmcs:main:1"} {
 		a := owner("1")
 		a.Customer = c
@@ -147,7 +147,7 @@ func TestUnknownCustomerSeesNothing(t *testing.T) {
 // inventories read by an older version, and only when it is not shared.
 func TestOwnership(t *testing.T) {
 	count := func(inv *core.Inventory, c string) int {
-		v, err := tenant.NewIndex(inv, nil).View(owner(c), now)
+		v, err := tenant.NewIndex(inv, nil, nil).View(owner(c), now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -182,7 +182,7 @@ func TestOwnership(t *testing.T) {
 func TestCollaboratorRights(t *testing.T) {
 	inv := inventory()
 	inv.Services = append(inv.Services, core.Service{Ref: ref("clientxcms", "101"), CustomerID: "1", Name: "web-alice"})
-	ix := tenant.NewIndex(inv, nil)
+	ix := tenant.NewIndex(inv, nil, nil)
 	a := owner("1")
 	a.Rights = tenant.Rights{Sections: []string{tenant.SecBackups}, Services: []string{"clientxcms:main:101", "clientxcms:main:200"}}
 	v, err := ix.View(a, now)
@@ -200,7 +200,7 @@ func TestHostNames(t *testing.T) {
 	inv.Services[1].Name = "alice.example.org"
 	inv.Tunnels = nil
 	manual := map[string]string{"play.alice.example.org": "clientxcms:main:100"}
-	ix := tenant.NewIndex(inv, manual)
+	ix := tenant.NewIndex(inv, manual, nil)
 	bob, _ := ix.View(owner("2"), now)
 	if len(bob.Services[0].Hosts) != 0 {
 		t.Errorf("Bob: %+v", bob.Services[0].Hosts)
@@ -312,7 +312,7 @@ func TestTypedInTheConsole(t *testing.T) {
 			typed("vps-bob", "clientxcms:main:2", "pterodactyl:main:10")}, // the server of Alice, already linked by the billing system
 	})
 	inv.Services[len(inv.Services)-1].CustomerID = "1" // a number is not that of a typed service
-	ix := tenant.NewIndex(inv, nil)
+	ix := tenant.NewIndex(inv, nil, nil)
 	for customer, want := range map[string]string{jean.String(): "site-jean", twin.String(): "", "clientxcms:main:1": "mc-alice extra-alice", "clientxcms:main:2": "mc-bob vps-bob"} {
 		a := owner("1")
 		a.Customer = customer
@@ -333,5 +333,64 @@ func TestTypedInTheConsole(t *testing.T) {
 		if out := dump(t, v); strings.Contains(out, "internal note") || strings.Contains(out, "manual:") {
 			t.Errorf("internal data in the view: %s", out)
 		}
+	}
+}
+
+// The link to the panel: only with an address given by the hoster, only
+// for a server that is surely theirs, and nothing of the source in it.
+func TestPanelURL(t *testing.T) {
+	const uuid = "1a7ce997-259b-452e-8b4e-cecc464142ca"
+	panels := []tenant.Panel{{Source: "pterodactyl:main", URL: "https://panel.example.com"}}
+	first := func(inv *core.Inventory, panels []tenant.Panel) string {
+		t.Helper()
+		v, err := tenant.NewIndex(inv, nil, panels).View(owner("1"), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := v.Services[0].Server; s != nil {
+			return s.PanelURL
+		}
+		return "no server"
+	}
+	with := func(uuid string) *core.Inventory {
+		inv := inventory()
+		for i := range inv.Servers {
+			inv.Servers[i].UUID = uuid
+		}
+		return inv
+	}
+	if got := first(with(uuid), panels); got != "https://panel.example.com/server/1a7ce997" {
+		t.Errorf("link: %q", got)
+	}
+	if got := first(with(uuid), nil); got != "" {
+		t.Errorf("no address set: %q", got)
+	}
+	if got := first(with(uuid), []tenant.Panel{{Source: "pterodactyl:other", URL: "https://x.example.com"}}); got != "" {
+		t.Errorf("another panel: %q", got)
+	}
+	for _, bad := range []string{"", "../admin", "1a7ce997", "1a7ce997/../../admin-------------------"} {
+		if got := first(with(bad), panels); got != "" {
+			t.Errorf("uuid %q: %q", bad, got)
+		}
+	}
+	likely := with(uuid)
+	for i := range likely.Links {
+		likely.Links[i].Method = core.LinkProbable
+	}
+	if got := first(likely, panels); got == "https://panel.example.com/server/1a7ce997" {
+		t.Error("a likely link gives the panel of someone else")
+	}
+}
+
+func TestPanelSettings(t *testing.T) {
+	for _, bad := range []string{"http://panel.example.com", "javascript:alert(1)", "https://panel.example.com?x=1", "https://panel.example.com?", "https://panel.example.com/#a", "https://u:p@panel.example.com"} {
+		s := tenant.Settings{Panels: []tenant.Panel{{Source: "pterodactyl:main", URL: bad}}}
+		if s.Validate() == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+	s := tenant.Settings{Panels: []tenant.Panel{{Source: "a", URL: " https://panel.example.com/ "}, {Source: "b", URL: " "}}}
+	if err := s.Validate(); err != nil || !reflect.DeepEqual(s.Panels, []tenant.Panel{{Source: "a", URL: "https://panel.example.com"}}) {
+		t.Errorf("%+v, %v", s.Panels, err)
 	}
 }

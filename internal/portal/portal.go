@@ -104,6 +104,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	}
 	s.targets = webkit.NewLimiter(1.0/30, 20)
 	s.hashing = make(chan struct{}, 4)
+	s.sessions.store, s.sessions.logf = s.Store, s.Logf
 	if bs, ok := s.Store.(branding.Store); ok && s.Brand == nil {
 		s.Brand = &branding.Live{Store: bs, Logf: s.Logf}
 	}
@@ -510,7 +511,7 @@ func (s *Server) brand(set tenant.Settings) string {
 
 func (s *Server) redirect(w http.ResponseWriter, r *http.Request, v *visit, to string, f *flash) {
 	if f != nil {
-		s.sessions.setFlash(v.sess.id, f)
+		s.sessions.setFlash(v.sess.id, f, s.Now())
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther)
 }

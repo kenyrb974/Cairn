@@ -19,6 +19,7 @@ type MemoryStore struct {
 	invites  []Invite
 	tokens   []Token
 	pages    []Page
+	sessions map[string]Session
 }
 
 func find[T any](list []T, match func(T) bool) (T, error) {
@@ -52,14 +53,14 @@ func (m *MemoryStore) PortalSettings(context.Context) (Settings, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s := m.settings
-	s.Providers = slices.Clone(s.Providers)
+	s.Providers, s.Panels = slices.Clone(s.Providers), slices.Clone(s.Panels)
 	return s, nil
 }
 
 func (m *MemoryStore) SavePortalSettings(_ context.Context, s Settings) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s.Providers = slices.Clone(s.Providers)
+	s.Providers, s.Panels = slices.Clone(s.Providers), slices.Clone(s.Panels)
 	m.settings = s
 	return nil
 }
@@ -257,5 +258,42 @@ func (m *MemoryStore) PrunePortalPages(_ context.Context, keep []string, before 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.pages = filter(m.pages, func(p Page) bool { return slices.Contains(keep, p.Extension) && !p.At.Before(before) })
+	return nil
+}
+
+func (m *MemoryStore) CreateClientSession(_ context.Context, s Session) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.sessions == nil {
+		m.sessions = map[string]Session{}
+	}
+	m.sessions[s.Hash] = s
+	return nil
+}
+
+func (m *MemoryStore) ClientSession(_ context.Context, hash string) (Session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sessions[hash]
+	if !ok {
+		return Session{}, store.ErrNotFound
+	}
+	return s, nil
+}
+
+func (m *MemoryStore) UpdateClientSession(_ context.Context, s Session) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.sessions[s.Hash]; !ok {
+		return store.ErrNotFound
+	}
+	m.sessions[s.Hash] = s
+	return nil
+}
+
+func (m *MemoryStore) DeleteClientSession(_ context.Context, hash string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.sessions, hash)
 	return nil
 }

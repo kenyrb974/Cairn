@@ -26,88 +26,6 @@ const (
 	maxFlows      = 20000 // anyone can start one
 )
 
-type session struct {
-	id, account, csrf string
-	stamp             string
-	access            string // the customer being looked at, when there are several
-	provider          string // Provider.Key of the external sign-in that opened it, "" for a password
-	created, seen     time.Time
-	flash             *flash
-}
-
-func (s *session) checks(csrf string) bool {
-	return subtle.ConstantTimeCompare([]byte(csrf), []byte(s.csrf)) == 1
-}
-
-// linkKey proves that a sign-in to link was asked from Mon compte. It is
-// not the CSRF token itself, since it travels in an address.
-func (s *session) linkKey(provider string) string {
-	return tenant.Hash("link|" + provider + "|" + s.csrf)
-}
-
-type sessions struct {
-	mu sync.Mutex
-	m  map[string]*session
-}
-
-func (ss *sessions) create(a tenant.Account, provider string, now time.Time) *session {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	if ss.m == nil {
-		ss.m = map[string]*session{}
-	}
-	for id, s := range ss.m {
-		if s.ended(now) {
-			delete(ss.m, id)
-		}
-	}
-	s := &session{id: webkit.Token(), account: a.ID, csrf: webkit.Token(), stamp: a.Stamp(), provider: provider, created: now, seen: now}
-	ss.m[s.id] = s
-	return s
-}
-
-func (s *session) ended(now time.Time) bool {
-	return now.Sub(s.seen) > sessionIdle || now.Sub(s.created) > sessionMax
-}
-
-// get returns a copy.
-func (ss *sessions) get(id string, now time.Time) *session {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	s, ok := ss.m[id]
-	if !ok {
-		return nil
-	}
-	if s.ended(now) {
-		delete(ss.m, id)
-		return nil
-	}
-	s.seen = now
-	c := *s
-	return &c
-}
-
-func (ss *sessions) change(id string, f func(*session)) {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	if s, ok := ss.m[id]; ok {
-		f(s)
-	}
-}
-
-func (ss *sessions) setFlash(id string, f *flash) { ss.change(id, func(s *session) { s.flash = f }) }
-
-func (ss *sessions) takeFlash(id string) (f *flash) {
-	ss.change(id, func(s *session) { f, s.flash = s.flash, nil })
-	return f
-}
-
-func (ss *sessions) drop(id string) {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	delete(ss.m, id)
-}
-
 // signedIn finds the session of a request and reads its account again.
 // Nil without an open session. A session opened by an external sign-in
 // ends when this sign-in is unlinked, or its provider removed.
@@ -116,9 +34,9 @@ func (s *Server) signedIn(r *http.Request, set tenant.Settings) (*session, tenan
 	if err != nil {
 		return nil, tenant.Account{}, nil
 	}
-	sess := s.sessions.get(c.Value, s.Now())
-	if sess == nil {
-		return nil, tenant.Account{}, nil
+	sess, err := s.sessions.get(r.Context(), c.Value, s.Now())
+	if sess == nil || err != nil {
+		return nil, tenant.Account{}, err
 	}
 	acc, err := s.Store.ClientByID(r.Context(), sess.account)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -126,7 +44,7 @@ func (s *Server) signedIn(r *http.Request, set tenant.Settings) (*session, tenan
 	}
 	if err != nil || subtle.ConstantTimeCompare([]byte(acc.Stamp()), []byte(sess.stamp)) != 1 ||
 		sess.provider != "" && !(set.Offers(sess.provider) && hasProvider(acc, sess.provider)) {
-		s.sessions.drop(sess.id)
+		s.forget(r, sess.id)
 		return nil, tenant.Account{}, nil
 	}
 	return sess, acc, nil
@@ -153,9 +71,9 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request, a tenant.Account,
 		how, key = "connexion "+by.ID, by.Key()
 	}
 	if c, err := r.Cookie(sessionCookie); err == nil {
-		s.sessions.drop(c.Value)
+		s.forget(r, c.Value)
 	}
-	sess := s.sessions.create(a, key, s.Now())
+	sess := s.sessions.create(r.Context(), a, key, s.Now())
 	http.SetCookie(w, s.cookie(r, sessionCookie, sess.id, sessionMax))
 	s.audit(r, a.ID, "client.login", "client:"+a.ID, store.StepDone, how+", ip "+s.clientIP(r))
 	return sess
@@ -242,12 +160,21 @@ func (s *Server) newPassword(r *http.Request) (string, error) {
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, set tenant.Settings) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
-		if sess := s.sessions.get(c.Value, s.Now()); sess != nil {
+		sess, err := s.sessions.get(r.Context(), c.Value, s.Now())
+		if err != nil {
+			s.fail(w, r, set, err)
+			return
+		}
+		if sess != nil {
 			if !sess.checks(r.PostFormValue("csrf")) {
 				s.message(w, r, set, http.StatusForbidden, "Formulaire expiré", "Rechargez la page, puis recommencez.")
 				return
 			}
-			s.sessions.drop(sess.id)
+			// Told as done only when it is: the session must not outlive it.
+			if err := s.sessions.drop(r.Context(), sess.id); err != nil {
+				s.fail(w, r, set, err)
+				return
+			}
 		}
 	}
 	http.SetCookie(w, s.cookie(r, sessionCookie, "", 0))
@@ -345,7 +272,7 @@ func (s *Server) accept(w http.ResponseWriter, r *http.Request, set tenant.Setti
 		s.refuseInvite(w, r, set, i, err)
 		return
 	}
-	s.sessions.change(sess.id, func(x *session) { x.access = a.ID })
+	s.keep(r, sess.id, func(x *session) { x.access = a.ID })
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -567,7 +494,7 @@ func (s *Server) finishLink(w http.ResponseWriter, r *http.Request, set tenant.S
 	if err != nil {
 		out = &flash{Tone: "bad", Text: m(err.Error())}
 	}
-	s.sessions.setFlash(sess.id, out)
+	s.sessions.setFlash(sess.id, out, s.Now())
 	http.Redirect(w, r, "/compte", http.StatusSeeOther)
 }
 

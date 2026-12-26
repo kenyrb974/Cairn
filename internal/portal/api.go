@@ -30,6 +30,7 @@ type apiServer struct {
 	Name      string   `json:"name"`
 	Suspended bool     `json:"suspended"`
 	Addresses []string `json:"addresses"`
+	PanelURL  string   `json:"panel_url,omitempty"`
 }
 
 type apiService struct {
@@ -88,7 +89,7 @@ func toAPI(sv tenant.Service) apiService {
 		out.DueDate = &sv.Due
 	}
 	if sv.Server != nil {
-		out.Server = &apiServer{Name: sv.Server.Name, Suspended: sv.Server.Suspended, Addresses: append([]string{}, sv.Server.Addresses...)}
+		out.Server = &apiServer{Name: sv.Server.Name, Suspended: sv.Server.Suspended, Addresses: append([]string{}, sv.Server.Addresses...), PanelURL: sv.Server.PanelURL}
 	}
 	for _, h := range sv.Hosts {
 		out.Hosts = append(out.Hosts, h.Name)

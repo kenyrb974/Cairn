@@ -16,7 +16,7 @@ import (
 
 // collections are all those of Cairn but meta, which only holds the schema
 // version and marks. A new collection must be added here, or it would not
-// be saved: TestCollectionsAreListed checks it.
+// be saved (or to notSaved): TestCollectionsAreListed checks it.
 var collections = []string{
 	"api_tokens", "audit", "automation_memory", "automation_rules", "automation_runs", "bank_txs", "bill_skips", "bills",
 	"cloudflare_accounts", "expiries",
@@ -26,6 +26,10 @@ var collections = []string{
 	"receivables", "settings", "status_components", "status_notices", "status_page", "status_periods",
 	"task_reports", "task_runs", "users",
 }
+
+// notSaved are left out of the backups: a restore must not sign anyone in
+// again.
+var notSaved = []string{"portal_sessions"}
 
 const stagePrefix = "restauration_"
 

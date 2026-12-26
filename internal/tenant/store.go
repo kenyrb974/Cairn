@@ -57,6 +57,12 @@ type Store interface {
 	ClientTokenByHash(ctx context.Context, hash string) (Token, error)
 	TokensOfAccess(ctx context.Context, access string) ([]Token, error)
 	RevokeClientToken(ctx context.Context, id string, at time.Time) error
+
+	// Sessions, by hash. Each may answer ErrNoSessions.
+	CreateClientSession(ctx context.Context, s Session) error
+	ClientSession(ctx context.Context, hash string) (Session, error)
+	UpdateClientSession(ctx context.Context, s Session) error // never brings back a deleted one: store.ErrNotFound
+	DeleteClientSession(ctx context.Context, hash string) error
 }
 
 // Valid reports whether an access opens anything now. A collaborator's

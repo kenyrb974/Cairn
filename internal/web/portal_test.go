@@ -34,6 +34,7 @@ func TestPortalSettings(t *testing.T) {
 		"script as a contact":     {"support": {"javascript:alert(1)"}},
 		"unknown theme":           {"theme": {"x"}},
 		"unknown mode":            {"mode": {"x"}},
+		"script as a panel":       {"panel:pterodactyl:eu": {"javascript:alert(1)"}},
 	} {
 		if res, _ := boss.post(portalSet, portalSet, form); res.StatusCode != http.StatusUnprocessableEntity {
 			t.Errorf("%s: %d", name, res.StatusCode)
@@ -218,5 +219,30 @@ func TestPortalAnswersInEnglish(t *testing.T) {
 	}
 	if n < 22 {
 		t.Errorf("only %d texts found", n)
+	}
+}
+
+// The address of a panel, given in the console, reaches the customers.
+func TestPortalPanels(t *testing.T) {
+	_, st, _, h := liveServer(t)
+	ctx := context.Background()
+	boss := &browser{t: t, h: h}
+	boss.login("keny", testPassword)
+	_, body := boss.get(portalSet)
+	field := regexp.MustCompile(`name="(panel:[^"]+)"`).FindStringSubmatch(body)
+	if field == nil {
+		t.Fatal("no panel in the form")
+	}
+	boss.post(portalSet, portalSet, url.Values{field[1]: {"https://panel.example.com/"}, "panel:unknown:x": {"https://x.example.com"}})
+	set, err := st.PortalSettings(ctx)
+	if err != nil || len(set.Panels) != 1 || "panel:"+set.Panels[0].Source != field[1] || set.Panels[0].URL != "https://panel.example.com" {
+		t.Fatalf("panels: %+v, %v", set.Panels, err)
+	}
+	if _, body = boss.get(portalSet); !strings.Contains(body, `value="https://panel.example.com"`) {
+		t.Error("the form lost the address")
+	}
+	boss.post(portalSet, portalSet, url.Values{field[1]: {""}})
+	if set, _ = st.PortalSettings(ctx); len(set.Panels) != 0 {
+		t.Errorf("emptied: %+v", set.Panels)
 	}
 }

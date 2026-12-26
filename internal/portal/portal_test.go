@@ -70,8 +70,8 @@ func inventory(now time.Time) *core.Inventory {
 			{Ref: ref("clientxcms", "200"), CustomerID: "2", Name: "mc-bob", Product: "Minecraft 8G", Status: core.StatusActive, DueDate: now.AddDate(0, 0, 20)},
 		},
 		Servers: []core.Server{
-			{Ref: ref("pterodactyl", "10"), Name: "srv-alice", NodeID: "node-1", Endpoints: []netip.AddrPort{netip.MustParseAddrPort("8.8.4.4:25565")}},
-			{Ref: ref("pterodactyl", "20"), Name: "srv-bob", NodeID: "node-1", Endpoints: []netip.AddrPort{netip.MustParseAddrPort("8.8.4.4:25566")}},
+			{Ref: ref("pterodactyl", "10"), UUID: "aaaaaaaa-259b-452e-8b4e-cecc464142ca", Name: "srv-alice", NodeID: "node-1", Endpoints: []netip.AddrPort{netip.MustParseAddrPort("8.8.4.4:25565")}},
+			{Ref: ref("pterodactyl", "20"), UUID: "bbbbbbbb-259b-452e-8b4e-cecc464142ca", Name: "srv-bob", NodeID: "node-1", Endpoints: []netip.AddrPort{netip.MustParseAddrPort("8.8.4.4:25566")}},
 		},
 		Links: []core.Link{
 			{Service: ref("clientxcms", "100"), Server: ref("pterodactyl", "10"), Method: "external_id"},
@@ -90,6 +90,7 @@ type bench struct {
 	st    *memory.Store
 	http  *httptest.Server
 	sso   *oidctest.Provider
+	start time.Time
 	clock struct {
 		sync.Mutex
 		now time.Time
@@ -113,6 +114,7 @@ func newBench(t *testing.T) *bench {
 	b := &bench{T: t, st: memory.New(), sso: oidctest.New()}
 	t.Cleanup(b.sso.Close)
 	b.clock.now = time.Now().UTC().Truncate(time.Second)
+	b.start = b.clock.now
 	ctx := context.Background()
 	b.must(b.st.SaveInventory(ctx, inventory(b.now())))
 	for n, name := range map[string]string{"1": "alice", "2": "bob"} {

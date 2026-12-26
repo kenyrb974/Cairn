@@ -15,7 +15,8 @@ Un processus à part (`cairn portal`), seul exposé à internet, en lecture seul
 | Ce que la console enregistre pour l'espace client | `tenant.NewIndex`, puis `PublishPortal` et `PortalIndex` dans `internal/store/mongostore/portal.go` |
 | Comptes, accès, invitations, jetons, réglages | `internal/tenant/access.go`, règles dans `internal/tenant/store.go` |
 | Routes, contrôle de chaque requête, menu | `internal/portal/portal.go` |
-| Connexion, sessions, OpenID Connect | `internal/portal/auth.go`, `internal/oidc` |
+| Connexion, OpenID Connect | `internal/portal/auth.go`, `internal/oidc` |
+| Sessions | `internal/portal/session.go` ; ce que la base en garde : `internal/tenant/session.go` |
 | Connexion depuis le site de l'hébergeur | `internal/portal/site.go` |
 | Pages et formulaires | `internal/portal/pages.go`, `internal/portal/templates` |
 | API client | `internal/portal/api.go` |

@@ -10,6 +10,9 @@
       <label class="field"><span class="field-label">Titre affiché aux clients</span><input name="title" value="{{print $d.Set.Title}}" maxlength="60" required></label>
       <label class="field"><span class="field-label">Adresse publique</span><input type="url" name="public_url" value="{{print $d.Set.PublicURL}}" placeholder="https://clients.example.com"></label>
       <label class="field"><span class="field-label">Contact : une adresse e-mail ou un lien https</span><input name="support" value="{{print $d.Set.Support}}" maxlength="300"></label>
+      {{with $d.Panels}}<fieldset class="checks"><legend class="field-label">Adresse de tes panels pour les clients</legend>
+      {{range .}}<label class="field"><span class="field-label mono">{{print .Source}}</span><input type="url" name="panel:{{.Source}}" value="{{print .URL}}" maxlength="300" placeholder="https://panel.example.com"></label>
+      {{end}}<p class="muted small">Remplie, elle ajoute un bouton vers le panel sur la page de chaque serveur. Vide, il n'y a pas de bouton.</p></fieldset>{{end}}
       <fieldset class="checks"><legend class="field-label">Thème</legend>
       <div class="themes">{{range $d.Themes}}<label class="theme"><input type="radio" name="theme" value="{{.ID}}" {{if .Selected}}checked{{end}}>
         <svg viewBox="0 0 120 60" aria-hidden="true">{{with .Day}}<rect width="60" height="60" fill="{{.Bg}}"/><rect width="14" height="60" fill="{{.Rail}}"/><rect x="20" y="10" width="34" height="40" fill="{{.Surface}}"/><rect x="25" y="17" width="22" height="4" fill="{{.Text}}"/><rect x="25" y="36" width="14" height="8" fill="{{.Accent}}"/>{{end}}{{with .Dark}}<rect x="60" width="60" height="60" fill="{{.Bg}}"/><rect x="60" width="14" height="60" fill="{{.Rail}}"/><rect x="80" y="10" width="34" height="40" fill="{{.Surface}}"/><rect x="85" y="17" width="22" height="4" fill="{{.Text}}"/><rect x="85" y="36" width="14" height="8" fill="{{.Accent}}"/>{{end}}</svg>
