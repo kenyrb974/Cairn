@@ -83,3 +83,37 @@ func TestExtensionCatalogue(t *testing.T) {
 		t.Error("the page does not say it is installed")
 	}
 }
+
+func TestGitHubToken(t *testing.T) {
+	s, st, _, _ := liveServer(t)
+	withConsoleSettings(t, s, st)
+	withExtensionManager(t, s, st)
+	h := handler(t, s)
+	admin, ceo := loginAs(t, st, h, "admin1", store.RoleAdmin), loginAs(t, st, h, "ceo1", store.RoleCEO)
+	const page, token = cataloguePath, "github_pat_abcdefghijklmnopqrstuvwxyz"
+
+	if res, _ := ceo.post("/", page+"/github", url.Values{"token": {token}}); res.StatusCode != http.StatusForbidden {
+		t.Errorf("the CEO saved a token: %d", res.StatusCode)
+	}
+	if res, _ := admin.post(page, page+"/github", url.Values{"token": {"mot de passe"}}); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("not a token: %d", res.StatusCode)
+	}
+	if res, _ := admin.post(page, page+"/github", url.Values{"token": {token}}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save: %d", res.StatusCode)
+	}
+	if s.github().Token != token {
+		t.Error("the token is not used")
+	}
+	list, _ := st.Settings(t.Context())
+	for _, v := range list {
+		if strings.Contains(v.Value+v.Sealed, token) {
+			t.Error("stored in clear")
+		}
+	}
+	if _, body := admin.get(page); !strings.Contains(body, "Jeton enregistré") || strings.Contains(body, token) {
+		t.Error("the page must say a token is stored, without showing it")
+	}
+	if res, _ := admin.post(page, page+"/github/effacer", url.Values{}); res.StatusCode != http.StatusSeeOther || s.github().Token != "" {
+		t.Errorf("delete: %d", res.StatusCode)
+	}
+}

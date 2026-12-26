@@ -68,16 +68,17 @@ func TestReadCatalogue(t *testing.T) {
 	}))
 	defer srv.Close()
 	for path, want := range map[string]string{"/ok": "", "/moved": "", "/plain": "redirection", "/big": "trop gros", "/none": "404"} {
-		c, err := ReadCatalogue(t.Context(), srv.Client(), srv.URL+path)
+		c, err := ReadCatalogue(t.Context(), srv.Client(), nil, srv.URL+path)
 		if want == "" && (err != nil || c.Name != "Test") || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
 			t.Errorf("%s: %v", path, err)
 		}
 	}
 	// The real client never reaches this machine.
-	if _, err := ReadCatalogue(t.Context(), nil, srv.URL+"/ok"); err == nil || !strings.Contains(err.Error(), "adresse publique") {
+	if _, err := ReadCatalogue(t.Context(), nil, nil, srv.URL+"/ok"); err == nil || !strings.Contains(err.Error(), "adresse publique") {
 		t.Errorf("a private address: %v", err)
 	}
-	for _, bad := range []string{"http://example.com/a", "https://a:b@example.com/", "file:///etc/passwd", "https://", ""} {
+	for _, bad := range []string{"http://example.com/a", "https://a:b@example.com/", "file:///etc/passwd", "https://", "",
+		"github:owner/repo", "github:owner/repo/list.txt", "github:owner/repo/../x.json", "github:owner/repo/a b.json", "github:owner/repo/x.json?ref=a"} {
 		if CheckCatalogueURL(bad) {
 			t.Errorf("%q accepted", bad)
 		}

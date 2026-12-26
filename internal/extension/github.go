@@ -17,8 +17,8 @@ import (
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
-// Extensions may be installed from the releases of a public GitHub
-// repository. Cairn asks GitHub only when an administrator does.
+// Extensions may be installed from the releases of a GitHub repository, a
+// private one with a token. Cairn asks GitHub only when an administrator does.
 
 const githubPrefix = "github:"
 
@@ -53,6 +53,7 @@ var tagRE = regexp.MustCompile(`^[A-Za-z0-9._+/-]{0,100}$`)
 type GitHub struct {
 	API    string       // tests replace it
 	Client *http.Client // and this
+	Token  string       // for private repositories; only the API gets it
 }
 
 // Release is a published version, and its archive for this machine.
@@ -68,7 +69,24 @@ type Release struct {
 type asset struct {
 	Name   string `json:"name"`
 	URL    string `json:"browser_download_url"`
+	API    string `json:"url"`    // the only way to those of a private repository
 	Digest string `json:"digest"` // "sha256:..."
+}
+
+func (g *GitHub) api() string {
+	if g.API != "" {
+		return g.API
+	}
+	return "https://api.github.com"
+}
+
+// from is where a file of a release is downloaded. The API then sends it on to
+// another host, which net/http does not give the token to.
+func (g *GitHub) from(a asset) string {
+	if g.Token != "" && strings.HasPrefix(a.API, g.api()+"/") {
+		return a.API
+	}
+	return a.URL
 }
 
 func (g *GitHub) client() *http.Client {
@@ -91,6 +109,9 @@ func (g *GitHub) get(ctx context.Context, address, accept string) (io.ReadCloser
 	}
 	req.Header.Set("User-Agent", "cairn")
 	req.Header.Set("Accept", accept)
+	if g.Token != "" && strings.HasPrefix(address, g.api()+"/") {
+		req.Header.Set("Authorization", "Bearer "+g.Token)
+	}
 	res, err := g.client().Do(req)
 	if err != nil {
 		var ue *url.Error
@@ -103,7 +124,12 @@ func (g *GitHub) get(ctx context.Context, address, accept string) (io.ReadCloser
 	case http.StatusOK:
 		return res.Body, nil
 	case http.StatusNotFound:
-		err = errors.New("GitHub ne connaît pas ce dépôt public ou cette version publiée")
+		err = errors.New("GitHub ne connaît pas ce dépôt public ou cette version publiée. Pour un dépôt privé, il faut un jeton GitHub, dans la page des catalogues")
+		if g.Token != "" {
+			err = errors.New("GitHub ne trouve pas ce dépôt, ce fichier ou cette version publiée, ou le jeton GitHub n'a pas le droit de le lire")
+		}
+	case http.StatusUnauthorized:
+		err = errors.New("GitHub refuse le jeton : il est faux, retiré ou expiré")
 	case http.StatusForbidden, http.StatusTooManyRequests:
 		err = errors.New("GitHub limite le nombre de demandes : réessaie dans une heure")
 	default:
@@ -134,11 +160,7 @@ type release struct {
 }
 
 func (g *GitHub) ask(ctx context.Context, repo, path string, out any) error {
-	api := g.API
-	if api == "" {
-		api = "https://api.github.com"
-	}
-	raw, err := g.small(ctx, api+"/repos/"+repo+path, "application/vnd.github+json", 8<<20)
+	raw, err := g.small(ctx, g.api()+"/repos/"+repo+path, "application/vnd.github+json", 8<<20)
 	if err != nil {
 		return err
 	}
@@ -244,7 +266,7 @@ func (g *GitHub) Offer(ctx context.Context, r *Release) (Offer, io.Closer, error
 	if sum, ok := strings.CutPrefix(r.archive.Digest, "sha256:"); ok {
 		o.SHA256 = sum
 	} else if r.sums.URL != "" {
-		raw, err := g.small(ctx, r.sums.URL, "*/*", 64<<10)
+		raw, err := g.small(ctx, g.from(r.sums), "application/octet-stream", 64<<10)
 		if err != nil {
 			return o, nil, err
 		}
@@ -259,11 +281,11 @@ func (g *GitHub) Offer(ctx context.Context, r *Release) (Offer, io.Closer, error
 	}
 	if r.signature.URL != "" {
 		var err error
-		if o.Signature, err = g.small(ctx, r.signature.URL, "*/*", 4096); err != nil {
+		if o.Signature, err = g.small(ctx, g.from(r.signature), "application/octet-stream", 4096); err != nil {
 			return o, nil, err
 		}
 	}
-	body, err := g.get(ctx, r.archive.URL, "*/*")
+	body, err := g.get(ctx, g.from(r.archive), "application/octet-stream")
 	if err != nil {
 		return o, nil, err
 	}

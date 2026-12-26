@@ -28,7 +28,7 @@ Essayé par les tests automatiques sur Windows Server 2025, pas encore sur un po
 
 ## Installer
 
-Dans la console : Réglages, Extensions. Choisis une archive `.tar.gz` et sa signature `.sig`, ou un dépôt GitHub public.
+Dans la console : Réglages, Extensions. Choisis une archive `.tar.gz` et sa signature `.sig`, ou un dépôt GitHub (privé : voir [Dépôts privés](#dépôts-privés)).
 Avec la commande :
 
 ```sh
@@ -45,7 +45,7 @@ Une signature prouve que deux versions viennent du même auteur ; pour savoir qu
 
 ## Catalogues
 
-Un catalogue est une liste d'extensions qu'un auteur ou un hébergeur publie à une adresse https publique. Cairn n'en fournit aucun.
+Un catalogue est une liste d'extensions qu'un auteur ou un hébergeur publie à une adresse https publique ou dans un dépôt GitHub. Cairn n'en fournit aucun.
 Dans la console : Réglages, Extensions, « Voir les catalogues ». Ajoute une adresse, puis clique sur « Lire les catalogues » : Cairn ne les lit jamais tout seul.
 
 « Installer » prend la dernière version publiée sur GitHub et la **refuse si elle n'est pas signée par la clé du catalogue**.
@@ -70,9 +70,21 @@ Pour publier le tien, mets ce fichier à une adresse https :
 }
 ```
 
-`cairn extensions validate catalogue.json` le vérifie. Limites : 500 extensions, 512 Ko, dépôts GitHub publics seulement.
+`cairn extensions validate catalogue.json` le vérifie. Limites : 500 extensions, 512 Ko, dépôts GitHub seulement.
 Le catalogue lui-même n'est pas signé : qui contrôle son adresse choisit les clés. N'ajoute que ceux en qui tu as confiance.
-Une extension privée se livre plutôt avec une [distribution](DISTRIBUTION.md#extensions-livrées).
+Une extension privée peut aussi se livrer avec une [distribution](DISTRIBUTION.md#extensions-livrées).
+
+### Dépôts privés
+
+Pour installer et mettre à jour des extensions rangées dans des dépôts GitHub privés :
+
+1. Sur GitHub, crée un jeton « fine-grained » limité à ces dépôts, avec le seul droit « Contents : Read-only » et une date de fin.
+2. Dans la console : Réglages, Extensions, « Voir les catalogues », « Dépôts GitHub privés ». La commande `cairn extensions` s'en sert aussi.
+
+Le catalogue peut lui-même être dans un dépôt privé. Son adresse s'écrit alors `github:proprietaire/depot/dossier/catalogue.json` ; Cairn lit la branche principale.
+
+Le jeton est chiffré avec `cairn.key`, n'est plus jamais affiché et n'est envoyé qu'à `api.github.com`. Aucune extension ne le voit. Un seul jeton par installation.
+La signature et l'approbation restent les mêmes que pour un dépôt public. Essayé par les tests automatiques, pas encore avec un vrai dépôt privé.
 
 ## Canaux
 

@@ -34,7 +34,7 @@
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
     <label class="field"><span class="field-label">Archive (.tar.gz, 64 Mo au plus)</span><input type="file" name="archive" accept=".gz,.tgz"></label>
     <label class="field"><span class="field-label">Sa signature (.sig)</span><input type="file" name="signature" accept=".sig"></label>
-    <label class="field field-full"><span class="field-label">Ou un dépôt GitHub public (dernière version publiée)</span><input name="repo" value="{{print $d.Repo}}" placeholder="proprietaire/depot" maxlength="300" autocapitalize="none" spellcheck="false"></label>
+    <label class="field field-full"><span class="field-label">Ou un dépôt GitHub (dernière version publiée)</span><input name="repo" value="{{print $d.Repo}}" placeholder="proprietaire/depot" maxlength="300" autocapitalize="none" spellcheck="false"></label>
     <label class="check field-full"><input type="checkbox" name="unsigned" value="1"><span>Accepter sans signature<span class="sub">Seulement si tu sais d'où vient l'archive.</span></span></label>
     <div class="toolbar field-full"><button class="btn" type="submit">{{icon "download"}}Installer</button></div>
   </form>
