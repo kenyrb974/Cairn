@@ -29,6 +29,7 @@ type navEntry struct {
 
 type navGroup struct {
 	Label   string
+	Desc    string // what its pages are about
 	Entries []navEntry
 }
 
@@ -60,7 +61,7 @@ func (e navEntry) Current(nav string) string {
 }
 
 var menu = []navGroup{
-	{"", []navEntry{
+	{"", "", []navEntry{
 		single(navItem{"dashboard", "/", "dashboard", "Tableau de bord", "L'essentiel de ton activité en un coup d'œil.", ""}),
 		{"À surveiller", "alert", []navItem{
 			{"anomalies", "/anomalies", "alert", "Anomalies", "Ce qui ne colle pas entre la facturation, les serveurs et le réseau, à corriger.", store.PermIssues},
@@ -70,7 +71,7 @@ var menu = []navGroup{
 		}},
 		single(navItem{"search", "/recherche", "search", "Rechercher", "Retrouver un client, un service, un serveur ou une adresse, et voir à quoi sert chaque page.", ""}),
 	}},
-	{"Clients", []navEntry{
+	{"Clients", "Qui ils sont, ce qu'ils ont, et ce que tu leur montres.", []navEntry{
 		{"Clients", "users", []navItem{
 			{"customers", "/facturation/clients", "users", "Clients", "Qui sont tes clients et ce qu'ils ont chez toi.", store.PermCustomers},
 			{"growth", "/facturation/croissance", "chart", "Croissance", "Qui arrive, qui part, et combien de temps tes clients restent.", store.PermCustomers},
@@ -83,7 +84,7 @@ var menu = []navGroup{
 		}},
 		single(navItem{"portal", "/systeme/espace-client", "globe", "Espace client", "Le site où tes clients consultent leurs services, séparé de Cairn.", store.PermUsers}),
 	}},
-	{"Comptabilité", []navEntry{
+	{"Comptabilité", "L'argent qui entre et qui sort.", []navEntry{
 		{"Rentabilité et prix", "chart", []navItem{
 			{"finance", "/facturation/rentabilite", "chart", "Rentabilité", "Ce que tu gagnes et ce que tu dépenses, mois par mois.", store.PermFinance},
 			{"prices", "/facturation/prix", "receipt", "Offres et prix", "Ce que chaque offre te coûte, à quel prix la vendre et ce qu'il te reste.", store.PermFinance},
@@ -102,26 +103,32 @@ var menu = []navGroup{
 			{"bank", "/facturation/banque", "receipt", "Banque", "Tes relevés bancaires, comparés à ce qui est inscrit dans Cairn.", store.PermFinance},
 		}},
 	}},
-	{"Technique", []navEntry{
-		{"Serveurs des clients", "server", []navItem{
-			{"servers", "/infra/serveurs", "server", "Serveurs des clients", "Les serveurs créés pour tes clients dans les panels.", store.PermInfra},
-			{"transfers", transfersPath, "arrow", "Transferts", "Copier un serveur sur un autre, vérifier, puis garder ou revenir en arrière.", store.PermInfra},
-		}},
-		{"Machines", "cpu", []navItem{
-			{"infrastructure", "/infra/nodes", "cpu", "Machines", "Les machines qui hébergent tes clients, et la place qu'il y reste.", store.PermInfra},
-			{"performance", performancePath, "pulse", "Performances", "Ce que tes machines consomment, maintenant et depuis un an.", store.PermInfra},
+	{"Mes machines", "Tes hôtes : les machines que tu possèdes ou loues.", []navEntry{
+		{"Machines et place", "cpu", []navItem{
+			{"infrastructure", "/infra/nodes", "cpu", "Machines", "Tes propres machines, celles que tu possèdes ou loues : les serveurs des clients tournent dessus.", store.PermInfra},
 			{"capacity", "/infra/capacite", "chart", "Place restante", "Ce que tu peux encore vendre sur chaque machine.", store.PermInfra},
+		}},
+		{"Performances et logs", "pulse", []navItem{
+			{"performance", performancePath, "pulse", "Performances", "Ce que tes machines consomment, maintenant et depuis un an.", store.PermInfra},
 			{"logs", logsPath, "terminal", "Logs", "Chercher une erreur ou un mot dans les journaux de tes machines et de leurs services.", store.PermLogs},
 		}},
+	}},
+	{"Serveurs des clients", "Les serveurs vendus à tes clients. Ils tournent sur tes machines.", []navEntry{
+		{"Serveurs et transferts", "server", []navItem{
+			{"servers", "/infra/serveurs", "server", "Serveurs des clients", "Les serveurs vendus à tes clients, créés dans les panels : ils tournent sur tes machines.", store.PermInfra},
+			{"transfers", transfersPath, "arrow", "Transferts", "Copier un serveur sur un autre, vérifier, puis garder ou revenir en arrière.", store.PermInfra},
+		}},
 		single(navItem{"backups", "/infra/sauvegardes", "archive", "Sauvegardes", "Ce qui est sauvegardé, depuis quand, et ce qui a échoué.", store.PermInfra}),
-		{"Domaines et réseau", "globe", []navItem{
+	}},
+	{"Réseau", "Les noms et les adresses qui mènent à tes serveurs.", []navEntry{
+		{"Domaines", "globe", []navItem{
 			{"network", "/reseau", "globe", "Domaines et réseau", "Tes noms de domaine, leurs adresses et tes tunnels.", store.PermNetwork},
-			{"addresses", addressesPath, "pin", "Adresses IP", "Tes plages d'adresses : ce qui est libre, utilisé ou réservé, et par qui.", store.PermNetwork},
 			{"expiry", "/reseau/expirations", "clock", "Expirations", "Tes noms de domaine et tes certificats, avec leur date de fin.", store.PermNetwork},
 			{"cloudflare", "/reseau/cloudflare", "link", "Comptes Cloudflare", "Les comptes Cloudflare que Cairn lit.", store.PermNetwork},
 		}},
+		single(navItem{"addresses", addressesPath, "pin", "Adresses IP", "Tes plages d'adresses : ce qui est libre, utilisé ou réservé, et par qui.", store.PermNetwork}),
 	}},
-	{"Réglages", []navEntry{
+	{"Réglages", "Comment Cairn marche, et qui y a accès.", []navEntry{
 		single(navItem{"settings", "/systeme/reglages", "sliders", "Configuration", "Brancher tes outils, choisir ce que Cairn fait seul et où partent les alertes.", store.PermSettings}),
 		single(navItem{"automations", automationsPath, "play", "Automatisations", "Dire à Cairn : quand il se passe ceci, préviens-moi.", store.PermAutomations}),
 		{"Équipe et rôles", "user", []navItem{
@@ -161,7 +168,7 @@ func (v *viewer) Menu() []navGroup {
 			entries = slices.Insert(entries, 1, single(proposalsItem))
 		}
 		if len(entries) > 0 {
-			out = append(out, navGroup{g.Label, entries})
+			out = append(out, navGroup{g.Label, g.Desc, entries})
 		}
 	}
 	if len(v.screens) > 0 {

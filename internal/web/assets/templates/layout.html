@@ -19,7 +19,7 @@
     </a>
     <nav class="nav" aria-label="Navigation principale">
       {{range .Viewer.Menu}}
-      {{with .Label}}<p class="nav-section">{{.}}</p>{{end}}
+      {{if .Label}}<p class="nav-section"{{with .Desc}} title="{{.}}"{{end}}>{{.Label}}</p>{{end}}
       {{range .Entries}}<a href="{{.URL}}" title="{{if eq (len .Pages) 1}}{{range .Pages}}{{.Desc}}{{end}}{{else}}{{range $i, $p := .Pages}}{{if $i}}, {{end}}{{$p.Label}}{{end}}{{end}}"{{with .Current $.Nav}} aria-current="{{.}}"{{end}}>{{icon .Icon}}<span>{{.Label}}</span></a>
       {{end}}
       {{end}}

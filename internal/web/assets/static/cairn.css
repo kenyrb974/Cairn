@@ -177,7 +177,16 @@ code {
 .subnav a { padding: 5px 12px; border-radius: var(--radius-sm); background: var(--surface); color: var(--text-2); font-weight: 500; }
 .subnav a:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
 .subnav a[aria-current="page"] { background: var(--accent-soft); box-shadow: inset 0 -2px 0 var(--accent); color: var(--text); font-weight: 600; }
-.page-map { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+
+/* Every page and what it is for: the entry of the menu, then its pages. */
+.page-map, .page-map ul { list-style: none; margin: 0; padding: 0; }
+.page-map > li { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 4px 16px; padding: 12px 16px; }
+.page-map > li + li { border-top: 1px solid var(--border); }
+.page-map-entry { display: flex; align-items: center; gap: 10px; align-self: start; margin: 0; font-weight: 600; }
+.page-map-entry .icon { color: var(--muted); }
+.page-map ul { display: flex; flex-direction: column; gap: 8px; }
+.page-map ul li { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 0 16px; }
+.page-map ul a { font-weight: 500; }
 
 .sidebar-foot { margin-top: auto; padding: 16px 10px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .version { font-size: 12px; color: var(--muted); }
@@ -584,7 +593,7 @@ input:hover, select:hover { border-color: var(--muted); }
   .banner { margin-left: 16px; margin-right: 16px; }
   .fin-month { grid-template-columns: 1fr; }
   .push { margin-left: 0; }
-  .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .form-grid, .page-map > li, .page-map ul li { grid-template-columns: minmax(0, 1fr); }
   .footer { padding-left: 16px; padding-right: 16px; }
   .kpis-money .kpi { padding-left: 14px; padding-right: 10px; }
   .kpis-money .kpi-value { font-size: 19px; }

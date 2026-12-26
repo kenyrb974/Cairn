@@ -59,7 +59,7 @@ Retour à une version plus ancienne : elle ne connaît pas `capacity`. Décoche 
 
 ## Matériel et disques
 
-La page d'un hôte Proxmox (**Technique > Machines**) montre son processeur, sa mémoire et ses disques : modèle, numéro de série, taille, usure des SSD et santé.
+La page d'un hôte Proxmox (**Mes machines > Machines**) montre son processeur, sa mémoire et ses disques : modèle, numéro de série, taille, usure des SSD et santé.
 Cairn les relit à chaque inventaire, avec le même rôle `PVEAuditor`. Un disque qui s'annonce en panne donne l'anomalie critique `D16`, qui part en alerte ;
 un SSD usé à 90 % ou plus donne `D17`.
 

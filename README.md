@@ -300,7 +300,7 @@ compare chaque fichier, puis te laisse garder ou revenir en arrière. Le serveur
 
 **Procédures.** Écris une fois ce qu'il faut faire quand un problème arrive. Cairn propose la procédure sur l'anomalie concernée et garde qui a fait quoi. Voir [docs/PROCEDURES.md](docs/PROCEDURES.md).
 
-**Carte des dépendances.** Technique › Machines › Carte des dépendances montre quel hôte porte quelle VM, quel node et combien de clients.
+**Carte des dépendances.** Mes machines › Machines › Carte des dépendances montre quel hôte porte quelle VM, quel node et combien de clients.
 La page d'une machine dit qui prévenir si elle s'arrête, de quoi elle dépend, quels domaines mènent à elle,
 quelles sauvegardes sont en retard et quels incidents la concernent.
 
