@@ -57,6 +57,9 @@ func (s *Server) transferRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+transfersPath+"/{id}", s.space(p, s.transferPage))
 	mux.HandleFunc("POST "+transfersPath+"/{id}/garder", s.writer(p, s.transferAccept))
 	mux.HandleFunc("POST "+transfersPath+"/{id}/relier", s.writer(p, s.transferLinkSave))
+	mux.HandleFunc("GET "+transfersPath+"/domaines/{id}", s.writer(p, s.dnsPage))
+	mux.HandleFunc("POST "+transfersPath+"/{id}/domaines", s.writer(p, s.dnsChange))
+	mux.HandleFunc("POST "+transfersPath+"/{id}/domaines/remettre", s.writer(p, s.dnsBack))
 	mux.HandleFunc("POST "+transfersPath+"/{id}/revenir", s.writer(p, s.transferReturn))
 }
 
@@ -795,17 +798,22 @@ func (s *Server) transferPage(w http.ResponseWriter, r *http.Request) {
 	}
 	inv, snap, _ := s.loadInventory(r.Context())
 	var link *transferLink
+	domains := 0
 	if inv != nil && row.State == store.TransferAccepted {
 		ix := newIndex(inv)
 		ix.who = viewerOf(r)
 		link = s.linkAfter(ix, row.Transfer, s.askedService(r.Context(), row.Transfer))
+		if canDNS(viewerOf(r)) {
+			domains = len(s.movableRecords(r.Context(), inv, row.Transfer)) + len(row.Records)
+		}
 	}
 	s.render(w, r, http.StatusOK, "transfer", view{Title: "Transfert", Nav: "transfers", Snapshot: snap, Back: transfersPath, Crumbs: []crumb{{"Transferts", transfersPath}},
 		Data: struct {
 			transferRow
 			Confirm string
 			Link    *transferLink
-		}{row, row.To[strings.LastIndex(row.To, ":")+1:], link}})
+			Domains int
+		}{row, row.To[strings.LastIndex(row.To, ":")+1:], link, domains}})
 }
 
 // decide changes the state from what the person saw.

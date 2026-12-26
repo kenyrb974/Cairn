@@ -1,9 +1,10 @@
 // Package cloudflare reads zones, DNS records (A, AAAA, CNAME, SRV) and
-// tunnels with their public hostnames from the Cloudflare API v4. It never
-// writes (DNS writes are out of v1 scope).
+// tunnels with their public hostnames from the Cloudflare API v4. Its only
+// write is SetRecord: where one existing record leads.
 //
 // Minimal token permissions: Zone > Zone Read, Zone > DNS Read, and
-// Account > Cloudflare Tunnel Read for the tunnels.
+// Account > Cloudflare Tunnel Read for the tunnels. SetRecord also needs
+// Zone > DNS Edit.
 package cloudflare
 
 import (

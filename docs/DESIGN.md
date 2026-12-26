@@ -13,7 +13,7 @@ Cairn relie des systèmes existants sans les remplacer. Chaque système reste ma
 2. Rapport d'écarts entre facturation, panels et réseau.
 3. Actions synchronisées : suspendre et réactiver un service, avec confirmation explicite et journal d'audit.
 
-**Hors v1** : provisionnement, interface de facturation, écriture DNS, agent sur les nœuds, lecture du pare-feu (nftables), adaptateur IPAM.
+**Hors v1** : provisionnement, interface de facturation, agent sur les nœuds, lecture du pare-feu (nftables), adaptateur IPAM.
 
 **Forme de la v1** : une commande en ligne `cairn` (inventaire, écarts, actions), puis une console web et une API sur le même noyau, qui agissent avec les mêmes confirmations. Voir la décision D1.
 
@@ -28,7 +28,7 @@ Relevé fait le 13/12/2026 dans la documentation officielle ou le code source. L
 | **ClientXCMS** | `Authorization: Bearer <token>`, permissions par « ability » | `GET /api/application/customers`, `GET /api/application/services` (filtres `filter[status]`, `filter[customer_id]`, `include=customer,metadata`, `per_page` ≤ 100, réponse paginée avec total), `/services/{id}` ; Swagger sur `/api/documentation` | `POST /api/application/services/{id}/suspend` et `/unsuspend` | Abilities `customers:index`, `services:index`, `services:show` ; `services:suspend`, `services:unsuspend` si actions |
 | **WHMCS** | Identifiant + secret API, rattachés à un rôle API | `GetClients`, `GetClientsProducts` (`status`, `nextduedate`, `serverid`, `dedicatedip`, `assignedips`, pagination `limitstart`/`limitnum`) | `ModuleSuspend`, `ModuleUnsuspend` | Rôle API limité à ces actions, restriction IP |
 | **Proxmox VE** | `Authorization: PVEAPIToken=user@realm!tokenid=secret` | `GET /api2/json/cluster/resources` (nœuds, VM, conteneurs) | Hors v1 | Jeton avec séparation des privilèges, rôle `PVEAuditor` |
-| **Cloudflare** | Jeton API | Zones, enregistrements DNS (A, AAAA, CNAME, SRV), tunnels et leurs routes ; comptes déduits des zones | Aucune écriture | `Zone > Zone > Read`, `Zone > DNS > Read`, `Account > Cloudflare Tunnel > Read` |
+| **Cloudflare** | Jeton API | Zones, enregistrements DNS (A, AAAA, CNAME, SRV), tunnels et leurs routes ; comptes déduits des zones | Destination d'un enregistrement A, AAAA ou SRV, après un transfert (D87) | `Zone > Zone > Read`, `Zone > DNS > Read`, `Account > Cloudflare Tunnel > Read` |
 | **IPAM** | — | Les IP viennent des allocations des panels, de la facturation et du DNS ; plages et réservations se saisissent dans la console | Fait (console) | Adaptateur vers un outil IPAM externe : plus tard |
 | **nftables** | Accès au nœud | Règles du pare-feu | Reporté après la v1 | — |
 
@@ -448,6 +448,9 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
   Deux dépendances directes de plus : `golang.org/x/crypto` (SSH, déjà là par le pilote MongoDB) et `github.com/pkg/sftp`, la bibliothèque courante en Go. Écarté : écrire le protocole à la main, lancer la commande `sftp` de la machine, FTP.
 - **D86. Exports : reprise du téléchargement et date de suppression** (26/12/2026) : Cairn garde la taille et la somme SHA-256 lues pendant la vérification, et répond aux demandes de reprise. Le node ne sait pas donner la suite d'un fichier : Cairn relit le début et le jette, sans copie sur son disque.
   La date est choisie par la personne, jamais par défaut, et ne concerne que l'archive de l'export. Elle est une opération planifiée ordinaire : visible, annulable, reprise après un arrêt. Un client exporte déjà ses fichiers par « Mes sauvegardes » (D76) : pas de deuxième chemin. Écarté : un lien public vers l'archive, qui rendrait la console joignable de l'extérieur.
+- **D87. Une seule écriture DNS : où mène un enregistrement** (26/12/2026) : revient sur « aucune écriture chez Cloudflare », pour les domaines d'un serveur transféré. `core.RecordEditor` ne sait que changer la destination d'un enregistrement existant : ni créer, ni supprimer, ni toucher au reste.
+  Il exige la valeur d'avant et n'écrit rien si elle a changé. Une personne choisit chaque valeur, avec les droits infrastructure et réseau. La demande est notée dans le transfert avant l'écriture, pour qu'un arrêt de Cairn n'en cache aucune, et chaque nom peut être remis.
+  Le droit d'écriture du jeton reste facultatif : c'est lui qui ouvre la fonction. Écarté : changer les domaines tout seul à la fin d'une copie, et deviner à qui est une adresse partagée.
 
 Notes techniques sur les adaptateurs :
 

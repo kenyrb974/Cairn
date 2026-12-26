@@ -1,0 +1,48 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "formError" $d.Problem}}
+<section class="card">
+  <header class="card-head"><h2>Ce qui mène à l'ancien serveur</h2></header>
+  {{if $d.Rows}}
+  <p>Choisis la nouvelle adresse de chaque nom. Rien ne change avant que tu confirmes, et Cairn relit chaque enregistrement juste avant de l'écrire.</p>
+  <form class="form" method="post" action="/infra/transferts/{{pathEsc $d.ID}}/domaines">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    {{range $d.Rows}}
+    <label class="field"><span class="field-label"><strong class="mono wrap">{{print .Name}}</strong> · {{print .Type}} · <span class="mono wrap">{{print .From}}</span></span>
+      {{if .Fixed}}<span class="sub">Ce DNS n'est lu que par une extension : change-le chez lui.</span>{{else}}
+      <select name="{{.Field}}"><option value="">Ne pas changer</option>{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select>
+      {{if not .Sure}}<span class="sub">Ce nom n'est relié à aucun service de façon sûre : vérifie qu'il est bien à ce client.</span>{{end}}
+      {{if .Proxied}}<span class="sub">Ce nom passe par le proxy de Cloudflare, et y restera.</span>{{end}}{{end}}</label>
+    {{end}}
+    <p class="hint">{{icon "lock"}}Le jeton Cloudflare doit avoir le droit DNS en écriture (Edit). Seule la destination change : le reste de l'enregistrement est gardé.</p>
+    <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "globe"}}Changer ces domaines</button><a class="btn btn-ghost" href="/infra/transferts/{{pathEsc $d.ID}}">Annuler</a></div>
+  </form>
+  {{else}}<p class="hint">{{icon "check"}}Cairn ne voit plus aucun domaine de ce client qui mène à l'ancien serveur.</p>{{end}}
+</section>
+{{with $d.Records}}
+<section class="card flush">
+  <header class="card-head"><h2>Domaines changés</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Nom</th><th>Avant</th><th>Après</th><th>État</th><th>Par</th><th>Date</th></tr></thead>
+    <tbody>{{range .}}{{$s := print .State}}
+    <tr>
+      <td><span class="strong mono">{{print .Name}}</span><span class="sub">{{print .Type}}</span></td>
+      <td class="mono">{{print .From}}{{with .FromPort}}:{{print .}}{{end}}</td>
+      <td class="mono">{{print .To}}{{with .ToPort}}:{{print .}}{{end}}</td>
+      <td>{{if eq $s "done"}}<span class="badge badge-ok">Changé</span>{{else if eq $s "back"}}<span class="badge badge-muted">Remis comme avant</span>{{else}}<span class="badge badge-warn">À vérifier</span>{{end}}</td>
+      <td>{{print .By}}</td><td class="small nowrap">{{datetime .At}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+{{if $d.Back}}
+<section class="card">
+  <header class="card-head"><h2>Remettre comme avant</h2></header>
+  <p>Chaque nom changé ici mène à nouveau à l'ancien serveur, sauf s'il a été modifié depuis.</p>
+  <form method="post" action="/infra/transferts/{{pathEsc $d.ID}}/domaines/remettre"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "refresh"}}Remettre les domaines</button></div></form>
+</section>
+{{end}}
+{{end}}

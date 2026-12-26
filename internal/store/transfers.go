@@ -39,6 +39,8 @@ type Transfer struct {
 	// the source, then of the target, in the same order.
 	Built bool            `json:"built,omitempty" bson:"built,omitempty"`
 	Ports []TransferPorts `json:"ports,omitempty" bson:"ports,omitempty"`
+	// Records are the DNS records changed for this transfer, oldest first.
+	Records []TransferRecord `json:"records,omitempty" bson:"records,omitempty"`
 	// Undo puts them back, sealed: it holds values. Erased at the end.
 	Undo string         `json:"-" bson:"undo,omitempty"`
 	Left []TransferLeft `json:"left,omitempty" bson:"left,omitempty"` // to do by hand
@@ -77,6 +79,30 @@ type TransferPorts struct {
 	From int `json:"from" bson:"from"`
 	To   int `json:"to" bson:"to"`
 }
+
+// TransferRecord is a DNS record Cairn made lead to the target.
+type TransferRecord struct {
+	Ref  string `json:"ref" bson:"ref"`
+	Zone string `json:"zone" bson:"zone"` // its native id
+	Type string `json:"type" bson:"type"`
+	Name string `json:"name" bson:"name"`
+	From string `json:"from" bson:"from"`
+	To   string `json:"to" bson:"to"`
+	// The ports, of an SRV record only.
+	FromPort uint16    `json:"from_port,omitempty" bson:"from_port,omitempty"`
+	ToPort   uint16    `json:"to_port,omitempty" bson:"to_port,omitempty"`
+	By       string    `json:"by" bson:"by"`
+	At       time.Time `json:"at" bson:"at"`
+	State    string    `json:"state" bson:"state"`
+}
+
+// States of a record: asked is written before the change, so that a stop of
+// Cairn cannot hide one.
+const (
+	RecordAsked = "asked"
+	RecordDone  = "done"
+	RecordBack  = "back"
+)
 
 // TransferDatabase is one that was copied: its new name and address have to
 // be written in the settings that used the old ones.
