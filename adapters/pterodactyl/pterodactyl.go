@@ -65,10 +65,12 @@ type pagination struct {
 	TotalPages  int `json:"total_pages"`
 }
 
+type item[T any] struct {
+	Attributes T `json:"attributes"`
+}
+
 type list[T any] struct {
-	Data []struct {
-		Attributes T `json:"attributes"`
-	} `json:"data"`
+	Data []item[T] `json:"data"`
 	Meta struct {
 		Pagination pagination `json:"pagination"`
 	} `json:"meta"`
@@ -97,6 +99,7 @@ type server struct {
 	Status     *string `json:"status"`
 	User       int     `json:"user"`
 	Node       int     `json:"node"`
+	Allocation int     `json:"allocation"` // the main one
 	Limits     *struct {
 		Memory int64 `json:"memory"` // MiB, 0: no limit
 		Disk   int64 `json:"disk"`
@@ -227,6 +230,11 @@ func (a *Adapter) toServer(s server) core.Server {
 	}
 	if al := s.Relationships.Allocations; al != nil {
 		seen := map[netip.Addr]bool{}
+		// The panel gives them in any order: players use the main one.
+		if i := slices.IndexFunc(al.Data, func(d item[allocation]) bool { return d.Attributes.ID == s.Allocation }); i > 0 {
+			first := al.Data[i]
+			al.Data = slices.Insert(slices.Delete(al.Data, i, i+1), 0, first)
+		}
 		for _, d := range al.Data {
 			for _, raw := range []string{d.Attributes.IP, d.Attributes.Alias} {
 				if ip, err := netip.ParseAddr(raw); err == nil && !ip.IsUnspecified() && d.Attributes.Port > 0 && d.Attributes.Port < 1<<16 {

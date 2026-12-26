@@ -3,6 +3,7 @@ package pterodactyl
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -101,6 +102,21 @@ func TestCollectContract(t *testing.T) {
 	want := core.Resources{MemoryTotal: 5000, MemoryLimit: 5000, MemorySold: 4096, DiskTotal: 25000, DiskLimit: 25000, DiskSold: 13312}
 	if r := p.Nodes[0].Resources; r == nil || *r != want {
 		t.Errorf("resources = %+v, want %+v", r, want)
+	}
+}
+
+// The main allocation comes first, wherever the panel puts it.
+func TestMainAddressFirst(t *testing.T) {
+	var s server
+	if err := json.Unmarshal([]byte(`{"id":1,"allocation":12,"relationships":{"allocations":{"data":[
+		{"attributes":{"id":10,"ip":"203.0.113.10","port":25570}},
+		{"attributes":{"id":11,"ip":"203.0.113.10","port":25571}},
+		{"attributes":{"id":12,"ip":"203.0.113.11","port":25565}}]}}}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	got := fmt.Sprint(newTestAdapter(t, "pterodactyl", "https://panel.example.com").toServer(s).Endpoints)
+	if got != "[203.0.113.11:25565 203.0.113.10:25570 203.0.113.10:25571]" {
+		t.Error(got)
 	}
 }
 

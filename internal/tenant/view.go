@@ -201,6 +201,12 @@ type Host struct {
 	// does not show in the DNS.
 	Hidden bool
 	Direct bool
+	Ports  []HostPort `json:",omitempty"` // from its SRV records
+}
+
+type HostPort struct {
+	Service string // _minecraft._tcp
+	Port    uint16
 }
 
 type Backups struct {
@@ -290,7 +296,13 @@ func (src *source) service(s core.Service) (out Service, maxAge time.Duration) {
 		out.Product = ""
 	}
 	for _, h := range src.hosts[ref] {
-		out.Hosts = append(out.Hosts, Host{Name: h.Name, Hidden: h.Via == core.ViaTunnel || h.Via == core.ViaProxy, Direct: h.Via == core.ViaDirect})
+		show := Host{Name: h.Name, Hidden: h.Via == core.ViaTunnel || h.Via == core.ViaProxy, Direct: h.Via == core.ViaDirect}
+		for _, r := range h.Records {
+			if svc, ok := strings.CutSuffix(r.Name, "."+h.Name); ok && r.Type == "SRV" {
+				show.Ports = append(show.Ports, HostPort{svc, r.Port})
+			}
+		}
+		out.Hosts = append(out.Hosts, show)
 	}
 	l, ok := src.links[ref]
 	if !ok {

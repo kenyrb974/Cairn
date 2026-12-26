@@ -13,6 +13,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/store/memory"
 	"github.com/kenyrb974/cairn/internal/tenant"
+	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
 var now = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
@@ -204,6 +205,30 @@ func TestHostNames(t *testing.T) {
 	bob, _ := ix.View(owner("2"), now)
 	if len(bob.Services[0].Hosts) != 0 {
 		t.Errorf("Bob: %+v", bob.Services[0].Hosts)
+	}
+}
+
+// An extension learns how a name leads to the server, not where the record
+// points: the target may be a machine of the hoster.
+func TestNamesForExtensions(t *testing.T) {
+	inv := inventory()
+	inv.Records = []core.DNSRecord{
+		{Ref: ref("cloudflare", "1"), Type: "SRV", Name: "_minecraft._tcp.play.example.org", Target: "node-paris.example.org", Port: 25565, Zone: "example.org"},
+		{Ref: ref("cloudflare", "2"), Type: "CNAME", Name: "map.example.org", Target: "elsewhere.example.com", Zone: "example.org", Proxied: true},
+	}
+	ix := tenant.NewIndex(inv, map[string]string{"play.example.org": "clientxcms:main:100", "map.example.org": "clientxcms:main:100"}, nil)
+	v, err := ix.View(owner("1"), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := v.Protocol("x").Services[0]
+	want := []protocol.PortalName{{Name: "map.example.org", Web: true},
+		{Name: "play.example.org", Direct: true, Ports: []protocol.PortalPort{{Service: "_minecraft._tcp", Port: 25565}}}}
+	if !reflect.DeepEqual(got.Names, want) {
+		t.Errorf("names: %+v", got.Names)
+	}
+	if out := dump(t, got); strings.Contains(out, "node-paris") || strings.Contains(out, "elsewhere") {
+		t.Errorf("a target shows: %s", out)
 	}
 }
 
