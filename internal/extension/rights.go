@@ -67,11 +67,39 @@ func (sc *Screen) Held(roles []string) []string {
 	return out
 }
 
-// Opens tells whether someone with these rights may open a page.
+// Opens tells whether someone with these rights may open a page. A tab also
+// needs what the page it is under does.
 func (sc *Screen) Opens(path string, held []string) bool {
 	return !slices.ContainsFunc(sc.Pages, func(p PageDecl) bool {
-		return p.Right != "" && (path == p.Path || strings.HasPrefix(path, p.Path+"/")) && !slices.Contains(held, p.Right)
+		return (path == p.Path || strings.HasPrefix(path, p.Path+"/")) &&
+			(p.Right != "" && !slices.Contains(held, p.Right) || p.Under != "" && p.Under != "/" && !sc.Opens(p.Under, held))
 	})
+}
+
+// Tabs gives the entry of the menu a path belongs to, "" being the main page,
+// and the pages shown as tabs with it, that entry first. None without two.
+func (sc *Screen) Tabs(path string, held []string) (entry string, tabs []PageDecl) {
+	for _, p := range sc.Pages {
+		if len(p.Path) >= len(entry) && (path == p.Path || strings.HasPrefix(path, p.Path+"/")) {
+			entry = p.Path
+		}
+	}
+	if i := slices.IndexFunc(sc.Pages, func(p PageDecl) bool { return p.Path == entry }); i >= 0 && sc.Pages[i].Under != "" {
+		entry = strings.TrimPrefix(sc.Pages[i].Under, "/")
+	}
+	tabs = []PageDecl{{Label: sc.Menu}}
+	for _, p := range sc.Pages {
+		switch {
+		case p.Path == entry:
+			tabs[0] = p
+		case p.Under != "" && strings.TrimPrefix(p.Under, "/") == entry && sc.Opens(p.Path, held):
+			tabs = append(tabs, p)
+		}
+	}
+	if len(tabs) < 2 {
+		tabs = nil
+	}
+	return entry, tabs
 }
 
 // keepForms removes the forms the person may not send.

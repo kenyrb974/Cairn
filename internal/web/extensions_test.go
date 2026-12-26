@@ -421,6 +421,19 @@ func TestExtensionFromTheConsole(t *testing.T) {
 	if res, _ := b.get("/extensions/" + exampleID + "/nowhere"); res.StatusCode != 404 {
 		t.Errorf("unknown path: %d", res.StatusCode)
 	}
+	if _, body := b.get("/extensions/" + exampleID + "/history"); !strings.Contains(body, `<a href="/extensions/org.cairn.example/history" aria-current="page">Événements reçus</a>`) || !strings.Contains(body, `<a href="/extensions/org.cairn.example">Exemple</a>`) {
+		t.Error("the tabs are missing")
+	}
+	if _, body := b.get("/extensions/" + exampleID + "/notes"); strings.Contains(body, "/history") {
+		t.Error("the tabs of another page, or a tab in the menu")
+	}
+	inv, _, err := s.loadInventory(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, body := b.get("/infra/serveurs/" + refURL(inv.Servers[0].Ref)); !strings.Contains(body, "Sur la même machine") || strings.Contains(body, "pas répondu") {
+		t.Error("no block on the page of a server")
+	}
 	if _, body := b.get("/"); !strings.Contains(body, "Exemple") || !strings.Contains(body, `href="/extensions/org.cairn.example"`) {
 		t.Error("no widget or menu entry")
 	}

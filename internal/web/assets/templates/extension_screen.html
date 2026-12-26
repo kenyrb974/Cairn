@@ -1,5 +1,6 @@
 {{define "content"}}
 {{$d := .Data}}
+{{with $d.Tabs}}<nav class="tabs">{{range .}}<a href="{{.URL}}"{{if .Open}} aria-current="page"{{end}}>{{print .Label}}</a>{{end}}</nav>{{end}}
 <section class="card">
   {{if $d.View}}{{template "extView" $d}}{{else}}<div class="empty">{{icon "alert"}}<p>{{$d.Error}}</p></div>{{end}}
 </section>

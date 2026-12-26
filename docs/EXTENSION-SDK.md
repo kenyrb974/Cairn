@@ -108,7 +108,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `conflicts` | `{"id": "org.exemple.jumelle", "version": "<2.0.0", "reason": "elles dessinent la même page"}` : les deux ne tournent jamais ensemble, quelle que soit celle qui le déclare. Sans `version`, toutes les versions. Champ inconnu de la v0.1.0, qui refuse le manifeste, comme `optional`. |
 | `rights` | droits à donner par rôle dans l'extension, 20 au plus : `{"name": "orders", "label": "Gérer les commandes"}`, voir [plus bas](#les-droits-de-léquipe) |
 | `config` | réglages remplis par l'administrateur : `string`, `secret`, `number`, `bool`, `url` |
-| `ui` | `menu`, nom de la page ; `pages`, six autres entrées du menu au plus : `{"path": "notes", "label": "Notes"}`, avec un `right` si elle est réservée ; `widget`, titre du bloc du tableau de bord ; `portal`, nom de la page dans l'espace client ; `portal_pages`, six autres au plus |
+| `ui` | `menu`, nom de la page ; `pages`, six autres entrées du menu au plus : `{"path": "notes", "label": "Notes"}`, avec un `right` si elle est réservée ; `widget`, titre du bloc du tableau de bord ; `portal`, nom de la page dans l'espace client ; `portal_pages`, six autres au plus. [Onglets](#ranger-ses-pages-en-onglets) (`under`), [blocs sur les fiches](#blocs-dans-les-fiches-et-chez-les-clients) (`widgets`) et sur l'accueil des clients (`portal_widget`) |
 | `translations` | les textes du manifeste dans une autre langue : `{"en": {"Boutique": "Shop"}}`. Un texte sans traduction reste tel quel ; une traduction dont le texte n'existe pas est refusée. |
 
 ## Les permissions
@@ -209,7 +209,7 @@ Au plus 50 blocs, 500 lignes et 12 colonnes par tableau, 4 séries et 120 valeur
 ```
 
 Le tri comprend les nombres avec leur unité. Écris les dates `2026-12-26` pour qu'elles se trient bien.
-Dans un bloc du tableau de bord et dans l'espace client, le tableau s'affiche entier, sans tri ni recherche. `tabs`, `job` et `Paths` sont refusés dans l'espace client.
+Dans un bloc du tableau de bord et dans l'espace client, le tableau s'affiche entier, sans tri ni recherche. `job` et `Paths` sont refusés dans l'espace client.
 Un Cairn plus ancien refuse une page dont il ne connaît pas un bloc : indique la version voulue dans `compatibility.cairn`.
 
 ## Les formulaires
@@ -363,7 +363,7 @@ Services: []protocol.CollectedService{
 
 - 10 000 clients et autant de services au plus, toujours dans la limite de 1 Mo par message. Un service désigne un client de la même liste.
 - `ServerID` relie à un serveur de la même liste. `Server` relie à un serveur d'un panel de Cairn, par la référence que donne `Servers` : il faut `inventory:link`. Sans les deux, un administrateur relie à la main.
-- Tu ne prends jamais un serveur déjà relié. Un lien fait par une personne passe avant le tien, et deux services qui veulent le même serveur ne l'ont ni l'un ni l'autre.
+- Tu ne prends jamais un serveur déjà relié. Un lien fait par une personne passe avant le tien, et deux services qui veulent le même serveur ne l'ont ni l'un ni l'autre. Tant qu'une facturation de Cairn ne répond pas, tes liens attendent.
 - Ces clients entrent dans l'espace client sur invitation. Une adresse e-mail donnée par une extension n'ouvre jamais un compte toute seule.
 - La suspension automatique des impayés laisse ces services de côté. Une personne peut les suspendre dans la console, avec le connecteur ci-dessous. Le serveur relié doit être celui d'un panel de Cairn.
 
@@ -436,6 +436,33 @@ DeleteBackup: func(ctx context.Context, c *sdk.Cairn, server, backup string) err
 - Pas pris en charge : bases de données, variables de démarrage, tâches planifiées, création d'un serveur.
 
 Modèle à copier : [`examples/cairn-extension-docker`](../examples/cairn-extension-docker/main.go), pour les conteneurs d'une machine Docker (mesures et redémarrage).
+
+## Ranger ses pages en onglets
+
+```json
+"pages": [
+  { "path": "commandes", "label": "Commandes" },
+  { "path": "historique", "label": "Historique", "under": "/" },
+  { "path": "commandes/anciennes", "label": "Anciennes", "under": "commandes" }
+]
+```
+
+- Avec `under`, une page n'est plus une entrée du menu : Cairn l'affiche en onglet de celle qu'il nomme, `/` pour la page principale. La même chose marche dans `portal_pages`.
+- Un seul niveau, six onglets au plus par page. Ils ne comptent pas dans les six entrées du menu.
+- Un onglet demande aussi le droit de la page qui le porte. Cairn dessine les onglets : n'ajoute pas de bloc `tabs` pour les mêmes pages.
+
+## Blocs dans les fiches et chez les clients
+
+```json
+"widgets": [{ "name": "voisins", "label": "Sur la même machine", "on": "server" }],
+"portal_widget": "Vos échéances"
+```
+
+- `on` vaut `dashboard`, `server`, `service` ou `customer` : six blocs au plus, avec un `right` si besoin. `server` demande `inventory:infra` ; `service` et `customer` demandent `inventory:customers`.
+- Cairn appelle `Widget` avec `p.Widget`, le nom du bloc (vide pour celui de `ui.widget`), et `p.Target`, la référence de la fiche ouverte. Réponds en moins de 2 secondes, sinon la fiche s'affiche sans ton bloc.
+- `portal_widget` met un bloc sur l'accueil de l'espace client. `PortalWidget` le prépare comme `Portal` : à l'avance, dans un programme qui ne connaît que ce client. Il demande `ui.portal`, et seul le titulaire le voit.
+- Pas de formulaire dans un bloc : mets un lien vers une page.
+- Un Cairn qui ne connaît pas ces champs refuse d'installer l'extension : indique la version voulue dans `compatibility.cairn`.
 
 ## Les droits de l'équipe
 

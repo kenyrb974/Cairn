@@ -37,6 +37,7 @@
   {{template "hostTable" $d.Hosts}}
 </section>
 {{end}}
+{{template "extWidgets" .Blocks}}
 {{if $.Viewer.CanRead "issues"}}
 <section class="card flush">
   <header class="card-head"><h2>Anomalies</h2></header>

@@ -32,4 +32,10 @@
 {{if .Rest}}<p><a href="/services">{{t "Voir tous mes services"}}</a></p>{{end}}
 {{else if .Readable}}{{template "noServices"}}{{end}}
 {{end}}
+{{range .Blocks}}
+<section class="card">
+  <header class="card-head"><h2>{{.Title}}</h2><a class="muted small" href="{{.URL ""}}">{{t "Ouvrir"}}</a></header>
+  {{template "extBlocks" .}}
+</section>
+{{end}}
 {{end}}{{end}}

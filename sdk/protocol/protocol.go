@@ -280,6 +280,11 @@ type PageParams struct {
 	// Rights are those of the manifest this person holds. Say nothing on the
 	// page of what the others may do.
 	Rights []string `json:"rights"`
+
+	// Of a block: its name in ui.widgets, "" for the one of ui.widget, and the
+	// reference of the server, the service or the customer whose page it is on.
+	Widget string `json:"widget,omitempty"`
+	Target string `json:"target,omitempty"`
 }
 
 // Has tells whether the person holds a right of the manifest.
@@ -292,6 +297,8 @@ type PortalParams struct {
 	Path     string         `json:"path,omitempty"`
 	Lang     string         `json:"lang"` // "fr" or "en"
 	Customer PortalCustomer `json:"customer"`
+	// Widget asks for the block of the home page instead of a page.
+	Widget bool `json:"widget,omitempty"`
 }
 
 // PortalFormParams is a form of the page of a customer, sent by its owner.

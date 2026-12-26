@@ -334,8 +334,9 @@ func TestPortalSubPages(t *testing.T) {
 	t.Parallel()
 	needSandbox(t)
 	more := func(m *Manifest) {
-		m.UI.PortalPages = []PortalPageDecl{{"orders", "Commandes"}, {"orders/old", "Anciennes"}}
-		m.Translations = map[string]map[string]string{"en": {"Commandes": "Orders"}}
+		m.UI.PortalPages = []PortalPageDecl{{Path: "orders", Label: "Commandes"}, {Path: "orders/old", Label: "Anciennes", Under: "orders"}}
+		m.UI.PortalWidget = "Vos commandes"
+		m.Translations = map[string]map[string]string{"en": {"Commandes": "Orders", "Vos commandes": "Your orders"}}
 	}
 	t.Run("drawn", func(t *testing.T) {
 		b := newBench(t, fast)
@@ -351,6 +352,15 @@ func TestPortalSubPages(t *testing.T) {
 			if text := sub.Views["en"].Blocks[0].Text; !ok || !strings.HasPrefix(text, want) || !strings.Contains(text, "svc-alice") || strings.Contains(text, "svc-bob") {
 				t.Errorf("%q: %s", path, text)
 			}
+		}
+		if entry, tabs := p.Tabs("orders/old"); entry != "orders" || len(tabs) != 2 || tabs[0].Path != "orders" || tabs[1].Path != "orders/old" {
+			t.Errorf("tabs: %q %+v", entry, tabs)
+		}
+		if entry, tabs := p.Tabs(""); entry != "" || tabs != nil {
+			t.Errorf("tabs of the main page: %q %+v", entry, tabs)
+		}
+		if h := p.Home; h == nil || h.LabelIn("en") != "Your orders" || !strings.Contains(h.Views["fr"].Blocks[0].Text, "home of "+alice) {
+			t.Errorf("home: %+v", h)
 		}
 		if _, ok := p.Open("nowhere"); ok {
 			t.Error("a page nobody declared")
@@ -368,10 +378,22 @@ func TestPortalSubPages(t *testing.T) {
 		}
 	})
 	for name, edit := range map[string]func(*Manifest){
-		"no main page": func(m *Manifest) { m.UI.PortalPages = []PortalPageDecl{{"a", "A"}} },
-		"twice":        func(m *Manifest) { portalPage(m); m.UI.PortalPages = []PortalPageDecl{{"a", "A"}, {"a", "B"}} },
-		"path":         func(m *Manifest) { portalPage(m); m.UI.PortalPages = []PortalPageDecl{{"../a", "A"}} },
-		"no label":     func(m *Manifest) { portalPage(m); m.UI.PortalPages = []PortalPageDecl{{"a", ""}} },
+		"no main page": func(m *Manifest) { m.UI.PortalPages = []PortalPageDecl{{Path: "a", Label: "A"}} },
+		"twice": func(m *Manifest) {
+			portalPage(m)
+			m.UI.PortalPages = []PortalPageDecl{{Path: "a", Label: "A"}, {Path: "a", Label: "B"}}
+		},
+		"path": func(m *Manifest) { portalPage(m); m.UI.PortalPages = []PortalPageDecl{{Path: "../a", Label: "A"}} },
+		"tab of a tab": func(m *Manifest) {
+			portalPage(m)
+			m.UI.PortalPages = []PortalPageDecl{{Path: "a", Label: "A", Under: "/"}, {Path: "b", Label: "B", Under: "a"}}
+		},
+		"tab of nothing": func(m *Manifest) {
+			portalPage(m)
+			m.UI.PortalPages = []PortalPageDecl{{Path: "a", Label: "A", Under: "gone"}}
+		},
+		"block without a page": func(m *Manifest) { m.UI.PortalWidget = "A" },
+		"no label":             func(m *Manifest) { portalPage(m); m.UI.PortalPages = []PortalPageDecl{{Path: "a", Label: ""}} },
 	} {
 		if probeManifest(edit).Validate() == nil {
 			t.Errorf("%s: accepted", name)

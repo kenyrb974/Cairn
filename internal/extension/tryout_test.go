@@ -69,7 +69,7 @@ func TestTryout(t *testing.T) {
 	for _, s := range r.Steps {
 		got = append(got, strings.TrimSpace(s.Kind+" "+s.Name+" "+s.Err))
 	}
-	if want := []string{"page", "page notes", "widget", "portal", "portal contact", "task check"}; !slices.Equal(got, want) {
+	if want := []string{"page", "page notes", "page servers", "page history", "page permissions", "widget", "widget neighbours", "portal", "portal contact", "home", "task check"}; !slices.Equal(got, want) {
 		t.Errorf("tried %q, expected %q", got, want)
 	}
 	if len(r.Log) == 0 || r.Confinement == "" {

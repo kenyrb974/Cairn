@@ -189,7 +189,7 @@ func extRun(fs *flag.FlagSet) func(Env) error {
 	})
 }
 
-var tryKinds = map[string]string{"page": "Page", "widget": "Bloc du tableau de bord", "portal": "Page du client Alice", "collect": "Données apportées", "task": "Tâche"}
+var tryKinds = map[string]string{"page": "Page", "widget": "Bloc", "portal": "Page du client Alice", "home": "Bloc sur l'accueil du client Alice", "collect": "Données apportées", "task": "Tâche"}
 
 func printTry(w io.Writer, m *extension.Manifest, r *extension.TryResult, started bool) {
 	if started {

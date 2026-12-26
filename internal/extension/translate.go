@@ -67,6 +67,11 @@ func (m *Manifest) translated(texts map[string]string) (*Manifest, []string) {
 		tr(&ui.Menu)
 		tr(&ui.Widget)
 		tr(&ui.Portal)
+		tr(&ui.PortalWidget)
+		ui.Widgets = slices.Clone(ui.Widgets)
+		for i := range ui.Widgets {
+			tr(&ui.Widgets[i].Label)
+		}
 		ui.Pages = slices.Clone(ui.Pages)
 		for i := range ui.Pages {
 			tr(&ui.Pages[i].Label)

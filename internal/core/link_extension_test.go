@@ -1,6 +1,11 @@
 package core
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
 
 func TestExtensionServersAreLinkedByHandOnly(t *testing.T) {
 	svc := Service{Ref: SourceRef{"clientxcms", "main", "12"}, Name: "game", CustomerEmail: "a@example.net", ServerHint: "5"}
@@ -49,5 +54,35 @@ func TestExtensionServicesTakeFreeServersOnly(t *testing.T) {
 	inv := &Inventory{Services: []Service{b}, Servers: servers, Links: LinkServices([]Service{b}, servers, nil)}
 	if out := WithManual(inv, Manual{Services: []Service{typed}}); len(out.Links) != 1 || out.Links[0].Service != typed.Ref {
 		t.Errorf("typed: %+v", out.Links)
+	}
+}
+
+type fixed struct {
+	ref  SourceRef
+	kind Kind
+	p    *Partial
+	err  error
+}
+
+func (f fixed) Name() string                              { return f.ref.Instance }
+func (f fixed) System() string                            { return f.ref.System }
+func (f fixed) Kind() Kind                                { return f.kind }
+func (f fixed) Collect(context.Context) (*Partial, error) { return f.p, f.err }
+
+// While a billing system is silent, a server that looks free may be someone's.
+func TestExtensionLinksWaitForTheBilling(t *testing.T) {
+	srv := Server{Ref: SourceRef{"pterodactyl", "eu", "1"}}
+	ext := Service{Ref: SourceRef{SystemExtension, "com.example.x/billing", "a"}, ServerRef: srv.Ref.String()}
+	billing := fixed{ref: SourceRef{"clientxcms", "main", ""}, kind: KindBilling, p: &Partial{}}
+	links := func(b fixed) int {
+		return len(Collect(t.Context(), []Collector{b, fixed{ref: SourceRef{"pterodactyl", "eu", ""}, kind: KindPanel, p: &Partial{Servers: []Server{srv}}},
+			fixed{ref: ext.Ref, kind: KindBilling, p: &Partial{Services: []Service{ext}}}}, nil, time.Now).Links)
+	}
+	if n := links(billing); n != 1 {
+		t.Errorf("all answer: %d links", n)
+	}
+	billing.err = errors.New("down")
+	if n := links(billing); n != 0 {
+		t.Errorf("billing down: %d links", n)
 	}
 }

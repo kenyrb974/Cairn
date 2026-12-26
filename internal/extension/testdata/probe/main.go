@@ -339,8 +339,11 @@ func main() {
 			}
 			return text("probe " + c.Info.Version), nil
 		},
-		Widget: func(context.Context, *sdk.Cairn, protocol.PageParams) (*protocol.View, error) {
-			return text("widget"), nil
+		Widget: func(_ context.Context, _ *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {
+			return text(strings.TrimSpace("widget " + p.Widget + " " + p.Target)), nil
+		},
+		PortalWidget: func(_ context.Context, _ *sdk.Cairn, p protocol.PortalParams) (*protocol.View, error) {
+			return text("home of " + p.Customer.Ref), nil
 		},
 	})
 }

@@ -46,7 +46,10 @@
     { "key": "max_suspended", "label": "Prévenir au-delà de ce nombre de serveurs suspendus", "help": "0 pour ne jamais prévenir", "type": "number", "default": "0" }
   ],
   "rights": [{ "name": "clear_notes", "label": "Effacer toutes les notes" }],
-  "ui": { "menu": "Exemple", "widget": "Exemple", "portal": "Votre résumé", "portal_pages": [{ "path": "contact", "label": "Vous joindre" }], "pages": [{ "path": "notes", "label": "Notes" }] },
+  "ui": { "menu": "Exemple", "widget": "Exemple", "portal": "Votre résumé", "portal_widget": "Vos échéances",
+    "portal_pages": [{ "path": "contact", "label": "Vous joindre", "under": "/" }],
+    "pages": [{ "path": "notes", "label": "Notes" }, { "path": "servers", "label": "Serveurs", "under": "/" }, { "path": "history", "label": "Événements reçus", "under": "/" }, { "path": "permissions", "label": "Mes permissions", "under": "/" }],
+    "widgets": [{ "name": "neighbours", "label": "Sur la même machine", "on": "server" }] },
   "themes": [{
     "id": "ocean",
     "label": "Océan",
@@ -71,7 +74,12 @@
       "Bleus de mer, coins doux.": "Sea blues, soft corners.",
       "Exemple": "Example",
       "Votre résumé": "Your summary",
-      "Vous joindre": "Reaching you"
+      "Vous joindre": "Reaching you",
+      "Vos échéances": "Your due dates",
+      "Serveurs": "Servers",
+      "Événements reçus": "Events received",
+      "Mes permissions": "My permissions",
+      "Sur la même machine": "On the same machine"
     }
   }
 }

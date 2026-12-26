@@ -28,6 +28,42 @@ func TestRightsOfAScreen(t *testing.T) {
 	}
 }
 
+// A tab is reached through its page: it needs the right of both.
+func TestTabsOfAScreen(t *testing.T) {
+	sc := Screen{Menu: "Shop", Pages: []PageDecl{{Path: "stats", Label: "Stats", Under: "/"}, {Path: "orders", Label: "Orders", Right: "see"},
+		{Path: "orders/old", Label: "Old", Under: "orders"}, {Path: "refunds", Label: "Refunds", Under: "orders", Right: "sell"}, {Path: "alone", Label: "Alone"}}}
+	if sc.Opens("refunds", []string{"sell"}) || sc.Opens("orders/old", nil) || !sc.Opens("refunds", []string{"sell", "see"}) || !sc.Opens("stats", nil) {
+		t.Error("rights")
+	}
+	for path, want := range map[string]string{"": ":/stats", "stats": ":/stats", "orders": "orders:orders/orders/old", "orders/12": "orders:orders/orders/old", "orders/old": "orders:orders/orders/old", "alone": "alone:"} {
+		entry, tabs := sc.Tabs(path, []string{"see"})
+		got := []string{}
+		for _, x := range tabs {
+			got = append(got, x.Path)
+		}
+		if s := entry + ":" + strings.Join(got, "/"); s != want {
+			t.Errorf("%q: %s, want %s", path, s, want)
+		}
+	}
+}
+
+func TestWidgetsOfAManifest(t *testing.T) {
+	on := func(where, right string, perms ...string) *Manifest {
+		return probeManifest(func(m *Manifest) {
+			m.Permissions = append(perms, PermPage, PermWidget)
+			m.UI.Widgets = []WidgetDecl{{Name: "a", Label: "A", On: where, Right: right}}
+		})
+	}
+	if err := on(OnServer, "", PermInfra).Validate(); err != nil {
+		t.Error(err)
+	}
+	for name, m := range map[string]*Manifest{"where": on("moon", ""), "server unread": on(OnServer, ""), "customer unread": on(OnCustomer, "", PermInfra), "right": on(OnDashboard, "gone")} {
+		if m.Validate() == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
 func TestFormsWithoutTheirRight(t *testing.T) {
 	m := &Manifest{Rights: []RightDecl{{Name: "sell"}}}
 	view := func(right string) *protocol.View {

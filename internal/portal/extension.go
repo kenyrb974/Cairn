@@ -40,6 +40,9 @@ func (s *Server) extensionMenu(ctx context.Context, v *visit, lang string) []men
 	for _, p := range s.extensionPages(ctx, v) {
 		out = append(out, menuItem{Key: "ext:" + p.Extension, URL: "/pages/" + p.Extension, Icon: "plug", Label: p.LabelIn(lang), Literal: true})
 		for _, m := range p.More {
+			if m.Under != "" {
+				continue
+			}
 			out = append(out, menuItem{Key: "ext:" + p.Extension + "/" + m.Path, URL: "/pages/" + p.Extension + "/" + m.Path, Icon: "plug", Label: m.LabelIn(lang), Literal: true, Sub: true})
 		}
 	}
@@ -53,6 +56,11 @@ const (
 
 type extensionData struct {
 	tenant.Page
+	CSRF     string
+	Block    bool   // on the home page
+	Title    string // of the block
+	Entry    string // of the menu
+	Tabs     []extensionTab
 	Path     string // of the open page, "" for the main one
 	View     protocol.View
 	Versions map[string]string // by form, see formVersion
@@ -60,6 +68,29 @@ type extensionData struct {
 	Problem  msg               // nothing was sent
 	Result   *flash            // of the form
 	Pending  string            // entry with no answer yet
+}
+
+type extensionTab struct {
+	URL, Label string
+	Open       bool
+}
+
+// extensionBlocks are those of the home page.
+func (s *Server) extensionBlocks(ctx context.Context, v *visit, lang string) []extensionData {
+	var out []extensionData
+	for _, p := range s.extensionPages(ctx, v) {
+		if p.Home == nil {
+			continue
+		}
+		if view, ok := p.Home.Views[lang]; ok && len(view.Blocks) > 0 {
+			d := extensionData{Page: p, Block: true, View: view, Title: view.Title}
+			if d.Title == "" {
+				d.Title = p.Home.LabelIn(lang)
+			}
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 // URL of a page of the same extension. Both parts were checked: Cairn only
@@ -85,12 +116,17 @@ func (s *Server) extensionData(r *http.Request, v *visit, path string) *extensio
 		if p.Extension != r.PathValue("extension") {
 			continue
 		}
+		entry, tabs := p.Tabs(path)
 		p, ok := p.Open(path)
 		if !ok {
 			return nil
 		}
 		if view, ok := p.Views[s.langOf(r)]; ok {
 			d := &extensionData{Page: p, Path: path, View: webkit.CopyForms(view), Versions: map[string]string{}, Errors: map[string]msg{}}
+			d.Entry = entry
+			for _, t := range tabs {
+				d.Tabs = append(d.Tabs, extensionTab{URL: d.URL(t.Path), Label: t.LabelIn(s.langOf(r)), Open: t.Path == path})
+			}
 			for _, b := range d.View.Blocks {
 				if b.Form != nil {
 					d.Versions[b.Form.Name] = formVersion(b.Form)
@@ -107,11 +143,12 @@ func (s *Server) showExtension(w http.ResponseWriter, r *http.Request, code int,
 		s.render(w, r, http.StatusNotFound, "error", v, page{Title: "Page introuvable", Data: "Cette page n'existe pas, ou n'est plus proposée."})
 		return
 	}
+	d.CSRF = v.sess.csrf
 	title := d.View.Title
 	if title == "" {
 		title = d.LabelIn(s.langOf(r))
 	}
-	s.render(w, r, code, "extension", v, page{Title: title, Literal: true, Nav: strings.TrimSuffix("ext:"+d.Extension+"/"+d.Path, "/"), Data: *d})
+	s.render(w, r, code, "extension", v, page{Title: title, Literal: true, Nav: strings.TrimSuffix("ext:"+d.Extension+"/"+d.Entry, "/"), Data: *d})
 }
 
 // showEntry puts the answer to a form in its page.

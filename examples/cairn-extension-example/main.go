@@ -23,19 +23,20 @@ import (
 func main() {
 	x := &example{}
 	sdk.Run(sdk.Extension{
-		Start:      x.start,
-		Event:      x.event,
-		Tasks:      map[string]func(context.Context, *sdk.Cairn) error{"check": x.check},
-		Jobs:       map[string]func(context.Context, *sdk.Cairn, *sdk.Job) error{"report": report},
-		Commands:   map[string]func(context.Context, *sdk.Cairn, []string) (*protocol.View, error){"servers": servers},
-		Page:       x.page,
-		Form:       x.form,
-		Webhook:    x.webhook,
-		Widget:     x.widget,
-		Portal:     portal,
-		PortalForm: portalForm,
-		API:        x.api,
-		Stop:       func(_ context.Context, c *sdk.Cairn) { c.Logf("goodbye") },
+		Start:        x.start,
+		Event:        x.event,
+		Tasks:        map[string]func(context.Context, *sdk.Cairn) error{"check": x.check},
+		Jobs:         map[string]func(context.Context, *sdk.Cairn, *sdk.Job) error{"report": report},
+		Commands:     map[string]func(context.Context, *sdk.Cairn, []string) (*protocol.View, error){"servers": servers},
+		Page:         x.page,
+		Form:         x.form,
+		Webhook:      x.webhook,
+		Widget:       x.widget,
+		Portal:       portal,
+		PortalForm:   portalForm,
+		PortalWidget: portalWidget,
+		API:          x.api,
+		Stop:         func(_ context.Context, c *sdk.Cairn) { c.Logf("goodbye") },
 	})
 }
 
@@ -207,15 +208,10 @@ func (x *example) home(ctx context.Context, c *sdk.Cairn, p protocol.PageParams)
 		tone = "warn"
 	}
 	v := &protocol.View{Title: text(p, "Exemple", "Example"), Blocks: []protocol.Block{
-		tabs(p),
 		{Type: "text", Text: c.Config("greeting") + text(p, " ! Cette page vient d'une extension.", "! This page comes from an extension.")},
 		{Type: "stats", Stats: []protocol.Stat{
 			{Label: text(p, "Serveurs", "Servers"), Value: strconv.Itoa(len(servers))},
 			{Label: text(p, "Suspendus", "Suspended"), Value: strconv.Itoa(suspended), Tone: tone},
-		}},
-		{Type: "links", Links: []protocol.Link{
-			{Label: text(p, "Événements reçus", "Events received"), Path: "history"},
-			{Label: text(p, "Mes permissions", "My permissions"), Path: "permissions"},
 		}},
 		{Type: "section", Text: text(p, "Rapport", "Report")},
 		{Type: "form", Form: &protocol.Form{Name: "report", Button: text(p, "Lancer le rapport", "Start the report"), Fields: []protocol.Field{
@@ -230,10 +226,6 @@ func (x *example) home(ctx context.Context, c *sdk.Cairn, p protocol.PageParams)
 		v.Blocks = append(v.Blocks, protocol.Block{Type: "job", Job: reports[0].ID})
 	}
 	return v, nil
-}
-
-func tabs(p protocol.PageParams) protocol.Block {
-	return protocol.Block{Type: "tabs", Links: []protocol.Link{{Label: text(p, "Résumé", "Summary"), Path: ""}, {Label: text(p, "Serveurs", "Servers"), Path: "servers"}}}
 }
 
 // servers gives every row: Cairn sorts, searches and cuts the table.
@@ -271,7 +263,7 @@ func (x *example) servers(ctx context.Context, c *sdk.Cairn, p protocol.PagePara
 		on, off = append(on, nodes[name][0]), append(off, nodes[name][1])
 	}
 	chart.Series = []protocol.ChartSeries{{Name: running, Values: protocol.Values(on...)}, {Name: suspended, Values: protocol.Values(off...)}}
-	v := &protocol.View{Title: text(p, "Serveurs", "Servers"), Blocks: []protocol.Block{tabs(p),
+	v := &protocol.View{Title: text(p, "Serveurs", "Servers"), Blocks: []protocol.Block{
 		{Type: "table", Columns: []string{text(p, "Nom", "Name"), text(p, "Référence", "Reference"), text(p, "État", "State"), text(p, "Adresses", "Addresses")}, Rows: rows,
 			Table: &protocol.TableOptions{Name: "servers", Sort: true, Search: true, PageSize: 20, Tones: map[string]string{running: "ok", suspended: "warn"}}},
 	}}
@@ -450,19 +442,51 @@ func (x *example) widget(ctx context.Context, c *sdk.Cairn, p protocol.PageParam
 	if err != nil {
 		return nil, err
 	}
+	if p.Widget == "neighbours" { // in ui.widgets: on the page of the server p.Target
+		return neighbours(p, servers), nil
+	}
 	return &protocol.View{Blocks: []protocol.Block{{Type: "stats", Stats: []protocol.Stat{
 		{Label: text(p, "Serveurs", "Servers"), Value: strconv.Itoa(len(servers))},
 		{Label: text(p, "Suspendus", "Suspended"), Value: strconv.Itoa(suspended)},
 	}}}}, nil
 }
 
+func neighbours(p protocol.PageParams, servers []protocol.Server) *protocol.View {
+	source := func(ref string) string { return ref[:strings.LastIndex(ref, ":")+1] }
+	i := slices.IndexFunc(servers, func(s protocol.Server) bool { return s.Ref == p.Target })
+	var names []string
+	for _, s := range servers {
+		if i >= 0 && s.Ref != p.Target && s.NodeID == servers[i].NodeID && source(s.Ref) == source(p.Target) && len(names) < 10 {
+			names = append(names, s.Name)
+		}
+	}
+	if len(names) == 0 {
+		return &protocol.View{Blocks: []protocol.Block{{Type: "text", Text: text(p, "Aucun autre serveur.", "No other server.")}}}
+	}
+	return &protocol.View{Blocks: []protocol.Block{{Type: "list", Items: names}}}
+}
+
+// portalWidget is a block of the home page of the customer.
+func portalWidget(_ context.Context, _ *sdk.Cairn, p protocol.PortalParams) (*protocol.View, error) {
+	var next protocol.PortalService
+	for _, s := range p.Customer.Services {
+		if s.DueDate.After(time.Now()) && (next.DueDate.IsZero() || s.DueDate.Before(next.DueDate)) {
+			next = s
+		}
+	}
+	lang := protocol.PageParams{Lang: p.Lang}
+	if next.DueDate.IsZero() {
+		return &protocol.View{Blocks: []protocol.Block{{Type: "text", Text: text(lang, "Aucune échéance à venir.", "Nothing due.")}}}, nil
+	}
+	return &protocol.View{Blocks: []protocol.Block{{Type: "stats", Stats: []protocol.Stat{{Label: next.Name, Value: next.DueDate.Format("2006-01-02")}}}}}, nil
+}
+
 // portal draws the page of one customer, in the customer portal. It runs in
 // a process of its own, which only knows this customer.
 func portal(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*protocol.View, error) {
 	fr := func(fr, en string) string { return text(protocol.PageParams{Lang: p.Lang}, fr, en) }
-	tabs := protocol.Block{Type: "tabs", Links: []protocol.Link{{Label: fr("Votre résumé", "Your summary")}, {Label: fr("Vous joindre", "Reaching you"), Path: "contact"}}}
 	if p.Path == "contact" { // in ui.portal_pages
-		return portalContact(ctx, c, p, tabs)
+		return portalContact(ctx, c, p)
 	}
 	rows, soon := [][]string{}, 0
 	for _, s := range p.Customer.Services {
@@ -479,7 +503,6 @@ func portal(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*protoc
 		rows = append(rows, []string{s.Name, due, backup})
 	}
 	v := &protocol.View{Title: fr("Votre résumé", "Your summary"), Blocks: []protocol.Block{
-		tabs,
 		{Type: "stats", Stats: []protocol.Stat{
 			{Label: fr("Services", "Services"), Value: strconv.Itoa(len(rows))},
 			{Label: fr("Échéances dans les 30 jours", "Due within 30 days"), Value: strconv.Itoa(soon)},
@@ -496,9 +519,9 @@ func portal(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*protoc
 }
 
 // portalContact is the other page of the customer.
-func portalContact(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams, tabs protocol.Block) (*protocol.View, error) {
+func portalContact(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*protocol.View, error) {
 	fr := func(fr, en string) string { return text(protocol.PageParams{Lang: p.Lang}, fr, en) }
-	v := &protocol.View{Title: fr("Vous joindre", "Reaching you"), Blocks: []protocol.Block{tabs}}
+	v := &protocol.View{Title: fr("Vous joindre", "Reaching you")}
 	var n contact // of this customer: the page cannot read those of the others
 	if _, err := c.Get(ctx, "contact", &n); err != nil {
 		return nil, err

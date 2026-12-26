@@ -76,6 +76,11 @@ func Collect(ctx context.Context, collectors []Collector, mapping Mapping, now f
 	}
 	yieldDomains(inv)
 	inv.Links = LinkServices(inv.Services, inv.Servers, mapping)
+	// Which servers are free is not known while a billing system is silent: the
+	// services of extensions wait for it.
+	if slices.ContainsFunc(inv.Sources, func(s SourceInfo) bool { return s.Kind == KindBilling && s.System != SystemExtension && !s.OK }) {
+		inv.Links = slices.DeleteFunc(inv.Links, func(l Link) bool { return l.Method == LinkExtension })
+	}
 	sort.Slice(inv.Links, func(a, b int) bool {
 		return inv.Links[a].Service.String() < inv.Links[b].Service.String()
 	})
