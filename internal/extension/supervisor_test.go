@@ -453,7 +453,7 @@ func TestStorageIsIsolated(t *testing.T) {
 
 // TestConfinement tries, from inside an extension, what a hostile one would.
 func TestConfinement(t *testing.T) {
-	needConfined(t)
+	needSandbox(t)
 	t.Setenv("CAIRN_SECRET_FOR_TEST", "adapter-token")
 	b := newBench(t, fast)
 	other := b.running("", id("org.cairn.other"))
@@ -475,32 +475,40 @@ func TestConfinement(t *testing.T) {
 	}
 	otherPid := b.sup.session(other).proc.Pid()
 	own := b.a.packageDir(probeID, "1.0.0")
-	for _, c := range [][2]string{
+	tries := [][2]string{
 		{"read", secretFile},
-		{"read", "/etc/passwd"},
-		{"read", fmt.Sprintf("/proc/%d/environ", os.Getpid())},
-		{"read", fmt.Sprintf("/proc/%d/environ", otherPid)},
-		{"read", fmt.Sprintf("/proc/%d/mem", os.Getpid())},
 		{"read", filepath.Join(b.a.packageDir(other, "1.0.0"), "mode")},
 		{"read", logPath(b.a.Dir, other)},
 		{"write", filepath.Join(own, "mode")},
 		{"write", filepath.Join(own, "new")},
-		{"write", "/tmp/cairn-extension-test"},
 		{"write", secretFile},
 		{"remove", secretFile},
 		{"remove", filepath.Join(own, "mode")},
 		{"chmod", secretFile},
 		{"chmod", filepath.Join(own, "mode")},
 		{"dial", "tcp " + l.Addr().String()},
-		{"dial", "udp 127.0.0.1:53"},
 		{"dial", "unix " + sock},
 		{"dial", "tcp 1.1.1.1:443"},
+		{"signal", fmt.Sprint(os.Getpid())},
+		{"signal", fmt.Sprint(otherPid)},
+	}
+	linux := [][2]string{
+		{"read", "/etc/passwd"},
+		{"read", fmt.Sprintf("/proc/%d/environ", os.Getpid())},
+		{"read", fmt.Sprintf("/proc/%d/environ", otherPid)},
+		{"read", fmt.Sprintf("/proc/%d/mem", os.Getpid())},
+		{"write", "/tmp/cairn-extension-test"},
+		{"dial", "udp 127.0.0.1:53"},
 		{"listen", ""},
 		{"run", "/bin/true"},
 		{"run", "/usr/bin/id"},
-		{"signal", fmt.Sprint(os.Getpid())},
-		{"signal", fmt.Sprint(otherPid)},
-	} {
+	}
+	if runtime.GOOS == "windows" {
+		tries = append(tries, [2]string{"run", `C:\Windows\System32\whoami.exe`}, [2]string{"write", filepath.Join(os.TempDir(), "cairn-extension-test")})
+	} else {
+		tries = append(tries, linux...)
+	}
+	for _, c := range tries {
 		if got := b.ask(probeID, c[0], c[1]); !strings.HasPrefix(got, "error") {
 			t.Errorf("%s %s: %s", c[0], c[1], got)
 		}
@@ -600,7 +608,7 @@ rl.on("line", l => { const m = JSON.parse(l);
 			}))}))
 			b.enable(probeID)
 			b.waitState(probeID, StateRunning)
-			if got := b.ask(probeID, "", ""); runtime.GOOS == "linux" && got != "closed" {
+			if got := b.ask(probeID, "", ""); got != "closed" {
 				t.Errorf("network: %s", got)
 			}
 		})

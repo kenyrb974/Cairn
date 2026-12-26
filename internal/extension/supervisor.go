@@ -603,7 +603,7 @@ func (r *runner) launch(ctx context.Context, e store.Extension, customer string)
 	}
 	spec := sandbox.Spec{Path: filepath.Join(dir, filepath.FromSlash(m.Command())), Dir: dir, MemoryBytes: m.MemoryBytes(), Unconfined: s.AllowUnconfined,
 		Env: []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8", "HOME=/nonexistent", "TZ=" + s.Zone,
-			"PYTHONDONTWRITEBYTECODE=1", "PYTHONUNBUFFERED=1", "NODE_OPTIONS=", fmt.Sprintf("GOMEMLIMIT=%d", m.MemoryBytes()*9/10)}}
+			"PYTHONDONTWRITEBYTECODE=1", "PYTHONUNBUFFERED=1", "NODE_OPTIONS=" + nodeOptions, fmt.Sprintf("GOMEMLIMIT=%d", m.MemoryBytes()*9/10)}}
 	if in := m.Runtime.Interpreter; in != "" {
 		path, read, err := sandbox.Interpreter(in)
 		if err != nil {

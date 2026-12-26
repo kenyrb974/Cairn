@@ -108,7 +108,7 @@ func withExtensionManager(t testing.TB, s *Server, st *memory.Store) {
 	timing := extension.DefaultTiming
 	timing.Poll, timing.Trial, timing.Stop = 50*time.Millisecond, 300*time.Millisecond, time.Second
 	s.Running = &extension.Supervisor{Store: st, Dir: s.Extensions.Dir, Version: "0.3.0", Secrets: box, Zone: "Europe/Paris", Timing: timing, Portal: st,
-		Logf: func(string, ...any) {}, AllowUnconfined: runtime.GOOS == "windows"}
+		Logf: func(string, ...any) {}}
 	s.Extensions.Wake, s.Extensions.Cut = s.Running.Wake, s.Running.Cut
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -118,9 +118,6 @@ func withExtensionManager(t testing.TB, s *Server, st *memory.Store) {
 
 func needSandbox(t *testing.T) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		return
-	}
 	if _, err := sandbox.Check(); err != nil {
 		if os.Getenv("CAIRN_TEST_SANDBOX") == "required" {
 			t.Fatal(err)
