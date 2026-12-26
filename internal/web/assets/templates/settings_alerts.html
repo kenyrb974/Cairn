@@ -50,5 +50,15 @@
     <button class="btn" type="submit">Enregistrer</button>
   </form>
 </section>
+<section class="card" id="seuils">
+  <header class="card-head"><h2>Machines à surveiller</h2></header>
+  <form class="filters" method="post" action="/systeme/reglages/seuils">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="version" value="{{$d.LimitsVersion}}">
+    {{range $d.Limits}}<label class="field"><span class="field-label">{{.Label}}</span><input type="number" name="{{.Name}}" min="{{.Min}}" max="{{.Max}}" step="1"{{if .Value}} value="{{.Value}}"{{end}}></label>
+    {{end}}<button class="btn" type="submit">Enregistrer</button>
+  </form>
+  <p class="hint">Une machine qui dépasse un seuil passe en haut de la page Performances et part sur tes canaux d'alerte. Laisse un champ vide pour ne pas le surveiller.</p>
+</section>
 {{end}}
 {{end}}

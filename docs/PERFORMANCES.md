@@ -43,6 +43,8 @@ Si Cairn est arrêté, rien n'est mesuré : le graphique montre un trou.
 | Disque presque plein | 90 % | sous 85 % |
 | Disque bientôt plein | rempli à 60 % ou plus, et plein dans 30 jours à son rythme | plein dans plus de 45 jours, ou sous 60 % |
 
+- Ce sont les valeurs de départ. Un administrateur les change dans **Réglages > Alertes > Machines à surveiller** ; un champ vide arrête cette surveillance.
+  La fin suit le seuil : 5 points plus bas, ou la moitié de jours en plus. Un retour à une version plus ancienne ignore ces choix et reprend le tableau.
 - Ces machines sont en haut de la page, et partent sur les canaux d'alerte qui reçoivent « Machine saturée ou disque bientôt plein »
   (événement `capacity`). Un canal sans choix d'événements les reçoit.
 - Le rythme d'un disque vient de ses 14 derniers jours et demande au moins 5 jours de mesures. C'est la médiane des écarts entre les jours :
@@ -62,5 +64,5 @@ Droit `infra` : `GET /api/v1/usage` (dernière mesure de chaque machine, avec `w
 ## Limites
 
 - Essayé avec de faux serveurs Proxmox et Pterodactyl, qui répondent comme la documentation et le code de ces outils. Pas encore avec de vrais.
-- Les seuils ne se règlent pas encore.
+- Les seuils sont les mêmes pour toutes les machines.
 - Températures, état des disques et inventaire matériel : Proxmox ne les donne pas dans ces appels.

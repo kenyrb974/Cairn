@@ -16,10 +16,17 @@ import (
 func (s *Server) usageWatcher() *metrics.Watcher {
 	s.watchOnce.Do(func() {
 		if ms, ok := s.Store.(metrics.Store); ok {
-			s.watcher = &metrics.Watcher{Store: ms, Now: s.Now}
+			s.watcher = &metrics.Watcher{Store: ms, Now: s.Now, Limits: s.usageLimits}
 		}
 	})
 	return s.watcher
+}
+
+func (s *Server) usageLimits() metrics.Limits {
+	if s.Settings == nil {
+		return metrics.DefaultLimits
+	}
+	return s.Settings.State().UsageLimits
 }
 
 // usageWarnings are those a page shows. A failure hides them, not the
@@ -85,8 +92,10 @@ func (s *Server) AlertUsage(ctx context.Context) {
 		}
 	}
 	s.Alerts.Capacity(ctx, current, func(key string) (over, tell bool) {
-		_, ref, _ := strings.Cut(key, ":")
-		return measured[ref] || !known[ref], measured[ref] // a machine gone for good is dropped without a word
+		what, ref, _ := strings.Cut(key, ":")
+		// A machine gone for good, or no longer watched, is dropped without a word.
+		watched := s.usageLimits().Of(what) > 0
+		return measured[ref] || !known[ref] || !watched, measured[ref] && watched
 	})
 }
 

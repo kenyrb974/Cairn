@@ -60,6 +60,15 @@ var performanceEN = map[string]string{
 	"Machine saturée ou disque bientôt plein":     "Saturated machine or disk soon full",
 	"type de machine":                             "kind of machine",
 	"durée":                                       "length",
+	"Régler les seuils":                           "Set the thresholds",
+	"Machines à surveiller":                       "Machines to watch",
+	"Processeur, moyenne d'une heure (%)":         "Processor, one-hour average (%)",
+	"Mémoire, moyenne d'une heure (%)":            "Memory, one-hour average (%)",
+	"Disque rempli (%)":                           "Disk used (%)",
+	"Disque plein dans moins de (jours)":          "Disk full in less than (days)",
+	"Seuils enregistrés.":                         "Thresholds saved.",
+	"Une machine qui dépasse un seuil passe en haut de la page Performances et part sur tes canaux d'alerte. Laisse un champ vide pour ne pas le surveiller.":                "A machine over a threshold goes to the top of the Performance page and to your alert channels. Leave a field empty not to watch it.",
+	"Seuil invalide : entre 50 et 100 % pour le processeur, la mémoire et le disque, entre 1 et 180 jours pour un disque bientôt plein. Laisse vide pour ne pas surveiller.": "Invalid threshold: between 50 and 100% for the processor, the memory and the disk, between 1 and 180 days for a disk soon full. Leave empty not to watch.",
 }
 
 var _ = func() bool { maps.Copy(catalogEN, performanceEN); return true }()
