@@ -66,6 +66,9 @@ type Server struct {
 	// Busy, when set, is shared with the scheduled tasks so that a task and
 	// an action never touch the sources at the same time.
 	Busy turn.Lock
+	// Keys, shared the same way, reserves the servers a long operation works
+	// on: no action on them meanwhile.
+	Keys *turn.Keys
 	// BehindTLSProxy: a reverse proxy terminates TLS in front of Cairn, so
 	// cookies are marked Secure although the request arrives in plain HTTP,
 	// and the visitor's address is the last one of X-Forwarded-For.
@@ -150,6 +153,14 @@ func (s *Server) actionLock() turn.Lock {
 		return s.Busy
 	}
 	return &s.busy
+}
+
+// take reserves things for an action (nil: nothing else can use them).
+func (s *Server) take() func(context.Context, ...string) (func(), error) {
+	if s.Keys == nil {
+		return nil
+	}
+	return s.Keys.Take
 }
 
 // Handler builds the HTTP handler. It fails if a template does not parse.

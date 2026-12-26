@@ -62,6 +62,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 - Fait : arrêt propre, pannes isolées, tâches de fond attendues, actions suivies jusqu'à leur résultat, version de schéma.
 - Fait : table unique des permissions (rôles), chiffrement des secrets enregistrés (Cloudflare).
 - Fait : événements des extensions gardés dans la base, repris après un arrêt, mis de côté après quatre échecs et renvoyés à la demande.
+- Fait : opérations longues en parallèle, avec limites, priorités et réservation des serveurs. Deux copies simultanées : tests automatiques seulement, jamais essayé sur de vrais panels.
 - Fait avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), contrat v1.
 
 ## Extensions : prévu plus tard

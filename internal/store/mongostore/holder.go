@@ -17,6 +17,7 @@ import (
 const (
 	dutyPlace   = "holder"
 	actionPlace = "action"
+	thingPlace  = "use:"
 )
 
 // HoldFor is how long a holder that gives no sign keeps its place.
@@ -37,6 +38,15 @@ func (s *Store) Hold(ctx context.Context, who, host string) (ok bool, holder str
 // HoldAction is Hold for the time of an action: see package turn.
 func (s *Store) HoldAction(ctx context.Context, who, host string) (ok bool, holder string, err error) {
 	return s.hold(ctx, actionPlace, who, host)
+}
+
+// HoldPlace is Hold for one thing, such as a server: see turn.Keys.
+func (s *Store) HoldPlace(ctx context.Context, name, who, host string) (ok bool, holder string, err error) {
+	return s.hold(ctx, thingPlace+name, who, host)
+}
+
+func (s *Store) ReleasePlace(ctx context.Context, name, who string) error {
+	return s.release(ctx, thingPlace+name, who)
 }
 
 func (s *Store) hold(ctx context.Context, place, who, host string) (ok bool, holder string, err error) {

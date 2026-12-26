@@ -109,6 +109,8 @@ func actionErrorFR(err error) string {
 		return "Confirmation incorrecte : rien n'a été fait."
 	case errors.Is(err, action.ErrUnknownOutcome):
 		return "Résultat inconnu : la source n'a pas répondu et son état n'a pas pu être relu. Vérifie-la avant de recommencer."
+	case errors.Is(err, action.ErrInUse):
+		return "Une copie, un export ou une autre opération est en cours sur ce serveur. Attends sa fin, ou arrête-la dans Opérations."
 	case errors.Is(err, errBusy), errors.Is(err, errNoOperator):
 		return err.Error()
 	}
@@ -141,7 +143,7 @@ func (s *Server) runAction(ctx context.Context, op action.Op, ref, actor, confir
 	asked := 0
 	var out bytes.Buffer
 	runner := &action.Runner{
-		Store: s.Store, Actor: actor, Out: &out, Now: func() time.Time { return s.Now().UTC() }, Settle: s.Settle,
+		Store: s.Store, Actor: actor, Out: &out, Now: func() time.Time { return s.Now().UTC() }, Settle: s.Settle, Take: s.take(),
 		Confirm: func(_, expected string) bool {
 			if asked >= len(answers) {
 				return false
@@ -163,7 +165,7 @@ func (s *Server) runAction(ctx context.Context, op action.Op, ref, actor, confir
 			res.Error += " (elle demande le rôle Technicien)"
 		}
 		res.Error += "."
-	case errors.Is(err, action.ErrAborted):
+	case errors.Is(err, action.ErrAborted), errors.Is(err, action.ErrInUse):
 		res.Status = "refused"
 		res.Error = actionErrorFR(err)
 	default:

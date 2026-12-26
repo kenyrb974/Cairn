@@ -8,7 +8,7 @@ Dans la console : **Technique › Transferts**, ou « Copier sur un autre serveu
 - Crée le serveur de destination sur son panel, avec le même type de jeu et la même version. Laisse-le **éteint**.
 - Ajoute la **clé client** d'un administrateur dans la configuration de chaque panel (la même que pour redémarrer).
 - Il faut pouvoir garder une sauvegarde de plus au départ et deux à l'arrivée. Pterodactyl en accepte souvent deux par serveur toutes les dix minutes.
-- Cairn doit joindre les nodes eux-mêmes, pas seulement le panel : les fichiers passent par lui. Il lui faut jusqu'à 512 Mo libres dans son dossier temporaire.
+- Cairn doit joindre les nodes eux-mêmes, pas seulement le panel : les fichiers passent par lui. Il lui faut jusqu'à 512 Mo libres dans son dossier temporaire, par copie en cours.
 - Pour une copie exacte, arrête aussi le serveur de départ. **Il y a donc une coupure** : Cairn ne déplace pas un serveur allumé.
 
 ## Ce que Cairn fait
@@ -22,13 +22,20 @@ Dans la console : **Technique › Transferts**, ou « Copier sur un autre serveu
 Une copie coupée se reprend depuis la page **Opérations** : les sauvegardes déjà faites servent encore.
 Les sauvegardes de travail sont supprimées à la fin. Celle de la destination d'avant la copie reste sur le panel.
 
+## Plusieurs copies en même temps
+
+Deux copies avancent ensemble. Le nombre se règle de 1 à 5 en bas de la page **Opérations** (droit de changer les réglages) ; il compte aussi les exports et les retours en arrière. Les autres attendent leur tour, un retour en arrière passe devant.
+
+Un serveur ne sert qu'à une opération à la fois. Pendant une copie ou un export, Cairn refuse de le suspendre ou de le redémarrer, dans la console comme par l'API, et la suspension automatique des impayés le laisse pour son passage suivant. Cairn ne peut pas empêcher ce qui se fait directement dans le panel.
+
+Si Cairn est tué net, ses serveurs restent réservés deux minutes au plus.
+
 ## Ce que Cairn ne fait pas
 
 - Copier les bases de données : le panel ne donne pas leur contenu. Cairn dit combien il y en a ; exporte-les depuis phpMyAdmin ou avec `mysqldump`.
 - Copier les réglages de démarrage, les ports ou les tâches planifiées du panel.
 - Relier le service du client au nouveau serveur, changer un nom de domaine, supprimer l'ancien serveur : c'est à toi.
 - Envoyer un fichier qui, compressé, dépasse la limite d'envoi du node (« Upload Size ») : augmente-la.
-- Avancer deux transferts à la fois : ils attendent leur tour, avec les autres opérations longues.
 
 ## Importer depuis un autre hébergeur
 

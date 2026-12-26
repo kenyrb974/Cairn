@@ -126,3 +126,9 @@ func sharedTurn(st store.Store, logf func(string, ...any)) turn.Lock {
 	p, _ := st.(turn.Place)
 	return &turn.Shared{Place: p, Beat: mongostore.BeatEvery, Logf: logf}
 }
+
+// sharedKeys reserves the servers that operations work on.
+func sharedKeys(st store.Store, logf func(string, ...any)) *turn.Keys {
+	p, _ := st.(turn.Places)
+	return &turn.Keys{Places: p, Beat: mongostore.BeatEvery, Logf: logf}
+}

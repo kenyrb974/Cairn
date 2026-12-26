@@ -17,6 +17,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/httpx"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/turn"
 )
 
 type Op string
@@ -60,6 +61,8 @@ var (
 	// ErrUnknownOutcome: the request may or may not have been applied, and
 	// the state could not be read back.
 	ErrUnknownOutcome = errors.New("unknown outcome, check the source before trying again")
+	// ErrInUse: a longer operation, such as a copy, works on this server.
+	ErrInUse = errors.New("another operation is using this server")
 )
 
 // NewPlan finds the service and its server. Only safe links (mapping,
@@ -140,6 +143,24 @@ type Runner struct {
 	Confirm func(prompt, expected string) bool
 	Now     func() time.Time
 	Settle  time.Duration // wait before re-reading the panel
+	// Take reserves what is acted on (nil: nobody else can). It answers
+	// turn.ErrHeld when a longer operation has it.
+	Take func(ctx context.Context, names ...string) (release func(), err error)
+}
+
+// reserve is Take, once the person confirmed.
+func (r *Runner) reserve(ctx context.Context, names ...string) (func(), error) {
+	if r.Take == nil {
+		return func() {}, nil
+	}
+	release, err := r.Take(ctx, names...)
+	if errors.Is(err, turn.ErrHeld) {
+		return nil, ErrInUse
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reservation impossible, nothing was done: %w", err)
+	}
+	return release, nil
 }
 
 func (r *Runner) Run(ctx context.Context, p *Plan) error {
@@ -149,12 +170,17 @@ func (r *Runner) Run(ctx context.Context, p *Plan) error {
 	if !r.Confirm(fmt.Sprintf("Pour confirmer, retape l'identifiant du service (%s) : ", p.Service.Ref.ID), p.Service.Ref.ID) {
 		return ErrAborted
 	}
+	release, err := r.reserve(ctx, p.Service.Ref.String(), p.Server.Ref.String())
+	if err != nil {
+		return err
+	}
+	defer release()
 	opID := newOpID()
 
 	// 1. Billing.
 	target := p.Service.Ref.String()
 	want := map[Op]core.ServiceStatus{Suspend: core.StatusSuspended, Unsuspend: core.StatusActive}[p.Op]
-	err := r.write(ctx, opID, target, p.Op,
+	err = r.write(ctx, opID, target, p.Op,
 		func(ctx context.Context) error { return r.call(ctx, p.billing, p.Op, p.Service.Ref.ID) },
 		func(ctx context.Context) (bool, error) {
 			svc, err := p.billing.Service(ctx, p.Service.Ref.ID)

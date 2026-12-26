@@ -69,7 +69,7 @@ func actionSetup(op action.Op) func(fs *flag.FlagSet) func(Env) error {
 
 			in := bufio.NewReader(env.In)
 			r := &action.Runner{
-				Store: st, Actor: who, Out: env.Out, Now: time.Now, Settle: *settle,
+				Store: st, Actor: who, Out: env.Out, Now: time.Now, Settle: *settle, Take: sharedKeys(st, stderrLog(env)).Take,
 				Confirm: func(prompt, expected string) bool {
 					fmt.Fprint(env.Out, prompt)
 					line, _ := in.ReadString('\n')

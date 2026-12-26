@@ -69,7 +69,7 @@ func (s *Server) apiAction(op action.Op) apiHandlerFunc {
 			apiFail(w, r, http.StatusNotFound, "not_found", res.Error)
 		case errors.Is(res.err, action.ErrNotRequired):
 			apiFail(w, r, http.StatusConflict, "nothing_to_do", res.Error)
-		case errors.Is(res.err, errBusy):
+		case errors.Is(res.err, errBusy), errors.Is(res.err, action.ErrInUse):
 			w.Header().Set("Retry-After", "5")
 			apiFail(w, r, http.StatusConflict, "busy", res.Error)
 		case errors.Is(res.err, errNoOperator):

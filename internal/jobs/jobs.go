@@ -1,5 +1,6 @@
-// Package jobs runs the long works in the background, one at a time and
-// step by step. The state is in the store: a page can follow a job, cancel
+// Package jobs runs the long works in the background, step by step: several
+// at once when they belong to different pools or a pool allows it, never two
+// on the same thing. The state is in the store: a page can follow a job, cancel
 // it or resume it, from any console of the same database.
 //
 // A step that ended well is never run again. The others are, when a person
@@ -14,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
 
@@ -28,6 +30,9 @@ const (
 	watchEvery  = 2 * time.Second // someone canceled
 	maxCuts     = 3               // a job that crashes Cairn must not do it forever
 	maxNote     = 500
+	maxOpen     = 50               // waiting or running, for one person or extension
+	maxRunning  = 6                // in all
+	ageStep     = 10 * time.Minute // waiting that long is worth one level of priority
 )
 
 // Step is one part of a job.
@@ -52,6 +57,14 @@ type Kind struct {
 	// AutoResume: after a stop of Cairn, what was not done is run again
 	// without asking.
 	AutoResume bool
+	// Pool is the group whose jobs share a limit: see Runner.Limits.
+	Pool string
+	// Priority: the highest goes first, then the oldest. Waiting raises it,
+	// so that nothing waits forever.
+	Priority int
+	// Uses names what the job works on, such as a server. It waits until
+	// nothing else uses it, and keeps it until its end.
+	Uses func(ctx context.Context, j store.Job) ([]string, error)
 	// Plan gives the steps, at each run: they may share what they read.
 	Plan func(ctx context.Context, j store.Job) ([]Step, error)
 }
@@ -62,13 +75,21 @@ type Runner struct {
 	// Lock is shared with the actions and the tasks. It is held for one
 	// step at a time, so that a long job lets an action through.
 	Lock turn.Lock
-	Now  func() time.Time
-	Logf func(string, ...any)
+	Keys *turn.Keys // reserves what the jobs use, shared with the actions
+	// Limits tells how many jobs of each pool run at once; 1 when absent.
+	Limits func() map[string]int
+	Now    func() time.Time
+	Logf   func(string, ...any)
 
 	mu    sync.Mutex
 	kinds []Kind
 	wake  chan struct{}
+	alive map[string]string // jobs under way here, and their pool
+	works sync.WaitGroup
 }
+
+// ErrTooMany: this person or extension already has many jobs waiting.
+var ErrTooMany = errors.New("too many operations are waiting")
 
 func (r *Runner) Register(k Kind) {
 	r.mu.Lock()
@@ -110,6 +131,26 @@ func (r *Runner) Add(ctx context.Context, kind, by string) (j store.Job, added b
 	return r.AddFor(ctx, kind, "", by)
 }
 
+// Room is ErrTooMany when by already has many jobs waiting. Look at it before
+// writing what the job will work on: AddFor does not refuse, since a way
+// back must always be possible.
+func (r *Runner) Room(ctx context.Context, by string) error {
+	open, err := r.Store.OpenJobs(ctx)
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, j := range open {
+		if j.By == by {
+			n++
+		}
+	}
+	if n >= maxOpen {
+		return ErrTooMany
+	}
+	return nil
+}
+
 // AddFor is Add for one subject: two different ones both wait their turn.
 func (r *Runner) AddFor(ctx context.Context, kind, subject, by string) (j store.Job, added bool, err error) {
 	if _, ok := r.Kind(kind); !ok {
@@ -135,6 +176,7 @@ func (r *Runner) AddFor(ctx context.Context, kind, subject, by string) (j store.
 
 // Loop does the jobs until ctx ends. Only one Cairn per database may run it.
 func (r *Runner) Loop(ctx context.Context) {
+	defer r.works.Wait()
 	recovered := false
 	t := time.NewTicker(pollEvery)
 	defer t.Stop()
@@ -142,8 +184,8 @@ func (r *Runner) Loop(ctx context.Context) {
 		if !recovered {
 			recovered = r.recover(ctx)
 		}
-		if recovered && r.next(ctx) {
-			continue
+		if recovered {
+			r.dispatch(ctx)
 		}
 		select {
 		case <-ctx.Done():
@@ -196,29 +238,91 @@ func (r *Runner) cut(ctx context.Context, j store.Job) error {
 	return err
 }
 
-// next runs the first job of the queue; false when there is none.
-func (r *Runner) next(ctx context.Context) bool {
+// dispatch starts the jobs that can run now.
+func (r *Runner) dispatch(ctx context.Context) {
 	open, err := r.Store.OpenJobs(ctx)
 	if err != nil {
 		r.log(ctx, "jobs: %v", err)
-		return false
+		return
 	}
-	for _, j := range open {
-		if j.State != store.JobQueued {
+	limits := map[string]int{}
+	if r.Limits != nil {
+		limits = r.Limits()
+	}
+	queue := slices.DeleteFunc(open, func(j store.Job) bool { return j.State != store.JobQueued })
+	now := r.Now()
+	rank := func(j store.Job) int {
+		k, _ := r.Kind(j.Kind)
+		return k.Priority + int(now.Sub(j.QueuedAt)/ageStep)
+	}
+	slices.SortStableFunc(queue, func(a, b store.Job) int { return cmp.Compare(rank(b), rank(a)) })
+	for _, j := range queue {
+		k, _ := r.Kind(j.Kind) // unknown: its run says so
+		if total, same := r.running(k.Pool); total >= maxRunning {
+			return
+		} else if same >= max(limits[k.Pool], 1) {
 			continue
 		}
-		j, err := r.Store.StartJob(ctx, j.ID, r.Now().UTC())
-		if errors.Is(err, store.ErrConflict) { // canceled meanwhile
-			return true
-		}
+		release, err := r.reserve(ctx, k, j)
 		if err != nil {
-			r.log(ctx, "jobs: %v", err)
-			return false
+			if !errors.Is(err, turn.ErrHeld) {
+				r.log(ctx, "jobs: %s: %v", j.Kind, err)
+			}
+			continue // looked at again at the next turn
 		}
-		r.run(ctx, j)
-		return true
+		j, err := r.Store.StartJob(ctx, j.ID, r.Now().UTC())
+		if err != nil {
+			release()
+			if !errors.Is(err, store.ErrConflict) { // else canceled meanwhile
+				r.log(ctx, "jobs: %v", err)
+			}
+			continue
+		}
+		r.setAlive(j.ID, k.Pool, true)
+		r.works.Go(func() {
+			defer r.Wake() // last: there is room for another
+			defer r.setAlive(j.ID, k.Pool, false)
+			defer release()
+			r.run(ctx, j)
+		})
 	}
-	return false
+}
+
+// reserve takes what a job uses. A job whose use cannot be told runs: its
+// plan reads the same things and explains what is wrong.
+func (r *Runner) reserve(ctx context.Context, k Kind, j store.Job) (release func(), err error) {
+	if k.Uses == nil || r.Keys == nil {
+		return func() {}, nil
+	}
+	var names []string
+	if err := r.safely(func() (err error) { names, err = k.Uses(ctx, j); return err }); err != nil {
+		names = nil
+	}
+	return r.Keys.Take(ctx, names...)
+}
+
+func (r *Runner) running(pool string) (total, same int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, p := range r.alive {
+		if p == pool {
+			same++
+		}
+	}
+	return len(r.alive), same
+}
+
+func (r *Runner) setAlive(id, pool string, on bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !on {
+		delete(r.alive, id)
+		return
+	}
+	if r.alive == nil {
+		r.alive = map[string]string{}
+	}
+	r.alive[id] = pool
 }
 
 func (r *Runner) log(ctx context.Context, format string, args ...any) {

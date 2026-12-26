@@ -10,6 +10,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
+	"github.com/kenyrb974/cairn/internal/turn"
 )
 
 type fakeBilling struct {
@@ -204,4 +205,46 @@ func TestPlanRefusesProbableLinkAndNoop(t *testing.T) {
 	if _, err := NewPlan(inv, Suspend, "clientxcms:main:9", res); !errors.Is(err, ErrNoService) {
 		t.Errorf("missing: err = %v", err)
 	}
+}
+
+// TestReserved: nothing is written, not even in the audit log, while another
+// operation has the service or its server.
+func TestReserved(t *testing.T) {
+	inv, b, p, res := setup(core.LinkExternalID)
+	b.propagate = p
+	plan, err := NewPlan(inv, Suspend, "clientxcms:main:1234", res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := memory.New()
+	k := &turn.Keys{}
+	held, _ := k.Take(context.Background(), "pterodactyl:eu:5")
+	r := runner(st, "1234", "1234")
+	r.Take = k.Take
+	if err := r.Run(context.Background(), plan); !errors.Is(err, ErrInUse) || len(b.calls)+len(p.calls)+len(steps(t, st)) != 0 {
+		t.Errorf("err %v, billing %v, panel %v", err, b.calls, p.calls)
+	}
+	held()
+	if err := r.Run(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if held, err = k.Take(context.Background(), "clientxcms:main:1234", "pterodactyl:eu:5"); err != nil {
+		t.Errorf("not given back: %v", err)
+	}
+	pw := &powerPanel{states: []core.PowerState{{State: "running"}}}
+	rp, err := NewRestart(context.Background(), inv, "pterodactyl:eu:5", func(string) (any, bool) { return pw, true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	rr := &RestartRunner{Runner: *runner(st, "5")}
+	rr.Take = k.Take
+	if err := rr.Run(context.Background(), rp); !errors.Is(err, ErrInUse) || pw.restarts != 0 {
+		t.Errorf("restart: %v, %d", err, pw.restarts)
+	}
+	r = runner(st, "1234")
+	r.Take = func(context.Context, ...string) (func(), error) { return nil, errors.New("database down") }
+	if err := r.Run(context.Background(), plan); err == nil || errors.Is(err, ErrInUse) {
+		t.Errorf("unreadable store: %v", err)
+	}
+	held()
 }

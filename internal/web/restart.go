@@ -106,14 +106,14 @@ func (s *Server) runRestart(ctx context.Context, ref, actor, confirm string) (tr
 		return false, err
 	}
 	runner := &action.RestartRunner{Watch: s.RestartWatch, Every: min(3*time.Second, s.RestartWatch/10), Runner: action.Runner{
-		Store: s.Store, Actor: actor, Out: io.Discard, Now: func() time.Time { return s.Now().UTC() },
+		Store: s.Store, Actor: actor, Out: io.Discard, Now: func() time.Time { return s.Now().UTC() }, Take: s.take(),
 		Confirm: func(_, expected string) bool {
 			tried = strings.TrimSpace(confirm) == expected
 			return tried
 		},
 	}}
 	err = runner.Run(ctx, p)
-	if err != nil && !errors.Is(err, action.ErrAborted) && !errors.Is(err, action.ErrNotSeen) {
+	if err != nil && !errors.Is(err, action.ErrAborted) && !errors.Is(err, action.ErrNotSeen) && !errors.Is(err, action.ErrInUse) {
 		s.background(func() {
 			s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, string(action.Restart), ref, restartErrorFR(err))
 		})
@@ -134,7 +134,7 @@ func (s *Server) restartRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tried, err := s.runRestart(ctx, ref, by, r.PostFormValue("confirm"))
-	if tried {
+	if tried && !errors.Is(err, action.ErrInUse) { // else it can be tried again
 		s.settle(ctx, prop, by, err == nil || errors.Is(err, action.ErrNotSeen))
 	}
 	switch {

@@ -308,3 +308,30 @@ func TestNamesWithCapitals(t *testing.T) {
 		t.Errorf("names changed: %+v %+v", st.Links, v)
 	}
 }
+
+func TestJobLimits(t *testing.T) {
+	m, st := newManager(t)
+	if l := m.State().JobLimits; l != DefaultJobLimits {
+		t.Errorf("default: %+v", l)
+	}
+	for _, n := range []int{-1, 0, MaxCopies + 1} {
+		if err := m.SaveJobLimits(ctx, JobLimits{Copies: n}, 0, "keny"); !errors.Is(err, ErrJobLimits) {
+			t.Errorf("%d: %v", n, err)
+		}
+	}
+	if err := m.SaveJobLimits(ctx, JobLimits{Copies: 4}, 0, "keny"); err != nil || m.State().JobLimits.Copies != 4 {
+		t.Errorf("%v, %+v", err, m.State().JobLimits)
+	}
+	if err := m.SaveJobLimits(ctx, JobLimits{Copies: 1}, 0, "bob"); !errors.Is(err, store.ErrSettingChanged) {
+		t.Errorf("an old page overwrote it: %v", err)
+	}
+	// Damaged in the database: the default, never zero.
+	v := m.State().JobLimitsMeta
+	v.Value = `{"copies":0}`
+	if err := st.SaveSetting(ctx, v); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Reload(ctx); err != nil || m.State().JobLimits != DefaultJobLimits {
+		t.Errorf("%v, %+v", err, m.State().JobLimits)
+	}
+}

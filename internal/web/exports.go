@@ -198,6 +198,9 @@ func (s *Server) exportStart(w http.ResponseWriter, r *http.Request) {
 	}
 	e := store.Export{ID: rand.Text()[:20], Server: d.Ref, Name: d.Name, By: viewerOf(r).Name(), CreatedAt: s.Now().UTC(), State: store.ExportMaking}
 	err = s.audited(ctx, e.By, "export.start", e.Server, "export="+e.ID, func() error {
+		if err := s.Jobs.Room(ctx, e.By); err != nil {
+			return err
+		}
 		if err := s.transferStore().AddExport(ctx, e); err != nil {
 			return err
 		}
@@ -207,6 +210,9 @@ func (s *Server) exportStart(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, store.ErrConflict) {
 		d.Problem = "Ce serveur a déjà une archive : supprime-la d'abord."
 		s.renderExportForm(w, r, http.StatusConflict, d)
+		return
+	}
+	if s.tooMany(w, r, err) {
 		return
 	}
 	if err != nil {

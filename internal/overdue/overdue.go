@@ -223,6 +223,7 @@ type Runner struct {
 	Actor   string // e.g. "cairn:overdue"
 	Now     func() time.Time
 	Settle  time.Duration
+	Take    func(ctx context.Context, names ...string) (release func(), err error) // see action.Runner
 }
 
 // Run selects the candidates and, when the policy says so, suspends at
@@ -315,7 +316,7 @@ func (r *Runner) Run(ctx context.Context, inv *core.Inventory, p Policy) (*Resul
 func (r *Runner) suspend(ctx context.Context, plan *action.Plan, panelFallback bool, out io.Writer) (Outcome, string) {
 	confirms := 0
 	ar := &action.Runner{
-		Store: r.Store, Actor: r.Actor, Out: out, Now: r.Now, Settle: r.Settle,
+		Store: r.Store, Actor: r.Actor, Out: out, Now: r.Now, Settle: r.Settle, Take: r.Take,
 		// The policy is the confirmation of the billing action. The direct
 		// panel action (second confirmation) needs panel_fallback.
 		Confirm: func(_, _ string) bool {
@@ -327,6 +328,8 @@ func (r *Runner) suspend(ctx context.Context, plan *action.Plan, panelFallback b
 	switch {
 	case err == nil:
 		return Suspended, ""
+	case errors.Is(err, action.ErrInUse): // nothing was done: next time
+		return Skipped, "une autre opération est en cours sur ce serveur"
 	case confirms >= 2 && !panelFallback && errors.Is(err, action.ErrAborted):
 		return BillingOnly, "facturation suspendue, le panel n'a pas suivi (action directe non autorisée : panel_fallback)"
 	default:

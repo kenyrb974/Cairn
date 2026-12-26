@@ -2,6 +2,7 @@ package mongostore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -138,4 +139,63 @@ func TestActionPlace(t *testing.T) {
 	if ok, _, _ := s.Hold(ctx, "other", "b"); ok {
 		t.Error("an action freed the background work")
 	}
+}
+
+// Two consoles of one database never have the same server at once.
+func TestPlaces(t *testing.T) {
+	uri := os.Getenv("CAIRN_TEST_MONGO_URI")
+	if uri == "" {
+		t.Skip("CAIRN_TEST_MONGO_URI not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	s, err := Open(ctx, Options{URI: uri, Database: fmt.Sprintf("cairn_test_places_%d", time.Now().UnixNano())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.db.Drop(ctx); _ = s.Close(ctx) }()
+	const a, b, c = "pterodactyl:eu:1", "pterodactyl:eu:2", "pterodactyl:eu:3"
+	one, two := &turn.Keys{Places: s, Beat: time.Hour, Logf: t.Logf}, &turn.Keys{Places: s, Beat: time.Hour, Logf: t.Logf}
+	free, err := one.Take(ctx, a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := two.Take(ctx, c, b); !errors.Is(err, turn.ErrHeld) {
+		t.Fatalf("taken twice: %v", err)
+	}
+	other, err := two.Take(ctx, c) // left free by the refusal
+	if err != nil {
+		t.Fatal(err)
+	}
+	other()
+	if ok, _, err := s.HoldAction(ctx, "x", "h"); !ok || err != nil {
+		t.Errorf("a server blocks the others: %v", err)
+	}
+	free()
+	if n, err := s.db.Collection("meta").CountDocuments(ctx, bson.D{{Key: "_id", Value: bson.D{{Key: "$regex", Value: "^use:"}}}}); err != nil || n != 0 {
+		t.Errorf("%d places left behind, %v", n, err)
+	}
+	var inside atomic.Int32
+	var all sync.WaitGroup
+	for _, k := range []*turn.Keys{one, two} {
+		all.Go(func() {
+			for range 20 {
+				free, err := k.Take(ctx, a, b)
+				if errors.Is(err, turn.ErrHeld) {
+					time.Sleep(time.Millisecond)
+					continue
+				}
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if inside.Add(1) != 1 {
+					t.Error("two at once")
+				}
+				inside.Add(-1)
+				free()
+			}
+		})
+	}
+	all.Wait()
 }
