@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/kenyrb974/cairn/internal/assistant"
 	"github.com/kenyrb974/cairn/internal/settings"
@@ -67,6 +68,7 @@ type assistantSettingsData struct {
 	Version int
 	Error   string
 	Broken  bool // stored, but unreadable
+	Budget  aiBudget
 	Who     []string
 }
 
@@ -110,7 +112,28 @@ func (s *Server) renderAssistantSettings(w http.ResponseWriter, r *http.Request,
 }
 
 func (s *Server) assistantSettingsPage(w http.ResponseWriter, r *http.Request) {
-	s.renderAssistantSettings(w, r, http.StatusOK, s.assistantForm(r.URL.Query().Get("fournisseur")))
+	d := s.assistantForm(r.URL.Query().Get("fournisseur"))
+	if d.On != nil {
+		var err error
+		if d.Budget, err = s.aiBudget(r.Context(), *d.On); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	s.renderAssistantSettings(w, r, http.StatusOK, d)
+}
+
+// formTokens reads a number that may be typed with spaces. An empty field
+// is 0, no limit; anything else that is not a number is refused later on.
+func formTokens(text string) int {
+	text = strings.Join(strings.Fields(text), "")
+	if text == "" {
+		return 0
+	}
+	if n, err := strconv.Atoi(text); err == nil && n != 0 {
+		return n
+	}
+	return -1
 }
 
 // assistantSettingsSave asks the model for one word, then saves.
@@ -124,6 +147,7 @@ func (s *Server) assistantSettingsSave(w http.ResponseWriter, r *http.Request) {
 	d.In.URL, d.In.Model = r.PostFormValue("url"), r.PostFormValue("model")
 	d.In.MaxChars, _ = strconv.Atoi(r.PostFormValue("max_chars"))
 	d.In.Daily, _ = strconv.Atoi(r.PostFormValue("daily"))
+	d.In.Monthly = formTokens(r.PostFormValue("monthly"))
 	refuse := func(msg string) {
 		d.Error = msg
 		s.renderAssistantSettings(w, r, http.StatusUnprocessableEntity, d)
@@ -148,7 +172,13 @@ func (s *Server) assistantSettingsSave(w http.ResponseWriter, r *http.Request) {
 	target := "setting:" + settings.KeyAssistant
 	var shown error
 	err = s.audited(ctx, actor, "settings.test", target, cfg.Provider+" "+cfg.Model, func() error {
-		_, raw := s.Assistant.Ask(ctx, cfg, assistant.Prompt{User: "Reply with the single word: ok"})
+		prompt := assistant.Prompt{User: "Reply with the single word: ok"}
+		use, err := s.startAIUse(ctx, cfg, prompt, actor, "", true)
+		if err != nil {
+			return err
+		}
+		reply, raw := s.Assistant.Ask(ctx, cfg, prompt)
+		s.endAIUse(use, reply, raw)
 		if raw != nil {
 			s.logAssistant(raw)
 		}

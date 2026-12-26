@@ -15,6 +15,7 @@
     <label class="field"><span class="field-label">{{if eq $i.Type "compatible"}}Clé (facultative){{else}}Clé d'API{{end}}</span><input type="password" name="key" autocomplete="new-password" maxlength="2000" {{if $d.HasKey}}placeholder="Enregistré. Laisse vide pour le garder"{{else if ne $i.Type "compatible"}}required{{end}}></label>
     <label class="field"><span class="field-label">Taille maximale d'un journal</span><select name="max_chars">{{template "options" $d.Sizes}}</select></label>
     <label class="field"><span class="field-label">Demandes par jour, toute l'équipe</span><input type="number" name="daily" value="{{$in.Daily}}" min="1" max="1000" required></label>
+    <label class="field field-full"><span class="field-label">Budget de jetons par mois, toute l'équipe (vide : sans limite)</span><input name="monthly" inputmode="numeric" value="{{if gt $in.Monthly 0}}{{num $in.Monthly}}{{end}}" maxlength="20" placeholder="500 000"></label>
     <p class="hint field-full">{{icon "book"}}<span>{{$i.Help}}</span></p>
     <label class="check field-full"><input type="checkbox" name="accept" value="1" required><span>J'accepte que les textes confirmés par l'équipe soient envoyés à ce service : questions, extraits de journaux, et ce que Cairn sait de l'objet choisi. Les secrets et données personnelles reconnus sont masqués, mais un oubli reste possible.</span></label>
     <div class="toolbar field-full"><button class="btn" type="submit">{{icon "check"}}Tester et enregistrer</button><a class="btn btn-ghost" href="/systeme/reglages/assistant">Annuler</a></div>
@@ -22,6 +23,7 @@
   <p class="hint">{{icon "lock"}}La clé est chiffrée avant d'être enregistrée, et n'est plus jamais affichée. Le test envoie une phrase sans aucune donnée.</p>
 </section>
 {{else}}
+{{template "aiBudget" $d.Budget}}
 <section class="card">
   {{if $d.On}}
   <header class="card-head"><h2>L'assistant est allumé</h2><span class="badge badge-ok">{{icon "check"}}Allumé</span></header>
@@ -29,10 +31,12 @@
     <div><dt>Service d'IA</dt><dd><strong>{{print $d.Name}}</strong>{{if $d.Self}}<span class="sub">sur la machine de Cairn</span>{{end}}</dd></div>
     <div><dt>Modèle</dt><dd class="mono">{{print $d.On.Model}}</dd></div>
     <div><dt>Demandes par jour</dt><dd>{{num $d.On.Daily}}</dd></div>
+    <div><dt>Jetons ce mois-ci</dt><dd>{{num $d.Budget.Used}}{{if $d.Budget.Set}} / {{num $d.Budget.Limit}}{{template "bar" $d.Budget.Bar}}{{else}}<span class="sub">sans limite</span>{{end}}</dd></div>
     <div><dt>Qui peut s'en servir</dt><dd>{{range $n, $r := $d.Who}}{{if $n}}, {{end}}{{$r}}{{end}}</dd></div>
   </dl>
   <div class="toolbar">
     <a class="btn btn-ghost" href="/systeme/reglages/assistant?fournisseur={{$d.On.Provider}}">{{icon "sliders"}}Régler</a>
+    <a class="btn btn-ghost" href="/systeme/reglages/assistant/consommation">Voir la consommation</a>
     <form method="post" action="/systeme/reglages/assistant/desactiver"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost" type="submit">Éteindre et effacer la clé</button></form>
   </div>
   {{else}}

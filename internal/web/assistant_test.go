@@ -36,7 +36,8 @@ type fakeAI struct {
 	sent   []string // user messages received
 	raw    []string
 	status int
-	hold   chan struct{} // when set, answers wait for it
+	usage  map[string]int // reported with the answer, when set
+	hold   chan struct{}  // when set, answers wait for it
 }
 
 func newFakeAI(t testing.TB, answer string) *fakeAI {
@@ -52,7 +53,7 @@ func newFakeAI(t testing.TB, answer string) *fakeAI {
 		if len(in.Messages) > 0 {
 			f.sent = append(f.sent, in.Messages[len(in.Messages)-1].Content)
 		}
-		status, hold := f.status, f.hold
+		status, hold, usage := f.status, f.hold, f.usage
 		f.mu.Unlock()
 		if hold != nil {
 			select {
@@ -71,7 +72,11 @@ func newFakeAI(t testing.TB, answer string) *fakeAI {
 			http.Error(w, "provider said: "+string(raw), status)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"finish_reason": "stop", "message": map[string]string{"role": "assistant", "content": answer}}}})
+		out := map[string]any{"choices": []any{map[string]any{"finish_reason": "stop", "message": map[string]string{"role": "assistant", "content": answer}}}}
+		if usage != nil {
+			out["usage"] = usage
+		}
+		json.NewEncoder(w).Encode(out)
 	}))
 	t.Cleanup(f.Close)
 	return f
@@ -492,7 +497,7 @@ func TestAssistantInEnglish(t *testing.T) {
 			}
 		}
 	}
-	for _, p := range []string{assistantPath, assistantSettings, assistantSettings + "?fournisseur=compatible", assistantSettings + "?fournisseur=anthropic"} {
+	for _, p := range []string{assistantPath, assistantSettings, assistantUsage, assistantSettings + "?fournisseur=compatible", assistantSettings + "?fournisseur=anthropic"} {
 		_, body := b.get(p)
 		english(p, body)
 	}
@@ -572,5 +577,13 @@ func demoAssistant(t testing.TB, s *Server) {
 {"titre":"Quota du serveur atteint","confiance":"moyenne","indices":"La même erreur apparaît quand un conteneur dépasse son espace.","verification":"Comparer l'espace utilisé et la limite du serveur dans le panel."}],
 "verifications":["Vérifier l'espace libre de la machine","Chercher ce qui a grossi : sauvegardes, journaux, mondes","Regarder si d'autres serveurs de la machine ont la même erreur"],
 "manque":["La sortie de « df -h » et « df -i »"]}`)
+	f.usage = map[string]int{"prompt_tokens": 1840, "completion_tokens": 312}
 	turnOnAssistant(t, s, f.URL, 50)
+	setAIBudget(t, s, 50_000)
+	for i, account := range []string{"demo", "camille", "demo", "camille", "demo"} {
+		u := store.AIUse{ID: fmt.Sprint("demo", i), At: s.Now().Add(-time.Duration(i*i*70) * time.Hour), Account: account, Provider: assistant.Compatible, Model: "modele-simule", State: store.AIDone, In: 2100 + 640*i, Out: 280 + 35*i, Guessed: i == 1}
+		if err := s.Store.(store.AIUsage).AddAIUse(context.Background(), u); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

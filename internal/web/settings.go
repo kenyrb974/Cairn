@@ -79,6 +79,7 @@ func (s *Server) settingsRoutes(mux *http.ServeMux) {
 
 	read(assistantSettings, s.assistantSettingsPage)
 	post(assistantSettings, s.assistantSettingsSave)
+	read(assistantUsage, s.assistantUsagePage)
 	post(assistantSettings+"/desactiver", s.assistantSettingsOff)
 }
 

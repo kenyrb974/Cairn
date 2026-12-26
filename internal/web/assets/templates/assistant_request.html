@@ -65,7 +65,7 @@
 </div>{{end}}
 {{end}}
 <section class="card">
-  <details><summary>Le texte envoyé à {{print $d.Provider}}, modèle {{print $d.Config.Model}}, réponse en {{print $d.TookText}}</summary><pre class="code-block code-wrap" tabindex="0">{{print $d.Prompt.User}}</pre></details>
+  <details><summary>Le texte envoyé à {{print $d.Provider}}, modèle {{print $d.Config.Model}}, réponse en {{print $d.TookText}}</summary><p class="muted small">Jetons lus : <strong>{{num $d.Used.In}}</strong> Jetons écrits : <strong>{{num $d.Used.Out}}</strong>{{if $d.Used.Guessed}} C'est une estimation de Cairn.{{end}}</p><pre class="code-block code-wrap" tabindex="0">{{print $d.Prompt.User}}</pre></details>
 </section>
 <div class="toolbar">
   <a class="btn" href="/assistant">Nouvelle demande</a>

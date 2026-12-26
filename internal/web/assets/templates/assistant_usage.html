@@ -1,0 +1,63 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "settingsTabs" "assistant"}}
+{{template "aiBudget" $d.Budget}}
+<section class="card">
+  <header class="card-head"><h2>{{month $d.Month.Start}}</h2>{{if $d.On}}<a class="small" href="/systeme/reglages/assistant">Changer le budget</a>{{end}}</header>
+  <dl class="facts">
+    <div><dt>Demandes envoyées</dt><dd><strong>{{num $d.Month.Requests}}</strong></dd></div>
+    <div><dt>Jetons lus par le modèle</dt><dd>{{num $d.Month.In}}</dd></div>
+    <div><dt>Jetons écrits par le modèle</dt><dd>{{num $d.Month.Out}}</dd></div>
+    <div><dt>Budget du mois</dt><dd>{{if $d.Budget.Set}}{{num $d.Budget.Used}} / {{num $d.Budget.Limit}}{{template "bar" $d.Budget.Bar}}{{else}}Sans limite{{end}}</dd></div>
+  </dl>
+  <p class="hint">{{icon "book"}}<span>Un jeton est un morceau de mot, l'unité que facturent les fournisseurs. Cairn ne connaît pas leurs prix : compare avec ta facture.{{if $d.Guessed}} Une partie est estimée, car le fournisseur n'a pas donné le compte.{{end}}</span></p>
+</section>
+{{if $d.Totals}}
+<section class="card flush">
+  <header class="card-head"><h2>Par compte et par modèle, ce mois-ci</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Compte</th><th>Modèle</th><th class="num">Demandes</th><th class="num">Jetons lus</th><th class="num">Jetons écrits</th></tr></thead>
+    <tbody>{{range $d.Totals}}
+    <tr><td>{{print .Account}}</td><td class="mono wrap">{{print .Model}}</td><td class="num">{{num .Requests}}</td><td class="num">{{num .In}}</td><td class="num">{{num .Out}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+{{if $d.Months}}
+<section class="card flush">
+  <header class="card-head"><h2>Les mois d'avant</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Mois</th><th class="num">Demandes</th><th class="num">Jetons lus</th><th class="num">Jetons écrits</th></tr></thead>
+    <tbody>{{range $d.Months}}
+    <tr><td>{{month .Start}}</td><td class="num">{{num .Requests}}</td><td class="num">{{num .In}}</td><td class="num">{{num .Out}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+<section class="card flush">
+  <header class="card-head"><h2>Les dernières demandes</h2></header>
+  {{if $d.Last}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Date</th><th>Compte</th><th>À propos de</th><th>Modèle</th><th class="num">Jetons lus</th><th class="num">Jetons écrits</th><th>État</th></tr></thead>
+    <tbody>{{range $d.Last}}
+    <tr>
+      <td class="small nowrap">{{datetime .At}}</td>
+      <td>{{print .Account}}</td>
+      <td class="wrap">{{if .Test}}Test du réglage{{else if .Target}}<span class="mono small">{{print .Target}}</span>{{else}}<span class="muted">Texte libre</span>{{end}}</td>
+      <td class="mono small wrap">{{print .Model}}</td>
+      <td class="num">{{num .In}}{{if .Guessed}}<span class="sub">estimé</span>{{end}}</td>
+      <td class="num">{{num .Out}}</td>
+      <td>{{$s := print .State}}{{if .Lost}}<span class="badge badge-warn">Interrompue</span>{{else if eq $s "running"}}<span class="badge badge-info">En cours</span>{{else if eq $s "done"}}<span class="badge badge-ok">Réponse reçue</span>{{else}}<span class="badge badge-bad">Échec</span>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  <p class="card-foot muted">Cairn garde ces lignes environ 13 mois, sans le texte envoyé ni la réponse.</p>
+  {{else}}<div class="empty">{{icon "bulb"}}<p>Aucune demande envoyée pour l'instant.</p></div>{{end}}
+</section>
+{{end}}

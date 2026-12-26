@@ -28,9 +28,12 @@ func TestProviders(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := &Client{Base: map[string]string{Anthropic: srv.URL, Mistral: srv.URL, OpenAI: srv.URL}}
+	var used Usage
 	ask := func(provider, reply string) (string, error) {
 		answer = reply
-		return c.Ask(context.Background(), Config{Provider: provider, URL: srv.URL + "/v1/", Model: "m", Key: "k"}, Prompt{"sys", "usr"})
+		r, err := c.Ask(context.Background(), Config{Provider: provider, URL: srv.URL + "/v1/", Model: "m", Key: "k"}, Prompt{"sys", "usr"})
+		used = r.Usage
+		return r.Text, err
 	}
 	chat := func(reason, content string) string {
 		return `{"choices":[{"finish_reason":"` + reason + `","message":{"role":"assistant","content":` + content + `}}]}`
@@ -78,6 +81,24 @@ func TestProviders(t *testing.T) {
 		if _, err := ask(x.provider, x.reply); !errors.Is(err, x.want) {
 			t.Errorf("%s %s: %v", x.provider, x.reply, err)
 		}
+	}
+	for _, x := range []struct {
+		provider, reply string
+		want            Usage
+	}{
+		{Anthropic, `{"stop_reason":"end_turn","content":[{"type":"text","text":"yes"}],"usage":{"input_tokens":12,"output_tokens":5,"cache_read_input_tokens":0}}`, Usage{12, 5}},
+		{Anthropic, `{"stop_reason":"max_tokens","content":[],"usage":{"input_tokens":12,"output_tokens":16000}}`, Usage{12, 16000}}, // billed too
+		{Mistral, strings.TrimSuffix(chat("stop", `"yes"`), "}") + `,"usage":{"prompt_tokens":7,"completion_tokens":3,"total_tokens":10}}`, Usage{7, 3}},
+		{Compatible, strings.TrimSuffix(chat("stop", `"yes"`), "}") + `,"usage":{"prompt_tokens":-7,"completion_tokens":1e300}}`, Usage{0, maxReported}},
+		{Compatible, chat("stop", `"yes"`), Usage{}},
+	} {
+		if ask(x.provider, x.reply); used != x.want {
+			t.Errorf("%s: usage %+v, want %+v", x.reply, used, x.want)
+		}
+	}
+	// A count that cannot be read does not cost the answer.
+	if text, err := ask(Compatible, strings.TrimSuffix(chat("stop", `"yes"`), "}")+`,"usage":"many"}`); text != "yes" || err != nil || used.Known() {
+		t.Errorf("odd usage: %q %v %+v", text, err, used)
 	}
 	status = 401
 	var se *httpx.StatusError

@@ -11,6 +11,7 @@
 {{else if not $d.CanAsk}}
 <section class="card empty-state">{{icon "lock"}}<p>Ton compte ne permet pas de demander une explication.</p></section>
 {{else}}
+{{template "aiBudget" $d.Budget}}
 <div class="grid grid-2-1">
   <section class="card">
     {{template "formError" $d.Error}}
