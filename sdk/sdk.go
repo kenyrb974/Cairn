@@ -47,6 +47,9 @@ type Extension struct {
 	// Form receives what someone typed in a form of a page. It is called once
 	// per sending: two people may send the same form.
 	Form func(ctx context.Context, c *Cairn, p protocol.FormParams) (*protocol.FormResult, error)
+	// Collect lists the servers and machines of another system, for the
+	// inventory. Return an error rather than an incomplete list.
+	Collect func(ctx context.Context, c *Cairn) (*protocol.Collected, error)
 	// Webhook receives a message of another program. After an error that
 	// program is told to try again: the same message may come twice.
 	Webhook func(ctx context.Context, c *Cairn, p protocol.WebhookParams) error
@@ -226,6 +229,15 @@ func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message,
 			r = &protocol.FormResult{}
 		}
 		return r, err
+	case protocol.MethodCollect:
+		if e.Collect == nil {
+			return nil, unknown
+		}
+		got, err := e.Collect(ctx, c)
+		if got == nil && err == nil {
+			err = errors.New("Collect returned nothing")
+		}
+		return got, err
 	case protocol.MethodWebhook:
 		var p protocol.WebhookParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {

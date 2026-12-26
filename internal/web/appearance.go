@@ -167,6 +167,9 @@ func uploadedImage(r *http.Request, field string) (*brand.Image, error) {
 // files of a distribution. It holds no secret, no system and no customer.
 func (s *Server) distributionExport(w http.ResponseWriter, r *http.Request) {
 	def := distribution.Defaults{Lang: s.lang(), TimeZone: s.Loc.String()}
+	if m := s.menu(); len(m.Hidden)+len(m.Links) > 0 {
+		def.Menu = &m
+	}
 	if s.Settings != nil {
 		var err error
 		if def.Tasks, err = distribution.DefaultTasks(s.Settings.State().Tasks); err != nil {

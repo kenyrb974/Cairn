@@ -78,6 +78,14 @@ type ExtensionStatus struct {
 	TaskRuns map[string]time.Time `json:"-" bson:"task_runs,omitempty"`
 }
 
+// ExtensionObjects is the last answer of an extension that brings servers
+// and machines, already checked.
+type ExtensionObjects struct {
+	ID      string    `bson:"_id"`
+	At      time.Time `bson:"at"`
+	Objects string    `bson:"objects"` // JSON of protocol.Collected
+}
+
 // ErrConflict: someone else changed the record since it was read.
 var ErrConflict = errors.New("changed by someone else meanwhile: try again")
 
@@ -97,6 +105,8 @@ type ExtensionStore interface {
 	ExtensionData(ctx context.Context, id, key string) (json.RawMessage, error)             // ErrNotFound
 	SetExtensionData(ctx context.Context, id, key string, v json.RawMessage, max int) error // ErrQuota when the total passes max bytes
 	DeleteExtensionData(ctx context.Context, id, key string) error                          // no error when absent
+	ExtensionObjects(ctx context.Context, id string) (ExtensionObjects, error)              // ErrNotFound
+	SetExtensionObjects(ctx context.Context, o ExtensionObjects) error
 	// InventoryTime is LatestInventory's date, without reading it. ErrNotFound
 	InventoryTime(ctx context.Context) (time.Time, error)
 	ExtensionKeys(ctx context.Context, id, prefix string, limit int) ([]string, error) // sorted

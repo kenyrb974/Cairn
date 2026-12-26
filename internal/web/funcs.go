@@ -254,6 +254,7 @@ var systemNames = map[string]string{
 	"manual":              "Saisi à la main",
 	"bank":                "Relevé bancaire",
 	"bill":                "Échéance",
+	"extension":           "Extension",
 }
 
 func systemLabel(s string) string {

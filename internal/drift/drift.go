@@ -259,7 +259,8 @@ func sourceState(inv *core.Inventory) (billingOK, billingFailed, panelOK, panelF
 			billingFailed = billingFailed || !s.OK
 		case core.KindPanel:
 			panelOK = panelOK || s.OK
-			panelFailed = panelFailed || !s.OK
+			// An extension in trouble must not hide what the panels say.
+			panelFailed = panelFailed || !s.OK && s.System != core.SystemExtension
 		}
 	}
 	return

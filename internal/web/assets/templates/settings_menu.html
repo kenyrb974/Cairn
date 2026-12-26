@@ -1,0 +1,32 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "settings"}}
+{{template "settingsTabs" "menu"}}
+{{template "formError" $d.Error}}
+<form class="form" id="menu" method="post" action="/systeme/reglages/menu">
+  <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><input type="hidden" name="version" value="{{$d.Version}}">
+  <section class="card">
+    <header class="card-head"><h2>Pages du menu</h2></header>
+    <p class="muted">Décoche ce que ton équipe n'utilise pas. Une page cachée reste ouverte par son adresse et par les liens des autres pages : pour en interdire l'accès, change les rôles dans <a href="/systeme/comptes">Équipe et rôles</a>.</p>
+    <div class="grid grid-auto">
+      {{range $d.Groups}}
+      <fieldset class="checks"><legend class="field-label">{{if .Label}}{{.Label}}{{else}}Général{{end}}</legend>
+        {{range .Items}}<label class="check"><input type="checkbox" name="page" value="{{.Key}}"{{if .Shown}} checked{{end}}{{if not $write}} disabled{{end}}><span title="{{.Desc}}">{{.Label}}</span></label>
+        {{end}}
+      </fieldset>
+      {{end}}
+    </div>
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>Raccourcis</h2></header>
+    <p class="muted">Des liens vers tes autres outils, en bas du menu, pour toute l'équipe : ta boutique, ton panel, ta documentation.</p>
+    <div class="form-grid">
+    {{range $d.Links}}
+      <label class="field"><span class="field-label">Nom</span><input name="label" value="{{print .Label}}" maxlength="30"{{if not $write}} disabled{{end}}></label>
+      <label class="field"><span class="field-label">Adresse</span><input name="url" type="url" value="{{print .URL}}" maxlength="500" placeholder="https://"{{if not $write}} disabled{{end}}></label>
+    {{end}}
+    </div>
+    <p class="hint">Vide une ligne pour la retirer.</p>
+  </section>
+  {{if $write}}<div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button>{{if $d.Own}}<button class="btn btn-ghost" type="submit" formaction="/systeme/reglages/menu/origine" formnovalidate>{{if $d.Dist}}Reprendre le menu de la distribution{{else}}Remettre le menu d'origine{{end}}</button>{{end}}</div>{{end}}
+</form>
+{{end}}

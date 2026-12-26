@@ -18,8 +18,8 @@ Le reste de cette page sert à refaire la même installation ailleurs, ou à liv
 
 ## Créer une distribution
 
-- Depuis la console : **Apparence › Télécharger ma distribution**. Le fichier `.zip` contient l'apparence en cours, la langue, le fuseau
-  et les tâches automatiques. Il ne contient ni jeton, ni système, ni client, ni la suspension des impayés, ni les extensions.
+- Depuis la console : **Apparence › Télécharger ma distribution**. Le fichier `.zip` contient l'apparence en cours, la langue, le fuseau,
+  le menu et les tâches automatiques. Il ne contient ni jeton, ni système, ni client, ni la suspension des impayés, ni les extensions.
 - Ou en ligne de commande :
 
   ```sh
@@ -43,7 +43,8 @@ montrer tes choix. N'y mets jamais de secret : les jetons se saisissent dans la 
   "defaults": {
     "lang": "fr",
     "time_zone": "Europe/Paris",
-    "tasks": { "inventory": { "schedule": "every 30m" } }
+    "tasks": { "inventory": { "schedule": "every 30m" } },
+    "menu": { "hidden": ["logs", "cloudflare"], "links": [{ "label": "Boutique", "url": "https://boutique.example.com" }] }
   },
   "extensions": [
     { "id": "com.example.hello", "archive": "extensions/hello-1.0.0.tar.gz", "sha256": "…" }
@@ -59,7 +60,7 @@ montrer tes choix. N'y mets jamais de secret : les jetons se saisissent dans la 
 | `version` | Version de ta distribution, par exemple `1.2.0` |
 | `cairn` | Versions de Cairn acceptées. Facultatif, conseillé |
 | `brand` | Couleur, et images du dossier. Tout est facultatif |
-| `defaults` | Langue (`fr` ou `en`), fuseau, et tâches comme dans `tasks.example.json` |
+| `defaults` | Langue (`fr` ou `en`), fuseau, tâches comme dans `tasks.example.json`, et [menu](#le-menu) |
 | `extensions` | Archives livrées avec la distribution |
 
 Un champ inconnu, une image refusée, un fichier hors du dossier ou une version de Cairn non prévue arrêtent Cairn au démarrage, avec
@@ -68,6 +69,15 @@ un message qui dit quoi corriger. Une version de développement de Cairn (`dev`)
 **Qui gagne ?** Pour chaque réglage : la console d'abord, puis les fichiers et les options de la commande, puis la distribution, puis Cairn.
 Si un `tasks.json` existe, il remplace en entier les tâches de la distribution. `-refresh` remplace sa tâche `inventory`.
 Avec des tâches livrées, c'est `cairn web` qui les lance : `cairn tasks serve` refuse de démarrer.
+
+### Le menu
+
+`menu.hidden` cache des pages que ton équipe n'utilise pas, `menu.links` ajoute jusqu'à dix raccourcis vers tes autres outils.
+Un administrateur peut les changer dans **Configuration › Menu** ; son choix remplace alors en entier celui de la distribution, et il peut y revenir.
+
+- Cacher n'interdit rien : la page répond toujours à qui en a le droit. Les droits se règlent dans **Équipe et rôles**.
+- Le tableau de bord et la configuration ne se cachent pas. Un nom inconnu arrête Cairn au démarrage et le message donne la liste.
+- Un Cairn plus ancien refuse le champ `menu` : indique la version voulue dans `cairn`.
 
 ## Extensions livrées
 
@@ -136,6 +146,6 @@ garde les fichiers `LICENSE` et `NOTICE` ; dans l'image, ils sont dans `/usr/sha
 
 ## Limites
 
-- Une seule couleur se règle : ni police, ni mise en page, ni menus.
+- Une seule couleur se règle : ni police, ni mise en page.
 - Le téléchargement depuis la console n'ajoute pas les extensions : pose leurs archives à la main.
 - Les systèmes branchés, les finances et les comptes ne font pas partie d'une distribution : ils se règlent sur chaque installation.

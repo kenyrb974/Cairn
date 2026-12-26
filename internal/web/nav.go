@@ -84,7 +84,9 @@ var proposalsItem = navItem{"proposals", proposalsPath, "check", "Demandes à ap
 func (v *viewer) Menu() []navGroup {
 	var out []navGroup
 	for i, g := range menu {
-		items := slices.DeleteFunc(slices.Clone(g.Items), func(it navItem) bool { return it.Perm != "" && !v.CanRead(it.Perm) })
+		items := slices.DeleteFunc(slices.Clone(g.Items), func(it navItem) bool {
+			return it.Perm != "" && !v.CanRead(it.Perm) || slices.Contains(v.hidden, it.Key)
+		})
 		if i == 0 && v.asked { // most installations have no extension that asks
 			items = slices.Insert(items, 1, proposalsItem)
 		}

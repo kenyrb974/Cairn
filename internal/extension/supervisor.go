@@ -37,6 +37,7 @@ type Timing struct {
 	MaxFailures   int
 	CPUWindow     time.Duration
 	Call          time.Duration // for a page or a widget
+	Source        time.Duration // between two readings of the servers it brings
 	Portal        time.Duration // between two looks at the pages of the portal
 	PortalEvery   time.Duration // a page of the portal is drawn again after this
 }
@@ -45,7 +46,7 @@ var DefaultTiming = Timing{
 	Poll: 2 * time.Second, Start: 10 * time.Second, Stop: 5 * time.Second,
 	Health: 15 * time.Second, HealthTimeout: 5 * time.Second, Watch: time.Second, Trial: 30 * time.Second,
 	Backoff: time.Second, MaxBackoff: 5 * time.Minute, FailureWindow: 10 * time.Minute, MaxFailures: 5,
-	CPUWindow: time.Minute, Call: 5 * time.Second, Portal: 10 * time.Second, PortalEvery: 15 * time.Minute,
+	CPUWindow: time.Minute, Call: 5 * time.Second, Source: 5 * time.Minute, Portal: 10 * time.Second, PortalEvery: 15 * time.Minute,
 }
 
 const maxMissedHealth = 3
@@ -92,6 +93,9 @@ func (s *Supervisor) init() {
 		}
 		if s.Timing == (Timing{}) {
 			s.Timing = DefaultTiming
+		}
+		if s.Timing.Source == 0 {
+			s.Timing.Source = DefaultTiming.Source
 		}
 		if s.Timing.Portal == 0 {
 			s.Timing.Portal, s.Timing.PortalEvery = DefaultTiming.Portal, DefaultTiming.PortalEvery

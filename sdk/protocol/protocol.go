@@ -65,6 +65,7 @@ const (
 	MethodWidget     = "widget"   // -> View
 	MethodForm       = "form"     // FormParams -> FormResult; sent once, never again
 	MethodAPI        = "api"      // APIParams -> any JSON
+	MethodCollect    = "collect"  // -> Collected; needs inventory:provide
 	MethodWebhook    = "webhook"  // WebhookParams; an error makes the sender try again
 	MethodPortal     = "portal"   // PortalParams -> View, without links
 )
@@ -317,6 +318,30 @@ type InventoryListResult struct {
 	CollectedAt time.Time       `json:"collected_at"`
 	Total       int             `json:"total"`
 	Items       json.RawMessage `json:"items"` // []Server, []Node...
+}
+
+// Collected is every server and machine of the system the extension reads:
+// what is missing has disappeared. Answer an error rather than a part.
+type Collected struct {
+	Servers []CollectedServer `json:"servers"`
+	Nodes   []CollectedNode   `json:"nodes"`
+}
+
+// CollectedServer has the ID its system gives it, that never changes.
+type CollectedServer struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	NodeID    string   `json:"node_id,omitempty"` // CollectedNode.ID
+	Suspended bool     `json:"suspended,omitempty"`
+	IPs       []string `json:"ips,omitempty"`
+}
+
+type CollectedNode struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	FQDN        string `json:"fqdn,omitempty"`
+	Status      string `json:"status,omitempty"` // online, offline
+	Maintenance bool   `json:"maintenance,omitempty"`
 }
 
 type Server struct {

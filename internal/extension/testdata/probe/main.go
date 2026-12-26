@@ -82,6 +82,16 @@ func main() {
 			}
 			_ = c.Set(ctx, "stopped", true)
 		},
+		Collect: func(ctx context.Context, c *sdk.Cairn) (*protocol.Collected, error) {
+			switch mode {
+			case "collect-bad":
+				return &protocol.Collected{Servers: []protocol.CollectedServer{{ID: "1", Name: "a"}, {ID: "1", Name: "b"}}}, nil
+			case "collect-fail":
+				return nil, errors.New("system down")
+			}
+			return &protocol.Collected{Nodes: []protocol.CollectedNode{{ID: "n1", Name: "host", Status: "online"}},
+				Servers: []protocol.CollectedServer{{ID: "101", Name: "outside", NodeID: "n1", IPs: []string{"203.0.113.9"}}}}, nil
+		},
 		Webhook: func(ctx context.Context, c *sdk.Cairn, p protocol.WebhookParams) error {
 			if p.Body == "refuse" {
 				return errors.New("not today")

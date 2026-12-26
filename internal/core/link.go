@@ -18,6 +18,11 @@ func LinkServices(services []Service, servers []Server, mapping Mapping) []Link 
 	byNative := make(map[string][]Server)
 	for _, s := range servers {
 		byRef[s.Ref.String()] = s
+		if s.Ref.System == SystemExtension {
+			// Only a person links it: an extension must not attach a server
+			// to a customer, nor blur the links of the real panels.
+			continue
+		}
 		if s.ExternalID != "" {
 			byExternal[s.ExternalID] = append(byExternal[s.ExternalID], s)
 		}
@@ -77,7 +82,7 @@ func LinkServices(services []Service, servers []Server, mapping Mapping) []Link 
 		}
 		var match []Server
 		for _, srv := range servers {
-			if used[srv.Ref.String()] {
+			if used[srv.Ref.String()] || srv.Ref.System == SystemExtension {
 				continue
 			}
 			if strings.EqualFold(srv.OwnerEmail, svc.CustomerEmail) && strings.EqualFold(srv.Name, svc.Name) {

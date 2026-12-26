@@ -31,6 +31,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/distribution"
+	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -58,6 +59,8 @@ type session struct {
 	// linker reads the accounts linked from the console. Nil until attach:
 	// a command that opens no store only knows cairn.json.
 	linker *cflink.Linker
+	// exts holds what the extensions bring, nil until attach.
+	exts store.ExtensionStore
 	// settings are those of the console, nil until attach.
 	settings *settings.Manager
 	// dist is the distribution in use, nil without one; brand is the look
@@ -106,6 +109,9 @@ func (s *session) attach(ctx context.Context, st store.Store, env Env, files set
 	s.brand = liveBrand(s.dist, st, s.logf)
 	if files.tasks == nil {
 		files.tasks = s.dist.Tasks()
+	}
+	if es, ok := st.(store.ExtensionStore); ok {
+		s.exts = es
 	}
 	box := &secret.Box{Env: env.Getenv(secret.KeyEnv), Path: s.cfg.KeyFile}
 	if ns, ok := st.(store.NetworkStore); ok {
@@ -209,6 +215,9 @@ func (s *session) collect(ctx context.Context) *core.Inventory {
 	list := src.list
 	if s.linker != nil {
 		list = append(slices.Clone(list), s.linker.Collectors(ctx)...)
+	}
+	if s.exts != nil {
+		list = append(slices.Clone(list), extension.Sources(ctx, s.exts)...)
 	}
 	return core.WithManual(core.Collect(ctx, list, src.mapping, time.Now), src.manual)
 }
