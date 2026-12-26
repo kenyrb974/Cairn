@@ -1,7 +1,7 @@
 {{define "content"}}
 {{$d := .Data}}
 <section class="card flush">
-  <header class="card-head"><h2>Transferts récents</h2>{{if and $d.Able (.Viewer.CanWrite "infra")}}<a class="btn" href="/infra/transferts/nouveau">{{icon "arrow"}}Copier un serveur</a>{{end}}</header>
+  <header class="card-head"><h2>Transferts récents</h2>{{if and $d.Able (.Viewer.CanWrite "infra")}}<div class="toolbar">{{if $d.Import}}<a class="btn btn-ghost" href="/infra/transferts/importer">{{icon "globe"}}Importer un serveur</a>{{end}}<a class="btn" href="/infra/transferts/nouveau">{{icon "arrow"}}Copier un serveur</a></div>{{end}}</header>
   {{if $d.List}}
   <div class="table-wrap">
   <table class="table">
@@ -18,6 +18,6 @@
   </table>
   </div>
   {{else}}<div class="empty">{{icon "arrow"}}<p>Aucun transfert pour l'instant.</p></div>{{end}}
-  <p class="card-foot muted">Pour l'instant, Cairn copie les serveurs de Pterodactyl et de Pelican, d'un node ou d'un panel à l'autre.</p>
+  <p class="card-foot muted">Pour l'instant, Cairn copie les serveurs de Pterodactyl et de Pelican, d'un node ou d'un panel à l'autre. Un serveur d'un autre hébergeur s'importe depuis son panel ou depuis une archive.</p>
 </section>
 {{end}}

@@ -36,7 +36,11 @@ type place struct {
 }
 
 // Place needs the client key, like a restart.
-func (a *Adapter) Place(ctx context.Context, srv core.Server) (core.Place, error) {
+func (a *Adapter) Place(_ context.Context, srv core.Server) (core.Place, error) {
+	return a.place(srv)
+}
+
+func (a *Adapter) place(srv core.Server) (core.Place, error) {
 	if _, err := a.clientURL(srv, ""); err != nil {
 		return nil, err
 	}
@@ -92,6 +96,9 @@ func (p *place) State(ctx context.Context) (core.PlaceState, error) {
 		return st, err
 	}
 	st.Snapshots = info.Attributes.Features.Backups - len(slices.DeleteFunc(list, func(b backup) bool { return b.CompletedAt != nil && !b.IsSuccessful }))
+	if p.a.http == nil {
+		return st, nil // a panel of someone else: only read
+	}
 	// Only the Application API gives the limit of the node.
 	var n struct {
 		Attributes struct {

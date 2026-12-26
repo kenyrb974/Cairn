@@ -260,7 +260,7 @@ These panels only allow it with a **client** key (`ptlc_…` or `pacc_…`) of a
 Settings › Configuration › Systems, or in an environment variable named by `client_token_env` in the source of `cairn.json`. Without it, Cairn restarts nothing.
 
 **Transfer a server.** "Copy to another server…" sends the files of a Pterodactyl or Pelican server to another one, across nodes or panels,
-compares every file, then lets you keep the copy or go back. The source server is never changed. See [docs/TRANSFERTS.md](docs/TRANSFERTS.md) (in French).
+compares every file, then lets you keep the copy or go back. The source server is never changed. A server of another provider is imported from its panel or from an archive. See [docs/TRANSFERTS.md](docs/TRANSFERTS.md) (in French).
 
 **Room left.** Technical › Room left adds up the memory and disk sold on each Pterodactyl or Pelican node, says how many
 servers of a given size still fit, and recommends the node for the next one.

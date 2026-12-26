@@ -1,6 +1,8 @@
 package transfer_test
 
 import (
+	"net/http"
+	"net/url"
 	"os"
 	"testing"
 
@@ -11,7 +13,8 @@ import (
 
 // TestOnARealPanel copies a server over another one, then puts the target
 // back. Only for a throwaway panel: CAIRN_TEST_PTERO_URL, _APP and _CLIENT
-// (its two keys), _FROM and _TO (the numbers of the servers).
+// (its two keys), _FROM and _TO (the numbers of the servers). With _PAGE,
+// the address of a server page, the source is read as an outside customer.
 func TestOnARealPanel(t *testing.T) {
 	env := func(k string) string { return os.Getenv("CAIRN_TEST_PTERO_" + k) }
 	if env("URL") == "" {
@@ -42,7 +45,15 @@ func TestOnARealPanel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	src, dst := place(env("FROM")), place(env("TO"))
+	dst := place(env("TO"))
+	var src core.Source
+	if page, err := url.Parse(env("PAGE")); env("PAGE") == "" {
+		src = place(env("FROM"))
+	} else if panel, id, ok := pterodactyl.ServerPage(page); err == nil && ok {
+		src = pterodactyl.Outside(panel, id, env("CLIENT"), http.DefaultTransport)
+	} else {
+		t.Fatalf("_PAGE is not the page of a server: %v", err)
+	}
 	from, err := src.State(ctx)
 	must(err)
 	to, err := dst.State(ctx)

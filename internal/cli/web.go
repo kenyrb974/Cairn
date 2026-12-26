@@ -27,6 +27,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tasks"
+	"github.com/kenyrb974/cairn/internal/transfer"
 	"github.com/kenyrb974/cairn/internal/web"
 )
 
@@ -157,7 +158,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		srv := &web.Server{Store: st, Settings: sess.settings, Scheduler: sched, Loc: loc, Version: Version, StaleAfter: *stale,
 			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang,
 			RequireTOTP: *require2FA, Alerts: alerts, Cloudflare: sess.linker,
-			AccountBox: sess.settings.Box, PortalBox: portalBox(env, f.config), Brand: sess.brand, Distribution: sess.dist, SelfBackup: saver}
+			AccountBox: sess.settings.Box, Outside: outsideSources(transfer.PublicTransport()), PortalBox: portalBox(env, f.config), Brand: sess.brand, Distribution: sess.dist, SelfBackup: saver}
 		if js, ok := st.(store.JobStore); ok {
 			srv.Jobs = &jobs.Runner{Store: js, Lock: busy, Now: time.Now, Logf: logf}
 			srv.RegisterJobs()

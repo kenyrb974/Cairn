@@ -10,6 +10,7 @@
       <label class="field"><span class="field-label">Vers</span>
         <select name="target" required><option value="">Choisir</option>{{range $d.To}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
       <p class="hint">{{icon "server"}}Le serveur de destination doit déjà exister : crée-le sur son panel, avec le même type de jeu et la même version.</p>
+      {{if $d.Import}}<p class="hint">{{icon "globe"}}Le serveur est chez un autre hébergeur ? <a href="/infra/transferts/importer">Importe-le</a>.</p>{{end}}
       <div class="toolbar"><button class="btn{{if $d.Plan}} btn-ghost{{end}}" type="submit">Vérifier</button></div>
     </form>
   </section>

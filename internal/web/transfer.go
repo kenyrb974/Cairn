@@ -43,6 +43,10 @@ func (s *Server) transferRoutes(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET "+transfersPath+"/nouveau", s.writer(p, s.transferNew))
 	mux.HandleFunc("POST "+transfersPath+"/nouveau", s.writer(p, s.transferStart))
+	if s.canImport() {
+		mux.HandleFunc("GET "+importPath, s.writer(p, s.importNew))
+		mux.HandleFunc("POST "+importPath, s.writer(p, s.importStart))
+	}
 	mux.HandleFunc("GET "+transfersPath+"/{id}", s.space(p, s.transferPage))
 	mux.HandleFunc("POST "+transfersPath+"/{id}/garder", s.writer(p, s.transferAccept))
 	mux.HandleFunc("POST "+transfersPath+"/{id}/revenir", s.writer(p, s.transferReturn))
@@ -95,10 +99,11 @@ func (s *Server) registerTransfers() {
 
 // moving is a transfer under way, shared by the steps of one run.
 type moving struct {
-	s        *Server
-	t        store.Transfer
-	src, dst core.Place
-	want     transfer.Contents // of the source, read once
+	s    *Server
+	t    store.Transfer
+	src  core.Source
+	dst  core.Place
+	want transfer.Contents // of the source, read once
 }
 
 func (s *Server) moving(ctx context.Context, j store.Job, state string) (*moving, error) {
@@ -117,10 +122,22 @@ func (s *Server) moving(ctx context.Context, j store.Job, state string) (*moving
 	if m.dst, err = s.place(ctx, inv, t.To); err != nil {
 		return nil, fmt.Errorf("serveur de destination : %w", err)
 	}
-	if m.src, err = s.place(ctx, inv, t.From); err != nil && state == store.TransferCopying {
+	if m.src, err = s.source(ctx, inv, t); err != nil && state == store.TransferCopying {
 		return nil, fmt.Errorf("serveur de départ : %w", err)
 	}
 	return m, nil
+}
+
+// source finds what is copied: nil with an error.
+func (s *Server) source(ctx context.Context, inv *core.Inventory, t store.Transfer) (core.Source, error) {
+	if t.Outside {
+		return s.outside(t)
+	}
+	p, err := s.place(ctx, inv, t.From)
+	if err != nil {
+		return nil, err
+	}
+	return p, nil
 }
 
 func (m *moving) save(ctx context.Context) error {
@@ -150,6 +167,8 @@ func (m *moving) step(j store.Job, key, label string, fn func(ctx context.Contex
 func transferError(err error) string {
 	var se *httpx.StatusError
 	switch {
+	case errors.Is(err, httpx.ErrNotPublic):
+		return "Cette adresse mène à un réseau privé : seul Internet est permis ici."
 	case !errors.As(err, &se):
 		return err.Error()
 	case se.Code == http.StatusTooManyRequests:
@@ -172,7 +191,11 @@ const mega = 1 << 20
 
 func (m *moving) wanted(ctx context.Context) (err error) {
 	if m.want == nil {
-		m.want, err = transfer.Read(ctx, m.src, m.t.Copy, nil)
+		if m.want, err = transfer.Read(ctx, m.src, m.t.Copy, nil); err != nil {
+			m.want = nil
+		} else if len(m.want) == 0 {
+			err = errors.New("il n'y a aucun fichier à copier")
+		}
 	}
 	return err
 }
@@ -206,7 +229,7 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 }
 
 // snapshot makes one, unless an earlier run already did.
-func (m *moving) snapshot(ctx context.Context, p core.Place, id *string, name string) error {
+func (m *moving) snapshot(ctx context.Context, p core.Source, id *string, name string) error {
 	if *id != "" {
 		ok, err := p.HasSnapshot(ctx, *id)
 		if err != nil || ok {
@@ -355,7 +378,7 @@ func (s *Server) planReturn(ctx context.Context, j store.Job) ([]jobs.Step, erro
 // from before, stays: people may still want it.
 func (m *moving) forget(ctx context.Context) {
 	for _, x := range []struct {
-		p  core.Place
+		p  core.Source
 		id *string
 	}{{m.src, &m.t.Copy}, {m.dst, &m.t.Check}} {
 		if x.p == nil || *x.id == "" {
@@ -367,6 +390,7 @@ func (m *moving) forget(ctx context.Context) {
 		}
 		*x.id = ""
 	}
+	m.t.Access = "" // even when a snapshot stays at the other provider
 }
 
 // --- pages ------------------------------------------------------------------------------
@@ -387,9 +411,9 @@ func (r transferRow) CanReturn() bool {
 
 func (s *Server) transfersPage(w http.ResponseWriter, r *http.Request) {
 	d := struct {
-		Able bool
-		List []store.Transfer
-	}{Able: s.transferStore() != nil && s.Jobs != nil && s.Operator != nil}
+		Able, Import bool
+		List         []store.Transfer
+	}{Able: s.transferStore() != nil && s.Jobs != nil && s.Operator != nil, Import: s.canImport()}
 	if ts := s.transferStore(); ts != nil {
 		var err error
 		if d.List, err = ts.Transfers(r.Context(), transfersShown); err != nil {
@@ -403,6 +427,7 @@ func (s *Server) transfersPage(w http.ResponseWriter, r *http.Request) {
 
 type transferForm struct {
 	From, To []option
+	Import   bool // a server of another provider can be copied too
 	Plan     bool // both are chosen
 	FromRef  string
 	ToRef    string
@@ -415,21 +440,26 @@ type transferForm struct {
 	Refused  string // it can, but what was sent was not accepted
 }
 
-func (s *Server) transferForm(ctx context.Context, inv *core.Inventory, from, to string) transferForm {
-	d := transferForm{FromRef: from, ToRef: to}
+// movable lists the servers Cairn can copy, or copy over.
+func (s *Server) movable(inv *core.Inventory, selected string) []option {
+	var out []option
 	for _, x := range inv.Servers {
-		if _, ok := s.mover(x.Ref); !ok {
-			continue
+		if _, ok := s.mover(x.Ref); ok {
+			ref := x.Ref.String()
+			out = append(out, option{Value: ref, Label: firstNonEmpty(x.Name, x.Ref.ID) + " · " + x.Ref.Instance + " n° " + x.Ref.ID, Selected: ref == selected})
 		}
-		ref := x.Ref.String()
-		name := firstNonEmpty(x.Name, x.Ref.ID) + " · " + x.Ref.Instance + " n° " + x.Ref.ID
-		d.From = append(d.From, option{Value: ref, Label: name, Selected: ref == from})
-		d.To = append(d.To, option{Value: ref, Label: name, Selected: ref == to})
-		if ref == from {
-			d.FromName = name
+	}
+	return out
+}
+
+func (s *Server) transferForm(ctx context.Context, inv *core.Inventory, from, to string) transferForm {
+	d := transferForm{FromRef: from, ToRef: to, From: s.movable(inv, from), To: s.movable(inv, to), Import: s.canImport()}
+	for i, x := range d.From {
+		if x.Selected {
+			d.FromName = x.Label
 		}
-		if ref == to {
-			d.ToName, d.Confirm = name, x.Ref.ID
+		if d.To[i].Selected {
+			d.ToName, d.Confirm = x.Label, to[strings.LastIndex(to, ":")+1:]
 		}
 	}
 	if from == "" || to == "" {
@@ -507,13 +537,7 @@ func (s *Server) transferStart(w http.ResponseWriter, r *http.Request) {
 	}
 	by := viewerOf(r).Name()
 	t := store.Transfer{ID: rand.Text()[:20], From: d.FromRef, To: d.ToRef, FromName: d.FromName, ToName: d.ToName, By: by, CreatedAt: s.Now().UTC(), State: store.TransferCopying}
-	err = s.audited(ctx, by, "transfer.start", t.To, "from="+t.From, func() error {
-		if err := s.transferStore().AddTransfer(ctx, t); err != nil {
-			return err
-		}
-		_, _, err := s.Jobs.AddFor(ctx, jobCopy, t.ID, by)
-		return err
-	})
+	err = s.launchCopy(ctx, t)
 	if errors.Is(err, store.ErrConflict) {
 		d.Problem = "Un des deux serveurs est déjà dans un transfert qui n'est pas terminé."
 		s.renderTransferForm(w, r, http.StatusConflict, d)
@@ -524,6 +548,20 @@ func (s *Server) transferStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, transferURL(t.ID), http.StatusSeeOther)
+}
+
+func (s *Server) launchCopy(ctx context.Context, t store.Transfer) error {
+	from := t.From
+	if t.Outside {
+		from = t.FromName
+	}
+	return s.audited(ctx, t.By, "transfer.start", t.To, "from="+from, func() error {
+		if err := s.transferStore().AddTransfer(ctx, t); err != nil {
+			return err
+		}
+		_, _, err := s.Jobs.AddFor(ctx, jobCopy, t.ID, t.By)
+		return err
+	})
 }
 
 // transferRow finds the newest operation of a transfer.
@@ -615,7 +653,7 @@ func (s *Server) transferAccept(w http.ResponseWriter, r *http.Request) {
 		err = s.decide(ctx, row.Transfer, store.TransferAccepted, "transfer.accept", viewerOf(r).Name(), func(t store.Transfer) error {
 			m := &moving{s: s, t: t}
 			if inv, _, err := s.loadInventory(ctx); err == nil {
-				m.src, _ = s.place(ctx, inv, t.From)
+				m.src, _ = s.source(ctx, inv, t)
 			}
 			m.forget(ctx)
 			return m.save(ctx)

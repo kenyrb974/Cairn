@@ -11,9 +11,9 @@ type Mover interface {
 	Place(ctx context.Context, srv Server) (Place, error)
 }
 
-// Place is the files of one server. A snapshot is a whole copy its system
-// keeps, read as a tar.gz.
-type Place interface {
+// Source is the files of one server, to read. A snapshot is a whole copy
+// its system keeps, read as a tar.gz.
+type Source interface {
 	State(ctx context.Context) (PlaceState, error)
 	// Snapshot makes a copy and waits for its end. Nothing in the server
 	// changes.
@@ -22,6 +22,11 @@ type Place interface {
 	HasSnapshot(ctx context.Context, id string) (bool, error)
 	OpenSnapshot(ctx context.Context, id string) (io.ReadCloser, error)
 	DeleteSnapshot(ctx context.Context, id string) error
+}
+
+// Place is the files of one server that can also receive some.
+type Place interface {
+	Source
 	// RestoreSnapshot puts the server back as it was, whatever was added
 	// since, and waits for the end.
 	RestoreSnapshot(ctx context.Context, id string) error

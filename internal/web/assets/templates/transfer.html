@@ -3,7 +3,7 @@
 <section class="card">
   <header class="card-head"><h2>{{print $d.FromName}}</h2>{{template "transferState" $d.State}}</header>
   <dl class="facts">
-    <div><dt>De</dt><dd><a href="/infra/serveurs/{{pathEsc $d.From}}">{{print $d.FromName}}</a></dd></div>
+    <div><dt>De</dt><dd>{{if $d.Outside}}{{print $d.FromName}}{{else}}<a href="/infra/serveurs/{{pathEsc $d.From}}">{{print $d.FromName}}</a>{{end}}</dd></div>
     <div><dt>Vers</dt><dd><a href="/infra/serveurs/{{pathEsc $d.To}}">{{print $d.ToName}}</a></dd></div>
     <div><dt>Demandé par</dt><dd>{{print $d.By}}</dd></div>
     <div><dt>Demandé le</dt><dd>{{datetime $d.CreatedAt}}</dd></div>

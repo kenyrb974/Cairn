@@ -91,7 +91,7 @@ func Size(n int64) string {
 
 // walk reads every entry of a snapshot. The end of the archive is checked:
 // a copy cut halfway is an error, not a short list.
-func walk(ctx context.Context, p core.Place, id string, fn func(name string, h *tar.Header, r io.Reader) error) error {
+func walk(ctx context.Context, p core.Source, id string, fn func(name string, h *tar.Header, r io.Reader) error) error {
 	body, err := p.OpenSnapshot(ctx, id)
 	if err != nil {
 		return err
@@ -116,7 +116,7 @@ func walk(ctx context.Context, p core.Place, id string, fn func(name string, h *
 		if n >= maxFiles {
 			return fmt.Errorf("plus de %d fichiers", maxFiles)
 		}
-		name := path.Clean(strings.TrimPrefix(h.Name, "/"))
+		name := path.Clean(strings.TrimLeft(h.Name, "/"))
 		if name == "." {
 			continue
 		}
@@ -156,7 +156,7 @@ func isLink(h *tar.Header) bool   { return h.Typeflag == tar.TypeSymlink }
 func isFolder(h *tar.Header) bool { return h.Typeflag == tar.TypeDir }
 
 // Read gives the contents of a snapshot.
-func Read(ctx context.Context, p core.Place, id string, progress func(bytes int64)) (Contents, error) {
+func Read(ctx context.Context, p core.Source, id string, progress func(bytes int64)) (Contents, error) {
 	out, total := Contents{}, int64(0)
 	err := walk(ctx, p, id, func(name string, h *tar.Header, r io.Reader) error {
 		switch {
@@ -188,7 +188,7 @@ type Copied struct {
 // Copy sends the files of the snapshot id of src, whose contents are want,
 // that dst does not already have. A file goes whole: running it again is
 // harmless.
-func Copy(ctx context.Context, src core.Place, id string, dst core.Place, want, have Contents, maxPiece int64, tmp string, progress func(bytes int64)) (Copied, error) {
+func Copy(ctx context.Context, src core.Source, id string, dst core.Place, want, have Contents, maxPiece int64, tmp string, progress func(bytes int64)) (Copied, error) {
 	var done Copied
 	p := &packer{dst: dst, max: maxPiece, dir: tmp}
 	defer p.drop()

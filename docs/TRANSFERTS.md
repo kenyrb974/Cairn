@@ -29,12 +29,24 @@ Les sauvegardes de travail sont supprimées à la fin. Celle de la destination d
 - Envoyer un fichier qui, compressé, dépasse la limite d'envoi du node (« Upload Size ») : augmente-la.
 - Avancer deux transferts à la fois : ils attendent leur tour, avec les autres opérations longues.
 
+## Importer depuis un autre hébergeur
+
+**Technique › Transferts › Importer un serveur.** Le serveur de destination se prépare de la même façon ; la suite (copie, comparaison, garder ou revenir en arrière) est identique.
+
+- **Son panel est Pterodactyl ou Pelican** : l'adresse de la page du serveur (`https://panel…/server/1a2b3c4d`) et une clé API créée dans le compte du client. Une sauvegarde est créée là-bas, puis supprimée à la fin : il faut qu'il en reste une de libre.
+- **Un autre panel** : un lien `https` direct vers une archive `.zip` ou `.tar.gz`. Le site doit permettre la lecture par morceaux pour un `.zip` (la plupart le font). Si les fichiers sont rangés dans un dossier de l'archive, indique-le : son contenu arrive à la racine du serveur.
+
+La clé et l'adresse sont chiffrées avec `cairn.key`, jamais réaffichées, et effacées quand le transfert est gardé ou annulé. Supprime ensuite la clé chez l'autre hébergeur.
+Cairn ne joint que des adresses publiques, sans passer par un proxy. Un ancien serveur dans ton propre réseau s'ajoute comme une source, puis se copie normalement.
+Pas de SFTP ni de FTP : fais une archive.
+
 ## Essayé
 
 Avec Pterodactyl 1.15.3 et Wings 1.13.6, deux nodes, 409 fichiers et 189 Mo : copie, retour en arrière, Cairn tué en pleine copie puis reprise,
-deuxième copie qui n'envoie que ce qui a changé. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
+deuxième copie qui n'envoie que ce qui a changé.
+Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Pas encore essayé : le panel d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
 
 ## Ajouter un autre système
 
 Un adaptateur qui remplit `core.Mover` et `core.Place` (`internal/core/place.go`) sait donner et recevoir un serveur : une sauvegarde lue en `tar.gz`,
-un `tar.gz` à dépaqueter. Le reste (`internal/transfer`, pages, reprise) ne change pas. Pour essayer sur un panel jetable, voir `internal/transfer/live_test.go`.
+un `tar.gz` à dépaqueter. Pour lire seulement, `core.Source` suffit. Le reste (`internal/transfer`, pages, reprise) ne change pas. Pour essayer sur un panel jetable, voir `internal/transfer/live_test.go`.

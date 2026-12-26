@@ -17,6 +17,10 @@ type Transfer struct {
 	By        string    `json:"by" bson:"by"`
 	CreatedAt time.Time `json:"created_at" bson:"created_at"`
 	State     string    `json:"state" bson:"state"`
+	// Outside: the source is not in the inventory. Access says where it is
+	// and how to read it, sealed; it is erased when the transfer ends.
+	Outside bool   `json:"outside,omitempty" bson:"outside,omitempty"`
+	Access  string `json:"-" bson:"access,omitempty"`
 	// Snapshots Cairn asked the panels for.
 	Copy   string `json:"copy,omitempty" bson:"copy,omitempty"`     // of the source, what is copied
 	Before string `json:"before,omitempty" bson:"before,omitempty"` // of the target, to go back
