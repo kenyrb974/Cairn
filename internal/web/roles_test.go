@@ -131,7 +131,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/systeme/extensions": {}, "/systeme/extensions/mises-a-jour": {}, "/systeme/extensions/org.cairn.x/approuver": {},
 		"/systeme/comptes": {}, "/systeme/comptes/ops/roles": {}, "/systeme/comptes/ops/desactiver": {},
 		customer + "/espace/inviter": {ceo, staff, billing}, customer + "/espace/x/retirer": {ceo, staff, billing},
-		customer + "/espace/x/mot-de-passe": {ceo, staff, billing}, customer + "/espace/x/annuler": {ceo, staff, billing},
+		customer + "/espace/x/mot-de-passe": {ceo, staff, billing}, customer + "/espace/x/2fa/retirer": {ceo, staff, billing}, customer + "/espace/x/annuler": {ceo, staff, billing},
 		"/systeme/espace-client": {}, "/systeme/espace-client/connexions": {}, "/systeme/espace-client/site": {}, "/systeme/espace-client/connexions/x/retirer": {},
 		"/systeme/comptes/ops/mot-de-passe": {}, "/systeme/comptes/ops/2fa/retirer": {}, "/systeme/jetons": {},
 	}

@@ -433,6 +433,9 @@ func (s *Server) after(w http.ResponseWriter, r *http.Request, v *visit, to stri
 
 type accountData struct {
 	HasPassword bool
+	Factor      bool // second factor on
+	CanFactor   bool
+	CodesLeft   int
 	Providers   []providerRow
 	Tokens      []tenant.Token
 	Sections    [][2]string
@@ -452,7 +455,7 @@ func (s *Server) account(w http.ResponseWriter, r *http.Request, v *visit) {
 }
 
 func (s *Server) showAccount(w http.ResponseWriter, r *http.Request, code int, v *visit, problem error) {
-	d := accountData{HasPassword: v.acc.PasswordHash != "", Sections: sectionChoices(v.access.Rights), API: v.set.PublicURL + "/api/v1/services"}
+	d := accountData{HasPassword: v.acc.PasswordHash != "", Factor: v.acc.HasTOTP(), CanFactor: s.canSeal(), CodesLeft: len(v.acc.RecoveryCodes), Sections: sectionChoices(v.access.Rights), API: v.set.PublicURL + "/api/v1/services"}
 	if problem != nil {
 		d.Error = m(problem.Error())
 	}
@@ -503,7 +506,8 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, v *visit
 		return s.Store.SetClientPassword(ctx, v.acc.ID, hash)
 	})
 	if err == nil {
-		s.keep(r, v.sess.id, func(x *session) { x.stamp = tenant.Account{PasswordHash: hash}.Stamp() }) // the others end
+		v.acc.PasswordHash = hash
+		s.restamp(r, v) // the others end
 	}
 	s.after(w, r, v, "/compte", m("Mot de passe enregistré. Vos autres sessions sont fermées."), err)
 }

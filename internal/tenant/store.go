@@ -26,6 +26,13 @@ type Store interface {
 	ClientByEmail(ctx context.Context, email string) (Account, error)
 	ClientByIdentity(ctx context.Context, provider, subject string) (Account, error)
 	SetClientPassword(ctx context.Context, id, hash string) error
+	// SetClientTOTP turns the second factor on, or off without a secret, and
+	// replaces the recovery codes.
+	SetClientTOTP(ctx context.Context, id, secret string, since *time.Time, recovery []string) error
+	SetClientRecoveryCodes(ctx context.Context, id string, recovery []string) error
+	// UseClientTOTPStep and UseClientRecoveryCode are true once for each code.
+	UseClientTOTPStep(ctx context.Context, id string, step int64) (bool, error)
+	UseClientRecoveryCode(ctx context.Context, id, hash string) (bool, error)
 	AddClientIdentity(ctx context.Context, id string, i Identity) error // ErrIdentityTaken
 	RemoveClientIdentity(ctx context.Context, id, provider string) error
 	SetClientReadKeys(ctx context.Context, id string, keys []string) error

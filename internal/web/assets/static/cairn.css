@@ -373,7 +373,7 @@ textarea:focus-visible { outline: none; box-shadow: var(--focus); }
 .who { display: flex; align-items: center; gap: 10px; padding: 6px 0; color: var(--text); width: 100%; }
 .who:hover { text-decoration: none; color: var(--accent); }
 .who .icon { width: 20px; height: 20px; color: var(--muted); }
-.secret { display: block; margin: 8px 0 2px; padding: 8px 10px; font: 600 14px var(--mono); background: var(--field); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); word-break: break-all; user-select: all; }
+.secret { display: block; margin: 8px 0 2px; padding: 8px 10px; font: 600 14px var(--mono); background: var(--field); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); overflow-wrap: anywhere; user-select: all; }
 .flash-lines { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
 
 .login-body { min-height: 100vh; display: grid; place-items: center; padding: 24px; }

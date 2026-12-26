@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/oidc/oidctest"
 	"github.com/kenyrb974/cairn/internal/secret"
@@ -180,10 +181,21 @@ func TestPortalAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, action := range []string{"retirer", "mot-de-passe"} {
+	for _, action := range []string{"retirer", "mot-de-passe", "2fa/retirer"} {
 		if res, _ := boss.post(bobPage, bobPage+"/espace/"+access.ID+"/"+action, url.Values{}); res.StatusCode != http.StatusNotFound {
 			t.Errorf("%s of Alice from Bob: %d", action, res.StatusCode)
 		}
+	}
+	since := time.Now().UTC()
+	if err := st.SetClientTOTP(ctx, access.Account, "v1:x", &since, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := boss.get(alicePage); !strings.Contains(body, "/2fa/retirer") {
+		t.Error("no way to remove the second factor of a lost phone")
+	}
+	boss.post(alicePage, alicePage+"/espace/"+access.ID+"/2fa/retirer", url.Values{})
+	if acc, err := st.ClientByID(ctx, access.Account); err != nil || acc.HasTOTP() {
+		t.Errorf("second factor: %v", err)
 	}
 	boss.post(alicePage, alicePage+"/espace/"+access.ID+"/mot-de-passe", url.Values{})
 	_, body = boss.get(alicePage)

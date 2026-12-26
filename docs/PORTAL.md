@@ -69,6 +69,19 @@ Dans **Réglages > Espace client**, donne l'adresse à laquelle tes clients ouvr
 Un client reste connecté quand `cairn portal` redémarre : 12 heures au plus, 2 heures sans visite. MongoDB garde l'empreinte du cookie,
 jamais le cookie, et efface les sessions finies. Elles ne sont pas dans les sauvegardes de Cairn : une restauration ne reconnecte personne.
 
+## Double authentification
+
+Chaque client peut l'activer dans « Mon compte », avec une application d'authentification. Un code est alors demandé après le mot de passe, et
+dix codes de secours à usage unique servent si le téléphone est perdu.
+
+- Elle protège la connexion par mot de passe. Une connexion externe n'en demande pas : son service a ses propres règles.
+- L'espace client chiffre ce secret avec la clé qu'il partage avec la console (plus bas : `portal.key` ou `CAIRN_PORTAL_KEY`). Il ne crée pas
+  cette clé lui-même : tant qu'elle manque, « Mon compte » dit que la double authentification n'est pas disponible.
+- Un client sans téléphone ni code de secours te contacte. Vérifie que c'est bien lui, puis clique sur « Retirer la double authentification »
+  sur sa fiche. Son mot de passe ne change pas, ses sessions se ferment.
+- Clé perdue ou changée : les codes de l'application ne passent plus, les codes de secours si.
+- Une version de Cairn plus ancienne ne la connaît pas et ne demande que le mot de passe : à savoir avant un retour en arrière.
+
 ## Apparence
 
 Dans **Réglages > Espace client**, choisis un thème (Granit, Clarté, Forêt ou Arcade) et l'affichage de départ : comme l'appareil du
@@ -208,7 +221,7 @@ Erreur : `{"error": {"code", "message"}}`, avec 401, 403, 404, 405, 429 ou 503. 
 
 ## Limites
 
-- Pas de double authentification pour les mots de passe des clients. Un fournisseur externe peut l'imposer.
+- La double authentification est au choix de chaque client : l'hébergeur ne peut pas encore l'imposer.
 - Pas d'e-mail : ni invitation, ni notification, ni mot de passe oublié. Un nouveau mot de passe se donne depuis la fiche du client.
 - Un seul `cairn portal` par adresse publique : une connexion externe en cours et les messages d'une page à l'autre restent en mémoire.
 - La connexion externe des clients et celle de l'équipe (INSTALL.md) se règlent à part, même chez un seul fournisseur.

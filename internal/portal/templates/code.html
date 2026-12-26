@@ -1,0 +1,9 @@
+{{define "content"}}
+{{template "problem" .Error}}
+<form class="form" method="post" action="/connexion/code" autocomplete="off">
+  <input type="hidden" name="challenge" value="{{.Challenge}}">
+  <label class="field"><span class="field-label">{{t "Code de votre application, ou code de secours"}}</span><input name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="20" required autofocus></label>
+  <button class="btn" type="submit">{{t "Se connecter"}}</button>
+</form>
+<p class="muted small external">{{t "Téléphone perdu et plus de code de secours ? Contactez-nous."}} <a href="/connexion">{{t "Recommencer"}}</a></p>
+{{end}}

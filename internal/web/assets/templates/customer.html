@@ -48,6 +48,7 @@
     {{range .Members}}<li><span class="list-main"><strong>{{print .Name}}</strong><span class="sub">{{print .Email}} · {{if .Owner}}Titulaire{{else}}Collaborateur{{end}}{{with .Until}} · jusqu'au {{date .}}{{end}}</span></span>
       {{if $.Viewer.CanWrite "customers"}}
       <form method="post" action="/facturation/clients/{{pathEsc $c.Ref.String}}/espace/{{.ID}}/mot-de-passe"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Nouveau mot de passe</button></form>
+      {{if .TOTP}}<details><summary class="btn btn-ghost btn-sm">Retirer la double authentification</summary><form method="post" action="/facturation/clients/{{pathEsc $c.Ref.String}}/espace/{{.ID}}/2fa/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><p class="muted small">Vérifie d'abord que la demande vient bien du client.</p><button class="btn btn-danger btn-sm" type="submit">Retirer</button></form></details>{{end}}
       <form method="post" action="/facturation/clients/{{pathEsc $c.Ref.String}}/espace/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-danger btn-sm" type="submit">Retirer l'accès</button></form>
       {{end}}</li>{{end}}
     {{range .Pending}}<li><span class="list-main"><strong>{{print .Email}}</strong><span class="sub">Invitation en attente, valable jusqu'au {{date .ExpiresAt}}</span></span>

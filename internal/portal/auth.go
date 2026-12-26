@@ -70,6 +70,10 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request, a tenant.Account,
 	if by != nil {
 		how, key = "connexion "+by.ID, by.Key()
 	}
+	return s.startAs(w, r, a, key, how)
+}
+
+func (s *Server) startAs(w http.ResponseWriter, r *http.Request, a tenant.Account, key, how string) *session {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		s.forget(r, c.Value)
 	}
@@ -118,6 +122,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, set tenant.Settin
 			s.audit(r, acc.ID, "client.login", "client:"+acc.ID, store.StepFailed, "ip "+s.clientIP(r))
 		}
 		refuse(http.StatusUnauthorized, "Adresse ou mot de passe incorrect.")
+		return
+	}
+	if acc.HasTOTP() {
+		s.bare(w, r, http.StatusOK, set, "code", barePage{Title: "Double authentification", Challenge: s.factors.ask(acc, p.Next, s.Now())})
 		return
 	}
 	s.start(w, r, acc, nil)

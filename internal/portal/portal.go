@@ -67,6 +67,7 @@ type Server struct {
 	pages    map[string]*template.Template // "fr/services"
 	sessions sessions
 	flows    flows
+	factors  factors
 	visits   *webkit.Limiter // per address
 	logins   *webkit.Limiter // per address
 	targets  *webkit.Limiter // sign-in attempts per account
@@ -115,6 +116,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /connexion", s.open(s.loginPage))
 	mux.HandleFunc("POST /connexion", s.open(s.login))
+	mux.HandleFunc("POST /connexion/code", s.open(s.loginCode))
 	mux.HandleFunc("POST /deconnexion", s.open(s.logout))
 	mux.HandleFunc("GET /langue/{lang}", s.setLang)
 	mux.HandleFunc("GET /affichage/{mode}", s.setMode)
@@ -139,6 +141,11 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /collaborateurs/invitations/{id}/annuler", s.member(ownerOnly, s.inviteCancel))
 	mux.HandleFunc("GET /compte", s.member("", s.account))
 	mux.HandleFunc("POST /compte/mot-de-passe", s.member("", s.changePassword))
+	mux.HandleFunc("GET /compte/2fa", s.member("", s.factorPage))
+	mux.HandleFunc("POST /compte/2fa/nouveau", s.member("", s.factorRedraw))
+	mux.HandleFunc("POST /compte/2fa/activer", s.member("", s.factorEnable))
+	mux.HandleFunc("POST /compte/2fa/codes", s.member("", s.factorCodes))
+	mux.HandleFunc("POST /compte/2fa/retirer", s.member("", s.factorDisable))
 	mux.HandleFunc("GET /compte/externe/{provider}", s.member("", s.externalLink))
 	mux.HandleFunc("POST /compte/externe/{provider}/retirer", s.member("", s.externalUnlink))
 	mux.HandleFunc("POST /compte/jetons", s.member("", s.tokenCreate))
@@ -478,6 +485,7 @@ type barePage struct {
 	Error       msg
 	Email       string
 	Next        string
+	Challenge   string // sign-in waiting for its second factor
 	Invite      string // secret of the link
 	Exists      bool   // the invited address has an account already
 	Name        string

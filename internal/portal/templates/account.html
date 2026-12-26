@@ -12,6 +12,24 @@
     <div><button class="btn" type="submit">{{t "Enregistrer"}}</button></div>
   </form>
 </section>
+<section class="card">
+  <div class="card-head"><h2>{{t "Double authentification"}}</h2>{{if .Factor}}<span class="badge badge-ok">{{t "Activée"}}</span>{{end}}</div>
+  {{if .Factor}}
+  <p class="muted">{{t "Un code de votre application est demandé après le mot de passe. Codes de secours restants : %s." (print .CodesLeft)}}</p>
+  <form class="form external" method="post" action="/compte/2fa/codes">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label class="field"><span class="field-label">{{t "Mot de passe actuel"}}</span><input type="password" name="password" autocomplete="current-password" required></label>
+    <label class="field"><span class="field-label">{{t "Code de votre application, ou code de secours"}}</span><input name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="20" required></label>
+    <div class="toolbar"><button class="btn" type="submit">{{t "Nouveaux codes de secours"}}</button><button class="btn btn-danger" type="submit" formaction="/compte/2fa/retirer">{{t "Désactiver"}}</button></div>
+  </form>
+  {{else}}
+  <p class="muted">{{t "En plus du mot de passe, un code changeant est demandé à la connexion : un mot de passe volé ne suffit plus."}}</p>
+  {{if not .CanFactor}}<p class="hint">{{icon "lock"}}{{t "Elle n'est pas encore disponible sur cet espace."}}</p>
+  {{else if not .HasPassword}}<p class="hint">{{icon "lock"}}{{t "Elle protège la connexion par mot de passe : définissez-en un d'abord."}}</p>
+  {{else}}<div class="toolbar"><a class="btn" href="/compte/2fa">{{icon "shield"}}{{t "Activer"}}</a></div>{{end}}
+  {{end}}
+  {{if .Providers}}<p class="muted small">{{t "Une connexion externe ne demande pas ce code : elle suit les règles de son service."}}</p>{{end}}
+</section>
 {{if .Providers}}
 <section class="card">
   <div class="card-head"><h2>{{t "Connexions externes"}}</h2></div>
