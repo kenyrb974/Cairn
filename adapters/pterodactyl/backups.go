@@ -2,7 +2,9 @@ package pterodactyl
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -43,6 +45,11 @@ func (b *BackupAdapter) System() string                            { return b.sy
 func (b *BackupAdapter) Kind() core.Kind                           { return core.KindBackup }
 func (b *BackupAdapter) MaxAge() time.Duration                     { return b.maxAge }
 
+// Unread is the warning of a panel that keeps the backups of some servers to
+// itself. It answers 409 for a server that is suspended, being installed or
+// moved, or on a node under maintenance.
+const Unread = "sauvegardes non lues pour certains serveurs : le panel les refuse pour un serveur suspendu, en installation ou en maintenance"
+
 type clientServer struct {
 	Identifier string `json:"identifier"`
 	InternalID int    `json:"internal_id"`
@@ -76,7 +83,13 @@ func (b *BackupAdapter) Collect(ctx context.Context) (*core.Partial, error) {
 		if !validIdentifier(s.Identifier) {
 			return nil, fmt.Errorf("server %q: invalid identifier", s.Name)
 		}
+		hint := core.BackupHint{Kind: core.HintServerUUID, ID: strings.ToLower(s.UUID), Instance: b.link}
 		list, err := fetchAll[backup](ctx, b.Adapter, "/api/client/servers/"+s.Identifier+"/backups", nil)
+		var se *httpx.StatusError
+		if errors.As(err, &se) && se.Code == http.StatusConflict {
+			p.UnreadBackups = append(p.UnreadBackups, hint)
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("server %s backups: %w", s.Identifier, err)
 		}
@@ -99,9 +112,12 @@ func (b *BackupAdapter) Collect(ctx context.Context) (*core.Partial, error) {
 				CreatedAt: bk.CreatedAt.UTC(),
 				Status:    status,
 				Protected: bk.IsLocked,
-				Hint:      core.BackupHint{Kind: core.HintServerUUID, ID: strings.ToLower(s.UUID), Instance: b.link},
+				Hint:      hint,
 			})
 		}
+	}
+	if len(p.UnreadBackups) > 0 {
+		p.Warnings = append(p.Warnings, Unread)
 	}
 	return p, nil
 }

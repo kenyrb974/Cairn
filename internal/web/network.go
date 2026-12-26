@@ -250,7 +250,7 @@ func (s *Server) network(w http.ResponseWriter, r *http.Request) {
 	all := s.hosts(r.Context(), viewerOf(r), ix)
 	rows := filterHosts(all, qv)
 	p, lo, hi := paginate(r, len(rows), pageSize)
-	d := networkData{Hosts: rows[lo:hi], Pager: p, Q: qv.Get("q"), Issues: qv.Get("issues") == "1", Warnings: ix.networkWarnings()}
+	d := networkData{Hosts: rows[lo:hi], Pager: p, Q: qv.Get("q"), Issues: qv.Get("issues") == "1", Warnings: ix.warningsOf(core.KindNetwork)}
 	for _, src := range ix.inv.Sources {
 		d.Linked = d.Linked || src.Kind == core.KindNetwork
 	}
@@ -311,10 +311,11 @@ func (s *Server) network(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "network", view{Title: "Domaines et réseau", Nav: "network", Snapshot: snap, Data: d})
 }
 
-func (ix *index) networkWarnings() []core.CollectError {
+// warningsOf: what the sources of a kind refused at the last reading.
+func (ix *index) warningsOf(kind core.Kind) []core.CollectError {
 	var out []core.CollectError
 	for _, w := range ix.inv.Warnings {
-		if ix.kinds[w.Source] == core.KindNetwork {
+		if ix.kinds[w.Source] == kind {
 			out = append(out, w)
 		}
 	}

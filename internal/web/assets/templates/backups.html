@@ -8,6 +8,7 @@
   <p class="muted small">Cairn ne fait que lister : il ne crée, ne restaure et ne supprime aucune sauvegarde.</p>
 </section>
 {{else}}
+{{template "networkWarnings" $d.Warnings}}
 {{template "kpis" $d.KPIs}}
 
 <section>
@@ -44,7 +45,7 @@
   </details>
   {{end}}
   {{if $d.Uncovered}}
-  <p class="card-foot muted small">{{num $d.Uncovered}} VM et serveurs ne sont suivis par aucune source : aucune sauvegarde n'est rattachée à leur panel ou à leur cluster. Ils ne sont pas comptés en retard.</p>
+  <p class="card-foot muted small">{{num $d.Uncovered}} VM et serveurs ne sont pas suivis : aucune sauvegarde n'est rattachée à leur panel ou à leur cluster, ou leur panel a refusé de les donner. Ils ne sont pas comptés en retard.</p>
   {{end}}
 </section>
 

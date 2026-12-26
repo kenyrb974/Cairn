@@ -93,6 +93,16 @@ func GuessHint(path, link string) BackupHint {
 // LinkBackups sets Target on each backup whose hint matches exactly one
 // VM or server. An ambiguous hint is left unlinked.
 func LinkBackups(inv *Inventory) {
+	find := hintTargets(inv)
+	for i := range inv.Backups {
+		if t, ok := find(inv.Backups[i].Hint); ok {
+			inv.Backups[i].Target = &t
+		}
+	}
+}
+
+// hintTargets returns what finds the one VM or server a hint names.
+func hintTargets(inv *Inventory) func(BackupHint) (SourceRef, bool) {
 	vms := map[string][]SourceRef{}
 	for _, v := range inv.VMs {
 		vms[v.Ref.ID] = append(vms[v.Ref.ID], v.Ref)
@@ -109,29 +119,26 @@ func LinkBackups(inv *Inventory) {
 			uuids[k] = append(uuids[k], s.Ref)
 		}
 	}
-	for i := range inv.Backups {
-		b := &inv.Backups[i]
+	return func(h BackupHint) (SourceRef, bool) {
 		var cands []SourceRef
-		switch b.Hint.Kind {
+		switch h.Kind {
 		case HintVMID:
-			cands = vms[b.Hint.ID]
+			cands = vms[h.ID]
 		case HintServerUUID:
-			cands = uuids[strings.ToLower(b.Hint.ID)]
+			cands = uuids[strings.ToLower(h.ID)]
 		case HintRef:
-			cands = refs[b.Hint.ID]
-		default:
-			continue
+			cands = refs[h.ID]
 		}
 		var match []SourceRef
 		for _, c := range cands {
-			if b.Hint.Instance == "" || c.Instance == b.Hint.Instance {
+			if h.Instance == "" || c.Instance == h.Instance {
 				match = append(match, c)
 			}
 		}
-		if len(match) == 1 {
-			t := match[0]
-			b.Target = &t
+		if len(match) != 1 {
+			return SourceRef{}, false
 		}
+		return match[0], true
 	}
 }
 
@@ -150,7 +157,8 @@ type BackupCoverage struct {
 // Coverage lists, for each VM (templates excluded) and each panel server,
 // its newest backup and newest good backup. A target counts as covered
 // when at least one backup is linked to a target of the same source
-// instance: only then is a missing backup meaningful.
+// instance: only then is a missing backup meaningful. It does not when its
+// own backups could not be read and no recent one is known from elsewhere.
 func Coverage(inv *Inventory) []BackupCoverage {
 	maxAge := map[string]time.Duration{}
 	for _, s := range inv.Sources {
@@ -207,6 +215,14 @@ func Coverage(inv *Inventory) []BackupCoverage {
 		if age, ok := instances[key]; ok {
 			out[i].Covered = true
 			out[i].MaxAge = age
+		}
+	}
+	find := hintTargets(inv)
+	for _, h := range inv.UnreadBackups {
+		if t, ok := find(h); ok {
+			if c := per[t.String()]; c != nil && c.Stale(inv.CollectedAt) {
+				c.Covered, c.MaxAge = false, 0
+			}
 		}
 	}
 	return out

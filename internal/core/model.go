@@ -240,7 +240,9 @@ type Partial struct {
 	Tunnels   []Tunnel
 	VMs       []VM
 	Backups   []Backup
-	Tickets   int // open tickets; their content is never collected
+	// UnreadBackups: what has backups the source would not list.
+	UnreadBackups []BackupHint
+	Tickets       int // open tickets; their content is never collected
 	// Warnings: what the source refused without making the rest useless.
 	Warnings []string
 }
@@ -258,7 +260,9 @@ type Inventory struct {
 	Tunnels     []Tunnel     `json:"tunnels"`
 	VMs         []VM         `json:"vms"`
 	Backups     []Backup     `json:"backups"`
-	Links       []Link       `json:"links"`
+	// See Partial.UnreadBackups.
+	UnreadBackups []BackupHint `json:"unread_backups,omitempty"`
+	Links         []Link       `json:"links"`
 	// Typed in the console (see addresses.go).
 	Ranges   []IPRange       `json:"ranges,omitempty"`
 	Reserved []IPReservation `json:"reserved,omitempty"`

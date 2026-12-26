@@ -203,6 +203,7 @@ func ageLabel(d time.Duration) string {
 type backupsData struct {
 	KPIs      []kpi
 	Sources   []backupSourceRow
+	Warnings  []core.CollectError
 	Problems  []coverageRow
 	Healthy   []coverageRow
 	Uncovered int
@@ -224,6 +225,7 @@ func (s *Server) backups(w http.ResponseWriter, r *http.Request) {
 	}
 	qv := r.URL.Query()
 	d := backupsData{Sources: ix.backupSources(), Q: qv.Get("q")}
+	d.Warnings = ix.warningsOf(core.KindBackup)
 	d.HasAny, d.Told = len(d.Sources) > 0, ix.machines(s.today(), nil)
 
 	var total, recent, failed int
