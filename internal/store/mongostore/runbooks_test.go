@@ -66,6 +66,16 @@ func runbookContract(t *testing.T, s store.RunbookStore) {
 		t.Errorf("an old use replaced a newer one: %v", err)
 	}
 
+	must(s.SaveRunbookUse(ctx, store.RunbookUse{ID: "3", Runbook: "b", Rule: "r", StartedAt: now.Add(2 * time.Second)}))
+	if u, err = s.OpenRunbookUse(ctx, "r", "b"); err != nil || u.ID != "3" {
+		t.Fatalf("opened by a rule: %v %+v", err, u)
+	}
+	u.EndedAt = &now
+	must(s.SaveRunbookUse(ctx, u))
+	if _, err = s.OpenRunbookUse(ctx, "r", "b"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("ended, and still open: %v", err)
+	}
+
 	must(s.DeleteRunbook(ctx, "b"))
 	if err := s.DeleteRunbook(ctx, "b"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("deleted twice: %v", err)
@@ -75,7 +85,7 @@ func runbookContract(t *testing.T, s store.RunbookStore) {
 	}
 	uses, err := s.RunbookUses(ctx, 10)
 	must(err)
-	if len(uses) != 2 || uses[0].ID != "2" || uses[1].Left() != 0 || uses[1].Steps[0].RunbookStep != step || !uses[1].Steps[0].At.Equal(now) {
+	if len(uses) != 3 || uses[0].ID != "3" || uses[2].Left() != 0 || uses[2].Steps[0].RunbookStep != step || !uses[2].Steps[0].At.Equal(now) {
 		t.Errorf("%+v", uses)
 	}
 	if one, err := s.RunbookUses(ctx, 1); err != nil || len(one) != 1 {

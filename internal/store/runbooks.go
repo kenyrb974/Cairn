@@ -44,6 +44,19 @@ type RunbookUse struct {
 	EndedBy   string     `bson:"ended_by,omitempty"`
 	Solved    bool       `bson:"solved,omitempty"` // when ended
 	Note      string     `bson:"note,omitempty"`   // what to remember
+	// Opened by an automation: its rule, and the area About talks about,
+	// which the reader must have too.
+	Rule string `bson:"rule,omitempty"`
+	Perm string `bson:"perm,omitempty"`
+}
+
+// UseOf starts following r.
+func UseOf(r Runbook) RunbookUse {
+	u := RunbookUse{Runbook: r.ID, Title: r.Title}
+	for _, s := range r.Steps {
+		u.Steps = append(u.Steps, UseStep{RunbookStep: s})
+	}
+	return u
 }
 
 type UseStep struct {
@@ -128,5 +141,7 @@ type RunbookStore interface {
 	DeleteRunbook(ctx context.Context, id string) error               // its uses stay
 	RunbookUses(ctx context.Context, limit int) ([]RunbookUse, error) // newest first
 	RunbookUse(ctx context.Context, id string) (RunbookUse, error)
+	// OpenRunbookUse is the one an automation opened that nobody ended.
+	OpenRunbookUse(ctx context.Context, rule, runbook string) (RunbookUse, error)
 	SaveRunbookUse(ctx context.Context, u RunbookUse) error
 }

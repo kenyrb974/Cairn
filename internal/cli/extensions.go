@@ -637,6 +637,19 @@ func extValidate(fs *flag.FlagSet) func(Env) error {
 		if err := wantArgs(env, 1, 1); err != nil {
 			return err
 		}
+		if strings.HasSuffix(env.Args[0], ".json") { // a catalogue
+			raw, err := os.ReadFile(env.Args[0])
+			if err != nil {
+				return err
+			}
+			c, err := extension.ParseCatalogue(raw)
+			if err != nil {
+				return err
+			}
+			e := extEnv{Env: env}
+			e.say("Catalogue valide : %s, %d extension(s).", c.Name, len(c.Extensions))
+			return nil
+		}
 		m, err := extension.Validate(env.Args[0], Version)
 		if err != nil {
 			return err

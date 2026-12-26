@@ -8,7 +8,7 @@
   <tr>
     <td class="nowrap">{{datetime .At}}</td>
     <td class="wrap"><span class="strong">{{print .RuleName}}</span>{{if .Over}}<span class="sub">Retour à la normale</span>{{else if .Reminder}}<span class="sub">Rappel : toujours en cours</span>{{end}}</td>
-    <td class="wrap">{{range .Lines}}<span class="sub">{{print .}}</span>{{end}}</td>
+    <td class="wrap">{{range .Lines}}<span class="sub">{{print .}}</span>{{end}}{{if .Use}}<span class="sub"><a href="/suivis/{{pathEsc .Use}}">{{icon "book"}}{{print .Runbook}}</a></span>{{end}}</td>
     <td class="wrap small"><span class="badge badge-{{.Tone}}">{{.Label}}</span>{{if .NoChannel}}<span class="sub">Aucune alerte n'était réglée.</span>{{end}}{{with .To}}<span class="sub">Reçu par {{names .}}</span>{{end}}{{if and .Left (ne (print .Status) "pending")}}<span class="sub">Pas reçu par {{names .Left}}</span>{{end}}</td>
   </tr>
   {{end}}

@@ -31,7 +31,7 @@
     <input type="hidden" name="quand" value="{{$t.ID}}">
     <label class="field"><span class="field-label">Nom de l'automatisation</span><input name="name" value="{{if and $d.New (eq $x.Name $t.Label)}}{{$x.Name}}{{else}}{{print $x.Name}}{{end}}" maxlength="80" required></label>
 
-    <h2>Quand</h2>
+    <div class="flow-block"><h2>Quand</h2>
     <p><strong>{{$t.Label}}</strong><span class="sub">{{$t.Desc}}</span></p>
     <div class="form-grid">
       {{if $t.Threshold}}<label class="field"><span class="field-label">À partir de ({{print $t.Unit}})</span><input name="threshold" value="{{$d.Threshold}}" inputmode="decimal" maxlength="8" required></label>{{end}}
@@ -41,7 +41,8 @@
       {{end}}
     </div>
 
-    <h2>À condition que</h2>
+    </div>
+    <div class="flow-block"><h2>À condition que</h2>
     <div class="form-grid">
       {{if $t.Event}}<label class="field"><span class="field-label">Le texte contient (vide : tout)</span><input name="name_has" value="{{print $x.NameHas}}" maxlength="100"></label>{{end}}
       {{if $t.Severity}}<label class="field"><span class="field-label">Gravité</span><select name="severity"><option value="">Toutes</option>{{range $d.Severities}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}{{if ne .Value "high"}} ou plus{{end}}</option>{{end}}</select></label>{{end}}
@@ -53,7 +54,8 @@
     </fieldset>
     <p class="hint">{{icon "clock"}}<span>{{if $t.Event}}En dehors de ces heures, l'événement est ignoré.{{else}}En dehors de ces heures, Cairn attend : si le problème est toujours là à la reprise, il prévient.{{end}}</span></p>
 
-    <h2>Alors</h2>
+    </div>
+    <div class="flow-block"><h2>Alors</h2>
     <fieldset class="checks"><legend class="field-label">Écrire</legend>
       <label class="check"><input type="radio" name="where" value="all"{{if not $x.Channels}} checked{{end}}><span>Partout<span class="sub">Sur toutes les alertes réglées dans Cairn, même celles ajoutées plus tard.</span></span></label>
       {{if $d.Channels}}<label class="check"><input type="radio" name="where" value="some"{{if $x.Channels}} checked{{end}}><span>Seulement là où c'est coché</span></label>
@@ -66,6 +68,12 @@
     </div>
     <label class="check"><input type="checkbox" name="resolved" value="1"{{if $x.Resolved}} checked{{end}}><span>Prévenir aussi quand tout redevient normal</span></label>
     {{end}}
+
+    {{if $d.Runbooks}}
+    <label class="field"><span class="field-label">Ouvrir une procédure à suivre</span><select name="runbook">{{range $d.Runbooks}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{if .Value}}{{print .Label}}{{else}}{{.Label}}{{end}}</option>{{end}}</select></label>
+    <p class="hint">{{icon "book"}}<span>Cairn l'ouvre dans « Procédures » et le dit dans le message. Il ne fait aucune étape, et n'en ouvre pas une seconde tant que la première n'est pas terminée.</span></p>
+    {{end}}
+    </div>
 
     <h2>État</h2>
     <fieldset class="checks"><legend class="sr-only">État</legend>

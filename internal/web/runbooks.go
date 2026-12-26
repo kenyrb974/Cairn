@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/kenyrb974/cairn/internal/automate"
 	"github.com/kenyrb974/cairn/internal/drift"
 	"github.com/kenyrb974/cairn/internal/store"
 )
@@ -107,6 +108,9 @@ func (s *Server) runbooksPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d := runbooksData{List: list}
 	for _, u := range uses {
+		if !mayFollow(r, u) {
+			continue
+		}
 		if u.EndedAt == nil {
 			d.Open = append(d.Open, u)
 		} else {
@@ -243,11 +247,8 @@ func (s *Server) runbookStart(w http.ResponseWriter, r *http.Request) {
 		s.runbookFailed(w, r, err)
 		return
 	}
-	u := store.RunbookUse{ID: rand.Text()[:20], Runbook: x.ID, Title: x.Title, About: truncate(strings.TrimSpace(r.PostFormValue("about")), 200),
-		By: viewerOf(r).Name(), StartedAt: s.Now().UTC()}
-	for _, st := range x.Steps {
-		u.Steps = append(u.Steps, store.UseStep{RunbookStep: st})
-	}
+	u := store.UseOf(x)
+	u.ID, u.About, u.By, u.StartedAt = rand.Text()[:20], truncate(strings.TrimSpace(r.PostFormValue("about")), 200), viewerOf(r).Name(), s.Now().UTC()
 	ctx, cancel := s.detached(r)
 	defer cancel()
 	err = s.audited(ctx, u.By, "runbook.start", "runbook:"+x.ID, strings.TrimSpace(x.Title+" "+u.About), func() error { return s.runbookStore().SaveRunbookUse(ctx, u) })
@@ -258,13 +259,50 @@ func (s *Server) runbookStart(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, runbookUseURL(u.ID), http.StatusSeeOther)
 }
 
+// OpenRunbook opens the runbook of an automation, for a person to follow.
+// One at a time by rule: a problem that comes and goes opens it once.
+func (s *Server) OpenRunbook(ctx context.Context, rule automate.Rule, lines []string) (use, title string, err error) {
+	rs := s.runbookStore()
+	if rs == nil {
+		return "", "", store.ErrNotFound
+	}
+	if u, err := rs.OpenRunbookUse(ctx, rule.ID, rule.Runbook); err == nil {
+		return u.ID, u.Title, nil
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return "", "", err
+	}
+	x, err := rs.RunbookByID(ctx, rule.Runbook)
+	if err != nil {
+		return "", "", err
+	}
+	t, _ := automate.TriggerByID(rule.Trigger)
+	u := store.UseOf(x)
+	u.ID, u.Rule, u.Perm, u.By, u.StartedAt = rand.Text()[:20], rule.ID, t.Perm, "Cairn", s.Now().UTC()
+	u.About = truncate(rule.Name+" : "+strings.Join(lines, " ; "), 200)
+	return u.ID, u.Title, rs.SaveRunbookUse(ctx, u)
+}
+
+// useOf reads the use of the address. One opened by an automation names
+// what its rule watches: it asks for that area too.
+func (s *Server) useOf(r *http.Request) (store.RunbookUse, error) {
+	u, err := s.runbookStore().RunbookUse(r.Context(), r.PathValue("id"))
+	if err == nil && !mayFollow(r, u) {
+		err = store.ErrNotFound
+	}
+	return u, err
+}
+
+func mayFollow(r *http.Request, u store.RunbookUse) bool {
+	return u.Perm == "" || viewerOf(r).CanRead(u.Perm)
+}
+
 type runbookUseData struct {
 	store.RunbookUse
 	Next int // first step nobody answered, -1 when none
 }
 
 func (s *Server) runbookUsePage(w http.ResponseWriter, r *http.Request) {
-	u, err := s.runbookStore().RunbookUse(r.Context(), r.PathValue("id"))
+	u, err := s.useOf(r)
 	if err != nil {
 		s.runbookFailed(w, r, err)
 		return
@@ -320,6 +358,10 @@ func (s *Server) runbookStep(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
+	if _, err := s.useOf(r); err != nil {
+		s.runbookFailed(w, r, err)
+		return
+	}
 	ctx, cancel := s.detached(r)
 	defer cancel()
 	now := s.Now().UTC()
@@ -345,7 +387,7 @@ func (s *Server) runbookEnd(w http.ResponseWriter, r *http.Request) {
 	solved := r.PostFormValue("solved") == "yes"
 	ctx, cancel := s.detached(r)
 	defer cancel()
-	u, err := s.runbookStore().RunbookUse(ctx, id)
+	u, err := s.useOf(r)
 	if err == nil {
 		err = s.audited(ctx, by, "runbook.end", "runbook:"+u.Runbook, cmp.Or(u.About, u.Title), func() error {
 			return s.changeUse(ctx, id, func(u *store.RunbookUse) error {

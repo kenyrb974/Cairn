@@ -36,6 +36,7 @@ func (s *Server) extensionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+extensionsPath, read(s.extensions))
 	mux.HandleFunc("POST "+extensionsPath, s.slowUpload(p, s.writerUpTo(extension.MaxArchive+maxFormBytes, p, s.withExtensions(s.extensionInstall))))
 	mux.HandleFunc("POST "+extensionsPath+"/mises-a-jour", write(s.extensionUpdates))
+	s.catalogueRoutes(mux)
 	mux.HandleFunc("GET "+extensionsPath+"/{id}", read(s.extensionPage))
 	mux.HandleFunc("GET "+extensionsPath+"/{id}/approuver", write(s.extensionApproval))
 	mux.HandleFunc("POST "+extensionsPath+"/{id}/{op}", write(s.extensionAct))
@@ -87,6 +88,7 @@ type extensionsData struct {
 	Rows  []extensionRow
 	Error string
 	Repo  string
+	List  bool // the page of the catalogues exists
 }
 
 // extUpdates remembers the last answers of GitHub, until Cairn stops.
@@ -181,7 +183,7 @@ func (s *Server) showExtensions(w http.ResponseWriter, r *http.Request, status i
 	}
 	_, snap, _ := s.loadInventory(r.Context())
 	s.render(w, r, status, "extensions", view{Title: "Extensions", Nav: "extensions", Snapshot: snap, Back: extensionsPath,
-		Data: extensionsData{Rows: rows, Error: problem, Repo: repo}})
+		Data: extensionsData{Rows: rows, Error: problem, Repo: repo, List: s.Settings != nil}})
 }
 
 func (s *Server) github() *extension.GitHub {

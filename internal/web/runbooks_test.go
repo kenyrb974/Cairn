@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kenyrb974/cairn/internal/automate"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
@@ -95,5 +96,71 @@ func TestRunbooks(t *testing.T) {
 	}
 	if res, body = reader.get(use); res.StatusCode != 200 || !strings.Contains(body, "facture en double") || strings.Contains(body, "<form class=\"form\" method=\"post\" action=\"/suivis") {
 		t.Errorf("history: %d", res.StatusCode)
+	}
+}
+
+func TestAutomationOpensARunbook(t *testing.T) {
+	s, st, _, _ := liveServer(t)
+	sent := withAutomations(t, s, st)
+	s.Automations.Open = s.OpenRunbook
+	h := handler(t, s)
+	if err := st.SaveRunbook(t.Context(), store.Runbook{ID: "rb", Title: "Place à faire", Steps: []store.RunbookStep{{Text: "Regarder"}}}); err != nil {
+		t.Fatal(err)
+	}
+	tech, bill := loginAs(t, st, h, "tech1", store.RoleTech), loginAs(t, st, h, "compta1", store.RoleBilling)
+	edit := "/systeme/automatisations/regles/ram"
+	in := automationInput(url.Values{"quand": {"machine_memory"}, "name": {"RAM"}, "threshold": {"90"}, "version": {"1"}, "runbook": {"nope"}})
+	if res, _ := tech.post(edit, edit, in); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("a runbook that does not exist: %d", res.StatusCode)
+	}
+	in.Set("runbook", "rb")
+	in.Set("try", "1")
+	if _, body := tech.post(edit, edit, in); !strings.Contains(body, "Procédure à suivre dans Cairn : Place à faire") {
+		t.Error("the preview does not name the runbook")
+	}
+	in.Del("try")
+	if res, _ := tech.post(edit, edit, in); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save: %d", res.StatusCode)
+	}
+	if _, body := tech.get("/systeme/automatisations"); !strings.Contains(body, "<strong>Place à faire</strong>") {
+		t.Error("the list does not name the runbook")
+	}
+
+	s.Automations.Pass(t.Context())
+	if len(*sent) != 1 || !strings.Contains((*sent)[0], "Procédure à suivre dans Cairn : Place à faire") {
+		t.Fatalf("sent %q", *sent)
+	}
+	uses, _ := st.RunbookUses(t.Context(), 10)
+	if len(uses) != 1 || uses[0].Rule != "ram" || !strings.HasPrefix(uses[0].About, "RAM : pve1") || uses[0].Left() != 1 {
+		t.Fatalf("%+v", uses)
+	}
+	page := "/suivis/" + uses[0].ID
+	for _, p := range []string{"/procedures", "/systeme/automatisations"} {
+		if _, body := tech.get(p); !strings.Contains(body, page) {
+			t.Errorf("%s does not lead to it", p)
+		}
+	}
+	// Machines are not for this role: neither is what opened it.
+	if res, _ := bill.get(page); res.StatusCode != http.StatusNotFound {
+		t.Errorf("billing reads it: %d", res.StatusCode)
+	}
+	if _, body := bill.get("/procedures"); strings.Contains(body, page) || !strings.Contains(body, "Place à faire") {
+		t.Error("billing must see the runbook, not this use")
+	}
+
+	// One at a time, until it ends.
+	rule := automate.Rule{ID: "ram", Name: "RAM", Trigger: "machine_memory", Runbook: "rb"}
+	if id, _, err := s.OpenRunbook(t.Context(), rule, nil); err != nil || id != uses[0].ID {
+		t.Errorf("a second one: %s %v", id, err)
+	}
+	tech.post("/", page+"/finir", url.Values{"solved": {"yes"}})
+	if id, _, err := s.OpenRunbook(t.Context(), rule, nil); err != nil || id == uses[0].ID {
+		t.Errorf("after the end: %s %v", id, err)
+	}
+	if err := st.DeleteRunbook(t.Context(), "rb"); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := tech.get("/systeme/automatisations"); !strings.Contains(body, "La procédure choisie a été supprimée") {
+		t.Error("nothing says the runbook is gone")
 	}
 }

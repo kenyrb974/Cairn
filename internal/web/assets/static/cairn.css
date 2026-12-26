@@ -673,6 +673,25 @@ details.card-foot .table-wrap { margin: 0 -20px -12px; border-top: 1px solid var
 .auto-table .wrap { min-width: 150px; }
 .auto-table .row-actions { justify-content: flex-end; }
 
+/* A rule drawn as three linked blocks: when, if, then. */
+.flows { list-style: none; margin: 0; padding: 0; }
+.flows > li { padding: 14px 16px; }
+.flows > li + li { border-top: 1px solid var(--border); }
+.flow-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.flow { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.flow > li { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); overflow-wrap: anywhere; }
+.flow > li + li::before { content: ""; position: absolute; left: -17px; top: 50%; width: 7px; height: 7px; border: solid var(--muted); border-width: 2px 2px 0 0; transform: translateY(-50%) rotate(45deg); }
+.flow-step { color: var(--muted); font-size: 12px; font-weight: 600; }
+.flow-off { opacity: .6; }
+.flow-block { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: var(--radius); background: var(--surface-2); position: relative; }
+.flow-block h2 { margin: 0; }
+.flow-block + .flow-block { margin-top: 12px; }
+.flow-block + .flow-block::before { content: ""; position: absolute; left: 24px; top: -20px; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+@media (max-width: 760px) {
+  .flow { grid-template-columns: minmax(0, 1fr); }
+  .flow > li + li::before { left: 18px; top: -18px; transform: rotate(135deg); }
+}
+
 /* Logs */
 .log-more { flex-basis: 100%; }
 .log-more .filters { margin-top: 8px; }

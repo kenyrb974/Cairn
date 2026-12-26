@@ -5,25 +5,25 @@
 <section class="card flush">
   <header class="card-head"><h2>Tes automatisations</h2>{{if and $write $d.Rules}}<a class="btn btn-sm" href="#ajouter">{{icon "plus"}}Ajouter</a>{{end}}</header>
   {{if $d.Rules}}
-  <div class="table-wrap">
-  <table class="table auto-table">
-    <thead><tr><th>Nom</th><th>Quand</th><th>Alors</th><th>Dernière fois</th><th><span class="sr-only">Actions</span></th></tr></thead>
-    <tbody>
+  <ul class="flows">
     {{range $d.Rules}}
-    <tr>
-      <td class="wrap"><span class="strong">{{print .Name}}</span><br><span class="badge badge-{{.Tone}}">{{.Label}}</span></td>
-      <td class="wrap">{{.When}}{{range .Conditions}}<span class="sub">{{.}}</span>{{end}}</td>
-      <td class="wrap small">{{if .Channels}}Écrire sur <strong>{{names .Channels}}</strong>{{else}}Écrire sur toutes les alertes réglées{{end}}</td>
-      <td class="small">{{if .Last.IsZero}}<span class="muted">Jamais</span>{{else}}<a href="/systeme/automatisations/historique?regle={{.ID}}">{{datetime .Last}}</a>{{end}}</td>
-      <td>{{if $write}}<div class="row-actions">
-        <a class="btn btn-ghost btn-sm" href="/systeme/automatisations/regles/{{.ID}}">Régler</a>
-        <form method="post" action="/systeme/automatisations/regles/{{.ID}}/mode"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="version" value="{{.Version}}">{{if eq (print .Mode) "off"}}<button class="btn btn-ghost btn-sm" type="submit" name="on" value="1">Activer</button>{{else}}<button class="btn btn-ghost btn-sm" type="submit">Mettre en pause</button>{{end}}</form>
-      </div>{{end}}</td>
-    </tr>
+    <li>
+      <div class="flow-head"><span class="strong">{{print .Name}}</span><span class="badge badge-{{.Tone}}">{{.Label}}</span>
+        <span class="small muted push">{{if .Last.IsZero}}Jamais déclenchée{{else}}Dernière fois : <a href="/systeme/automatisations/historique?regle={{.ID}}">{{datetime .Last}}</a>{{end}}</span>
+        {{if $write}}<div class="row-actions">
+          <a class="btn btn-ghost btn-sm" href="/systeme/automatisations/regles/{{.ID}}">Régler</a>
+          <form method="post" action="/systeme/automatisations/regles/{{.ID}}/mode"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="version" value="{{.Version}}">{{if eq (print .Mode) "off"}}<button class="btn btn-ghost btn-sm" type="submit" name="on" value="1">Activer</button>{{else}}<button class="btn btn-ghost btn-sm" type="submit">Mettre en pause</button>{{end}}</form>
+        </div>{{end}}
+      </div>
+      <ol class="flow{{if eq (print .Mode) "off"}} flow-off{{end}}">
+        <li><span class="flow-step">Quand</span><span>{{.When}}</span></li>
+        <li><span class="flow-step">À condition que</span>{{range .Conditions}}<span>{{.}}</span>{{else}}<span class="muted">Toujours</span>{{end}}</li>
+        <li><span class="flow-step">Alors</span><span>{{if .Channels}}Écrire sur <strong>{{names .Channels}}</strong>{{else}}Écrire sur toutes les alertes réglées{{end}}</span>
+          {{if .Runbook}}<span>Ouvrir la procédure <strong>{{print .Runbook}}</strong></span>{{else if .RunbookGone}}<span class="badge badge-warn">La procédure choisie a été supprimée</span>{{end}}</li>
+      </ol>
+    </li>
     {{end}}
-    </tbody>
-  </table>
-  </div>
+  </ul>
   {{else}}
   <div class="empty">{{icon "play"}}<p>Aucune automatisation pour l'instant.{{if $write}} Choisis ci-dessous ce que Cairn doit guetter.{{end}}</p></div>
   {{end}}
@@ -45,7 +45,7 @@
     {{end}}
   </table>
   </div>
-  <p class="card-foot muted">Une automatisation écrit des messages et rien d'autre : elle ne touche ni aux serveurs, ni aux clients, ni à la facturation.</p>
+  <p class="card-foot muted">Une automatisation écrit des messages et peut ouvrir une procédure, que l'équipe suit : elle ne touche ni aux serveurs, ni aux clients, ni à la facturation.</p>
 </section>
 {{end}}
 

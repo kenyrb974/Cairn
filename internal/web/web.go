@@ -109,6 +109,8 @@ type Server struct {
 	Automations *automate.Engine
 	// GitHub publishes extensions (nil: api.github.com).
 	GitHub *extension.GitHub
+	// CatalogueClient reads the catalogues (nil: the public Internet).
+	CatalogueClient *http.Client
 	// Jobs does the long works in the background (nil: the few that exist
 	// run while the page waits).
 	Jobs *jobs.Runner
@@ -136,6 +138,7 @@ type Server struct {
 	bg           sync.WaitGroup
 	hadAccounts  atomic.Bool
 	extUpdates   extUpdates
+	catalogues   catalogueCache
 	ticketCache  ticketCache
 	explains     explains
 }

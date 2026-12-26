@@ -38,7 +38,7 @@ func write(t *testing.T, dir string, files map[string]string) string {
 func TestLoad(t *testing.T) {
 	dir := write(t, t.TempDir(), map[string]string{"logo.svg": logo, File: `{"distribution_version":1,"id":"demo","name":"Démo Cloud","version":"1.2.0",
 		"cairn":">=0.3.0, <0.4.0","brand":{"color":"#E4572E","logo":"logo.svg"},
-		"defaults":{"lang":"en","time_zone":"Europe/Brussels","tasks":{"inventory":{"schedule":"every 10m"},"overdue":{"schedule":"daily 09:00"}}}}`})
+		"defaults":{"lang":"en","time_zone":"Europe/Brussels","catalogues":[" https://example.net/a.json ","https://example.net/a.json"],"tasks":{"inventory":{"schedule":"every 10m"},"overdue":{"schedule":"daily 09:00"}}}}`})
 	d, err := Load(dir, "v0.3.4")
 	if err != nil {
 		t.Fatal(err)
@@ -48,6 +48,9 @@ func TestLoad(t *testing.T) {
 	}
 	if d.Lang("fr") != "en" || d.TimeZone("x") != "Europe/Brussels" {
 		t.Error("defaults")
+	}
+	if got := d.Catalogues(); len(got) != 1 || got[0] != "https://example.net/a.json" {
+		t.Errorf("catalogues %q", got)
 	}
 	c := d.Tasks()
 	if c == nil || c.Inventory == nil || c.Overdue.Mode != tasks.ModeSimulation || !c.NoFiles {

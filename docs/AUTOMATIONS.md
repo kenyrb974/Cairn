@@ -3,8 +3,8 @@
 Une automatisation dit à Cairn : **quand** il se passe ceci, **à condition que** cela, **alors** écris-moi.
 Par exemple : la mémoire d'une machine dépasse 90 % pendant 10 minutes, entre 8 h et 22 h, écris sur Discord.
 
-Tout se règle dans Réglages › Automatisations. Une automatisation **écrit des messages et rien d'autre** : elle ne touche
-ni aux serveurs, ni aux clients, ni à la facturation.
+Tout se règle dans Réglages › Automatisations. Une automatisation **écrit des messages** et peut **ouvrir une procédure** que l'équipe suit.
+Elle ne touche ni aux serveurs, ni aux clients, ni à la facturation. La page dessine chaque automatisation en trois blocs : quand, à condition que, alors.
 
 ## Mise en route
 
@@ -35,6 +35,16 @@ La mémoire **vendue** est ce que tu as promis à tes clients. La mémoire **uti
 - **Envoi raté** : jusqu'à 5 essais pendant une heure, uniquement vers les alertes qui n'ont pas reçu le message. Un envoi en attente survit à un redémarrage.
 
 L'historique garde 90 jours : ce que Cairn a vu, qui a reçu le message, et ce qui n'est pas parti.
+
+## Ouvrir une procédure
+
+Dans « Alors », choisis une [procédure](PROCEDURES.md). Quand l'automatisation se déclenche, Cairn ouvre un suivi dans « Procédures » et l'indique dans le message.
+
+- Un seul suivi à la fois par automatisation : tant qu'il n'est pas terminé, Cairn n'en ouvre pas d'autre.
+- Un rappel ou un retour à la normale n'ouvre rien, et « Observer seulement » non plus.
+- Si la procédure a été supprimée, le message part quand même et la page des automatisations le signale.
+- Le suivi nomme ce que l'automatisation surveille : il ne se montre qu'aux rôles qui ouvrent aussi la page concernée.
+- L'ouverture par Cairn se lit dans l'historique des automatisations, pas dans l'historique des actions.
 
 ## Qui peut quoi
 

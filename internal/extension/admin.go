@@ -151,6 +151,8 @@ type Offer struct {
 	Source    string // where it comes from, for the record
 	// ID, when set, is the extension this archive must hold.
 	ID string
+	// Signer, when set, is the public key that must have signed it.
+	Signer string
 	// AllowUnsigned accepts an archive without signature.
 	AllowUnsigned bool
 }
@@ -189,8 +191,11 @@ func (a *Admin) Install(ctx context.Context, actor string, o Offer) (*Installed,
 		if signer, err = VerifySignature(o.Signature, sum); err != nil {
 			return nil, err
 		}
-	} else if !o.AllowUnsigned {
+	} else if !o.AllowUnsigned || o.Signer != "" {
 		return nil, ErrUnsigned
+	}
+	if o.Signer != "" && signer != o.Signer {
+		return nil, fmt.Errorf("cette archive est signée par une autre clé (%s) que celle du catalogue (%s)", KeyFingerprint(signer), KeyFingerprint(o.Signer))
 	}
 	tree := filepath.Join(stage, "tree")
 	if err := os.Mkdir(tree, 0o755); err != nil {

@@ -1,9 +1,11 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -54,6 +56,8 @@ type automationRow struct {
 	When        string
 	Conditions  []string
 	Channels    []string // empty: all of them
+	Runbook     string   // its title
+	RunbookGone bool     // it was deleted
 	Label, Tone string
 	Mode        automate.Mode
 	Last        time.Time
@@ -152,6 +156,24 @@ func (s *Server) automationsView(r *http.Request, title string, data any, crumbs
 	return view{Title: title, Nav: "automations", Snapshot: snap, Crumbs: crumbs, Data: data}
 }
 
+// runbookTitles are the runbooks a rule may open, by ID; nil when this
+// account may not follow one.
+func (s *Server) runbookTitles(r *http.Request) (map[string]string, error) {
+	rs := s.runbookStore()
+	if rs == nil || !viewerOf(r).CanWrite(store.PermRunbooks) {
+		return nil, nil
+	}
+	list, err := rs.Runbooks(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, x := range list {
+		out[x.ID] = x.Title
+	}
+	return out, nil
+}
+
 func (s *Server) runRows(ctx context.Context, v *viewer, rule string, limit int) ([]runRow, error) {
 	runs, err := s.Automations.Store.AutomationRuns(ctx, rule, "", limit)
 	if err != nil {
@@ -187,6 +209,11 @@ func (s *Server) automations(w http.ResponseWriter, r *http.Request) {
 	if inv, _, err := s.loadInventory(r.Context()); err == nil {
 		name = automate.Names(inv)
 	}
+	books, err := s.runbookTitles(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	for _, x := range rules {
 		if !maySee(v, x.Trigger) {
 			d.Hidden++
@@ -196,6 +223,10 @@ func (s *Server) automations(w http.ResponseWriter, r *http.Request) {
 		l := modeLabels[x.Mode]
 		row := automationRow{ID: x.ID, Name: x.Name, When: t.Label, Conditions: conditions(x, t, name), Channels: x.Channels,
 			Label: l[0], Tone: l[1], Mode: x.Mode, Version: x.Version}
+		if x.Runbook != "" && books != nil {
+			row.Runbook = books[x.Runbook]
+			row.RunbookGone = row.Runbook == ""
+		}
 		last, err := st.AutomationRuns(r.Context(), x.ID, "", 1)
 		if err != nil {
 			s.fail(w, r, err)
@@ -255,6 +286,7 @@ type automationFormData struct {
 	Days       []dayChoice
 	Channels   []channelChoice
 	Lines      int // messages it may hold, for the hint
+	Runbooks   []option
 	Own        bool
 	Action     string
 	Error      string
@@ -351,9 +383,24 @@ func (s *Server) renderAutomation(w http.ResponseWriter, r *http.Request, status
 			d.Channels = append(d.Channels, channelChoice{Name: c, Checked: true, Gone: true})
 		}
 	}
+	books, err := s.runbookTitles(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if books != nil {
+		d.Runbooks = []option{{Label: "Aucune", Selected: x.Runbook == ""}}
+		ids := slices.SortedFunc(maps.Keys(books), func(a, b string) int { return cmp.Or(strings.Compare(books[a], books[b]), strings.Compare(a, b)) })
+		for _, id := range ids {
+			d.Runbooks = append(d.Runbooks, option{Value: id, Label: books[id], Selected: id == x.Runbook})
+		}
+	}
 	// Alerts that Cairn sends by itself for the same thing.
 	d.Own = d.Trigger.ID == "source_down" || d.Trigger.Severity
 	if p := d.Preview; p != nil && p.Message != nil {
+		if t := books[x.Runbook]; t != "" {
+			p.Message.Lines = append(p.Message.Lines, "Procédure à suivre dans Cairn : "+t)
+		}
 		d.Sample = messageText(*p.Message)
 	}
 	title := "Nouvelle automatisation"
@@ -404,6 +451,18 @@ func (s *Server) automationSave(w http.ResponseWriter, r *http.Request) {
 	refuse := func(msg string) {
 		d.Rule, d.Error = x, msg
 		s.renderAutomation(w, r, http.StatusUnprocessableEntity, d)
+	}
+	books, err := s.runbookTitles(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if books != nil { // else the form did not show it: it stays
+		if x.Runbook = v("runbook"); x.Runbook != "" && books[x.Runbook] == "" {
+			x.Runbook = ""
+			refuse("Cette procédure n'existe plus : choisis-en une autre, ou aucune.")
+			return
+		}
 	}
 	x.Channels = nil
 	if v("where") == "some" {

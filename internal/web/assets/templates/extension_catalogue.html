@@ -1,0 +1,41 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "extensions"}}
+{{template "formError" $d.Error}}
+{{range $b := $d.Blocks}}
+<section class="card flush">
+  <header class="card-head"><h2>{{if .Name}}{{print .Name}}{{else if .Error}}Catalogue illisible{{else}}Pas encore lu{{end}}</h2>{{if .Name}}<span class="small muted">Lu le {{datetime .At}}</span>{{end}}</header>
+  {{with .Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+  {{if .Entries}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Extension</th><th>Auteur</th><th>Signée par</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Entries}}
+    <tr>
+      <td class="wrap"><span class="strong">{{print .Name}}</span><span class="sub">{{print .Description}}</span><span class="sub"><a href="https://github.com/{{.Repository}}" rel="noopener noreferrer" target="_blank">{{print .Repository}}</a></span></td>
+      <td>{{print .Author}}</td>
+      <td><span class="code">{{print .Fingerprint}}</span></td>
+      <td>{{if .Installed}}<a class="badge badge-ok" href="/systeme/extensions/{{.ID}}">Installée</a>{{if .OtherKey}}<span class="sub wrap">Celle qui est installée n'est pas signée par cette clé.</span>{{end}}
+        {{else if $write}}<form method="post" action="/systeme/extensions/catalogue/installer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="catalogue" value="{{$b.Address}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="key" value="{{.Key}}"><button class="btn btn-sm" type="submit">{{icon "download"}}Installer</button></form>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else if .Name}}<div class="empty">{{icon "plug"}}<p>Ce catalogue est vide.</p></div>{{end}}
+  <p class="card-foot muted">{{print .Address}}</p>
+</section>
+{{else}}
+<section class="card"><div class="empty">{{icon "plug"}}<p>Aucun catalogue. Cairn n'en fournit pas : ajoute l'adresse de celui d'un auteur ou d'un hébergeur en qui tu as confiance.</p></div></section>
+{{end}}
+{{if $write}}
+{{if $d.Blocks}}<form method="post" action="/systeme/extensions/catalogue/lire"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><div class="toolbar"><button class="btn" type="submit">{{icon "refresh"}}Lire les catalogues</button></div></form>{{end}}
+<section class="card form-card">
+  <header class="card-head"><h2>Adresses des catalogues</h2></header>
+  <form class="form" method="post" action="/systeme/extensions/catalogue/adresses">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="version" value="{{$d.Version}}">
+    <label class="field"><span class="field-label">Une adresse https:// par ligne, cinq au plus</span><textarea name="addresses" rows="3" maxlength="3000" spellcheck="false" placeholder="https://example.org/cairn-extensions.json">{{print $d.Text}}</textarea></label>
+    <div class="toolbar"><button class="btn btn-ghost" type="submit">Enregistrer</button></div>
+  </form>
+  <p class="hint">{{icon "lock"}}<span>Être dans un catalogue ne donne aucun droit : Cairn refuse une archive signée par une autre clé, puis te montre ce que l'extension demande avant de la démarrer.</span></p>
+</section>
+{{end}}
+{{end}}

@@ -18,13 +18,15 @@ Si deux personnes modifient la même procédure, la seconde est prévenue et gar
 À la fin, indique si le problème est réglé et ce qu'il faut retenir. Un suivi terminé ne change plus.
 Un suivi garde les étapes telles qu'elles étaient ce jour-là, même si la procédure est modifiée ou supprimée ensuite.
 
+Une automatisation peut aussi ouvrir un suivi toute seule ([AUTOMATIONS.md](AUTOMATIONS.md)).
+
 **Cairn ne fait aucune étape à ta place.** Un lien mène à la page où tu agis, avec sa confirmation habituelle.
 
 ## Droits
 
 Permission `runbooks`. Écrire et suivre : administrateur, CEO, staff, technicien et l'ancien rôle infrastructure.
 Lire seulement : les anciens rôles facturation et réseau. Le comptable n'y a pas accès.
-La création, la modification, la suppression, le début et la fin d'un suivi sont dans l'historique des actions.
+La création, la modification, la suppression, le début et la fin d'un suivi par une personne sont dans l'historique des actions.
 
 ## Limites
 
