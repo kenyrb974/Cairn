@@ -198,15 +198,30 @@ func (s *Server) secondFactor(ctx context.Context, a tenant.Account, code string
 
 // --- in Mon compte ----------------------------------------------------------------
 
+const factorURL = "/compte/2fa"
+
+// owesFactor: the hoster asks for a second factor, and this session was
+// opened by a password alone. Without the key it stays closed: a rule that
+// lapses in silence is worse than a portal that says why.
+func (s *Server) owesFactor(v *visit) bool {
+	return v.set.SecondFactor && v.sess.provider == "" && !v.acc.HasTOTP()
+}
+
+// factorPath: what such a session may still open.
+func factorPath(path string) bool {
+	return path == factorURL || path == factorURL+"/nouveau" || path == factorURL+"/activer"
+}
+
 type factorData struct {
-	QR     template.HTML
-	Secret string
-	Error  msg
+	Required bool
+	QR       template.HTML
+	Secret   string
+	Error    msg
 }
 
 func (s *Server) showFactor(w http.ResponseWriter, r *http.Request, code int, v *visit, problem string) {
 	secret := s.factors.secret(v.sess.id, s.Now())
-	d := factorData{Secret: totp.Group(secret), Error: m(problem)}
+	d := factorData{Required: v.set.SecondFactor, Secret: totp.Group(secret), Error: m(problem)}
 	if c, err := qr.Encode(totp.URI(s.brand(v.set), v.acc.Email, secret)); err == nil {
 		d.QR = template.HTML(c.SVG()) // drawn here, from fixed markup and digits
 	}
@@ -215,6 +230,10 @@ func (s *Server) showFactor(w http.ResponseWriter, r *http.Request, code int, v 
 
 // factorOpen: what a page to turn it on needs.
 func (s *Server) factorOpen(w http.ResponseWriter, r *http.Request, v *visit) bool {
+	if s.owesFactor(v) && !s.canSeal() {
+		s.fail(w, r, v.set, errors.New("a second factor is required, but the key shared with the console cannot be read: see docs/PORTAL.md"))
+		return false
+	}
 	if v.acc.HasTOTP() || v.acc.PasswordHash == "" || !s.canSeal() {
 		http.Redirect(w, r, "/compte", http.StatusSeeOther)
 		return false
@@ -327,6 +346,10 @@ func (s *Server) factorCodes(w http.ResponseWriter, r *http.Request, v *visit) {
 }
 
 func (s *Server) factorDisable(w http.ResponseWriter, r *http.Request, v *visit) {
+	if v.set.SecondFactor {
+		s.showAccount(w, r, http.StatusForbidden, v, errors.New("La double authentification est obligatoire sur cet espace."))
+		return
+	}
 	if !s.proven(w, r, v) {
 		return
 	}

@@ -101,9 +101,30 @@ type Monitor struct {
 	Logf   func(format string, args ...any)
 	// App names the sender in the messages (nil: Cairn).
 	App func() string
+	// Memory keeps what was reported across restarts (nil: forgotten).
+	Memory Memory
 
 	mu     sync.Mutex
-	active map[string]*problem
+	active map[string]*problem // nil until the first report
+
+	saving sync.Mutex // keeps the saves in order; taken before mu
+}
+
+// Memory is implemented by the stores that keep the open problems.
+type Memory interface {
+	OpenProblems(ctx context.Context) ([]OpenProblem, error)
+	// SaveOpenProblems replaces the whole list.
+	SaveOpenProblems(ctx context.Context, list []OpenProblem) error
+}
+
+// OpenProblem is a problem already reported and not over.
+type OpenProblem struct {
+	Key   string    `bson:"key"`
+	Kind  Kind      `bson:"kind"`
+	Code  string    `bson:"code,omitempty"`
+	Text  string    `bson:"text"`
+	Since time.Time `bson:"since"`
+	Sent  time.Time `bson:"sent"`
 }
 
 type problem struct {
@@ -204,9 +225,8 @@ func (m *Monitor) Capacity(ctx context.Context, current map[string]string, ended
 func (m *Monitor) report(ctx context.Context, current map[string]*problem, kinds []Kind, ended func(key string, p *problem) (over, tell bool)) {
 	now := m.now()
 	m.mu.Lock()
-	if m.active == nil {
-		m.active = map[string]*problem{}
-	}
+	m.load(ctx)
+	changed := false
 	type batch struct{ fresh, still, gone []string }
 	out := map[Kind]*batch{}
 	for _, k := range kinds {
@@ -216,10 +236,12 @@ func (m *Monitor) report(ctx context.Context, current map[string]*problem, kinds
 		old, ok := m.active[key]
 		switch {
 		case !ok:
+			changed = true
 			p.since, p.sent = now, now
 			m.active[key] = p
 			out[p.kind].fresh = append(out[p.kind].fresh, p.text)
 		case m.Repeat > 0 && now.Sub(old.sent) >= m.Repeat:
+			changed = true
 			old.sent, old.text = now, p.text
 			out[p.kind].still = append(out[p.kind].still, p.text+" (depuis "+humanSince(now.Sub(old.since))+")")
 		}
@@ -230,6 +252,7 @@ func (m *Monitor) report(ctx context.Context, current map[string]*problem, kinds
 		}
 		over, tell := ended(key, p)
 		if over {
+			changed = true
 			delete(m.active, key)
 		}
 		if over && tell {
@@ -253,6 +276,45 @@ func (m *Monitor) report(ctx context.Context, current map[string]*problem, kinds
 		if n := len(b.gone); n > 0 {
 			m.send(ctx, Event{Kind: kind, Title: t.pick(n, 2), Lines: b.gone, Resolved: true, Time: now})
 		}
+	}
+	if changed { // after sending: a stop in between repeats a message, it does not lose one
+		m.save(ctx)
+	}
+}
+
+// load reads, once, what an earlier run reported. m.mu is held.
+func (m *Monitor) load(ctx context.Context) {
+	if m.active != nil {
+		return
+	}
+	m.active = map[string]*problem{}
+	if m.Memory == nil {
+		return
+	}
+	list, err := m.Memory.OpenProblems(ctx)
+	if err != nil {
+		m.logf("alertes déjà envoyées illisibles, elles peuvent partir une seconde fois : %v", err)
+		return
+	}
+	for _, p := range list {
+		m.active[p.Key] = &problem{kind: p.Kind, code: p.Code, text: p.Text, since: p.Since, sent: p.Sent}
+	}
+}
+
+func (m *Monitor) save(ctx context.Context) {
+	if m.Memory == nil {
+		return
+	}
+	m.saving.Lock()
+	defer m.saving.Unlock()
+	m.mu.Lock()
+	list := make([]OpenProblem, 0, len(m.active))
+	for key, p := range m.active {
+		list = append(list, OpenProblem{Key: key, Kind: p.kind, Code: p.code, Text: p.text, Since: p.since, Sent: p.sent})
+	}
+	m.mu.Unlock()
+	if err := m.Memory.SaveOpenProblems(ctx, list); err != nil {
+		m.logf("alertes envoyées non retenues, elles peuvent repartir au redémarrage : %v", err)
 	}
 }
 

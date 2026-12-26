@@ -281,6 +281,9 @@ type Settings struct {
 	// Handovers lets the owners give a service to another customer: see
 	// Handover.
 	Handovers bool `bson:"handovers,omitempty"`
+	// SecondFactor asks every account that signs in by password to have one.
+	// An external sign-in follows the rules of its provider.
+	SecondFactor bool `bson:"second_factor,omitempty"`
 	// Links lead to the other sites of the hoster. nil: never chosen, a
 	// distribution may have its own; empty: none is wanted.
 	Links []Shortcut `bson:"links"`

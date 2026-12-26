@@ -329,6 +329,14 @@ func (s *Server) member(section string, h memberHandler) http.HandlerFunc {
 			s.bare(w, r, http.StatusForbidden, set, "noaccess", barePage{Title: "Aucun accès", CSRF: sess.csrf, Email: acc.Email})
 			return
 		}
+		if s.owesFactor(v) && !factorPath(r.URL.Path) {
+			if r.Method == http.MethodPost {
+				s.message(w, r, set, http.StatusForbidden, "Double authentification", "Activez-la d'abord : elle est obligatoire sur cet espace.")
+				return
+			}
+			http.Redirect(w, r, factorURL, http.StatusSeeOther)
+			return
+		}
 		if section == ownerOnly && !v.access.Owner || section != "" && section != ownerOnly && !v.access.Can(section) {
 			s.render(w, r, http.StatusForbidden, "error", v, page{Title: "Accès refusé", Data: "Cette page n'est pas comprise dans votre accès. Le titulaire du compte peut le changer."})
 			return
@@ -482,6 +490,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, code int, name s
 	p.Account, p.Owner, p.Spaces, p.View, p.look = v.acc, v.access.Owner, v.spaces, v.view, s.look(r, v.set)
 	p.Menu = append(v.menu(), s.extensionMenu(r.Context(), v, s.langOf(r))...)
 	p.Links = v.set.Links
+	if s.owesFactor(v) {
+		p.Menu = nil // nothing in it would open
+	}
 	list, err := s.notices(r.Context(), v)
 	if err != nil {
 		s.Logf("portal: notices: %v", err)

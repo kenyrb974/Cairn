@@ -72,11 +72,9 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 
 ## Limites connues du noyau
 
-- Espace client : la double authentification ne peut pas être imposée.
 - Deux `cairn web` sur la même base : le second attend pour les tâches de fond, mais sa console peut agir en même temps que la première. `cairn tasks run`, lancé à la main, n'attend pas non plus.
 - Le compte MongoDB réduit de l'espace client lit un document qui couvre tous les clients (`portal_index`, sans donnée interne) : la séparation entre clients est faite par le programme, pas par la base.
 - Les secrets de double authentification des comptes sont chiffrés avec `cairn.key` : sans cette clé, seuls les codes de secours ou `cairn user 2fa-off` rouvrent un compte.
 - L'import WHMCS relit chaque facture à chaque passage ; une suspension relit toutes les sources.
-- Les alertes déjà envoyées sont oubliées au redémarrage et renvoyées une fois.
 - Les réponses de test sont écrites à la main : aucun adaptateur n'est validé ici sur un vrai système.
 - Expirations : jamais essayé ici sur un vrai registre ; pas de date automatique pour les extensions sans RDAP ; Cairn doit joindre Internet sans proxy.

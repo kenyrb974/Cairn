@@ -122,6 +122,10 @@ dix codes de secours à usage unique servent si le téléphone est perdu.
 - Elle protège la connexion par mot de passe. Une connexion externe n'en demande pas : son service a ses propres règles.
 - L'espace client chiffre ce secret avec la clé qu'il partage avec la console (plus bas : `portal.key` ou `CAIRN_PORTAL_KEY`). Il ne crée pas
   cette clé lui-même : tant qu'elle manque, « Mon compte » dit que la double authentification n'est pas disponible.
+- **La rendre obligatoire** : coche « Exiger la double authentification » dans les réglages de l'espace client. Un client entré avec son mot de
+  passe ne voit alors que la page qui l'active, même s'il était déjà connecté, et ne peut plus la retirer. Les connexions externes ne sont pas
+  concernées, et les jetons d'API déjà créés continuent de marcher. Si l'espace client ne peut pas lire la clé partagée, ces clients voient
+  « Service indisponible » et la raison est dans ses journaux : vérifie la clé avant de cocher.
 - Un client sans téléphone ni code de secours te contacte. Vérifie que c'est bien lui, puis clique sur « Retirer la double authentification »
   sur sa fiche. Son mot de passe ne change pas, ses sessions se ferment.
 - Clé perdue ou changée : les codes de l'application ne passent plus, les codes de secours si.
@@ -272,7 +276,6 @@ Erreur : `{"error": {"code", "message"}}`, avec 401, 403, 404, 405, 429 ou 503. 
 
 ## Limites
 
-- La double authentification est au choix de chaque client : l'hébergeur ne peut pas encore l'imposer.
 - Les e-mails sont en texte simple, en français ou en anglais, sans modèle à personnaliser.
 - Un seul `cairn portal` par adresse publique : une connexion externe en cours et les messages d'une page à l'autre restent en mémoire.
 - La connexion externe des clients et celle de l'équipe (INSTALL.md) se règlent à part, même chez un seul fournisseur.
