@@ -10,9 +10,10 @@ import (
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
-// Permissions an extension may ask for. The list is closed and read-only:
-// administration, accounting, accounts, tokens, secrets and actions on the
-// connected systems have no permission, so nothing can grant them.
+// Permissions an extension may ask for. The list is closed: administration,
+// accounting, accounts, tokens and secrets have no permission, so nothing
+// can grant them. None acts on the connected systems either: PermPropose
+// only asks a person to.
 const (
 	PermInfra     = "inventory:infra"
 	PermCustomers = "inventory:customers"
@@ -26,6 +27,7 @@ const (
 	PermWidget    = "ui:widget"
 	PermAPI       = "api:serve"
 	PermPortal    = "portal:page"
+	PermPropose   = "actions:propose"
 
 	netPrefix = "network:" // network:api.example.com
 )
@@ -34,7 +36,7 @@ const (
 type PermInfo struct {
 	ID        string
 	Label     string
-	Sensitive bool // personal data, or data leaving Cairn
+	Sensitive bool // personal data, data leaving Cairn, or a say in what changes
 }
 
 var permInfos = []PermInfo{
@@ -50,6 +52,7 @@ var permInfos = []PermInfo{
 	{PermWidget, "Afficher un bloc sur le tableau de bord", false},
 	{PermAPI, "Répondre à d'autres logiciels par l'API de Cairn, avec un jeton qui a les mêmes droits de lecture", false},
 	{PermPortal, "Afficher une page à tes clients, dans l'espace client. Elle est préparée à part pour chacun, avec ses seuls services", true},
+	{PermPropose, "Te proposer de suspendre ou réactiver un service, ou de redémarrer un serveur, parmi ce qu'elle peut voir. Rien ne se fait sans l'accord d'une personne", true},
 }
 
 // consolePerms: what an account must hold to look at the page of an

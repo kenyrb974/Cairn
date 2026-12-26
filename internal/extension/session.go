@@ -29,6 +29,7 @@ type session struct {
 	ready     atomic.Bool
 	alerts    *bucket
 	storage   sync.Mutex // one write at a time, to count the quota
+	asking    sync.Mutex // one proposal at a time, to count them
 }
 
 // explain adds what is known about the end of the program.

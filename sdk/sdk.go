@@ -447,6 +447,20 @@ func (c *Cairn) Alert(ctx context.Context, a protocol.AlertParams) error {
 	return c.Call(ctx, protocol.MethodAlertPublish, a, nil)
 }
 
+// Propose asks a person to run an action. Proposing the same thing again
+// gives back the proposal that is still open, or was refused today.
+func (c *Cairn) Propose(ctx context.Context, p protocol.ProposeParams) (out protocol.Proposal, err error) {
+	err = c.Call(ctx, protocol.MethodPropose, p, &out)
+	return out, err
+}
+
+// Proposals lists what this extension proposed, and what became of it.
+func (c *Cairn) Proposals(ctx context.Context) ([]protocol.Proposal, error) {
+	var out protocol.Proposals
+	err := c.Call(ctx, protocol.MethodProposals, struct{}{}, &out)
+	return out.Proposals, err
+}
+
 // Fetch makes an HTTP request through Cairn: extensions have no network.
 // Redirects are not followed.
 func (c *Cairn) Fetch(ctx context.Context, p protocol.FetchParams) (*protocol.FetchResult, error) {

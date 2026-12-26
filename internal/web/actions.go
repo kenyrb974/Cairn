@@ -197,6 +197,7 @@ type actionPage struct {
 	Problem  string
 	CanPanel bool
 	Settle   string
+	Proposal *proposalRow
 }
 
 func (s *Server) actionPlan(w http.ResponseWriter, r *http.Request) {
@@ -211,6 +212,12 @@ func (s *Server) actionPlan(w http.ResponseWriter, r *http.Request) {
 		Verb: map[action.Op]string{action.Suspend: "Suspendre", action.Unsuspend: "Réactiver"}[op]}
 	ctx, cancel := context.WithTimeout(r.Context(), actionTimeout)
 	defer cancel()
+	var err error
+	if d.Proposal, err = s.proposal(r, r.URL.Query().Get(proposalField), proposalOps[op], ref); err != nil {
+		s.notify(r, &flash{Tone: "warn", Title: errProposalGone.Error()})
+		http.Redirect(w, r, proposalsPath, http.StatusSeeOther)
+		return
+	}
 	p, err := s.plan(ctx, op, ref)
 	if err != nil {
 		d.Problem = actionErrorFR(err)
@@ -234,6 +241,12 @@ func (s *Server) actionRun(w http.ResponseWriter, r *http.Request) {
 	v := viewerOf(r)
 	ctx, cancel := s.detached(r)
 	defer cancel()
+	prop, err := s.proposal(r, r.PostFormValue(proposalField), proposalOps[op], ref)
+	if err != nil {
+		s.notify(r, &flash{Tone: "warn", Title: errProposalGone.Error()})
+		http.Redirect(w, r, proposalsPath, http.StatusSeeOther)
+		return
+	}
 	res := s.runAction(ctx, op, ref, v.Name(), r.PostFormValue("confirm_service"), r.PostFormValue("confirm_server"), v.CanWrite(store.PermInfra))
 	f := &flash{Lines: res.Output}
 	verb := map[action.Op]string{action.Suspend: "Suspension", action.Unsuspend: "Réactivation"}[op]
@@ -246,8 +259,11 @@ func (s *Server) actionRun(w http.ResponseWriter, r *http.Request) {
 		f.Tone, f.Title = "error", res.Error
 	}
 	s.notify(r, f)
+	if res.Status != "refused" {
+		s.settle(ctx, prop, v.Name(), res.Status == "done")
+	}
 	if res.Status == "refused" && errors.Is(res.err, action.ErrAborted) {
-		http.Redirect(w, r, "/facturation/services/"+url.PathEscape(ref)+"/"+opSlug(op), http.StatusSeeOther)
+		http.Redirect(w, r, "/facturation/services/"+url.PathEscape(ref)+"/"+opSlug(op)+prop.query(), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/facturation/services/"+url.PathEscape(ref), http.StatusSeeOther)

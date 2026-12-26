@@ -215,6 +215,7 @@ continuent. Guide : [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 Une extension ajoute à Cairn une page, un bloc du tableau de bord, une route d'API ou une réaction aux événements.
 C'est un programme à part, isolé, qui ne lit que ce que tu approuves et ne peut rien modifier dans tes systèmes par Cairn.
+Elle peut au plus te proposer une action, que tu approuves ou refuses.
 Installation depuis la console (Réglages, Extensions) ou avec `cairn extensions`.
 
 Utiliser : [docs/EXTENSIONS.md](docs/EXTENSIONS.md). Écrire la sienne : [docs/EXTENSION-SDK.md](docs/EXTENSION-SDK.md).

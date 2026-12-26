@@ -88,7 +88,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		tasksPath: {}, alertsPath: {}, alertsPath + "/nouveau?type=email": {}, financePath: {}, appearancePath: {}, appearancePath + "/distribution.zip": {}, selfBackupPath: {}, signInPath: {},
 		automationsPath: {ceo, tech, infra}, automationHistoryPath: {ceo, tech, infra},
 		automationsPath + "/nouvelle?quand=sold_memory": {ceo, tech, infra}, automationsPath + "/regles/ram": {ceo, tech, infra},
-		assistantPath: {ceo, staff, tech}, assistantSettings: {}, assistantSettings + "?fournisseur=mistral": {},
+		assistantPath: {ceo, staff, tech}, assistantSettings: {}, assistantUsage: {}, assistantSettings + "?fournisseur=mistral": {},
 	}
 	forms := map[string][]string{
 		ticketsPath + "/x/client":               {ceo, staff},

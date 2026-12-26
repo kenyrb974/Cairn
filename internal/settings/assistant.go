@@ -21,6 +21,7 @@ var (
 	ErrModel      = UserError("Il manque le nom du modèle, tel que le fournisseur l'écrit.")
 	ErrMaxChars   = UserError("Choisis une taille maximale dans la liste.")
 	ErrDaily      = UserError("Nombre de demandes par jour invalide : écris un nombre entre 1 et 1000.")
+	ErrMonthly    = UserError("Budget de jetons invalide : écris un nombre entre 1 000 et 1 000 000 000, ou laisse vide pour ne pas mettre de limite.")
 	errAINotFound = UserError("L'adresse répond, mais refuse la demande : vérifie le nom du modèle, et l'adresse si tu l'as saisie.")
 	errAIQuota    = UserError("Le fournisseur refuse pour l'instant : trop de demandes, ou plus de crédit sur ton compte.")
 	errAITooLong  = UserError("La demande est trop longue pour ce modèle : baisse la taille maximale dans les réglages, ou colle un extrait plus court.")
@@ -69,6 +70,8 @@ func (m *Manager) PrepareAssistant(in assistant.Config, key string) (assistant.C
 		return none, ErrMaxChars
 	case in.Daily < 1 || in.Daily > 1000:
 		return none, ErrDaily
+	case in.Monthly != 0 && (in.Monthly < 1000 || in.Monthly > 1_000_000_000):
+		return none, ErrMonthly
 	case !printable(key):
 		return none, ErrSecretChars
 	}

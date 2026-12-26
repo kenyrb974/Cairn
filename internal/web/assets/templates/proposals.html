@@ -1,0 +1,45 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="card flush">
+  <header class="card-head"><h2>En attente</h2></header>
+  {{if $d.Open}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Action</th><th>Motif donné par l'extension</th><th>Demandée</th><th>Close le</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {{range $d.Open}}
+    <tr>
+      <td class="wrap"><span class="strong">{{.Label}}</span>{{with .Name}}<span class="sub">{{print .}}</span>{{end}}<span class="sub mono">{{print .Target}}</span></td>
+      <td class="wrap">{{print .Reason}}<span class="sub">{{print .From}}</span></td>
+      <td class="small">{{datetime .CreatedAt}}</td>
+      <td class="small">{{date .ExpiresAt}}</td>
+      <td><div class="toolbar"><a class="btn btn-sm" href="{{.Review}}">Examiner</a><form method="post" action="/demandes/{{pathEsc .ID}}/refuser"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Refuser</button></form></div></td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  <p class="card-foot muted">Le motif vient d'un programme : vérifie-le avant d'approuver. « Examiner » ouvre la page habituelle de l'action, où tu confirmes toi-même.</p>
+  {{else}}<div class="empty">{{icon "check"}}<p>Aucune demande en attente.</p></div>{{end}}
+</section>
+{{if $d.Past}}
+<section class="card flush">
+  <header class="card-head"><h2>Déjà traitées</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Action</th><th>Motif donné par l'extension</th><th>Demandée</th><th>Résultat</th></tr></thead>
+    <tbody>
+    {{range $d.Past}}
+    <tr>
+      <td class="wrap"><span class="strong">{{.Label}}</span>{{with .Name}}<span class="sub">{{print .}}</span>{{end}}<span class="sub mono">{{print .Target}}</span></td>
+      <td class="wrap">{{print .Reason}}<span class="sub">{{print .From}}</span></td>
+      <td class="small">{{datetime .CreatedAt}}</td>
+      <td>{{template "proposalState" .State}}{{with .DecidedBy}}<span class="sub">{{print .}}</span>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+{{end}}

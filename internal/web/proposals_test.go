@@ -1,0 +1,169 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/extension"
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/store/memory"
+)
+
+// asking installs, without running it, an extension allowed to propose.
+func asking(t *testing.T, s *Server, st *memory.Store) func(id, action, target string) {
+	t.Helper()
+	s.Extensions = &extension.Admin{Store: st, Dir: t.TempDir(), Version: "0.3.0"}
+	raw, err := os.ReadFile("../../examples/cairn-extension-example/cairn-extension.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	m["id"], m["name"], m["version"] = "org.a.x", "Veilleur <b>", "1.0.0"
+	raw, _ = json.Marshal(m)
+	if _, err := st.SaveExtension(t.Context(), store.Extension{ID: "org.a.x", Version: "1.0.0", Enabled: true, Granted: []string{extension.PermPropose},
+		Packages: []store.ExtensionPackage{{Version: "1.0.0", Manifest: string(raw)}}}); err != nil {
+		t.Fatal(err)
+	}
+	return func(id, action, target string) {
+		t.Helper()
+		if err := st.AddProposal(t.Context(), store.Proposal{ID: id, Extension: "org.a.x", Action: action, Target: target, Reason: "because <i>" + id, State: store.ProposalOpen,
+			CreatedAt: s.Now(), ExpiresAt: s.Now().Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestProposalsFromConsole(t *testing.T) {
+	s, st, f, h := liveServer(t)
+	compta, ops := &browser{t: t, h: h}, &browser{t: t, h: h}
+	compta.login("compta", testPassword)
+	ops.login("ops", testPassword)
+	add := asking(t, s, st)
+	if _, body := ops.get("/"); strings.Contains(body, proposalsPath) {
+		t.Error("a menu entry without any request")
+	}
+	const service, server = "clientxcms:main:101", "pterodactyl:eu:11"
+	add("p-suspend", store.ProposeSuspend, service)
+	add("p-restart", store.ProposeRestart, server)
+	state := func(id string) string {
+		p, err := st.ProposalByID(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.State
+	}
+
+	// Each one sees what their role may do, and only that.
+	_, body := compta.get(proposalsPath)
+	if !strings.Contains(body, "p-suspend") || !strings.Contains(body, "Veilleur &lt;b&gt;") || strings.Contains(body, "p-restart") || strings.Contains(body, "<i>") || strings.Contains(body, "Veilleur <b>") {
+		t.Errorf("billing: %s", body)
+	}
+	if _, body = ops.get("/"); !strings.Contains(body, "Une extension te propose une action.") {
+		t.Error("the dashboard does not tell")
+	}
+	if res, _ := compta.post(proposalsPath, proposalsPath+"/p-restart/refuser", url.Values{}); res.StatusCode != http.StatusNotFound || state("p-restart") != store.ProposalOpen {
+		t.Errorf("refused without the right: %d", res.StatusCode)
+	}
+
+	// The plan names the request; a wrong confirmation keeps it open.
+	page := "/facturation/services/" + url.PathEscape(service)
+	plan := page + "/suspendre?demande=p-suspend"
+	if _, body = compta.get(plan); !strings.Contains(body, "because &lt;i&gt;p-suspend") || !strings.Contains(body, `name="demande" value="p-suspend"`) {
+		t.Errorf("plan: %s", body)
+	}
+	res, _ := compta.post(plan, page+"/suspendre", url.Values{"confirm_service": {"102"}, "demande": {"p-suspend"}})
+	if res.Header.Get("Location") != plan || len(f.calls) != 0 || state("p-suspend") != store.ProposalOpen {
+		t.Fatalf("wrong confirmation: %q, %v, %s", res.Header.Get("Location"), f.calls, state("p-suspend"))
+	}
+	// A request does not cover another action, nor another target.
+	for _, other := range []string{page + "/reactiver", "/facturation/services/" + url.PathEscape("clientxcms:main:102") + "/suspendre"} {
+		if res, _ := compta.post(plan, other, url.Values{"confirm_service": {"101"}, "demande": {"p-suspend"}}); res.Header.Get("Location") != proposalsPath || len(f.calls) != 0 {
+			t.Errorf("%s accepted the request: %v", other, f.calls)
+		}
+	}
+	compta.post(plan, page+"/suspendre", url.Values{"confirm_service": {"101"}, "demande": {"p-suspend"}})
+	if f.statusOf("101") != core.StatusSuspended || state("p-suspend") != store.ProposalDone {
+		t.Fatalf("approved: %v, %s", f.calls, state("p-suspend"))
+	}
+	if res, _ := compta.get(plan); res.Header.Get("Location") != proposalsPath {
+		t.Error("a request already done still opens its plan")
+	}
+	if _, body = compta.get(proposalsPath); !strings.Contains(body, "Faite") || !strings.Contains(body, "Aucune demande en attente") {
+		t.Error("the result is not shown")
+	}
+
+	// Refusing does nothing on the systems, once.
+	calls := len(f.calls)
+	ops.post(proposalsPath, proposalsPath+"/p-restart/refuser", url.Values{})
+	if state("p-restart") != store.ProposalRefused || len(f.calls) != calls {
+		t.Errorf("refusal: %s, %v", state("p-restart"), f.calls)
+	}
+	ops.post(proposalsPath, proposalsPath+"/p-restart/refuser", url.Values{})
+	if _, body = ops.get(proposalsPath); !strings.Contains(body, "attend plus de réponse") {
+		t.Error("refused twice without a word")
+	}
+}
+
+func TestProposedRestart(t *testing.T) {
+	s, st, f, h := liveServer(t)
+	s.RestartWatch = 50 * time.Millisecond
+	ops := &browser{t: t, h: h}
+	ops.login("ops", testPassword)
+	asking(t, s, st)("p1", store.ProposeRestart, "pterodactyl:eu:11")
+	page := "/infra/serveurs/" + url.PathEscape("pterodactyl:eu:11") + "/redemarrer"
+	state := func() string {
+		p, _ := st.ProposalByID(t.Context(), "p1")
+		return p.State
+	}
+	if res, _ := ops.post(proposalsPath, page, url.Values{"confirm": {"12"}, "demande": {"p1"}}); res.Header.Get("Location") != page+"?demande=p1" || state() != store.ProposalOpen {
+		t.Errorf("wrong confirmation: %q, %s", res.Header.Get("Location"), state())
+	}
+	ops.post(proposalsPath, page, url.Values{"confirm": {"11"}, "demande": {"p1"}})
+	if len(f.calls) != 1 || state() != store.ProposalDone {
+		t.Errorf("restart: %v, %s", f.calls, state())
+	}
+}
+
+// Turning an extension off, or waiting too long, closes what it asked.
+func TestProposalsEnd(t *testing.T) {
+	s, st, f, h := liveServer(t)
+	add := asking(t, s, st)
+	ops := &browser{t: t, h: h}
+	ops.login("ops", testPassword)
+	const server = "pterodactyl:eu:11"
+	add("p1", store.ProposeRestart, server)
+	page := "/infra/serveurs/" + url.PathEscape(server) + "/redemarrer"
+	if res, _ := ops.get(page + "?demande=p1"); res.StatusCode != http.StatusOK {
+		t.Fatalf("open: %d", res.StatusCode)
+	}
+	closed := func(why string) {
+		t.Helper()
+		if res, _ := ops.post(proposalsPath, page, url.Values{"confirm": {"11"}, "demande": {"p1"}}); res.Header.Get("Location") != proposalsPath || len(f.calls) != 0 {
+			t.Errorf("%s: approved, %v", why, f.calls)
+		}
+		if _, body := ops.get(proposalsPath); !strings.Contains(body, "Sans réponse, close") {
+			t.Errorf("%s: still waiting", why)
+		}
+	}
+	e, _ := st.ExtensionByID(t.Context(), "org.a.x")
+	e.Enabled = false
+	e, _ = st.SaveExtension(t.Context(), e)
+	closed("turned off")
+	e.Enabled = true
+	if _, err := st.SaveExtension(t.Context(), e); err != nil {
+		t.Fatal(err)
+	}
+	now := s.Now()
+	s.Now = func() time.Time { return now.Add(90 * time.Minute) }
+	closed("too old")
+}

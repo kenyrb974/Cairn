@@ -44,6 +44,7 @@ type Store struct {
 	taskReports []store.TaskReport
 	expiries    []store.Expiry
 	usage       []metrics.Sample
+	aiUses      []store.AIUse
 }
 
 func New() *Store { return &Store{} }

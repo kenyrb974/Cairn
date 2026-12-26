@@ -1,0 +1,2 @@
+{{define "aiBudget"}}{{if .Over}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>Le budget de jetons du mois est atteint : l'assistant ne répond plus jusqu'au mois prochain, ou jusqu'à ce qu'un administrateur le change.</div></div>
+{{else if .Near}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Le budget de jetons du mois est bientôt atteint. <strong>{{.Pct}} %</strong></div></div>{{end}}{{end}}

@@ -170,7 +170,7 @@ Guide: [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) (in French).
 ## Extensions
 
 An extension adds a page, a dashboard block, an API route or a reaction to events. It is a separate, isolated program
-that only reads what you approve and cannot change your systems through Cairn.
+that only reads what you approve and cannot change your systems through Cairn. At most it suggests an action, which you approve or refuse.
 Install one from the console (Settings, Extensions) or with `cairn extensions`.
 
 Using them: [docs/EXTENSIONS.md](docs/EXTENSIONS.md). Writing one: [docs/EXTENSION-SDK.md](docs/EXTENSION-SDK.md) (both in French).

@@ -74,6 +74,7 @@ type explain struct {
 	Cut    int              // lines of the log left out
 	Config assistant.Config // where it goes, without the key
 	Answer assistant.Answer
+	Used   store.AIUse // what it cost, once ended
 	Error  string
 }
 
@@ -422,6 +423,7 @@ type assistantData struct {
 	Log      string
 	Error    string
 	Recent   []explainLine
+	Budget   aiBudget
 }
 
 func (s *Server) assistantHome(w http.ResponseWriter, r *http.Request) {
@@ -439,6 +441,11 @@ func (s *Server) renderAssistant(w http.ResponseWriter, r *http.Request, status 
 	if d.On {
 		d.Provider, d.Self = providerName(*cfg), onThisMachine(*cfg)
 		d.Targets = s.targets(ix, ref)
+		var err error
+		if d.Budget, err = s.aiBudget(r.Context(), *cfg); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	s.explains.mu.Lock()
 	s.explains.expire(s.Now())
@@ -683,34 +690,52 @@ func (s *Server) assistantSend(w http.ResponseWriter, r *http.Request) {
 		refuse("Le nombre de demandes prévu pour aujourd'hui est atteint. Un administrateur peut le changer dans la configuration.")
 		return
 	}
+	budget, err := s.aiBudget(r.Context(), *cfg)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Counts what this request reads: a budget almost spent does not let a
+	// long text through.
+	if budget.Set() && budget.Used+assistant.Guess(e.Prompt.System+e.Prompt.User) > budget.Limit {
+		refuse("Il ne reste pas assez de jetons dans le budget du mois pour cette demande. Un administrateur peut le changer dans la configuration.")
+		return
+	}
+	use, err := s.startAIUse(r.Context(), *cfg, e.Prompt, owner, e.Target, false)
+	if err != nil {
+		s.fail(w, r, fmt.Errorf("journal de consommation indisponible, rien n'a été envoyé : %w", err))
+		return
+	}
 	ev := store.AuditEvent{Time: now.UTC(), Actor: owner, Action: "assistant.ask", Target: assistantTarget, Step: store.StepIntent, OpID: randomToken()[:12],
 		Detail: fmt.Sprintf("%s, %s, %d caractères %s", cfg.Provider, cfg.Model, utf8.RuneCountInString(e.Prompt.System+e.Prompt.User), e.Target)}
 	if err := s.Store.AppendAudit(r.Context(), ev); err != nil {
+		s.endAIUse(use, assistant.Reply{}, errNotSent)
 		s.fail(w, r, fmt.Errorf("journal d'audit indisponible, rien n'a été envoyé : %w", err))
 		return
 	}
 	e.State, e.Started = explainRunning, now
 	e.ask, e.known = assistant.Ask{}, nil
 	c, prompt := *cfg, e.Prompt
-	s.background(func() { s.explainNow(e, c, prompt, ev) })
+	s.background(func() { s.explainNow(e, c, prompt, ev, use) })
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
 // explainNow waits for the answer. Whatever happens, the request does not
 // stay "running".
-func (s *Server) explainNow(e *explain, cfg assistant.Config, prompt assistant.Prompt, ev store.AuditEvent) {
+func (s *Server) explainNow(e *explain, cfg assistant.Config, prompt assistant.Prompt, ev store.AuditEvent, use store.AIUse) {
 	base := s.Base
 	if base == nil {
 		base = context.Background()
 	}
 	started := time.Now()
-	text, failure := "", errors.New("interrupted")
+	reply, failure := assistant.Reply{}, errors.New("interrupted")
 	defer func() {
 		shown := settings.ExplainAssistant(failure)
+		use = s.endAIUse(use, reply, failure)
 		s.explains.mu.Lock()
-		e.Took = time.Since(started)
+		e.Took, e.Used = time.Since(started), use
 		if failure == nil {
-			e.State, e.Answer = explainDone, assistant.Parse(text, e.Mask.Restore)
+			e.State, e.Answer = explainDone, assistant.Parse(reply.Text, e.Mask.Restore)
 		} else {
 			e.State, e.Error = explainFailed, shown.Error()
 		}
@@ -726,7 +751,7 @@ func (s *Server) explainNow(e *explain, cfg assistant.Config, prompt assistant.P
 			s.Logf("web: audit: %v", err)
 		}
 	}()
-	text, failure = s.Assistant.Ask(base, cfg, prompt)
+	reply, failure = s.Assistant.Ask(base, cfg, prompt)
 }
 
 // logAssistant leaves out the body of a refusal: it may repeat the request.

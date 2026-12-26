@@ -37,6 +37,8 @@ type viewer struct {
 	CSRF      string
 	sessionID string
 	screens   []navItem // pages of extensions this account may open
+	Asks      int       // proposals of extensions waiting for this account
+	asked     bool      // there are or were some
 }
 
 func (v *viewer) Name() string {

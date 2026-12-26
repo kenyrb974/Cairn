@@ -21,10 +21,22 @@ Réglages › Configuration › **Assistant IA** (administrateurs seulement).
 
 « Tester et enregistrer » envoie une phrase sans aucune donnée, puis n'enregistre que si le modèle répond. La clé est chiffrée comme les
 autres secrets de la console, et doit être retapée si l'adresse change. « Éteindre » l'efface. Les services en ligne sont facturés par leur
-fournisseur : le nombre de demandes par jour est limité pour toute l'équipe (50 au départ).
+fournisseur : le nombre de demandes par jour est limité pour toute l'équipe (50 au départ), et tu peux fixer un budget de jetons par mois.
 
 Avec **Ollama** sur la machine de Cairn : `http://localhost:11434/v1`. Ailleurs, `https://` est obligatoire. Son contexte est petit par
 défaut : augmente-le (`num_ctx`), sinon le début du texte est oublié sans message d'erreur. Ses modèles « cloud » ne tournent pas chez toi.
+
+## Budget et consommation
+
+Un jeton est un morceau de mot, l'unité que facturent les fournisseurs. Réglages › Configuration › Assistant IA › **Voir la consommation**
+montre les jetons lus et écrits par le modèle ce mois-ci, par compte et par modèle, les mois d'avant et les 100 dernières demandes
+(administrateurs seulement). Le test du réglage y compte aussi.
+
+- **Budget par mois** (facultatif, dans le réglage de l'assistant) : Cairn prévient à 80 %, puis refuse toute demande dont le texte dépasserait
+  ce qui reste. Il repart de zéro le premier du mois, à l'heure de Cairn.
+- La longueur d'une réponse n'est pas connue d'avance : la dernière demande acceptée peut dépasser un peu le budget.
+- Si le fournisseur ne donne pas le compte, ou si la demande est coupée, Cairn l'estime (un jeton pour trois caractères) et l'indique.
+- Cairn ne connaît pas les prix, qui changent souvent. Pose aussi une limite de dépense chez ton fournisseur : c'est elle qui protège ta facture.
 
 ## Ce qui est envoyé
 
@@ -45,6 +57,7 @@ relis le texte, et ajoute les mots à masquer dans la case prévue.
 
 La demande et la réponse restent en mémoire une heure au plus, visibles par la seule personne qui les a faites, et disparaissent si Cairn s'arrête.
 Le journal d'audit note qui a demandé, quand, sur quel objet, à quel modèle et la taille du texte, jamais le texte.
+Le journal de consommation garde les mêmes informations et les jetons pendant environ 13 mois (collection `ai_usage`), sans le texte non plus.
 Le fournisseur, lui, applique ses propres règles de conservation : lis-les avant de le choisir.
 
 ## Qui peut s'en servir
@@ -55,6 +68,7 @@ La permission `assistant` : CEO, staff, technicien et administrateur. Le comptab
 
 - `internal/mask` : masquage. `mask.Secrets` ne retire que les secrets, `Mask.Text` retire aussi les données personnelles.
 - `internal/assistant` : consignes, fournisseurs, lecture de la réponse. `internal/settings/assistant.go` : réglage `assistant`.
+- `internal/web/assistant_usage.go` : budget et consommation ; toute nouvelle demande à un modèle doit passer par `startAIUse` et `endAIUse`.
 - `internal/web/assistant.go` : pages. Une autre page peut y mener avec `/assistant?objet=<référence>` ou `/assistant?objet=source:<nom>`,
   si `explains .Viewer` est vrai.
 

@@ -338,7 +338,7 @@ func TestPermissionsAreEnforced(t *testing.T) {
 	}
 	for _, call := range []string{
 		`inventory.list {"kind":"customers"}`, `inventory.list {"kind":"services"}`, `inventory.list {"kind":"domains"}`,
-		`sources.list {}`, `issues.list {}`, `alerts.publish {"title":"x"}`, `network.fetch {"url":"https://example.org/"}`,
+		`sources.list {}`, `issues.list {}`, `alerts.publish {"title":"x"}`, `actions.propose {"action":"server.restart","target":"pterodactyl:eu:1","reason":"x"}`, `actions.list {}`, `network.fetch {"url":"https://example.org/"}`,
 	} {
 		if got := b.ask(probeID, "call", call); !strings.Contains(got, "-32002") {
 			t.Errorf("%s: %s", call, got)

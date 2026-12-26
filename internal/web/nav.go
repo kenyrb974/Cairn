@@ -78,11 +78,16 @@ var menu = []navGroup{
 	}},
 }
 
+var proposalsItem = navItem{"proposals", proposalsPath, "check", "Demandes à approuver", proposalsDesc, ""}
+
 // Menu lists what this account may open.
 func (v *viewer) Menu() []navGroup {
 	var out []navGroup
-	for _, g := range menu {
+	for i, g := range menu {
 		items := slices.DeleteFunc(slices.Clone(g.Items), func(it navItem) bool { return it.Perm != "" && !v.CanRead(it.Perm) })
+		if i == 0 && v.asked { // most installations have no extension that asks
+			items = slices.Insert(items, 1, proposalsItem)
+		}
 		if len(items) > 0 {
 			out = append(out, navGroup{g.Label, items})
 		}

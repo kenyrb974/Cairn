@@ -40,8 +40,9 @@ type Config struct {
 	Provider string `json:"provider"`
 	URL      string `json:"url,omitempty"` // Compatible only, up to /v1
 	Model    string `json:"model"`
-	MaxChars int    `json:"max_chars"` // of the log sent
-	Daily    int    `json:"daily"`     // requests per day, all accounts together
+	MaxChars int    `json:"max_chars"`                // of the log sent
+	Daily    int    `json:"daily"`                    // requests per day, all accounts together
+	Monthly  int    `json:"monthly_tokens,omitempty"` // tokens per month, read and written; 0 for no limit
 	Key      string `json:"-"`
 }
 
@@ -67,9 +68,43 @@ type Client struct {
 	Base map[string]string
 }
 
-// Ask sends one request and returns the text of the answer. It is sent
-// once: a second try could be billed twice.
-func (c *Client) Ask(ctx context.Context, cfg Config, p Prompt) (string, error) {
+// Usage counts the tokens of a request, as the provider reports them.
+type Usage struct{ In, Out int }
+
+// Known: some servers report nothing.
+func (u Usage) Known() bool { return u.In > 0 || u.Out > 0 }
+
+// maxReported bounds a count that makes no sense.
+const maxReported = 100_000_000
+
+// usageOf reads a field that must never cost the answer it comes with.
+func usageOf(raw json.RawMessage) Usage {
+	var u struct {
+		In     float64 `json:"input_tokens"` // Anthropic
+		Out    float64 `json:"output_tokens"`
+		Prompt float64 `json:"prompt_tokens"` // the others
+		Answer float64 `json:"completion_tokens"`
+	}
+	if json.Unmarshal(raw, &u) != nil {
+		return Usage{}
+	}
+	count := func(f float64) int { return int(min(max(f, 0), maxReported)) }
+	return Usage{In: count(u.In + u.Prompt), Out: count(u.Out + u.Answer)}
+}
+
+// Guess counts the tokens of a text roughly, rather too many than too few.
+func Guess(text string) int { return (utf8.RuneCountInString(text) + 2) / 3 }
+
+// Reply is an answer and what it used. Usage may be set along with an
+// error: a refused or cut answer is billed too.
+type Reply struct {
+	Text  string
+	Usage Usage
+}
+
+// Ask sends one request. It is sent once: a second try could be billed
+// twice.
+func (c *Client) Ask(ctx context.Context, cfg Config, p Prompt) (Reply, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 	base := fixedURL[cfg.Provider]
@@ -98,7 +133,7 @@ type message struct {
 
 // askAnthropic uses the Messages API. Neither thinking nor sampling is
 // set: the current models refuse most values of both.
-func askAnthropic(ctx context.Context, base string, cfg Config, p Prompt) (string, error) {
+func askAnthropic(ctx context.Context, base string, cfg Config, p Prompt) (Reply, error) {
 	body := struct {
 		Model     string    `json:"model"`
 		MaxTokens int       `json:"max_tokens"`
@@ -111,16 +146,18 @@ func askAnthropic(ctx context.Context, base string, cfg Config, p Prompt) (strin
 			Type string `json:"type"`
 			Text string `json:"text"`
 		} `json:"content"`
+		Usage json.RawMessage `json:"usage"`
 	}
 	h := newClient(map[string]string{"x-api-key": cfg.Key, "anthropic-version": "2026-10-21"})
 	if err := h.Post(ctx, base+"/messages", body, &out); err != nil {
-		return "", err
+		return Reply{}, err
 	}
+	used := usageOf(out.Usage)
 	switch out.StopReason {
 	case "refusal":
-		return "", ErrRefused
+		return Reply{Usage: used}, ErrRefused
 	case "max_tokens", "model_context_window_exceeded":
-		return "", ErrCut
+		return Reply{Usage: used}, ErrCut
 	}
 	var b strings.Builder
 	for _, c := range out.Content {
@@ -128,12 +165,12 @@ func askAnthropic(ctx context.Context, base string, cfg Config, p Prompt) (strin
 			b.WriteString(c.Text)
 		}
 	}
-	return notEmpty(b.String())
+	return notEmpty(b.String(), used)
 }
 
 // askChat uses /chat/completions, which Mistral, OpenAI and the servers
 // that host a model oneself have in common.
-func askChat(ctx context.Context, base string, cfg Config, p Prompt) (string, error) {
+func askChat(ctx context.Context, base string, cfg Config, p Prompt) (Reply, error) {
 	body := struct {
 		Model               string    `json:"model"`
 		Messages            []message `json:"messages"`
@@ -161,25 +198,27 @@ func askChat(ctx context.Context, base string, cfg Config, p Prompt) (string, er
 				Refusal string          `json:"refusal"`
 			} `json:"message"`
 		} `json:"choices"`
+		Usage json.RawMessage `json:"usage"`
 	}
 	headers := map[string]string{}
 	if cfg.Key != "" {
 		headers["Authorization"] = "Bearer " + cfg.Key
 	}
 	if err := newClient(headers).Post(ctx, strings.TrimRight(base, "/")+"/chat/completions", body, &out); err != nil {
-		return "", err
+		return Reply{}, err
 	}
+	used := usageOf(out.Usage)
 	if len(out.Choices) == 0 {
-		return "", ErrEmpty
+		return Reply{Usage: used}, ErrEmpty
 	}
 	ch := out.Choices[0]
 	switch {
 	case ch.FinishReason == "content_filter" || ch.Message.Refusal != "":
-		return "", ErrRefused
+		return Reply{Usage: used}, ErrRefused
 	case ch.FinishReason == "length" || ch.FinishReason == "model_length":
-		return "", ErrCut
+		return Reply{Usage: used}, ErrCut
 	}
-	return notEmpty(thinkRe.ReplaceAllString(contentText(ch.Message.Content), ""))
+	return notEmpty(thinkRe.ReplaceAllString(contentText(ch.Message.Content), ""), used)
 }
 
 // thinkRe is the reasoning that some self-hosted models put in their answer.
@@ -204,11 +243,11 @@ func contentText(raw json.RawMessage) string {
 	return s
 }
 
-func notEmpty(s string) (string, error) {
+func notEmpty(s string, used Usage) (Reply, error) {
 	if s = strings.TrimSpace(s); s == "" {
-		return "", ErrEmpty
+		return Reply{Usage: used}, ErrEmpty
 	}
-	return s, nil
+	return Reply{Text: s, Usage: used}, nil
 }
 
 // --- request -----------------------------------------------------------------

@@ -79,6 +79,13 @@ Lance-les avec le même compte et le même environnement que `cairn web`. Chaque
 
 Une extension en panne n'arrête ni Cairn ni les autres. Cairn la relance après 1 s, puis de moins en moins vite.
 
+## Demandes à approuver
+
+Une extension peut te proposer de suspendre ou réactiver un service, ou de redémarrer un serveur, si tu lui as donné ce droit. La page
+« Demandes à approuver » apparaît dans le menu dès la première demande, pour ceux qui ont le droit de faire l'action. « Examiner » ouvre la page
+habituelle de l'action, où tu confirmes toi-même ; « Refuser » ferme la demande, que l'extension ne peut pas refaire avant 24 heures.
+Une alerte part aussi, si un canal est réglé. Sans réponse, une demande se ferme après 7 jours.
+
 ## Mettre à jour et revenir en arrière
 
 Cairn ne cherche des mises à jour que si tu le demandes. La nouvelle version doit porter la même signature que l'ancienne.

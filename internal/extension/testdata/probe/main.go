@@ -105,7 +105,8 @@ func main() {
 			for method, params := range map[string]string{
 				protocol.MethodInventoryList: `{"kind":"servers"}`, protocol.MethodSourcesList: `{}`, protocol.MethodIssuesList: `{}`,
 				protocol.MethodStorageGet: `{"key":"k"}`, protocol.MethodStorageSet: `{"key":"k","value":1}`, protocol.MethodStorageList: `{}`,
-				protocol.MethodStorageDelete: `{"key":"k"}`, protocol.MethodAlertPublish: `{"title":"x"}`, protocol.MethodFetch: `{"url":"https://example.org/"}`,
+				protocol.MethodStorageDelete: `{"key":"k"}`, protocol.MethodAlertPublish: `{"title":"x"}`, protocol.MethodProposals: `{}`,
+				protocol.MethodPropose: `{"action":"server.restart","target":"pterodactyl:eu:1","reason":"x"}`, protocol.MethodFetch: `{"url":"https://example.org/"}`,
 			} {
 				var v any
 				err := c.Call(ctx, method, json.RawMessage(params), &v)
