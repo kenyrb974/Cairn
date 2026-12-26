@@ -387,10 +387,15 @@ func (s *Server) index(ctx context.Context) (*tenant.Index, error) {
 // audit writes to the same log as the console. Customers are named by
 // their account id: an address can be asked to be erased, the log cannot.
 func (s *Server) audit(r *http.Request, account, action, target string, step store.AuditStep, detail string) error {
+	return s.auditOp(r, webkit.Token()[:12], account, action, target, step, detail)
+}
+
+// auditOp also takes the id shared by the entries of one operation.
+func (s *Server) auditOp(r *http.Request, op, account, action, target string, step store.AuditStep, detail string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
 	defer cancel()
 	err := s.Store.AppendAudit(ctx, store.AuditEvent{Time: s.Now().UTC(), Actor: "client:" + account, Action: action, Target: target, Step: step,
-		OpID: webkit.Token()[:12], Detail: detail})
+		OpID: op, Detail: detail})
 	if err != nil {
 		s.Logf("portal: audit: %v", err)
 	}
@@ -398,9 +403,11 @@ func (s *Server) audit(r *http.Request, account, action, target string, step sto
 }
 
 // audited writes the intent, does the change, then writes its result.
-// Without an audit log nothing is changed.
+// Without an audit log nothing is changed. Both entries have the same id:
+// at the next start, an intent without a result is reported as interrupted.
 func (s *Server) audited(r *http.Request, account, action, target, detail string, change func(context.Context) error) error {
-	if err := s.audit(r, account, action, target, store.StepIntent, detail); err != nil {
+	op := webkit.Token()[:12]
+	if err := s.auditOp(r, op, account, action, target, store.StepIntent, detail); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Second)
@@ -410,7 +417,7 @@ func (s *Server) audited(r *http.Request, account, action, target, detail string
 	if err != nil {
 		step = store.StepFailed
 	}
-	s.audit(r, account, action, target, step, detail)
+	s.auditOp(r, op, account, action, target, step, detail)
 	return err
 }
 
