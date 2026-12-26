@@ -1,14 +1,18 @@
 {{define "content"}}{{with .Data}}
 <section class="card">
 {{range .View.Blocks}}
-{{if eq .Type "heading"}}<h2 class="sub-title">{{.Text}}</h2>
+{{if eq .Type "section"}}</section><section class="card"><header class="card-head"><h2>{{.Text}}</h2></header>
+{{else if eq .Type "chart"}}<figure class="ext-chart"><figcaption class="sub-title">{{.Chart.Title}}</figcaption>{{extChart .Chart}}
+<details class="small"><summary class="muted">{{t "Voir les chiffres"}}</summary><div class="table-wrap"><table class="table"><thead><tr><th></th>{{range .Chart.Series}}<th>{{.Name}}</th>{{end}}</tr></thead><tbody>{{range chartRows .Chart}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody></table></div></details></figure>
+{{else if eq .Type "progress"}}<div class="ext-progress"><p><span>{{.Text}}</span> <span class="muted small">{{.Done}} / {{.Total}}</span></p>{{$pct := percent .Done .Total}}<svg class="bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="{{$pct}} %"><rect class="bar-track" width="100" height="8"/><rect class="bar-fill bar-{{if .Tone}}{{extTone .Tone}}{{else}}accent{{end}}" width="{{$pct}}" height="8"/></svg></div>
+{{else if eq .Type "heading"}}<h2 class="sub-title">{{.Text}}</h2>
 {{else if eq .Type "text"}}<p class="prose">{{.Text}}</p>
 {{else if eq .Type "notice"}}<div class="banner banner-{{extTone .Tone}} inline">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>{{.Text}}</div></div>
 {{else if eq .Type "stats"}}<dl class="facts">{{range .Stats}}<div><dt>{{.Label}}</dt><dd class="big{{with .Tone}} tone-{{extTone .}}{{end}}">{{.Value}}</dd></div>{{end}}</dl>
 {{else if eq .Type "list"}}<ul class="list">{{range .Items}}<li><span class="list-main">{{.}}</span></li>{{end}}</ul>
-{{else if eq .Type "table"}}<div class="table-wrap"><table class="table table-cards">{{$columns := .Columns}}
+{{else if eq .Type "table"}}{{$tones := .Table}}<div class="table-wrap"><table class="table table-cards">{{$columns := .Columns}}
   <thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
-  <tbody>{{range .Rows}}<tr>{{range $i, $cell := .}}<td{{if $i}} data-label="{{index $columns $i}}"{{end}} class="wrap">{{$cell}}</td>{{end}}</tr>{{end}}</tbody>
+  <tbody>{{range .Rows}}<tr>{{range $i, $cell := .}}<td{{if $i}} data-label="{{index $columns $i}}"{{end}} class="wrap">{{with cellTone $tones $cell}}<span class="badge badge-{{extTone .}}">{{$cell}}</span>{{else}}{{$cell}}{{end}}</td>{{end}}</tr>{{end}}</tbody>
 </table></div>{{end}}
 {{end}}
 </section>

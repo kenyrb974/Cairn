@@ -110,7 +110,7 @@ func TestExample(t *testing.T) {
 		v, _ := b.st.ExtensionData(t.Context(), id, "history")
 		return strings.Contains(string(v), "beta")
 	})
-	for path, want := range map[string]string{"": "beta", "history": "server.created", "permissions": "a été refusé, comme prévu"} {
+	for path, want := range map[string]string{"": "Exemple", "servers": "beta", "history": "server.created", "permissions": "a été refusé, comme prévu"} {
 		v, err := b.sup.Page(t.Context(), id, protocol.PageParams{Path: path, Lang: "fr"})
 		if err != nil {
 			t.Fatalf("%q: %v", path, err)

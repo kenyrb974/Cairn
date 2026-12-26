@@ -550,6 +550,29 @@ input:hover, select:hover { border-color: var(--muted); }
 .swatch-line-b { background: var(--chart-result); }
 .swatch-line-c { background: var(--chart-breakeven); }
 .swatch-line-peak { background: var(--muted); }
+/* charts of the extensions */
+.chart .s1 { fill: var(--chart-turnover); }
+.chart .s2 { fill: var(--chart-result); }
+.chart .s3 { fill: var(--chart-breakeven); }
+.chart .s4 { fill: var(--muted); }
+.chart .l1 { stroke: var(--chart-turnover); }
+.chart .l2 { stroke: var(--chart-result); }
+.chart .l3 { stroke: var(--chart-breakeven); }
+.chart .l4 { stroke: var(--muted); }
+.swatch-s1 { background: var(--chart-turnover); }
+.swatch-s2 { background: var(--chart-result); }
+.swatch-s3 { background: var(--chart-breakeven); }
+.swatch-s4 { background: var(--muted); }
+.ext-chart { margin: 14px 0; }
+.ext-chart details { margin-top: 6px; }
+.ext-chart summary { cursor: pointer; }
+.ext-progress { margin: 12px 0; }
+.ext-progress p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.tabs { display: flex; gap: 2px; margin-bottom: 14px; overflow-x: auto; border-bottom: 1px solid var(--border); }
+.tabs a { padding: 8px 12px; color: var(--muted); white-space: nowrap; border-bottom: 2px solid transparent; }
+.tabs a:hover { color: var(--text); text-decoration: none; }
+.tabs a[aria-current="page"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.table thead th a { color: inherit; }
 .chart-scroll { overflow-x: auto; }
 .chart-wide { min-width: 560px; }
 .chart .hit { fill: transparent; }

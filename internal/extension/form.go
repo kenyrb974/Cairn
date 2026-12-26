@@ -22,15 +22,16 @@ const (
 	maxInput   = 500
 )
 
-var fieldTypes = []string{protocol.FieldText, protocol.FieldTextarea, protocol.FieldNumber, protocol.FieldDate, protocol.FieldCheckbox, protocol.FieldSelect}
+var fieldTypes = []string{protocol.FieldText, protocol.FieldTextarea, protocol.FieldNumber, protocol.FieldDate, protocol.FieldCheckbox, protocol.FieldSelect, protocol.FieldHidden}
 
 func checkForm(f *protocol.Form) error {
 	if !keyRE.MatchString(f.Name) {
 		return errors.New("nom invalide")
 	}
-	if len(f.Fields) == 0 || len(f.Fields) > maxFields {
-		return fmt.Errorf("1 à %d champs", maxFields)
+	if len(f.Fields) > maxFields {
+		return fmt.Errorf("%d champs au plus", maxFields)
 	}
+	f.Confirm = cut(f.Confirm, 300)
 	if f.Button = cut(f.Button, 60); f.Button == "" {
 		return errors.New("il manque le texte du bouton")
 	}
@@ -44,7 +45,7 @@ func checkForm(f *protocol.Form) error {
 		if !slices.Contains(fieldTypes, x.Type) {
 			return fmt.Errorf("champ %q : type %q inconnu", x.Name, cut(x.Type, 40))
 		}
-		if x.Label = cut(x.Label, 120); x.Label == "" {
+		if x.Label = cut(x.Label, 120); x.Label == "" && x.Type != protocol.FieldHidden {
 			return fmt.Errorf("champ %q : il manque son nom affiché", x.Name)
 		}
 		x.Help, x.Value = cut(x.Help, 300), cut(x.Value, inputMax(x.Type))
@@ -84,6 +85,10 @@ func ReadForm(f *protocol.Form, get func(name string) string) (values, problems 
 	values, problems = map[string]string{}, map[string]string{}
 	for i := range f.Fields {
 		x := &f.Fields[i]
+		if x.Type == protocol.FieldHidden {
+			values[x.Name] = x.Value // of the page, drawn again just before
+			continue
+		}
 		v := strings.ReplaceAll(get(x.Name), "\r\n", "\n")
 		if x.Type != protocol.FieldTextarea {
 			v = strings.TrimSpace(v)

@@ -3,8 +3,12 @@ package web
 // extensionsEN is the part of the English catalog for the extensions. What
 // an extension writes itself is never translated.
 var extensionsEN = map[string]string{
-	"Droits de l'équipe":              "Rights of the team",
-	"Droits de l'équipe enregistrés.": "Rights of the team saved.",
+	"Voir les chiffres":                     "See the figures",
+	"Rechercher dans le tableau":            "Search the table",
+	"Rien ne correspond à cette recherche.": "Nothing matches this search.",
+	"Coche cette case pour confirmer.":      "Tick this box to confirm.",
+	"Droits de l'équipe":                    "Rights of the team",
+	"Droits de l'équipe enregistrés.":       "Rights of the team saved.",
 	"Les administrateurs ont toujours tous ces droits. Ils ne valent que dans cette extension et n'ouvrent rien d'autre dans Cairn. Un rôle doit aussi pouvoir lire ce que l'extension lit.": "Administrators always have all these rights. They only apply inside this extension and open nothing else in Cairn. A role must also be able to read what the extension reads.",
 	"Ajouter les sauvegardes d'un autre système. Cairn s'y fie pour dire si un serveur est bien sauvegardé, et les montre à son client":                                                      "Add the backups of another system. Cairn relies on them to tell whether a server is backed up, and shows them to its customer",
 	"Ajouter les noms de domaine d'un autre fournisseur. Cairn les relie aux services comme ceux de Cloudflare, et les montre à leur client":                                                 "Add the domain names of another provider. Cairn links them to services like those of Cloudflare, and shows them to their customer",

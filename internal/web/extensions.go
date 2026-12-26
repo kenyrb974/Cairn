@@ -627,6 +627,13 @@ type extensionScreenData struct {
 	Acts   bool
 	CSRF   string
 	Errors map[string]string // form.field
+
+	Path   string     // the page that is open
+	At     url.Values // the query of the address
+	Page   bool       // not a block of the dashboard
+	Jobs   map[string]*jobRow
+	Moving bool // one of them is not over
+	Typing bool // the page has something to type in
 }
 
 type extensionFormData struct {
@@ -672,7 +679,7 @@ func (v *viewer) rightsIn(sc extension.Screen) []string {
 }
 
 func (s *Server) pageParams(r *http.Request, sc extension.Screen) protocol.PageParams {
-	return protocol.PageParams{Rights: viewerOf(r).rightsIn(sc), Path: strings.Trim(r.PathValue("path"), "/"), Query: firstValues(r.URL.Query()), Lang: s.langOf(r)}
+	return protocol.PageParams{Rights: viewerOf(r).rightsIn(sc), Path: strings.Trim(r.PathValue("path"), "/"), Query: firstValues(ownQuery(r.URL.Query())), Lang: s.langOf(r)}
 }
 
 func (s *Server) extensionScreen(w http.ResponseWriter, r *http.Request) {
@@ -696,6 +703,11 @@ func (s *Server) showScreen(w http.ResponseWriter, r *http.Request, sc extension
 		status, d.Error = http.StatusBadGateway, "L'extension n'a pas pu afficher cette page. Le reste de Cairn n'est pas touché."
 	default:
 		title = cmp.Or(d.View.Title, title)
+		d.Path, d.At, d.Page = strings.Trim(r.PathValue("path"), "/"), r.URL.Query(), true
+		s.extJobs(&d, s.jobReader(r.Context()), viewerOf(r), s.langOf(r))
+		if d.Moving && !d.Typing && r.Method == http.MethodGet {
+			w.Header().Set("Refresh", "3")
+		}
 		if who := viewerOf(r); who.CanWrite("") {
 			d.FormURL, d.CSRF, d.Acts = r.URL.RequestURI(), who.CSRF, maySend(who, sc)
 		}
@@ -746,6 +758,9 @@ func (s *Server) extensionForm(w http.ResponseWriter, r *http.Request) {
 		s.showScreen(w, r, sc, status, d, nil)
 	}
 	values, problems := extension.ReadForm(f, func(name string) string { return r.PostFormValue(fieldPrefix + name) })
+	if f.Confirm != "" && r.PostFormValue("confirmation") == "" {
+		problems[""] = "Coche cette case pour confirmer."
+	}
 	if len(problems) > 0 {
 		again(http.StatusUnprocessableEntity, problems)
 		return
@@ -824,6 +839,7 @@ func (s *Server) widgets(r *http.Request) []extensionWidget {
 				return
 			}
 			out[i].View = v
+			s.extJobs(&out[i].extensionScreenData, s.jobReader(ctx), viewerOf(r), s.langOf(r))
 		})
 	}
 	wg.Wait()

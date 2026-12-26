@@ -31,7 +31,7 @@ func TestFormsAreChecked(t *testing.T) {
 	odd := field("text")
 	odd.Name = "csrf\""
 	for name, v := range map[string]*protocol.View{
-		"no form": view(nil), "same name twice": view(form(field("text")), form(field("text"))), "no field": view(form()),
+		"no form": view(nil), "same name twice": view(form(field("text")), form(field("text"))),
 		"too many fields": view(many), "no button": view(noButton), "odd name": view(badName), "odd field": view(form(odd)),
 		"password": view(form(field("password"))), "same field twice": view(form(field("text"), field("date"))),
 		"list without choices": view(form(field("select"))),
@@ -39,6 +39,47 @@ func TestFormsAreChecked(t *testing.T) {
 		if err := checkView(v); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestBlocksAreChecked(t *testing.T) {
+	chart := func(edit func(c *protocol.Chart)) protocol.Block {
+		c := &protocol.Chart{Kind: "bars", Title: "T", Labels: []string{"a"}, Series: []protocol.ChartSeries{{Name: "s", Values: protocol.Values(1)}}}
+		edit(c)
+		return protocol.Block{Type: "chart", Chart: c}
+	}
+	table := func(o protocol.TableOptions, rows int) protocol.Block {
+		b := protocol.Block{Type: "table", Columns: []string{"c"}, Table: &o}
+		for range rows {
+			b.Rows = append(b.Rows, []string{"x"})
+		}
+		return b
+	}
+	for name, b := range map[string]protocol.Block{
+		"chart": chart(func(*protocol.Chart) {}), "gap": chart(func(c *protocol.Chart) { c.Series[0].Values[0] = nil }),
+		"long table": table(protocol.TableOptions{Name: "t", PageSize: 20}, maxLongRows), "progress": {Type: "progress", Total: 1}, "job": {Type: "job", Job: "x"},
+		"button": {Type: "form", Form: &protocol.Form{Name: "f", Button: "Go", Fields: []protocol.Field{{Name: "id", Type: protocol.FieldHidden, Value: "7"}}}},
+	} {
+		if err := checkView(&protocol.View{Blocks: []protocol.Block{b}}); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, b := range map[string]protocol.Block{
+		"no chart": {Type: "chart"}, "kind": chart(func(c *protocol.Chart) { c.Kind = "pie" }), "values": chart(func(c *protocol.Chart) { c.Labels = append(c.Labels, "b") }),
+		"series": chart(func(c *protocol.Chart) { c.Series = nil }), "size": chart(func(c *protocol.Chart) { *c.Series[0].Values[0] = 1e300 }),
+		"title": chart(func(c *protocol.Chart) { c.Title = "" }), "table name": table(protocol.TableOptions{Name: "a b"}, 1), "page size": table(protocol.TableOptions{Name: "t", PageSize: 1}, 1),
+		"rows": table(protocol.TableOptions{Name: "t"}, maxRows+1), "paths": table(protocol.TableOptions{Name: "t", Paths: []string{"a"}}, 2),
+		"outside": table(protocol.TableOptions{Name: "t", Paths: []string{"https://x"}}, 1), "tone": table(protocol.TableOptions{Name: "t", Tones: map[string]string{"x": "\"><b"}}, 1),
+		"progress": {Type: "progress", Done: 2, Total: 1}, "job": {Type: "job"}, "tab": {Type: "tabs", Links: []protocol.Link{{Path: "/admin"}}},
+	} {
+		if err := checkView(&protocol.View{Blocks: []protocol.Block{b}}); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	// What a hidden field holds is what the page said, whatever is sent.
+	f := &protocol.Form{Name: "f", Button: "Go", Fields: []protocol.Field{{Name: "id", Type: protocol.FieldHidden, Value: "7"}}}
+	if values, _ := ReadForm(f, func(string) string { return "8" }); values["id"] != "7" {
+		t.Errorf("%v", values)
 	}
 }
 
