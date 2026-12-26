@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -108,6 +109,16 @@ func TestExtensionCommands(t *testing.T) {
 	ok("Retour à la version 1.1.0", "", "rollback", id)
 	ok("Redémarrage", "", "restart", id)
 	ok("Journal vide", "", "logs", id)
+	now := time.Now()
+	if err := errors.Join(mem.QueueEvents(t.Context(), []store.ExtensionEvent{{Key: store.EventKey(id, "e1"), Extension: id, ID: "e1", Type: "server.created", State: store.EventWaiting}}),
+		mem.EndEvent(t.Context(), store.EventKey(id, "e1"), store.EventFailed, "no room", now)); err != nil {
+		t.Fatal(err)
+	}
+	ok("no room", "", "events", id)
+	no("aucun événement", "", "events", id, "-retry", "-event", "e2")
+	ok("à renvoyer : 1", "", "events", id, "-retry")
+	ok("En attente : 1. Mis de côté : 0", "", "events", id)
+	no("aucun événement", "", "events", id, "-drop")
 	no("aucun dépôt GitHub", "", "update", id)
 	ok("aucun dépôt GitHub", "", "updates")
 	ok("Accès révoqué", "", "revoke", id)

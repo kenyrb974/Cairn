@@ -33,6 +33,13 @@ func (s *Store) ensureExtensionIndexes(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("mongo index extension_proposals: %w", err)
 	}
+	_, err = s.events().Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{Keys: bson.D{{Key: "extension", Value: 1}, {Key: "state", Value: 1}, {Key: "seq", Value: 1}}, Options: options.Index().SetName("extension_state_seq")},
+		{Keys: bson.D{{Key: "expire_at", Value: 1}}, Options: options.Index().SetName("expire_ttl").SetExpireAfterSeconds(0)},
+	})
+	if err != nil {
+		return fmt.Errorf("mongo index extension_events: %w", err)
+	}
 	return nil
 }
 
@@ -80,6 +87,9 @@ func (s *Store) SaveExtension(ctx context.Context, e store.Extension) (store.Ext
 // extension is still listed and the call can be made again.
 func (s *Store) DeleteExtension(ctx context.Context, id string) error {
 	if _, err := s.db.Collection("extension_data").DeleteMany(ctx, bson.D{{Key: "ext", Value: id}}); err != nil {
+		return err
+	}
+	if _, err := s.events().DeleteMany(ctx, bson.D{{Key: "extension", Value: id}}); err != nil {
 		return err
 	}
 	if _, err := s.proposals().DeleteMany(ctx, bson.D{{Key: "extension", Value: id}}); err != nil {

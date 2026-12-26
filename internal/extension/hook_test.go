@@ -117,6 +117,11 @@ func TestEventsBetweenExtensions(t *testing.T) {
 	if got := b.ask(probeID, "call", `events.publish {"event":"order.paid","data":{"total":12}}`); !strings.HasPrefix(got, "ok") {
 		t.Fatal(got)
 	}
+	for range 2 { // told again after a restart, say
+		if got := b.ask(probeID, "call", `events.publish {"event":"order.paid","id":"order-1","data":{"total":12}}`); !strings.HasPrefix(got, "ok") {
+			t.Fatal(got)
+		}
+	}
 	var e protocol.Event
 	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		if raw, err := b.st.ExtensionData(t.Context(), "org.cairn.friend", "event:"+topic); err == nil {
@@ -127,6 +132,13 @@ func TestEventsBetweenExtensions(t *testing.T) {
 		}
 		if time.Now().After(end) {
 			t.Fatal("the event did not arrive")
+		}
+	}
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if n, _ := b.st.CountEvents(t.Context(), "org.cairn.friend", store.EventDone); n == 2 {
+			break
+		} else if n > 2 || time.Now().After(end) {
+			t.Fatalf("%d events, want 2", n)
 		}
 	}
 	if e.Source != probeID || string(e.Data) != `{"total":12}` || e.ID == "" {

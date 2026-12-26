@@ -33,11 +33,15 @@ Le type `org.exemple.boutique:order.paid` vient d'une autre extension : voir [Pa
 ## À savoir
 
 - **Délai** : un événement arrive au rythme des inventaires (toutes les 15 minutes par défaut, réglable dans Tâches automatiques), pas à la seconde. `time` est la date de l'inventaire qui l'a montré.
-- **Au moins une fois** : un événement peut arriver deux fois, avec le même `id`. Le SDK écarte ceux déjà traités depuis le démarrage.
-- **Dans l'ordre**, un à la fois par extension. Une erreur le fait renvoyer après 1, 4 puis 16 secondes ; ensuite il est abandonné et le journal le dit.
+- **Au moins une fois** : Cairn ne met jamais deux fois le même `id` en file et note chaque événement traité. Une coupure entre ton travail et cette note peut quand même le renvoyer : `attempt` vaut alors 2 ou plus. Si le faire deux fois serait gênant, enregistre l'`id` avec ton résultat.
+- **Dans l'ordre**, un à la fois par extension. Une erreur, ou un arrêt pendant le traitement, le fait renvoyer après 1, 4 puis 16 secondes. Après quatre essais, il est **mis de côté** et le suivant arrive.
+- **Mis de côté** : la page de l'extension et `cairn extensions events <id>` montrent la raison. On peut le renvoyer (il passe en fin de file) ou l'oublier. 200 par extension, 30 jours.
+- **Droits** : ils sont vérifiés à la mise en file et à la livraison. Une permission retirée entre les deux suffit pour ne rien recevoir.
 - **Pas de fausse disparition** : si un système ne répond pas, ses serveurs ne sont pas annoncés supprimés.
 - **Limites** : 1 000 événements par inventaire (`truncated` dit de relire la liste) et 1 000 en attente par extension, les plus anciens partent en premier.
-- **Arrêt** : la file survit à une panne de l'extension, pas à un arrêt de Cairn. Ce qui change pendant l'arrêt n'est pas annoncé. Pour ne rien manquer, relis la liste dans `Start`.
+- **Arrêt** : la file est dans la base (`extension_events`). Elle survit à une panne de l'extension et à un arrêt de Cairn, et ce qui a changé pendant l'arrêt est annoncé au retour, par comparaison avec le dernier inventaire annoncé. Un aller-retour pendant l'arrêt ne se voit pas.
+- **Sept jours** : un événement non livré s'efface après ce délai, et un arrêt plus long n'est pas rattrapé. Une extension désactivée ne reçoit pas ce qui se passe entre-temps. Dans ces cas, relis la liste dans `Start`.
+- **Sauvegardes** : la file n'en fait pas partie, pour ne pas annoncer de vieilles nouvelles après une restauration. Le contenu d'un événement traité est effacé tout de suite.
 
 ## Les envoyer ailleurs (webhook)
 

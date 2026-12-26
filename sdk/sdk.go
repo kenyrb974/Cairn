@@ -497,6 +497,17 @@ func (c *Cairn) Publish(ctx context.Context, event string, data any) error {
 	return c.Call(ctx, protocol.MethodPublish, protocol.PublishParams{Event: event, Data: raw}, nil)
 }
 
+// PublishOnce is Publish for something that has an id of its own, like an
+// order: after an error or a restart it can be called again, and the others
+// receive it once.
+func (c *Cairn) PublishOnce(ctx context.Context, event, id string, data any) error {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	return c.Call(ctx, protocol.MethodPublish, protocol.PublishParams{Event: event, Data: raw, ID: id}, nil)
+}
+
 // Propose asks a person to run an action. Proposing the same thing again
 // gives back the proposal that is still open, or was refused today.
 func (c *Cairn) Propose(ctx context.Context, p protocol.ProposeParams) (out protocol.Proposal, err error) {

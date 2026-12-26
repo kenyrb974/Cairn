@@ -91,6 +91,7 @@ Une extension privée se livre plutôt avec une [distribution](DISTRIBUTION.md#e
 | `... rollback <id>` | revient à la version précédente ; `-restore-data` remet aussi ses données |
 | `... uninstall <id>` | efface programme, réglages, données et journal |
 | `... logs <id>` | dernières lignes du journal |
+| `... events <id>` | événements en attente et mis de côté ; `-retry` les renvoie, `-drop` les oublie |
 | `... validate <chemin>` | vérifie un dossier, une archive ou un catalogue `.json`, sans rien installer |
 | `... keygen <fichier>`, `... pack <dossier>` | pour les auteurs : clé de signature, archive |
 

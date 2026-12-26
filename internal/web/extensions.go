@@ -331,6 +331,8 @@ type extensionData struct {
 	Hooks       []hookRow
 	Rights      []rightRow
 	DataCopy    bool // a rollback can restore the data
+	Waiting     int  // events not delivered yet
+	Failed      []store.ExtensionEvent
 	Error       string
 	// Approval only: the version to approve and exactly what it asks for.
 	Approve string
@@ -378,6 +380,12 @@ func (s *Server) extensionData(ctx context.Context, id, lang string) (*extension
 			row.Value = cmp.Or(d.Config[f.Key], f.Default)
 		}
 		d.Settings = append(d.Settings, row)
+	}
+	if d.Waiting, err = s.Extensions.Store.CountEvents(ctx, id, store.EventWaiting); err != nil {
+		return nil, err
+	}
+	if d.Failed, err = s.Extensions.Store.ExtensionEvents(ctx, id, store.EventFailed, 50); err != nil {
+		return nil, err
 	}
 	for _, x := range rows {
 		if slices.ContainsFunc(x.Manifest.Dependencies, func(dep extension.Dependency) bool { return dep.ID == id }) {
@@ -555,6 +563,12 @@ func (s *Server) extensionAct(w http.ResponseWriter, r *http.Request) {
 		return
 	case "fermer-adresse":
 		err, done = a.RemoveHook(ctx, actor, id, r.PostFormValue("nom")), "Adresse fermée : ce qui y arrive est refusé."
+	case "renvoyer":
+		_, err = a.RetryEvents(ctx, actor, id, r.PostFormValue("evenement"))
+		done, to = "Renvoi demandé. L'extension le reçoit dès qu'elle tourne.", to+"#evenements"
+	case "oublier":
+		_, err = a.DropEvents(ctx, actor, id, r.PostFormValue("evenement"))
+		done, to = "Oublié : l'extension ne le recevra pas.", to+"#evenements"
 	case "desinstaller":
 		if strings.TrimSpace(r.PostFormValue("confirm")) != id {
 			err = errors.New("retape l'identifiant de l'extension pour confirmer")

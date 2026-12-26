@@ -146,11 +146,18 @@ func extensionContract(t *testing.T, s extensionStore) {
 	if l, err := s.Proposals(ctx, "", 1); err != nil || len(l) != 1 || l[0].ID != "p2" {
 		t.Errorf("newest: %+v, %v", l, err)
 	}
+	eventContract(t, s, now)
 	if err := s.DeleteExtension(ctx, "org.a.x"); err != nil {
 		t.Fatal(err)
 	}
 	if l, _ := s.Proposals(ctx, "", 10); len(l) != 1 || l[0].ID != "p1" {
 		t.Errorf("requests left: %+v", l)
+	}
+	if n, err := s.CountEvents(ctx, "org.a.x", store.EventWaiting); err != nil || n != 0 {
+		t.Errorf("events left: %d, %v", n, err)
+	}
+	if n, err := s.CountEvents(ctx, "org.a.b", store.EventWaiting); err != nil || n != 1 {
+		t.Errorf("the other extension lost its events: %d, %v", n, err)
 	}
 	if keys, _ := s.ExtensionKeys(ctx, "org.a.x", "", 10); len(keys) != 0 {
 		t.Errorf("data left: %v", keys)
@@ -167,5 +174,71 @@ func extensionContract(t *testing.T, s extensionStore) {
 	}
 	if at, err := s.InventoryTime(ctx); err != nil || !at.Equal(now) {
 		t.Errorf("inventory time: %v %v", at, err)
+	}
+}
+
+func eventContract(t *testing.T, s extensionStore, now time.Time) {
+	ctx := t.Context()
+	ev := func(ext, id string, seq int64) store.ExtensionEvent {
+		return store.ExtensionEvent{Key: store.EventKey(ext, id), Extension: ext, ID: id, Type: "x.y", Body: `{"id":"` + id + `"}`, Needs: []string{"infra"},
+			Seq: seq, State: store.EventWaiting, QueuedAt: now, ExpireAt: now.Add(time.Hour)}
+	}
+	x := "org.a.x"
+	// "c" first in the queue, "a" known already the second time.
+	if err := errors.Join(s.QueueEvents(ctx, nil), s.QueueEvents(ctx, []store.ExtensionEvent{ev(x, "a", 2), ev(x, "b", 3), ev(x, "c", 1), ev("org.a.b", "a", 1)}),
+		s.QueueEvents(ctx, []store.ExtensionEvent{ev(x, "a", 9), ev(x, "d", 4)})); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.TrimEvents(ctx, x, store.EventWaiting, 3); err != nil || n != 1 {
+		t.Errorf("trim: %d, %v", n, err)
+	}
+	if n, err := s.TrimEvents(ctx, x, store.EventWaiting, 3); err != nil || n != 0 {
+		t.Errorf("trim again: %d, %v", n, err)
+	}
+	key := store.EventKey(x, "a")
+	if err := s.TryEvent(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	if e, err := s.NextEvent(ctx, x); err != nil || e.ID != "a" || e.Seq != 2 || e.Tries != 1 || e.Body != `{"id":"a"}` || len(e.Needs) != 1 || !e.QueuedAt.Equal(now) {
+		t.Errorf("next: %+v, %v", e, err)
+	}
+	if err := errors.Join(s.EndEvent(ctx, key, store.EventFailed, "why", now), s.EndEvent(ctx, key, store.EventDone, "", now), s.EndEvent(ctx, "absent", store.EventDone, "", now)); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := s.ExtensionEvents(ctx, x, store.EventFailed, 10); err != nil || len(l) != 1 || l[0].Error != "why" || l[0].Body == "" || !l[0].EndedAt.Equal(now) || !l[0].ExpireAt.Equal(now.Add(store.EventFailedFor)) {
+		t.Errorf("failed: %+v, %v", l, err)
+	}
+	if err := errors.Join(s.RetryEvent(ctx, key, 10, now), s.EndEvent(ctx, store.EventKey(x, "b"), store.EventDone, "", now)); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(s.QueueEvents(ctx, []store.ExtensionEvent{ev(x, "b", 20)})); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := s.ExtensionEvents(ctx, x, store.EventWaiting, 10); err != nil || len(l) != 2 || l[0].ID != "a" || l[0].Tries != 0 || l[0].Error != "" || !l[0].EndedAt.IsZero() || l[1].ID != "d" {
+		t.Errorf("waiting: %+v, %v", l, err)
+	}
+	if l, err := s.ExtensionEvents(ctx, x, store.EventDone, 10); err != nil || len(l) != 1 || l[0].Body != "" {
+		t.Errorf("done: %+v, %v", l, err)
+	}
+	if err := s.RetryEvent(ctx, key, 11, now); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("retry of one that waits: %v", err)
+	}
+	if err := s.DropEvent(ctx, key); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("drop of one that waits: %v", err)
+	}
+	if err := errors.Join(s.EndEvent(ctx, key, store.EventFailed, "", now), s.DropEvent(ctx, key)); err != nil {
+		t.Error(err)
+	}
+	if _, err := s.NextEvent(ctx, "org.a.none"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("empty queue: %v", err)
+	}
+	if _, err := s.EventCursor(ctx); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("no cursor: %v", err)
+	}
+	if err := errors.Join(s.SetEventCursor(ctx, now.Add(-time.Hour)), s.SetEventCursor(ctx, now)); err != nil {
+		t.Fatal(err)
+	}
+	if at, err := s.EventCursor(ctx); err != nil || !at.Equal(now) {
+		t.Errorf("cursor: %v, %v", at, err)
 	}
 }

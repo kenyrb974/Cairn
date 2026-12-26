@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -464,6 +465,35 @@ func TestExtensionFromTheConsole(t *testing.T) {
 		if res, _ := o.get(page); res.StatusCode != 403 {
 			t.Errorf("%s manages extensions: %d", name, res.StatusCode)
 		}
+	}
+
+	// An event it could not handle: shown, sent again, forgotten.
+	fail := func(ev string) {
+		if err := errors.Join(st.QueueEvents(t.Context(), []store.ExtensionEvent{{Key: store.EventKey(exampleID, ev), Extension: exampleID, ID: ev, Type: "server.created",
+			Body: `{"id":"` + ev + `","type":"server.created"}`, Seq: 1, State: store.EventWaiting}}),
+			st.EndEvent(t.Context(), store.EventKey(exampleID, ev), store.EventFailed, "no <b>room</b>", time.Now())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, body := b.get(page); strings.Contains(body, "Mis de côté") {
+		t.Error("nothing failed, yet it shows")
+	}
+	fail("ev1")
+	if _, body := b.get(page); !strings.Contains(body, "Mis de côté") || !strings.Contains(body, "no &lt;b&gt;room") {
+		t.Error("the failed event does not show")
+	}
+	if res, _ := b.post(page, page+"/oublier", url.Values{"evenement": {"ev1"}}); res.StatusCode != 303 {
+		t.Errorf("forget: %d", res.StatusCode)
+	}
+	if res, _ := b.post(page, page+"/renvoyer", url.Values{"evenement": {"ev1"}}); res.StatusCode != 422 {
+		t.Errorf("sent again once forgotten: %d", res.StatusCode)
+	}
+	fail("ev2")
+	if res, _ := b.post(page, page+"/renvoyer", url.Values{}); res.StatusCode != 303 {
+		t.Errorf("send again: %d", res.StatusCode)
+	}
+	if n, err := st.CountEvents(t.Context(), exampleID, store.EventFailed); err != nil || n != 0 {
+		t.Errorf("%d left, %v", n, err)
 	}
 
 	// API.

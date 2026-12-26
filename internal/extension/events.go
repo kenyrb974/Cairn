@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
@@ -18,13 +19,14 @@ import (
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
-// The event bus lives in this process: events come from comparing each
-// saved inventory with the one before, and go to a queue per extension.
-// No broker: one Cairn, a few extensions.
+// Events come from comparing each saved inventory with the one before, and
+// go to a queue per extension, in the store: a stop of Cairn loses none.
+// No broker: one Cairn at work, a few extensions.
 
 const (
 	eventSchema     = 1
 	maxQueue        = 1000 // events waiting for one extension; the oldest go first
+	maxFailed       = 200  // set aside for one extension, the oldest go first
 	maxPerInventory = 1000 // beyond, inventory.updated tells to read the list again
 	eventTries      = 4
 	eventTimeout    = 10 * time.Second
@@ -63,59 +65,168 @@ func wantsEvent(m *Manifest, granted []string, typ string) bool {
 	return p == "" || slices.Contains(granted, p)
 }
 
-// Publish hands events to Listen, and to the extensions that asked for them.
-func (s *Supervisor) Publish(events ...protocol.Event) {
+// Publish queues events for the extensions that asked for them, then hands
+// them to Listen. After an error, the same events can be published again:
+// those already queued are recognized.
+func (s *Supervisor) Publish(ctx context.Context, events ...protocol.Event) error {
 	s.init()
-	if s.Listen != nil {
-		s.Listen(events...)
+	list, err := s.Store.Extensions(ctx)
+	if err != nil {
+		return err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for id, r := range s.runners {
-		m, err := ManifestOf(r.ext, r.ext.Version)
-		if err != nil || r.ended() {
+	var out []store.ExtensionEvent
+	for _, x := range list {
+		m := receives(x)
+		if m == nil {
 			continue
 		}
 		for _, e := range events {
-			if strings.HasPrefix(e.Type, "extension.") && strings.Contains(string(e.Data), `"extension":"`+id+`"`) {
+			if strings.HasPrefix(e.Type, "extension.") && strings.Contains(string(e.Data), `"extension":"`+x.ID+`"`) {
 				continue // about itself
 			}
-			if wantsEvent(m, r.ext.Granted, e.Type) {
-				r.box.push(e)
+			if wantsEvent(m, x.Granted, e.Type) {
+				out = append(out, s.envelope(x.ID, e, nil))
 			}
+		}
+	}
+	if err := s.queue(ctx, out); err != nil {
+		return err
+	}
+	if s.Listen != nil {
+		s.Listen(events...)
+	}
+	return nil
+}
+
+// receives returns the manifest of an extension that is on, else nil. One
+// that is down for now still gets its events later.
+func receives(x store.Extension) *Manifest {
+	if !x.Enabled || x.RevokedAt != nil {
+		return nil
+	}
+	m, err := ManifestOf(x, x.Version)
+	if err != nil {
+		return nil
+	}
+	return m
+}
+
+func (s *Supervisor) envelope(ext string, e protocol.Event, needs []string) store.ExtensionEvent {
+	raw, _ := json.Marshal(e)
+	now := s.Now().UTC().Truncate(time.Millisecond)
+	return store.ExtensionEvent{Key: store.EventKey(ext, e.ID), Extension: ext, ID: e.ID, Type: e.Type, Body: string(raw), Needs: needs,
+		Seq: nextSeq(now), State: store.EventWaiting, QueuedAt: now, ExpireAt: store.EventExpiry(store.EventWaiting, now)}
+}
+
+var lastSeq atomic.Int64
+
+// nextSeq grows at each call, and from one start of Cairn to the next.
+func nextSeq(now time.Time) int64 {
+	for {
+		last := lastSeq.Load()
+		if n := max(now.UnixMicro(), last+1); lastSeq.CompareAndSwap(last, n) {
+			return n
 		}
 	}
 }
 
+// queue saves events, then wakes the extensions they are for.
+func (s *Supervisor) queue(ctx context.Context, list []store.ExtensionEvent) error {
+	if len(list) == 0 {
+		return nil
+	}
+	if err := s.Store.QueueEvents(ctx, list); err != nil {
+		return err
+	}
+	to := map[string]bool{}
+	for _, e := range list {
+		to[e.Extension] = true
+	}
+	for id := range to {
+		n, err := s.Store.TrimEvents(ctx, id, store.EventWaiting, maxQueue)
+		if err != nil {
+			s.Logf("extension %s : file d'événements : %v", id, err) // tried again with the next ones
+		}
+		if n > 0 {
+			s.note(id, itoa(n)+" événements perdus : elle les traite trop lentement, ou ne tourne plus")
+		}
+		s.mu.Lock()
+		b := s.boxes[id]
+		s.mu.Unlock()
+		if b != nil {
+			b.ring()
+		}
+	}
+	return nil
+}
+
+// note writes in the journal of an extension.
+func (s *Supervisor) note(id, line string) {
+	s.mu.Lock()
+	r := s.runners[id]
+	s.mu.Unlock()
+	if r != nil {
+		r.log.add(s.Now(), "cairn", line)
+		return
+	}
+	s.Logf("extension %s : %s", id, line)
+}
+
 // watchInventory publishes what changed each time an inventory is saved,
 // by this process or another (`cairn inventory -save`, `cairn tasks serve`).
+// It keeps in the store which one it announced last: what changed while
+// Cairn was stopped, or could not write, is announced afterwards.
 func (s *Supervisor) watchInventory(ctx context.Context) {
 	var last *core.Inventory
+	saved := false // last is the cursor in the store
+	told := ""
 	t := time.NewTicker(s.Timing.Poll)
 	defer t.Stop()
 	for {
 		s.guard("événements", func() {
 			c, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
-			at, err := s.Store.InventoryTime(c)
-			if err != nil {
-				if !errors.Is(err, store.ErrNotFound) && ctx.Err() == nil {
-					s.Logf("événements : %v", err)
+			err := func() error {
+				at, err := s.Store.InventoryTime(c)
+				if errors.Is(err, store.ErrNotFound) {
+					return nil
 				}
-				return
-			}
-			if last != nil && last.CollectedAt.Truncate(time.Millisecond).Equal(at.Truncate(time.Millisecond)) {
-				return
-			}
-			inv, err := s.inventorySince(c, 0)
-			if err != nil {
+				if err != nil {
+					return err
+				}
+				if last == nil {
+					if last, err = s.announced(c); err != nil {
+						return err
+					}
+					saved = last != nil
+				}
+				if last == nil || !sameTime(last.CollectedAt, at) {
+					inv, err := s.inventorySince(c, 0)
+					if err != nil {
+						return err
+					}
+					if last != nil {
+						if err := s.Publish(c, Diff(last, inv)...); err != nil {
+							return err // the same events, with the same ids, next time
+						}
+					}
+					last, saved = inv, false
+				}
+				if !saved {
+					if err := s.Store.SetEventCursor(c, last.CollectedAt); err != nil {
+						return err
+					}
+					saved = true
+				}
+				return nil
+			}()
+			switch {
+			case err == nil:
+				told = ""
+			case ctx.Err() == nil && err.Error() != told:
+				told = err.Error()
 				s.Logf("événements : %v", err)
-				return
 			}
-			if last != nil {
-				s.Publish(Diff(last, inv)...)
-			}
-			last = inv
 		})
 		select {
 		case <-ctx.Done():
@@ -123,6 +234,37 @@ func (s *Supervisor) watchInventory(ctx context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+func sameTime(a, b time.Time) bool {
+	return a.Truncate(time.Millisecond).Equal(b.Truncate(time.Millisecond))
+}
+
+// announced returns the inventory whose changes were announced last, nil
+// when there is none or when it is too old to be news.
+func (s *Supervisor) announced(ctx context.Context) (*core.Inventory, error) {
+	at, err := s.Store.EventCursor(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	h, ok := s.Store.(store.InventoryHistory)
+	if !ok || s.Now().Sub(at) > store.EventWaitingFor {
+		return nil, nil
+	}
+	inv, err := h.InventoryAt(ctx, at)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !sameTime(inv.CollectedAt, at) {
+		return nil, nil // no longer kept: comparing with another would repeat old news
+	}
+	return inv, nil
 }
 
 // Diff lists what happened between two inventories. What belongs to a
@@ -293,14 +435,11 @@ func sameJSON(a, b any) bool {
 
 // --- mailbox -------------------------------------------------------------------
 
-// mailbox holds what waits for one extension. It survives a crash of the
-// extension, not a stop of Cairn.
+// mailbox delivers to one extension what waits for it in the store.
 type mailbox struct {
-	mu      sync.Mutex
-	queue   []protocol.Event
-	dropped int
-	runs    map[string]time.Time
-	bell    chan struct{}
+	mu   sync.Mutex
+	runs map[string]time.Time // of the tasks
+	bell chan struct{}
 }
 
 func newMailbox(runs map[string]time.Time) *mailbox {
@@ -309,36 +448,11 @@ func newMailbox(runs map[string]time.Time) *mailbox {
 	return m
 }
 
-func (b *mailbox) push(e protocol.Event) {
-	b.mu.Lock()
-	if !slices.ContainsFunc(b.queue, func(q protocol.Event) bool { return q.ID == e.ID }) {
-		b.queue = append(b.queue, e)
-		if len(b.queue) > maxQueue {
-			b.queue = b.queue[1:]
-			b.dropped++
-		}
-	}
-	b.mu.Unlock()
+func (b *mailbox) ring() {
 	select {
 	case b.bell <- struct{}{}:
 	default:
 	}
-}
-
-func (b *mailbox) head() (e protocol.Event, dropped int, ok bool) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if len(b.queue) == 0 {
-		return e, 0, false
-	}
-	dropped, b.dropped = b.dropped, 0
-	return b.queue[0], dropped, true
-}
-
-func (b *mailbox) remove(id string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.queue = slices.DeleteFunc(b.queue, func(e protocol.Event) bool { return e.ID == id })
 }
 
 func (b *mailbox) taskRuns() map[string]time.Time {
@@ -358,42 +472,99 @@ func pause(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// deliver sends the events one by one, in order. An event that keeps
-// failing is given up so that the next ones arrive.
+// deliver sends the events one by one, in order. One that keeps failing,
+// or that takes the extension down each time, is set aside so that the
+// next ones arrive.
 func (b *mailbox) deliver(ctx context.Context, ses *session) {
-	log := func(line string) { ses.r.log.add(ses.r.s.Now(), "cairn", line) }
-	tries := 0
-	for {
-		e, dropped, ok := b.head()
-		if !ok {
+	s, id := ses.r.s, ses.r.ext.ID
+	log := func(line string) { ses.r.log.add(s.Now(), "cairn", line) }
+	idle := 5 * s.Timing.Poll // the bell tells sooner, except from another process
+	broken := false
+	// store repeats what the store refused: forgetting that an event was
+	// handled would send it again.
+	stored := func(f func(context.Context) error) bool {
+		for {
+			c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			err := f(c)
+			cancel()
+			if err == nil {
+				broken = false
+				return true
+			}
+			if !broken {
+				broken = true
+				log("file d'événements : " + err.Error())
+			}
+			if !pause(ctx, idle) {
+				return false
+			}
+		}
+	}
+	end := func(e store.ExtensionEvent, state, reason string) bool {
+		return stored(func(c context.Context) error {
+			return s.Store.EndEvent(c, e.Key, state, reason, s.Now().UTC().Truncate(time.Millisecond))
+		})
+	}
+	setAside := func(e store.ExtensionEvent, reason string) bool {
+		log("événement " + e.Type + " mis de côté après " + itoa(e.Tries) + " essais : " + reason)
+		return end(e, store.EventFailed, cut(reason, 400)) &&
+			stored(func(c context.Context) error {
+				_, err := s.Store.TrimEvents(c, id, store.EventFailed, maxFailed)
+				return err
+			})
+	}
+	for ctx.Err() == nil {
+		var e store.ExtensionEvent
+		found := false
+		if !stored(func(c context.Context) (err error) {
+			e, err = s.Store.NextEvent(c, id)
+			if found = err == nil; errors.Is(err, store.ErrNotFound) {
+				err = nil
+			}
+			return err
+		}) {
+			return
+		}
+		if !found {
+			t := time.NewTimer(idle)
 			select {
 			case <-ctx.Done():
-				return
 			case <-b.bell:
+			case <-t.C:
 			}
+			t.Stop()
 			continue
 		}
-		if dropped > 0 {
-			log(itoa(dropped) + " événements perdus : elle les traite trop lentement")
+		var ev protocol.Event
+		if err := json.Unmarshal([]byte(e.Body), &ev); err != nil {
+			setAside(e, "illisible : "+err.Error())
+			continue
 		}
+		// The rights may have changed while it waited.
+		if !wantsEvent(ses.m, ses.granted, e.Type) || len(Missing(e.Needs, ConsolePerms(ses.granted))) > 0 {
+			end(e, store.EventDone, "")
+			continue
+		}
+		if e.Tries >= eventTries {
+			setAside(e, "l'extension ou Cairn s'est arrêté à chaque fois pendant son traitement")
+			continue
+		}
+		if !stored(func(c context.Context) error { return s.Store.TryEvent(c, e.Key) }) {
+			return
+		}
+		e.Tries++
+		ev.Attempt = e.Tries
 		c, cancel := context.WithTimeout(ctx, eventTimeout)
-		err := ses.conn.call(c, protocol.MethodEvent, e, nil)
+		err := ses.conn.call(c, protocol.MethodEvent, ev, nil)
 		cancel()
-		if ctx.Err() != nil {
-			return // still in the queue for the next session
-		}
-		if err == nil {
-			b.remove(e.ID)
-			tries = 0
-			continue
-		}
-		if tries++; tries >= eventTries {
-			log("événement " + e.Type + " abandonné après " + itoa(tries) + " essais : " + err.Error())
-			b.remove(e.ID)
-			tries = 0
-			continue
-		}
-		if !pause(ctx, ses.r.s.Timing.Backoff<<(2*(tries-1))) { // 1, 4, 16 s
+		switch {
+		case err == nil:
+			end(e, store.EventDone, "")
+		case ctx.Err() != nil:
+			return // it stays in the queue for the next session
+		case e.Tries >= eventTries:
+			setAside(e, err.Error())
+		case !pause(ctx, s.Timing.Backoff<<(2*(e.Tries-1))): // 1, 4, 16 s
 			return
 		}
 	}

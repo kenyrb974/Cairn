@@ -27,9 +27,9 @@ var collections = []string{
 	"task_reports", "task_runs", "transfers", "users",
 }
 
-// notSaved are left out of the backups: a restore must not sign anyone in
-// again.
-var notSaved = []string{"portal_sessions"}
+// notSaved are left out of the backups: a restore must neither sign anyone
+// in again nor announce old news.
+var notSaved = []string{"extension_events", "portal_sessions"}
 
 const stagePrefix = "restauration_"
 
