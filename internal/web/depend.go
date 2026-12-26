@@ -48,6 +48,7 @@ type depend struct {
 	Servers   int
 	Customers int
 	Load      bool // short of something, or soon
+	Backup    bool // late or failed
 	Incidents int  // open
 }
 
@@ -126,10 +127,14 @@ func (ix *index) under(n core.Node, hit []core.Node) []depend {
 // on. Panel nodes without a known VM come last.
 func (ix *index) dependencies() []depend {
 	var out []depend
+	late := map[string]bool{}
+	for _, c := range ix.findCoverage(nil) {
+		late[c.Target.String()] = c.State == "failed" || c.State == "stale"
+	}
 	placed := map[string]bool{}
 	add := func(n core.Node, depth int) {
 		d, hit := ix.dependOf(n), ix.impact(n)
-		d.Depth, d.Servers, d.Customers = depth, hit.Servers, hit.Customers
+		d.Depth, d.Servers, d.Customers, d.Backup = depth, hit.Servers, hit.Customers, late[n.Ref.String()]
 		out = append(out, d)
 		placed[n.Ref.String()] = true
 	}
@@ -233,11 +238,62 @@ func (s *Server) machineData(r *http.Request, ix *index, n core.Node) impactData
 	watch := s.usageWarnings(r)
 	mark(d.Above, watch, d.Incidents)
 	mark(d.Under, watch, d.Incidents)
+	s.machineNames(r, ix, &d)
+	ix.machineBackups(&d)
 	d.Watch = warningsOf(watch, metrics.Sample{Ref: n.Ref})
 	if d.VM != nil || ix.kinds[n.Ref.Instance] == core.KindHypervisor {
 		d.Measured = s.measured(r, n.Ref)
 	}
 	return d
+}
+
+// machineNames lists the hostnames that stop with a machine, those to check
+// first. A name whose address several servers share counts when all of them
+// are on it.
+func (s *Server) machineNames(r *http.Request, ix *index, d *impactData) {
+	on := map[string]bool{d.Node.Ref.String(): true}
+	for _, n := range d.Nodes {
+		on[n.Ref.String()] = true
+	}
+	for _, row := range d.Rows {
+		on[row.Ref.String()] = true
+	}
+	carried := func(ref core.SourceRef) bool { return on[ref.String()] }
+	rows := s.hostsWhere(r, ix, func(h hostRow) bool {
+		if h.Node != nil && carried(*h.Node) || h.Server != nil && carried(*h.Server) {
+			return true
+		}
+		return h.Server == nil && len(h.Candidates) > 0 && !slices.ContainsFunc(h.Candidates, func(c core.SourceRef) bool { return !carried(c) })
+	})
+	rows = filterHosts(rows, nil)
+	d.HostTotal, d.Hosts = len(rows), rows[:min(len(rows), machineNamesMax)]
+}
+
+const machineNamesMax = 50
+
+// machineBackups lists the backups of the machine and of the VM it runs on,
+// then what is late or failed on it.
+func (ix *index) machineBackups(d *impactData) {
+	own, on := map[string]bool{d.Node.Ref.String(): true}, map[string]bool{}
+	for _, x := range d.Above {
+		own[x.Ref.String()] = true
+	}
+	for _, x := range d.Under {
+		on[x.Ref.String()] = true
+	}
+	for _, row := range d.Rows {
+		on[row.Ref.String()] = true
+	}
+	for _, c := range ix.findCoverage(nil) {
+		ref := c.Target.String()
+		if !own[ref] && !on[ref] || c.State == "uncovered" {
+			continue
+		}
+		d.Checked++
+		if own[ref] || c.State != "ok" {
+			d.Backups = append(d.Backups, c)
+		}
+	}
 }
 
 // noticeMachines reads the machines of a form or an address: known ones

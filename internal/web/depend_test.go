@@ -103,3 +103,38 @@ func TestIncidentOnMachine(t *testing.T) {
 		}
 	}
 }
+
+func TestMachineNamesAndBackups(t *testing.T) {
+	_, _, _, h := liveServer(t)
+	b := &browser{t: t, h: h}
+	b.login("ops", testPassword)
+	page := func(ref string) string {
+		t.Helper()
+		_, body := b.get("/infra/nodes/" + url.PathEscape(ref))
+		i, j := strings.Index(body, "Domaines qui mènent ici"), strings.Index(body, "E-mails à prévenir")
+		if i < 0 || j < i {
+			t.Fatalf("%s: no domain", ref)
+		}
+		return body[i:j]
+	}
+	for ref, want := range map[string]struct{ in, out string }{
+		"proxmox:pve:pve1": {"play.example.net chloe.example.net proxmox:pve:200 proxmox:pve:101 pterodactyl:eu:13", "proxmox:pve:100"},
+		"pterodactyl:eu:1": {"play.example.net modded.example.net proxmox:pve:100 pterodactyl:eu:12", "chloe.example.net proxmox:pve:101 proxmox:pve:200 pterodactyl:eu:11"},
+		"pterodactyl:eu:2": {"chloe.example.net proxmox:pve:101 pterodactyl:eu:13", "play.example.net proxmox:pve:100"},
+	} {
+		body := page(ref)
+		for _, x := range strings.Fields(want.in) {
+			if !strings.Contains(body, x) {
+				t.Errorf("%s: missing %s", ref, x)
+			}
+		}
+		for _, x := range strings.Fields(want.out) {
+			if strings.Contains(body, x+"<") {
+				t.Errorf("%s: %s should not be there", ref, x)
+			}
+		}
+	}
+	if _, body := b.get(mapPath); strings.Count(body, "Sauvegarde à vérifier") != 2 { // eu2 and backup
+		t.Error("the map does not show the late backups")
+	}
+}

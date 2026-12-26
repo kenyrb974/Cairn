@@ -21,6 +21,13 @@ type backupRow struct {
 	State      string `json:"state"` // ok, verified, failed, running
 }
 
+func (ix *index) vmURL(vm core.VM) string {
+	if vm.Template { // it runs nothing: no page
+		return "/infra/nodes?q=" + url.QueryEscape(vm.Ref.ID)
+	}
+	return "/infra/nodes/" + refURL(vm.Ref)
+}
+
 // targetName names a VM or server, with a console address.
 func (ix *index) targetName(r core.SourceRef) (string, string) {
 	if s, ok := ix.servers[r.String()]; ok {
@@ -28,7 +35,7 @@ func (ix *index) targetName(r core.SourceRef) (string, string) {
 	}
 	for _, vm := range ix.inv.VMs {
 		if vm.Ref == r {
-			return firstNonEmpty(vm.Name, "VMID "+vm.Ref.ID), "/infra/nodes?q=" + url.QueryEscape(r.ID)
+			return firstNonEmpty(vm.Name, "VMID "+vm.Ref.ID), ix.vmURL(vm)
 		}
 	}
 	return r.String(), ""

@@ -41,6 +41,10 @@ type impactData struct {
 	Watch     []metrics.Warning
 	Measured  bool
 	Incidents []noticeRow
+	Hosts     []hostRow // names that lead to it, or to a server on it
+	HostTotal int
+	Backups   []coverageRow
+	Checked   int // machines and servers whose backups are followed
 }
 
 func (ix *index) impact(n core.Node) impactData {

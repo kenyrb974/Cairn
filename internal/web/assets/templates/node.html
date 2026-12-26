@@ -52,6 +52,18 @@
   {{if $d.Under}}<div class="table-wrap"><table class="table"><thead><tr><th>Machine</th><th>Type</th><th>État</th></tr></thead><tbody>{{template "dependRows" (dict "Rows" $d.Under "Counts" false)}}</tbody></table></div>{{else}}<div class="empty"><p>Aucun node de panel reconnu ici.</p></div>{{end}}
 </section>
 {{end}}
+{{if $d.Hosts}}
+<section class="card flush">
+  <header class="card-head"><h2>Domaines qui mènent ici</h2>{{if gt $d.HostTotal (len $d.Hosts)}}<span class="muted small">Les {{len $d.Hosts}} premiers sur {{$d.HostTotal}}</span>{{else}}<span class="muted small">Ils ne répondent plus si cette machine s'arrête</span>{{end}}</header>
+  {{template "hostTable" $d.Hosts}}
+</section>
+{{end}}
+{{if $d.Checked}}
+<section class="card flush">
+  <header class="card-head"><h2>Sauvegardes</h2><span class="muted small">Celle de la machine, et celles en retard ou en échec sur ce qu'elle porte</span></header>
+  {{if $d.Backups}}{{template "coverageTable" $d.Backups}}{{else}}<div class="empty"><p>Toutes les sauvegardes suivies ici sont à jour.</p></div>{{end}}
+</section>
+{{end}}
 <section class="card">
   <header class="card-head"><h2>E-mails à prévenir</h2>{{if $d.Rows}}<a class="btn btn-ghost btn-sm" href="{{$d.CSV}}">{{icon "download"}}Télécharger en CSV</a>{{end}}</header>
   {{if $d.Emails}}

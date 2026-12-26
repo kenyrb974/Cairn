@@ -101,23 +101,3 @@
 {{end}}
 
 {{define "backupState"}}{{if eq .State "failed"}}<span class="badge badge-bad">{{if eq .Verified "failed"}}Vérification ratée{{else}}Échec{{end}}</span>{{else if eq .State "running"}}<span class="badge badge-info">En cours</span>{{else if eq .State "verified"}}<span class="badge badge-ok">{{icon "check"}}Vérifiée</span>{{else}}<span class="badge badge-ok">Réussie</span>{{end}}{{if .Protected}} <span class="badge badge-muted" title="Protégée contre la suppression">{{icon "lock"}}</span>{{end}}{{if .Encrypted}} <span class="badge badge-muted">chiffrée</span>{{end}}{{end}}
-
-{{define "coverageTable"}}
-<div class="table-wrap">
-<table class="table">
-  <thead><tr><th>VM ou serveur</th><th>Type</th><th class="num">Sauvegardes</th><th>Dernière réussie</th><th>Âge</th><th>État</th></tr></thead>
-  <tbody>
-  {{range .}}
-  <tr>
-    <td>{{if .TargetURL}}<a class="strong" href="{{.TargetURL}}">{{dash .Name}}</a>{{else}}<span class="strong">{{dash .Name}}</span>{{end}}<span class="sub">{{.Target}}</span></td>
-    <td>{{if eq .Kind "vm"}}VM{{else if eq .Kind "ct"}}Conteneur{{else}}Serveur de jeu{{end}}</td>
-    <td class="num">{{.Count}}</td>
-    <td>{{with .LastOK}}{{datetime .CreatedAt}}{{else}}<span class="muted">aucune</span>{{end}}</td>
-    <td>{{dash .Age}}<span class="sub">max {{age .MaxAge}}</span></td>
-    <td>{{if eq .State "failed"}}<span class="badge badge-bad">Dernière en échec</span>{{else if eq .State "stale"}}<span class="badge badge-warn">En retard</span>{{else}}<span class="badge badge-ok">À jour</span>{{end}}</td>
-  </tr>
-  {{end}}
-  </tbody>
-</table>
-</div>
-{{end}}

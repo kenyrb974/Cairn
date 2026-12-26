@@ -295,7 +295,8 @@ dans Réglages › Configuration › Systèmes, ou dans une variable d'environne
 Proxmox VE, et des serveurs Pterodactyl et Pelican (avec une clé client), sur un an. Rien à installer sur les machines. Voir [docs/PERFORMANCES.md](docs/PERFORMANCES.md).
 
 **Carte des dépendances.** Technique › Machines › Carte des dépendances montre quel hôte porte quelle VM, quel node et combien de clients.
-La page d'une machine dit qui prévenir si elle s'arrête, de quoi elle dépend, et les incidents déclarés autour d'elle.
+La page d'une machine dit qui prévenir si elle s'arrête, de quoi elle dépend, quels domaines mènent à elle,
+quelles sauvegardes sont en retard et quels incidents la concernent.
 
 **Place restante.** Technique › Place restante additionne la mémoire et le disque vendus sur chaque node Pterodactyl ou Pelican,
 dit combien de serveurs d'une taille donnée rentrent encore, et conseille le node du prochain.
