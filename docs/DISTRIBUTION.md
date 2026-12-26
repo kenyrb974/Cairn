@@ -60,7 +60,7 @@ montrer tes choix. N'y mets jamais de secret : les jetons se saisissent dans la 
 | `version` | Version de ta distribution, par exemple `1.2.0` |
 | `cairn` | Versions de Cairn acceptées. Facultatif, conseillé |
 | `brand` | Couleur, et images du dossier. Tout est facultatif |
-| `defaults` | Langue (`fr` ou `en`), fuseau, tâches comme dans `tasks.example.json`, et [menu](#le-menu) |
+| `defaults` | Langue (`fr` ou `en`), fuseau, tâches comme dans `tasks.example.json`, [menu](#le-menu), et `catalogues` : adresses de [catalogues d'extensions](EXTENSIONS.md#catalogues) |
 | `extensions` | Archives livrées avec la distribution |
 
 Un champ inconnu, une image refusée, un fichier hors du dossier ou une version de Cairn non prévue arrêtent Cairn au démarrage, avec

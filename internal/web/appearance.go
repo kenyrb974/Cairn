@@ -171,6 +171,7 @@ func (s *Server) distributionExport(w http.ResponseWriter, r *http.Request) {
 		def.Menu = &m
 	}
 	if s.Settings != nil {
+		def.Catalogues = s.catalogueList()
 		var err error
 		if def.Tasks, err = distribution.DefaultTasks(s.Settings.State().Tasks); err != nil {
 			s.fail(w, r, err)

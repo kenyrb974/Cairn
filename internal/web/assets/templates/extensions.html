@@ -28,7 +28,7 @@
 
 {{if $write}}
 <section class="card form-card">
-  <header class="card-head"><h2>Installer une extension</h2></header>
+  <header class="card-head"><h2>Installer une extension</h2>{{if $d.List}}<a class="btn btn-ghost btn-sm" href="/systeme/extensions/catalogue">{{icon "search"}}Voir les catalogues</a>{{end}}</header>
   {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
   <form class="form form-grid" method="post" action="/systeme/extensions" enctype="multipart/form-data">
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">

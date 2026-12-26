@@ -69,6 +69,8 @@ type Defaults struct {
 	TimeZone string          `json:"time_zone,omitempty"` // e.g. "Europe/Paris"
 	Tasks    json.RawMessage `json:"tasks,omitempty"`     // as in tasks.json
 	Menu     *settings.Menu  `json:"menu,omitempty"`      // pages hidden from the menu, and links
+	// Catalogues are the addresses of extension catalogues to offer.
+	Catalogues []string `json:"catalogues,omitempty"`
 }
 
 // Extension is an archive shipped in the folder.
@@ -211,6 +213,11 @@ func (f Defaults) check(out **tasks.Config) []error {
 			errs = append(errs, fmt.Errorf("defaults.time_zone : %w", err))
 		}
 	}
+	if clean, err := settings.CleanCatalogues(f.Catalogues); err != nil {
+		errs = append(errs, fmt.Errorf("defaults.catalogues : %w", err))
+	} else {
+		f.Catalogues = clean
+	}
 	if f.Menu != nil {
 		if err := f.Menu.Validate(); err != nil {
 			errs = append(errs, fmt.Errorf("defaults.menu : %w Pages qui peuvent être cachées : %s", err, strings.Join(settings.MenuKeys, ", ")))
@@ -274,6 +281,14 @@ func (d *Distribution) Tasks() *tasks.Config {
 	}
 	c := *d.tasks
 	return &c
+}
+
+// Catalogues are those it offers until the console sets its own.
+func (d *Distribution) Catalogues() []string {
+	if d == nil {
+		return nil
+	}
+	return d.Defaults.Catalogues
 }
 
 // Menu is the one it sets, empty without any.

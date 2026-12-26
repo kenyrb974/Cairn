@@ -42,6 +42,37 @@ Elle démarre quand tu l'approuves, en entier ou pas du tout : `cairn extensions
 Une extension sans signature est refusée, sauf si tu l'acceptes (`-allow-unsigned`, ou la case de la console).
 Une signature prouve que deux versions viennent du même auteur ; pour savoir qui il est, compare l'empreinte affichée avec celle qu'il publie.
 
+## Catalogues
+
+Un catalogue est une liste d'extensions qu'un auteur ou un hébergeur publie à une adresse https publique. Cairn n'en fournit aucun.
+Dans la console : Réglages, Extensions, « Voir les catalogues ». Ajoute une adresse, puis clique sur « Lire les catalogues » : Cairn ne les lit jamais tout seul.
+
+« Installer » prend la dernière version publiée sur GitHub et la **refuse si elle n'est pas signée par la clé du catalogue**.
+Ensuite, rien ne change : l'extension reste éteinte jusqu'à ce que tu approuves ce qu'elle demande.
+
+Pour publier le tien, mets ce fichier à une adresse https :
+
+```json
+{
+  "schema": 1,
+  "name": "Extensions d'exemple",
+  "extensions": [
+    {
+      "id": "org.exemple.outil",
+      "name": "Outil",
+      "description": "Ce qu'elle fait, en une phrase.",
+      "author": "Exemple",
+      "repository": "proprietaire/depot",
+      "key": "clé publique, la valeur « key » du fichier .sig"
+    }
+  ]
+}
+```
+
+`cairn extensions validate catalogue.json` le vérifie. Limites : 500 extensions, 512 Ko, dépôts GitHub publics seulement.
+Le catalogue lui-même n'est pas signé : qui contrôle son adresse choisit les clés. N'ajoute que ceux en qui tu as confiance.
+Une extension privée se livre plutôt avec une [distribution](DISTRIBUTION.md#extensions-livrées).
+
 ## Commandes
 
 | Commande | Effet |
@@ -60,7 +91,7 @@ Une signature prouve que deux versions viennent du même auteur ; pour savoir qu
 | `... rollback <id>` | revient à la version précédente ; `-restore-data` remet aussi ses données |
 | `... uninstall <id>` | efface programme, réglages, données et journal |
 | `... logs <id>` | dernières lignes du journal |
-| `... validate <chemin>` | vérifie un dossier ou une archive sans l'installer |
+| `... validate <chemin>` | vérifie un dossier, une archive ou un catalogue `.json`, sans rien installer |
 | `... keygen <fichier>`, `... pack <dossier>` | pour les auteurs : clé de signature, archive |
 
 Lance-les avec le même compte et le même environnement que `cairn web`. Chaque changement est écrit dans le journal d'audit.
