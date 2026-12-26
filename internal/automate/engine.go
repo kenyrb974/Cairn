@@ -42,6 +42,8 @@ type Engine struct {
 	// Samples gives the last readings of the machines (nil: nothing
 	// measures them, and the triggers that need it are not offered).
 	Samples func(context.Context) ([]Sample, error)
+	// Metrics are the values that Samples can give.
+	Metrics []string
 	// Channels names the alert channels that work; Send writes to one.
 	Channels func() []string
 	Send     func(ctx context.Context, channel string, m Message) error
@@ -100,7 +102,9 @@ func (e *Engine) init() {
 }
 
 // Offered reports whether a trigger can work here.
-func (e *Engine) Offered(t Trigger) bool { return t.Metric == "" || e.Samples != nil }
+func (e *Engine) Offered(t Trigger) bool {
+	return t.Metric == "" || e.Samples != nil && (t.Metric == anyMetric || slices.Contains(e.Metrics, t.Metric))
+}
 
 // Wake asks for a pass now: a rule changed.
 func (e *Engine) Wake() {

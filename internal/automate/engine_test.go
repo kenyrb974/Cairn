@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
@@ -292,9 +293,108 @@ func TestSilentMachine(t *testing.T) {
 	b.samples = []Sample{{Ref: "agent::1", Name: "n1", Metric: "cpu_percent", Value: 3, At: b.now.Add(-time.Hour)}}
 	b.e.Pass(context.Background()) // Cairn just started: it may be the one that was away
 	b.want()
-	b.now = b.now.Add(4 * time.Minute)
+	b.now = b.now.Add(16 * time.Minute)
 	b.e.Pass(context.Background())
-	b.want("mail|Règle|n1 : aucune mesure depuis 64 min")
+	b.want("mail|Règle|n1 : aucune mesure depuis 76 min")
+}
+
+// Measures come every five minutes: one that is missing is neither a
+// silence nor a new start.
+func TestMissedMeasure(t *testing.T) {
+	b := newBench(t)
+	b.rule(Rule{ID: "mem", Name: "RAM", Trigger: "machine_memory", Threshold: 90, Minutes: 15, Channels: []string{"mail"}})
+	b.rule(Rule{ID: "mute", Name: "Muette", Trigger: "machine_silent", Channels: []string{"mail"}})
+	b.ram(0, 95)
+	b.ram(5*time.Minute, 95)
+	for range 9 {
+		b.now = b.now.Add(time.Minute)
+		b.e.Pass(context.Background())
+	}
+	b.want()
+	b.ram(time.Minute, 95) // ten minutes after the last one
+	b.want("mail|RAM|n1 : mémoire 95 % (seuil 90 %), depuis 15 min")
+	b.now = b.now.Add(15 * time.Minute)
+	b.e.Pass(context.Background())
+	b.want("mail|Muette|n1 : aucune mesure depuis 15 min")
+}
+
+func TestFromUsage(t *testing.T) {
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	v := func(x float64) *float64 { return &x }
+	ref := func(id string) core.SourceRef { return core.SourceRef{System: "proxmox", Instance: "pve", ID: id} }
+	st := usageStore{
+		{Ref: ref("pve1"), Kind: core.UsageNode, Name: "pve1", At: now, CPU: v(12), Memory: v(93), Disk: v(40), CPUTemp: v(61), DiskTemp: v(38)},
+		{Ref: ref("100"), Kind: core.UsageVM, Name: "eu1", Host: "pve1", At: now.Add(-time.Hour), CPU: v(5), Memory: v(99)},
+		{Ref: ref("101"), Kind: core.UsageContainer, Name: "web", Host: "pve1", At: now.Add(-time.Hour), Memory: v(20)},
+		{Ref: ref("storage/pve1/local"), Kind: core.UsageStorage, Name: "local", Host: "pve1", At: now.Add(-time.Hour), Disk: v(91)},
+		{Ref: core.SourceRef{System: "pterodactyl", Instance: "eu", ID: "1"}, Kind: core.UsageServer, Name: "survie", At: now, CPU: v(100)},
+	}
+	list, err := FromUsage(st, func() time.Time { return now })(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range list {
+		if !slices.Contains(UsageMetrics, s.Metric) {
+			t.Errorf("%s is not announced", s.Metric)
+		}
+		got = append(got, s.Name+" "+s.Metric)
+	}
+	want := []string{"pve1 memory_percent", "pve1 cpu_percent", "pve1 disk_percent", "pve1 temperature_c", "pve1 disk_temperature_c", "eu1 (pve1) cpu_percent", "web (pve1) memory_percent", "local (pve1) disk_percent"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+
+	// Silence: the storage is no machine, and the container was removed.
+	inv := &core.Inventory{CollectedAt: now, Sources: []core.SourceInfo{{Name: "pve", OK: true}},
+		Nodes: []core.Node{{Ref: ref("pve1")}}, VMs: []core.VM{{Ref: ref("100")}}}
+	tr, _ := TriggerByID("machine_silent")
+	silent := func() (out []string) {
+		facts, _ := facts(&Rule{}, tr, inv, list, now)
+		for _, f := range facts {
+			if f.on {
+				out = append(out, f.name)
+			}
+		}
+		return
+	}
+	if got := silent(); !slices.Equal(got, []string{"eu1 (pve1)"}) {
+		t.Errorf("silent: %q", got)
+	}
+	inv.Sources[0].OK = false // nothing says that the container is gone
+	if got := silent(); !slices.Equal(got, []string{"eu1 (pve1)", "web (pve1)"}) {
+		t.Errorf("silent, source down: %q", got)
+	}
+}
+
+func TestOffered(t *testing.T) {
+	samples := func(context.Context) ([]Sample, error) { return nil, nil }
+	for _, x := range []struct {
+		e       *Engine
+		trigger string
+		want    bool
+	}{
+		{&Engine{}, "node_down", true}, {&Engine{}, "machine_memory", false}, {&Engine{}, "machine_silent", false},
+		{&Engine{Samples: samples, Metrics: UsageMetrics}, "machine_memory", true},
+		{&Engine{Samples: samples, Metrics: UsageMetrics}, "machine_silent", true},
+		{&Engine{Samples: samples, Metrics: UsageMetrics}, "machine_temperature", true},
+		{&Engine{Samples: samples, Metrics: []string{"cpu_percent"}}, "machine_temperature", false},
+	} {
+		tr, _ := TriggerByID(x.trigger)
+		if got := x.e.Offered(tr); got != x.want {
+			t.Errorf("%s: %v", x.trigger, got)
+		}
+	}
+}
+
+type usageStore []metrics.Sample
+
+func (u usageStore) SaveUsage(context.Context, []metrics.Sample) error { return nil }
+func (u usageStore) UsageNow(context.Context, time.Time) ([]metrics.Sample, error) {
+	return u, nil
+}
+func (u usageStore) UsageHistory(context.Context, string, time.Time, bool) ([]metrics.Point, error) {
+	return nil, nil
 }
 
 func TestHours(t *testing.T) {

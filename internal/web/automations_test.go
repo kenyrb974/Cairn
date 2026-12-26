@@ -22,6 +22,7 @@ func withAutomations(t testing.TB, s *Server, st *memory.Store) *[]string {
 	sent := &[]string{}
 	s.Automations = &automate.Engine{Store: st, Inventory: st.LatestInventory, Loc: s.Loc, Now: s.Now, Issue: RuleText,
 		Channels: func() []string { return []string{"discord-equipe", "mail"} },
+		Metrics:  []string{"memory_percent", "cpu_percent", "disk_percent", "temperature_c", "disk_temperature_c"},
 		Samples: func(context.Context) ([]automate.Sample, error) {
 			return []automate.Sample{{Ref: "proxmox:pve:pve1", Name: "pve1", Metric: "memory_percent", Value: 93.2, At: s.Now()}}, nil
 		},
@@ -216,17 +217,13 @@ func demoAutomations(t testing.TB, s *Server, st *memory.Store) {
 	ctx := context.Background()
 	s.Automations = &automate.Engine{Store: st, Inventory: st.LatestInventory, Loc: s.Loc, Logf: s.Logf, Issue: RuleText,
 		Channels: func() []string { return []string{"discord-equipe", "telegram-astreinte"} },
-		Samples: func(context.Context) ([]automate.Sample, error) {
-			var out []automate.Sample
-			for _, m := range []struct {
-				ref, name           string
-				mem, cpu, disk, hot float64
-			}{{"proxmox:pve:pve1", "pve1", 93, 41, 72, 58}, {"pterodactyl:eu:1", "eu1", 88, 63, 81, 66}, {"pterodactyl:eu:2", "eu2", 47, 22, 35, 51}} {
-				for metric, v := range map[string]float64{"memory_percent": m.mem, "cpu_percent": m.cpu, "disk_percent": m.disk, "temperature_c": m.hot} {
-					out = append(out, automate.Sample{Ref: m.ref, Name: m.name, Metric: metric, Value: v, At: time.Now()})
-				}
+		Metrics:  automate.UsageMetrics,
+		Samples: func(ctx context.Context) ([]automate.Sample, error) { // those of demoUsage, as if just read
+			list, err := automate.FromUsage(st, time.Now)(ctx)
+			for i := range list {
+				list[i].At = time.Now()
 			}
-			return out, nil
+			return list, err
 		},
 		Send: func(context.Context, string, automate.Message) error { return nil }}
 	now := time.Now().UTC()
@@ -254,4 +251,24 @@ func demoAutomations(t testing.TB, s *Server, st *memory.Store) {
 		}
 	}
 	go s.Automations.Run(ctx)
+}
+
+// With the measures that Cairn keeps, a rule on the memory of a machine can
+// be made.
+func TestAutomationsOnUsage(t *testing.T) {
+	s, st, _, h := liveServer(t)
+	withAutomations(t, s, st)
+	demoUsage(t, st, s.Now())
+	s.Automations.Samples, s.Automations.Metrics = automate.FromUsage(st, s.Now), automate.UsageMetrics
+	b := &browser{t: t, h: h}
+	b.login("keny", testPassword)
+	_, body := b.get(automationsPath)
+	if !strings.Contains(body, "quand=machine_memory") || !strings.Contains(body, "quand=machine_silent") || !strings.Contains(body, "quand=machine_disk_temperature") {
+		t.Error("triggers offered")
+	}
+	p := automationsPath + "/nouvelle?quand=machine_memory"
+	_, body = b.post(p, automationsPath+"/nouvelle", url.Values{"quand": {"machine_memory"}, "name": {"RAM"}, "threshold": {"1"}, "mode": {"on"}, "where": {"all"}, "day": {"1"}, "try": {"1"}})
+	if !strings.Contains(body, "pve1 : mémoire") || !strings.Contains(body, "toutes les 5 minutes") || !strings.Contains(body, "machines saturées") {
+		t.Error("trial")
+	}
 }

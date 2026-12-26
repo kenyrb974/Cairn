@@ -17,7 +17,7 @@ Elle ne touche ni aux serveurs, ni aux clients, ni à la facturation. La page de
 
 | Quand | D'où vient l'information |
 |---|---|
-| Mémoire, processeur, disque ou température d'une machine ; machine qui ne donne plus de mesures | la surveillance des machines, si elle est en place : sinon ces choix ne sont pas proposés |
+| Mémoire, processeur, disque ou température d'une machine ; machine qui ne donne plus de mesures | mesures prises toutes les 5 minutes ([PERFORMANCES.md](PERFORMANCES.md)) |
 | Machine arrêtée, machine virtuelle arrêtée | dernière lecture de l'hyperviseur |
 | Mémoire ou disque vendus proches de la limite, peu de ports libres | dernière lecture du panel |
 | Système qui ne répond plus, tunnel coupé | dernière lecture |
@@ -25,9 +25,15 @@ Elle ne touche ni aux serveurs, ni aux clients, ni à la facturation. La page de
 
 La mémoire **vendue** est ce que tu as promis à tes clients. La mémoire **utilisée** est ce que la machine occupe vraiment.
 
+Pour les mesures, une « machine » est un hôte, une VM ou un conteneur. Un stockage compte aussi pour le disque. Les serveurs de panel n'y sont pas :
+un client qui utilise tout ce qu'il a acheté n'est pas une panne. La mémoire d'une VM non plus, car Proxmox y compte le cache du système.
+Les températures du processeur et des disques demandent l'[agent](AGENT.md) : sans lui, la règle n'a rien à regarder, et l'essai le montre.
+
 ## Conditions et envoi
 
-- **Durée** : elle se compte entre deux mesures, pas depuis l'enregistrement. Une mesure de plus de 10 minutes ne déclenche rien et n'annonce aucun retour à la normale.
+- **Durée** : elle se compte entre deux mesures, pas depuis l'enregistrement. Cairn mesure toutes les 5 minutes : une durée plus courte ne prévient pas plus vite, et une mesure manquée ne remet pas le compte à zéro. Une mesure de plus de 15 minutes ne déclenche rien et n'annonce aucun retour à la normale.
+- **Machine muette** : sans mesure depuis 15 minutes, puis pendant la durée choisie. Une VM arrêtée exprès en fait partie. Une machine retirée de Proxmox n'est plus suivie dès la lecture suivante.
+  Au démarrage, Cairn attend 15 minutes avant de juger. Après 8 jours sans mesure, la machine est oubliée.
 - **Heures et jours** : pour un état qui dure, Cairn attend la reprise et prévient si le problème est toujours là. Un événement survenu en dehors est ignoré.
 - **Rappel et retour à la normale** : facultatifs, pour les états qui durent.
 - **Plusieurs objets** : ce qui est remarqué au même moment part en un seul message.
