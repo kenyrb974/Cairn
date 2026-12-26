@@ -106,7 +106,7 @@ func withExtensionManager(t testing.TB, s *Server, st *memory.Store) {
 	s.Extensions = &extension.Admin{Store: st, Dir: filepath.Join(t.TempDir(), "ext"), Version: "0.3.0", Secrets: box}
 	timing := extension.DefaultTiming
 	timing.Poll, timing.Trial, timing.Stop = 50*time.Millisecond, 300*time.Millisecond, time.Second
-	s.Running = &extension.Supervisor{Store: st, Dir: s.Extensions.Dir, Version: "0.3.0", Secrets: box, Zone: "Europe/Paris", Timing: timing,
+	s.Running = &extension.Supervisor{Store: st, Dir: s.Extensions.Dir, Version: "0.3.0", Secrets: box, Zone: "Europe/Paris", Timing: timing, Portal: st,
 		Logf: func(string, ...any) {}, AllowUnconfined: runtime.GOOS == "windows"}
 	s.Extensions.Wake, s.Extensions.Cut = s.Running.Wake, s.Running.Cut
 	ctx, cancel := context.WithCancel(context.Background())
@@ -646,5 +646,19 @@ func demoExtension(t *testing.T, s *Server, st *memory.Store) {
 	}
 	if err := s.Extensions.Enable(t.Context(), "demo", exampleID, in.Manifest.Version, in.Manifest.Permissions); err != nil {
 		t.Fatal(err)
+	}
+	if s.Distribution == nil {
+		return
+	}
+	// The author of a distribution comes to see their extensions at work.
+	list, err := s.Distribution.Check("dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Distribution.Install(t.Context(), s.Extensions, t.Logf)
+	for _, m := range list {
+		if err := s.Extensions.Enable(t.Context(), "demo", m.ID, m.Version, m.Permissions); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

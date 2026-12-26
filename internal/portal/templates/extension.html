@@ -6,9 +6,9 @@
 {{else if eq .Type "notice"}}<div class="banner banner-{{extTone .Tone}} inline">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>{{.Text}}</div></div>
 {{else if eq .Type "stats"}}<dl class="facts">{{range .Stats}}<div><dt>{{.Label}}</dt><dd class="big{{with .Tone}} tone-{{extTone .}}{{end}}">{{.Value}}</dd></div>{{end}}</dl>
 {{else if eq .Type "list"}}<ul class="list">{{range .Items}}<li><span class="list-main">{{.}}</span></li>{{end}}</ul>
-{{else if eq .Type "table"}}<div class="table-wrap"><table class="table">
+{{else if eq .Type "table"}}<div class="table-wrap"><table class="table table-cards">{{$columns := .Columns}}
   <thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
-  <tbody>{{range .Rows}}<tr>{{range .}}<td class="wrap">{{.}}</td>{{end}}</tr>{{end}}</tbody>
+  <tbody>{{range .Rows}}<tr>{{range $i, $cell := .}}<td{{if $i}} data-label="{{index $columns $i}}"{{end}} class="wrap">{{$cell}}</td>{{end}}</tr>{{end}}</tbody>
 </table></div>{{end}}
 {{end}}
 </section>
