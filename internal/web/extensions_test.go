@@ -248,6 +248,67 @@ func checkExampleForm(t *testing.T, s *Server, st *memory.Store, h http.Handler,
 	}
 }
 
+// checkExampleHook makes the address in the console, and writes to it from
+// outside: without a session.
+func checkExampleHook(t *testing.T, st *memory.Store, h http.Handler, b *browser) {
+	t.Helper()
+	const page = extensionsPath + "/" + exampleID
+	if _, body := b.get(page); !strings.Contains(body, "Un logiciel qui envoie des notes") || !strings.Contains(body, "Créer l'adresse") {
+		t.Fatal("no address to create")
+	}
+	if res, _ := b.post(page, page+"/adresse", url.Values{"nom": {"note"}}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("create: %d", res.StatusCode)
+	}
+	_, body := b.get(page)
+	path := regexp.MustCompile(`/hooks/org\.cairn\.example/note/[\w-]{43}`).FindString(body)
+	if path == "" {
+		t.Fatal("the address is not shown")
+	}
+	if _, body := b.get(page); strings.Contains(body, path) {
+		t.Error("the address is shown twice")
+	}
+	send := func(method, path, body string) int {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
+		if len(w.Result().Cookies()) > 0 {
+			t.Error("a cookie for a program")
+		}
+		return w.Code
+	}
+	const message = `{"text":"<i>venu d'ailleurs</i>"}`
+	for _, c := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{"POST", path, message, http.StatusNoContent},
+		{"POST", "/admin" + path, message, http.StatusNoContent},
+		{"POST", path + "x", message, http.StatusNotFound},
+		{"POST", strings.Replace(path, "/note/", "/autre/", 1), message, http.StatusNotFound},
+		{"POST", strings.Replace(path, "example", "nothing", 1), message, http.StatusNotFound},
+		{"POST", path, "\xff", http.StatusUnsupportedMediaType},
+		{"POST", path, strings.Repeat("x", extension.MaxHookBody+1), http.StatusRequestEntityTooLarge},
+	} {
+		if got := send(c.method, c.path, c.body); got != c.want {
+			t.Errorf("%s %.60s: %d, not %d", c.method, c.path, got, c.want)
+		}
+	}
+	if got := send("GET", path, ""); got == http.StatusNoContent {
+		t.Error("read with GET")
+	}
+	if _, body := b.get("/extensions/" + exampleID + "/notes"); !strings.Contains(body, "&lt;i&gt;venu d&#39;ailleurs") {
+		t.Error("the message did not become a note")
+	}
+	if strings.Contains(auditText(t, st), path[len(path)-43:]) {
+		t.Error("the audit log holds the secret")
+	}
+	if res, _ := b.post(page, page+"/fermer-adresse", url.Values{"nom": {"note"}}); res.StatusCode != http.StatusSeeOther {
+		t.Errorf("close: %d", res.StatusCode)
+	}
+	if got := send("POST", path, message); got != http.StatusNotFound {
+		t.Errorf("closed: %d", got)
+	}
+}
+
 func TestExtensionFromTheConsole(t *testing.T) {
 	needSandbox(t)
 	s, st, _, h := liveServer(t)
@@ -311,6 +372,7 @@ func TestExtensionFromTheConsole(t *testing.T) {
 	}
 
 	checkExampleForm(t, s, st, h, b)
+	checkExampleHook(t, st, h, b)
 
 	// Settings.
 	b.post(page, page+"/reglages", url.Values{"reglage.greeting": {"<b>Salut</b>"}, "reglage.max_suspended": {"0"}})
@@ -431,7 +493,7 @@ func TestExtensionPagesInEnglish(t *testing.T) {
 	s.Lang = "en"
 	withExtensionManager(t, s, st)
 	raw, _ := exampleArchive(t, func(m map[string]any) {
-		m["name"], m["description"], m["config"] = "Sample", "Sample", []any{map[string]any{"key": "k", "label": "Key", "type": "secret"}}
+		m["config"] = append(m["config"].([]any), map[string]any{"key": "k", "label": "Key", "type": "secret"})
 	})
 	b := &browser{t: t, h: h}
 	b.login("keny", testPassword)

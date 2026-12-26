@@ -37,6 +37,7 @@ var methodPerm = map[string]string{
 	protocol.MethodIssuesList:    PermIssues,
 	protocol.MethodAlertPublish:  PermAlerts,
 	protocol.MethodPropose:       PermPropose,
+	protocol.MethodPublish:       PermPublish,
 	protocol.MethodProposals:     PermPropose,
 	protocol.MethodInventoryList: "", // depends on the kind, see kindPerm
 	protocol.MethodFetch:         "", // depends on the address, see fetch
@@ -106,6 +107,15 @@ func (ses *session) handle(ctx context.Context, m *protocol.Message) (any, *prot
 			return nil, err
 		}
 		return struct{}{}, ses.publishAlert(ctx, p)
+	case protocol.MethodPublish:
+		var p protocol.PublishParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		if err := ses.publishEvent(p); err != nil {
+			return nil, err
+		}
+		return struct{}{}, nil
 	case protocol.MethodPropose:
 		var p protocol.ProposeParams
 		if err := decode(&p); err != nil {

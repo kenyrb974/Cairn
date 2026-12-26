@@ -28,6 +28,8 @@ de son manifeste, si elle a `events:subscribe` **et** la permission du domaine c
 
 Les formes `Source`, `Server`, `Node`... sont dans [`sdk/protocol`](../sdk/protocol/protocol.go).
 
+Le type `org.exemple.boutique:order.paid` vient d'une autre extension : voir [Parler à une autre extension](EXTENSION-SDK.md#parler-à-une-autre-extension). `source` est alors son identifiant.
+
 ## À savoir
 
 - **Délai** : un événement arrive au rythme des inventaires (toutes les 15 minutes par défaut, réglable dans Tâches automatiques), pas à la seconde. `time` est la date de l'inventaire qui l'a montré.

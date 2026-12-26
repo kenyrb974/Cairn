@@ -72,6 +72,8 @@ ne l'affiche pas et ne la mets pas dans un dépôt. Publier une version sur GitH
 | Événements | `internal/extension/events.go` |
 | Contrôle des pages et des droits de qui regarde | `internal/extension/view.go`, `internal/web/extensions.go` |
 | Formulaires | `internal/extension/form.go`, `extensionForm` dans `internal/web/extensions.go` |
+| Webhooks et événements entre extensions | `internal/extension/hook.go`, `extensionHook` dans `internal/web/extensions.go` |
+| Traductions du manifeste | `internal/extension/translate.go` |
 | Page d'un client, dans l'espace client | `internal/extension/portal.go`, `internal/portal/extension.go` |
 | Requêtes sortantes | `internal/extension/fetch.go` |
 | Archives et signatures | `internal/extension/archive.go`, `internal/extension/pack.go` |

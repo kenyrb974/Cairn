@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/extension/sandbox"
@@ -130,7 +131,7 @@ func extensionTone(state string) string {
 	return "muted"
 }
 
-func (s *Server) extensionRow(e store.Extension, st store.ExtensionStatus) (extensionRow, error) {
+func (s *Server) extensionRow(e store.Extension, st store.ExtensionStatus, lang string) (extensionRow, error) {
 	m, err := extension.ManifestOf(e, e.Version)
 	if err != nil {
 		return extensionRow{}, err
@@ -138,11 +139,13 @@ func (s *Server) extensionRow(e store.Extension, st store.ExtensionStatus) (exte
 	now := time.Now() // like the supervisor, not the clock of the demo
 	state := extension.StateOf(e, st, now)
 	up := s.extUpdates.of(e)
-	return extensionRow{Extension: e, Manifest: m, Status: st, Alive: extension.Alive(st, now), State: extension.StateLabel(state),
+	return extensionRow{Extension: e, Manifest: m.In(lang), Status: st, Alive: extension.Alive(st, now), State: extension.StateLabel(state),
 		Tone: extensionTone(state), Update: up.rel, Checked: up.err}, nil
 }
 
-func (s *Server) extensionRows(ctx context.Context) ([]extensionRow, error) {
+// extensionRows lists the installed extensions, with their texts in a
+// language ("": as written).
+func (s *Server) extensionRows(ctx context.Context, lang string) ([]extensionRow, error) {
 	if s.Extensions == nil {
 		return nil, nil
 	}
@@ -156,7 +159,7 @@ func (s *Server) extensionRows(ctx context.Context) ([]extensionRow, error) {
 	}
 	var out []extensionRow
 	for _, e := range list {
-		row, err := s.extensionRow(e, sts[e.ID])
+		row, err := s.extensionRow(e, sts[e.ID], lang)
 		if err != nil {
 			s.Logf("web: extension %s: %v", e.ID, err)
 			continue
@@ -171,7 +174,7 @@ func (s *Server) extensions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) showExtensions(w http.ResponseWriter, r *http.Request, status int, repo, problem string) {
-	rows, err := s.extensionRows(r.Context())
+	rows, err := s.extensionRows(r.Context(), s.langOf(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -296,6 +299,11 @@ type settingRow struct {
 	Set   bool
 }
 
+type hookRow struct {
+	extension.HookDecl
+	Open bool // it has an address
+}
+
 type extensionData struct {
 	extensionRow
 	Permissions []permissionRow
@@ -308,6 +316,7 @@ type extensionData struct {
 	CPUMax      int
 	Logs        []string
 	UsedBy      []string
+	Hooks       []hookRow
 	DataCopy    bool // a rollback can restore the data
 	Error       string
 	// Approval only: the version to approve and exactly what it asks for.
@@ -315,8 +324,8 @@ type extensionData struct {
 	Asked   []string
 }
 
-func (s *Server) extensionData(ctx context.Context, id string) (*extensionData, error) {
-	rows, err := s.extensionRows(ctx)
+func (s *Server) extensionData(ctx context.Context, id, lang string) (*extensionData, error) {
+	rows, err := s.extensionRows(ctx, lang)
 	if err != nil {
 		return nil, err
 	}
@@ -332,13 +341,16 @@ func (s *Server) extensionData(ctx context.Context, id string) (*extensionData, 
 	d.MemoryMax, d.CPUMax = m.MemoryBytes(), m.CPUPercent()
 	d.DataCopy = d.Previous != "" && s.Extensions.HasDataCopy(d.Extension)
 	d.ask(m, nil)
+	for _, x := range m.Webhooks {
+		d.Hooks = append(d.Hooks, hookRow{x, d.Extension.Hooks[x.Name] != ""})
+	}
 	settings := m
 	if d.Pending != "" {
 		if settings, err = extension.ManifestOf(d.Extension, d.Pending); err != nil {
 			return nil, err
 		}
 	}
-	for _, f := range settings.Config {
+	for _, f := range settings.In(lang).Config {
 		row := settingRow{ConfigField: f, Set: d.Config[f.Key] != ""}
 		if f.Type != "secret" {
 			row.Value = cmp.Or(d.Config[f.Key], f.Default)
@@ -366,7 +378,7 @@ func (d *extensionData) ask(m *extension.Manifest, had []string) {
 }
 
 func (s *Server) loadExtension(w http.ResponseWriter, r *http.Request) *extensionData {
-	d, err := s.extensionData(r.Context(), r.PathValue("id"))
+	d, err := s.extensionData(r.Context(), r.PathValue("id"), s.langOf(r))
 	if errors.Is(err, store.ErrNotFound) {
 		s.notFound(w, r)
 		return nil
@@ -424,10 +436,10 @@ func (s *Server) showApproval(w http.ResponseWriter, r *http.Request, status int
 			s.fail(w, r, err)
 			return
 		}
-		d.Approve, d.Manifest = d.Pending, m
+		d.Approve, d.Manifest = d.Pending, m.In(s.langOf(r))
 		d.Package, _ = extension.Package(d.Extension, d.Pending)
 		d.Fingerprint = extension.KeyFingerprint(d.Package.SignedBy)
-		d.ask(m, d.Granted)
+		d.ask(d.Manifest, d.Granted)
 	}
 	d.Asked = d.Manifest.Permissions
 	s.renderExtension(w, r, status, "extension_approve", d)
@@ -497,6 +509,23 @@ func (s *Server) extensionAct(w http.ResponseWriter, r *http.Request) {
 			values[f.Key] = v
 		}
 		err, done = a.Configure(ctx, actor, id, values), "Réglages enregistrés."
+	case "adresse":
+		name := r.PostFormValue("nom")
+		token, herr := a.NewHook(ctx, actor, id, name)
+		if herr != nil {
+			err = herr
+			break
+		}
+		scheme := "http"
+		if s.secure(r) {
+			scheme = "https"
+		}
+		s.notify(r, &flash{Tone: "ok", Title: "Adresse créée. Copie-la maintenant dans l'autre logiciel : elle ne sera plus jamais affichée.",
+			Secret: scheme + "://" + r.Host + mountOf(r) + "/hooks/" + id + "/" + name + "/" + token})
+		http.Redirect(w, r, to+"#adresses", http.StatusSeeOther)
+		return
+	case "fermer-adresse":
+		err, done = a.RemoveHook(ctx, actor, id, r.PostFormValue("nom")), "Adresse fermée : ce qui y arrive est refusé."
 	case "desinstaller":
 		if strings.TrimSpace(r.PostFormValue("confirm")) != id {
 			err = errors.New("retape l'identifiant de l'extension pour confirmer")
@@ -518,18 +547,18 @@ func (s *Server) extensionAct(w http.ResponseWriter, r *http.Request) {
 // --- pages and blocks of the extensions ----------------------------------------------
 
 // screens lists what the running extensions show to this account.
-func (s *Server) screens(v *viewer) []extension.Screen {
+func (s *Server) screens(v *viewer, lang string) []extension.Screen {
 	if s.Running == nil || v == nil {
 		return nil
 	}
-	return slices.DeleteFunc(s.Running.Screens(), func(sc extension.Screen) bool {
+	return slices.DeleteFunc(s.Running.Screens(lang), func(sc extension.Screen) bool {
 		return slices.ContainsFunc(sc.Needs, func(p string) bool { return !v.CanRead(p) })
 	})
 }
 
-func (s *Server) extensionNav(v *viewer) []navItem {
+func (s *Server) extensionNav(v *viewer, lang string) []navItem {
 	var out []navItem
-	for _, sc := range s.screens(v) {
+	for _, sc := range s.screens(v, lang) {
 		if sc.Menu == "" {
 			continue
 		}
@@ -561,7 +590,7 @@ type extensionFormData struct {
 // It answers the request itself when there is none.
 func (s *Server) screenOf(w http.ResponseWriter, r *http.Request) (extension.Screen, bool) {
 	id := r.PathValue("id")
-	for _, sc := range s.screens(viewerOf(r)) {
+	for _, sc := range s.screens(viewerOf(r), s.langOf(r)) {
 		if sc.ID == id && sc.Menu != "" {
 			return sc, true
 		}
@@ -717,7 +746,7 @@ type extensionWidget struct {
 // leaves its own block empty.
 func (s *Server) widgets(r *http.Request) []extensionWidget {
 	var out []extensionWidget
-	for _, sc := range s.screens(viewerOf(r)) {
+	for _, sc := range s.screens(viewerOf(r), s.langOf(r)) {
 		if sc.Widget != "" {
 			out = append(out, extensionWidget{extensionScreenData: extensionScreenData{ID: sc.ID, Name: sc.Name}, Title: sc.Widget, Page: sc.Menu != ""})
 		}
@@ -762,7 +791,7 @@ func (row extensionRow) out() extensionOut {
 }
 
 func (s *Server) apiExtensions(w http.ResponseWriter, r *http.Request, _ *apiCall) {
-	rows, err := s.extensionRows(r.Context())
+	rows, err := s.extensionRows(r.Context(), "")
 	if err != nil {
 		s.Logf("api: extensions: %v", err)
 		apiFail(w, r, http.StatusServiceUnavailable, "unavailable", "extensions indisponibles")
@@ -772,7 +801,7 @@ func (s *Server) apiExtensions(w http.ResponseWriter, r *http.Request, _ *apiCal
 }
 
 func (s *Server) apiExtension(w http.ResponseWriter, r *http.Request, _ *apiCall) {
-	rows, err := s.extensionRows(r.Context())
+	rows, err := s.extensionRows(r.Context(), "")
 	if err != nil {
 		s.Logf("api: extensions: %v", err)
 		apiFail(w, r, http.StatusServiceUnavailable, "unavailable", "extensions indisponibles")
@@ -814,6 +843,46 @@ func (s *Server) apiExtensionData(w http.ResponseWriter, r *http.Request, c *api
 	default:
 		s.Logf("api: extension %s: %v", id, err)
 		apiFail(w, r, http.StatusBadGateway, "extension_error", "l'extension n'a pas pu répondre")
+	}
+}
+
+// extensionHook receives a message for an extension, outside the console:
+// no session, no cookie. The errors say nothing about what exists.
+func (s *Server) extensionHook(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if s.Running == nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if !s.limiter.allow("hook:"+s.clientIP(r), s.Now()) {
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "too many requests", http.StatusTooManyRequests)
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, extension.MaxHookBody))
+	if err != nil {
+		http.Error(w, "message too large, or cut", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if !utf8.Valid(body) {
+		http.Error(w, "text expected, in UTF-8", http.StatusUnsupportedMediaType)
+		return
+	}
+	id := r.PathValue("id")
+	err = s.Running.Hook(r.Context(), id, r.PathValue("token"), protocol.WebhookParams{Name: r.PathValue("name"),
+		Headers: extension.HookHeaders(r.Header), Query: firstValues(r.URL.Query()), Body: string(body)})
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, extension.ErrNoHook):
+		http.Error(w, "not found", http.StatusNotFound)
+	case errors.Is(err, extension.ErrBusy):
+		w.Header().Set("Retry-After", "10")
+		http.Error(w, "too many requests", http.StatusTooManyRequests)
+	default: // stopped, or it failed: worth another try
+		s.Logf("web: webhook of %s: %v", id, err)
+		w.Header().Set("Retry-After", "60")
+		http.Error(w, "try again later", http.StatusServiceUnavailable)
 	}
 }
 

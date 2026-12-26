@@ -26,10 +26,10 @@ func (s *Server) extensionPages(ctx context.Context, v *visit) []tenant.Page {
 	return list
 }
 
-func (s *Server) extensionMenu(ctx context.Context, v *visit) []menuItem {
+func (s *Server) extensionMenu(ctx context.Context, v *visit, lang string) []menuItem {
 	var out []menuItem
 	for _, p := range s.extensionPages(ctx, v) {
-		out = append(out, menuItem{Key: "ext:" + p.Extension, URL: "/pages/" + p.Extension, Icon: "plug", Label: p.Label, Literal: true})
+		out = append(out, menuItem{Key: "ext:" + p.Extension, URL: "/pages/" + p.Extension, Icon: "plug", Label: p.LabelIn(lang), Literal: true})
 	}
 	return out
 }
@@ -44,7 +44,7 @@ func (s *Server) extensionPage(w http.ResponseWriter, r *http.Request, v *visit)
 		if view, ok := p.Views[s.langOf(r)]; ok && p.Extension == r.PathValue("extension") {
 			title := view.Title
 			if title == "" {
-				title = p.Label
+				title = p.LabelIn(s.langOf(r))
 			}
 			s.render(w, r, http.StatusOK, "extension", v, page{Title: title, Literal: true, Nav: "ext:" + p.Extension, Data: extensionData{p, view}})
 			return

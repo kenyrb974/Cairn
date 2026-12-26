@@ -47,10 +47,15 @@ type Manifest struct {
 	Runtime         Runtime       `json:"runtime"`
 	Permissions     []string      `json:"permissions,omitempty"`
 	Events          []string      `json:"events,omitempty"`
+	Publishes       []string      `json:"publishes,omitempty"` // events for other extensions
+	Webhooks        []HookDecl    `json:"webhooks,omitempty"`
 	Dependencies    []Dependency  `json:"dependencies,omitempty"`
 	Config          []ConfigField `json:"config,omitempty"`
 	Tasks           []TaskDecl    `json:"tasks,omitempty"`
 	UI              *UI           `json:"ui,omitempty"`
+	// Translations: by language ("en"), a text of this manifest and what to
+	// show instead.
+	Translations map[string]map[string]string `json:"translations,omitempty"`
 }
 
 type Compatibility struct {
@@ -95,6 +100,12 @@ type TaskDecl struct {
 	Every string `json:"every"` // Go duration, at least 1m
 }
 
+// HookDecl is an address where other programs send messages.
+type HookDecl struct {
+	Name  string `json:"name"`
+	Label string `json:"label"` // which program is expected, for the administrator
+}
+
 // PageDecl is another entry of the menu.
 type PageDecl struct {
 	Path  string `json:"path"` // what "page" receives
@@ -123,6 +134,7 @@ const (
 
 var (
 	idRE     = regexp.MustCompile(`^[a-z][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*){2,}$`)
+	langRE   = regexp.MustCompile(`^[a-z]{2}$`)
 	keyRE    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,40}$`)
 	repoRE   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$`)
 	platRE   = regexp.MustCompile(`^(linux|windows|darwin|freebsd)/(amd64|arm64)$`)
@@ -306,13 +318,37 @@ func (m *Manifest) Validate() error {
 		}
 	}
 	for _, e := range m.Events {
-		if !slices.Contains(protocol.EventTypes, e) {
+		if strings.Contains(e, ":") {
+			check(checkForeign(e, m.ID))
+		} else if !slices.Contains(protocol.EventTypes, e) {
 			bad("événement %q inconnu", e)
 		}
 		once("événement", e)
 	}
 	if len(m.Events) > 0 {
 		need(PermEvents, "events")
+	}
+	if len(m.Events) > 100 || len(m.Publishes) > 40 || len(m.Webhooks) > 5 {
+		bad("trop d'événements reçus (100) ou publiés (40), ou d'adresses (5)")
+	}
+	for _, e := range m.Publishes {
+		if !topicRE.MatchString(e) {
+			bad("événement publié %q : nom invalide", e)
+		}
+		once("événement publié", e)
+	}
+	if len(m.Publishes) > 0 {
+		need(PermPublish, "publishes")
+	}
+	for _, h := range m.Webhooks {
+		if !keyRE.MatchString(h.Name) {
+			bad("adresse %q : nom invalide", h.Name)
+		}
+		once("adresse", h.Name)
+		text("label de l'adresse "+h.Name, h.Label, 80, true)
+	}
+	if len(m.Webhooks) > 0 {
+		need(PermWebhook, "webhooks")
 	}
 	for _, d := range m.Dependencies {
 		check(CheckID(d.ID))
@@ -383,6 +419,9 @@ func (m *Manifest) Validate() error {
 		if m.UI.Widget != "" {
 			need(PermWidget, "ui.widget")
 		}
+	}
+	if len(errs) == 0 { // otherwise each language would repeat them
+		errs = m.checkTranslations()
 	}
 	return errors.Join(errs...)
 }

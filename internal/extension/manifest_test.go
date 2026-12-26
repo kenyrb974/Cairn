@@ -28,26 +28,48 @@ func TestManifestValid(t *testing.T) {
 
 func TestManifestRefused(t *testing.T) {
 	for name, edit := range map[string]func(*Manifest){
-		"id with a path":             id("../../etc"),
-		"id with two parts":          id("cairn.probe"),
-		"id in capitals":             id("org.Cairn.probe"),
-		"no name":                    func(m *Manifest) { m.Name = " " },
-		"terminal sequence":          func(m *Manifest) { m.Name = "a\x1b[31m" },
-		"direction override":         func(m *Manifest) { m.Name = "a\u202eb" },
-		"version":                    version("1.0"),
-		"version with a path":        version("1.0.0/../.."),
-		"build metadata":             version("1.0.0+a"),
-		"admin permission":           perms("admin"),
-		"write permission":           perms("inventory:write"),
-		"secrets permission":         perms("secrets:read"),
-		"finance permission":         perms("finance:read"),
-		"permission twice":           perms(PermInfra, PermInfra),
-		"any host":                   perms("network:*"),
-		"ip host":                    perms("network:10.0.0.1"),
-		"local host":                 perms("network:localhost"),
-		"host with a port":           perms("network:example.org:22"),
-		"unknown event":              func(m *Manifest) { m.Permissions = append(m.Permissions, PermEvents); m.Events = []string{"x.y"} },
-		"events without permission":  func(m *Manifest) { m.Events = []string{"server.created"} },
+		"id with a path":            id("../../etc"),
+		"id with two parts":         id("cairn.probe"),
+		"id in capitals":            id("org.Cairn.probe"),
+		"no name":                   func(m *Manifest) { m.Name = " " },
+		"terminal sequence":         func(m *Manifest) { m.Name = "a\x1b[31m" },
+		"direction override":        func(m *Manifest) { m.Name = "a\u202eb" },
+		"version":                   version("1.0"),
+		"version with a path":       version("1.0.0/../.."),
+		"build metadata":            version("1.0.0+a"),
+		"admin permission":          perms("admin"),
+		"write permission":          perms("inventory:write"),
+		"secrets permission":        perms("secrets:read"),
+		"finance permission":        perms("finance:read"),
+		"permission twice":          perms(PermInfra, PermInfra),
+		"any host":                  perms("network:*"),
+		"ip host":                   perms("network:10.0.0.1"),
+		"local host":                perms("network:localhost"),
+		"host with a port":          perms("network:example.org:22"),
+		"unknown event":             func(m *Manifest) { m.Permissions = append(m.Permissions, PermEvents); m.Events = []string{"x.y"} },
+		"events without permission": func(m *Manifest) { m.Events = []string{"server.created"} },
+		"event of nobody": func(m *Manifest) {
+			m.Permissions = append(m.Permissions, PermEvents)
+			m.Events = []string{"shop:order.paid"}
+		},
+		"event without a name": func(m *Manifest) {
+			m.Permissions = append(m.Permissions, PermEvents)
+			m.Events = []string{"org.cairn.other:"}
+		},
+		"event of its own": func(m *Manifest) {
+			m.Permissions = append(m.Permissions, PermEvents)
+			m.Events = []string{probeID + ":order.paid"}
+		},
+		"publishes without permission": func(m *Manifest) { m.Publishes = []string{"order.paid"} },
+		"publishes an event of Cairn": func(m *Manifest) {
+			m.Permissions = append(m.Permissions, PermPublish)
+			m.Publishes = []string{probeID + ":order.paid"}
+		},
+		"webhook without permission": func(m *Manifest) { m.Webhooks = []HookDecl{{"shop", "Shop"}} },
+		"webhook with a path": func(m *Manifest) {
+			m.Permissions = append(m.Permissions, PermWebhook)
+			m.Webhooks = []HookDecl{{"a/b", "Shop"}}
+		},
 		"tasks without permission":   func(m *Manifest) { m.Tasks = []TaskDecl{{"a", "5m"}} },
 		"task too often":             func(m *Manifest) { m.Permissions = append(m.Permissions, PermTasks); m.Tasks = []TaskDecl{{"a", "1s"}} },
 		"page without permission":    func(m *Manifest) { m.Permissions = nil },
@@ -206,4 +228,35 @@ func TestSchemaFile(t *testing.T) {
 		}
 	}
 	check("manifest", &root, reflect.TypeFor[Manifest]())
+}
+
+func TestTranslations(t *testing.T) {
+	with := func(tr map[string]map[string]string) func(*Manifest) {
+		return func(m *Manifest) {
+			m.UI.Pages = []PageDecl{{"notes", "Notes"}}
+			m.Translations = tr
+		}
+	}
+	m, err := ParseManifest(manifestJSON(t, probeManifest(with(map[string]map[string]string{"fr": {"Probe": "Sonde", "Notes": "Carnet"}}))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fr := m.In("fr")
+	if fr.Name != "Sonde" || fr.UI.Menu != "Sonde" || fr.UI.Pages[0].Label != "Carnet" || fr.Description != m.Description || fr.ID != m.ID {
+		t.Errorf("%+v %+v", fr, fr.UI)
+	}
+	if m.Name != "Probe" || m.UI.Menu != "Probe" || m.UI.Pages[0].Label != "Notes" || m.In("de") != m {
+		t.Error("the original changed, or an unknown language did something")
+	}
+	for name, tr := range map[string]map[string]map[string]string{
+		"typo":     {"fr": {"Prob": "Sonde"}},
+		"too long": {"fr": {"Notes": strings.Repeat("a", 31)}},
+		"empty":    {"fr": {"Probe": " "}},
+		"language": {"../fr": {"Probe": "Sonde"}},
+		"terminal": {"fr": {"Probe": "a\x1b[31m"}},
+	} {
+		if _, err := ParseManifest(manifestJSON(t, probeManifest(with(tr)))); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
 }

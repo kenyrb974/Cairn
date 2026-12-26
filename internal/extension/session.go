@@ -28,6 +28,8 @@ type session struct {
 	cut       atomic.Bool // because an administrator said so
 	ready     atomic.Bool
 	alerts    *bucket
+	events    *bucket    // sent to other extensions
+	hooks     *bucket    // received from other programs
 	storage   sync.Mutex // one write at a time, to count the quota
 	asking    sync.Mutex // one proposal at a time, to count them
 }
