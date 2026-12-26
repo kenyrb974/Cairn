@@ -309,12 +309,15 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 			m.report().Databases = src.Databases
 			if n := src.Databases - len(m.t.Databases); n > 0 {
 				p.Note(fmt.Sprintf("%s, et %d base(s) de données à copier toi-même", transfer.Size(src.DiskUsed), n))
-			} else {
+			} else if src.DiskUsed > 0 { // else only known once read
 				p.Note(transfer.Size(src.DiskUsed))
 			}
 			return transfer.Check(src, dst, m.t.Copy != "", m.t.Before != "")
 		}),
 		m.step(j, "source", "Sauvegarder le serveur de départ", func(ctx context.Context, p *jobs.Progress) error {
+			if transfer.ReadAsIs(m.src) {
+				p.Note("Lu tel quel : aucune sauvegarde n'est possible là-bas")
+			}
 			return m.snapshot(ctx, m.src, &m.t.Copy, "Cairn : copie")
 		}),
 		m.step(j, "before", "Sauvegarder le serveur de destination", func(ctx context.Context, p *jobs.Progress) error {

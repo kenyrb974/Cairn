@@ -23,9 +23,10 @@ import (
 
 // Outside says where a server that is not in the inventory is.
 type Outside struct {
-	Address string `json:"address"`          // of its page on a panel, or of an archive
-	Key     string `json:"key,omitempty"`    // client key of the panel
-	Folder  string `json:"folder,omitempty"` // of the archive: only what it holds
+	Address string `json:"address"`            // of its page on a panel, of an archive, or sftp://
+	Key     string `json:"key,omitempty"`      // client key of the panel, or password
+	Folder  string `json:"folder,omitempty"`   // of the archive, or by SFTP: only what it holds
+	HostKey string `json:"host_key,omitempty"` // of the SFTP server: SHA256:…
 }
 
 // PublicTransport only reaches the public Internet, and without a proxy:

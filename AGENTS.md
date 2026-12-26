@@ -42,8 +42,9 @@ Chaque skill est dans `.agents/skills/<nom>/SKILL.md`. Si ton outil ne charge pa
 
 ## Limites d'architecture
 
-- Go et MongoDB. Quatre dépendances directes : le pilote MongoDB, isolé dans `internal/store/mongostore`, `golang.org/x/sys`,
-  pour l'isolation des extensions, `golang.org/x/text`, et le pilote MySQL, isolé dans `internal/dbcopy`, pour copier la base d'un serveur transféré.
+- Go et MongoDB. Six dépendances directes : le pilote MongoDB, isolé dans `internal/store/mongostore`, `golang.org/x/sys`,
+  pour l'isolation des extensions, `golang.org/x/text`, le pilote MySQL, isolé dans `internal/dbcopy`, pour copier la base d'un serveur transféré,
+  et `golang.org/x/crypto` avec `github.com/pkg/sftp`, isolés dans `internal/transfer/sftp.go`, pour lire un serveur par SFTP.
   Préfère la bibliothèque standard ; toute nouvelle dépendance se justifie et se valide avant.
 - Console rendue côté serveur. Un seul script, pour les suggestions de la recherche, et tout marche sans lui : **n'en ajoute pas**.
 - Les réglages faits dans la console passent avant les fichiers, qui ne sont jamais modifiés (`internal/settings`).

@@ -20,11 +20,14 @@
       {{if $d.Request}}<input type="hidden" name="demande" value="{{$d.Request.ID}}">{{else}}
       <h2>D'où vient le serveur</h2>
       <label class="field"><span class="field-label">Adresse du serveur ou de l'archive</span>
-        <input type="url" name="address" maxlength="4000" pattern="https://.*" placeholder="https://panel.example.net/server/1a2b3c4d" autocomplete="off" spellcheck="false" required></label>
-      <label class="field"><span class="field-label">Clé API du panel (inutile pour une archive)</span>
+        <input type="url" name="address" value="{{print $d.Address}}" maxlength="4000" pattern="(https|sftp)://.*" placeholder="https://panel.example.net/server/1a2b3c4d" autocomplete="off" spellcheck="false" required></label>
+      <label class="field"><span class="field-label">Clé API du panel, ou mot de passe SFTP (inutile pour une archive)</span>
         <input type="password" name="key" maxlength="500" autocomplete="new-password"></label>
+      <label class="field"><span class="field-label">Empreinte du serveur SFTP</span>
+        <input name="host_key" value="{{print $d.HostKey}}" maxlength="100" placeholder="SHA256:…" autocomplete="off" spellcheck="false">
+        <span class="sub">Seulement pour une adresse sftp://. Laisse vide si tu ne la connais pas : Cairn la montre avant d'envoyer le mot de passe.</span></label>
       {{end}}
-      <label class="field"><span class="field-label">Dossier à prendre dans l'archive (vide : tout)</span>
+      <label class="field"><span class="field-label">Dossier à prendre, dans l'archive ou par SFTP (vide : tout)</span>
         <input name="folder" value="{{print $d.Folder}}" maxlength="500" autocomplete="off" spellcheck="false"></label>
       <h2>Où il va</h2>
       <label class="field"><span class="field-label">Vers</span>
@@ -40,13 +43,14 @@
   </section>
   <section class="card">
     {{if $d.Request}}<header class="card-head"><h2>À savoir</h2></header>{{else}}
-    <header class="card-head"><h2>Deux façons de faire</h2></header>
+    <header class="card-head"><h2>Trois façons de faire</h2></header>
     <p><strong>Son panel est Pterodactyl ou Pelican.</strong> Ouvre le serveur chez l'autre hébergeur et copie l'adresse de la page, puis crée une clé API dans ton compte. Il faut pouvoir y faire une sauvegarde.</p>
     <p><strong>Un autre panel.</strong> Donne un lien https direct vers une archive .zip ou .tar.gz de ses fichiers.</p>
+    <p><strong>Seulement un accès SFTP.</strong> Donne une adresse sftp://compte@serveur:port et le mot de passe. Arrête d'abord le serveur chez l'autre hébergeur : un fichier qui change pendant la lecture fait échouer la vérification.</p>
     {{end}}
     <p class="hint">{{icon "pulse"}}Pour une copie exacte, arrête le serveur de départ avant.</p>
     <p class="hint">{{icon "lock"}}La clé et l'adresse sont chiffrées, puis effacées à la fin du transfert. Supprime ensuite la clé chez l'autre hébergeur.</p>
-    <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur de départ : une sauvegarde y est créée le temps de la copie. Les bases de données et les ports ne sont pas copiés.</p>
+    <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur de départ. Avec un panel, une sauvegarde y est créée le temps de la copie. Les bases de données et les ports ne sont pas copiés.</p>
   </section>
 </div>
 {{with $d.Request}}

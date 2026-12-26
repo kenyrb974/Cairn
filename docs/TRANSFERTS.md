@@ -113,10 +113,15 @@ Il faut une clé Application qui peut **écrire** les serveurs, comme pour suspe
 
 - **Son panel est Pterodactyl ou Pelican** : l'adresse de la page du serveur (`https://panel…/server/1a2b3c4d`) et une clé API créée dans le compte du client. Une sauvegarde est créée là-bas, puis supprimée à la fin : il faut qu'il en reste une de libre.
 - **Un autre panel** : un lien `https` direct vers une archive `.zip` ou `.tar.gz`. Le site doit permettre la lecture par morceaux pour un `.zip` (la plupart le font). Si les fichiers sont rangés dans un dossier de l'archive, indique-le : son contenu arrive à la racine du serveur.
+- **Seulement un accès SFTP** : `sftp://compte@serveur:port`, son mot de passe, et le dossier à prendre (vide : celui où le compte arrive).
+  - La première fois, Cairn montre l'empreinte du serveur sans envoyer le mot de passe. Compare-la avec celle que donne l'autre hébergeur, puis relance. Si elle change ensuite, la copie s'arrête.
+  - Arrête d'abord le serveur là-bas : sans panel, Cairn ne peut ni l'arrêter ni en faire une sauvegarde. Un fichier qui change pendant la lecture arrête la copie, ou fait échouer la comparaison.
+  - Chaque fichier est relu une deuxième fois pour la comparaison : compte deux lectures complètes.
+  - Les clés SSH ne sont pas acceptées, et un client ne peut pas demander un import par SFTP.
 
 La clé et l'adresse sont chiffrées avec `cairn.key`, jamais réaffichées, et effacées quand le transfert est gardé ou annulé. Supprime ensuite la clé chez l'autre hébergeur.
 Cairn ne joint que des adresses publiques, sans passer par un proxy. Un ancien serveur dans ton propre réseau s'ajoute comme une source, puis se copie normalement.
-Pas de SFTP ni de FTP : fais une archive.
+Pas de FTP : ni le mot de passe ni les fichiers n'y sont chiffrés. Fais une archive.
 
 ## Exporter un serveur
 
@@ -151,7 +156,7 @@ deuxième copie qui n'envoie que ce qui a changé.
 Avec le même panel, un node, 206 fichiers et 251 Mo : variables et tâches reprises, puis remises comme avant, puis gardées et activées ; service relié, et le client voit le nouveau serveur.
 Le même jour, 207 fichiers et 269 Mo : départ une minute plus tard, vitesse limitée à 4 puis à 40 Mo/s, temps restant, dossiers laissés de côté, bilan.
 Seulement avec des tests automatiques : l'alerte, les réglages lus chez un autre hébergeur.
-Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : seulement avec un faux panel ; la sauvegarde et la lecture qu'il utilise sont celles de la copie, essayée. Pas encore essayé : le panel d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
+Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : seulement avec un faux panel ; la sauvegarde et la lecture qu'il utilise sont celles de la copie, essayée. SFTP : 209 fichiers et 274 Mo lus par le vrai SFTP de Wings, identiques à l'arrivée ; empreinte et mauvais mot de passe compris. Pour cet essai, le refus des adresses privées était levé. Pas encore essayé : le panel ou le SFTP d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
 
 ## Ajouter un autre système
 

@@ -443,6 +443,9 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
 - **D84. Cloner un serveur : Cairn demande au panel, et ne supprime jamais** (26/12/2026) : `core.Builder` lit de quoi un serveur est fait et en fait créer un pareil sur le même panel. La suite est une copie ordinaire, avec sa vérification et son retour en arrière.
   Le serveur est créé avant l'opération, pendant la requête : une création sans réponse n'est jamais relancée toute seule, sinon il pourrait y en avoir deux. Revenir en arrière vide le nouveau serveur sans le supprimer.
   Cela ne remplace pas la facturation : livrer un serveur payé reste son travail. Écarté : créer sur un autre panel, où ni le type de jeu ni le client n'ont le même numéro.
+- **D85. Import par SFTP : une source en lecture seule de plus** (26/12/2026) : même chemin que D54. Pas d'instantané possible : les fichiers sont lus tels quels, deux fois (copie, puis comparaison), et la personne arrête le serveur avant.
+  Le mot de passe ne part jamais vers un serveur dont l'empreinte n'a pas été comparée par une personne : Cairn la montre, elle relance. L'empreinte est gardée, chiffrée avec le reste. Réservé à l'équipe : comparer une empreinte se fait avec l'autre hébergeur.
+  Deux dépendances directes de plus : `golang.org/x/crypto` (SSH, déjà là par le pilote MongoDB) et `github.com/pkg/sftp`, la bibliothèque courante en Go. Écarté : écrire le protocole à la main, lancer la commande `sftp` de la machine, FTP.
 
 Notes techniques sur les adaptateurs :
 
