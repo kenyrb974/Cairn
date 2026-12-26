@@ -263,8 +263,8 @@ change pas ces droits, et une version publiée après la v0.1.0, ouverte au rés
 
 ## Connexion par un fournisseur externe
 
-OpenID Connect (Google, Microsoft, Keycloak, Authentik…). Les services OAuth2 sans OpenID Connect, comme Discord ou GitHub,
-ne sont pas pris en charge. Ton propre site peut aussi connecter ses clients : voir plus bas.
+OpenID Connect (Google, Microsoft, Keycloak, Authentik…). Un service OAuth2 sans OpenID Connect, comme Discord, s'ajoute s'il est
+[décrit par une extension](EXTENSION-SDK.md#décrire-un-fournisseur-de-connexion) : la même page le propose alors. Ton propre site peut aussi connecter ses clients : voir plus bas.
 
 1. Chez le fournisseur, crée une application web avec l'adresse de retour `https://clients.example.com/connexion/externe/NOM/retour`.
 2. Dans **Réglages > Espace client**, ajoute-le avec le même NOM, son adresse, l'identifiant et le secret. Cairn vérifie l'adresse avant d'enregistrer.

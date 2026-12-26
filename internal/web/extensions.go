@@ -194,7 +194,11 @@ func (s *Server) github() *extension.GitHub {
 	if s.GitHub != nil {
 		return s.GitHub
 	}
-	return &extension.GitHub{}
+	g := &extension.GitHub{}
+	if s.Settings != nil {
+		g.Token = s.Settings.State().GitHubToken
+	}
+	return g
 }
 
 func (s *Server) extensionInstall(w http.ResponseWriter, r *http.Request) {

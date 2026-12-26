@@ -17,6 +17,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/extension/sandbox"
 	"github.com/kenyrb974/cairn/internal/secret"
+	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
@@ -63,6 +64,7 @@ type extEnv struct {
 	ctx   context.Context
 	actor string
 	close func()
+	gh    *extension.GitHub // see github
 }
 
 type extFlags struct {
@@ -100,6 +102,22 @@ func (f *extFlags) open(env Env) (*extEnv, error) {
 		return nil, errors.New("this store cannot hold extensions")
 	}
 	return &extEnv{Env: env, s: s, st: es, ctx: ctx, actor: who, close: end, admin: s.extensionAdmin(es, env)}, nil
+}
+
+// github uses the token saved in the console, for private repositories.
+func (e *extEnv) github() (*extension.GitHub, error) {
+	if e.gh != nil {
+		return e.gh, nil
+	}
+	g := &extension.GitHub{}
+	if ss, ok := e.st.(store.SettingsStore); ok {
+		var err error
+		if g.Token, err = (&settings.Manager{Store: ss, Box: e.admin.Secrets}).GitHubToken(e.ctx); err != nil {
+			return nil, err
+		}
+	}
+	e.gh = g
+	return g, nil
 }
 
 func (s *session) extensionAdmin(st extension.Store, env Env) *extension.Admin {
@@ -429,7 +447,11 @@ func (f *installFlags) install(e *extEnv, source, id string) (*extension.Install
 			return nil, errors.New("-sha256 and -sig are for an archive on this machine")
 		}
 		e.say("Téléchargement depuis github.com/%s...", repo)
-		return e.admin.InstallGitHub(e.ctx, &extension.GitHub{}, e.actor, repo, tag, id, f.unsigned)
+		gh, err := e.github()
+		if err != nil {
+			return nil, err
+		}
+		return e.admin.InstallGitHub(e.ctx, gh, e.actor, repo, tag, id, f.unsigned)
 	}
 	file, err := os.Open(source)
 	if err != nil {
@@ -489,7 +511,11 @@ func extUpdate(fs *flag.FlagSet) func(Env) error {
 		if len(e.Args) == 2 {
 			return e.report(f.install(e, e.Args[1], x.ID))
 		}
-		rel, err := (&extension.GitHub{}).Newer(e.ctx, x)
+		gh, err := e.github()
+		if err != nil {
+			return err
+		}
+		rel, err := gh.Newer(e.ctx, x)
 		if err != nil {
 			return err
 		}
@@ -532,8 +558,12 @@ func extUpdates(fs *flag.FlagSet) func(Env) error {
 		if len(list) == 0 {
 			e.say("Aucune extension installée.")
 		}
+		gh, err := e.github()
+		if err != nil {
+			return err
+		}
 		for _, x := range list {
-			rel, err := (&extension.GitHub{}).Newer(e.ctx, x.Extension)
+			rel, err := gh.Newer(e.ctx, x.Extension)
 			switch {
 			case err != nil:
 				e.say("%s : %v", x.ID, err)

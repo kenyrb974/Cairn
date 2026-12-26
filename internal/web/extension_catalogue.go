@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -26,6 +27,8 @@ func (s *Server) catalogueRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+cataloguePath, s.space(p, s.catalogue))
 	mux.HandleFunc("POST "+cataloguePath+"/lire", s.writer(p, s.catalogueRead))
 	mux.HandleFunc("POST "+cataloguePath+"/adresses", s.writer(p, s.catalogueSave))
+	mux.HandleFunc("POST "+cataloguePath+"/github", s.writer(p, s.githubSave))
+	mux.HandleFunc("POST "+cataloguePath+"/github/effacer", s.writer(p, s.githubForget))
 	mux.HandleFunc("POST "+cataloguePath+"/installer", s.writer(p, s.catalogueInstall))
 }
 
@@ -83,6 +86,9 @@ type catalogueData struct {
 	Text    string // addresses, as typed
 	Version int
 	Error   string
+
+	Token        bool // a GitHub token is stored
+	TokenVersion int
 }
 
 func (s *Server) catalogue(w http.ResponseWriter, r *http.Request) {
@@ -100,7 +106,8 @@ func (s *Server) showCatalogue(w http.ResponseWriter, r *http.Request, status in
 		have[e.ID] = e
 	}
 	st := s.Settings.State()
-	d := catalogueData{Text: text, Version: st.CataloguesMeta.Version, Error: problem}
+	d := catalogueData{Text: text, Version: st.CataloguesMeta.Version, Error: problem,
+		Token: st.GitHubMeta.Key != "", TokenVersion: st.GitHubMeta.Version}
 	for _, a := range s.catalogueList() {
 		x := s.catalogues.get(a)
 		b := catalogueBlock{Address: a, Error: x.err, At: x.at}
@@ -127,11 +134,12 @@ func (s *Server) catalogueRead(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 	defer cancel()
 	var wg sync.WaitGroup
+	gh := s.github()
 	for _, a := range s.catalogueList() {
 		wg.Go(func() {
 			x := catalogueRead{at: s.Now()}
 			var err error
-			if x.list, err = extension.ReadCatalogue(ctx, s.CatalogueClient, a); err != nil {
+			if x.list, err = extension.ReadCatalogue(ctx, s.CatalogueClient, gh, a); err != nil {
 				x.err = err.Error()
 			}
 			s.catalogues.set(a, x)
@@ -154,6 +162,35 @@ func (s *Server) catalogueSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notify(r, &flash{Tone: "ok", Title: "Catalogues enregistrés. Cairn les lit quand tu le demandes."})
+	http.Redirect(w, r, cataloguePath, http.StatusSeeOther)
+}
+
+func (s *Server) githubSave(w http.ResponseWriter, r *http.Request) {
+	actor := viewerOf(r).Name()
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	err := s.audited(ctx, actor, "settings.github", "setting:"+settings.KeyGitHub, "jeton", func() error {
+		return s.Settings.SaveGitHub(ctx, r.PostFormValue("token"), formVersion(r), actor)
+	})
+	if err != nil {
+		s.showCatalogue(w, r, http.StatusUnprocessableEntity, strings.Join(s.catalogueList(), "\n"), s.settingError(err))
+		return
+	}
+	s.notify(r, &flash{Tone: "ok", Title: "Jeton GitHub enregistré."})
+	http.Redirect(w, r, cataloguePath, http.StatusSeeOther)
+}
+
+func (s *Server) githubForget(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	err := s.audited(ctx, viewerOf(r).Name(), "settings.github", "setting:"+settings.KeyGitHub, "jeton effacé", func() error {
+		return s.Settings.Remove(ctx, settings.KeyGitHub)
+	})
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.showCatalogue(w, r, http.StatusUnprocessableEntity, strings.Join(s.catalogueList(), "\n"), s.settingError(err))
+		return
+	}
+	s.notify(r, &flash{Tone: "ok", Title: "Jeton GitHub effacé."})
 	http.Redirect(w, r, cataloguePath, http.StatusSeeOther)
 }
 

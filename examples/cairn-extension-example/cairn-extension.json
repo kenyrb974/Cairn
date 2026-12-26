@@ -50,6 +50,18 @@
     "portal_pages": [{ "path": "contact", "label": "Vous joindre", "under": "/" }],
     "pages": [{ "path": "notes", "label": "Notes" }, { "path": "servers", "label": "Serveurs", "under": "/" }, { "path": "history", "label": "Événements reçus", "under": "/" }, { "path": "permissions", "label": "Mes permissions", "under": "/" }],
     "widgets": [{ "name": "neighbours", "label": "Sur la même machine", "on": "server" }] },
+  "identity": [{
+    "id": "discord",
+    "label": "Discord",
+    "help": "Crée une application sur discord.com/developers, page OAuth2, puis recopie son identifiant et son secret.",
+    "oauth": {
+      "authorize": "https://discord.com/oauth2/authorize",
+      "token": "https://discord.com/api/oauth2/token",
+      "profile": "https://discord.com/api/users/@me",
+      "scopes": ["identify", "email"],
+      "subject": "id", "email": "email", "verified": "verified", "name": "global_name"
+    }
+  }],
   "themes": [{
     "id": "ocean",
     "label": "Océan",
@@ -70,6 +82,7 @@
       "Effacer toutes les notes": "Delete all the notes",
       "Rapport sur les serveurs": "Report on the servers",
       "Liste les serveurs dont le nom contient un texte": "Lists the servers whose name holds a text",
+      "Crée une application sur discord.com/developers, page OAuth2, puis recopie son identifiant et son secret.": "Create an application on discord.com/developers, OAuth2 page, then copy its client id and secret.",
       "Océan": "Ocean",
       "Bleus de mer, coins doux.": "Sea blues, soft corners.",
       "Exemple": "Example",

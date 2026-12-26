@@ -16,7 +16,7 @@ const KeyCatalogues = "extension_catalogues"
 
 const maxCatalogues = 5
 
-var ErrCatalogues = UserError("Cinq catalogues au plus, une adresse https:// par ligne, sans identifiant ni mot de passe.")
+var ErrCatalogues = UserError("Cinq catalogues au plus, un par ligne : une adresse https:// sans identifiant ni mot de passe, ou github:propriétaire/dépôt/fichier.json.")
 
 // CleanCatalogues checks a list of addresses, without empty lines nor doubles.
 func CleanCatalogues(list []string) ([]string, error) {

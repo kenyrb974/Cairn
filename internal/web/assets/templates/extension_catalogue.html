@@ -32,10 +32,20 @@
   <header class="card-head"><h2>Adresses des catalogues</h2></header>
   <form class="form" method="post" action="/systeme/extensions/catalogue/adresses">
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="version" value="{{$d.Version}}">
-    <label class="field"><span class="field-label">Une adresse https:// par ligne, cinq au plus</span><textarea name="addresses" rows="3" maxlength="3000" spellcheck="false" placeholder="https://example.org/cairn-extensions.json">{{print $d.Text}}</textarea></label>
+    <label class="field"><span class="field-label">Une adresse https:// ou github:propriétaire/dépôt/fichier.json par ligne, cinq au plus</span><textarea name="addresses" rows="3" maxlength="3000" spellcheck="false" placeholder="https://example.org/cairn-extensions.json">{{print $d.Text}}</textarea></label>
     <div class="toolbar"><button class="btn btn-ghost" type="submit">Enregistrer</button></div>
   </form>
   <p class="hint">{{icon "lock"}}<span>Être dans un catalogue ne donne aucun droit : Cairn refuse une archive signée par une autre clé, puis te montre ce que l'extension demande avant de la démarrer.</span></p>
+</section>
+<section class="card form-card">
+  <header class="card-head"><h2>Dépôts GitHub privés</h2>{{if $d.Token}}<span class="badge badge-ok">Jeton enregistré</span>{{end}}</header>
+  <form class="form" method="post" action="/systeme/extensions/catalogue/github" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="version" value="{{$d.TokenVersion}}">
+    <label class="field"><span class="field-label">{{if $d.Token}}Remplacer le jeton GitHub{{else}}Jeton GitHub{{end}}</span><input type="password" name="token" maxlength="400" autocomplete="off" required><span class="sub">Un jeton « fine-grained », en lecture seule (Contents : Read-only), limité aux dépôts de tes extensions.</span></label>
+    <div class="toolbar"><button class="btn btn-ghost" type="submit">Enregistrer</button></div>
+  </form>
+  {{if $d.Token}}<form method="post" action="/systeme/extensions/catalogue/github/effacer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><div class="toolbar"><button class="btn btn-ghost btn-sm" type="submit">Effacer le jeton</button></div></form>{{end}}
+  <p class="hint">{{icon "lock"}}<span>Il est chiffré avec cairn.key et n'est envoyé qu'à GitHub, pour lire un catalogue, installer une extension ou chercher ses mises à jour.</span></p>
 </section>
 {{end}}
 {{end}}

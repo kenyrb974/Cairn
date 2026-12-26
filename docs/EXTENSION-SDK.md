@@ -104,6 +104,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `jobs` | dix travaux longs au plus : `{"name": "report", "label": "Rapport", "resume": true}`, voir [plus bas](#les-travaux-longs) |
 | `commands` | vingt commandes au plus : `{"name": "orders", "label": "Liste les commandes en attente"}`, voir [plus bas](#ajouter-des-commandes). Champ inconnu de la v0.1.0, qui refuse le manifeste. |
 | `themes` | vingt thèmes de l'espace client au plus, voir [plus bas](#apporter-un-thème). Champ inconnu de la v0.1.0, qui refuse le manifeste. |
+| `identity` | dix fournisseurs de connexion pour l'espace client au plus, voir [plus bas](#décrire-un-fournisseur-de-connexion). Champ inconnu de la v0.1.0, qui refuse le manifeste. |
 | `dependencies` | `{"id": "org.exemple.autre", "version": "^1.2.0"}` : l'autre doit être installée et démarre avant. Avec `"optional": true`, tu marches aussi sans elle : Cairn n'attend pas son démarrage, et vérifie sa version seulement quand elle est active. |
 | `conflicts` | `{"id": "org.exemple.jumelle", "version": "<2.0.0", "reason": "elles dessinent la même page"}` : les deux ne tournent jamais ensemble, quelle que soit celle qui le déclare. Sans `version`, toutes les versions. Champ inconnu de la v0.1.0, qui refuse le manifeste, comme `optional`. |
 | `rights` | droits à donner par rôle dans l'extension, 20 au plus : `{"name": "orders", "label": "Gérer les commandes"}`, voir [plus bas](#les-droits-de-léquipe) |
@@ -295,6 +296,33 @@ Le programme habituel peut écrire les mêmes données au même moment. Le journ
 - Une fois l'extension activée, la console les propose. Un administrateur ajoute celui qu'il veut, puis le choisit.
 - Le thème est alors copié : éteindre l'extension ne change rien pour les clients, et une nouvelle version du thème attend un clic.
 - Un thème illisible est refusé avec le manifeste : `cairn extensions validate` dit quelle couleur corriger.
+
+## Décrire un fournisseur de connexion
+
+`identity` décrit un service où tes clients ont déjà un compte, pour qu'ils s'en servent dans l'espace client. Pas de permission à demander, ni de code à écrire :
+
+```json
+"identity": [{
+  "id": "boutique",
+  "label": "Ma boutique",
+  "help": "Crée une application dans Réglages, API.",
+  "oauth": {
+    "authorize": "{url}/oauth/authorize",
+    "token": "{url}/oauth/token",
+    "profile": "{url}/api/me",
+    "scopes": ["profile"],
+    "subject": "data.id", "email": "data.email", "verified": "data.email_verified_at", "name": "data.name"
+  }
+}]
+```
+
+- `{url}`, au début seulement, est l'adresse que l'administrateur donne : pour un logiciel que chacun installe chez soi. Sinon, une adresse https complète.
+- `subject` est un numéro qui ne change jamais et n'est jamais redonné à quelqu'un d'autre : pas un pseudo, ni une adresse e-mail.
+- `verified` est vrai, ou contient une date, quand le service a vérifié l'adresse. Sans lui, un client se relie seulement par une invitation ou depuis « Mon compte ».
+- Un fournisseur OpenID Connect se décrit avec `"issuer": "https://…"` à la place de `oauth`.
+
+Un administrateur choisit le fournisseur dans **Réglages > Espace client**, voit les adresses contactées et donne le secret. Cairn garde une copie et parle lui-même au service : ton extension ne sait pas qui se connecte, et une nouvelle version ne change pas un fournisseur déjà ajouté.
+L'équipe, elle, garde ses mots de passe et OpenID Connect. L'extension d'exemple décrit Discord, jamais essayé avec un vrai compte.
 
 ## Recevoir un webhook
 

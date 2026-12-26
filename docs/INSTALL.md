@@ -206,7 +206,7 @@ Sans reverse proxy, Cairn peut servir TLS lui-même : `cairn web -listen 0.0.0.0
 
 ## Connexion de l'équipe par un fournisseur externe
 
-Facultatif. OpenID Connect uniquement : Discord et GitHub, qui n'ont que OAuth2, ne sont pas pris en charge.
+Facultatif. OpenID Connect uniquement : Discord et GitHub, qui n'ont que OAuth2, ne sont pas pris en charge pour l'équipe.
 
 1. Dans **Réglages > Configuration > Connexion de l'équipe**, enregistre l'adresse que ton équipe tape pour ouvrir Cairn.
 2. Chez le fournisseur, crée une application web avec l'adresse de retour `https://cairn.example.com/connexion/externe/NOM/retour`.

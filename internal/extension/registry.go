@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -92,8 +93,24 @@ func ParseCatalogue(raw []byte) (*Catalogue, error) {
 	return &c, nil
 }
 
-// CheckCatalogueURL accepts an https address without password.
+// githubFile reads github:OWNER/REPO/PATH.json, a catalogue kept in a
+// repository, on its main branch.
+func githubFile(address string) (repo, path string, ok bool) {
+	rest, ok := strings.CutPrefix(address, githubPrefix)
+	if f := strings.SplitN(rest, "/", 3); ok && len(f) == 3 && len(address) <= 500 {
+		repo, path = f[0]+"/"+f[1], f[2]
+	}
+	return repo, path, repoRE.MatchString(repo) && !strings.Contains(address, "..") && catalogueFileRE.MatchString(path)
+}
+
+var catalogueFileRE = regexp.MustCompile(`^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.json$`)
+
+// CheckCatalogueURL accepts an https address without password, or a file of a
+// GitHub repository.
 func CheckCatalogueURL(raw string) bool {
+	if _, _, ok := githubFile(raw); ok {
+		return true
+	}
 	u, err := url.Parse(raw)
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Fragment == "" && len(raw) <= 500 && plainText(raw, 500)
 }
@@ -106,8 +123,16 @@ func catalogueClient() *http.Client {
 	return &http.Client{Transport: tr, Timeout: 20 * time.Second}
 }
 
-// ReadCatalogue downloads a catalogue. client nil: the public Internet.
-func ReadCatalogue(ctx context.Context, client *http.Client, address string) (*Catalogue, error) {
+// ReadCatalogue downloads a catalogue, from g when it is in a repository.
+// client nil: the public Internet.
+func ReadCatalogue(ctx context.Context, client *http.Client, g *GitHub, address string) (*Catalogue, error) {
+	if repo, path, ok := githubFile(address); ok {
+		raw, err := g.small(ctx, g.api()+"/repos/"+repo+"/contents/"+path, "application/vnd.github.raw+json", maxCatalogue)
+		if err != nil {
+			return nil, err
+		}
+		return ParseCatalogue(raw)
+	}
 	if !CheckCatalogueURL(address) {
 		return nil, errors.New("adresse de catalogue invalide")
 	}

@@ -53,6 +53,11 @@ func (m *Manifest) translated(texts map[string]string) (*Manifest, []string) {
 		tr(&out.Themes[i].Label)
 		tr(&out.Themes[i].Description)
 	}
+	out.Identity = slices.Clone(m.Identity)
+	for i := range out.Identity {
+		tr(&out.Identity[i].Label)
+		tr(&out.Identity[i].Help)
+	}
 	out.Conflicts = slices.Clone(m.Conflicts)
 	for i := range out.Conflicts {
 		tr(&out.Conflicts[i].Reason)

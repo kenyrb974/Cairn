@@ -153,8 +153,12 @@ type State struct {
 	// Catalogues are the addresses of the lists of extensions to read.
 	Catalogues     []string
 	CataloguesMeta store.Setting
-	Menu           *Menu // nil: that of the distribution, or everything
-	MenuMeta       store.Setting
+
+	// GitHubToken reads private repositories, "" without one.
+	GitHubToken string
+	GitHubMeta  store.Setting
+	Menu        *Menu // nil: that of the distribution, or everything
+	MenuMeta    store.Setting
 
 	Assistant     *assistant.Config // nil: off
 	AssistantMeta store.Setting
@@ -377,6 +381,11 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 	if v, ok := set[KeyAssistant]; ok {
 		if err := m.readAssistant(st, v); err != nil {
 			bad(KeyAssistant, err)
+		}
+	}
+	if v, ok := set[KeyGitHub]; ok {
+		if err := m.readGitHub(st, v); err != nil {
+			bad(KeyGitHub, err)
 		}
 	}
 	st.manual(list, bad)
