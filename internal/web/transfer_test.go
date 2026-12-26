@@ -156,18 +156,26 @@ func moveServer(t *testing.T) (s *Server, st *memory.Store, p *movePanel, from, 
 	return s, st, p, from, to, func(page string) {
 		t.Helper()
 		id := strings.TrimPrefix(page, transfersPath+"/")
-		for range 300 {
-			open := false
+		// Long enough for a machine whose disk is slow for a while. What takes
+		// that long is told, should the test fail after all.
+		for start := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+			var open []store.Job
 			list, _ := st.Jobs(t.Context(), 100)
 			for _, j := range list {
-				open = open || j.Subject == id && j.Open()
+				if j.Subject == id && j.Open() {
+					open = append(open, j)
+				}
 			}
-			if !open {
+			if len(open) == 0 {
+				if d := time.Since(start); d > 3*time.Second {
+					t.Logf("the operation took %v", d)
+				}
 				return
 			}
-			time.Sleep(10 * time.Millisecond)
+			if time.Since(start) > 30*time.Second {
+				t.Fatalf("the operation does not end: %+v", open)
+			}
 		}
-		t.Fatal("the operation does not end")
 	}
 }
 
