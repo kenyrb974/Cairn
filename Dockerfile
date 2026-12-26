@@ -19,8 +19,8 @@ LABEL org.opencontainers.image.title="Cairn" \
       org.opencontainers.image.source="https://github.com/kenyrb974/Cairn" \
       org.opencontainers.image.licenses="Apache-2.0"
 COPY --from=build /out/cairn /usr/local/bin/cairn
-# Apache 2.0 asks that they follow the program, in derived images too.
-COPY LICENSE NOTICE /usr/share/doc/cairn/
+# The licenses ask that they follow the program, in derived images too.
+COPY LICENSE NOTICE THIRD-PARTY-LICENSES /usr/share/doc/cairn/
 # Where extensions live, when a volume is mounted here (docs/INSTALL.md).
 COPY --from=build --chown=nonroot:nonroot /out/state /var/lib/cairn
 # cairn.json and finance.json are mounted here, read-only. Tokens come from

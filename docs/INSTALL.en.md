@@ -74,6 +74,16 @@ sha256sum --check --ignore-missing SHA256SUMS
 tar xzf cairn_${VERSION}_linux_amd64.tar.gz && cd cairn_${VERSION}_linux_amd64
 ```
 
+The checksum says the file is complete. To also check that this repository built it, with [GitHub CLI](https://cli.github.com) 2.49 or later
+and a GitHub account:
+
+```sh
+gh attestation verify cairn_${VERSION}_linux_amd64.tar.gz --repo kenyrb974/Cairn
+gh attestation verify oci://ghcr.io/kenyrb974/cairn:${VERSION#v} --repo kenyrb974/Cairn   # the Docker image
+```
+
+The list of components of each binary (SBOM, CycloneDX format) is the `.cdx.json` file of the same name.
+
 Install the binary, a system user and the configuration:
 
 ```sh

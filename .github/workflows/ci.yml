@@ -83,3 +83,22 @@ jobs:
           context: .
           push: false
           tags: cairn:ci
+
+  release:
+    name: Fabrication d'une version, sans rien publier
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - name: Build, then check what is inside
+        run: |
+          set -euo pipefail
+          .github/build-release.sh v0.0.0-ci
+          cd dist
+          sha256sum --check SHA256SUMS
+          test "$(cairn_v0.0.0-ci_linux_amd64/cairn version)" = "cairn v0.0.0-ci"
+          for f in *.cdx.json; do
+            jq -e '.bomFormat == "CycloneDX" and (.components | any(.name == "std"))' "$f"
+          done
