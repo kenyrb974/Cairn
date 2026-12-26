@@ -17,6 +17,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/extension/sandbox"
+	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/sdk/protocol"
@@ -71,6 +72,9 @@ type Supervisor struct {
 	// Listen also receives every event of the bus (nil: nobody). It must
 	// return at once.
 	Listen func(...protocol.Event)
+
+	jobs    *jobs.Runner // see RegisterJobs
+	reports sync.Map     // jobs under way: id -> *jobReport
 
 	wake    chan struct{}
 	initOne sync.Once
@@ -604,7 +608,7 @@ func (r *runner) launch(ctx context.Context, e store.Extension, portal bool) (*s
 	}
 	plain := base64.RawURLEncoding.EncodeToString(token)
 	ses := &session{r: r, m: m, proc: proc, portal: portal, granted: granted, config: config, tokenHash: sha256.Sum256([]byte(plain)),
-		alerts: newBucket(alertRate, alertBurst), events: newBucket(publishRate, publishBurst), hooks: newBucket(hookRate, hookBurst)}
+		alerts: newBucket(alertRate, alertBurst), events: newBucket(publishRate, publishBurst), hooks: newBucket(hookRate, hookBurst), starts: newBucket(jobRate, jobBurst)}
 	if !portal {
 		r.mu.Lock()
 		r.ses = ses

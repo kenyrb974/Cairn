@@ -618,7 +618,7 @@ func (s *Server) jobOf(ctx context.Context, subject string, v *viewer, kinds ...
 	}
 	for _, j := range list { // newest first
 		if j.Subject == subject && slices.Contains(kinds, j.Kind) {
-			if x, ok := s.jobRow(j, v); ok {
+			if x, ok := s.jobRow(j, v, ""); ok {
 				return &x, nil
 			}
 			break

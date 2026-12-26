@@ -92,6 +92,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `publishes` | événements envoyés aux autres extensions, voir [plus bas](#parler-à-une-autre-extension) |
 | `webhooks` | cinq adresses au plus, où d'autres logiciels écrivent : `{"name": "shop", "label": "La boutique"}`, voir [plus bas](#recevoir-un-webhook) |
 | `tasks` | `{"name": "check", "every": "1h"}`, une minute au moins |
+| `jobs` | dix travaux longs au plus : `{"name": "report", "label": "Rapport", "resume": true}`, voir [plus bas](#les-travaux-longs) |
 | `dependencies` | `{"id": "org.exemple.autre", "version": "^1.2.0"}` : l'autre doit être installée et démarre avant |
 | `rights` | droits à donner par rôle dans l'extension, 20 au plus : `{"name": "orders", "label": "Gérer les commandes"}`, voir [plus bas](#les-droits-de-léquipe) |
 | `config` | réglages remplis par l'administrateur : `string`, `secret`, `number`, `bool`, `url` |
@@ -114,6 +115,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `events:publish` | `Publish`, envoyer un événement aux autres extensions |
 | `webhooks:receive` | recevoir les messages d'autres logiciels |
 | `tasks:schedule` | les tâches du manifeste |
+| `jobs:run` | lancer les travaux longs du manifeste, voir [plus bas](#les-travaux-longs) |
 | `alerts:publish` | `Alert`, dix par heure |
 | `actions:propose` | `Propose`, `Proposals` : demander une action à une personne, voir [plus bas](#proposer-une-action) |
 | `ui:page`, `ui:widget` | des pages, un bloc du tableau de bord |
@@ -136,6 +138,7 @@ Toutes ces fonctions sont facultatives et peuvent être appelées en même temps
 | `Start` | une fois, en premier. Une erreur est montrée à l'administrateur : dis ce qu'il doit corriger. | 10 s |
 | `Event` | à chaque événement. Une erreur : Cairn le renvoie, quatre essais en tout. | 10 s |
 | `Tasks[nom]` | à l'intervalle prévu, une à la fois. Si Cairn était arrêté, au retour. | 5 min |
+| `Jobs[nom]` | après `StartJob`, un à la fois | 2 h |
 | `Page`, `Widget` | quand quelqu'un regarde | 5 s |
 | `Form` | quand une personne envoie un formulaire. Une seule fois, jamais rejoué. | 5 s |
 | `Webhook` | à chaque message d'un autre logiciel. Une erreur : ce logiciel est prié de réessayer. | 5 s |
@@ -187,6 +190,38 @@ Form: func(ctx context.Context, c *sdk.Cairn, p protocol.FormParams) (*protocol.
 - Un formulaire ne change que ce que l'extension garde. Pour agir sur un système, il y a toujours [`actions:propose`](#proposer-une-action).
 - Dans une page, pas dans un bloc du tableau de bord ni dans l'espace client.
 - Un Cairn qui ne connaît pas encore `ui.pages` ou `ui:form` refuse d'installer l'extension : indique la version voulue dans `compatibility.cairn`.
+
+## Les travaux longs
+
+Une page ou un formulaire doit répondre en 5 secondes. Pour un import, un export ou un rapport, lance un travail déclaré dans `jobs` :
+
+```go
+Jobs: map[string]func(context.Context, *sdk.Cairn, *sdk.Job) error{"import": func(ctx context.Context, c *sdk.Cairn, j *sdk.Job) error {
+	var a args
+	if err := j.Decode(&a); err != nil {
+		return err
+	}
+	for i, x := range a.Items {
+		if err := ctx.Err(); err != nil { // quelqu'un l'a arrêté
+			return err
+		}
+		// ... le travail ...
+		j.Progress(ctx, i+1, len(a.Items)) // sans crainte à chaque tour : le SDK n'envoie que deux fois par seconde
+	}
+	j.Finish(ctx, len(a.Items), len(a.Items), "Import terminé.")
+	return nil
+}},
+
+job, err := c.StartJob(ctx, "import", "clé", args{...}) // depuis un formulaire, une tâche, un événement...
+```
+
+- Le travail apparaît dans « Opérations », avec son avancement. Le voir et l'arrêter suivent les mêmes droits que tes pages et tes formulaires.
+- Un seul tourne à la fois par extension, et trois en tout. 20 peuvent attendre. Même nom et même clé, encore ouvert : `StartJob` rend celui qui existe.
+- À l'arrêt demandé, `ctx` se termine : tu as 10 secondes pour finir proprement. Après 2 heures, Cairn l'arrête aussi.
+- Avec `resume`, il est relancé tout seul, **depuis le début**, si Cairn ou l'extension s'arrête au milieu. `j.Attempt` dépasse alors 1. Ne le mets que si refaire ne casse rien, et garde où tu en es avec `c.Set`. Sans `resume`, une personne décide de le relancer.
+- Une erreur que tu renvoies est définitive et s'affiche dans « Opérations » : n'y mets ni secret ni donnée de client. Les arguments (16 Kio au plus) sont gardés 90 jours en clair dans la base : jamais un secret.
+- La limite de processeur du manifeste compte aussi pendant un travail.
+- `c.Jobs(ctx)` liste les derniers de ton extension, `c.CancelJob` en arrête un.
 
 ## Recevoir un webhook
 
@@ -366,8 +401,8 @@ extension  {"jsonrpc":"2.0","id":2,"result":{"title":"Compteur","blocks":[{"type
 ```
 
 - Chaque côté numérote ses propres questions. Chaque question de l'extension porte le `token` reçu dans `initialize`.
-- À traiter : `initialize`, `health` (réponds `{"ok":true}`), `shutdown` (réponds puis quitte), et ce que le manifeste annonce : `event`, `task`, `page`, `widget`, `api`, `portal`.
-- À appeler : `inventory.list`, `sources.list`, `issues.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `actions.propose`, `actions.list`, `network.fetch`.
+- À traiter : `initialize`, `health` (réponds `{"ok":true}`), `shutdown` (réponds puis quitte), et ce que le manifeste annonce : `event`, `task`, `job` (réponds à la fin du travail) et `job.stop`, `page`, `widget`, `api`, `portal`.
+- À appeler : `inventory.list`, `sources.list`, `issues.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `jobs.start`, `jobs.progress`, `jobs.list`, `jobs.cancel`, `actions.propose`, `actions.list`, `network.fetch`.
 - Pour le reste, réponds l'erreur `-32601`.
 
 | Code | Sens |

@@ -13,14 +13,17 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/extension/sandbox"
+	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
+	"github.com/kenyrb974/cairn/internal/turn"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
@@ -161,7 +164,15 @@ func (b *bench) boot(timing Timing) {
 	b.a.Wake, b.a.Cut = b.sup.Wake, b.sup.Cut
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { b.sup.Run(ctx); close(done) }()
+	q := &jobs.Runner{Store: b.st, Keys: &turn.Keys{}, Limits: JobPools, Now: time.Now, Logf: b.t.Logf}
+	b.sup.RegisterJobs(q)
+	go func() {
+		defer close(done)
+		var all sync.WaitGroup
+		all.Go(func() { q.Loop(ctx) })
+		b.sup.Run(ctx)
+		all.Wait()
+	}()
 	b.stop = func() {
 		cancel()
 		select {

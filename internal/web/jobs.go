@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/settings"
@@ -49,6 +50,9 @@ func (s *Server) RegisterJobs() {
 	s.Jobs.Register(jobs.Kind{Name: jobImport, Label: "Import des paiements", Perm: store.PermFinance, Pool: jobImport, AutoResume: true, Plan: s.planImport})
 	if _, ok := s.Store.(store.TransferStore); ok {
 		s.registerTransfers()
+	}
+	if s.Running != nil {
+		s.Running.RegisterJobs(s.Jobs)
 	}
 	if s.SelfBackup != nil {
 		s.Jobs.Register(jobs.Kind{Name: jobBackup, Label: "Sauvegarde de Cairn", Perm: store.PermSettings, Pool: jobBackup, Plan: s.planBackup})
@@ -109,24 +113,35 @@ func (s *Server) planBackup(_ context.Context, j store.Job) ([]jobs.Step, error)
 type jobRow struct {
 	store.Job
 	Label   string
-	Perm    string
 	CanAct  bool
 	Current *store.JobStep // under way
 	Ended   int            // steps done
 	Stuck   bool           // nobody does the queue
 	About   string         // the page of what it works on
+	needs   string         // the area whose write permission is missing to act
 }
 
 // jobStuckAfter: a job is started within seconds, unless another one runs
 // or no Cairn does the background work.
 const jobStuckAfter = time.Minute
 
-func (s *Server) jobRow(j store.Job, v *viewer) (jobRow, bool) {
+func (s *Server) jobRow(j store.Job, v *viewer, lang string) (jobRow, bool) {
 	k, ok := s.Jobs.Kind(j.Kind)
-	if !ok || !v.CanRead(k.Perm) {
+	if !ok {
 		return jobRow{}, false
 	}
-	row := jobRow{Job: j, Label: k.Label, Perm: k.Perm, CanAct: v.CanWrite(k.Perm)}
+	row := jobRow{Job: j, Label: k.Label, needs: k.Perm, CanAct: v.CanWrite(k.Perm)}
+	if j.Extension != "" { // the same rules as for its pages and its forms
+		if v == nil || s.Running == nil || slices.ContainsFunc(j.Needs, func(p string) bool { return !v.CanRead(p) }) {
+			return jobRow{}, false
+		}
+		row.Label, row.CanAct = s.Running.JobTitle(j, lang), maySend(v, extension.Screen{Needs: j.Needs})
+		if i := slices.IndexFunc(j.Needs, func(p string) bool { return !v.CanWrite(p) && !slices.Contains(readOnlyAreas, p) }); i >= 0 {
+			row.needs = j.Needs[i]
+		}
+	} else if !v.CanRead(k.Perm) {
+		return jobRow{}, false
+	}
 	for i, st := range j.Steps {
 		switch st.State {
 		case store.JobRunning:
@@ -160,7 +175,7 @@ func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var rows []jobRow
 	for _, j := range list {
-		if row, ok := s.jobRow(j, viewerOf(r)); ok {
+		if row, ok := s.jobRow(j, viewerOf(r), s.langOf(r)); ok {
 			rows = append(rows, row)
 		}
 	}
@@ -187,7 +202,9 @@ func (s *Server) JobLimits() map[string]int {
 	if s.Settings != nil {
 		n = s.Settings.State().JobLimits.Copies
 	}
-	return map[string]int{poolCopy: n}
+	limits := extension.JobPools()
+	limits[poolCopy] = n
+	return limits
 }
 
 func (s *Server) jobLimitsSave(w http.ResponseWriter, r *http.Request) {
@@ -207,7 +224,7 @@ func (s *Server) findJob(w http.ResponseWriter, r *http.Request) (jobRow, bool) 
 		s.fail(w, r, err)
 		return jobRow{}, false
 	}
-	row, ok := s.jobRow(j, viewerOf(r))
+	row, ok := s.jobRow(j, viewerOf(r), s.langOf(r))
 	if err != nil || !ok {
 		s.notFound(w, r)
 		return jobRow{}, false
@@ -227,17 +244,19 @@ func (s *Server) jobPage(w http.ResponseWriter, r *http.Request) {
 	if row.Open() {
 		w.Header().Set("Refresh", "3")
 	}
-	nav := "ledger"
+	nav, title := "ledger", row.Label
 	switch row.Kind {
 	case jobBackup:
 		nav = "selfbackup"
 	case jobCopy, jobReturn:
 		nav, row.About = "transfers", transferURL(row.Subject)
+	case extension.JobKind, extension.JobKindResume:
+		nav, title = "extensions", "Travail d'une extension"
 	case jobExport:
 		nav, row.About = "transfers", exportURL(row.Subject)
 	}
 	_, snap, _ := s.loadInventory(r.Context())
-	s.render(w, r, http.StatusOK, "job", view{Title: row.Label, Nav: nav, Snapshot: snap, Back: jobsPath, Crumbs: []crumb{{"Opérations", jobsPath}}, Data: row})
+	s.render(w, r, http.StatusOK, "job", view{Title: title, Nav: nav, Snapshot: snap, Back: jobsPath, Crumbs: []crumb{{"Opérations", jobsPath}}, Data: row})
 }
 
 func jobURL(id string) string { return jobsPath + "/" + url.PathEscape(id) }
@@ -274,7 +293,7 @@ func (s *Server) jobCancel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) jobResume(w http.ResponseWriter, r *http.Request) {
-	s.changeJob(w, r, "job.resume", "Opération reprise : seul ce qui manque est refait.", func(ctx context.Context, id, by string) error {
+	s.changeJob(w, r, "job.resume", "Demande enregistrée : l'opération reprend.", func(ctx context.Context, id, by string) error {
 		err := s.Jobs.Store.ResumeJob(ctx, id, by, s.Now().UTC())
 		s.Jobs.Wake()
 		return err
@@ -287,8 +306,8 @@ func (s *Server) changeJob(w http.ResponseWriter, r *http.Request, action, said 
 		return
 	}
 	v := viewerOf(r)
-	if !v.CanWrite(row.Perm) {
-		s.forbidden(w, r, store.Write(row.Perm))
+	if !row.CanAct {
+		s.forbidden(w, r, store.Write(row.needs))
 		return
 	}
 	ctx, cancel := s.detached(r)

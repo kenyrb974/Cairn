@@ -52,6 +52,7 @@ type Manifest struct {
 	Dependencies    []Dependency  `json:"dependencies,omitempty"`
 	Config          []ConfigField `json:"config,omitempty"`
 	Tasks           []TaskDecl    `json:"tasks,omitempty"`
+	Jobs            []JobDecl     `json:"jobs,omitempty"`   // long works it may start
 	Rights          []RightDecl   `json:"rights,omitempty"` // of the team, inside this extension
 	UI              *UI           `json:"ui,omitempty"`
 	// Translations: by language ("en"), a text of this manifest and what to
@@ -99,6 +100,15 @@ type ConfigField struct {
 type TaskDecl struct {
 	Name  string `json:"name"`
 	Every string `json:"every"` // Go duration, at least 1m
+}
+
+// JobDecl is a long work, shown and stopped in the operations of the console.
+type JobDecl struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	// Resume: run it again by itself when Cairn or the extension stopped in
+	// the middle. Only for a work that does nothing twice.
+	Resume bool `json:"resume,omitempty"`
 }
 
 // HookDecl is an address where other programs send messages.
@@ -405,6 +415,19 @@ func (m *Manifest) Validate() error {
 	}
 	if len(m.Tasks) > 0 {
 		need(PermTasks, "tasks")
+	}
+	if len(m.Jobs) > 10 {
+		bad("jobs : 10 au plus")
+	}
+	for _, j := range m.Jobs {
+		if !keyRE.MatchString(j.Name) {
+			bad("travail %q : nom invalide", j.Name)
+		}
+		once("travail", j.Name)
+		text("label du travail "+j.Name, j.Label, 80, true)
+	}
+	if len(m.Jobs) > 0 {
+		need(PermJobs, "jobs")
 	}
 	if len(m.Rights) > maxRights {
 		bad("rights : %d au plus", maxRights)

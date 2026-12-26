@@ -163,7 +163,6 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			AccountBox: sess.settings.Box, Outside: outsideSources(transfer.PublicTransport()), PortalBox: portalBox(env, f.config), Brand: sess.brand, Distribution: sess.dist, SelfBackup: saver}
 		if js, ok := st.(store.JobStore); ok {
 			srv.Jobs = &jobs.Runner{Store: js, Lock: busy, Keys: keys, Now: time.Now, Logf: logf, Limits: srv.JobLimits}
-			srv.RegisterJobs()
 		}
 		base, cancelBase := context.WithCancel(context.Background())
 		defer cancelBase()
@@ -192,6 +191,9 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 				srv.Automations.Open = srv.OpenRunbook
 				ext.Listen = srv.Automations.Publish
 			}
+		}
+		if srv.Jobs != nil {
+			srv.RegisterJobs() // once the extensions are known
 		}
 		hasCtx, cancelHas := context.WithTimeout(context.Background(), 30*time.Second)
 		hasAccounts, err := srv.HasAccounts(hasCtx)

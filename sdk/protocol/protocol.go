@@ -69,6 +69,8 @@ const (
 	MethodCollect    = "collect"  // -> Collected; needs inventory:provide, -backups or -domains
 	MethodWebhook    = "webhook"  // WebhookParams; an error makes the sender try again
 	MethodPortal     = "portal"   // PortalParams -> View, without links
+	MethodJob        = "job"      // JobParams; answers at the end of the work
+	MethodJobStop    = "job.stop" // JobStopParams: end this one soon
 )
 
 // Methods the extension calls on Cairn.
@@ -85,7 +87,59 @@ const (
 	MethodProposals     = "actions.list"    // -> Proposals, its own
 	MethodPublish       = "events.publish"  // PublishParams
 	MethodFetch         = "network.fetch"
+	MethodJobStart      = "jobs.start"    // JobStartParams -> Job
+	MethodJobList       = "jobs.list"     // -> Jobs, its own, newest first
+	MethodJobCancel     = "jobs.cancel"   // JobStopParams, one of its own
+	MethodJobProgress   = "jobs.progress" // JobProgressParams, one under way
 )
+
+// JobStartParams asks for a job of the manifest. While one with the same name
+// and key waits or runs, that one is given back.
+type JobStartParams struct {
+	Name string          `json:"name"`
+	Key  string          `json:"key,omitempty"`  // what it works on, 100 bytes at most
+	Args json.RawMessage `json:"args,omitempty"` // 16 KiB at most; administrators do not see it, but never a secret
+}
+
+// JobParams is one run. Attempt grows each time Cairn runs the same job again
+// by itself, and is 1 again when a person asks for it.
+type JobParams struct {
+	ID      string          `json:"id"`
+	Name    string          `json:"name"`
+	Key     string          `json:"key,omitempty"`
+	Args    json.RawMessage `json:"args,omitempty"`
+	Attempt int             `json:"attempt"` // 1 the first time
+}
+
+type JobStopParams struct {
+	ID string `json:"id"`
+}
+
+// JobProgressParams replaces what the console shows of a job.
+type JobProgressParams struct {
+	ID    string `json:"id"`
+	Done  int    `json:"done"`
+	Total int    `json:"total"` // 0: unknown
+	Note  string `json:"note,omitempty"`
+}
+
+// Job is where one stands: queued, running, done, failed, canceled or
+// interrupted.
+type Job struct {
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Key       string     `json:"key,omitempty"`
+	State     string     `json:"state"`
+	Done      int        `json:"done,omitempty"`
+	Total     int        `json:"total,omitempty"`
+	Note      string     `json:"note,omitempty"` // its last word, or the error
+	CreatedAt time.Time  `json:"created_at"`
+	EndedAt   *time.Time `json:"ended_at,omitempty"`
+}
+
+type Jobs struct {
+	Jobs []Job `json:"jobs"`
+}
 
 type InitializeParams struct {
 	APIVersion   string            `json:"api_version"`

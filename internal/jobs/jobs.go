@@ -153,20 +153,25 @@ func (r *Runner) Room(ctx context.Context, by string) error {
 
 // AddFor is Add for one subject: two different ones both wait their turn.
 func (r *Runner) AddFor(ctx context.Context, kind, subject, by string) (j store.Job, added bool, err error) {
-	if _, ok := r.Kind(kind); !ok {
-		return j, false, fmt.Errorf("unknown kind of job %q", kind)
+	return r.Put(ctx, store.Job{Kind: kind, Subject: subject, By: by})
+}
+
+// Put is AddFor for a job that says more about itself.
+func (r *Runner) Put(ctx context.Context, j store.Job) (_ store.Job, added bool, err error) {
+	if _, ok := r.Kind(j.Kind); !ok {
+		return j, false, fmt.Errorf("unknown kind of job %q", j.Kind)
 	}
 	open, err := r.Store.OpenJobs(ctx)
 	if err != nil {
 		return j, false, err
 	}
 	for _, o := range open {
-		if o.Kind == kind && o.Subject == subject {
+		if o.Kind == j.Kind && o.Subject == j.Subject {
 			return o, false, nil
 		}
 	}
 	now := r.Now().UTC()
-	j = store.Job{ID: rand.Text()[:20], Kind: kind, Subject: subject, By: by, State: store.JobQueued, CreatedAt: now, QueuedAt: now}
+	j.ID, j.State, j.CreatedAt, j.QueuedAt = rand.Text()[:20], store.JobQueued, now, now
 	if err := r.Store.AddJob(ctx, j); err != nil {
 		return j, false, err
 	}

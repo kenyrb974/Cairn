@@ -30,10 +30,15 @@ func TestJobs(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	for i := range 2 {
 		at := now.Add(time.Duration(i) * time.Second)
-		if err := s.AddJob(ctx, store.Job{ID: fmt.Sprint("j", i), Kind: "k", By: "keny", State: store.JobQueued, CreatedAt: at, QueuedAt: at}); err != nil {
+		if err := s.AddJob(ctx, store.Job{ID: fmt.Sprint("j", i), Kind: "k", By: "keny", State: store.JobQueued, CreatedAt: at, QueuedAt: at,
+			Extension: "org.x", Title: "T", Needs: []string{"infra"}, Args: `{"a":1}`}); err != nil {
 			t.Fatal(err)
 		}
 	}
+	if j, err := s.JobByID(ctx, "j0"); err != nil || j.Extension != "org.x" || j.Title != "T" || len(j.Needs) != 1 || j.Args != `{"a":1}` {
+		t.Fatalf("%+v %v", j, err)
+	}
+
 	open, err := s.OpenJobs(ctx)
 	if err != nil || len(open) != 2 || open[0].ID != "j0" {
 		t.Fatalf("queue: %+v %v", open, err)

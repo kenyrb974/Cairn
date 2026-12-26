@@ -41,6 +41,9 @@ type Extension struct {
 	Event func(ctx context.Context, c *Cairn, e protocol.Event) error
 	// Tasks are the scheduled tasks of the manifest, by name.
 	Tasks map[string]func(ctx context.Context, c *Cairn) error
+	// Jobs are the long ones of the manifest, by name, started with
+	// Cairn.StartJob. ctx ends when someone stops the job: return soon.
+	Jobs map[string]func(ctx context.Context, c *Cairn, j *Job) error
 	// Page and Widget describe what the console shows.
 	Page   func(ctx context.Context, c *Cairn, p protocol.PageParams) (*protocol.View, error)
 	Widget func(ctx context.Context, c *Cairn, p protocol.PageParams) (*protocol.View, error)
@@ -102,7 +105,7 @@ func Serve(ctx context.Context, e Extension, r io.Reader, w io.Writer) error {
 	defer cancel()
 	c := &Cairn{w: w, pending: map[int64]chan *protocol.Message{}, closed: make(chan struct{})}
 	defer close(c.closed)
-	seen := &recent{}
+	seen, working := &recent{}, &running{}
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64<<10), protocol.MaxMessage+1)
 	started := false
@@ -153,7 +156,7 @@ func Serve(ctx context.Context, e Extension, r io.Reader, w io.Writer) error {
 		default:
 			go func() {
 				var v any
-				err := safely(func() (err error) { v, err = e.dispatch(ctx, c, &m, seen); return })
+				err := safely(func() (err error) { v, err = e.dispatch(ctx, c, &m, seen, working); return })
 				c.answer(m.ID, v, err)
 			}()
 		}
@@ -171,7 +174,7 @@ func safely(f func() error) (err error) {
 	return f()
 }
 
-func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message, seen *recent) (any, error) {
+func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message, seen *recent, working *running) (any, error) {
 	unknown := &protocol.Error{Code: protocol.CodeUnknownMethod, Message: "not handled by this extension: " + m.Method}
 	switch m.Method {
 	case protocol.MethodHealth:
@@ -207,6 +210,25 @@ func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message,
 			return nil, unknown
 		}
 		return struct{}{}, f(ctx, c)
+	case protocol.MethodJob:
+		var p protocol.JobParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, err
+		}
+		f := e.Jobs[p.Name]
+		if f == nil {
+			return nil, unknown
+		}
+		jctx, done := working.add(ctx, p.ID)
+		defer done()
+		return struct{}{}, f(jctx, c, &Job{JobParams: p, c: c})
+	case protocol.MethodJobStop:
+		var p protocol.JobStopParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, err
+		}
+		working.stop(p.ID)
+		return struct{}{}, nil
 	case protocol.MethodAPI:
 		var p protocol.APIParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {
@@ -271,6 +293,75 @@ func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message,
 		return f(ctx, c, p)
 	}
 	return nil, unknown
+}
+
+// running holds what stops each job under way.
+type running struct {
+	mu sync.Mutex
+	m  map[string]context.CancelFunc
+}
+
+func (r *running) add(ctx context.Context, id string) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.m == nil {
+		r.m = map[string]context.CancelFunc{}
+	}
+	r.m[id] = cancel
+	return ctx, func() {
+		cancel()
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		delete(r.m, id)
+	}
+}
+
+func (r *running) stop(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if cancel := r.m[id]; cancel != nil {
+		cancel()
+	}
+}
+
+// Job is one run of a long work.
+type Job struct {
+	protocol.JobParams
+	c *Cairn
+
+	mu   sync.Mutex
+	at   time.Time
+	note string
+}
+
+// progressEvery: a loop may report each turn without flooding Cairn.
+const progressEvery = 500 * time.Millisecond
+
+// Decode reads the arguments given to StartJob.
+func (j *Job) Decode(v any) error { return json.Unmarshal(j.Args, v) }
+
+// Progress tells how much is done; total 0 when unknown. It may be called
+// often. A report that cannot be made does not stop the work.
+func (j *Job) Progress(ctx context.Context, done, total int) {
+	j.mu.Lock()
+	if now := time.Now(); done != total && now.Sub(j.at) < progressEvery {
+		j.mu.Unlock()
+		return
+	} else {
+		j.at = now
+	}
+	note := j.note
+	j.mu.Unlock()
+	_ = j.c.Call(ctx, protocol.MethodJobProgress, protocol.JobProgressParams{ID: j.ID, Done: done, Total: total, Note: note}, nil)
+}
+
+// Finish reports the end and the result, in a sentence, before returning nil.
+func (j *Job) Finish(ctx context.Context, done, total int, note string) {
+	j.mu.Lock()
+	j.note, j.at = note, time.Time{}
+	j.mu.Unlock()
+	j.Progress(ctx, done, total)
 }
 
 // recent remembers the last events handled.
@@ -520,6 +611,29 @@ func (c *Cairn) Proposals(ctx context.Context) ([]protocol.Proposal, error) {
 	var out protocol.Proposals
 	err := c.Call(ctx, protocol.MethodProposals, struct{}{}, &out)
 	return out.Proposals, err
+}
+
+// StartJob starts a long work of the manifest, in the background. While one
+// with the same name and key waits or runs, it gives that one back.
+func (c *Cairn) StartJob(ctx context.Context, name, key string, args any) (out protocol.Job, err error) {
+	raw, err := json.Marshal(args)
+	if err != nil {
+		return out, err
+	}
+	err = c.Call(ctx, protocol.MethodJobStart, protocol.JobStartParams{Name: name, Key: key, Args: raw}, &out)
+	return out, err
+}
+
+// Jobs lists the last long works of this extension, newest first.
+func (c *Cairn) Jobs(ctx context.Context) ([]protocol.Job, error) {
+	var out protocol.Jobs
+	err := c.Call(ctx, protocol.MethodJobList, struct{}{}, &out)
+	return out.Jobs, err
+}
+
+// CancelJob stops one of them.
+func (c *Cairn) CancelJob(ctx context.Context, id string) error {
+	return c.Call(ctx, protocol.MethodJobCancel, protocol.JobStopParams{ID: id}, nil)
 }
 
 // Fetch makes an HTTP request through Cairn: extensions have no network.

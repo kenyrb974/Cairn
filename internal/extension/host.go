@@ -39,6 +39,10 @@ var methodPerm = map[string]string{
 	protocol.MethodPropose:       PermPropose,
 	protocol.MethodPublish:       PermPublish,
 	protocol.MethodProposals:     PermPropose,
+	protocol.MethodJobStart:      PermJobs,
+	protocol.MethodJobList:       PermJobs,
+	protocol.MethodJobCancel:     PermJobs,
+	protocol.MethodJobProgress:   PermJobs,
 	protocol.MethodInventoryList: "", // depends on the kind, see kindPerm
 	protocol.MethodFetch:         "", // depends on the address, see fetch
 	protocol.MethodStorageGet:    "",
@@ -124,6 +128,26 @@ func (ses *session) handle(ctx context.Context, m *protocol.Message) (any, *prot
 		return ses.propose(ctx, p)
 	case protocol.MethodProposals:
 		return ses.proposals(ctx)
+	case protocol.MethodJobStart:
+		var p protocol.JobStartParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return ses.startJob(ctx, p)
+	case protocol.MethodJobList:
+		return ses.listJobs(ctx)
+	case protocol.MethodJobCancel:
+		var p protocol.JobStopParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return ses.cancelJob(ctx, p.ID)
+	case protocol.MethodJobProgress:
+		var p protocol.JobProgressParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return ses.progress(p)
 	case protocol.MethodFetch:
 		var p protocol.FetchParams
 		if err := decode(&p); err != nil {
