@@ -243,6 +243,11 @@ func (c *Client) Put(ctx context.Context, url string, body any, out any) error {
 	return c.send(ctx, http.MethodPut, url, body, out)
 }
 
+// Patch is like Post.
+func (c *Client) Patch(ctx context.Context, url string, body any, out any) error {
+	return c.send(ctx, http.MethodPatch, url, body, out)
+}
+
 // Delete is like Post, without a body.
 func (c *Client) Delete(ctx context.Context, url string) error {
 	return c.send(ctx, http.MethodDelete, url, nil, nil)

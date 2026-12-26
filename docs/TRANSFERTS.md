@@ -104,8 +104,20 @@ Il faut une clé Application qui peut **écrire** les serveurs, comme pour suspe
 - Changer les réglages des plugins : le nouveau nom et le nouveau mot de passe d'une base copiée sont à y écrire toi-même.
 - Copier les bases d'un serveur importé d'un autre hébergeur : Cairn dit combien il y en a ; exporte-les depuis phpMyAdmin ou avec `mysqldump`.
 - Copier les ports, la commande de démarrage ou l'image Docker vers un serveur qui existe déjà : c'est le panel qui les lui donne.
-- Changer un nom de domaine, supprimer l'ancien serveur : c'est à toi.
+- Supprimer l'ancien serveur : c'est à toi.
 - Envoyer un fichier qui, compressé, dépasse la limite d'envoi du node (« Upload Size ») : augmente-la.
+
+## Changer les domaines
+
+Une fois la copie gardée, « Voir et changer les domaines » montre les enregistrements DNS qui mènent à l'ancien serveur, avec les adresses du nouveau. Il faut les droits d'agir sur l'infrastructure et sur le réseau.
+
+- **A et AAAA** : seulement si le nom est relié à ce serveur ou à son service (page **Domaines**). Une adresse seule peut être celle de plusieurs serveurs. Le nom d'une machine n'est jamais proposé.
+- **SRV** (`_minecraft._tcp…`) : quand l'adresse et le port sont ceux de l'ancien serveur. Priorité et poids sont gardés. Si son nom ne mène pas à la nouvelle machine, Cairn prend le nom de celle-ci.
+- La nouvelle adresse n'est choisie d'avance que si elle est sûre. Rien n'est écrit avant ta confirmation, et Cairn relit l'enregistrement juste avant : s'il a changé, il n'y touche pas.
+- « Remettre les domaines » les ramène à l'ancien serveur.
+- Le jeton Cloudflare doit avoir le droit `DNS Edit` sur ces zones. Avec `DNS Read`, rien ne peut changer.
+
+Pas pris en charge : CNAME, tunnels, DNS hors de Cloudflare, serveur importé d'un autre hébergeur (Cairn ne connaît pas son ancienne adresse).
 
 ## Importer depuis un autre hébergeur
 
@@ -155,6 +167,7 @@ Avec Pterodactyl 1.15.3 et Wings 1.13.6, deux nodes, 409 fichiers et 189 Mo : co
 deuxième copie qui n'envoie que ce qui a changé.
 Avec le même panel, un node, 206 fichiers et 251 Mo : variables et tâches reprises, puis remises comme avant, puis gardées et activées ; service relié, et le client voit le nouveau serveur.
 Le même jour, 207 fichiers et 269 Mo : départ une minute plus tard, vitesse limitée à 4 puis à 40 Mo/s, temps restant, dossiers laissés de côté, bilan.
+Domaines : dans la console, avec un faux Cloudflare ; pas avec un vrai compte.
 Seulement avec des tests automatiques : l'alerte, les réglages lus chez un autre hébergeur.
 Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : 209 fichiers et 274 Mo, téléchargement coupé puis repris, même somme, suppression à la date (avancée pour l'essai). SFTP : 209 fichiers et 274 Mo lus par le vrai SFTP de Wings, identiques à l'arrivée ; empreinte et mauvais mot de passe compris. Pour cet essai, le refus des adresses privées était levé. Pas encore essayé : le panel ou le SFTP d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
 

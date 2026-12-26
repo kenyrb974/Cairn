@@ -88,6 +88,13 @@
   <form method="post" action="/infra/transferts/{{pathEsc $d.ID}}/relier"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="service" value="{{print .Ref}}"><div class="toolbar"><button class="btn" type="submit">{{icon "link"}}Relier au nouveau serveur</button></div></form>
 </section>
 {{end}}{{end}}
+{{if $d.Domains}}
+<section class="card">
+  <header class="card-head"><h2>Domaines</h2></header>
+  <p>Des noms de domaine mènent à l'ancien serveur, ou ont été changés pour ce transfert.</p>
+  <div class="toolbar"><a class="btn" href="/infra/transferts/domaines/{{pathEsc $d.ID}}">{{icon "globe"}}Voir et changer les domaines</a></div>
+</section>
+{{end}}
 {{if and $write $d.CanReturn}}
 <section class="card">
   <header class="card-head"><h2>Revenir en arrière</h2></header>

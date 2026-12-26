@@ -20,7 +20,8 @@ import (
 
 // Réseau space: hostnames with the customer, service, server and tunnel
 // behind each, tunnels with what they serve, and the Cloudflare accounts
-// linked from the console. Cairn never writes to Cloudflare.
+// linked from the console. The only write to Cloudflare is in
+// transfer_dns.go.
 
 func (s *Server) networkStore() (store.NetworkStore, bool) {
 	ns, ok := s.Store.(store.NetworkStore)
@@ -105,8 +106,8 @@ var hostProblemTexts = map[string]string{
 	core.HostStopped:       "Le service du client est suspendu, expiré ou résilié, mais le nom existe toujours.",
 }
 
-// hosts resolves every hostname, with the links made by hand.
-func (s *Server) hosts(ctx context.Context, v *viewer, ix *index) []hostRow {
+// hostLinks are the services chosen by hand, by hostname.
+func (s *Server) hostLinks(ctx context.Context) map[string]string {
 	manual := map[string]string{}
 	if ns, ok := s.networkStore(); ok {
 		links, err := ns.HostLinks(ctx)
@@ -117,6 +118,12 @@ func (s *Server) hosts(ctx context.Context, v *viewer, ix *index) []hostRow {
 			manual[l.Host] = l.Service
 		}
 	}
+	return manual
+}
+
+// hosts resolves every hostname, with the links made by hand.
+func (s *Server) hosts(ctx context.Context, v *viewer, ix *index) []hostRow {
+	manual := s.hostLinks(ctx)
 	tunnels := map[string]core.Tunnel{}
 	for _, t := range ix.inv.Tunnels {
 		tunnels[t.Ref.String()] = t
