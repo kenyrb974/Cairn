@@ -1,0 +1,62 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "infra"}}
+<p class="muted">L'agent est un petit programme, facultatif, que tu installes sur une machine pour voir ce qu'aucun système branché ne dit : ses températures, tous ses disques, ou tout d'une machine sans Proxmox VE. Il lit et envoie ses mesures chaque minute. Il ne reçoit aucun ordre et n'ouvre aucun port.</p>
+<section class="card flush">
+  <header class="card-head"><h2>Machines avec un agent</h2></header>
+  {{if $d.Agents}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Machine</th><th>État</th><th>Processeur</th><th>Disques</th><th>Dernier relevé</th>{{if $write}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range $d.Agents}}
+    <tr>
+      <td>{{if .Waiting}}<span class="strong">{{print .Name}}</span>{{else}}<a class="strong" href="/infra/performances/{{refURL .Machine}}">{{print .Name}}</a>{{end}}<span class="sub">{{with .Report.OS}}{{print .}}{{else}}{{system .Machine.System}} · {{print .Machine.Instance}}{{end}}</span>
+        {{if .Report.Sensors}}<details class="small"><summary>Toutes les températures</summary>{{range .Report.Sensors}}<span class="sub">{{print .Name}} : {{celsius .Celsius}}</span>{{end}}</details>{{end}}</td>
+      <td><span class="badge badge-{{.Tone}}">{{.State}}</span></td>
+      <td class="nowrap">{{if .CPUTemp}}{{celsius .CPUTemp}}{{else}}—{{end}}</td>
+      <td class="nowrap">{{if .DiskTemp}}{{celsius .DiskTemp}}{{else}}—{{end}}</td>
+      <td class="small">{{if .Waiting}}—{{else}}{{datetime .SeenAt}}<span class="sub mono">{{print .Report.Version}}</span>{{if .Old}}<span class="sub">Pas la version de la console</span>{{end}}{{end}}</td>
+      {{if $write}}<td><form method="post" action="/infra/performances/agents/{{.ID}}/revoquer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Révoquer</button></form></td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  <p class="card-foot muted small">Un tiret dans les températures veut dire que la machine n'en donne pas : c'est normal pour une machine virtuelle.</p>
+  {{else}}
+  <div class="empty">{{icon "pulse"}}<p>Aucun agent pour l'instant.</p></div>
+  {{end}}
+</section>
+{{if $write}}
+<section class="card">
+  <header class="card-head"><h2>Ajouter un agent</h2></header>
+  {{template "formError" $d.Error}}
+  {{if $d.Groups}}
+  <form class="filters" method="post" action="/infra/performances/agents">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <label class="field field-grow"><span class="field-label">Machine</span><select name="machine" required>{{range $d.Groups}}<optgroup label="{{.Label}}">{{range .Machines}}<option value="{{.Value}}">{{print .Label}}</option>{{end}}</optgroup>{{end}}</select></label>
+    <button class="btn" type="submit">{{icon "key"}}Créer son jeton</button>
+  </form>
+  <p class="hint">Le jeton ne sert qu'à envoyer les mesures de cette machine. Il n'est affiché qu'une fois, et Cairn n'en garde que l'empreinte.</p>
+  {{else}}
+  <p class="muted">Aucune machine sans agent. Une machine que Cairn ne connaît pas encore s'ajoute à la main dans <a href="/infra/nodes">Machines</a>.</p>
+  {{end}}
+</section>
+<section class="card" id="installer">
+  <header class="card-head"><h2>L'installer sur la machine</h2></header>
+  {{if not $d.Secure}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Cette console est ouverte sans HTTPS. L'agent refuse d'y envoyer son jeton, sauf depuis la machine de Cairn elle-même.</div></div>{{end}}
+  <ol>
+    <li>Copie sur la machine le même programme <code>cairn</code> que celui de la console, dans <code>/usr/local/bin/cairn</code>. Il faut Linux avec systemd.</li>
+    <li>En root, lance ces commandes, puis colle le jeton quand la dernière l'attend, suivi de Entrée et Ctrl+D :
+<pre class="code-block" tabindex="0">install -d -m 0700 /etc/cairn-agent
+echo 'CAIRN_AGENT_URL={{$d.URL}}' &gt; /etc/cairn-agent/agent.env
+cairn agent -unit &gt; /etc/systemd/system/cairn-agent.service
+install -m 0600 /dev/null /etc/cairn-agent/token &amp;&amp; cat &gt; /etc/cairn-agent/token</pre></li>
+    <li>Démarre-le :
+<pre class="code-block" tabindex="0">systemctl daemon-reload &amp;&amp; systemctl enable --now cairn-agent
+journalctl -u cairn-agent -n 5</pre></li>
+  </ol>
+  <p class="muted small">Pour voir ce qui serait envoyé, sans rien envoyer : <code>cairn agent -print</code>. Guide complet : <code>docs/AGENT.md</code>.</p>
+</section>
+{{end}}
+{{end}}

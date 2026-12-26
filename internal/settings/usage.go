@@ -11,7 +11,7 @@ import (
 // KeyUsageLimits holds when a machine is to be watched (metrics.Limits).
 const KeyUsageLimits = "usage_limits"
 
-var ErrLimits = UserError("Seuil invalide : entre 50 et 100 % pour le processeur, la mémoire et le disque, entre 1 et 180 jours pour un disque bientôt plein. Laisse vide pour ne pas surveiller.")
+var ErrLimits = UserError("Seuil invalide : entre 50 et 100 % pour le processeur, la mémoire et le disque, entre 1 et 180 jours pour un disque bientôt plein, entre 30 et 110 °C pour les températures. Laisse vide pour ne pas surveiller.")
 
 func (st *State) usageLimits(set map[string]store.Setting, bad func(string, error)) {
 	st.UsageLimits = metrics.DefaultLimits
@@ -20,7 +20,8 @@ func (st *State) usageLimits(set map[string]store.Setting, bad func(string, erro
 		return
 	}
 	st.UsageLimitsMeta = v
-	var l metrics.Limits
+	// A limit that did not exist when they were saved keeps its default.
+	l := metrics.DefaultLimits
 	err := json.Unmarshal([]byte(v.Value), &l)
 	if err == nil && !l.Valid() {
 		err = ErrLimits

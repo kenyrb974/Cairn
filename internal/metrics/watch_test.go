@@ -146,3 +146,80 @@ func TestWatchLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestWatchHeat(t *testing.T) {
+	st := memory.New()
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	w := &metrics.Watcher{Store: st, Now: func() time.Time { return now }}
+	n := core.SourceRef{ID: "n"}
+	step := func(cpu, disk float64) string {
+		t.Helper()
+		now = now.Add(metrics.Every)
+		if err := st.SaveUsage(context.Background(), []metrics.Sample{{Ref: n, Kind: core.UsageNode, At: now, CPUTemp: &cpu, DiskTemp: &disk}}); err != nil {
+			t.Fatal(err)
+		}
+		got, list := whats(t, w)
+		for _, x := range list {
+			if x.Value != 0 || x.Celsius == 0 {
+				t.Errorf("%+v", x)
+			}
+		}
+		return got
+	}
+	hot := "cpu_hot:" + n.String()
+	for i, x := range []struct {
+		cpu, disk float64
+		want      string
+	}{
+		{99, 40, ""}, // one measure says little
+		{50, 40, ""}, // it was only a moment
+		{50, 40, ""}, {50, 40, ""}, {95, 40, ""}, {95, 40, ""}, {95, 40, ""},
+		{95, 40, hot}, {87, 40, hot}, {87, 40, hot}, {87, 40, hot}, {87, 40, hot}, {60, 40, ""},
+		{50, 90, ""}, {50, 90, ""}, {50, 90, "disk_hot:" + n.String()},
+	} {
+		if got := step(x.cpu, x.disk); got != x.want {
+			t.Errorf("step %d: %q, want %q", i, got, x.want)
+		}
+	}
+	// The machine is still measured, but nothing says its temperature.
+	now = now.Add(metrics.Every)
+	if err := st.SaveUsage(context.Background(), []metrics.Sample{{Ref: n, Kind: core.UsageNode, At: now, CPU: ptr(5.0)}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, measured, err := w.Look(context.Background()); err != nil || !measured[n.String()] || measured["disk_hot:"+n.String()] {
+		t.Errorf("%v %v", measured, err)
+	}
+}
+
+type fixedMeter []core.Usage
+
+func (m fixedMeter) Usage(context.Context) ([]core.Usage, error) { return m, nil }
+
+func TestExtraCompletes(t *testing.T) {
+	st := memory.New()
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	known, alone := core.SourceRef{ID: "known"}, core.SourceRef{ID: "alone"}
+	extra := func(r core.SourceRef) core.Usage {
+		return core.Usage{Ref: r, Kind: core.UsageNode, Name: "agent", CPU: ptr(0.9), MemUsed: 9, MemTotal: 10, DiskUsed: 1, DiskTotal: 4, CPUTemp: ptr(61.0), Extra: true}
+	}
+	r := metrics.Recorder{Store: st, Now: func() time.Time { return now }, Logf: t.Logf, Meters: func() map[string]core.Meter {
+		return map[string]core.Meter{
+			"a": fixedMeter{extra(known), extra(alone)}, // read first, still second
+			"z": fixedMeter{{Ref: known, Kind: core.UsageNode, Name: "hypervisor", CPU: ptr(0.1), MemUsed: 5, MemTotal: 10}},
+		}
+	}}
+	if err := r.Record(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := st.UsageNow(context.Background(), now.Add(-time.Hour))
+	if len(list) != 2 {
+		t.Fatalf("%+v", list)
+	}
+	a, k := list[0], list[1]
+	if k.Name != "hypervisor" || *k.CPU != 10 || *k.Memory != 50 || *k.Disk != 25 || k.DiskTotal != 4 || *k.CPUTemp != 61 {
+		t.Errorf("known: %+v", k)
+	}
+	if a.Name != "agent" || *a.CPU != 90 || *a.CPUTemp != 61 {
+		t.Errorf("alone: %+v", a)
+	}
+}

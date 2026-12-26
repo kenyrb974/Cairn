@@ -234,6 +234,9 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 					if ext != nil {
 						maps.Copy(all, ext.Meters())
 					}
+					if m := srv.AgentMeter(); m != nil {
+						all["agents (machines)"] = m
+					}
 					return all
 				}, Now: time.Now, Logf: logf, After: func(ctx context.Context) {
 					srv.AlertUsage(ctx)

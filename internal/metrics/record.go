@@ -95,7 +95,7 @@ func (r *Recorder) Record(ctx context.Context) error {
 	}
 	maps.DeleteFunc(r.failing, func(name string, _ bool) bool { return meters[name] == nil })
 	maps.DeleteFunc(r.counters, func(_ string, c counters) bool { return now.Sub(c.at) > maxGap })
-	var out []Sample
+	var out, extra []Sample
 	for i, name := range names {
 		a := answers[i]
 		switch {
@@ -110,14 +110,56 @@ func (r *Recorder) Record(ctx context.Context) error {
 		}
 		for _, u := range a.list {
 			if s, ok := r.sample(u, a.at); ok {
-				out = append(out, s)
+				if u.Extra {
+					extra = append(extra, s)
+				} else {
+					out = append(out, s)
+				}
 			}
 		}
 	}
+	out = complete(out, extra)
 	if len(out) == 0 {
 		return nil
 	}
 	return r.Store.SaveUsage(ctx, out)
+}
+
+// complete adds to each machine the values only the extra measures hold. A
+// machine that nothing else measured is added whole.
+func complete(list, extra []Sample) []Sample {
+	at := map[string]int{}
+	for i, s := range list {
+		at[s.Ref.String()] = i
+	}
+	for _, x := range extra {
+		i, ok := at[x.Ref.String()]
+		if !ok {
+			at[x.Ref.String()] = len(list)
+			list = append(list, x)
+			continue
+		}
+		s := &list[i]
+		if s.CPU == nil {
+			s.CPU = x.CPU
+		}
+		if s.Memory == nil {
+			s.Memory, s.MemoryUsed, s.MemoryTotal = x.Memory, x.MemoryUsed, x.MemoryTotal
+		}
+		if s.Disk == nil {
+			s.Disk, s.DiskUsed, s.DiskTotal = x.Disk, x.DiskUsed, x.DiskTotal
+		}
+		if s.NetIn == nil && s.NetOut == nil {
+			s.NetIn, s.NetOut = x.NetIn, x.NetOut
+		}
+		if s.CPUTemp == nil {
+			s.CPUTemp = x.CPUTemp
+		}
+		if s.DiskTemp == nil {
+			s.DiskTemp = x.DiskTemp
+		}
+	}
+	return list
 }
 
 // answerTime is how long a source may take.
@@ -133,7 +175,7 @@ func (r *Recorder) sample(u core.Usage, now time.Time) (Sample, bool) {
 		now = u.At
 	}
 	now = now.UTC().Truncate(time.Millisecond)
-	s := Sample{Ref: u.Ref, Kind: u.Kind, Name: u.Name, Host: u.Host, At: now, NetIn: u.NetIn, NetOut: u.NetOut}
+	s := Sample{Ref: u.Ref, Kind: u.Kind, Name: u.Name, Host: u.Host, At: now, NetIn: u.NetIn, NetOut: u.NetOut, CPUTemp: u.CPUTemp, DiskTemp: u.DiskTemp}
 	if u.CPU != nil {
 		v := clamp(*u.CPU * 100)
 		s.CPU = &v
@@ -151,7 +193,7 @@ func (r *Recorder) sample(u core.Usage, now time.Time) (Sample, bool) {
 		}
 		r.counters[key] = counters{now, u.NetInTotal, u.NetOutTotal}
 	}
-	return s, s.Values() != [5]*float64{}
+	return s, s.Values() != [Fields]*float64{}
 }
 
 // rate is nil without a previous value, or when the counter went back: the

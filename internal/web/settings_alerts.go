@@ -115,11 +115,13 @@ var limitFields = []limitField{
 	{what: metrics.MemoryHigh, Name: "memory", Label: "Mémoire, moyenne d'une heure (%)", Min: metrics.MinLimit, Max: metrics.MaxLimit},
 	{what: metrics.DiskHigh, Name: "disk", Label: "Disque rempli (%)", Min: metrics.MinLimit, Max: metrics.MaxLimit},
 	{what: metrics.DiskFull, Name: "full_days", Label: "Disque plein dans moins de (jours)", Min: metrics.MinFullDays, Max: metrics.MaxFullDays},
+	{what: metrics.CPUHot, Name: "cpu_temp", Label: "Processeur trop chaud (°C)", Min: metrics.MinTemp, Max: metrics.MaxTemp},
+	{what: metrics.DiskHot, Name: "disk_temp", Label: "Disque trop chaud (°C)", Min: metrics.MinTemp, Max: metrics.MaxTemp},
 }
 
 func (s *Server) usageLimitsSave(w http.ResponseWriter, r *http.Request) {
 	var l metrics.Limits
-	for name, to := range map[string]*int{"cpu": &l.CPU, "memory": &l.Memory, "disk": &l.Disk, "full_days": &l.FullDays} {
+	for name, to := range map[string]*int{"cpu": &l.CPU, "memory": &l.Memory, "disk": &l.Disk, "full_days": &l.FullDays, "cpu_temp": &l.CPUTemp, "disk_temp": &l.DiskTemp} {
 		raw := strings.TrimSpace(r.PostFormValue(name))
 		if raw == "" {
 			continue // not watched
@@ -132,7 +134,7 @@ func (s *Server) usageLimitsSave(w http.ResponseWriter, r *http.Request) {
 		*to = v
 	}
 	version := formVersion(r)
-	detail := fmt.Sprintf("cpu=%d memory=%d disk=%d full_days=%d", l.CPU, l.Memory, l.Disk, l.FullDays)
+	detail := fmt.Sprintf("cpu=%d memory=%d disk=%d full_days=%d cpu_temp=%d disk_temp=%d", l.CPU, l.Memory, l.Disk, l.FullDays, l.CPUTemp, l.DiskTemp)
 	s.changeSetting(w, r, "settings.usage", "setting:"+settings.KeyUsageLimits, detail, "Seuils enregistrés.", alertsPath, false, func(ctx context.Context, actor string) error {
 		return s.Settings.SaveUsageLimits(ctx, l, version, actor)
 	})

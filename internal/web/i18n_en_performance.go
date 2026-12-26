@@ -6,8 +6,8 @@ import "maps"
 // the init function of i18n_en.go builds the catalog.
 var performanceEN = map[string]string{
 	"Performances": "Performance",
-	"Ce que tes machines consomment, maintenant et depuis un an.":                                                                            "What your machines consume, now and over the last year.",
-	"Branche Proxmox VE, ou un panel avec sa clé client, pour suivre ici le processeur, la mémoire, le disque et le réseau de tes machines.": "Connect Proxmox VE, or a panel with its client key, to follow the processor, memory, disk and network of your machines here.",
+	"Ce que tes machines consomment, maintenant et depuis un an.": "What your machines consume, now and over the last year.",
+	"Branche Proxmox VE, ou un panel avec sa clé client, ou installe l'agent de Cairn sur une machine, pour suivre ici le processeur, la mémoire, le disque et le réseau de tes machines.": "Connect Proxmox VE, or a panel with its client key, or install the agent of Cairn on a machine, to follow the processor, memory, disk and network of your machines here.",
 	"Hôtes":                             "Hosts",
 	"Machines virtuelles et conteneurs": "Virtual machines and containers",
 	"Stockages":                         "Storages",
@@ -41,12 +41,12 @@ var performanceEN = map[string]string{
 	"%s Ko/s":                                       "%s KB/s",
 	"%s Mo/s":                                       "%s MB/s",
 	"%s Go/s":                                       "%s GB/s",
-	"Mesures données par Proxmox VE, tes panels et tes extensions. Un tiret veut dire que ce chiffre n'est pas donné, comme le disque d'une VM, ou qu'aucune limite n'est réglée. Le disque d'un hôte est celui de son système ; les autres sont dans « Stockages ».": "Measures given by Proxmox VE, your panels and your extensions. A dash means that the figure is not given, like the disk of a VM, or that no limit is set. The disk of a host is the one of its system; the others are under “Storages”.",
+	"Mesures données par Proxmox VE, tes panels, tes extensions et les agents. Un tiret veut dire que ce chiffre n'est pas donné, comme le disque d'une VM, ou qu'aucune limite n'est réglée. Le disque d'un hôte est celui de son système ; les autres sont dans « Stockages ».": "Measures given by Proxmox VE, your panels, your extensions and the agents. A dash means that the figure is not given, like the disk of a VM, or that no limit is set. The disk of a host is the one of its system; the others are under “Storages”.",
 	"Aucune mesure pour l'instant.": "No measure yet.",
-	"Cairn mesure toutes les 5 minutes les machines Proxmox VE, et les serveurs des panels qui ont une clé client, tant que cairn web tourne. Les premières mesures apparaissent quelques minutes après son démarrage.": "Every 5 minutes, Cairn measures Proxmox VE machines, and the servers of panels with a client key, as long as cairn web runs. The first measures show up a few minutes after it starts.",
-	"Plus de mesure depuis le {{datetime $d.Machine.At}}. La machine est arrêtée ou retirée, ou sa source ne répond plus.":                                                                                              "No measure since {{datetime $d.Machine.At}}. The machine is stopped or removed, or its source no longer answers.",
-	"Aucune mesure avant le {{datetime $d.Began}} sur cette période.":                                                                                                                                                   "No measure before {{datetime $d.Began}} in this period.",
-	"Aucune mesure sur cette période.": "No measure in this period.",
+	"Cairn mesure toutes les 5 minutes les machines Proxmox VE, et les serveurs des panels qui ont une clé client, tant que cairn web tourne. Pour une autre machine, installe un agent. Les premières mesures apparaissent quelques minutes après son démarrage.": "Every 5 minutes, Cairn measures Proxmox VE machines, and the servers of panels with a client key, as long as cairn web runs. For another machine, install an agent. The first measures show up a few minutes after it starts.",
+	"Plus de mesure depuis le {{datetime $d.Machine.At}}. La machine est arrêtée ou retirée, ou sa source ne répond plus.":                                                                                                                                         "No measure since {{datetime $d.Machine.At}}. The machine is stopped or removed, or its source no longer answers.",
+	"Aucune mesure avant le {{datetime $d.Began}} sur cette période.": "No measure before {{datetime $d.Began}} in this period.",
+	"Aucune mesure sur cette période.":                                "No measure in this period.",
 	"Un trou dans une courbe veut dire que rien n'a été mesuré à ce moment. Cairn garde chaque mesure 8 jours, puis la moyenne et le pic de chaque heure pendant 400 jours.": "A gap in a line means that nothing was measured at that time. Cairn keeps each measure for 8 days, then the average and the peak of each hour for 400 days.",
 	"Ce que consomment les hôtes, VM, conteneurs, stockages et serveurs des panels, à la dernière mesure":                                                                    "What hosts, VMs, containers, storages and panel servers consume, at the last measure",
 	"Historique d'une machine : moyenne et pic de chaque tranche de temps":                                                                                                   "History of a machine: average and peak of each slice of time",
@@ -67,8 +67,8 @@ var performanceEN = map[string]string{
 	"Disque rempli (%)":                           "Disk used (%)",
 	"Disque plein dans moins de (jours)":          "Disk full in less than (days)",
 	"Seuils enregistrés.":                         "Thresholds saved.",
-	"Une machine qui dépasse un seuil passe en haut de la page Performances et part sur tes canaux d'alerte. Laisse un champ vide pour ne pas le surveiller.":                "A machine over a threshold goes to the top of the Performance page and to your alert channels. Leave a field empty not to watch it.",
-	"Seuil invalide : entre 50 et 100 % pour le processeur, la mémoire et le disque, entre 1 et 180 jours pour un disque bientôt plein. Laisse vide pour ne pas surveiller.": "Invalid threshold: between 50 and 100% for the processor, the memory and the disk, between 1 and 180 days for a disk soon full. Leave empty not to watch.",
+	"Une machine qui dépasse un seuil passe en haut de la page Performances et part sur tes canaux d'alerte. Laisse un champ vide pour ne pas le surveiller.":                                                          "A machine over a threshold goes to the top of the Performance page and to your alert channels. Leave a field empty not to watch it.",
+	"Seuil invalide : entre 50 et 100 % pour le processeur, la mémoire et le disque, entre 1 et 180 jours pour un disque bientôt plein, entre 30 et 110 °C pour les températures. Laisse vide pour ne pas surveiller.": "Invalid threshold: between 50 and 100% for the processor, the memory and the disk, between 1 and 180 days for a disk soon full, between 30 and 110 °C for temperatures. Leave empty not to watch.",
 }
 
 var _ = func() bool { maps.Copy(catalogEN, performanceEN); return true }()

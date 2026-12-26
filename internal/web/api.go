@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/agent"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/drift"
 	"github.com/kenyrb974/cairn/internal/finance"
@@ -182,6 +183,7 @@ func (s *Server) apiHandler() http.Handler {
 		}
 		mux.Handle(pattern, s.bearer(rt.Scope, rt.Handler))
 	}
+	mux.HandleFunc("POST "+agent.Path, s.apiAgentReport) // not for other tools: its token opens nothing else
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			apiFail(w, r, http.StatusMethodNotAllowed, "method_not_allowed", "méthode non permise sur cette route, voir /api/v1/openapi.json")

@@ -1,0 +1,74 @@
+# Agent de supervision
+
+`cairn agent` est facultatif. Il s'installe sur une machine pour donner ce qu'aucun système branché ne dit : ses températures, tous ses
+disques, ou l'ensemble de ses mesures quand elle n'est pas dans Proxmox VE. C'est le même programme que la console, lancé autrement :
+rien d'autre à télécharger.
+
+## Ce qu'il fait, et ne fait pas
+
+- Il lit `/proc`, `/sys` et la place des disques, puis envoie ses chiffres à la console chaque minute.
+- Il n'ouvre aucun port et ne reçoit aucun ordre : la console ne lui répond rien.
+- Il n'a pas besoin d'être root, ni de `cairn.json`, ni de la base. Il ne connaît que l'adresse de la console et le jeton de sa machine.
+- Il refuse le HTTP simple, sauf vers sa propre machine, et vérifie toujours le certificat.
+- Linux seulement. Il occupe environ 25 Mo de mémoire.
+
+`cairn agent -print` montre exactement ce qui serait envoyé, sans rien envoyer.
+
+## Installation
+
+1. La machine doit être connue de Cairn : hôte ou VM Proxmox, node d'un panel, ou machine ajoutée à la main dans **Mes machines**.
+2. Dans **Performances et logs > Agents**, choisis-la et crée son jeton (droit `infra` en écriture). Il n'est affiché qu'une fois.
+3. Copie le programme `cairn` dans `/usr/local/bin/cairn` de la machine, puis, en root :
+
+```sh
+install -d -m 0700 /etc/cairn-agent
+echo 'CAIRN_AGENT_URL=https://cairn.example.com' > /etc/cairn-agent/agent.env
+cairn agent -unit > /etc/systemd/system/cairn-agent.service
+install -m 0600 /dev/null /etc/cairn-agent/token && cat > /etc/cairn-agent/token   # colle le jeton, Entrée, Ctrl+D
+systemctl daemon-reload && systemctl enable --now cairn-agent
+journalctl -u cairn-agent -n 5                                                      # « first report sent »
+```
+
+Le service demande systemd 247 ou plus récent (Debian 11, Ubuntu 22.04). Il tourne sous un compte créé pour lui à chaque démarrage, qui ne possède rien.
+
+- **Certificat d'une autorité privée** : pose-la dans un fichier lisible par tous et ajoute `CAIRN_AGENT_CA_FILE=/chemin/ca.pem` à `agent.env`.
+- **Console sous un chemin** : l'adresse le contient, par exemple `https://exemple.fr/admin`.
+- **Mise à jour** : remplace le programme, puis `systemctl restart cairn-agent`. Un agent d'une autre version continue de marcher ; la page le signale.
+- **Désinstallation** : révoque-le dans la console, puis `systemctl disable --now cairn-agent` et supprime `/etc/cairn-agent` et le service.
+
+## Ce qui est mesuré
+
+| | Comment |
+| --- | --- |
+| Processeur, réseau | Moyenne des cinq dernières minutes. Le réseau compte les cartes de la machine, pas ses ponts |
+| Mémoire | Sans le cache, que le système rend au besoin |
+| Disques | Chaque disque de la machine d'au moins 1 Go. Ni les disques réseau ni la mémoire. Un pool ZFS compte une fois |
+| Températures | Celles que le noyau connaît : processeur, disques NVMe, disques SATA si le module `drivetemp` est chargé |
+
+- Une machine virtuelle n'a en général aucune température : la page montre un tiret.
+- Si Proxmox mesure déjà la machine, ses chiffres restent : l'agent n'ajoute que ce qui manque. Il donne ainsi le disque d'une VM, que Proxmox ne voit pas.
+- Les autres disques apparaissent dans « Stockages ». Tout suit les règles de [PERFORMANCES.md](PERFORMANCES.md) : durée, seuils, alertes.
+- `drivetemp` interroge le disque : un disque dur mis en veille peut ne plus s'endormir. Ne le charge pas dans ce cas.
+
+## Alertes
+
+- **Température** : processeur à 90 °C, disque à 70 °C, en moyenne sur un quart d'heure. Les seuils se changent dans **Réglages > Alertes**.
+- **Silence** : un agent qui n'envoie rien depuis 10 minutes est annoncé une fois, puis de nouveau quand il revient. Les dix minutes repartent quand la console
+  démarre : son propre arrêt ne donne pas d'alerte.
+
+Elles partent sur les canaux qui reçoivent « Machine saturée ou disque bientôt plein » (`capacity`).
+
+## Sécurité
+
+- Un jeton (`cairna_…`) ne sert qu'à envoyer les mesures d'une seule machine. Il ne lit rien, et un jeton d'API n'est pas accepté à sa place.
+- Cairn n'en garde que l'empreinte. Création et révocation sont au journal.
+- Une machine piratée peut mentir sur ses propres chiffres, rien de plus : les valeurs impossibles sont écartées, les textes affichés tels quels, et l'heure
+  est celle de la console.
+- La console garde le dernier relevé et l'historique des mesures. Le relevé contient le nom de la machine, son système et ses points de montage.
+
+## Limites
+
+- Pas de santé SMART : il faudrait être root. Pour un hôte Proxmox, Cairn la lit déjà par l'API.
+- Pas de Windows, de consommation électrique, d'iLO, d'IPMI ni de SNMP.
+- Essayé pour de vrai : agent et console en HTTPS avec MongoDB, compte sans droits, service systemd 255 dans un conteneur Ubuntu 24.04.
+  Les températures et ZFS n'ont été essayés qu'avec de fausses valeurs, faute de machine physique.

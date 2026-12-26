@@ -14,7 +14,7 @@
     <tr>
       <td><a class="strong" href="/infra/performances/{{refURL .Ref}}">{{print (or .Name .Ref.ID)}}</a><span class="sub">{{system .Ref.System}} · {{print .Ref.Instance}}{{with .Host}} · {{print .}}{{end}}</span></td>
       <td>{{template "usageWarning" .}}</td>
-      <td class="num nowrap">{{printf "%.0f" .Value}} %</td>
+      <td class="num nowrap">{{if .Celsius}}{{celsius .Celsius}}{{else}}{{printf "%.0f" .Value}} %{{end}}</td>
     </tr>
     {{end}}
     </tbody>
@@ -27,7 +27,7 @@
   <header class="card-head"><h2>{{.Title}}</h2>{{if gt .Total (len .Rows)}}<span class="muted small">Les {{len .Rows}} plus chargés sur {{.Total}}</span>{{else}}<span class="muted small">Les plus chargés d'abord</span>{{end}}</header>
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Nom</th>{{if not .Storage}}<th>Processeur</th><th>Mémoire</th>{{end}}<th>Disque</th>{{if not .Storage}}<th class="num">Reçu</th><th class="num">Envoyé</th>{{end}}</tr></thead>
+    <thead><tr><th>Nom</th>{{if not .Storage}}<th>Processeur</th><th>Mémoire</th>{{end}}<th>Disque</th>{{if not .Storage}}<th class="num">Reçu</th><th class="num">Envoyé</th>{{end}}{{if .Heat}}<th class="num">Température</th>{{end}}</tr></thead>
     <tbody>
     {{range .Rows}}
     <tr>
@@ -35,6 +35,7 @@
       {{if not $g.Storage}}<td>{{template "usage" .CPUGauge}}</td><td>{{template "usage" .MemoryGauge}}</td>{{end}}
       <td>{{template "usage" .DiskGauge}}</td>
       {{if not $g.Storage}}<td class="num nowrap">{{if .NetIn}}{{byteRate .NetIn}}{{else}}—{{end}}</td><td class="num nowrap">{{if .NetOut}}{{byteRate .NetOut}}{{else}}—{{end}}</td>{{end}}
+      {{if $g.Heat}}<td class="num nowrap">{{if .CPUTemp}}{{celsius .CPUTemp}}{{else if .DiskTemp}}{{celsius .DiskTemp}}{{else}}—{{end}}</td>{{end}}
     </tr>
     {{end}}
     </tbody>
@@ -42,8 +43,8 @@
   </div>
 </section>
 {{end}}
-<p class="hint">Mesures données par Proxmox VE, tes panels et tes extensions. Un tiret veut dire que ce chiffre n'est pas donné, comme le disque d'une VM, ou qu'aucune limite n'est réglée. Le disque d'un hôte est celui de son système ; les autres sont dans « Stockages ».</p>
+<p class="hint">Mesures données par Proxmox VE, tes panels, tes extensions et les agents. Un tiret veut dire que ce chiffre n'est pas donné, comme le disque d'une VM, ou qu'aucune limite n'est réglée. Le disque d'un hôte est celui de son système ; les autres sont dans « Stockages ».</p>
 {{else}}
-<div class="card empty">{{icon "chart"}}<p>Aucune mesure pour l'instant.</p><p class="muted small">Cairn mesure toutes les 5 minutes les machines Proxmox VE, et les serveurs des panels qui ont une clé client, tant que cairn web tourne. Les premières mesures apparaissent quelques minutes après son démarrage.</p></div>
+<div class="card empty">{{icon "chart"}}<p>Aucune mesure pour l'instant.</p><p class="muted small">Cairn mesure toutes les 5 minutes les machines Proxmox VE, et les serveurs des panels qui ont une clé client, tant que cairn web tourne. Pour une autre machine, installe un agent. Les premières mesures apparaissent quelques minutes après son démarrage.</p></div>
 {{end}}
 {{end}}

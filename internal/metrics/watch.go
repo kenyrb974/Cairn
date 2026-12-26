@@ -17,10 +17,15 @@ const (
 	MemoryHigh = "memory"
 	DiskHigh   = "disk"
 	DiskFull   = "disk_full" // full soon at the present pace
+	CPUHot     = "cpu_hot"
+	DiskHot    = "disk_hot"
 )
 
 const (
-	// A warning ends slack points under the limit that started it: a machine
+	// A temperature is the average of the last hotFor, over at least
+	// hotPoints measures: a processor may be hot for a moment.
+	hotFor, hotPoints = 3 * Every, 2
+	// A warning ends slack points, or degrees, under the limit that started it: a machine
 	// that hovers around the limit does not warn again and again.
 	slack = 5
 	// Under fullFrom percent, the pace of a disk says little: a new disk that
@@ -37,20 +42,23 @@ type Limits struct {
 	Memory   int `json:"memory"`    // percent
 	Disk     int `json:"disk"`      // percent
 	FullDays int `json:"full_days"` // the disk is full within so many days
+	CPUTemp  int `json:"cpu_temp"`  // °C
+	DiskTemp int `json:"disk_temp"` // °C
 }
 
 // Bounds of the limits other than zero.
 const (
 	MinLimit, MaxLimit       = 50, 100
 	MinFullDays, MaxFullDays = 1, 180
+	MinTemp, MaxTemp         = 30, 110
 )
 
-var DefaultLimits = Limits{CPU: 90, Memory: 90, Disk: 90, FullDays: 30}
+var DefaultLimits = Limits{CPU: 90, Memory: 90, Disk: 90, FullDays: 30, CPUTemp: 90, DiskTemp: 70}
 
 func (l Limits) Valid() bool {
 	in := func(v, low, high int) bool { return v == 0 || v >= low && v <= high }
 	return in(l.CPU, MinLimit, MaxLimit) && in(l.Memory, MinLimit, MaxLimit) && in(l.Disk, MinLimit, MaxLimit) &&
-		in(l.FullDays, MinFullDays, MaxFullDays)
+		in(l.FullDays, MinFullDays, MaxFullDays) && in(l.CPUTemp, MinTemp, MaxTemp) && in(l.DiskTemp, MinTemp, MaxTemp)
 }
 
 // Of gives the limit behind a kind of warning.
@@ -64,12 +72,16 @@ func (l Limits) Of(what string) int {
 		return l.Disk
 	case DiskFull:
 		return l.FullDays
+	case CPUHot:
+		return l.CPUTemp
+	case DiskHot:
+		return l.DiskTemp
 	}
 	return 0
 }
 
-// percent is where a warning starts, or ends once it is given.
-func (l Limits) percent(what string, given bool) float64 {
+// start is where a warning starts, or ends once it is given.
+func (l Limits) start(what string, given bool) float64 {
 	v := l.Of(what)
 	switch {
 	case v == 0:
@@ -98,8 +110,10 @@ type Warning struct {
 	What string         `json:"what"`
 	// Value is a percentage: the average of the last hour for the processor
 	// and the memory, the last measure for a disk.
-	Value  float64   `json:"value_pct"`
+	Value  float64   `json:"value_pct,omitzero"`
 	FullAt time.Time `json:"full_at,omitzero"` // DiskFull only
+	// Celsius is the average of the last measures, for CPUHot and DiskHot.
+	Celsius float64 `json:"value_celsius,omitzero"`
 }
 
 // Key tells the warnings of a machine apart.
@@ -117,7 +131,7 @@ type Watcher struct {
 	at       time.Time
 	used     Limits // those of the last look
 	found    []Warning
-	measured map[string]bool // references measured the last time
+	measured map[string]bool // references measured the last time, and "cpu_hot:" or "disk_hot:" before those whose temperature is
 	trendAt  time.Time
 	fullAt   map[string]time.Time
 }
@@ -135,7 +149,7 @@ func (w *Watcher) Warnings(ctx context.Context) ([]Warning, error) {
 }
 
 // Look looks now. measured holds the references of the machines that still
-// answer: one that went silent is neither short of anything nor back to normal.
+// answer, and the Key of a temperature warning when that temperature is known: one that went silent is neither short of anything nor back to normal.
 func (w *Watcher) Look(ctx context.Context) (found []Warning, measured map[string]bool, err error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -173,7 +187,7 @@ func (w *Watcher) look(ctx context.Context) error {
 		ref := x.Ref.String()
 		measured[ref] = true
 		warn := Warning{Ref: x.Ref, Kind: x.Kind, Name: x.Name, Host: x.Host}
-		limit := func(what string) float64 { return limits.percent(what, before[what+":"+ref]) }
+		limit := func(what string) float64 { return limits.start(what, before[what+":"+ref]) }
 
 		memory := x.Memory
 		if x.Kind == core.UsageVM || x.Kind == core.UsageServer {
@@ -181,7 +195,7 @@ func (w *Watcher) look(ctx context.Context) error {
 			// server takes all it is given from the start.
 			memory = nil
 		}
-		if over(x.CPU, limits.percent(CPUHigh, true)) || over(memory, limits.percent(MemoryHigh, true)) || before[CPUHigh+":"+ref] || before[MemoryHigh+":"+ref] {
+		if over(x.CPU, limits.start(CPUHigh, true)) || over(memory, limits.start(MemoryHigh, true)) || before[CPUHigh+":"+ref] || before[MemoryHigh+":"+ref] {
 			cpu, mem, err := w.lastHour(ctx, ref, now)
 			if err != nil {
 				return err
@@ -193,6 +207,32 @@ func (w *Watcher) look(ctx context.Context) error {
 			if memory != nil && over(mem, limit(MemoryHigh)) {
 				warn.What, warn.Value = MemoryHigh, *mem
 				found = append(found, warn)
+			}
+		}
+
+		if x.CPUTemp != nil || x.DiskTemp != nil {
+			points, err := w.Store.UsageHistory(ctx, ref, now.Add(-hotFor), false)
+			if err != nil {
+				return err
+			}
+			var last Point // over the whole time
+			if len(points) >= hotPoints {
+				last = Reduce(points, points[0].At, 2*hotFor)[0]
+			}
+			for _, t := range []struct {
+				what string
+				now  *float64
+				last *Value
+			}{{CPUHot, x.CPUTemp, last.CPUTemp}, {DiskHot, x.DiskTemp, last.DiskTemp}} {
+				key := t.what + ":" + ref
+				if t.now == nil || t.last == nil {
+					continue
+				}
+				measured[key] = true
+				if hot := warn; over(&t.last.Avg, limits.start(t.what, before[key])) {
+					hot.What, hot.Celsius = t.what, t.last.Avg
+					found = append(found, hot)
+				}
 			}
 		}
 
