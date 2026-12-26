@@ -102,6 +102,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `webhooks` | cinq adresses au plus, où d'autres logiciels écrivent : `{"name": "shop", "label": "La boutique"}`, voir [plus bas](#recevoir-un-webhook) |
 | `tasks` | `{"name": "check", "every": "1h"}`, une minute au moins |
 | `jobs` | dix travaux longs au plus : `{"name": "report", "label": "Rapport", "resume": true}`, voir [plus bas](#les-travaux-longs) |
+| `commands` | vingt commandes au plus : `{"name": "orders", "label": "Liste les commandes en attente"}`, voir [plus bas](#ajouter-des-commandes). Champ inconnu de la v0.1.0, qui refuse le manifeste. |
 | `dependencies` | `{"id": "org.exemple.autre", "version": "^1.2.0"}` : l'autre doit être installée et démarre avant. Avec `"optional": true`, tu marches aussi sans elle : Cairn n'attend pas son démarrage, et vérifie sa version seulement quand elle est active. |
 | `conflicts` | `{"id": "org.exemple.jumelle", "version": "<2.0.0", "reason": "elles dessinent la même page"}` : les deux ne tournent jamais ensemble, quelle que soit celle qui le déclare. Sans `version`, toutes les versions. Champ inconnu de la v0.1.0, qui refuse le manifeste, comme `optional`. |
 | `rights` | droits à donner par rôle dans l'extension, 20 au plus : `{"name": "orders", "label": "Gérer les commandes"}`, voir [plus bas](#les-droits-de-léquipe) |
@@ -129,6 +130,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `webhooks:receive` | recevoir les messages d'autres logiciels |
 | `tasks:schedule` | les tâches du manifeste |
 | `jobs:run` | lancer les travaux longs du manifeste, voir [plus bas](#les-travaux-longs) |
+| `cli:command` | les commandes du manifeste, voir [plus bas](#ajouter-des-commandes) |
 | `alerts:publish` | `Alert`, dix par heure |
 | `actions:propose` | `Propose`, `Proposals` : demander une action, y compris pour un client, voir [plus bas](#proposer-une-action) |
 | `ui:page`, `ui:widget` | des pages, un bloc du tableau de bord |
@@ -153,6 +155,7 @@ Toutes ces fonctions sont facultatives et peuvent être appelées en même temps
 | `Event` | à chaque événement. Une erreur : Cairn le renvoie, quatre essais en tout. | 10 s |
 | `Tasks[nom]` | à l'intervalle prévu, une à la fois. Si Cairn était arrêté, au retour. | 5 min |
 | `Jobs[nom]` | après `StartJob`, un à la fois | 2 h |
+| `Commands[nom]` | quand quelqu'un la tape sur le serveur de Cairn, dans un programme à part | 5 min |
 | `Page`, `Widget` | quand quelqu'un regarde | 5 s |
 | `Form` | quand une personne envoie un formulaire. Une seule fois, jamais rejoué. | 5 s |
 | `Webhook` | à chaque message d'un autre logiciel. Une erreur : ce logiciel est prié de réessayer. | 5 s |
@@ -262,6 +265,22 @@ job, err := c.StartJob(ctx, "import", "clé", args{...}) // depuis un formulaire
 - Une erreur que tu renvoies est définitive et s'affiche dans « Opérations » : n'y mets ni secret ni donnée de client. Les arguments (16 Kio au plus) sont gardés 90 jours en clair dans la base : jamais un secret.
 - La limite de processeur du manifeste compte aussi pendant un travail.
 - `c.Jobs(ctx)` liste les derniers de ton extension, `c.CancelJob` en arrête un.
+
+## Ajouter des commandes
+
+```go
+Commands: map[string]func(context.Context, *sdk.Cairn, []string) (*protocol.View, error){"orders": orders},
+```
+
+```sh
+cairn extensions run org.exemple.boutique                        # liste ses commandes
+cairn extensions run org.exemple.boutique orders -- -avant 2026  # après --, tout est pour elle
+cairn extensions run org.exemple.boutique orders -json           # la vue telle quelle, pour un script
+```
+
+La réponse est une vue, montrée en texte ; une erreur donne un code de sortie différent de 0. Il faut `cli:command`, et l'extension activée. `cairn web` n'a pas besoin de tourner.
+Chaque commande a un programme à part, avec `c.Info.Command` vrai, sans `Start` ni `Stop`. Elle lit l'inventaire, `c.Get`, `c.Set` et `c.Fetch` avec les permissions de l'extension, mais ne peut ni prévenir, ni publier, ni lancer un travail, ni proposer une action.
+Le programme habituel peut écrire les mêmes données au même moment. Le journal d'audit garde le nom de la commande, pas ses arguments.
 
 ## Recevoir un webhook
 
@@ -504,7 +523,8 @@ cairn extensions pack dist -key ma-cle
 ```
 
 Mets l'archive et son `.sig` dans une version publiée (release) du dépôt GitHub, étiquetée `v1.0.0`. Une archive par plateforme est possible
-si son nom finit par `-linux-amd64.tar.gz`. Publie aussi l'empreinte de ta clé dans le README du dépôt : c'est elle que l'administrateur compare.
+si son nom finit par `-linux-amd64.tar.gz`. Une version `1.1.0-beta.1` ou `1.1.0-dev.1`, cochée « pre-release » sur GitHub, n'est proposée qu'à ceux qui ont choisi ce [canal](EXTENSIONS.md#canaux).
+Publie aussi l'empreinte de ta clé dans le README du dépôt : c'est elle que l'administrateur compare.
 Perdre la clé, c'est ne plus pouvoir mettre à jour : il faudra désinstaller puis réinstaller.
 
 ## Sans le SDK
@@ -522,7 +542,7 @@ extension  {"jsonrpc":"2.0","id":2,"result":{"title":"Compteur","blocks":[{"type
 ```
 
 - Chaque côté numérote ses propres questions. Chaque question de l'extension porte le `token` reçu dans `initialize`.
-- À traiter : `initialize`, `health` (réponds `{"ok":true}`), `shutdown` (réponds puis quitte), et ce que le manifeste annonce : `event`, `task`, `job` (réponds à la fin du travail) et `job.stop`, `page`, `widget`, `api`, `portal`.
+- À traiter : `initialize`, `health` (réponds `{"ok":true}`), `shutdown` (réponds puis quitte), et ce que le manifeste annonce : `event`, `task`, `job` (réponds à la fin du travail) et `job.stop`, `command`, `page`, `widget`, `api`, `portal`.
 - À appeler : `inventory.list`, `sources.list`, `issues.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `jobs.start`, `jobs.progress`, `jobs.list`, `jobs.cancel`, `actions.propose`, `actions.list`, `network.fetch`.
 - Pour le reste, réponds l'erreur `-32601`.
 

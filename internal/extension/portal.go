@@ -194,17 +194,23 @@ func portalPagesOf(m *Manifest) []PortalPageDecl {
 // forCustomer starts the program once more, for one customer only, and kills
 // it after work.
 func (s *Supervisor) forCustomer(ctx context.Context, r *runner, e store.Extension, customer string, limit time.Duration, work func(ctx context.Context, ses *session) error) error {
-	ses, end, err := r.launch(ctx, e, customer)
+	ses, end, err := r.launch(ctx, e, customer, false)
 	if err != nil {
 		return err
 	}
 	defer end()
+	return ses.within(ctx, limit, func(c context.Context) error { return work(c, ses) })
+}
+
+// within stops work that takes too long or too much memory, for a process
+// serve does not watch.
+func (ses *session) within(ctx context.Context, limit time.Duration, work func(ctx context.Context) error) error {
 	c, cancel := context.WithTimeoutCause(ctx, limit, errors.New("elle n'a pas répondu à temps"))
 	defer cancel()
 	c, tooBig := context.WithCancelCause(c)
 	defer tooBig(nil)
 	go func() {
-		t := time.NewTicker(s.Timing.Watch)
+		t := time.NewTicker(ses.r.s.Timing.Watch)
 		defer t.Stop()
 		for {
 			select {
@@ -217,7 +223,8 @@ func (s *Supervisor) forCustomer(ctx context.Context, r *runner, e store.Extensi
 			}
 		}
 	}()
-	if err = work(c, ses); err != nil && c.Err() != nil {
+	err := work(c)
+	if err != nil && c.Err() != nil {
 		err = context.Cause(c)
 	}
 	return err

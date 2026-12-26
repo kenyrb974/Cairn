@@ -15,6 +15,7 @@ des lignes JSON-RPC 2.0 sur l'entrée et la sortie standard (contrat `v1`). Elle
 | Lire un nouveau panel, une facturation, un DNS | adaptateur (`cairn-adapter-development`) : une extension ne peut pas encore être une source |
 | Page, bloc du tableau de bord, réponse d'API, réaction à un événement, travail régulier | extension |
 | Page pour les clients, dans l'espace client | extension avec `portal:page`, un programme lancé par client |
+| Commande à taper sur le serveur | extension avec `cli:command`, un programme lancé par commande |
 | Import, export, rapport : plus de quelques secondes | extension avec `jobs:run`, suivie dans « Opérations » |
 | Faire suspendre, réactiver ou redémarrer | extension avec `actions:propose` : elle demande, une personne décide, ou un administrateur l'a permis d'avance (redémarrage) |
 | Agir seule sur un système, lire la comptabilité ou les comptes | impossible par extension : aucune permission n'existe |
@@ -68,6 +69,8 @@ ne l'affiche pas et ne la mets pas dans un dépôt. Publier une version sur GitH
 |---|---|
 | Manifeste et compatibilité | `internal/extension/manifest.go`, `docs/extension-manifest.schema.json` |
 | Création et essai pour les auteurs | `internal/extension/project.go`, `internal/extension/tryout.go`, `internal/cli/extension_author.go` |
+| Commandes | `internal/extension/command.go`, `extRun` dans `internal/cli/extension_author.go` |
+| Canaux de mise à jour, versions GitHub | `internal/extension/channel.go`, `internal/extension/github.go` |
 | Dépendances et incompatibilités | `internal/extension/relations.go` |
 | Liste fermée des permissions | `internal/extension/perms.go` |
 | Installation, approbation, réglages, retour arrière (`Admin`) | `internal/extension/admin.go` |

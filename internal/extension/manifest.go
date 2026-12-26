@@ -53,8 +53,9 @@ type Manifest struct {
 	Conflicts       []Conflict    `json:"conflicts,omitempty"`
 	Config          []ConfigField `json:"config,omitempty"`
 	Tasks           []TaskDecl    `json:"tasks,omitempty"`
-	Jobs            []JobDecl     `json:"jobs,omitempty"`   // long works it may start
-	Rights          []RightDecl   `json:"rights,omitempty"` // of the team, inside this extension
+	Jobs            []JobDecl     `json:"jobs,omitempty"`     // long works it may start
+	Commands        []CommandDecl `json:"commands,omitempty"` // cairn extensions run
+	Rights          []RightDecl   `json:"rights,omitempty"`   // of the team, inside this extension
 	UI              *UI           `json:"ui,omitempty"`
 	// Translations: by language ("en"), a text of this manifest and what to
 	// show instead.
@@ -105,6 +106,12 @@ type JobDecl struct {
 	// Resume: run it again by itself when Cairn or the extension stopped in
 	// the middle. Only for a work that does nothing twice.
 	Resume bool `json:"resume,omitempty"`
+}
+
+// CommandDecl is a command of `cairn extensions run`.
+type CommandDecl struct {
+	Name  string `json:"name"`
+	Label string `json:"label"` // what it does, and what it expects
 }
 
 // HookDecl is an address where other programs send messages.
@@ -449,6 +456,19 @@ func (m *Manifest) Validate() error {
 	}
 	if len(m.Jobs) > 0 {
 		need(PermJobs, "jobs")
+	}
+	if len(m.Commands) > 20 {
+		bad("commands : 20 au plus")
+	}
+	for _, c := range m.Commands {
+		if !keyRE.MatchString(c.Name) {
+			bad("commande %q : nom invalide", c.Name)
+		}
+		once("commande", c.Name)
+		text("label de la commande "+c.Name, c.Label, 120, true)
+	}
+	if len(m.Commands) > 0 {
+		need(PermCommand, "commands")
 	}
 	for _, x := range []struct{ perm, with string }{{PermUsage, PermProvide}, {PermRestart, PermProvide}, {PermVault, PermProvide}, {PermVault, PermBackups}} {
 		if slices.Contains(m.Permissions, x.perm) && !slices.Contains(m.Permissions, x.with) {

@@ -2,8 +2,10 @@ package cli
 
 import (
 	"bytes"
+	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -51,5 +53,22 @@ func TestPrintView(t *testing.T) {
 	}})
 	if s := out.String(); strings.ContainsRune(s, '\x1b') || !strings.Contains(s, "one two three") || !strings.Contains(s, "5 lignes de plus") {
 		t.Errorf("%q", s)
+	}
+}
+
+// After --, what looks like a flag belongs to the extension.
+func TestArgumentsAfterDashes(t *testing.T) {
+	var got []string
+	verbose := false
+	commands["echo-test"] = command{name: "echo-test", args: "<words>", setup: func(fs *flag.FlagSet) func(Env) error {
+		fs.BoolVar(&verbose, "v", false, "")
+		return func(env Env) error { got = env.Args; return nil }
+	}}
+	defer delete(commands, "echo-test")
+	if err := Run([]string{"echo-test", "a", "-v", "b", "--", "-x", "--", "c"}, Env{}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"a", "b", "-x", "--", "c"}; !verbose || !slices.Equal(got, want) {
+		t.Errorf("%q, expected %q", got, want)
 	}
 }

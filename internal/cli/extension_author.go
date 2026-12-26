@@ -154,6 +154,41 @@ func extTry(fs *flag.FlagSet) func(Env) error {
 	}
 }
 
+func extRun(fs *flag.FlagSet) func(Env) error {
+	asJSON := fs.Bool("json", false, "JSON output")
+	return withExt(fs, 1, 1000, func(e *extEnv) error {
+		x, _, err := e.read(e.Args[0])
+		if err != nil {
+			return err
+		}
+		if len(e.Args) == 1 {
+			list := extension.CommandsOf(x)
+			if *asJSON {
+				return writeJSON(e.Out, append([]extension.CommandDecl{}, list...))
+			}
+			if len(list) == 0 {
+				e.say("Cette extension n'a pas de commande, ou n'est pas activée.")
+			}
+			tw := tabwriter.NewWriter(e.Out, 0, 2, 3, ' ', 0)
+			for _, c := range list {
+				fmt.Fprintf(tw, "%s\t%s\n", c.Name, c.Label)
+			}
+			return tw.Flush()
+		}
+		sup := &extension.Supervisor{Store: e.st, Dir: e.admin.Dir, Version: Version, Secrets: e.admin.Secrets, Zone: e.s.dist.TimeZone("Europe/Paris"),
+			AllowUnconfined: e.s.cfg.Extensions.AllowUnconfined}
+		v, err := e.admin.Command(e.ctx, sup, e.actor, x.ID, e.Args[1], e.Args[2:])
+		if err != nil {
+			return err
+		}
+		if *asJSON {
+			return writeJSON(e.Out, v)
+		}
+		printView(e.Out, v)
+		return nil
+	})
+}
+
 var tryKinds = map[string]string{"page": "Page", "widget": "Bloc du tableau de bord", "portal": "Page du client Alice", "collect": "Données apportées", "task": "Tâche"}
 
 func printTry(w io.Writer, m *extension.Manifest, r *extension.TryResult, started bool) {

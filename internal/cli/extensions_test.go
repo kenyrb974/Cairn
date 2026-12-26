@@ -108,6 +108,11 @@ func TestExtensionCommands(t *testing.T) {
 	ok("[NOUVELLE]", id+"\n", "enable", id)
 	ok("Retour à la version 1.1.0", "", "rollback", id)
 	ok("Redémarrage", "", "restart", id)
+	ok("stable", "", "channel", id)
+	no("canal inconnu", "", "channel", id, "nightly")
+	ok("Canal beta", "", "channel", id, "beta")
+	ok("beta", "", "channel", id)
+	ok("Canal stable", "", "channel", id, "stable")
 	ok("Journal vide", "", "logs", id)
 	now := time.Now()
 	if err := errors.Join(mem.QueueEvents(t.Context(), []store.ExtensionEvent{{Key: store.EventKey(id, "e1"), Extension: id, ID: "e1", Type: "server.created", State: store.EventWaiting}}),
