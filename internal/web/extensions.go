@@ -322,6 +322,7 @@ type extensionData struct {
 	Permissions []permissionRow
 	Hosts       []string // labels of the settings that open an address
 	Settings    []settingRow
+	Secrets     []extension.Secret // kept, whatever the version that asked
 	Package     store.ExtensionPackage
 	Fingerprint string
 	Confined    bool
@@ -389,6 +390,12 @@ func (s *Server) extensionData(ctx context.Context, id, lang string) (*extension
 		}
 		d.Settings = append(d.Settings, row)
 	}
+	d.Secrets = extension.Secrets(d.Extension)
+	for i, x := range d.Secrets { // in the language of the page
+		if j := slices.IndexFunc(d.Settings, func(f settingRow) bool { return f.Key == x.Key }); j >= 0 {
+			d.Secrets[i].Label = d.Settings[j].Label
+		}
+	}
 	if d.Waiting, err = s.Extensions.Store.CountEvents(ctx, id, store.EventWaiting); err != nil {
 		return nil, err
 	}
@@ -396,7 +403,7 @@ func (s *Server) extensionData(ctx context.Context, id, lang string) (*extension
 		return nil, err
 	}
 	for _, x := range rows {
-		if slices.ContainsFunc(x.Manifest.Dependencies, func(dep extension.Dependency) bool { return dep.ID == id }) {
+		if x.Manifest.Requires(id) {
 			d.UsedBy = append(d.UsedBy, x.ID)
 		}
 	}
@@ -552,6 +559,8 @@ func (s *Server) extensionAct(w http.ResponseWriter, r *http.Request) {
 			values[f.Key] = v
 		}
 		err, done = a.Configure(ctx, actor, id, values), "Réglages enregistrés."
+	case "effacer-secret":
+		err, done, to = a.ForgetSecret(ctx, actor, id, r.PostFormValue("nom")), "Secret effacé.", to+"#secrets"
 	case "droits":
 		roles := map[string][]string{}
 		for _, v := range r.PostForm["droit"] {

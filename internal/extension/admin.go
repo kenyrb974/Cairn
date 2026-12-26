@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -242,6 +243,16 @@ func (a *Admin) Install(ctx context.Context, actor string, o Offer) (*Installed,
 		if err := checkUpdate(old, pkg); err != nil {
 			return nil, err
 		}
+		// It would run at once: not if that breaks another one.
+		if old.Enabled && len(Missing(m.Permissions, old.Granted)) == 0 {
+			all, err := a.Store.Extensions(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if err := errors.Join(checkRelations(m, all), checkDependents(m, all)); err != nil {
+				return nil, err
+			}
+		}
 	}
 	action := "install"
 	if out.Update {
@@ -456,7 +467,10 @@ func (a *Admin) Enable(ctx context.Context, actor, id, version string, approved 
 					return fmt.Errorf("remplis d'abord le réglage « %s »", f.Label)
 				}
 			}
-			if err := checkDependencies(m, all); err != nil {
+			if err := checkRelations(m, all); err != nil {
+				return err
+			}
+			if err := checkDependents(m, all); err != nil {
 				return err
 			}
 			granted := append([]string{}, m.Permissions...)
@@ -472,49 +486,6 @@ func (a *Admin) Enable(ctx context.Context, actor, id, version string, approved 
 		})
 		return err
 	})
-}
-
-func checkDependencies(m *Manifest, all []store.Extension) error {
-	for _, d := range m.Dependencies {
-		c, err := ParseConstraint(d.Version)
-		if err != nil {
-			return err
-		}
-		i := slices.IndexFunc(all, func(e store.Extension) bool { return e.ID == d.ID })
-		if i < 0 {
-			return fmt.Errorf("elle a besoin de l'extension %s %s, qui n'est pas installée", d.ID, d.Version)
-		}
-		v, err := ParseSemver(all[i].Version)
-		if err != nil {
-			return err
-		}
-		if !c.Allows(v) {
-			return fmt.Errorf("elle a besoin de l'extension %s %s, et c'est la version %s qui est installée", d.ID, d.Version, v)
-		}
-		if !all[i].Enabled {
-			return fmt.Errorf("active d'abord l'extension %s, dont elle a besoin", d.ID)
-		}
-	}
-	return nil
-}
-
-// dependents lists the enabled extensions that need id.
-func (a *Admin) dependents(ctx context.Context, id string) ([]string, error) {
-	all, err := a.Store.Extensions(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, e := range all {
-		m, err := ManifestOf(e, e.Version)
-		if err != nil || !e.Enabled {
-			continue
-		}
-		if slices.ContainsFunc(m.Dependencies, func(d Dependency) bool { return d.ID == id }) {
-			out = append(out, e.ID)
-		}
-	}
-	return out, nil
 }
 
 // Disable stops an extension; its data and its approval stay.
@@ -756,6 +727,70 @@ func (a *Admin) Configure(ctx context.Context, actor, id string, values map[stri
 					next[f.Key] = v
 				}
 			}
+			e.Config = next
+			return nil
+		})
+		return err
+	})
+}
+
+// Secret is a secret kept for an extension; its value is never shown.
+type Secret struct {
+	Key, Label string
+	Required   bool // by the version in use
+	Unused     bool // no setting of the version in use, nor of the one that waits
+}
+
+// Secrets lists those kept, sealed, for an extension: also the ones that only
+// an earlier version asked for.
+func Secrets(e store.Extension) []Secret {
+	var out []Secret
+	seen := map[string]bool{}
+	add := func(version string, unused bool) {
+		m, err := ManifestOf(e, version)
+		if err != nil {
+			return
+		}
+		for _, f := range m.Config {
+			if e.Config[f.Key] == "" || seen[f.Key] {
+				continue
+			}
+			seen[f.Key] = true
+			if f.Type == "secret" {
+				out = append(out, Secret{Key: f.Key, Label: f.Label, Required: f.Required && version == e.Version, Unused: unused})
+			}
+		}
+	}
+	add(e.Version, false)
+	add(e.Pending, false)
+	add(e.Previous, true)
+	var left []string // whatever it was, no version left says
+	for k := range e.Config {
+		if !seen[k] {
+			left = append(left, k)
+		}
+	}
+	slices.Sort(left)
+	for _, k := range left {
+		out = append(out, Secret{Key: k, Label: k, Unused: true})
+	}
+	return out
+}
+
+// ForgetSecret erases a secret. An extension that runs starts again without it.
+func (a *Admin) ForgetSecret(ctx context.Context, actor, id, key string) error {
+	return a.audited(ctx, actor, "forget", id, "secret "+cut(key, 60), func() error {
+		_, err := change(ctx, a.Store, id, func(e *store.Extension) error {
+			list := Secrets(*e)
+			i := slices.IndexFunc(list, func(s Secret) bool { return s.Key == key })
+			if i < 0 {
+				return fmt.Errorf("aucun secret %q enregistré pour cette extension", key)
+			}
+			if list[i].Required && e.Enabled {
+				return fmt.Errorf("elle ne marche pas sans « %s » : désactive-la d'abord, ou enregistre une autre valeur", list[i].Label)
+			}
+			next := maps.Clone(e.Config)
+			delete(next, key)
 			e.Config = next
 			return nil
 		})

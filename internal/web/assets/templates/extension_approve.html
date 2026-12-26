@@ -14,7 +14,8 @@
       <div><dt>Auteur</dt><dd>{{print $d.Manifest.Author}}</dd></div>
       <div><dt>Signature</dt><dd>{{template "extSigner" $d}}</dd></div>
       <div><dt>Source</dt><dd>{{print $d.Package.Source}}</dd></div>
-      {{range $d.Manifest.Dependencies}}<div><dt>A besoin de</dt><dd class="mono">{{print .ID}} {{print .Version}}</dd></div>{{end}}
+      {{range $d.Manifest.Dependencies}}<div><dt>{{if .Optional}}Marche aussi avec{{else}}A besoin de{{end}}</dt><dd class="mono">{{print .ID}} {{print .Version}}</dd></div>{{end}}
+      {{range $d.Manifest.Conflicts}}<div><dt>Incompatible avec</dt><dd><span class="mono">{{print .ID}}{{with .Version}} {{print .}}{{end}}</span>{{with .Reason}}<span class="sub">{{print .}}</span>{{end}}</dd></div>{{end}}
     </dl>
     <form class="form" method="post" action="/systeme/extensions/{{$d.ID}}/approuver">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">

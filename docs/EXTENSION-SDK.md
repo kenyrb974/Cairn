@@ -93,7 +93,8 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `webhooks` | cinq adresses au plus, où d'autres logiciels écrivent : `{"name": "shop", "label": "La boutique"}`, voir [plus bas](#recevoir-un-webhook) |
 | `tasks` | `{"name": "check", "every": "1h"}`, une minute au moins |
 | `jobs` | dix travaux longs au plus : `{"name": "report", "label": "Rapport", "resume": true}`, voir [plus bas](#les-travaux-longs) |
-| `dependencies` | `{"id": "org.exemple.autre", "version": "^1.2.0"}` : l'autre doit être installée et démarre avant |
+| `dependencies` | `{"id": "org.exemple.autre", "version": "^1.2.0"}` : l'autre doit être installée et démarre avant. Avec `"optional": true`, tu marches aussi sans elle : Cairn n'attend pas son démarrage, et vérifie sa version seulement quand elle est active. |
+| `conflicts` | `{"id": "org.exemple.jumelle", "version": "<2.0.0", "reason": "elles dessinent la même page"}` : les deux ne tournent jamais ensemble, quelle que soit celle qui le déclare. Sans `version`, toutes les versions. Champ inconnu de la v0.1.0, qui refuse le manifeste, comme `optional`. |
 | `rights` | droits à donner par rôle dans l'extension, 20 au plus : `{"name": "orders", "label": "Gérer les commandes"}`, voir [plus bas](#les-droits-de-léquipe) |
 | `config` | réglages remplis par l'administrateur : `string`, `secret`, `number`, `bool`, `url` |
 | `ui` | `menu`, nom de la page ; `pages`, six autres entrées du menu au plus : `{"path": "notes", "label": "Notes"}`, avec un `right` si elle est réservée ; `widget`, titre du bloc du tableau de bord ; `portal`, nom de la page dans l'espace client |

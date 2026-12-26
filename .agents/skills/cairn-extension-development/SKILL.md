@@ -66,6 +66,7 @@ ne l'affiche pas et ne la mets pas dans un dépôt. Publier une version sur GitH
 | Partie | Code |
 |---|---|
 | Manifeste et compatibilité | `internal/extension/manifest.go`, `docs/extension-manifest.schema.json` |
+| Dépendances et incompatibilités | `internal/extension/relations.go` |
 | Liste fermée des permissions | `internal/extension/perms.go` |
 | Installation, approbation, réglages, retour arrière (`Admin`) | `internal/extension/admin.go` |
 | Lancement, pannes, essai d'une mise à jour (`Supervisor`) | `internal/extension/supervisor.go` |

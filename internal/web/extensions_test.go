@@ -572,6 +572,48 @@ func TestExtensionFromTheConsole(t *testing.T) {
 }
 
 // A page in English shows no French but what the extension wrote.
+func TestExtensionSecrets(t *testing.T) {
+	s, st, _, h := liveServer(t)
+	s.Extensions = &extension.Admin{Store: st, Dir: filepath.Join(t.TempDir(), "ext"), Version: "0.3.0", Secrets: &secret.Box{Env: strings.Repeat("k", 40)}}
+	b := &browser{t: t, h: h}
+	b.login("keny", testPassword)
+	raw, _ := exampleArchive(t, func(m map[string]any) {
+		m["config"] = append(m["config"].([]any), map[string]any{"key": "token", "label": "Jeton <de> test", "type": "secret"})
+		m["dependencies"] = []any{map[string]any{"id": "org.cairn.maybe", "version": "^1.0.0", "optional": true}}
+		m["conflicts"] = []any{map[string]any{"id": "org.cairn.twin", "reason": "Même <page>"}}
+	})
+	b.install(raw)
+	const page = extensionsPath + "/" + exampleID
+	_, body := b.get(page)
+	for _, want := range []string{"Marche aussi avec", "org.cairn.maybe", "Incompatible avec", "Même &lt;page&gt;"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page without %q", want)
+		}
+	}
+	if strings.Contains(body, "Secrets enregistrés") {
+		t.Error("no secret yet, but a list of them")
+	}
+	b.post(page, page+"/reglages", url.Values{"reglage.token": {"tok-123"}, "reglage.max_suspended": {"0"}})
+	if _, body = b.get(page); !strings.Contains(body, "Secrets enregistrés") || !strings.Contains(body, "Jeton &lt;de&gt; test") || strings.Contains(body, "tok-123") {
+		t.Error("the saved secret is not listed, or shows its value")
+	}
+	if res, _ := b.post(page, page+"/effacer-secret", url.Values{"nom": {"greeting"}}); res.StatusCode != 422 {
+		t.Errorf("not a secret: %d", res.StatusCode)
+	}
+	addUser(t, st, "tech", store.RoleTech)
+	o := &browser{t: t, h: h}
+	o.login("tech", testPassword)
+	if res, _ := o.post("/compte", page+"/effacer-secret", url.Values{"nom": {"token"}}); res.StatusCode != 403 {
+		t.Errorf("a technician erases a secret: %d", res.StatusCode)
+	}
+	if res, _ := b.post(page, page+"/effacer-secret", url.Values{"nom": {"token"}}); res.StatusCode != 303 {
+		t.Errorf("erased: %d", res.StatusCode)
+	}
+	if e, err := st.ExtensionByID(t.Context(), exampleID); err != nil || e.Config["token"] != "" || e.Config["max_suspended"] != "0" {
+		t.Errorf("after: %v, %v", e.Config, err)
+	}
+}
+
 func TestExtensionPagesInEnglish(t *testing.T) {
 	s, st, _, h := liveServer(t)
 	s.Lang = "en"

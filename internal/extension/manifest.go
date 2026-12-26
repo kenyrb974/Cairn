@@ -50,6 +50,7 @@ type Manifest struct {
 	Publishes       []string      `json:"publishes,omitempty"` // events for other extensions
 	Webhooks        []HookDecl    `json:"webhooks,omitempty"`
 	Dependencies    []Dependency  `json:"dependencies,omitempty"`
+	Conflicts       []Conflict    `json:"conflicts,omitempty"`
 	Config          []ConfigField `json:"config,omitempty"`
 	Tasks           []TaskDecl    `json:"tasks,omitempty"`
 	Jobs            []JobDecl     `json:"jobs,omitempty"`   // long works it may start
@@ -80,11 +81,6 @@ type Runtime struct {
 type Resources struct {
 	MemoryMB   int `json:"memory_mb,omitempty"`   // default 128, at most 1024
 	CPUPercent int `json:"cpu_percent,omitempty"` // of one core over a minute; default 50, at most 100
-}
-
-type Dependency struct {
-	ID      string `json:"id"`
-	Version string `json:"version"` // constraint
 }
 
 // ConfigField is a setting the administrator fills in the console.
@@ -381,6 +377,23 @@ func (m *Manifest) Validate() error {
 		_, err := ParseConstraint(d.Version)
 		check(err)
 		once("dépendance", d.ID)
+	}
+	for _, c := range m.Conflicts {
+		check(CheckID(c.ID))
+		if c.ID == m.ID {
+			bad("une extension ne peut pas être incompatible avec elle-même")
+		}
+		if c.Version != "" {
+			_, err := ParseConstraint(c.Version)
+			check(err)
+		} else if slices.ContainsFunc(m.Dependencies, func(d Dependency) bool { return d.ID == c.ID }) {
+			bad("%s est à la fois dans dependencies et dans conflicts", c.ID)
+		}
+		once("incompatibilité", c.ID)
+		text("reason de l'incompatibilité avec "+c.ID, c.Reason, 200, false)
+	}
+	if len(m.Conflicts) > 20 {
+		bad("conflicts : 20 au plus")
 	}
 	if len(m.Dependencies) > 20 || len(m.Config) > 40 || len(m.Tasks) > 10 {
 		bad("trop de dépendances (20), de réglages (40) ou de tâches (10)")

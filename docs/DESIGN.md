@@ -452,6 +452,10 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
   Il exige la valeur d'avant et n'écrit rien si elle a changé. Une personne choisit chaque valeur, avec les droits infrastructure et réseau. La demande est notée dans le transfert avant l'écriture, pour qu'un arrêt de Cairn n'en cache aucune, et chaque nom peut être remis.
   Le droit d'écriture du jeton reste facultatif : c'est lui qui ouvre la fonction. Écarté : changer les domaines tout seul à la fin d'une copie, et deviner à qui est une adresse partagée.
 
+- **D88. Relations entre extensions** (26/12/2026) : une dépendance peut être facultative, et une extension peut en déclarer d'autres incompatibles. L'incompatibilité vaut dans les deux sens, car l'autre auteur peut ne pas la connaître.
+  Une mise à jour qui casserait une extension active est refusée avant de changer quoi que ce soit ; avant, l'autre s'arrêtait au démarrage suivant. Une dépendance facultative n'est pas attendue au démarrage : deux extensions qui se citent s'attendraient sans fin.
+  Le retour en arrière n'est pas bloqué par ces règles : il sert à réparer. Un secret d'extension s'efface sans désinstaller, y compris celui d'une ancienne version. Les champs s'ajoutent au contrat `v1`.
+
 Notes techniques sur les adaptateurs :
 
 - **ClientXCMS (`suspend`)** : Cairn ne fait pas confiance uniquement au code retour de `POST /api/application/services/{id}/suspend` ; il relit le statut du service et signale tout échec.
