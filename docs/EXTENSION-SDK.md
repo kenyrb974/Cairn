@@ -103,6 +103,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `tasks` | `{"name": "check", "every": "1h"}`, une minute au moins |
 | `jobs` | dix travaux longs au plus : `{"name": "report", "label": "Rapport", "resume": true}`, voir [plus bas](#les-travaux-longs) |
 | `commands` | vingt commandes au plus : `{"name": "orders", "label": "Liste les commandes en attente"}`, voir [plus bas](#ajouter-des-commandes). Champ inconnu de la v0.1.0, qui refuse le manifeste. |
+| `themes` | vingt thèmes de l'espace client au plus, voir [plus bas](#apporter-un-thème). Champ inconnu de la v0.1.0, qui refuse le manifeste. |
 | `dependencies` | `{"id": "org.exemple.autre", "version": "^1.2.0"}` : l'autre doit être installée et démarre avant. Avec `"optional": true`, tu marches aussi sans elle : Cairn n'attend pas son démarrage, et vérifie sa version seulement quand elle est active. |
 | `conflicts` | `{"id": "org.exemple.jumelle", "version": "<2.0.0", "reason": "elles dessinent la même page"}` : les deux ne tournent jamais ensemble, quelle que soit celle qui le déclare. Sans `version`, toutes les versions. Champ inconnu de la v0.1.0, qui refuse le manifeste, comme `optional`. |
 | `rights` | droits à donner par rôle dans l'extension, 20 au plus : `{"name": "orders", "label": "Gérer les commandes"}`, voir [plus bas](#les-droits-de-léquipe) |
@@ -281,6 +282,14 @@ cairn extensions run org.exemple.boutique orders -json           # la vue telle 
 La réponse est une vue, montrée en texte ; une erreur donne un code de sortie différent de 0. Il faut `cli:command`, et l'extension activée. `cairn web` n'a pas besoin de tourner.
 Chaque commande a un programme à part, avec `c.Info.Command` vrai, sans `Start` ni `Stop`. Elle lit l'inventaire, `c.Get`, `c.Set` et `c.Fetch` avec les permissions de l'extension, mais ne peut ni prévenir, ni publier, ni lancer un travail, ni proposer une action.
 Le programme habituel peut écrire les mêmes données au même moment. Le journal d'audit garde le nom de la commande, pas ses arguments.
+
+## Apporter un thème
+
+`themes` décrit des thèmes de l'espace client, dans le [même format](PORTAL.md#ajouter-un-thème) que le fichier envoyé depuis la console. Pas de permission à demander, ni de code à écrire : l'extension d'exemple apporte « Océan ».
+
+- Une fois l'extension activée, la console les propose. Un administrateur ajoute celui qu'il veut, puis le choisit.
+- Le thème est alors copié : éteindre l'extension ne change rien pour les clients, et une nouvelle version du thème attend un clic.
+- Un thème illisible est refusé avec le manifeste : `cairn extensions validate` dit quelle couleur corriger.
 
 ## Recevoir un webhook
 

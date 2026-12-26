@@ -384,6 +384,65 @@
         }
       }
     },
+    "themes": {
+      "type": "array",
+      "description": "Themes an administrator may add to the customer portal. Refused when a text would be hard to read in one.",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label", "accent", "light", "dark"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$" },
+          "label": { "type": "string", "maxLength": 30 },
+          "description": { "type": "string", "maxLength": 120 },
+          "accent": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Used when the hoster has chosen no colour." },
+          "corners": { "type": "integer", "minimum": 0, "maximum": 16, "description": "Of the cards, in pixels." },
+          "light": {
+            "type": "object",
+            "description": "Colours by day.",
+            "additionalProperties": false,
+            "required": ["rail", "rail-active", "bg", "field", "surface", "surface-2", "border", "border-strong", "track", "hover", "text", "text-2", "muted"],
+            "properties": {
+              "rail": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "rail-active": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "bg": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "field": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "surface": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "surface-2": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "border": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "border-strong": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "track": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "hover": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "text": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "text-2": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "muted": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+            }
+          },
+          "dark": {
+            "type": "object",
+            "description": "Colours by night.",
+            "additionalProperties": false,
+            "required": ["rail", "rail-active", "bg", "field", "surface", "surface-2", "border", "border-strong", "track", "hover", "text", "text-2", "muted"],
+            "properties": {
+              "rail": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "rail-active": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "bg": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "field": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "surface": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "surface-2": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "border": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "border-strong": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "track": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "hover": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "text": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "text-2": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "muted": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+            }
+          }
+        }
+      }
+    },
     "rights": {
       "type": "array",
       "description": "What not everyone of the team may do in the extension. An administrator gives each to roles; needs ui:page.",

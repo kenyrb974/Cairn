@@ -21,6 +21,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
@@ -57,6 +58,8 @@ type Manifest struct {
 	Commands        []CommandDecl `json:"commands,omitempty"` // cairn extensions run
 	Rights          []RightDecl   `json:"rights,omitempty"`   // of the team, inside this extension
 	UI              *UI           `json:"ui,omitempty"`
+	// Themes are looks an administrator may add to the customer portal.
+	Themes []brand.ThemeFile `json:"themes,omitempty"`
 	// Translations: by language ("en"), a text of this manifest and what to
 	// show instead.
 	Translations map[string]map[string]string `json:"translations,omitempty"`
@@ -475,6 +478,8 @@ func (m *Manifest) Validate() error {
 			bad("%s demande aussi %s", x.perm, x.with)
 		}
 	}
+	_, err = brand.CleanThemes(m.Themes)
+	check(err)
 	if len(m.Rights) > maxRights {
 		bad("rights : %d au plus", maxRights)
 	}

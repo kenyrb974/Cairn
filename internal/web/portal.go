@@ -213,27 +213,32 @@ func (s *Server) portalUninvite(w http.ResponseWriter, r *http.Request) {
 // --- settings --------------------------------------------------------------------
 
 type portalData struct {
-	Set       tenant.Settings
-	Providers []portalProvider
-	New       tenant.Provider
-	Error     string // settings form
-	AddError  string // provider form
-	Site      tenant.Provider
-	SiteError string // site form
-	Mail      tenant.Mail
-	MailTo    string
-	MailError string   // e-mail form
-	Billings  []option // the billing systems a site can speak for
-	CanSeal   bool
-	Themes    []themeChoice
-	Modes     []option
-	Panels    []tenant.Panel    // every known one, its address empty when not set
-	Links     []tenant.Shortcut // with empty lines to fill
+	Set        tenant.Settings
+	Providers  []portalProvider
+	New        tenant.Provider
+	Error      string // settings form
+	AddError   string // provider form
+	Site       tenant.Provider
+	SiteError  string // site form
+	Mail       tenant.Mail
+	MailTo     string
+	MailError  string   // e-mail form
+	Billings   []option // the billing systems a site can speak for
+	CanSeal    bool
+	Themes     []themeChoice
+	Added      int // of Themes, those that are not Cairn's
+	Offers     []themeOffer
+	ThemeError string
+	Modes      []option
+	Panels     []tenant.Panel    // every known one, its address empty when not set
+	Links      []tenant.Shortcut // with empty lines to fill
 }
 
 type themeChoice struct {
 	brand.Theme
 	Selected  bool
+	Added     bool // brought from outside: its texts are not Cairn's
+	Shipped   bool // by the distribution
 	Day, Dark brand.Swatch
 }
 
@@ -256,7 +261,8 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 		s.fail(w, r, err)
 		return
 	}
-	d := portalData{Set: set.With(s.Distribution.Portal()), CanSeal: s.PortalBox != nil}
+	dist := s.Distribution.Portal()
+	d := portalData{Set: set.With(dist), CanSeal: s.PortalBox != nil}
 	if d.Set.Title == "" {
 		d.Set.Title = cmp.Or(s.Brand.Current().Name, tenant.DefaultTitle)
 	}
@@ -269,10 +275,21 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 	if change != nil {
 		change(&d)
 	}
-	for _, t := range brand.Themes {
-		c := themeChoice{Theme: t, Selected: brand.ThemeOf(d.Set.Theme).ID == t.ID}
-		c.Day, c.Dark = t.Swatches(s.Brand.Current().Color)
+	theme := func(c themeChoice) {
+		c.Selected = brand.ThemeOf(d.Set.Theme, d.Set.Themes...).ID == c.ID
+		c.Day, c.Dark = c.Swatches(s.Brand.Current().Color)
 		d.Themes = append(d.Themes, c)
+	}
+	for _, t := range brand.Themes {
+		theme(themeChoice{Theme: t})
+	}
+	for _, f := range d.Set.Themes {
+		theme(themeChoice{Theme: f.Theme(), Added: true, Shipped: slices.Contains(dist.Themes, f)})
+	}
+	d.Added = len(d.Set.Themes)
+	if d.Offers, err = s.themeOffers(r.Context(), d.Set.Themes); err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	for _, m := range [][2]string{{brand.ModeAuto, "Comme l'appareil du client"}, {brand.ModeLight, "Clair"}, {brand.ModeDark, "Sombre"}} {
 		d.Modes = append(d.Modes, option{Value: m[0], Label: m[1], Selected: cmp.Or(d.Set.Mode, brand.ModeAuto) == m[0]})
@@ -348,6 +365,7 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	set = set.With(s.Distribution.Portal()) // its themes may be chosen
 	err = set.Validate()
 	if err == nil && set.Requests {
 		// The portal seals with this key and never makes it.

@@ -19,7 +19,7 @@ Le reste de cette page sert à refaire la même installation ailleurs, ou à liv
 ## Créer une distribution
 
 - Depuis la console : **Apparence › Télécharger ma distribution**. Le fichier `.zip` contient l'apparence en cours, la langue, le fuseau,
-  le menu, le thème et les liens de l'espace client, et les tâches automatiques. Il ne contient ni jeton, ni système, ni client, ni la suspension des impayés, ni les extensions.
+  le menu, les thèmes et les liens de l'espace client, et les tâches automatiques. Il ne contient ni jeton, ni système, ni client, ni la suspension des impayés, ni les extensions.
 - Ou en ligne de commande :
 
   ```sh
@@ -89,8 +89,8 @@ Un administrateur peut les changer dans **Configuration › Menu** ; son choix r
 }
 ```
 
-`theme` : `granit`, `clarte`, `foret` ou `arcade`. `mode` : `auto`, `light` ou `dark`. `links` : dix liens au plus, en `https://`, affichés dans le menu
-des clients. Chacun des trois est remplacé à part par ce qui est choisi dans **Réglages > Espace client**. Enregistrer cette page sans les changer
+`theme` : `granit`, `clarte`, `foret`, `arcade`, ou l'`id` d'un thème de `themes`. `themes` : [tes thèmes](PORTAL.md#ajouter-un-thème), écrits dans ce fichier. `mode` : `auto`, `light` ou `dark`. `links` : dix liens au plus, en `https://`, affichés dans le menu
+des clients. Chacun est remplacé à part par ce qui est choisi dans **Réglages > Espace client**. Enregistrer cette page sans les changer
 garde ceux de la distribution. Un Cairn plus ancien refuse le champ `portal`.
 
 La console et l'espace client lisent tous les deux la distribution : donne `CAIRN_DISTRIBUTION` aux deux.
@@ -162,6 +162,6 @@ garde les fichiers `LICENSE` et `NOTICE` ; dans l'image, ils sont dans `/usr/sha
 
 ## Limites
 
-- Une seule couleur se règle : ni police, ni mise en page.
+- Dans la console, une seule couleur se règle. Dans l'espace client, un thème change aussi les fonds et les coins : ni police, ni mise en page.
 - Le téléchargement depuis la console n'ajoute pas les extensions : pose leurs archives à la main.
 - Les systèmes branchés, les finances et les comptes ne font pas partie d'une distribution : ils se règlent sur chaque installation.

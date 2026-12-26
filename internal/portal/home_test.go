@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	branding "github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/tenant"
 )
@@ -63,5 +64,32 @@ func TestShortcuts(t *testing.T) {
 	contains(t, "console", body, "/theme/foret/dark")
 	if strings.Contains(body, "Boutique") || strings.Contains(body, "Liens utiles") {
 		t.Error("the console removed the links, they still show")
+	}
+}
+
+// A theme brought from outside dresses the portal, and only a known one.
+func TestAddedTheme(t *testing.T) {
+	b := newBench(t)
+	theme, _ := branding.ThemeOf("foret").File()
+	theme.Light.Bg = "#e5ece6"
+	b.srv.Defaults = tenant.Defaults{Theme: theme.ID, Themes: []branding.ThemeFile{theme}}
+	alice := b.as("alice")
+	_, body, _ := alice.get("/")
+	contains(t, "distribution", body, "/theme/mon-foret/auto?v=")
+	code, css, _ := alice.get("/theme/mon-foret/auto")
+	if code != 200 || !strings.Contains(css, "--bg:#e5ece6") {
+		t.Errorf("%d %.200s", code, css)
+	}
+	if code, _, _ := alice.get("/theme/gone/auto"); code != 404 {
+		t.Errorf("unknown: %d", code)
+	}
+	// Changed under the same name: browsers must take the new sheet.
+	set, err := b.st.PortalSettings(context.Background())
+	b.must(err)
+	theme.Light.Bg = "#e6ede7"
+	set.Themes = []branding.ThemeFile{theme}
+	b.must(b.st.SavePortalSettings(context.Background(), set))
+	if _, after, _ := alice.get("/"); after[strings.Index(after, "/theme/"):][:50] == body[strings.Index(body, "/theme/"):][:50] {
+		t.Error("the address of the sheet did not change")
 	}
 }

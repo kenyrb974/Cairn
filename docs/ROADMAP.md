@@ -19,7 +19,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 7 quater | Tickets de support | Tickets ClientXCMS et Discord en lecture, reliés aux clients ([TICKETS.md](TICKETS.md)) | Aucun ticket enregistré ni montré hors de la permission `tickets` | Testé |
 | 7 quinquies | Distribution personnalisée | Nom, couleur et logo dans la console, dossier de distribution, extensions livrées, image Docker ([DISTRIBUTION.md](DISTRIBUTION.md)) | Un hébergeur a sa version sans modifier le code | Testé |
 | 7 sexies | Automatisations | Règles « quand, à condition que, alors préviens-moi », essai sans effet, historique ([AUTOMATIONS.md](AUTOMATIONS.md)). Messages seulement, aucune action | Une règle prévient une fois, au bon moment, et ne change rien d'autre | Testé |
-| 7 septies | Espace client personnalisé | Quatre thèmes, clair ou sombre au choix du client, pages ajoutées par des extensions ([PORTAL.md](PORTAL.md)) | Aucune donnée d'un client dans la page d'un autre | Testé |
+| 7 septies | Espace client personnalisé | Quatre thèmes et ceux qu'on ajoute (fichier, distribution, extension), clair ou sombre au choix du client, pages ajoutées par des extensions ([PORTAL.md](PORTAL.md)) | Aucune donnée d'un client dans la page d'un autre | Testé |
 | 7 octies | Croissance | Relevé mensuel des clients et services, arrivées, départs, ancienneté, revenu récurrent d'après le livre | Aucun chiffre avant le premier relevé | Testé |
 | 7 nonies | Adresses IP | Plages, réservations, conflits, prochaine adresse libre | Une adresse n'est jamais réservée deux fois | Testé |
 | 7 decies | Recherche dans les logs | Lecture de Loki, masquage, permission à part, historique des recherches ([LOGS.md](LOGS.md)) | Un technicien trouve une erreur sans se connecter à la machine | Testé |
@@ -77,10 +77,9 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 
 ## Extensions : prévu plus tard
 
-- Thèmes livrés par une extension, fichiers de traduction, connecteurs de facturation, copie d'un serveur par une extension, fournisseurs d'identité.
+- Fichiers de traduction, connecteurs de facturation, copie d'un serveur par une extension, fournisseurs d'identité.
 - Connecteur apporté par une extension (serveurs, machines, domaines, sauvegardes, mesures, redémarrage) : fait. Mesures et redémarrage essayés sur un vrai Docker ; sauvegardes testées seulement avec un système simulé.
 - Actions directes sur les systèmes que Cairn connaît déjà : aucune permission ne le permet, une extension passe par une demande.
-- Effacer un réglage secret (aujourd'hui, il se remplace).
 - Essai sur un vrai poste Windows : seuls les tests automatiques y ont tourné.
 
 ## Limites connues du noyau

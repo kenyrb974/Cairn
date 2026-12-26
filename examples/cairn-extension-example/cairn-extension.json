@@ -47,6 +47,15 @@
   ],
   "rights": [{ "name": "clear_notes", "label": "Effacer toutes les notes" }],
   "ui": { "menu": "Exemple", "widget": "Exemple", "portal": "Votre résumé", "portal_pages": [{ "path": "contact", "label": "Vous joindre" }], "pages": [{ "path": "notes", "label": "Notes" }] },
+  "themes": [{
+    "id": "ocean",
+    "label": "Océan",
+    "description": "Bleus de mer, coins doux.",
+    "accent": "#1f7a9c",
+    "corners": 8,
+    "light": { "rail": "#cfdde6", "rail-active": "#f7fafc", "bg": "#e4edf3", "field": "#ffffff", "surface": "#f7fafc", "surface-2": "#d8e4ec", "border": "#cddbe4", "border-strong": "#748b9a", "track": "#cddbe4", "hover": "#b9cbd7", "text": "#0f1d27", "text-2": "#2c4250", "muted": "#435a68" },
+    "dark": { "rail": "#0c151c", "rail-active": "#1d303d", "bg": "#111d26", "field": "#0a1319", "surface": "#182733", "surface-2": "#21343f", "border": "#283f4d", "border-strong": "#55707f", "track": "#2d4655", "hover": "#385466", "text": "#eaf2f7", "text-2": "#c1d1db", "muted": "#96acb9" }
+  }],
   "translations": {
     "en": {
       "Exemple Cairn": "Cairn example",
@@ -58,6 +67,8 @@
       "Effacer toutes les notes": "Delete all the notes",
       "Rapport sur les serveurs": "Report on the servers",
       "Liste les serveurs dont le nom contient un texte": "Lists the servers whose name holds a text",
+      "Océan": "Ocean",
+      "Bleus de mer, coins doux.": "Sea blues, soft corners.",
       "Exemple": "Example",
       "Votre résumé": "Your summary",
       "Vous joindre": "Reaching you"

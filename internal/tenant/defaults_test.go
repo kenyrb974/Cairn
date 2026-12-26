@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/tenant"
 )
 
@@ -39,5 +40,30 @@ func TestSettingsWithDefaults(t *testing.T) {
 	own := tenant.Settings{Theme: "granit", Mode: "auto", Links: []tenant.Shortcut{}}
 	if s := own.Without(d).With(d); !reflect.DeepEqual(s, own) {
 		t.Errorf("a choice: %+v", s)
+	}
+}
+
+// The themes of a distribution add up with those of the console, which win.
+func TestThemesWithDefaults(t *testing.T) {
+	a, _ := brand.ThemeOf("arcade").File()
+	b, _ := brand.ThemeOf("foret").File()
+	d := tenant.Defaults{Theme: a.ID, Themes: []brand.ThemeFile{a}}
+	if err := d.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&tenant.Defaults{Theme: "gone", Themes: d.Themes}).Validate(); err == nil {
+		t.Error("unknown theme accepted")
+	}
+	s := tenant.Settings{Themes: []brand.ThemeFile{b}}.With(d)
+	if err := s.Validate(); err != nil || len(s.Themes) != 2 || s.Theme != a.ID {
+		t.Errorf("%v %+v", err, s)
+	}
+	if s = s.Without(d); len(s.Themes) != 1 || s.Themes[0] != b || s.Theme != "" {
+		t.Errorf("saved with those of the distribution: %+v", s)
+	}
+	mine := a
+	mine.Corners = 12
+	if s := (tenant.Settings{Themes: []brand.ThemeFile{mine}}).With(d); len(s.Themes) != 1 || s.Themes[0] != mine {
+		t.Errorf("the console must win: %+v", s.Themes)
 	}
 }

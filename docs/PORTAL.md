@@ -190,6 +190,24 @@ Le nom, le logo et la couleur viennent de **Réglages > Configuration > Apparenc
 ajustée aux fonds du thème pour rester lisible ; sans couleur choisie, chaque thème a la sienne.
 Une [distribution](DISTRIBUTION.md#lespace-client) peut apporter le thème, l'affichage et les liens utiles.
 
+### Ajouter un thème
+
+Un thème est un fichier JSON de couleurs, jamais du CSS. Dans **Réglages > Espace client > Thèmes ajoutés**, télécharge Clarté, Forêt ou Arcade,
+change `id`, `label` et les couleurs, puis envoie le fichier. Il apparaît ensuite dans le choix du thème.
+
+| Champ | Rôle |
+|---|---|
+| `id` | nom court unique ; envoyer un thème de même `id` remplace l'ancien |
+| `label`, `description` | ce que montre la console : 30 et 120 caractères au plus |
+| `accent` | couleur utilisée si l'hébergeur n'en a pas choisi dans Apparence |
+| `corners` | arrondi des cartes, de 0 à 16 pixels |
+| `light`, `dark` | les treize couleurs de chaque affichage, comme `#2b59c3` : menu (`rail`, `rail-active`), fonds (`bg`, `surface`, `surface-2`, `field`, `track`, `hover`), traits (`border`, `border-strong`), textes (`text`, `text-2`, `muted`) |
+
+- Un texte trop pâle est refusé, avec les deux couleurs en cause : 4,5 de contraste pour les textes et 3 pour le bord des champs.
+- Vingt thèmes ajoutés au plus. Celui qui est utilisé ne se retire pas.
+- Une [extension](EXTENSION-SDK.md#apporter-un-thème) peut en proposer. L'ajouter le copie ici : il reste si l'extension est éteinte, et ne change que si tu cliques sur « Mettre à jour ».
+- Un Cairn plus ancien ne connaît pas les thèmes ajoutés et montre Granit.
+
 ## Pages ajoutées par des extensions
 
 Une extension qui demande la permission `portal:page` ajoute une page au menu des titulaires, et six autres en dessous au plus. La console les prépare toutes les 15 minutes
