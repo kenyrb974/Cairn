@@ -17,6 +17,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/sdk/protocol"
@@ -320,6 +321,18 @@ func TestPortalPagesStore(t *testing.T) {
 	}
 	if n, err := s.OpenEntries(ctx, "a", now); err != nil || n != 2 {
 		t.Errorf("open: %d %v", n, err)
+	}
+	// Measures: one document for each service of a customer.
+	cpu := 12.5
+	for _, u := range []tenant.Usage{{Customer: "a", Service: "s"}, {Customer: "b", Service: "s"}, {Customer: "a", Service: "s", CPU: &cpu,
+		Curves: []tenant.UsageCurve{{Period: "24h", Start: now, Points: []metrics.Point{{At: now, NetIn: &metrics.Value{Avg: 1, Max: 2}}}}}}} {
+		u.At, u.ExpiresAt = now, later
+		if err := s.SaveClientUsage(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if list, err := s.ClientUsage(ctx, "a"); err != nil || len(list) != 1 || *list[0].CPU != cpu || list[0].Curve("24h").Points[0].NetIn.Max != 2 {
+		t.Errorf("measures: %+v %v", list, err)
 	}
 	// Actions of Cairn are apart from the forms of extensions.
 	for i, id := range []string{"act1", "act2"} {

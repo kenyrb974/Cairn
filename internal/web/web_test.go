@@ -396,6 +396,7 @@ func TestDemoServe(t *testing.T) {
 	demoAutomations(t, s, st)
 	if portalAddr := os.Getenv("CAIRN_PORTAL_DEMO"); portalAddr != "" {
 		demoPortal(t, s, st, portalAddr)
+		s.PublishUsage(context.Background())
 	}
 	s.Jobs = &jobs.Runner{Store: st, Lock: s.actionLock(), Now: time.Now, Logf: t.Logf}
 	s.RegisterJobs()

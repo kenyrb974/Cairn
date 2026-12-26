@@ -24,10 +24,10 @@
   </form>{{else}}<p class="muted">{{t "Un serveur suspendu, ou dont le service n'est pas actif, ne peut pas être redémarré ici."}}</p>{{end}}{{end}}
 </section>{{end}}
 {{$panel := ""}}{{with $s.Server}}{{$panel = .PanelURL}}{{end}}
-{{if and $s.Server (or $panel $s.Backups $s.Protections $s.Import)}}
+{{if and $s.Server (or $panel $s.Usage $s.Backups $s.Protections $s.Import)}}
 <section class="card">
   <div class="card-head"><h2>{{t "Pour aller plus loin"}}</h2></div>
-  <div class="toolbar">{{with $panel}}<a class="btn" href="{{.}}" rel="noopener noreferrer">{{icon "server"}}{{t "Gérer le serveur dans son panneau"}}</a>{{end}}{{if $s.Backups}}<a class="btn btn-ghost" href="/sauvegardes#{{$s.ID}}">{{icon "archive"}}{{t "Ses sauvegardes"}}</a>{{end}}{{if $s.Protections}}<a class="btn btn-ghost" href="/protections">{{icon "shield"}}{{t "Ses protections"}}</a>{{end}}{{if $s.Import}}<a class="btn btn-ghost" href="/demandes?service={{$s.ID}}">{{icon "arrow"}}{{t "Importer un serveur d'un autre hébergeur"}}</a>{{end}}</div>
+  <div class="toolbar">{{with $panel}}<a class="btn" href="{{.}}" rel="noopener noreferrer">{{icon "server"}}{{t "Gérer le serveur dans son panneau"}}</a>{{end}}{{if $s.Usage}}<a class="btn btn-ghost" href="/statistiques/{{$s.ID}}">{{icon "chart"}}{{t "Ses mesures"}}</a>{{end}}{{if $s.Backups}}<a class="btn btn-ghost" href="/sauvegardes#{{$s.ID}}">{{icon "archive"}}{{t "Ses sauvegardes"}}</a>{{end}}{{if $s.Protections}}<a class="btn btn-ghost" href="/protections">{{icon "shield"}}{{t "Ses protections"}}</a>{{end}}{{if $s.Import}}<a class="btn btn-ghost" href="/demandes?service={{$s.ID}}">{{icon "arrow"}}{{t "Importer un serveur d'un autre hébergeur"}}</a>{{end}}</div>
   {{if $panel}}<p class="muted small">{{t "Le panneau peut vous demander de vous connecter, avec le compte que vous y avez."}}</p>{{end}}
 </section>{{end}}
 {{end}}

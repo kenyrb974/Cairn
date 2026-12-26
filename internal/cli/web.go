@@ -229,7 +229,10 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			loops.Go(func() { srv.WatchStatus(ctx) }) // availability shown on the status page
 			loops.Go(func() { srv.WatchGrowth(ctx) })
 			if ms, ok := st.(metrics.Store); ok {
-				rec := &metrics.Recorder{Store: ms, Meters: sess.meters, Now: time.Now, Logf: logf, After: srv.AlertUsage}
+				rec := &metrics.Recorder{Store: ms, Meters: sess.meters, Now: time.Now, Logf: logf, After: func(ctx context.Context) {
+					srv.AlertUsage(ctx)
+					srv.PublishUsage(ctx)
+				}}
 				loops.Go(func() { rec.Run(ctx) })
 			}
 			loops.Go(func() { sched.Loop(ctx) })

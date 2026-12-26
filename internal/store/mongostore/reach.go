@@ -19,6 +19,7 @@ var portalRights = map[string][]string{
 	"status_notices":   {"find"},
 	"portal_settings":  {"find"},
 	"portal_pages":     {"find"},
+	"portal_usage":     {"find"},
 	"meta":             {"find"},
 	"audit":            {"insert"},
 	"portal_accounts":  {"find", "insert", "update"},

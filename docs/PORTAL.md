@@ -63,7 +63,7 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | Accueil | Services actifs, prochaine échéance, dernière sauvegarde, ce qui est à regarder, puis six services au plus | Rien de plus que les autres pages que cet accès ouvre |
 | Mes services | État, échéance, formule, adresses publiques, noms de domaine | Machines, identifiants internes, adresses privées |
 | Redémarrer un serveur | Sur la page du service, avec le résultat ([plus bas](#redémarrer-un-serveur)) | Titulaire, et collaborateurs à qui il en donne le droit ; seulement si tu l'as permis |
-| Mes statistiques | Services actifs, échéances, nombre et taille des sauvegardes | Processeur, mémoire, disque, réseau, joueurs : Cairn ne les mesure pas, la page le dit |
+| Mes statistiques | Services actifs, échéances, sauvegardes ; processeur, mémoire, disque et réseau de ses serveurs, sur 24 heures ou 7 jours ([plus bas](#mesures-des-serveurs)) | Joueurs : Cairn ne les mesure pas, la page le dit |
 | Mes sauvegardes | Liste, résultat, retard | Lieu de stockage ; ni restauration, ni téléchargement |
 | Mes protections | Nom masqué derrière Cloudflare ou adresse visible, sauvegardes à jour | Attaques : Cairn ne les mesure pas, la page le dit |
 | Mes collaborateurs | Inviter, limiter à des pages, des services ou une durée, retirer | Réservée au titulaire |
@@ -71,6 +71,16 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | Mes demandes | Demander la copie d'un serveur qu'il a ailleurs ([TRANSFERTS.md](TRANSFERTS.md#quand-un-client-le-demande)) | Réservée au titulaire, et seulement si tu l'as permis |
 | Céder un service | Donner un de ses services à un autre client ([plus bas](#céder-un-service)) | Réservée au titulaire, et seulement si tu l'as permis |
 | Mes notifications | Suspension, échéance, sauvegarde en échec ou en retard, annonces publiques | Par e-mail seulement si le client le demande |
+
+## Mesures des serveurs
+
+Rien à régler : si la console mesure un serveur de panel ([PERFORMANCES.md](PERFORMANCES.md)), son client voit ces mesures. Sans clé client
+sur le panel, la page dit que rien n'est mesuré.
+
+- Après chaque passage, toutes les 5 minutes, la console enregistre à part (`portal_usage`) les courbes de chaque service d'un client qui a un
+  accès. L'espace client ne lit pas les mesures elles-mêmes, qui citent toutes les machines.
+- Un serveur partagé avec un autre client, ou relié sans certitude, n'est pas montré.
+- Un collaborateur a besoin du droit « Statistiques » et ne voit que ses services. Sans mesure depuis 24 heures, la courbe disparaît.
 
 ## Redémarrer un serveur
 
@@ -185,14 +195,14 @@ environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas 
 
 1. Mets à jour la console et démarre-la une fois : elle prépare `portal_index`, ce que l'espace client lit de l'inventaire.
 2. Mets à jour l'espace client.
-3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index` et de `portal_pages`, l'usage de `portal_sessions`, de `portal_entries`, de `portal_requests` et de `portal_handovers`,
+3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index`, de `portal_pages` et de `portal_usage`, l'usage de `portal_sessions`, de `portal_entries`, de `portal_requests` et de `portal_handovers`,
    et perd la lecture des inventaires entiers.
 
 **Depuis la v0.1.0** : l'espace client refuse maintenant de démarrer avec des réglages dangereux ([la liste](#ce-que-cairn-refuse-en-production)).
-Vérifie-les avant de le mettre à jour. La console enregistre aussi un document par client : rien à relancer.
+Vérifie-les avant de le mettre à jour. La console enregistre aussi un document par client. Relance le script de l'étape 3 : il permet aussi les formulaires, les redémarrages et les mesures des serveurs.
 
-Sans l'étape 3, l'espace client marche encore, mais son compte lit toujours l'inventaire de tous les clients. Les pages d'extensions
-manquent alors si `portal_pages` n'était pas permis, et un redémarrage déconnecte les clients si `portal_sessions` ne l'était pas. Le journal
+Sans l'étape 3, l'espace client marche encore, mais son compte lit toujours l'inventaire de tous les clients. Les pages d'extensions et
+les mesures des serveurs manquent alors si `portal_pages` et `portal_usage` n'étaient pas permis, et un redémarrage déconnecte les clients si `portal_sessions` ne l'était pas. Le journal
 de `cairn portal` le dit. Les demandes, les cessions et les formulaires d'extensions donnent une erreur : relance le script avant
 de les permettre.
 
@@ -300,6 +310,7 @@ curl -H "Authorization: Bearer cairnc_..." https://clients.example.com/api/v1/se
 | --- | --- |
 | `GET /api/v1/services`, `GET /api/v1/services/{id}` | Services |
 | `GET /api/v1/statistics` | Statistiques |
+| `GET /api/v1/services/{id}/usage?period=24h` ou `7d` | Statistiques |
 | `GET /api/v1/backups` | Sauvegardes |
 | `GET /api/v1/protections` | Protections |
 | `GET /api/v1/notifications` | Tous, limité à ce que le jeton ouvre. Sans `at` quand la date est inconnue |

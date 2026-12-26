@@ -574,6 +574,9 @@ input:hover, select:hover { border-color: var(--muted); }
 .tabs a[aria-current="page"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
 .table thead th a { color: inherit; }
 .chart-scroll { overflow-x: auto; }
+/* On a phone, starts at the latest measure, on the right. */
+.latest-first .chart-scroll { direction: rtl; }
+.latest-first .chart-scroll > svg { direction: ltr; }
 .chart-wide { min-width: 560px; }
 .chart .hit { fill: transparent; }
 .growth-bar { width: 30%; min-width: 60px; }

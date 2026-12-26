@@ -1,0 +1,16 @@
+{{define "content"}}{{with .Data}}{{$d := .}}
+{{if .Charts}}
+<section class="kpis">
+  <div class="kpi"><span class="kpi-value">{{share .CPU}}</span><span class="kpi-label">{{t "Processeur"}}</span></div>
+  <div class="kpi"><span class="kpi-value">{{share .Memory}}</span><span class="kpi-label">{{t "Mémoire"}}</span>{{if .MemoryUsed}}<span class="kpi-sub">{{size .MemoryUsed}}{{if .MemoryTotal}} / {{size .MemoryTotal}}{{end}}</span>{{end}}</div>
+  <div class="kpi"><span class="kpi-value">{{share .Disk}}</span><span class="kpi-label">{{t "Disque"}}</span>{{if .DiskUsed}}<span class="kpi-sub">{{size .DiskUsed}}{{if .DiskTotal}} / {{size .DiskTotal}}{{end}}</span>{{end}}</div>
+</section>
+<p class="muted">{{t "Dernière mesure :"}} {{datetime .At}}</p>
+<div class="toolbar">{{range .Periods}}<a class="btn btn-sm{{if ne . $d.Period}} btn-ghost{{end}}" href="?periode={{.}}" {{if eq . $d.Period}}aria-current="true"{{end}}>{{if eq . "24h"}}{{t "24 heures"}}{{else}}{{t "7 jours"}}{{end}}</a>{{end}}</div>
+{{range .Charts}}<section class="card"><div class="card-head"><h2>{{.Title}}</h2></div>
+<figure class="ext-chart latest-first">{{extChart .}}
+<details class="small"><summary class="muted">{{t "Voir les chiffres"}}</summary><div class="table-wrap"><table class="table"><thead><tr><th></th>{{range .Series}}<th>{{.Name}}</th>{{end}}</tr></thead><tbody>{{range chartRows .}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody></table></div></details></figure></section>{{end}}
+<p class="hint">{{icon "chart"}}{{t "Ces chiffres sont comparés aux limites de votre formule. Certains programmes, comme ceux écrits en Java, prennent dès le départ presque toute la mémoire : ce n'est pas un problème."}}</p>
+{{else}}<section class="card"><div class="empty">{{icon "chart"}}<p>{{t "Aucune mesure récente pour ce service."}}</p></div></section>{{end}}
+<p><a class="btn btn-ghost" href="/statistiques">{{t "Toutes mes statistiques"}}</a></p>
+{{end}}{{end}}

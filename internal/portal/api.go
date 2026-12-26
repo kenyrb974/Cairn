@@ -120,8 +120,13 @@ func (s *Server) api() http.Handler {
 	}))
 	mux.Handle("GET /api/v1/statistics", s.token(tenant.SecStatistics, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
 		st := statsOf(c.view.Services, s.Now())
-		reply(w, c, apiStats{st.Total, st.Active, st.NextDue, st.Backups, st.BackupBytes}, unmeasured...)
+		missing := unmeasured
+		if len(s.usageOf(r.Context(), c.access.Customer, c.view)) > 0 {
+			missing = []string{"players"} // the rest is on /services/{id}/usage
+		}
+		reply(w, c, apiStats{st.Total, st.Active, st.NextDue, st.Backups, st.BackupBytes}, missing...)
 	}))
+	mux.Handle("GET /api/v1/services/{id}/usage", s.token(tenant.SecStatistics, s.apiServiceUsage))
 	mux.Handle("GET /api/v1/backups", s.token(tenant.SecBackups, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
 		out := []apiBackup{}
 		for _, sv := range c.view.Services {

@@ -93,7 +93,7 @@ func (s *Server) setLang(w http.ResponseWriter, r *http.Request) {
 func (s *Server) date(t time.Time) string { return t.In(s.Loc).Format("02/01/2006") }
 
 var (
-	withMenu    = []string{"home", "services", "service", "statistics", "backups", "protections", "notifications", "members", "requests", "handovers", "handover", "account", "twofactor", "extension", "error"}
+	withMenu    = []string{"home", "services", "service", "statistics", "usage", "backups", "protections", "notifications", "members", "requests", "handovers", "handover", "account", "twofactor", "extension", "error"}
 	withoutMenu = []string{"login", "code", "forgot", "reset", "invite", "message", "noaccess"}
 )
 
@@ -159,7 +159,13 @@ func (s *Server) funcs(lang string) template.FuncMap {
 			}
 			return "muted"
 		},
-		"recent":    func(list []tenant.Backup) []tenant.Backup { return list[:min(len(list), backupsShown)] },
+		"recent": func(list []tenant.Backup) []tenant.Backup { return list[:min(len(list), backupsShown)] },
+		"share": func(v *float64) string {
+			if v == nil {
+				return "—"
+			}
+			return fmt.Sprintf("%.0f %%", *v)
+		},
 		"extChart":  webkit.Chart,
 		"chartRows": webkit.ChartRows,
 		"percent":   func(done, total int) int { return done * 100 / max(total, 1) },
