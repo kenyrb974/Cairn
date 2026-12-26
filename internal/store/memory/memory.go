@@ -29,6 +29,7 @@ type Store struct {
 	automate.MemoryRules
 	growth.Memory
 	extensions
+	transfers
 	brands
 	mu     sync.Mutex
 	invs   []*core.Inventory

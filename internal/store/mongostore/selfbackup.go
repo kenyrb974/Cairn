@@ -24,7 +24,7 @@ var collections = []string{
 	"metrics_hours", "metrics_now", "metrics_recent",
 	"portal_accesses", "portal_accounts", "portal_index", "portal_invites", "portal_pages", "portal_settings", "portal_tokens",
 	"receivables", "settings", "status_components", "status_notices", "status_page", "status_periods",
-	"task_reports", "task_runs", "users",
+	"task_reports", "task_runs", "transfers", "users",
 }
 
 // notSaved are left out of the backups: a restore must not sign anyone in

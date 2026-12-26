@@ -1,0 +1,33 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "formError" $d.Problem}}
+<div class="grid grid-2-1">
+  <section class="card">
+    <form class="form" method="post" action="/infra/transferts/importer">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <h2>D'où vient le serveur</h2>
+      <label class="field"><span class="field-label">Adresse du serveur ou de l'archive</span>
+        <input type="url" name="address" maxlength="4000" pattern="https://.*" placeholder="https://panel.example.net/server/1a2b3c4d" autocomplete="off" spellcheck="false" required></label>
+      <label class="field"><span class="field-label">Clé API du panel (inutile pour une archive)</span>
+        <input type="password" name="key" maxlength="500" autocomplete="new-password"></label>
+      <label class="field"><span class="field-label">Dossier à prendre dans l'archive (vide : tout)</span>
+        <input name="folder" value="{{print $d.Folder}}" maxlength="500" autocomplete="off" spellcheck="false"></label>
+      <h2>Où il va</h2>
+      <label class="field"><span class="field-label">Vers</span>
+        <select name="target" required><option value="">Choisir</option>{{range $d.To}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
+      <label class="field"><span class="field-label">Retape l'identifiant de ce serveur (son n°)</span>
+        <input name="confirm" autocomplete="off" spellcheck="false" required></label>
+      <p class="hint">{{icon "server"}}Le serveur de destination doit déjà exister : crée-le sur son panel, avec le même type de jeu et la même version.</p>
+      <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "arrow"}}Lancer l'import</button><a class="btn btn-ghost" href="/infra/transferts">Annuler</a></div>
+    </form>
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>Deux façons de faire</h2></header>
+    <p><strong>Son panel est Pterodactyl ou Pelican.</strong> Ouvre le serveur chez l'autre hébergeur et copie l'adresse de la page, puis crée une clé API dans ton compte. Il faut pouvoir y faire une sauvegarde.</p>
+    <p><strong>Un autre panel.</strong> Donne un lien https direct vers une archive .zip ou .tar.gz de ses fichiers.</p>
+    <p class="hint">{{icon "pulse"}}Pour une copie exacte, arrête le serveur de départ avant.</p>
+    <p class="hint">{{icon "lock"}}La clé et l'adresse sont chiffrées, puis effacées à la fin du transfert. Supprime ensuite la clé chez l'autre hébergeur.</p>
+    <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur de départ : une sauvegarde y est créée le temps de la copie. Les bases de données ne sont pas copiées.</p>
+  </section>
+</div>
+{{end}}

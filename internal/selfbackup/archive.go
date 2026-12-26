@@ -71,10 +71,12 @@ type Content struct {
 	DB            Source
 	Files         []File
 	ExtensionsDir string
-	Env           []string // variables to set again by hand: never their values
-	Version       string   // of Cairn
-	Database      string
-	Full          bool // every inventory
+	// Progress, when set, hears how many parts are done.
+	Progress func(done, total int)
+	Env      []string // variables to set again by hand: never their values
+	Version  string   // of Cairn
+	Database string
+	Full     bool // every inventory
 }
 
 type Manifest struct {
@@ -109,6 +111,13 @@ func (s *Summary) Total() (n int64) {
 }
 
 // write puts c in w, in clear: w is always a sealer.
+// progress counts the collections, then one part more: the backup is read again.
+func (c Content) progress(done, collections int) {
+	if c.Progress != nil {
+		c.Progress(done, collections+1)
+	}
+}
+
 func write(ctx context.Context, w io.Writer, c Content, now time.Time) (*Summary, error) {
 	schema, err := c.DB.SchemaVersion(ctx)
 	if err != nil {
@@ -133,7 +142,8 @@ func write(ctx context.Context, w io.Writer, c Content, now time.Time) (*Summary
 		return nil, err
 	}
 	sum := &Summary{Manifest: m, Documents: map[string]int64{}}
-	for _, coll := range m.Collections {
+	for i, coll := range m.Collections {
+		c.progress(i, len(m.Collections))
 		var seg bytes.Buffer
 		part := 0
 		flush := func() error {

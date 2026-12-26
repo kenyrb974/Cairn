@@ -8,7 +8,7 @@ Dans la console, **Réglages › Sauvegarde de Cairn** (administrateurs) :
 
 1. Choisis un mot de passe pour les sauvegardes, 14 caractères au moins, différent de celui de ton compte.
 2. Laisse cochée « Sauvegarder tout seul chaque nuit ». L'heure se change dans Tâches automatiques.
-3. Clique sur « Sauvegarder maintenant », puis vérifie ton mot de passe avec le formulaire de la page.
+3. Clique sur « Sauvegarder maintenant » : la page **Opérations** montre l'avancement. Puis vérifie ton mot de passe avec le formulaire de la page.
 
 **Note ce mot de passe hors du serveur.** Cairn ne le garde pas : sans lui, personne ne peut rouvrir une sauvegarde.
 

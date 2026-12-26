@@ -24,7 +24,7 @@ var MenuKeys = []string{
 	"anomalies", "assistant", "changes", "search",
 	"customers", "services", "tickets", "growth",
 	"finance", "prices", "payables", "contributions", "invoices", "debtors", "settlements", "bank", "ledger",
-	"servers", "infrastructure", "performance", "capacity", "backups", "logs", "network", "expiry", "addresses", "cloudflare",
+	"servers", "infrastructure", "performance", "capacity", "backups", "transfers", "logs", "network", "expiry", "addresses", "cloudflare",
 	"status", "notices",
 	"selfbackup", "automations", "users", "portal", "audit", "sources", "extensions", "tokens", "api",
 }

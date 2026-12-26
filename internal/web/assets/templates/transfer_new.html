@@ -1,0 +1,47 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "formError" $d.Problem}}
+<div class="grid grid-2-1">
+  <section class="card">
+    <header class="card-head"><h2>Les deux serveurs</h2></header>
+    <form class="form" method="get" action="/infra/transferts/nouveau">
+      <label class="field"><span class="field-label">Copier les fichiers de</span>
+        <select name="source" required><option value="">Choisir</option>{{range $d.From}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
+      <label class="field"><span class="field-label">Vers</span>
+        <select name="target" required><option value="">Choisir</option>{{range $d.To}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
+      <p class="hint">{{icon "server"}}Le serveur de destination doit déjà exister : crée-le sur son panel, avec le même type de jeu et la même version.</p>
+      {{if $d.Import}}<p class="hint">{{icon "globe"}}Le serveur est chez un autre hébergeur ? <a href="/infra/transferts/importer">Importe-le</a>.</p>{{end}}
+      <div class="toolbar"><button class="btn{{if $d.Plan}} btn-ghost{{end}}" type="submit">Vérifier</button></div>
+    </form>
+  </section>
+  <section class="card">
+    <header class="card-head"><h2>Ce qui va se passer</h2></header>
+    <ol class="steps">
+      <li><strong>Une sauvegarde de chaque serveur</strong>, faite par son panel.</li>
+      <li><strong>La copie</strong> des fichiers. Ceux qui ont le même nom à l'arrivée sont remplacés, les autres restent.</li>
+      <li><strong>La comparaison</strong> de chaque fichier copié.</li>
+      <li><strong>Ta décision</strong> : garder, ou remettre la destination comme avant.</li>
+    </ol>
+    <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur de départ. Les bases de données ne sont pas copiées.</p>
+  </section>
+</div>
+{{if and $d.Plan (not $d.Problem)}}
+<section class="card">
+  <header class="card-head"><h2>Confirmer</h2><span class="badge badge-info">Lu à l'instant sur le panel</span></header>
+  <dl class="facts facts-wide">
+    <div><dt>Départ</dt><dd><strong>{{print $d.FromName}}</strong><span class="sub">{{powerLabel $d.Source.Power}} · {{size $d.Source.DiskUsed}}</span></dd></div>
+    <div><dt>Arrivée</dt><dd><strong>{{print $d.ToName}}</strong><span class="sub">{{powerLabel $d.Target.Power}} · {{size $d.Target.DiskUsed}}</span></dd></div>
+  </dl>
+  {{if ne $d.Source.Power "offline"}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Le serveur de départ tourne : ce qui change pendant sa sauvegarde peut manquer. Arrête-le d'abord sur son panel pour une copie exacte.</div></div>{{end}}
+  {{with $d.Source.Databases}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Bases de données du serveur de départ, à copier toi-même : {{.}}</div></div>{{end}}
+  {{template "formError" $d.Refused}}
+  <form class="form" method="post" action="/infra/transferts/nouveau">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="source" value="{{$d.FromRef}}"><input type="hidden" name="target" value="{{$d.ToRef}}">
+    <label class="field"><span class="field-label">Retape l'identifiant du serveur de destination : <strong class="mono">{{$d.Confirm}}</strong></span>
+      <input name="confirm" autocomplete="off" spellcheck="false" required></label>
+    <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "arrow"}}Lancer la copie</button><a class="btn btn-ghost" href="/infra/transferts">Annuler</a></div>
+  </form>
+</section>
+{{end}}
+{{end}}

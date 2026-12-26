@@ -84,9 +84,12 @@ type Server struct {
 	Scheduler *tasks.Scheduler
 	// Cloudflare links accounts from the network space (nil: it cannot).
 	Cloudflare *cflink.Linker
-	// AccountBox seals the two-factor secrets of the accounts. Nil keeps
-	// them as they are: only for the demo and the tests.
+	// AccountBox seals the two-factor secrets of the accounts, and the
+	// access to a server that is imported. Nil keeps the first as they are
+	// and refuses the second: only for the demo and the tests.
 	AccountBox *secret.Box
+	// Outside opens a server of another provider (nil: no import).
+	Outside OutsideSource
 	// PortalBox seals the client secrets of the customer portal, with a key
 	// apart from that of the console (nil: no provider can be added).
 	PortalBox *secret.Box
@@ -214,6 +217,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /recherche/suggestions", s.suggest)
 	mux.HandleFunc("GET /anomalies", s.space(store.PermIssues, s.anomalies))
 	s.jobRoutes(mux)
+	s.transferRoutes(mux)
 	mux.HandleFunc("GET "+proposalsPath, s.writer("", s.proposalsPage)) // filtered by role
 	mux.HandleFunc("POST "+proposalsPath+"/{id}/refuser", s.writer("", s.proposalRefuse))
 

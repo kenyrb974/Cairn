@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/selfbackup"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -231,6 +232,10 @@ func (s *Server) selfBackupRun(w http.ResponseWriter, r *http.Request) {
 		s.settingsRefused(w, r, "Choisis d'abord un mot de passe pour les sauvegardes.", selfBackupPath)
 		return
 	}
+	if s.Jobs != nil {
+		s.startJob(w, r, jobBackup)
+		return
+	}
 	if s.SelfBackup.Running() {
 		s.settingsRefused(w, r, "Une sauvegarde est déjà en cours.", selfBackupPath)
 		return
@@ -242,9 +247,8 @@ func (s *Server) selfBackupRun(w http.ResponseWriter, r *http.Request) {
 	s.background(func() {
 		ctx, cancel := context.WithTimeout(base, 30*time.Minute)
 		defer cancel()
-		if err := s.selfBackupNow(ctx, actor); err != nil {
+		if err := s.selfBackupNow(ctx, actor, nil); err != nil {
 			s.Logf("web: sauvegarde de Cairn : %v", err)
-			s.Alerts.ActionFailed(ctx, actor, "selfbackup.create", "cairn", err.Error())
 		}
 	})
 	s.notify(r, &flash{Tone: "ok", Title: "Sauvegarde lancée. Recharge la page dans un instant pour la voir dans la liste."})
@@ -253,19 +257,27 @@ func (s *Server) selfBackupRun(w http.ResponseWriter, r *http.Request) {
 
 // selfBackupNow is remembered like a run of the task, so that the page
 // shows a failure.
-func (s *Server) selfBackupNow(ctx context.Context, actor string) error {
+func (s *Server) selfBackupNow(ctx context.Context, actor string, p *jobs.Progress) error {
+	var progress func(done, total int)
+	if p != nil {
+		progress = p.Set
+	}
 	run := store.TaskRun{Task: tasks.NameSelfBackup, Start: s.Now().UTC()}
 	err := s.audited(ctx, actor, "selfbackup.create", "cairn", "", func() error {
 		var err error
-		run.Summary, err = s.SelfBackup.Run(ctx)
+		run.Summary, err = s.SelfBackup.RunWith(ctx, progress)
 		return err
 	})
-	if errors.Is(err, selfbackup.ErrBusy) {
-		return err
+	if errors.Is(err, selfbackup.ErrBusy) || errors.Is(ctx.Err(), context.Canceled) {
+		return err // stopped, not failed
 	}
 	run.End, run.OK = s.Now().UTC(), err == nil
 	if err != nil {
 		run.Summary = truncateRunes(err.Error(), 300)
+		s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, "selfbackup.create", "cairn", err.Error())
+	}
+	if p != nil && err == nil {
+		p.Note(run.Summary)
 	}
 	if rs, ok := s.Store.(store.TaskRunStore); ok {
 		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
