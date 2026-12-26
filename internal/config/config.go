@@ -130,8 +130,8 @@ type Extensions struct {
 	// Dir holds their programs and journals; default: the folder
 	// "extensions" next to this file. The account that runs Cairn owns it.
 	Dir string `json:"dir,omitempty"`
-	// AllowUnconfined runs them where the system cannot isolate them
-	// (Windows): they can then read what Cairn reads.
+	// AllowUnconfined runs them even where the system cannot isolate them:
+	// they can then read what Cairn reads.
 	AllowUnconfined bool `json:"allow_unconfined,omitempty"`
 }
 

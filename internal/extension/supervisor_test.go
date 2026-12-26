@@ -571,6 +571,12 @@ func TestWindowsEnvironment(t *testing.T) {
 func TestInterpreters(t *testing.T) {
 	t.Parallel()
 	needSandbox(t)
+	l, err := net.Listen("tcp", "127.0.0.1:0") // someone answers: only the isolation refuses
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	_, port, _ := net.SplitHostPort(l.Addr().String())
 	timing := fast
 	timing.Health = time.Minute // Windows takes two seconds to refuse a connection, and the script waits for it
 	scripts := map[string]string{
@@ -580,7 +586,7 @@ for line in sys.stdin:
     r = {"api_version": "v1"} if m["method"] == "initialize" else {"ok": True}
     if m["method"] == "page":
         try:
-            socket.create_connection(("127.0.0.1", 9)); t = "open"
+            socket.create_connection(("127.0.0.1", PORT)); t = "open"
         except PermissionError:
             t = "closed"
         except OSError as e:
@@ -593,7 +599,8 @@ const send = (id, result) => process.stdout.write(JSON.stringify({jsonrpc: "2.0"
 rl.on("line", l => { const m = JSON.parse(l);
   if (m.method === "initialize") return send(m.id, {api_version: "v1"});
   if (m.method !== "page") return send(m.id, {ok: true});
-  const s = require("node:net").connect(9, "127.0.0.1");
+  const s = require("node:net").connect(PORT, "127.0.0.1");
+  s.on("connect", () => send(m.id, {blocks: [{type: "text", text: "open"}]}));
   s.on("error", e => send(m.id, {blocks: [{type: "text", text: e.code === "EPERM" ? "closed" : e.code}]}));
 });`,
 	}
@@ -603,12 +610,12 @@ rl.on("line", l => { const m = JSON.parse(l);
 				t.Skip(err)
 			}
 			b := newBench(t, timing)
-			b.install(archiveOf(t, file{name: "main", body: []byte(script)}, file{name: ManifestFile, body: manifestJSON(t, probeManifest(func(m *Manifest) {
+			b.install(archiveOf(t, file{name: "main", body: []byte(strings.ReplaceAll(script, "PORT", port))}, file{name: ManifestFile, body: manifestJSON(t, probeManifest(func(m *Manifest) {
 				m.Runtime.Interpreter, m.Runtime.Commands = name, map[string]string{"any": "main"}
 			}))}))
 			b.enable(probeID)
 			b.waitState(probeID, StateRunning)
-			if got := b.ask(probeID, "", ""); got != "closed" {
+			if got := b.ask(probeID, "", ""); got == "open" || runtime.GOOS == "linux" && got != "closed" {
 				t.Errorf("network: %s", got)
 			}
 		})
