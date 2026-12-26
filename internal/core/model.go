@@ -21,6 +21,10 @@ const (
 	KindLogs       Kind = "logs" // searched on demand: it adds nothing to the inventory
 )
 
+// SystemExtension is the system of what an extension brings; the instance is
+// its id.
+const SystemExtension = "extension"
+
 // SourceRef identifies an object in the system that owns it.
 // Cairn never invents identifiers: ID is always the native one.
 type SourceRef struct {

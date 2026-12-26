@@ -85,6 +85,9 @@ func (s *Store) DeleteExtension(ctx context.Context, id string) error {
 	if _, err := s.proposals().DeleteMany(ctx, bson.D{{Key: "extension", Value: id}}); err != nil {
 		return err
 	}
+	if _, err := s.db.Collection("extension_objects").DeleteOne(ctx, byID(id)); err != nil {
+		return err
+	}
 	if _, err := s.db.Collection("extension_status").DeleteOne(ctx, byID(id)); err != nil {
 		return err
 	}
@@ -118,6 +121,19 @@ type extData struct {
 	Key   string `bson:"key"`
 	Value string `bson:"value"` // JSON
 	Size  int    `bson:"size"`
+}
+
+func (s *Store) ExtensionObjects(ctx context.Context, id string) (o store.ExtensionObjects, err error) {
+	err = s.db.Collection("extension_objects").FindOne(ctx, byID(id)).Decode(&o)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return o, store.ErrNotFound
+	}
+	return o, err
+}
+
+func (s *Store) SetExtensionObjects(ctx context.Context, o store.ExtensionObjects) error {
+	_, err := s.db.Collection("extension_objects").ReplaceOne(ctx, byID(o.ID), o, options.Replace().SetUpsert(true))
+	return err
 }
 
 func extKey(id, key string) bson.D { return bson.D{{Key: "ext", Value: id}, {Key: "key", Value: key}} }

@@ -91,3 +91,18 @@ func TestRestartDoesNothingWithout(t *testing.T) {
 		t.Errorf("not capable: %v", err)
 	}
 }
+
+// A source may bear the name of an extension: its panel must not receive an
+// order meant for a server the extension brought.
+func TestExtensionServersGetNoOrder(t *testing.T) {
+	inv, _, _, _ := setup(core.LinkMapping)
+	inv.Servers[0].Ref.System = core.SystemExtension
+	inv.Links[0].Server = inv.Servers[0].Ref
+	p := &powerPanel{states: []core.PowerState{{State: "running"}}}
+	if _, err := NewRestart(context.Background(), inv, inv.Servers[0].Ref.String(), func(string) (any, bool) { return p, true }); !errors.Is(err, ErrNotCapable) {
+		t.Errorf("restart: %v", err)
+	}
+	if a := panelOf(inv.Servers[0].Ref, func(string) (any, bool) { return p, true }); a != nil {
+		t.Error("an adapter was given")
+	}
+}

@@ -30,6 +30,7 @@ const (
 	PermPortal    = "portal:page"
 	PermPropose   = "actions:propose"
 	PermWebhook   = "webhooks:receive"
+	PermProvide   = "inventory:provide"
 	PermPublish   = "events:publish"
 
 	netPrefix = "network:" // network:api.example.com
@@ -46,6 +47,7 @@ var permInfos = []PermInfo{
 	{PermInfra, "Voir les serveurs, les machines et les sauvegardes, sans les adresses e-mail", false},
 	{PermCustomers, "Voir les clients et leurs services, avec leurs noms et adresses e-mail", true},
 	{PermNetwork, "Voir les noms de domaine et les tunnels", false},
+	{PermProvide, "Ajouter à l'inventaire les serveurs et les machines d'un autre système. Toi seul les relies à un client", true},
 	{PermSources, "Voir l'état des systèmes connectés, sans leurs jetons", false},
 	{PermIssues, "Voir les anomalies", false},
 	{PermEvents, "Être prévenue de ce qui change, dans les domaines qu'elle peut voir", false},

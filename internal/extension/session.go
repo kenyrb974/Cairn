@@ -63,6 +63,7 @@ func (ses *session) serve(ctx context.Context) error {
 	defer cancel()
 	work.Go(func() { r.box.deliver(bg, ses) })
 	work.Go(func() { r.box.runTasks(bg, ses) })
+	work.Go(func() { ses.readSource(bg) })
 
 	health := make(chan error, 1)
 	asking := false

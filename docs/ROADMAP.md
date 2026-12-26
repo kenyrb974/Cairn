@@ -46,7 +46,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P1 | Déconnexion demandée par le fournisseur d'identité (OpenID Connect), équipe et clients : fait, à essayer avec un vrai fournisseur | Un Keycloak ou équivalent de test |
 | **P2. Extensions et distributions** | Actions proposées par une extension et approuvées par une personne : fait pour suspendre, réactiver et redémarrer | |
 | P2 | Plusieurs pages, formulaires, webhooks entrants, événements entre extensions et traductions du manifeste : fait. Reste : permissions propres | |
-| P2 | Extension comme source de données (connecteur) | Actions approuvées |
+| P2 | Extension comme source de données : fait pour les serveurs et les machines, essayé avec un faux système. Reste : sauvegardes, domaines | Un vrai système à relier |
 | P2 | Distribution : pages visibles et raccourcis du menu : fait. Connexion externe : elle se règle sur chaque installation, car elle a besoin d'un secret | |
 | P2 | Tâches longues : file, progression, reprise, annulation, historique : fait, utilisé par l'import des paiements ; à étendre aux sauvegardes de Cairn | |
 | P2 | Budget de jetons et journal de consommation de l'assistant IA : fait, à essayer avec un vrai fournisseur | Une clé de test |
@@ -61,7 +61,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 
 ## Extensions : prévu plus tard
 
-- Commandes `cairn` apportées par une extension, thèmes livrés par une extension, fichiers de traduction, connecteurs de systèmes, fournisseurs d'identité.
+- Commandes `cairn` apportées par une extension, thèmes livrés par une extension, fichiers de traduction, connecteurs complets (facturation, sauvegardes, réseau), fournisseurs d'identité.
 - Actions sur les systèmes connectés : aucune permission ne le permet aujourd'hui.
 - Effacer un réglage secret (aujourd'hui, il se remplace) et garder les événements en attente quand Cairn s'arrête.
 - Essai sur un vrai poste Windows : seuls les tests automatiques y ont tourné.

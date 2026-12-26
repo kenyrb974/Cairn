@@ -19,6 +19,7 @@ type extensions struct {
 	statuses map[string]store.ExtensionStatus
 	data     map[string]map[string]json.RawMessage
 	asked    []store.Proposal
+	objects  map[string]store.ExtensionObjects
 }
 
 func cloneExtension(e store.Extension) store.Extension {
@@ -67,6 +68,7 @@ func (s *extensions) DeleteExtension(_ context.Context, id string) error {
 	defer s.extMu.Unlock()
 	delete(s.exts, id)
 	delete(s.statuses, id)
+	delete(s.objects, id)
 	delete(s.data, id)
 	s.asked = slices.DeleteFunc(s.asked, func(p store.Proposal) bool { return p.Extension == id })
 	return nil
@@ -88,6 +90,26 @@ func (s *extensions) SetExtensionStatus(_ context.Context, st store.ExtensionSta
 		s.statuses = map[string]store.ExtensionStatus{}
 	}
 	s.statuses[st.ID] = st
+	return nil
+}
+
+func (s *extensions) ExtensionObjects(_ context.Context, id string) (store.ExtensionObjects, error) {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	o, ok := s.objects[id]
+	if !ok {
+		return o, store.ErrNotFound
+	}
+	return o, nil
+}
+
+func (s *extensions) SetExtensionObjects(_ context.Context, o store.ExtensionObjects) error {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	if s.objects == nil {
+		s.objects = map[string]store.ExtensionObjects{}
+	}
+	s.objects[o.ID] = o
 	return nil
 }
 

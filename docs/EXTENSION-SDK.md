@@ -104,6 +104,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `inventory:infra` | `Servers`, `Nodes`, `Backups`, sans adresse e-mail |
 | `inventory:customers` | `Customers`, `Services`, avec noms et adresses e-mail |
 | `inventory:network` | `Domains`, `Tunnels` |
+| `inventory:provide` | `Collect` : ajouter les serveurs et les machines d'un autre système, voir [plus bas](#apporter-des-serveurs-et-des-machines) |
 | `sources:read` | `Sources` : état des systèmes connectés |
 | `issues:read` | `Issues` : anomalies |
 | `events:subscribe` | les événements des domaines qu'elle peut lire |
@@ -135,6 +136,7 @@ Toutes ces fonctions sont facultatives et peuvent être appelées en même temps
 | `Page`, `Widget` | quand quelqu'un regarde | 5 s |
 | `Form` | quand une personne envoie un formulaire. Une seule fois, jamais rejoué. | 5 s |
 | `Webhook` | à chaque message d'un autre logiciel. Une erreur : ce logiciel est prié de réessayer. | 5 s |
+| `Collect` | toutes les 5 min, pour l'inventaire | 1 min |
 | `Portal` | pour chaque client de l'espace client, dans un programme à part, en français puis en anglais | 10 s en tout |
 | `API` | à chaque question. Rends n'importe quelle valeur JSON, ou `sdk.ErrNotFound`. | 5 s |
 | `Health` | toutes les 15 s. Trois problèmes à la suite : redémarrage. | 5 s |
@@ -202,6 +204,26 @@ Webhook: func(ctx context.Context, c *sdk.Cairn, p protocol.WebhookParams) error
 - `POST` seulement, texte UTF-8, 128 Kio au plus. `Headers` garde le type, l'agent et les en-têtes `x-…`, `webhook-…` et `…-signature`, en minuscules ; jamais `Authorization` ni les adresses des intermédiaires.
 - Réponse : `204` si ta fonction a réussi, `503` si elle a échoué ou si l'extension est arrêtée. Le message n'est pas gardé par Cairn : c'est à l'autre logiciel de le renvoyer. Il peut donc arriver deux fois.
 - Cinq messages par seconde en moyenne, cinquante d'un coup ; au-delà `429`.
+
+## Apporter des serveurs et des machines
+
+Avec `inventory:provide`, une extension relie un système que Cairn ne connaît pas. `Collect` rend la liste complète :
+
+```go
+Collect: func(ctx context.Context, c *sdk.Cairn) (*protocol.Collected, error) {
+	return &protocol.Collected{
+		Nodes:   []protocol.CollectedNode{{ID: "n1", Name: "Hôte 1", Status: "online"}},
+		Servers: []protocol.CollectedServer{{ID: "101", Name: "Jeu", NodeID: "n1", IPs: []string{"203.0.113.9"}}},
+	}, nil
+},
+```
+
+- Ce qui manque dans la liste a disparu. Si la lecture échoue, rends une erreur, pas une liste partielle : Cairn garde la dernière.
+- Une seule entrée fausse (identifiant en double, adresse IP ou machine inconnue) fait refuser toute la liste, avec la raison au journal.
+- 5 000 serveurs et 5 000 machines au plus, dans la limite de 1 Mo par message.
+- Un administrateur relie lui-même ces serveurs à un service. Cairn ne les suspend pas et ne les redémarre pas.
+- Sans nouvelle liste depuis 30 min, la source passe en erreur.
+- Les clients, les services et les paiements ne passent pas par là : il faut un adaptateur dans Cairn.
 
 ## Parler à une autre extension
 

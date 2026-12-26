@@ -97,7 +97,7 @@ func NewPlan(inv *core.Inventory, op Op, serviceRef string, resolve Resolver) (*
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrNotCapable, svc.Ref.Instance)
 	}
-	p, _ := resolve(srv.Ref.Instance)
+	p := panelOf(srv.Ref, resolve)
 	panel, ok := p.(Panel)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrNotCapable, srv.Ref.Instance)
@@ -107,6 +107,16 @@ func NewPlan(inv *core.Inventory, op Op, serviceRef string, resolve Resolver) (*
 		return nil, fmt.Errorf("%w: service and server are already in the target state", ErrNotRequired)
 	}
 	return &Plan{Op: op, Service: *svc, Server: *srv, Link: *link, billing: billing, panel: panel}, nil
+}
+
+// panelOf gives the adapter of a server. A server brought by an extension
+// has none, even if a source happens to bear the name of the extension.
+func panelOf(ref core.SourceRef, resolve Resolver) any {
+	if ref.System == core.SystemExtension {
+		return nil
+	}
+	a, _ := resolve(ref.Instance)
+	return a
 }
 
 // Describe prints the plan in French for the operator.

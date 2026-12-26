@@ -101,6 +101,15 @@ func TestFailedPanelDoesNotInventMissingServers(t *testing.T) {
 	}
 }
 
+// An extension that fails must not switch off the rules of the real panels.
+func TestFailedExtensionKeepsTheRules(t *testing.T) {
+	inv := inventory(true, true)
+	inv.Sources = append(inv.Sources, core.SourceInfo{Name: "com.example.x", System: core.SystemExtension, Kind: core.KindPanel})
+	if n := Analyze(inv).Counts; n[Medium] != Analyze(inventory(true, true)).Counts[Medium] {
+		t.Fatalf("counts changed: %v", n)
+	}
+}
+
 func TestD07DNSInServerRanges(t *testing.T) {
 	ip := netip.MustParseAddr
 	inv := &core.Inventory{

@@ -80,6 +80,16 @@ func extensionContract(t *testing.T, s extensionStore) {
 	if err := errors.Join(s.SetExtensionStatus(ctx, st), s.SetExtensionStatus(ctx, st)); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.ExtensionObjects(ctx, e.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("objects before any: %v", err)
+	}
+	obj := store.ExtensionObjects{ID: e.ID, At: now, Objects: `{"servers":[]}`}
+	if err := errors.Join(s.SetExtensionObjects(ctx, obj), s.SetExtensionObjects(ctx, obj)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.ExtensionObjects(ctx, e.ID); err != nil || got.Objects != obj.Objects || !got.At.Equal(now) {
+		t.Errorf("objects: %+v, %v", got, err)
+	}
 	if all, err := s.ExtensionStatuses(ctx); err != nil || all[e.ID].State != "running" || !all[e.ID].TaskRuns["t"].Equal(now) {
 		t.Errorf("statuses: %+v %v", all, err)
 	}

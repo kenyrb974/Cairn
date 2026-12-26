@@ -11,7 +11,7 @@
       <div><dt>Node</dt><dd>{{with $s.Node}}{{or .Name .FQDN}} <span class="muted">· {{.FQDN}}</span>{{else}}{{dash $s.NodeID}}{{end}}</dd></div>
       <div><dt>IP</dt><dd class="mono">{{ips $s.IPs}}</dd></div>
     </dl>
-    {{$restart := and ($.Viewer.CanWrite "infra") (not $s.Suspended)}}
+    {{$restart := and ($.Viewer.CanWrite "infra") (not $s.Suspended) (ne $s.Ref.System "extension")}}
     {{if or $restart $d.Measured}}
     <div class="toolbar">{{if $d.Measured}}<a class="btn" href="/infra/performances/{{refURL $s.Ref}}">{{icon "pulse"}}Performances</a>{{end}}{{if $restart}}<a class="btn" href="/infra/serveurs/{{refURL $s.Ref}}/redemarrer">{{icon "refresh"}}Redémarrer…</a>{{end}}</div>
     {{end}}

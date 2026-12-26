@@ -3,6 +3,7 @@ package web
 // extensionsEN is the part of the English catalog for the extensions. What
 // an extension writes itself is never translated.
 var extensionsEN = map[string]string{
+	"Ajouter à l'inventaire les serveurs et les machines d'un autre système. Toi seul les relies à un client":               "Add the servers and machines of another system to the inventory. Only you link them to a customer",
 	"Recevoir des messages d'autres logiciels, à une adresse secrète que tu crées":                                          "Receive messages from other programs, at a secret address that you create",
 	"Prévenir d'autres extensions. Seules celles qui peuvent lire au moins les mêmes choses qu'elle reçoivent ses messages": "Tell other extensions. Only those that can read at least the same things as it does receive its messages",
 	"Messages d'autres logiciels":          "Messages from other programs",
