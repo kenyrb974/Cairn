@@ -37,6 +37,7 @@ type Config struct {
 	ClientID     string
 	ClientSecret string
 	RedirectURL  string
+	OAuth        *OAuth // instead of OpenID Connect; Issuer is then only a name
 }
 
 // Claims are what the provider certifies about the visitor.
@@ -98,6 +99,14 @@ func (c *Client) now() time.Time {
 		return c.Now()
 	}
 	return time.Now()
+}
+
+// CheckConfig is Check for either kind of provider.
+func (c *Client) CheckConfig(ctx context.Context, cfg Config) error {
+	if cfg.OAuth != nil {
+		return c.reachable(ctx, *cfg.OAuth)
+	}
+	return c.Check(ctx, cfg.Issuer)
 }
 
 // Check reads the metadata and the keys of an issuer, to tell a wrong
@@ -177,6 +186,9 @@ func Challenge(verifier string) string {
 // AuthURL is where the browser goes to sign in. state, nonce and verifier
 // are random and kept by the caller until the visitor comes back.
 func (c *Client) AuthURL(ctx context.Context, cfg Config, state, nonce, verifier string) (string, error) {
+	if cfg.OAuth != nil {
+		return cfg.OAuth.authURL(cfg, state, verifier)
+	}
 	m, err := c.metadata(ctx, cfg.Issuer)
 	if err != nil {
 		return "", err
@@ -196,6 +208,9 @@ func (c *Client) AuthURL(ctx context.Context, cfg Config, state, nonce, verifier
 
 // Exchange turns the code of the callback into verified claims.
 func (c *Client) Exchange(ctx context.Context, cfg Config, code, nonce, verifier string) (Claims, error) {
+	if cfg.OAuth != nil {
+		return c.exchangeOAuth(ctx, cfg, code, verifier)
+	}
 	m, err := c.metadata(ctx, cfg.Issuer)
 	if err != nil {
 		return Claims{}, err

@@ -366,7 +366,7 @@ func (s *Server) oidcConfig(set tenant.Settings, p tenant.Provider) (oidc.Config
 		return oidc.Config{}, errors.New("no key to open the client secret")
 	}
 	secret, err := s.Box.Open(p.SealedSecret, p.SecretContext())
-	return oidc.Config{Issuer: p.Issuer, ClientID: p.ClientID, ClientSecret: secret, RedirectURL: set.CallbackURL(p.ID)}, err
+	return oidc.Config{Issuer: p.Issuer, ClientID: p.ClientID, ClientSecret: secret, RedirectURL: set.CallbackURL(p.ID), OAuth: p.OAuth}, err
 }
 
 func (s *Server) externalStart(w http.ResponseWriter, r *http.Request, set tenant.Settings) {
@@ -486,7 +486,7 @@ func (s *Server) externalLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, ok := set.Provider(r.PathValue("provider"))
-	if !ok || p.Kind == tenant.KindSite {
+	if !ok || p.Kind == tenant.KindSite || p.OAuth != nil {
 		http.Error(w, "unknown provider", http.StatusNotFound)
 		return
 	}

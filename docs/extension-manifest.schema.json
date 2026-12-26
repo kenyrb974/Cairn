@@ -384,6 +384,38 @@
         }
       }
     },
+    "identity": {
+      "type": "array",
+      "description": "Sign-in providers an administrator may offer to the customers. Either issuer (OpenID Connect) or oauth. An address may begin with {url}, given by the administrator.",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label"],
+        "oneOf": [{ "required": ["issuer"] }, { "required": ["oauth"] }],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+          "label": { "type": "string", "maxLength": 40 },
+          "help": { "type": "string", "maxLength": 300, "description": "Where to create the application." },
+          "issuer": { "type": "string", "pattern": "^(https://|\\{url\\})[^?#{} ]*$" },
+          "oauth": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["authorize", "token", "profile", "subject"],
+            "properties": {
+              "authorize": { "type": "string", "pattern": "^(https://|\\{url\\})[^?#{} ]*$" },
+              "token": { "type": "string", "pattern": "^(https://|\\{url\\})[^?#{} ]*$" },
+              "profile": { "type": "string", "pattern": "^(https://|\\{url\\})[^?#{} ]*$", "description": "Answers in JSON who the access token belongs to." },
+              "scopes": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 100 } },
+              "subject": { "type": "string", "description": "Field of the profile that never changes, such as id or data.id." },
+              "email": { "type": "string" },
+              "verified": { "type": "string", "description": "Field that is true, or a date, when the address was checked." },
+              "name": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
     "themes": {
       "type": "array",
       "description": "Themes an administrator may add to the customer portal. Refused when a text would be hard to read in one.",

@@ -60,6 +60,9 @@ type Manifest struct {
 	UI              *UI           `json:"ui,omitempty"`
 	// Themes are looks an administrator may add to the customer portal.
 	Themes []brand.ThemeFile `json:"themes,omitempty"`
+	// Identity are sign-in providers an administrator may offer to the
+	// customers.
+	Identity []Identity `json:"identity,omitempty"`
 	// Translations: by language ("en"), a text of this manifest and what to
 	// show instead.
 	Translations map[string]map[string]string `json:"translations,omitempty"`
@@ -531,6 +534,20 @@ func (m *Manifest) Validate() error {
 	}
 	_, err = brand.CleanThemes(m.Themes)
 	check(err)
+	if len(m.Identity) > maxIdentities {
+		bad("identity : %d au plus", maxIdentities)
+	}
+	for _, x := range m.Identity {
+		if !keyRE.MatchString(x.ID) || len(x.ID) > 32 {
+			bad("fournisseur %q : nom invalide", x.ID)
+		}
+		once("fournisseur", x.ID)
+		text("label du fournisseur "+x.ID, x.Label, 40, true)
+		text("help du fournisseur "+x.ID, x.Help, 300, false)
+		if err := x.check(); err != nil {
+			bad("fournisseur %s : %v", x.ID, err)
+		}
+	}
 	if len(m.Rights) > maxRights {
 		bad("rights : %d au plus", maxRights)
 	}

@@ -74,6 +74,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 - Fait : travaux longs lancés par une extension, avec avancement, arrêt et reprise. Tests automatiques et démonstration ; aucune extension réelle ne s'en sert encore.
 - Fait : composants de pages (graphiques, tableaux triables avec recherche, onglets, avancement, confirmation). Formulaires d'extensions dans l'espace client, avec un stockage par client (essayés avec des données fictives). Actions permises d'avance avec un nombre par heure, et redémarrage demandé par un client pour son serveur (essayés avec des données fictives).
 - Fait : onglets, et blocs d'une extension sur le tableau de bord, les fiches (serveur, service, client) et l'accueil de l'espace client (D96). Pages essayées avec une extension de démonstration.
+- Fait : fournisseurs de connexion des clients décrits par une extension, OAuth 2 compris (D98). Tests automatiques seulement et faux fournisseur OAuth 2, aucun vrai essayé.
 - Fait avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), contrat v1.
 
 ## Extensions : prévu plus tard

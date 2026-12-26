@@ -20,6 +20,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/oidc"
 	"github.com/kenyrb974/cairn/internal/webkit"
 )
 
@@ -347,10 +348,19 @@ type Provider struct {
 	// address the provider has verified and that is the one of exactly one
 	// customer. Only for a provider that checks addresses itself.
 	MatchEmail bool `bson:"match_email"`
+	// OAuth, for a provider without OpenID Connect. It is a copy: the
+	// extension that described it cannot change it afterwards.
+	OAuth *oidc.OAuth `bson:"oauth,omitempty"`
 }
 
 // SecretContext ties a sealed secret to its provider and its address.
-func (p Provider) SecretContext() string { return "portal-oidc:" + p.ID + ":" + p.Issuer }
+func (p Provider) SecretContext() string {
+	to := "portal-oidc:" + p.ID + ":" + p.Issuer
+	if p.OAuth != nil {
+		to += ":" + p.OAuth.Token // where the secret is sent
+	}
+	return to
+}
 
 // Key names the provider in the accounts linked to it. It holds the
 // address: another provider set up later under the same id may use the

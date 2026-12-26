@@ -218,6 +218,9 @@ type portalData struct {
 	New        tenant.Provider
 	Error      string // settings form
 	AddError   string // provider form
+	Identity   []identityOffer
+	Offer      string // the one of Identity being filled in, with New and AddError
+	Base       string
 	Site       tenant.Provider
 	SiteError  string // site form
 	Mail       tenant.Mail
@@ -288,6 +291,10 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 	}
 	d.Added = len(d.Set.Themes)
 	if d.Offers, err = s.themeOffers(r.Context(), d.Set.Themes); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if d.Identity, err = s.identityOffers(r.Context(), s.langOf(r)); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -416,7 +423,21 @@ func (s *Server) portalAddProvider(w http.ResponseWriter, r *http.Request) {
 	p := tenant.Provider{ID: r.PostFormValue("id"), Label: r.PostFormValue("label"), Issuer: r.PostFormValue("issuer"), ClientID: r.PostFormValue("client_id"),
 		MatchEmail: r.PostFormValue("match_email") != ""}
 	refuse := func(text string) {
-		s.renderPortal(w, r, http.StatusUnprocessableEntity, func(d *portalData) { d.New, d.AddError = p, text })
+		s.renderPortal(w, r, http.StatusUnprocessableEntity, func(d *portalData) {
+			d.New, d.AddError, d.Base = p, text, r.PostFormValue("base")
+			if from := r.PostFormValue("extension"); from != "" {
+				d.Offer = from + "/" + r.PostFormValue("provider")
+			}
+		})
+	}
+	if r.PostFormValue("extension") != "" {
+		if problem, err := s.fromOffer(r, &p); err != nil {
+			s.fail(w, r, err)
+			return
+		} else if problem != "" {
+			refuse(problem)
+			return
+		}
 	}
 	if s.PortalBox == nil {
 		refuse("Cette console a été lancée sans configuration : elle ne peut pas enregistrer de fournisseur.")
@@ -447,7 +468,7 @@ func (s *Server) portalAddProvider(w http.ResponseWriter, r *http.Request) {
 		client = &oidc.Client{}
 	}
 	check, stop := context.WithTimeout(ctx, 20*time.Second)
-	err = client.Check(check, p.Issuer)
+	err = client.CheckConfig(check, oidc.Config{Issuer: p.Issuer, OAuth: p.OAuth})
 	stop()
 	if err != nil {
 		refuse("Le fournisseur ne répond pas comme prévu : " + err.Error())
