@@ -21,6 +21,8 @@ type Transfer struct {
 	// and how to read it, sealed; it is erased when the transfer ends.
 	Outside bool   `json:"outside,omitempty" bson:"outside,omitempty"`
 	Access  string `json:"-" bson:"access,omitempty"`
+	// Request is the one of the customer who asked for it: tenant.Request.
+	Request string `json:"request,omitempty" bson:"request,omitempty"`
 	// Snapshots Cairn asked the panels for.
 	Copy   string `json:"copy,omitempty" bson:"copy,omitempty"`     // of the source, what is copied
 	Before string `json:"before,omitempty" bson:"before,omitempty"` // of the target, to go back

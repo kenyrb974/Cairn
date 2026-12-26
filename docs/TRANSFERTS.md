@@ -41,6 +41,18 @@ La clé et l'adresse sont chiffrées avec `cairn.key`, jamais réaffichées, et 
 Cairn ne joint que des adresses publiques, sans passer par un proxy. Un ancien serveur dans ton propre réseau s'ajoute comme une source, puis se copie normalement.
 Pas de SFTP ni de FTP : fais une archive.
 
+## Quand un client le demande
+
+Coche « Laisser les clients demander l'import d'un serveur » dans **Réglages > Espace client** (décoché au départ). Le titulaire d'un compte trouve alors
+« Mes demandes » dans son espace : l'adresse de son ancien serveur, sa clé, et lequel de ses services doit le recevoir.
+
+- La demande arrive en haut de **Transferts** et sur le tableau de bord. Rien ne démarre tout seul : tu choisis la destination et tu confirmes, ou tu refuses avec une réponse.
+- Le client voit où en est sa demande : en attente, en cours, terminée, annulée ou refusée.
+- L'adresse et la clé sont chiffrées avec `portal.key`, jamais affichées à l'équipe, et effacées dès que la demande est traitée. Sans réponse, au bout de 14 jours.
+- Trois demandes en attente par client, dix par jour.
+
+Cairn ne prévient ni l'équipe ni le client par message : il faut regarder la page. Changer le titulaire d'un service se fait toujours dans la facturation.
+
 ## Essayé
 
 Avec Pterodactyl 1.15.3 et Wings 1.13.6, deux nodes, 409 fichiers et 189 Mo : copie, retour en arrière, Cairn tué en pleine copie puis reprise,

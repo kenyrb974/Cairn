@@ -13,6 +13,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/httpx"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/internal/transfer"
 )
 
@@ -98,12 +99,17 @@ func (o outsideSource) OpenSnapshot(ctx context.Context, id string) (io.ReadClos
 
 type importForm struct {
 	To      []option
+	Request *requestRow // nil: the staff gives the address itself
 	Folder  string
 	Problem string
 }
 
 func (s *Server) renderImport(w http.ResponseWriter, r *http.Request, status int, inv *core.Inventory, d importForm) {
-	d.To = s.movable(inv, firstNonEmpty(r.PostFormValue("target"), r.URL.Query().Get("target")))
+	target := firstNonEmpty(r.PostFormValue("target"), r.URL.Query().Get("target"))
+	if d.Request != nil && target == "" {
+		target = d.Request.Target
+	}
+	d.To = s.movable(inv, target)
 	_, snap, _ := s.loadInventory(r.Context())
 	s.render(w, r, status, "transfer_import", view{Title: "Importer un serveur", Nav: "transfers", Snapshot: snap, Back: transfersPath, Crumbs: []crumb{{"Transferts", transfersPath}}, Data: d})
 }
@@ -114,7 +120,10 @@ func (s *Server) importNew(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.renderImport(w, r, http.StatusOK, inv, importForm{})
+	q, ok := s.askedFor(w, r, inv)
+	if ok {
+		s.renderImport(w, r, http.StatusOK, inv, importForm{Request: q})
+	}
 }
 
 // importStart checks both sides before it writes anything. What was typed
@@ -127,13 +136,28 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	q, ok := s.askedFor(w, r, inv)
+	if !ok {
+		return
+	}
 	o := transfer.Outside{Address: strings.TrimSpace(r.PostFormValue("address")), Key: strings.TrimSpace(r.PostFormValue("key")), Folder: strings.TrimSpace(r.PostFormValue("folder"))}
 	refuse := func(status int, problem string) {
-		s.renderImport(w, r, status, inv, importForm{Folder: o.Folder, Problem: problem})
+		s.renderImport(w, r, status, inv, importForm{Folder: o.Folder, Problem: problem, Request: q})
+	}
+	if q != nil {
+		asked, err := s.requestAccess(q.Request)
+		if err != nil {
+			refuse(http.StatusUnprocessableEntity, transferError(err))
+			return
+		}
+		o.Address, o.Key = asked.Address, asked.Key
 	}
 	by := viewerOf(r).Name()
 	t := store.Transfer{ID: rand.Text()[:20], To: r.PostFormValue("target"), By: by, CreatedAt: s.Now().UTC(), State: store.TransferCopying, Outside: true}
 	t.From = "outside:" + t.ID // never the same twice: nothing to reserve
+	if q != nil {
+		t.Request = q.ID
+	}
 	confirm := ""
 	for _, x := range s.movable(inv, t.To) {
 		if x.Selected {
@@ -187,6 +211,9 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if q != nil {
+		s.closeRequest(ctx, q.Request, tenant.RequestWaiting, tenant.RequestAccepted, by, "")
 	}
 	http.Redirect(w, r, transferURL(t.ID), http.StatusSeeOther)
 }

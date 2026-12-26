@@ -275,6 +275,9 @@ type Settings struct {
 	Mode      string     `bson:"mode,omitempty"`  // brand.Modes; customers may choose another
 	Panels    []Panel    `bson:"panels,omitempty"`
 	Mail      *Mail      `bson:"mail,omitempty"` // nil: no e-mail is sent
+	// Requests lets the owners ask for a server to be brought from another
+	// hoster: see Request.
+	Requests bool `bson:"requests,omitempty"`
 }
 
 // Panel is where customers open a game panel. Cairn itself may reach it at

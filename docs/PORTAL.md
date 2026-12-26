@@ -54,6 +54,7 @@ docker compose -f deploy/compose.yaml --profile portal up -d
 | Mes protections | Nom masqué derrière Cloudflare ou adresse visible, sauvegardes à jour | Attaques : Cairn ne les mesure pas, la page le dit |
 | Mes collaborateurs | Inviter, limiter à des pages, des services ou une durée, retirer | Réservée au titulaire |
 | Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Réservées au titulaire ; rien si aucune extension n'en propose |
+| Mes demandes | Demander la copie d'un serveur qu'il a ailleurs ([TRANSFERTS.md](TRANSFERTS.md#quand-un-client-le-demande)) | Réservée au titulaire, et seulement si tu l'as permis |
 | Mes notifications | Suspension, échéance, sauvegarde en échec ou en retard, annonces publiques | Par e-mail seulement si le client le demande |
 
 ## Lien vers le panel
@@ -125,12 +126,12 @@ environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas 
 
 1. Mets à jour la console et démarre-la une fois : elle prépare `portal_index`, ce que l'espace client lit de l'inventaire.
 2. Mets à jour l'espace client.
-3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index` et de `portal_pages`, l'usage de `portal_sessions`,
+3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index` et de `portal_pages`, l'usage de `portal_sessions` et de `portal_requests`,
    et perd la lecture des inventaires entiers.
 
 Sans l'étape 3, l'espace client marche encore, mais son compte lit toujours l'inventaire de tous les clients. Les pages d'extensions
 manquent alors si `portal_pages` n'était pas permis, et un redémarrage déconnecte les clients si `portal_sessions` ne l'était pas. Le journal
-de `cairn portal` le dit.
+de `cairn portal` le dit. La page « Mes demandes » donne une erreur : relance le script avant de permettre les demandes.
 
 **Revenir en arrière** : une version plus ancienne a besoin de lire les inventaires. Relance le `deploy/mongo-portal.js` de cette version
 avant de la démarrer. Aucune donnée n'est perdue.

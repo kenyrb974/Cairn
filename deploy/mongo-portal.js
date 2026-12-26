@@ -24,6 +24,7 @@ const privileges = [
   on("portal_accesses", "find", "insert", "update"),
   on("portal_invites", "find", "insert", "update"),
   on("portal_tokens", "find", "insert", "update"),
+  on("portal_requests", "find", "insert", "update"),
   on("portal_sessions", "find", "insert", "update", "remove"),
 ];
 if (cairn.getRole("cairnPortal")) {

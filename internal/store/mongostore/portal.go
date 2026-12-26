@@ -50,6 +50,7 @@ func (s *Store) ensurePortalIndexes(ctx context.Context) error {
 		"portal_accesses": {unique("id"), index("account", "created_at"), index("customer", "created_at")},
 		"portal_invites":  {unique("id"), unique("hash"), index("customer", "created_at")},
 		"portal_pages":    {unique("extension", "customer"), index("customer")},
+		"portal_requests": {unique("id"), index("customer", "created_at"), index("state", "created_at")},
 		"portal_sessions": {{Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
 		"portal_tokens":   {unique("id"), unique("hash"), index("access", "created_at")},
 	} {
@@ -81,6 +82,9 @@ func (s *Store) PublishPortal(ctx context.Context) error {
 }
 
 func (s *Store) publishPortal(ctx context.Context, inv *core.Inventory) error {
+	if err := s.expireRequests(ctx, time.Now()); err != nil {
+		return err
+	}
 	ix, err := s.newPortalIndex(ctx, inv)
 	if err != nil {
 		return err

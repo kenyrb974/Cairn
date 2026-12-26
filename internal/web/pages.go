@@ -117,6 +117,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if who.CanRead(store.PermInfra) {
+		if list, err := s.waitingRequests(r.Context(), inv); err != nil {
+			s.Logf("web: demandes des clients : %v", err)
+		} else if len(list) > 0 {
+			d.KPIs = append(d.KPIs, kpi{Label: "Demandes de clients", Value: num(len(list)), Sub: "serveurs à importer", Tone: "warn", Icon: "arrow", URL: transfersPath})
+		}
 		d.KPIs = append(d.KPIs, kpi{Label: "Serveurs", Value: num(len(inv.Servers)), Sub: num(srvSusp) + " suspendu" + plural(srvSusp), Icon: "server", URL: "/infra/serveurs"})
 	}
 	if who.CanRead(store.PermIssues) {

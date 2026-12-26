@@ -320,6 +320,7 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	set.Open, set.Title = r.PostFormValue("open") != "", r.PostFormValue("title")
 	set.PublicURL, set.Support = r.PostFormValue("public_url"), r.PostFormValue("support")
 	set.Theme, set.Mode = r.PostFormValue("theme"), r.PostFormValue("mode")
+	set.Requests = r.PostFormValue("requests") != ""
 	inv, _, err := s.loadInventory(ctx)
 	if err != nil {
 		s.fail(w, r, err)
@@ -331,7 +332,16 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 			set.Panels[i].URL = urls[0]
 		}
 	}
-	if err := set.Validate(); err != nil {
+	err = set.Validate()
+	if err == nil && set.Requests {
+		// The portal seals with this key and never makes it.
+		if !s.canAnswer() {
+			err = errors.New("Demandes d'import : elles ne sont pas disponibles sur cette installation")
+		} else if _, sealErr := s.PortalBox.Seal("", "portal-request"); sealErr != nil {
+			err = sealErr
+		}
+	}
+	if err != nil {
 		s.renderPortal(w, r, http.StatusUnprocessableEntity, func(d *portalData) { d.Set, d.Error = set, err.Error() })
 		return
 	}

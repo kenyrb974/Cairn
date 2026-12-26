@@ -50,7 +50,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P2 | Distribution : pages visibles et raccourcis du menu : fait. Connexion externe : elle se règle sur chaque installation, car elle a besoin d'un secret | |
 | P2 | Tâches longues : file, progression, reprise, annulation, historique : fait, utilisé par l'import des paiements et les sauvegardes de Cairn lancées à la main | |
 | P2 | Budget de jetons et journal de consommation de l'assistant IA : fait, à essayer avec un vrai fournisseur | Une clé de test |
-| **P3. Transferts et automatisation** | Transfert des fichiers entre deux serveurs Pterodactyl : fait et essayé sur un vrai panel jetable ([TRANSFERTS.md](TRANSFERTS.md)). Import depuis un autre hébergeur (panel ou archive) : fait. Bases de données : seulement comptées, le panel ne donne pas leur contenu. Reste : exportation, transfert demandé par un client | |
+| **P3. Transferts et automatisation** | Transfert des fichiers entre deux serveurs Pterodactyl : fait et essayé sur un vrai panel jetable ([TRANSFERTS.md](TRANSFERTS.md)). Import depuis un autre hébergeur (panel ou archive) : fait. Bases de données : seulement comptées, le panel ne donne pas leur contenu. Import demandé par un client depuis son espace : fait. Reste : exportation | |
 | P3 | Éditeur visuel d'automatisations, runbooks, registre d'extensions, déploiement de services | Actions approuvées |
 
 ## Ce que les extensions demandent au noyau
