@@ -41,6 +41,28 @@ var english = map[string]string{
 	"Aucun accès":                       "No access",
 	"Votre compte %s ne donne plus accès à aucun service. L'accès a été retiré ou a expiré.": "Your account %s no longer opens any service. The access was removed or has expired.",
 
+	// e-mails
+	"Mot de passe oublié": "Forgotten password",
+	"Première visite ? Ouvrez le lien d'invitation que nous vous avons donné.":                            "First visit? Open the invitation link we gave you.",
+	"Donnez l'adresse de votre compte. Nous vous enverrons un lien pour choisir un nouveau mot de passe.": "Give the address of your account. We will send you a link to choose a new password.",
+	"Recevoir le lien":      "Get the link",
+	"Retour à la connexion": "Back to sign-in",
+	"Regardez vos e-mails":  "Check your email",
+	"Si un compte existe avec cette adresse, un message vient de lui être envoyé. Pensez à regarder dans les indésirables.": "If an account exists with this address, a message has just been sent to it. Remember to look in the spam folder.",
+	"Lien périmé": "Link no longer valid",
+	"Ce lien a déjà servi ou a plus d'une heure. Demandez-en un nouveau depuis la page de connexion.": "This link was already used or is more than an hour old. Ask for a new one from the sign-in page.",
+	"Nouveau mot de passe":    "New password",
+	"Mot de passe enregistré": "Password saved",
+	"Connectez-vous avec votre nouveau mot de passe. Vos sessions ouvertes sont fermées.": "Sign in with your new password. Your open sessions are closed.",
+	"Notifications par e-mail": "Notifications by email",
+	"Envoyées à %s quand il y a du nouveau. Rien n'est coché au départ.": "Sent to %s when there is something new. Nothing is ticked at first.",
+	"Me prévenir pour":                    "Tell me about",
+	"Mes services : suspension, échéance": "My services: suspension, due date",
+	"Mes sauvegardes : échec, retard":     "My backups: failure, delay",
+	"Annonces et incidents":               "Announcements and incidents",
+	"Choix enregistré.":                   "Choice saved.",
+	"Invitation envoyée à %s. Voici le même lien, si le message n'arrive pas : il sert une fois et expire dans 7 jours.": "Invitation sent to %s. Here is the same link, in case the message does not arrive: it works once and expires in 7 days.",
+
 	// second factor
 	"Double authentification": "Two-factor sign-in",
 	"Activée":                 "On",

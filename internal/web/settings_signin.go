@@ -23,6 +23,7 @@ type signInData struct {
 type signInRow struct {
 	settings.SignInProvider
 	Callback string
+	Logout   string
 	Linked   int
 }
 
@@ -48,7 +49,7 @@ func (s *Server) renderSignIn(w http.ResponseWriter, r *http.Request, code int, 
 		}
 	}
 	for _, p := range st.SignIn.Providers {
-		d.Providers = append(d.Providers, signInRow{p, st.SignIn.CallbackURL(p.ID), linked[p.Issuer]})
+		d.Providers = append(d.Providers, signInRow{p, st.SignIn.CallbackURL(p.ID), st.SignIn.LogoutURL(p.ID), linked[p.Issuer]})
 	}
 	if change != nil {
 		change(&d)

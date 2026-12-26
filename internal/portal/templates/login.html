@@ -7,5 +7,6 @@
   <button class="btn" type="submit">{{t "Se connecter"}}</button>
 </form>
 {{if .Providers}}<div class="form external">{{range .Providers}}<a class="btn btn-ghost" href="/connexion/externe/{{.ID}}?next={{$.Next}}">{{icon "key"}}{{t "Continuer avec %s" .Label}}</a>{{end}}</div>{{end}}
-<p class="muted small external">{{t "Première visite ? Ouvrez le lien d'invitation que nous vous avons donné. Mot de passe oublié : contactez-nous."}}</p>
+{{if .Mails}}<p class="muted small external">{{t "Première visite ? Ouvrez le lien d'invitation que nous vous avons donné."}} <a href="/mot-de-passe-oublie">{{t "Mot de passe oublié"}}</a></p>
+{{else}}<p class="muted small external">{{t "Première visite ? Ouvrez le lien d'invitation que nous vous avons donné. Mot de passe oublié : contactez-nous."}}</p>{{end}}
 {{end}}

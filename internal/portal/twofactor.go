@@ -161,7 +161,7 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request, set tenant.Se
 		return
 	}
 	s.factors.done(id)
-	sess := s.startAs(w, r, acc, "", byPassword+" et "+how)
+	sess := s.startAs(w, r, acc, "", "", byPassword+" et "+how)
 	if how == byRecovery {
 		s.sessions.setFlash(sess.id, &flash{Tone: "warn", Text: m("Un code de secours a servi. Il vous en reste %s : vous pouvez en créer d'autres dans Mon compte.", strconv.Itoa(len(acc.RecoveryCodes)-1))}, s.Now())
 	}

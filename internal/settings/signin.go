@@ -55,6 +55,11 @@ func (s SignIn) Provider(id string) (SignInProvider, bool) {
 // CallbackURL is what to register at a provider.
 func (s SignIn) CallbackURL(id string) string { return s.URL + "/connexion/externe/" + id + "/retour" }
 
+// LogoutURL is where its server tells that someone signed out there.
+func (s SignIn) LogoutURL(id string) string {
+	return s.URL + "/connexion/externe/" + id + "/deconnexion"
+}
+
 // Config is what package oidc needs for one of the providers.
 func (s SignIn) Config(p SignInProvider) oidc.Config {
 	return oidc.Config{Issuer: p.Issuer, ClientID: p.ClientID, ClientSecret: p.ClientSecret, RedirectURL: s.CallbackURL(p.ID)}

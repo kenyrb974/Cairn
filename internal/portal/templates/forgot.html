@@ -1,0 +1,9 @@
+{{define "content"}}
+{{template "problem" .Error}}
+<p class="muted">{{t "Donnez l'adresse de votre compte. Nous vous enverrons un lien pour choisir un nouveau mot de passe."}}</p>
+<form class="form external" method="post" action="/mot-de-passe-oublie">
+  <label class="field"><span class="field-label">{{t "Adresse e-mail"}}</span><input type="email" name="email" value="{{.Email}}" autocomplete="username" required autofocus></label>
+  <button class="btn" type="submit">{{t "Recevoir le lien"}}</button>
+</form>
+<p class="muted small external"><a href="/connexion">{{t "Retour à la connexion"}}</a></p>
+{{end}}

@@ -1,0 +1,9 @@
+{{define "content"}}
+{{template "problem" .Error}}
+<form class="form" method="post" action="{{.Path}}">
+  <input type="text" name="username" value="{{.Email}}" autocomplete="username" hidden>
+  <label class="field"><span class="field-label">{{t "Nouveau mot de passe, 12 caractères au moins"}}</span><input type="password" name="new" autocomplete="new-password" minlength="12" required autofocus></label>
+  <label class="field"><span class="field-label">{{t "Encore une fois"}}</span><input type="password" name="again" autocomplete="new-password" minlength="12" required></label>
+  <button class="btn" type="submit">{{t "Enregistrer"}}</button>
+</form>
+{{end}}

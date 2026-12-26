@@ -49,7 +49,7 @@
     {{range $d.Providers}}<tr>
       <td class="strong">{{print .Label}}<span class="sub">{{print .ID}}</span></td>
       <td>{{print .Issuer}}</td>
-      <td>{{if .Site}}<span class="sub">Bouton à mettre sur ton site</span><code>{{print .Start}}</code><span class="sub">Où son serveur demande le lien</span><code>{{print .Ticket}}</code>{{else}}<code>{{print .Callback}}</code>{{end}}</td>
+      <td>{{if .Site}}<span class="sub">Bouton à mettre sur ton site</span><code>{{print .Start}}</code><span class="sub">Où son serveur demande le lien</span><code>{{print .Ticket}}</code>{{else}}<span class="sub">Retour après la connexion</span><code>{{print .Callback}}</code><span class="sub">Déconnexion (back-channel), facultative</span><code>{{print .Logout}}</code>{{end}}</td>
       <td>{{if .Site}}Par leur numéro de client<span class="sub">{{print .Billing}}</span>{{else if .MatchEmail}}Par leur adresse vérifiée{{else}}Sur invitation{{end}}</td>
       <td>{{if $write}}<form method="post" action="/systeme/espace-client/connexions/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}</td>
     </tr>{{end}}
@@ -60,6 +60,24 @@
 </section>
 
 {{if and $write $d.CanSeal}}
+<section class="card form-card">
+  <header class="card-head"><h2>E-mails aux clients</h2>{{if $d.Set.Mail}}<span class="badge badge-ok">Activés</span>{{else}}<span class="badge badge-muted">Désactivés</span>{{end}}</header>
+  {{with $d.MailError}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+  <p class="muted">Pour les invitations, les mots de passe oubliés, et les notifications des clients qui les demandent dans leur compte.</p>
+  <form class="form" method="post" action="/systeme/espace-client/mail" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Serveur d'envoi (SMTP) et port</span><input name="server" value="{{print $d.Mail.Server}}" maxlength="260" placeholder="smtp.example.com:587" required></label>
+      <label class="field"><span class="field-label">Adresse d'envoi</span><input type="email" name="from" value="{{print $d.Mail.From}}" placeholder="support@example.com" required></label>
+      <label class="field"><span class="field-label">Identifiant, si le serveur en demande un</span><input name="username" value="{{print $d.Mail.Username}}" maxlength="254" autocomplete="off"></label>
+      <label class="field"><span class="field-label">Mot de passe, à redonner à chaque changement</span><input type="password" name="password" autocomplete="new-password"></label>
+      <label class="field field-full"><span class="field-label">Envoyer un essai à</span><input type="email" name="to" value="{{print $d.MailTo}}" required></label>
+    </div>
+    <div class="toolbar"><button class="btn" type="submit">Essayer et enregistrer</button></div>
+  </form>
+  {{if $d.Set.Mail}}<form class="toolbar" method="post" action="/systeme/espace-client/mail/retirer"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Ne plus envoyer d'e-mails</button></form>{{end}}
+</section>
+
 <section class="card form-card">
   <header class="card-head"><h2>Ajouter un fournisseur</h2></header>
   {{with $d.AddError}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}

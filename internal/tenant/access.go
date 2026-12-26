@@ -49,7 +49,12 @@ type Account struct {
 	TOTPSince     *time.Time `bson:"totp_since,omitempty"`
 	TOTPLastStep  int64      `bson:"totp_last_step,omitempty"`
 	RecoveryCodes []string   `bson:"recovery_codes,omitempty"` // store.HashRecoveryCode
-	ReadKeys      []string   `bson:"read_keys,omitempty"`
+	// MailKinds are the notifications wanted by e-mail, MailLang their
+	// language, MailedKeys those already sent.
+	MailKinds  []string `bson:"mail_kinds,omitempty"`
+	MailLang   string   `bson:"mail_lang,omitempty"`
+	MailedKeys []string `bson:"mailed_keys,omitempty"`
+	ReadKeys   []string `bson:"read_keys,omitempty"`
 }
 
 // Identity is a sign-in at an external provider. Subject is the
@@ -269,6 +274,7 @@ type Settings struct {
 	Theme     string     `bson:"theme,omitempty"` // brand.Themes; "" for the first one
 	Mode      string     `bson:"mode,omitempty"`  // brand.Modes; customers may choose another
 	Panels    []Panel    `bson:"panels,omitempty"`
+	Mail      *Mail      `bson:"mail,omitempty"` // nil: no e-mail is sent
 }
 
 // Panel is where customers open a game panel. Cairn itself may reach it at
@@ -347,6 +353,11 @@ func (s Settings) StartURL(provider string) string {
 // CallbackURL is what to register at the provider.
 func (s Settings) CallbackURL(provider string) string {
 	return s.PublicURL + "/connexion/externe/" + url.PathEscape(provider) + "/retour"
+}
+
+// LogoutURL is where its server tells that someone signed out there.
+func (s Settings) LogoutURL(provider string) string {
+	return s.PublicURL + "/connexion/externe/" + url.PathEscape(provider) + "/deconnexion"
 }
 
 var providerID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)

@@ -30,12 +30,12 @@
   {{if $d.Providers}}
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Nom affiché</th><th>Adresse du fournisseur</th><th>Adresse de retour à lui donner</th><th>Comptes liés</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <thead><tr><th>Nom affiché</th><th>Adresse du fournisseur</th><th>Adresses à lui donner</th><th>Comptes liés</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
     {{range $d.Providers}}<tr>
       <td class="strong">{{print .Label}}<span class="sub">{{print .ID}}</span></td>
       <td>{{print .Issuer}}{{if not .ClientSecret}}<span class="sub"><span class="badge badge-bad">Secret illisible : retire-le, puis ajoute-le à nouveau</span></span>{{end}}</td>
-      <td><code>{{print .Callback}}</code></td>
+      <td><span class="sub">Retour après la connexion</span><code>{{print .Callback}}</code><span class="sub">Déconnexion (back-channel), facultative</span><code>{{print .Logout}}</code></td>
       <td>{{.Linked}}</td>
       <td>{{if $write}}<form method="post" action="/systeme/reglages/connexion/fournisseurs/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="version" value="{{$d.Version}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}</td>
     </tr>{{end}}

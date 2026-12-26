@@ -16,6 +16,7 @@ Un processus à part (`cairn portal`), seul exposé à internet, en lecture seul
 | Comptes, accès, invitations, jetons, réglages | `internal/tenant/access.go`, règles dans `internal/tenant/store.go` |
 | Routes, contrôle de chaque requête, menu | `internal/portal/portal.go` |
 | Connexion, OpenID Connect | `internal/portal/auth.go`, `internal/oidc` |
+| E-mails | `internal/portal/mail.go`, textes dans `internal/tenant/mail.go`, envoi dans `internal/mailer` |
 | Double authentification | `internal/portal/twofactor.go` |
 | Sessions | `internal/portal/session.go` ; ce que la base en garde : `internal/tenant/session.go` |
 | Connexion depuis le site de l'hébergeur | `internal/portal/site.go` |

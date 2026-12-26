@@ -100,6 +100,16 @@ func TestPortalStore(t *testing.T) {
 	if _, err := s.ClientByIdentity(ctx, "other", "s1"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("subject of another provider: %v", err)
 	}
+	check("mail", s.SetClientMail(ctx, acc.ID, []string{"news"}, "fr", []string{"k1"}))
+	check("mailed", s.SetClientMailed(ctx, acc.ID, []string{"k1", "k2"}))
+	toMail, err := s.ClientsToMail(ctx)
+	if check("to mail", err); len(toMail) != 1 || toMail[0].ID != acc.ID || toMail[0].MailLang != "fr" || len(toMail[0].MailedKeys) != 2 {
+		t.Errorf("to mail: %+v", toMail)
+	}
+	check("no mail", s.SetClientMail(ctx, acc.ID, nil, "", nil))
+	if toMail, err = s.ClientsToMail(ctx); err != nil || len(toMail) != 0 {
+		t.Errorf("to mail, after: %+v, %v", toMail, err)
+	}
 	check("2fa", s.SetClientTOTP(ctx, acc.ID, "v1:x", &now, []string{"r1", "r2"}))
 	for n, c := range []struct {
 		step int64
@@ -190,6 +200,23 @@ func TestPortalStore(t *testing.T) {
 	}
 	if _, err := s.ClientSession(ctx, "h1"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("ended session: %v", err)
+	}
+
+	for _, e := range []tenant.SessionEnd{{Provider: "p", ProviderSession: "1"}, {Provider: "p", Account: "a"}, {Provider: "p", ProviderSession: "1", Account: "a"}, {Provider: "p"}, {Account: "a"}} {
+		var all []tenant.Session
+		for i, x := range []tenant.Session{{Provider: "p", ProviderSession: "1", Account: "a"}, {Provider: "p", ProviderSession: "2", Account: "a"}, {Provider: "p", Account: "a"},
+			{Provider: "p", ProviderSession: "3", Account: "b"}, {Provider: "q", ProviderSession: "1", Account: "a"}, {Account: "a"}} {
+			x.Hash, x.Stamp, x.Created, x.Seen, x.Expires = fmt.Sprint("end", i), "s", now, now, until
+			check("session", s.CreateClientSession(ctx, x))
+			all = append(all, x)
+		}
+		check("end sessions", s.EndClientSessions(ctx, e))
+		for _, x := range all {
+			if _, err := s.ClientSession(ctx, x.Hash); errors.Is(err, store.ErrNotFound) != e.Ends(x) {
+				t.Errorf("%+v on %+v: %v", e, x, err)
+			}
+			check("end session", s.DeleteClientSession(ctx, x.Hash))
+		}
 	}
 
 	// What the page reads elsewhere, through the customer number.

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/config"
@@ -115,6 +116,10 @@ func portalSetup(flags *flag.FlagSet) func(Env) error {
 		if set, err := st.PortalSettings(ctx); err == nil && !set.Open {
 			logf("espace client fermé : ouvre-le dans la console, Réglages, Espace client")
 		}
+		var mails sync.WaitGroup
+		mails.Go(func() { srv.Run(ctx) })
+		defer mails.Wait() // before the store closes
+		defer stop()
 		select {
 		case err := <-errc:
 			return err

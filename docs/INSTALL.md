@@ -190,9 +190,10 @@ Facultatif. OpenID Connect uniquement : Discord et GitHub, qui n'ont que OAuth2,
 3. Ajoute le fournisseur dans Cairn avec le même NOM, son adresse exacte (« issuer »), l'identifiant et le secret. Cairn vérifie l'adresse, pas encore le secret.
 4. Chacun se connecte avec son mot de passe, puis lie sa connexion externe dans **Mon compte**. Commence par ton compte : c'est l'essai du secret.
 
-Le serveur Cairn doit pouvoir joindre le fournisseur ; le fournisseur n'a pas besoin de joindre Cairn. Ton reverse proxy doit transmettre l'en-tête `Host` d'origine.
+Le serveur Cairn doit pouvoir joindre le fournisseur ; le fournisseur n'a pas besoin de joindre Cairn, sauf pour la déconnexion ci-dessous. Ton reverse proxy doit transmettre l'en-tête `Host` d'origine.
 
 - **Panne ou mauvais réglage** : le mot de passe marche toujours. Mot de passe perdu : `cairn user passwd -name NOM` sur le serveur.
+- **Déconnexion, facultative** : si le fournisseur sait prévenir les applications (« back-channel logout »), donne-lui `https://cairn.example.com/connexion/externe/NOM/deconnexion`. Se déconnecter chez lui ferme alors les sessions qu'il avait ouvertes dans Cairn. C'est le seul cas où le serveur du fournisseur doit joindre Cairn.
 - **Départ** : désactive le compte dans Cairn. Le retirer chez le fournisseur ne suffit pas, son mot de passe Cairn resterait valable et sa session ouverte continuerait.
 - **Secret à renouveler** : retire le fournisseur puis ajoute-le avec la même adresse. Les comptes restent liés, les sessions qu'il avait ouvertes sont fermées.
 

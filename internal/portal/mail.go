@@ -1,0 +1,323 @@
+package portal
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
+)
+
+// E-mails to customers: a forgotten password, the invitation of a
+// collaborator, and what is new when they asked for it. All of it is off
+// until the hoster sets a mail server in the console.
+
+const (
+	resetTTL     = time.Hour
+	resetContext = "portal-reset"
+	maxMailed    = 300 // notifications remembered as sent, per account
+	mailEvery    = 5 * time.Minute
+)
+
+func (s *Server) mails(set tenant.Settings) bool { return set.Mail != nil && s.canSeal() }
+
+// post sends in the background: how long it takes must not tell whether
+// an account exists. When too many wait, the message is dropped.
+func (s *Server) post(what string, job func(ctx context.Context) error) {
+	select {
+	case s.posting <- struct{}{}:
+	default:
+		s.Logf("portal: %s: too many e-mails are waiting, this one is not sent", what)
+		return
+	}
+	go func() {
+		defer func() { <-s.posting }()
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := job(ctx); err != nil {
+			s.Logf("portal: %s: %v", what, err)
+		}
+	}()
+}
+
+// --- forgotten password -----------------------------------------------------------
+
+func (s *Server) forgotPage(w http.ResponseWriter, r *http.Request, set tenant.Settings) {
+	if !s.mails(set) {
+		s.message(w, r, set, http.StatusNotFound, "Page introuvable", "Cette page n'existe pas.")
+		return
+	}
+	s.bare(w, r, http.StatusOK, set, "forgot", barePage{Title: "Mot de passe oublié"})
+}
+
+// forgot answers the same thing whatever the address.
+func (s *Server) forgot(w http.ResponseWriter, r *http.Request, set tenant.Settings) {
+	if !s.mails(set) {
+		s.message(w, r, set, http.StatusNotFound, "Page introuvable", "Cette page n'existe pas.")
+		return
+	}
+	email, err := tenant.CleanEmail(r.PostFormValue("email"))
+	if err != nil {
+		s.bare(w, r, http.StatusUnprocessableEntity, set, "forgot", barePage{Title: "Mot de passe oublié", Email: r.PostFormValue("email"), Error: m(err.Error())})
+		return
+	}
+	if !s.logins.Allow(s.clientIP(r), s.Now()) {
+		s.bare(w, r, http.StatusTooManyRequests, set, "forgot", barePage{Title: "Mot de passe oublié", Email: email, Error: m("Trop de tentatives. Réessayez dans une minute.")})
+		return
+	}
+	if s.resets.Allow(tenant.Hash(email), s.Now()) { // nobody's mailbox gets flooded from here
+		lang := s.langOf(r)
+		s.post("forgotten password", func(ctx context.Context) error { return s.sendReset(ctx, r, set, lang, email) })
+	}
+	s.message(w, r, set, http.StatusOK, "Regardez vos e-mails", "Si un compte existe avec cette adresse, un message vient de lui être envoyé. Pensez à regarder dans les indésirables.")
+}
+
+func (s *Server) sendReset(ctx context.Context, r *http.Request, set tenant.Settings, lang, email string) error {
+	acc, err := s.Store.ClientByEmail(ctx, email)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	letter := tenant.NoPasswordLetter(lang, s.brand(set), set.PublicURL+"/connexion")
+	if acc.PasswordHash != "" {
+		key, err := s.resetKey(acc)
+		if err != nil {
+			return err
+		}
+		letter = tenant.ResetLetter(lang, s.brand(set), set.PublicURL+"/nouveau-mot-de-passe/"+key)
+	}
+	step := store.StepDone
+	if err = set.Mail.Send(ctx, s.Box, s.brand(set), acc.Email, letter, s.Now()); err != nil {
+		step = store.StepFailed
+	}
+	s.audit(r, acc.ID, "client.reset", "client:"+acc.ID, step, "lien demandé, ip "+s.clientIP(r))
+	return err
+}
+
+var (
+	toURL   = strings.NewReplacer("+", "-", "/", "_", "=", "")
+	fromURL = strings.NewReplacer("-", "+", "_", "/")
+)
+
+const sealedPrefix = "v1:"
+
+// resetKey is the secret of a link: the account, its state and an end,
+// sealed. Nothing is stored. It works once, since a new password changes
+// the state of the account.
+func (s *Server) resetKey(a tenant.Account) (string, error) {
+	sealed, err := s.Box.SealReady(strings.Join([]string{a.ID, a.Stamp(), strconv.FormatInt(s.Now().Add(resetTTL).Unix(), 10)}, "|"), resetContext)
+	return toURL.Replace(strings.TrimPrefix(sealed, sealedPrefix)), err
+}
+
+// resetting finds the account of a link, or answers.
+func (s *Server) resetting(w http.ResponseWriter, r *http.Request, set tenant.Settings) (tenant.Account, bool) {
+	gone := func() (tenant.Account, bool) {
+		s.message(w, r, set, http.StatusNotFound, "Lien périmé", "Ce lien a déjà servi ou a plus d'une heure. Demandez-en un nouveau depuis la page de connexion.")
+		return tenant.Account{}, false
+	}
+	if !s.canSeal() {
+		return gone()
+	}
+	key := fromURL.Replace(r.PathValue("key"))
+	key += strings.Repeat("=", (4-len(key)%4)%4)
+	plain, err := s.Box.Open(sealedPrefix+key, resetContext)
+	part := strings.Split(plain, "|")
+	if err != nil || len(part) != 3 {
+		return gone()
+	}
+	end, err := strconv.ParseInt(part[2], 10, 64)
+	if err != nil || s.Now().Unix() >= end {
+		return gone()
+	}
+	acc, err := s.Store.ClientByID(r.Context(), part[0])
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.fail(w, r, set, err)
+		return acc, false
+	}
+	if err != nil || acc.Stamp() != part[1] {
+		return gone()
+	}
+	return acc, true
+}
+
+func (s *Server) resetPage(w http.ResponseWriter, r *http.Request, set tenant.Settings) {
+	if acc, ok := s.resetting(w, r, set); ok {
+		s.bare(w, r, http.StatusOK, set, "reset", barePage{Title: "Nouveau mot de passe", Email: acc.Email})
+	}
+}
+
+// reset does not sign in: the second factor, if any, is still asked for.
+func (s *Server) reset(w http.ResponseWriter, r *http.Request, set tenant.Settings) {
+	if !s.logins.Allow(s.clientIP(r), s.Now()) { // each try hashes a password
+		s.message(w, r, set, http.StatusTooManyRequests, "Nouveau mot de passe", "Trop de tentatives. Réessayez dans une minute.")
+		return
+	}
+	acc, ok := s.resetting(w, r, set)
+	if !ok {
+		return
+	}
+	hash, err := s.newPassword(r)
+	if err != nil {
+		s.bare(w, r, http.StatusUnprocessableEntity, set, "reset", barePage{Title: "Nouveau mot de passe", Email: acc.Email, Error: m(err.Error())})
+		return
+	}
+	err = s.audited(r, acc.ID, "client.password", "client:"+acc.ID, "par un lien reçu par e-mail", func(ctx context.Context) error {
+		return s.Store.SetClientPassword(ctx, acc.ID, hash)
+	})
+	if err != nil {
+		s.fail(w, r, set, err)
+		return
+	}
+	s.message(w, r, set, http.StatusOK, "Mot de passe enregistré", "Connectez-vous avec votre nouveau mot de passe. Vos sessions ouvertes sont fermées.")
+}
+
+// --- what is new --------------------------------------------------------------------
+
+// mailKind sorts a notification under what a customer chooses.
+func mailKind(n notice) string {
+	switch {
+	case strings.HasPrefix(n.Kind, "service."):
+		return tenant.MailServices
+	case strings.HasPrefix(n.Kind, "backup."):
+		return tenant.MailBackups
+	}
+	return tenant.MailNews
+}
+
+// everything lists the notifications of all the customers an account may
+// open, once each. ok is false when some of it could not be read.
+func (s *Server) everything(ctx context.Context, acc tenant.Account) (out []notice, ok bool, err error) {
+	v := &visit{acc: acc}
+	accesses, err := tenant.ValidAccesses(ctx, s.Store, acc.ID, s.Now())
+	if err != nil || len(accesses) == 0 {
+		return nil, false, err
+	}
+	for _, a := range accesses {
+		v.sess.access, v.view, v.spaces = a.ID, nil, nil
+		if err := s.load(ctx, v); err != nil {
+			return nil, false, err
+		}
+		if v.view == nil {
+			return nil, false, nil
+		}
+		list, err := s.notices(ctx, v)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, n := range list {
+			if !slices.ContainsFunc(out, func(o notice) bool { return o.Key == n.Key }) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out, true, nil
+}
+
+func (s *Server) mailChoice(w http.ResponseWriter, r *http.Request, v *visit) {
+	kinds := tenant.CleanMailKinds(r.PostForm["kind"])
+	list, _, err := s.everything(r.Context(), v.acc)
+	if err != nil {
+		s.fail(w, r, v.set, err)
+		return
+	}
+	// What they can read here already is not news.
+	var keys []string
+	for _, n := range list {
+		keys = append(keys, n.Key)
+	}
+	err = s.audited(r, v.acc.ID, "client.mail", "client:"+v.acc.ID, strings.Join(kinds, ","), func(ctx context.Context) error {
+		return s.Store.SetClientMail(ctx, v.acc.ID, kinds, s.langOf(r), mailed(v.acc.MailedKeys, keys))
+	})
+	s.after(w, r, v, "/compte", m("Choix enregistré."), err)
+}
+
+func mailed(old, more []string) []string {
+	out := slices.Clone(old)
+	for _, k := range more {
+		if !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	return out[max(0, len(out)-maxMailed):]
+}
+
+// MailNews writes to the customers who asked for it about what is new
+// since the last time.
+func (s *Server) MailNews(ctx context.Context) error {
+	set, err := s.Store.PortalSettings(ctx)
+	if err != nil || !set.Open || !s.mails(set) {
+		return err
+	}
+	list, err := s.Store.ClientsToMail(ctx)
+	if err != nil {
+		return err
+	}
+	var failed error
+	for _, acc := range list {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err := s.mailNewsTo(ctx, set, acc); err != nil {
+			failed = err // the others still get theirs
+		}
+	}
+	return failed
+}
+
+func (s *Server) mailNewsTo(ctx context.Context, set tenant.Settings, acc tenant.Account) error {
+	all, ok, err := s.everything(ctx, acc)
+	if err != nil || !ok {
+		return err
+	}
+	var keys, lines []string
+	for _, n := range all {
+		if !slices.Contains(acc.MailKinds, mailKind(n)) || slices.Contains(acc.MailedKeys, n.Key) {
+			continue
+		}
+		keys, lines = append(keys, n.Key), append(lines, s.say(acc.MailLang, n.Text))
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	// Written down first: a message lost is better than one sent again
+	// every few minutes because this could not be saved.
+	if err := s.Store.SetClientMailed(ctx, acc.ID, mailed(acc.MailedKeys, keys)); err != nil {
+		return err
+	}
+	err = set.Mail.Send(ctx, s.Box, s.brand(set), acc.Email, tenant.NewsLetter(acc.MailLang, s.brand(set), set.PublicURL+"/notifications", set.PublicURL+"/compte", lines), s.Now())
+	if err != nil { // not sent: next time
+		back, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		return errors.Join(err, s.Store.SetClientMailed(back, acc.ID, acc.MailedKeys))
+	}
+	return nil
+}
+
+// Run sends what is new until ctx ends.
+func (s *Server) Run(ctx context.Context) {
+	tick := time.NewTicker(mailEvery)
+	defer tick.Stop()
+	last := ""
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		text := ""
+		if err := s.MailNews(ctx); err != nil && ctx.Err() == nil {
+			text = err.Error()
+		}
+		if text != "" && text != last { // a server that is down says so once
+			s.Logf("portal: e-mails: %s", text)
+		}
+		last = text
+	}
+}

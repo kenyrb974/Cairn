@@ -43,6 +43,9 @@ func TestEnglish(t *testing.T) {
 		`Status\w+: "([A-ZÉ][^"]*)"`, `Sec\w+:\s+"([^"]+)"`, `(?:refuse|retry)\(http\.\w+, "([^"]+)"`, `restart\("([^"]+)"`, `, v, "([^"]+)"\)`, `return "([A-ZÉ][^"]+)"`, `http\.Status\w+, "([A-ZÉ][^"]*)", "`, `http\.Status\w+, "[A-ZÉ][^"]*", "([^"]+)"`,
 		`const title, text = "([^"]+)"`, `const title, text = "[^"]+", "([^"]+)"`)
 	collect("../tenant/store.go", `errors\.New\("([^"]+)"`)
+	for _, l := range mailLabels {
+		used[l] = true
+	}
 	for _, item := range menu {
 		used[item.Label] = true
 	}

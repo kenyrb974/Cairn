@@ -3,16 +3,13 @@ package alert
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net"
 	"net/http"
 	"net/mail"
-	"net/smtp"
 	"net/url"
 	"slices"
 	"strings"
@@ -20,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kenyrb974/cairn/internal/httpx"
+	"github.com/kenyrb974/cairn/internal/mailer"
 )
 
 // Config is the "alerts" section of cairn.json.
@@ -285,9 +283,7 @@ func (w *Webhook) Send(ctx context.Context, e Event) error {
 
 // --- e-mail ---------------------------------------------------------------------
 
-// Email sends through an SMTP server: TLS from the start on port 465,
-// STARTTLS otherwise. Without TLS, only a server on this machine is
-// accepted (the password would travel in clear).
+// Email sends through an SMTP server: see package mailer.
 type Email struct {
 	name string
 	wants
@@ -300,87 +296,10 @@ type Email struct {
 func (m *Email) Name() string { return m.name }
 
 func (m *Email) Send(ctx context.Context, e Event) error {
-	host, port, err := net.SplitHostPort(m.addr)
-	if err != nil {
-		return err
-	}
-	tlsConf := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
-	d := httpx.Dialer(15 * time.Second)
-	var conn net.Conn
-	if port == "465" {
-		conn, err = (&tls.Dialer{NetDialer: d, Config: tlsConf}).DialContext(ctx, "tcp", m.addr)
-	} else {
-		conn, err = d.DialContext(ctx, "tcp", m.addr)
-	}
-	if err != nil {
-		return err
-	}
-	deadline := time.Now().Add(30 * time.Second)
-	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
-		deadline = dl
-	}
-	conn.SetDeadline(deadline)
-	c, err := smtp.NewClient(conn, host)
-	if err != nil {
-		conn.Close()
-		return err
-	}
-	defer c.Close()
-	if port != "465" {
-		if ok, _ := c.Extension("STARTTLS"); ok {
-			if err := c.StartTLS(tlsConf); err != nil {
-				return err
-			}
-		} else if !isLocal(host) {
-			return errors.New("the SMTP server offers no STARTTLS: refused, the message would travel in clear")
-		}
-	}
-	if m.username != "" {
-		// PlainAuth itself refuses to send the password without TLS,
-		// except to localhost.
-		if err := c.Auth(smtp.PlainAuth("", m.username, m.password, host)); err != nil {
-			return err
-		}
-	}
-	if err := c.Mail(addrOnly(m.from)); err != nil {
-		return err
-	}
-	for _, to := range m.to {
-		if err := c.Rcpt(addrOnly(to)); err != nil {
-			return err
-		}
-	}
-	w, err := c.Data()
-	if err != nil {
-		return err
-	}
-	if _, err := w.Write(m.message(e)); err != nil {
-		return err
-	}
-	if err := w.Close(); err != nil {
-		return err
-	}
-	return c.Quit()
+	return mailer.Server{Addr: m.addr, Username: m.username, Password: m.password}.Send(ctx, m.message(e))
 }
 
-func isLocal(host string) bool {
-	if host == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
-}
-
-func addrOnly(s string) string {
-	if a, err := mail.ParseAddress(s); err == nil {
-		return a.Address
-	}
-	return s
-}
-
-// message builds a plain text UTF-8 e-mail. Header values are encoded,
-// so source data cannot add headers.
-func (m *Email) message(e Event) []byte {
+func (m *Email) message(e Event) mailer.Message {
 	subject := "[" + e.app() + "] " + e.Title
 	if e.Resolved {
 		subject = "[" + e.app() + "] Rétabli : " + e.Title
@@ -389,16 +308,5 @@ func (m *Email) message(e Event) []byte {
 	body = strings.TrimPrefix(body, "✅ ")
 	body = strings.TrimPrefix(body, "🔔 ")
 	body += "\n\n" + e.Time.Format(time.RFC1123Z) + "\n"
-	var b bytes.Buffer
-	clean := func(s string) string { return strings.NewReplacer("\r", " ", "\n", " ").Replace(s) }
-	fmt.Fprintf(&b, "From: %s\r\n", clean(m.from))
-	fmt.Fprintf(&b, "To: %s\r\n", clean(strings.Join(m.to, ", ")))
-	fmt.Fprintf(&b, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", clean(subject)))
-	fmt.Fprintf(&b, "Date: %s\r\n", e.Time.Format(time.RFC1123Z))
-	fmt.Fprintf(&b, "Auto-Submitted: auto-generated\r\n")
-	fmt.Fprintf(&b, "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n")
-	for _, l := range strings.Split(body, "\n") {
-		b.WriteString(l + "\r\n") // the DATA writer escapes lines that start with a dot
-	}
-	return b.Bytes()
+	return mailer.Message{From: m.from, To: m.to, Subject: subject, Text: body, Time: e.Time}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -85,6 +86,7 @@ func (s *Server) externalRoutes(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET /connexion/externe/{id}", s.externalStart)
 	mux.HandleFunc("GET /connexion/externe/{id}/retour", s.externalReturn)
+	mux.HandleFunc("POST /connexion/externe/{id}/deconnexion", s.externalLogout)
 	mux.HandleFunc("POST /compte/externe/lier", s.writer("", s.externalLinkStart))
 	mux.HandleFunc("POST /compte/externe/retirer", s.writer("", s.externalUnlink))
 	mux.HandleFunc("POST /systeme/comptes/{name}/externe/retirer", s.writer(store.PermUsers, s.userExternalOff))
@@ -117,6 +119,25 @@ func (s *Server) issuerLabel(issuer string) string {
 		return u.Host
 	}
 	return issuer
+}
+
+// externalLogout is called by the server of a provider, not by a browser:
+// its signature stands for the origin and the form token.
+func (s *Server) externalLogout(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.signIn().Provider(r.PathValue("id"))
+	if !ok {
+		http.Error(w, "unknown provider", http.StatusNotFound)
+		return
+	}
+	err := s.external.client.ServeLogout(w, r, oidc.Config{Issuer: p.Issuer, ClientID: p.ClientID}, func(l oidc.Logout) error {
+		// Challenges first: one of them may be turning into a session.
+		s.challenges.end(p.Issuer, l)
+		s.sessions.end(p.Issuer, l)
+		return nil
+	})
+	if err != nil {
+		s.Logf("web: déconnexion demandée par %s: %v", p.ID, err)
+	}
 }
 
 type externalLink struct{ Label, URL string }
@@ -292,13 +313,13 @@ func (s *Server) externalReturn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if u.HasTOTP() {
-		id := s.challenges.create(u.Name, u.SessionStamp(), d.next, p.Issuer, s.Now())
+		id := s.challenges.create(u.Name, u.SessionStamp(), d.next, proof{p.Issuer, who.Subject, who.SessionID}, s.Now())
 		s.renderBare(w, r, http.StatusOK, loginData{Next: d.next, Name: u.Name, Challenge: id})
 		return
 	}
 	s.auditEvent(r.Context(), u.Name, "login", "user:"+u.Name, store.StepDone, "connexion externe "+p.ID+", ip "+ip)
 	sess := s.startSession(w, r, u)
-	s.sessions.setIssuer(sess.id, p.Issuer)
+	s.sessions.setProof(sess.id, proof{p.Issuer, who.Subject, who.SessionID})
 	s.goOn(w, r, d.next)
 }
 
@@ -406,11 +427,14 @@ func (s *Server) userExternalOff(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/systeme/comptes", http.StatusSeeOther)
 }
 
-func (ss *sessions) setIssuer(id, issuer string) {
+// proof is who a provider said the visitor is.
+type proof struct{ issuer, subject, session string }
+
+func (ss *sessions) setProof(id string, p proof) {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	if s, ok := ss.m[id]; ok {
-		s.issuer = issuer
+		s.from = p
 	}
 }
 
@@ -419,8 +443,25 @@ func (ss *sessions) dropIssuer(issuer string) {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	for id, s := range ss.m {
-		if s.issuer == issuer {
+		if s.from.issuer == issuer {
 			delete(ss.m, id)
 		}
 	}
+}
+
+// end closes the sessions a provider signs out.
+func (ss *sessions) end(issuer string, l oidc.Logout) {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	maps.DeleteFunc(ss.m, func(_ string, s *session) bool { return s.from.ended(issuer, l) })
+}
+
+func (cs *challenges) end(issuer string, l oidc.Logout) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	maps.DeleteFunc(cs.m, func(_ string, c *challenge) bool { return c.from.ended(issuer, l) })
+}
+
+func (p proof) ended(issuer string, l oidc.Logout) bool {
+	return p.issuer == issuer && l.Ends(p.subject, p.session)
 }

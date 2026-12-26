@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/mailer/mailertest"
 	"github.com/kenyrb974/cairn/internal/oidc/oidctest"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -256,5 +257,52 @@ func TestPortalPanels(t *testing.T) {
 	boss.post(portalSet, portalSet, url.Values{field[1]: {""}})
 	if set, _ = st.PortalSettings(ctx); len(set.Panels) != 0 {
 		t.Errorf("emptied: %+v", set.Panels)
+	}
+}
+
+func TestPortalMail(t *testing.T) {
+	s, st, _, h := liveServer(t)
+	s.PortalBox = &secret.Box{Env: strings.Repeat("p", 40)}
+	srv := mailertest.New()
+	defer srv.Close()
+	ctx := context.Background()
+	boss := &browser{t: t, h: h}
+	boss.login("keny", testPassword)
+	if err := st.SavePortalSettings(ctx, tenant.Settings{Open: true, PublicURL: "https://clients.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	form := func(k, v string) url.Values {
+		f := url.Values{"server": {srv.Addr}, "from": {"aide@example.com"}, "to": {"me@example.com"}}
+		if k != "" {
+			f.Set(k, v)
+		}
+		return f
+	}
+	for name, f := range map[string]url.Values{"server": form("server", "smtp.example.com"), "from": form("from", "x"), "to": form("to", ""), "name without a password": form("username", "u")} {
+		if res, _ := boss.post(portalSet, portalSet+"/mail", f); res.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("%s: %d", name, res.StatusCode)
+		}
+	}
+	srv.Refuse(true)
+	boss.post(portalSet, portalSet+"/mail", form("", ""))
+	if set, _ := st.PortalSettings(ctx); set.Mail != nil {
+		t.Error("saved though the test did not leave")
+	}
+	srv.Refuse(false)
+	boss.post(portalSet, portalSet+"/mail", form("", ""))
+	if set, err := st.PortalSettings(ctx); err != nil || set.Mail == nil || set.Mail.Server != srv.Addr || !strings.Contains(<-srv.Got, "To: me@example.com") {
+		t.Fatalf("settings: %+v, %v", set, err)
+	}
+	boss.post(portalSet, portalSet, url.Values{"title": {"T"}, "public_url": {"https://clients.example.com"}}) // the other form keeps it
+	boss.post(alicePage, alicePage+"/espace/inviter", url.Values{})
+	if mail := <-srv.Got; !strings.Contains(mail, "To: alice@example.net") || !strings.Contains(mail, "https://clients.example.com/invitation/") {
+		t.Errorf("invitation: %s", mail)
+	}
+	if _, body := boss.get(alicePage); !strings.Contains(body, "Invitation envoyée au client par e-mail") {
+		t.Error("the page does not say it was sent")
+	}
+	boss.post(portalSet, portalSet+"/mail/retirer", url.Values{})
+	if set, _ := st.PortalSettings(ctx); set.Mail != nil {
+		t.Error("still there")
 	}
 }

@@ -371,7 +371,18 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request, v *visit) {
 		s.showMembers(w, r, http.StatusUnprocessableEntity, v, err)
 		return
 	}
-	s.redirect(w, r, v, "/collaborateurs", &flash{Tone: "ok", Secret: v.set.PublicURL + "/invitation/" + secret,
+	link := v.set.PublicURL + "/invitation/" + secret
+	if s.mails(v.set) && s.invites.Allow(v.acc.ID, now) {
+		letter := tenant.InviteLetter(s.langOf(r), s.brand(v.set), link, s.date(i.ExpiresAt))
+		if err := v.set.Mail.Send(r.Context(), s.Box, s.brand(v.set), i.Email, letter, now); err == nil {
+			s.redirect(w, r, v, "/collaborateurs", &flash{Tone: "ok", Secret: link,
+				Text: m("Invitation envoyée à %s. Voici le même lien, si le message n'arrive pas : il sert une fois et expire dans 7 jours.", i.Email)})
+			return
+		} else {
+			s.Logf("portal: invitation by e-mail: %v", err)
+		}
+	}
+	s.redirect(w, r, v, "/collaborateurs", &flash{Tone: "ok", Secret: link,
 		Text: m("Invitation prête pour %s. Envoyez-lui ce lien vous-même : il ne sera plus affiché, sert une fois et expire dans 7 jours.", i.Email)})
 }
 
@@ -436,11 +447,23 @@ type accountData struct {
 	Factor      bool // second factor on
 	CanFactor   bool
 	CodesLeft   int
+	Mails       []mailRow // empty when the portal sends none
 	Providers   []providerRow
 	Tokens      []tenant.Token
 	Sections    [][2]string
 	API         string
 	Error       msg
+}
+
+type mailRow struct {
+	ID, Label string
+	On        bool
+}
+
+var mailLabels = map[string]string{
+	tenant.MailServices: "Mes services : suspension, échéance",
+	tenant.MailBackups:  "Mes sauvegardes : échec, retard",
+	tenant.MailNews:     "Annonces et incidents",
 }
 
 type providerRow struct {
@@ -458,6 +481,11 @@ func (s *Server) showAccount(w http.ResponseWriter, r *http.Request, code int, v
 	d := accountData{HasPassword: v.acc.PasswordHash != "", Factor: v.acc.HasTOTP(), CanFactor: s.canSeal(), CodesLeft: len(v.acc.RecoveryCodes), Sections: sectionChoices(v.access.Rights), API: v.set.PublicURL + "/api/v1/services"}
 	if problem != nil {
 		d.Error = m(problem.Error())
+	}
+	if s.mails(v.set) {
+		for _, k := range tenant.MailKinds {
+			d.Mails = append(d.Mails, mailRow{k, mailLabels[k], slices.Contains(v.acc.MailKinds, k)})
+		}
 	}
 	for _, p := range v.set.Providers {
 		row := providerRow{ID: p.ID, Label: p.Label, Key: v.sess.linkKey(p.ID)}

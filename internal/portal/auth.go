@@ -65,19 +65,19 @@ const byPassword = "mot de passe" // as the audit log says it
 
 // start opens a session, always a new one. by is the external sign-in that
 // proved who it is, nil for a password.
-func (s *Server) start(w http.ResponseWriter, r *http.Request, a tenant.Account, by *tenant.Provider) *session {
+func (s *Server) start(w http.ResponseWriter, r *http.Request, a tenant.Account, by *tenant.Provider, providerSession string) *session {
 	how, key := byPassword, ""
 	if by != nil {
 		how, key = "connexion "+by.ID, by.Key()
 	}
-	return s.startAs(w, r, a, key, how)
+	return s.startAs(w, r, a, key, providerSession, how)
 }
 
-func (s *Server) startAs(w http.ResponseWriter, r *http.Request, a tenant.Account, key, how string) *session {
+func (s *Server) startAs(w http.ResponseWriter, r *http.Request, a tenant.Account, key, providerSession, how string) *session {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		s.forget(r, c.Value)
 	}
-	sess := s.sessions.create(r.Context(), a, key, s.Now())
+	sess := s.sessions.create(r.Context(), a, key, providerSession, s.Now())
 	http.SetCookie(w, s.cookie(r, sessionCookie, sess.id, sessionMax))
 	s.audit(r, a.ID, "client.login", "client:"+a.ID, store.StepDone, how+", ip "+s.clientIP(r))
 	return sess
@@ -128,7 +128,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, set tenant.Settin
 		s.bare(w, r, http.StatusOK, set, "code", barePage{Title: "Double authentification", Challenge: s.factors.ask(acc, p.Next, s.Now())})
 		return
 	}
-	s.start(w, r, acc, nil)
+	s.start(w, r, acc, nil, "")
 	http.Redirect(w, r, p.Next, http.StatusSeeOther)
 }
 
@@ -267,7 +267,7 @@ func (s *Server) inviteAccept(w http.ResponseWriter, r *http.Request, set tenant
 		s.showInvite(w, r, http.StatusUnprocessableEntity, set, i, err)
 		return
 	}
-	s.join(w, r, set, i, name, hash, nil, nil)
+	s.join(w, r, set, i, name, hash, nil, nil, "")
 }
 
 func (s *Server) accept(w http.ResponseWriter, r *http.Request, set tenant.Settings, i tenant.Invite, acc tenant.Account, sess *session) {
@@ -284,7 +284,7 @@ func (s *Server) accept(w http.ResponseWriter, r *http.Request, set tenant.Setti
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-func (s *Server) join(w http.ResponseWriter, r *http.Request, set tenant.Settings, i tenant.Invite, name, hash string, ids []tenant.Identity, by *tenant.Provider) {
+func (s *Server) join(w http.ResponseWriter, r *http.Request, set tenant.Settings, i tenant.Invite, name, hash string, ids []tenant.Identity, by *tenant.Provider, providerSession string) {
 	var acc tenant.Account
 	err := s.audited(r, "invitation:"+i.ID, "client.join", i.Customer, "invitation "+i.ID, func(ctx context.Context) (err error) {
 		acc, _, err = tenant.Join(ctx, s.Store, i, name, hash, ids, s.Now())
@@ -294,7 +294,7 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request, set tenant.Setting
 		s.refuseInvite(w, r, set, i, err)
 		return
 	}
-	s.start(w, r, acc, by)
+	s.start(w, r, acc, by, providerSession)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -323,6 +323,7 @@ type flow struct {
 	invite                    string  // secret of the invitation being accepted
 	link                      string  // session linking its account
 	ticket                    *ticket // given to the hoster's site, see site.go
+	session                   string  // id of the session at the provider, once back
 	created                   time.Time
 }
 
@@ -451,6 +452,7 @@ func (s *Server) externalReturn(w http.ResponseWriter, r *http.Request, set tena
 		s.externalFailed(w, r, set, p, err)
 		return
 	}
+	f.session = who.SessionID
 	id := tenant.Identity{Provider: p.Key(), Subject: who.Subject, Email: who.Email, Since: s.Now().UTC().Truncate(time.Millisecond)}
 	acc, err := s.Store.ClientByIdentity(r.Context(), p.Key(), who.Subject)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -464,12 +466,45 @@ func (s *Server) externalReturn(w http.ResponseWriter, r *http.Request, set tena
 	case f.invite != "":
 		s.finishInvite(w, r, set, p, f, id, who.Name, acc, linked)
 	case linked:
-		s.start(w, r, acc, &p)
+		s.start(w, r, acc, &p, f.session)
 		http.Redirect(w, r, f.next, http.StatusSeeOther)
 	case p.MatchEmail && who.EmailVerified:
 		s.matchEmail(w, r, set, p, f, id, who)
 	default:
 		s.message(w, r, set, http.StatusForbidden, "Compte inconnu", "Aucun accès n'est lié à cette connexion. Utilisez le lien d'invitation reçu, ou connectez-vous avec votre mot de passe puis liez-la dans Mon compte.")
+	}
+}
+
+// externalLogout is called by the server of a provider, not by a browser:
+// its signature stands for the origin and the form token. It also works
+// while the portal is closed.
+func (s *Server) externalLogout(w http.ResponseWriter, r *http.Request) {
+	set, err := s.Store.PortalSettings(r.Context())
+	if err != nil {
+		s.Logf("portal: %s: %v", r.Pattern, err)
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	p, ok := set.Provider(r.PathValue("provider"))
+	if !ok || p.Kind == tenant.KindSite {
+		http.Error(w, "unknown provider", http.StatusNotFound)
+		return
+	}
+	err = s.OIDC.ServeLogout(w, r, oidc.Config{Issuer: p.Issuer, ClientID: p.ClientID}, func(l oidc.Logout) error {
+		ctx, cancel := detached(r)
+		defer cancel()
+		e := tenant.SessionEnd{Provider: p.Key(), ProviderSession: l.SessionID}
+		if l.Subject != "" {
+			acc, err := s.Store.ClientByIdentity(ctx, p.Key(), l.Subject)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+			e.Account = acc.ID
+		}
+		return s.sessions.end(ctx, e)
+	})
+	if err != nil {
+		s.Logf("portal: sign-out asked by %s: %v", p.ID, err)
 	}
 }
 
@@ -526,14 +561,14 @@ func (s *Server) finishInvite(w http.ResponseWriter, r *http.Request, set tenant
 			s.message(w, r, set, http.StatusForbidden, "Invitation", "Cette invitation est destinée à une autre adresse")
 			return
 		}
-		s.accept(w, r, set, i, acc, s.start(w, r, acc, &p))
+		s.accept(w, r, set, i, acc, s.start(w, r, acc, &p, f.session))
 		return
 	}
 	name, err := tenant.CleanName(fullName)
 	if err != nil {
 		name = i.Email
 	}
-	s.join(w, r, set, i, name, "", []tenant.Identity{id}, &p)
+	s.join(w, r, set, i, name, "", []tenant.Identity{id}, &p, f.session)
 }
 
 // matchEmail opens the portal to a customer the provider vouches for. An
@@ -588,7 +623,7 @@ func (s *Server) welcome(w http.ResponseWriter, r *http.Request, set tenant.Sett
 		s.fail(w, r, set, err)
 		return
 	}
-	s.start(w, r, acc, &p)
+	s.start(w, r, acc, &p, f.session)
 	http.Redirect(w, r, f.next, http.StatusSeeOther)
 }
 
