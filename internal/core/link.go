@@ -11,7 +11,8 @@ type Mapping map[string]string
 //  1. manual mapping
 //  2. server external_id == service id (ClientXCMS Pterodactyl module)
 //  3. service server hint (ClientXCMS data.server_id)
-//  4. same owner email and same name: probable link, never used for actions
+//  4. the server an extension gives to its own service, when nothing above has it
+//  5. same owner email and same name: probable link, never used for actions
 func LinkServices(services []Service, servers []Server, mapping Mapping) []Link {
 	byRef := make(map[string]Server, len(servers))
 	byExternal := make(map[string][]Server)
@@ -43,6 +44,9 @@ func LinkServices(services []Service, servers []Server, mapping Mapping) []Link 
 				continue
 			}
 		}
+		if svc.Ref.System == SystemExtension {
+			continue // its numbers may be those of another billing system
+		}
 		if srv, ok := unique(filterSystem(byExternal[svc.Ref.ID], svc.PanelType)); ok {
 			add(svc, srv, LinkExternalID)
 			continue
@@ -71,13 +75,31 @@ func LinkServices(services []Service, servers []Server, mapping Mapping) []Link 
 	}
 	links = kept
 
-	// Rule 4 only for what is still unlinked.
+	// An extension never takes a server that is already someone's.
+	wanted := map[string]int{}
+	for _, svc := range services {
+		if svc.Ref.System == SystemExtension && svc.ServerRef != "" {
+			wanted[svc.ServerRef]++
+		}
+	}
+	mapped := make(map[string]bool, len(links))
+	for _, l := range links {
+		mapped[l.Service.String()] = true
+	}
+	for _, svc := range services {
+		srv, ok := byRef[svc.ServerRef]
+		if svc.Ref.System == SystemExtension && ok && wanted[svc.ServerRef] == 1 && !used[svc.ServerRef] && !mapped[svc.Ref.String()] {
+			add(svc, srv, LinkExtension)
+		}
+	}
+
+	// Rule 5 only for what is still unlinked.
 	linked := make(map[string]bool, len(links))
 	for _, l := range links {
 		linked[l.Service.String()] = true
 	}
 	for _, svc := range services {
-		if linked[svc.Ref.String()] || svc.CustomerEmail == "" || svc.Name == "" {
+		if linked[svc.Ref.String()] || svc.CustomerEmail == "" || svc.Name == "" || svc.Ref.System == SystemExtension {
 			continue
 		}
 		var match []Server

@@ -121,6 +121,10 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `inventory:provide` | `Collect` : ajouter les serveurs et les machines d'un autre système, voir [plus bas](#apporter-des-données) |
 | `inventory:provide-backups` | `Collect` : ajouter des sauvegardes |
 | `inventory:provide-domains` | `Collect` : ajouter des noms de domaine et leurs enregistrements |
+| `inventory:provide-billing` | `Collect` : ajouter les clients et les services d'une facturation, voir [plus bas](#apporter-une-facturation) |
+| `inventory:link` | relier ces services aux serveurs des panels de Cairn |
+| `services:suspend` | `Connector.Suspend`, `Unsuspend`, `Service` : suspendre un service ajouté, quand Cairn le demande |
+| `domains:write` | `Connector.SetRecord` : changer où mène un enregistrement ajouté, quand Cairn le demande, voir [plus bas](#changer-un-enregistrement-dns) |
 | `inventory:provide-usage` | `Connector.Usage` : mesurer les serveurs et les machines ajoutés, voir [plus bas](#agir-sur-les-serveurs-apportés) |
 | `servers:restart` | `Connector.Restart` : redémarrer un serveur ajouté, quand Cairn le demande |
 | `servers:backups` | `Connector.Backup`, `Restore`, `Link` : ses sauvegardes, quand Cairn le demande |
@@ -313,7 +317,7 @@ Webhook: func(ctx context.Context, c *sdk.Cairn, p protocol.WebhookParams) error
 
 ## Apporter des données
 
-Avec `inventory:provide`, `inventory:provide-backups` ou `inventory:provide-domains`, une extension relie un système que Cairn ne connaît pas. `Collect` rend la liste complète :
+Avec `inventory:provide`, `inventory:provide-backups`, `inventory:provide-domains` ou `inventory:provide-billing`, une extension relie un système que Cairn ne connaît pas. `Collect` rend la liste complète :
 
 ```go
 Collect: func(ctx context.Context, c *sdk.Cairn) (*protocol.Collected, error) {
@@ -329,8 +333,8 @@ Collect: func(ctx context.Context, c *sdk.Cairn) (*protocol.Collected, error) {
 - 5 000 serveurs et 5 000 machines au plus, dans la limite de 1 Mo par message.
 - Un administrateur relie lui-même ces serveurs à un service. Cairn ne les suspend pas. Il ne les redémarre et ne les sauvegarde que par ton [connecteur](#agir-sur-les-serveurs-apportés).
 - Sans nouvelle liste depuis 30 min, la source passe en erreur.
-- Envoyer une partie sans sa permission fait refuser toute la liste. Chaque partie est une source à part : `<id>`, `<id>/backups`, `<id>/domains`.
-- Les clients, les services et les paiements ne passent pas par là : il faut un adaptateur dans Cairn.
+- Envoyer une partie sans sa permission fait refuser toute la liste. Chaque partie est une source à part : `<id>`, `<id>/backups`, `<id>/domains`, `<id>/billing`.
+- Les paiements et les factures ne passent pas par là : il faut un adaptateur dans Cairn.
 
 Pour les sauvegardes et les domaines :
 
@@ -346,6 +350,44 @@ Zones: []protocol.CollectedZone{{Name: "example.net", Records: []protocol.Collec
 - 20 000 sauvegardes, 1 000 domaines et 20 000 enregistrements au plus : `A`, `AAAA`, `CNAME` et `SRV`. Laisse les autres de côté.
 - Les noms sont reliés aux services comme ceux de Cloudflare. Un nom ou une zone que donne déjà un adaptateur lui reste : l'extension ajoute, elle ne remplace pas. Entre deux extensions, la première dans l'ordre des identifiants garde la zone.
 - Cairn ne cherche pas l'échéance de ces noms ni de leurs certificats, sauf si un administrateur les ajoute dans Expirations : une simple recherche DNS dirait au propriétaire du domaine ce que contient le nom.
+
+### Apporter une facturation
+
+```go
+Customers: []protocol.CollectedCustomer{{ID: "7", Name: "Zoé", Email: "zoe@example.net"}},
+Services: []protocol.CollectedService{
+	{ID: "10", CustomerID: "7", Name: "Survie", Product: "Minecraft 4 Go", Status: "active", DueDate: due, Server: "pterodactyl:eu:5"},
+},
+```
+
+- 10 000 clients et autant de services au plus, toujours dans la limite de 1 Mo par message. Un service désigne un client de la même liste.
+- `ServerID` relie à un serveur de la même liste. `Server` relie à un serveur d'un panel de Cairn, par la référence que donne `Servers` : il faut `inventory:link`. Sans les deux, un administrateur relie à la main.
+- Tu ne prends jamais un serveur déjà relié. Un lien fait par une personne passe avant le tien, et deux services qui veulent le même serveur ne l'ont ni l'un ni l'autre.
+- Ces clients entrent dans l'espace client sur invitation. Une adresse e-mail donnée par une extension n'ouvre jamais un compte toute seule.
+- La suspension automatique des impayés laisse ces services de côté. Une personne peut les suspendre dans la console, avec le connecteur ci-dessous. Le serveur relié doit être celui d'un panel de Cairn.
+
+```go
+Connector: sdk.Connector{
+	Service:   func(ctx context.Context, c *sdk.Cairn, service string) (string, error) { /* statut lu à l'instant */ },
+	Suspend:   func(ctx context.Context, c *sdk.Cairn, service string) error { /* donne l'ordre */ },
+	Unsuspend: func(ctx context.Context, c *sdk.Cairn, service string) error { /* donne l'ordre */ },
+},
+```
+
+Cairn donne l'ordre une fois, relit `Service`, puis vérifie le serveur. `sdk.Refused("raison")` veut dire que rien n'a été fait.
+
+### Changer un enregistrement DNS
+
+Après un transfert, une personne peut faire mener les domaines d'un serveur vers le nouveau. Pour ceux que tu apportes :
+
+```go
+SetRecord: func(ctx context.Context, c *sdk.Cairn, p protocol.RecordParams) error {
+	/* fait mener p.Record de p.Zone à p.To.Value, et rien d'autre */
+},
+```
+
+- `p.Record` est l'`ID` donné par `Collect`, `p.Zone` le nom du domaine. `p.To.Port` ne sert que pour `SRV`.
+- Cairn relit ta liste avant : si l'enregistrement ne mène plus à `p.From`, il ne te demande rien. Il la relit après : sans la nouvelle valeur, il dit que le changement n'est pas confirmé.
 
 ## Agir sur les serveurs apportés
 

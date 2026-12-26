@@ -104,11 +104,14 @@ func (s *Server) vault(ctx context.Context, inv *core.Inventory, ref string) (co
 	return s.Running.Vault(inv.Servers[i].Ref), nil
 }
 
-// adapter also finds the extensions that act on the servers they bring.
+// adapter also finds the extensions that act on what they bring.
 func (s *Server) adapter(name string) (any, bool) {
 	if id, ok := strings.CutPrefix(name, action.ExtensionName("")); ok {
 		if s.Running == nil {
 			return nil, false
+		}
+		if strings.HasSuffix(id, core.ExtensionBilling) {
+			return s.Running.Billing(id)
 		}
 		return s.Running.Power(id), true
 	}

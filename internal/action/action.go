@@ -96,12 +96,11 @@ func NewPlan(inv *core.Inventory, op Op, serviceRef string, resolve Resolver) (*
 	if srv == nil {
 		return nil, fmt.Errorf("%w: server %s missing", ErrNoSafeLink, link.Server)
 	}
-	b, _ := resolve(svc.Ref.Instance)
-	billing, ok := b.(Billing)
+	billing, ok := adapterOf(svc.Ref, resolve).(Billing)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrNotCapable, svc.Ref.Instance)
 	}
-	panel, ok := panelOf(srv.Ref, resolve).(Panel)
+	panel, ok := adapterOf(srv.Ref, resolve).(Panel)
 	if !ok || srv.Ref.System == core.SystemExtension { // it never suspends
 		return nil, fmt.Errorf("%w: %s", ErrNotCapable, srv.Ref.Instance)
 	}
@@ -112,8 +111,8 @@ func NewPlan(inv *core.Inventory, op Op, serviceRef string, resolve Resolver) (*
 	return &Plan{Op: op, Service: *svc, Server: *srv, Link: *link, billing: billing, panel: panel}, nil
 }
 
-// panelOf gives the adapter of a server.
-func panelOf(ref core.SourceRef, resolve Resolver) any {
+// adapterOf gives the adapter of what a reference names.
+func adapterOf(ref core.SourceRef, resolve Resolver) any {
 	name := ref.Instance
 	if ref.System == core.SystemExtension {
 		name = ExtensionName(name)
@@ -124,7 +123,7 @@ func panelOf(ref core.SourceRef, resolve Resolver) any {
 	return nil
 }
 
-// ExtensionName is what the servers of an extension are resolved by. No
+// ExtensionName is what an extension is resolved by. No
 // source can bear such a name.
 func ExtensionName(id string) string { return core.SystemExtension + ":" + id }
 

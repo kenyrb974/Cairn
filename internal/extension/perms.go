@@ -13,8 +13,8 @@ import (
 // Permissions an extension may ask for. The list is closed: administration,
 // accounting, accounts, tokens and secrets have no permission, so nothing
 // can grant them. None acts on the connected systems either: PermPropose
-// only asks a person to, and PermRestart and PermVault let Cairn act on the
-// servers the extension brings itself.
+// only asks a person to; PermRestart, PermVault, PermRecords and PermSuspend let
+// Cairn act on what the extension brings itself.
 const (
 	PermInfra     = "inventory:infra"
 	PermCustomers = "inventory:customers"
@@ -35,9 +35,13 @@ const (
 	PermProvide   = "inventory:provide"
 	PermBackups   = "inventory:provide-backups"
 	PermDomains   = "inventory:provide-domains"
+	PermBilling   = "inventory:provide-billing"
+	PermLink      = "inventory:link"
 	PermUsage     = "inventory:provide-usage"
 	PermRestart   = "servers:restart"
 	PermVault     = "servers:backups"
+	PermRecords   = "domains:write"
+	PermSuspend   = "services:suspend"
 	PermPublish   = "events:publish"
 	PermJobs      = "jobs:run"
 	PermCommand   = "cli:command"
@@ -59,6 +63,10 @@ var permInfos = []PermInfo{
 	{PermProvide, "Ajouter à l'inventaire les serveurs et les machines d'un autre système. Toi seul les relies à un client", true},
 	{PermBackups, "Ajouter les sauvegardes d'un autre système. Cairn s'y fie pour dire si un serveur est bien sauvegardé, et les montre à son client", true},
 	{PermDomains, "Ajouter les noms de domaine d'un autre fournisseur. Cairn les relie aux services comme ceux de Cloudflare, et les montre à leur client", true},
+	{PermRecords, "Changer où mènent les noms de domaine qu'elle ajoute, quand ton équipe le choisit après un transfert", true},
+	{PermBilling, "Ajouter les clients et les services d'un autre logiciel de facturation, et les relier aux serveurs qu'elle ajoute elle-même", true},
+	{PermLink, "Relier elle-même ses services aux serveurs de tes panels. Le client d'un service voit alors le serveur et peut s'en servir dans l'espace client", true},
+	{PermSuspend, "Suspendre et réactiver les services qu'elle ajoute, quand ton équipe le demande dans Cairn. Le serveur relié est suspendu aussi", true},
 	{PermUsage, "Mesurer les serveurs et les machines qu'elle ajoute. Leurs clients peuvent voir ces mesures", false},
 	{PermRestart, "Redémarrer les serveurs qu'elle ajoute, quand ton équipe ou leur client le demande dans Cairn", true},
 	{PermVault, "Créer, restaurer et donner à télécharger les sauvegardes des serveurs qu'elle ajoute, quand leur client le demande dans Cairn", true},

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/mail"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -17,14 +18,16 @@ import (
 )
 
 // An extension may bring what a system Cairn does not know holds: servers
-// and machines, backups, domains, each with its own permission. Only `cairn web` runs extensions, but several commands save an
-// inventory: what the extension gives is therefore checked and stored, and
+// and machines, backups, domains, customers and their services, each with its
+// own permission. Only `cairn web` runs extensions, but several commands save
+// an inventory: what the extension gives is therefore checked and stored, and
 // every command reads that copy.
 
 const (
 	maxCollected = 5000 // servers, and as many machines
 	maxBackups   = 20000
 	maxZones     = 1000
+	maxBilled    = 10000 // customers, and as many services
 	maxRecords   = 20000
 	maxIPs       = 64
 	maxAgeHours  = 365 * 24
@@ -49,6 +52,8 @@ func collected(id string, granted []string, c *protocol.Collected, now time.Time
 		{PermProvide, "machines", len(c.Nodes), maxCollected},
 		{PermBackups, "sauvegardes", len(c.Backups), maxBackups},
 		{PermDomains, "domaines", len(c.Zones), maxZones},
+		{PermBilling, "clients", len(c.Customers), maxBilled},
+		{PermBilling, "services", len(c.Services), maxBilled},
 	} {
 		if x.n > 0 && !slices.Contains(granted, x.perm) {
 			return nil, fmt.Errorf("%s envoyés sans la permission %s", x.what, x.perm)
@@ -124,6 +129,9 @@ func collected(id string, granted []string, c *protocol.Collected, now time.Time
 		p.Backups = append(p.Backups, out)
 	}
 	if err := zonesFrom(id, c.Zones, p); err != nil {
+		return nil, err
+	}
+	if err := billingFrom(id, slices.Contains(granted, PermLink), c, servers, p); err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -229,6 +237,81 @@ func zonesFrom(id string, zones []protocol.CollectedZone, p *core.Partial) error
 	return nil
 }
 
+// billingFrom adds the customers and what they pay for. A service belongs to
+// a customer of the same answer: an address is never enough.
+func billingFrom(id string, mayLink bool, c *protocol.Collected, servers map[string]bool, p *core.Partial) error {
+	ref := func(native string) core.SourceRef {
+		return core.SourceRef{System: core.SystemExtension, Instance: id + billingSource, ID: native}
+	}
+	customers, services := map[string]core.Customer{}, map[string]bool{}
+	for _, x := range c.Customers {
+		if _, twice := customers[x.ID]; twice || !nativeRE.MatchString(x.ID) {
+			return fmt.Errorf("client : identifiant %q invalide ou en double", cut(x.ID, 60))
+		}
+		out := core.Customer{Ref: ref(x.ID), Name: cut(strings.TrimSpace(x.Name), 120)}
+		if x.Email != "" {
+			a, err := mail.ParseAddress(x.Email)
+			if err != nil || a.Name != "" || len(a.Address) > 254 {
+				return fmt.Errorf("client %q : adresse e-mail invalide", x.ID)
+			}
+			out.Email = a.Address
+		}
+		if out.Name == "" && out.Email == "" {
+			return fmt.Errorf("client %q sans nom ni adresse e-mail", x.ID)
+		}
+		customers[x.ID] = out
+		p.Customers = append(p.Customers, out)
+	}
+	for _, x := range c.Services {
+		owner, known := customers[x.CustomerID]
+		switch {
+		case services[x.ID] || !nativeRE.MatchString(x.ID):
+			return fmt.Errorf("service : identifiant %q invalide ou en double", cut(x.ID, 60))
+		case strings.TrimSpace(x.Name) == "":
+			return fmt.Errorf("service %q sans nom", x.ID)
+		case !known:
+			return fmt.Errorf("service %q : client %q inconnu", x.ID, cut(x.CustomerID, 60))
+		case !serviceStatus(x.Status):
+			return fmt.Errorf("service %q : status %q, attendu active, suspended, expired, cancelled ou pending", x.ID, cut(x.Status, 20))
+		case x.ServerID != "" && x.Server != "":
+			return fmt.Errorf("service %q : un seul de server_id et server", x.ID)
+		case x.ServerID != "" && !servers[x.ServerID]:
+			return fmt.Errorf("service %q : serveur %q inconnu", x.ID, cut(x.ServerID, 60))
+		case x.Server != "" && !mayLink:
+			return fmt.Errorf("service %q : server envoyé sans la permission %s", x.ID, PermLink)
+		case len(x.IPs) > maxIPs:
+			return fmt.Errorf("service %q : plus de %d adresses", x.ID, maxIPs)
+		}
+		services[x.ID] = true
+		out := core.Service{Ref: ref(x.ID), CustomerID: x.CustomerID, CustomerEmail: owner.Email, Product: cut(x.Product, 120), Name: cut(x.Name, 120),
+			Status: core.ServiceStatus(x.Status), DueDate: x.DueDate.UTC(), CreatedAt: x.CreatedAt.UTC()}
+		for _, raw := range x.IPs {
+			ip, err := netip.ParseAddr(raw)
+			if err != nil || ip.Zone() != "" {
+				return fmt.Errorf("service %q : adresse IP %q invalide", x.ID, cut(raw, 60))
+			}
+			out.IPs = append(out.IPs, ip.Unmap())
+		}
+		if x.ServerID != "" {
+			out.ServerRef = core.SourceRef{System: core.SystemExtension, Instance: id, ID: x.ServerID}.String()
+		}
+		if x.Server != "" {
+			// What another extension brings is not its to link.
+			system, _, _ := strings.Cut(x.Server, ":")
+			if system == core.SystemExtension || strings.Count(x.Server, ":") < 2 || len(x.Server) > 300 {
+				return fmt.Errorf("service %q : server %q, attendu la référence d'un serveur d'un panel", x.ID, cut(x.Server, 60))
+			}
+			out.ServerRef, out.PanelType = x.Server, system
+		}
+		p.Services = append(p.Services, out)
+	}
+	return nil
+}
+
+func serviceStatus(s string) bool {
+	return slices.Contains([]core.ServiceStatus{core.StatusActive, core.StatusSuspended, core.StatusExpired, core.StatusCancelled, core.StatusPending}, core.ServiceStatus(s))
+}
+
 // readSource asks for the objects from time to time, and stores them.
 func (ses *session) readSource(ctx context.Context) {
 	if !slices.ContainsFunc(parts, func(p part) bool { return ses.can(p.perm) }) {
@@ -265,10 +348,11 @@ func (ses *session) collect(ctx context.Context) error {
 const collectTimeout = time.Minute
 
 // The name of a source is also the instance of what it brings, and a source
-// is of one kind: the three parts of an answer are three sources.
+// is of one kind: the parts of an answer are as many sources.
 const (
 	backupsSource = core.ExtensionBackups
 	domainsSource = "/domains"
+	billingSource = core.ExtensionBilling
 )
 
 type part struct {
@@ -280,6 +364,7 @@ var parts = []part{
 	{PermProvide, "", core.KindPanel},
 	{PermBackups, backupsSource, core.KindBackup},
 	{PermDomains, domainsSource, core.KindNetwork},
+	{PermBilling, billingSource, core.KindBilling},
 }
 
 // provides tells which parts of the inventory this extension brings now.
@@ -338,6 +423,8 @@ func (s *source) only(p *core.Partial) *core.Partial {
 		return &core.Partial{Backups: p.Backups}
 	case core.KindNetwork:
 		return &core.Partial{Zones: p.Zones, IPs: p.IPs, Records: p.Records}
+	case core.KindBilling:
+		return &core.Partial{Customers: p.Customers, Services: p.Services}
 	}
 	return &core.Partial{Nodes: p.Nodes, Servers: p.Servers}
 }

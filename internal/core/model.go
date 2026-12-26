@@ -29,6 +29,10 @@ const SystemExtension = "extension"
 // ExtensionBackups ends the instance of the backups an extension brings.
 const ExtensionBackups = "/backups"
 
+// ExtensionBilling ends the instance of the customers and services an
+// extension brings.
+const ExtensionBilling = "/billing"
+
 // SourceRef identifies an object in the system that owns it.
 // Cairn never invents identifiers: ID is always the native one.
 type SourceRef struct {
@@ -68,6 +72,8 @@ type Service struct {
 	PanelType     string        `json:"panel_type,omitempty"`  // e.g. "pterodactyl"
 	ServerHint    string        `json:"server_hint,omitempty"` // native panel server id, if known
 	IPs           []netip.Addr  `json:"ips,omitempty"`
+	// ServerRef is the server an extension gives to a service it brings.
+	ServerRef string `json:"server_ref,omitempty"`
 
 	// Typed in the console only (see manual.go).
 	CustomerRef string `json:"customer_ref,omitempty"`
@@ -230,6 +236,7 @@ const (
 	LinkMapping    = "mapping"
 	LinkExternalID = "external_id"
 	LinkServerHint = "server_hint"
+	LinkExtension  = "extension" // given by an extension allowed to
 	LinkProbable   = "email+name"
 )
 

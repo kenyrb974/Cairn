@@ -265,3 +265,17 @@ func TestServerInUseWaitsForTheNextRun(t *testing.T) {
 		t.Fatalf("%v, %s", err, res.Summary())
 	}
 }
+
+// What an extension says is never enough to suspend with nobody looking.
+func TestExtensionServicesAreLeftToPeople(t *testing.T) {
+	inv, _ := fixture(1)
+	inv.Sources = append(inv.Sources, core.SourceInfo{Name: "com.example.x/billing", System: core.SystemExtension, Kind: core.KindBilling, OK: true})
+	s := inv.Services[0]
+	s.Ref = core.SourceRef{System: core.SystemExtension, Instance: "com.example.x/billing", ID: "1"}
+	inv.Services = []core.Service{s}
+	p := Policy{Sources: []string{"com.example.x/billing"}}
+	p.Defaults()
+	if c, ex := Select(inv, p, now); len(c) != 0 || len(ex) != 1 {
+		t.Errorf("%+v %+v", c, ex)
+	}
+}

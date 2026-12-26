@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
@@ -33,6 +34,7 @@ type connector struct {
 	s    *Supervisor
 	id   string
 	perm string // what lets it do so
+	with string // what lets it bring what it acts on
 }
 
 // Power restarts the servers of an extension. Whether it runs and may do so
@@ -41,12 +43,34 @@ func (s *Supervisor) Power(id string) interface {
 	core.ServerReader
 	core.Restarter
 } {
-	return &connector{s, id, PermRestart}
+	return &connector{s, id, PermRestart, PermProvide}
 }
 
 // Vault works on the backups of a server an extension brought.
 func (s *Supervisor) Vault(server core.SourceRef) core.Vault {
-	return &vault{connector{s, server.Instance, PermVault}, server.ID}
+	return &vault{connector{s, server.Instance, PermVault, PermProvide}, server.ID}
+}
+
+// Records changes where the records of an extension lead, by the instance they
+// have in the inventory. false when it may not.
+func (s *Supervisor) Records(instance string) (core.RecordEditor, bool) {
+	id := strings.TrimSuffix(instance, domainsSource)
+	ses := s.session(id)
+	if ses == nil || !ses.can(PermRecords) || !ses.can(PermDomains) {
+		return nil, false
+	}
+	return &records{connector{s, id, PermRecords, PermDomains}}, true
+}
+
+// Billing suspends the services of an extension, by the instance they have in
+// the inventory. false when it may not.
+func (s *Supervisor) Billing(instance string) (any, bool) {
+	id := strings.TrimSuffix(instance, billingSource)
+	ses := s.session(id)
+	if ses == nil || !ses.can(PermSuspend) || !ses.can(PermBilling) {
+		return nil, false
+	}
+	return &billing{connector{s, id, PermSuspend, PermBilling}}, true
 }
 
 // Meters are the extensions that measure what they bring.
@@ -61,7 +85,7 @@ func (s *Supervisor) Meters() map[string]core.Meter {
 	out := map[string]core.Meter{}
 	for _, id := range ids {
 		if ses := s.session(id); ses != nil && ses.can(PermUsage) && ses.can(PermProvide) {
-			out[core.SystemExtension+":"+id] = &connector{s, id, PermUsage}
+			out[core.SystemExtension+":"+id] = &connector{s, id, PermUsage, PermProvide}
 		}
 	}
 	return out
@@ -74,7 +98,7 @@ func (c *connector) ask(ctx context.Context, method string, params, out any) err
 	if ses == nil {
 		return &core.Refusal{Reason: ErrNotRunning.Error()}
 	}
-	if !ses.can(c.perm) || !ses.can(PermProvide) {
+	if !ses.can(c.perm) || !ses.can(c.with) {
 		return &core.Refusal{Reason: "cette extension n'a pas la permission " + c.perm}
 	}
 	err := ses.conn.call(ctx, method, params, out)
@@ -242,13 +266,138 @@ func (v *vault) SnapshotURL(ctx context.Context, id string) (string, error) {
 	return link.URL, nil
 }
 
-// refresh reads the list again, so that a new backup shows without waiting.
-func (v *vault) refresh(ctx context.Context) {
-	if ses := v.s.session(v.id); ses != nil {
+// refresh reads the list again, so that a change shows without waiting.
+func (c *connector) refresh(ctx context.Context) {
+	if ses := c.s.session(c.id); ses != nil {
 		if err := ses.collect(ctx); err != nil && ctx.Err() == nil {
-			ses.r.log.add(v.s.Now(), "cairn", "liste non lue : "+err.Error())
+			ses.r.log.add(c.s.Now(), "cairn", "liste non lue : "+err.Error())
 		}
 	}
+}
+
+// records are the DNS records an extension brought.
+type records struct{ connector }
+
+// find reads the list again, then tells where a record leads.
+func (r *records) find(ctx context.Context, zone, id string) (typ, name string, v core.DNSValue, err error) {
+	ses := r.s.session(r.id)
+	if ses == nil {
+		return "", "", v, ErrNotRunning
+	}
+	if err := ses.collect(ctx); err != nil {
+		return "", "", v, err
+	}
+	p, err := r.brought(ctx)
+	if err != nil {
+		return "", "", v, err
+	}
+	names := map[string]string{} // of the zones, by id
+	for _, z := range p.Zones {
+		names[z.Ref.ID] = z.Name
+	}
+	for _, x := range p.IPs {
+		if x.Ref.ID == id && x.Zone == names[zone] {
+			typ = "A"
+			if x.Addr.Is6() {
+				typ = "AAAA"
+			}
+			return typ, x.Label, core.DNSValue{Target: x.Addr.String()}, nil
+		}
+	}
+	for _, x := range p.Records {
+		if x.Ref.ID == id && x.Zone == names[zone] {
+			return x.Type, x.Name, core.DNSValue{Target: x.Target, Port: x.Port}, nil
+		}
+	}
+	return "", "", v, core.ErrRecordChanged
+}
+
+func (r *records) SetRecord(ctx context.Context, zone, id string, from, to core.DNSValue) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	typ, name, now, err := r.find(ctx, zone, id)
+	switch {
+	case errors.Is(err, core.ErrRecordChanged) || err == nil && now != from:
+		return core.ErrRecordChanged
+	case err != nil:
+		return &core.Refusal{Reason: err.Error()} // nothing was sent
+	}
+	target := func(v core.DNSValue) protocol.RecordTarget {
+		return protocol.RecordTarget{Value: v.Target, Port: v.Port}
+	}
+	octx, stop := context.WithTimeout(ctx, askTimeout)
+	defer stop()
+	sent := r.ask(octx, protocol.MethodRecordSet, protocol.RecordParams{Record: id, Zone: zone, Type: typ, Name: name, From: target(from), To: target(to)}, nil)
+	var no *core.Refusal
+	if errors.As(sent, &no) {
+		return sent
+	}
+	// What the list says now counts, not the answer.
+	_, _, now, err = r.find(ctx, zone, id)
+	switch {
+	case err == nil && now == to:
+		return nil
+	case sent != nil:
+		return sent
+	case err != nil:
+		return fmt.Errorf("%w: %w", core.ErrUnconfirmed, err)
+	}
+	return fmt.Errorf("%w: l'extension donne encore %s", core.ErrUnconfirmed, now)
+}
+
+// billing is the services an extension brought: an action.Billing.
+type billing struct{ connector }
+
+// Service is the service as listed, with its status now.
+func (b *billing) Service(ctx context.Context, id string) (core.Service, error) {
+	svc, err := b.service(ctx, id)
+	if err != nil {
+		return core.Service{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, askTimeout)
+	defer cancel()
+	var st protocol.ServiceState
+	if err := b.ask(ctx, protocol.MethodService, protocol.ServiceParams{Service: id}, &st); err != nil {
+		return core.Service{}, err
+	}
+	if !serviceStatus(st.Status) {
+		return core.Service{}, fmt.Errorf("status %q : attendu active, suspended, expired, cancelled ou pending", cut(st.Status, 20))
+	}
+	svc.Status = core.ServiceStatus(st.Status)
+	return svc, nil
+}
+
+func (b *billing) service(ctx context.Context, id string) (core.Service, error) {
+	p, err := b.brought(ctx)
+	if err != nil {
+		return core.Service{}, err
+	}
+	i := slices.IndexFunc(p.Services, func(s core.Service) bool { return s.Ref.ID == id })
+	if i < 0 {
+		return core.Service{}, errors.New("cette extension n'apporte plus ce service")
+	}
+	return p.Services[i], nil
+}
+
+func (b *billing) order(ctx context.Context, method, id string) error {
+	if _, err := b.service(ctx, id); err != nil {
+		return &core.Refusal{Reason: err.Error()} // nothing was sent
+	}
+	octx, cancel := context.WithTimeout(ctx, askTimeout)
+	defer cancel()
+	err := b.ask(octx, method, protocol.ServiceParams{Service: id}, nil)
+	if err == nil {
+		b.refresh(ctx)
+	}
+	return err
+}
+
+func (b *billing) Suspend(ctx context.Context, id string) error {
+	return b.order(ctx, protocol.MethodSuspend, id)
+}
+
+func (b *billing) Unsuspend(ctx context.Context, id string) error {
+	return b.order(ctx, protocol.MethodUnsuspend, id)
 }
 
 // Usage keeps what the extension measured of its own servers and machines.

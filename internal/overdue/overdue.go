@@ -133,6 +133,9 @@ func Select(inv *core.Inventory, p Policy, now time.Time) ([]Candidate, []Exclud
 		}
 		reason := ""
 		switch {
+		case s.Ref.System == core.SystemExtension:
+			// Nothing it says is enough to cut someone off with nobody looking.
+			reason = "apporté par une extension : à suspendre à la main"
 		case exSvc[strings.ToLower(s.Ref.String())]:
 			reason = "service exclu"
 		case s.CustomerEmail != "" && exCust[strings.ToLower(s.CustomerEmail)]:

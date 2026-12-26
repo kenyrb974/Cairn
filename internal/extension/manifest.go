@@ -473,7 +473,7 @@ func (m *Manifest) Validate() error {
 	if len(m.Commands) > 0 {
 		need(PermCommand, "commands")
 	}
-	for _, x := range []struct{ perm, with string }{{PermUsage, PermProvide}, {PermRestart, PermProvide}, {PermVault, PermProvide}, {PermVault, PermBackups}} {
+	for _, x := range []struct{ perm, with string }{{PermUsage, PermProvide}, {PermRestart, PermProvide}, {PermVault, PermProvide}, {PermVault, PermBackups}, {PermRecords, PermDomains}, {PermLink, PermBilling}, {PermSuspend, PermBilling}} {
 		if slices.Contains(m.Permissions, x.perm) && !slices.Contains(m.Permissions, x.with) {
 			bad("%s demande aussi %s", x.perm, x.with)
 		}
