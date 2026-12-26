@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -156,10 +157,14 @@ func main() {
 				hoard = append(hoard, b)
 				return say(len(b), nil)
 			case "spin":
-				go func() {
-					for {
-					}
-				}()
+				// On every processor: extensions run at a low priority, and
+				// a busy machine leaves little of each one.
+				for range runtime.NumCPU() {
+					go func() {
+						for {
+						}
+					}()
+				}
 				return say(nil, nil)
 			case "env":
 				return say(os.Environ(), nil)

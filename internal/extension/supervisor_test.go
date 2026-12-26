@@ -149,9 +149,16 @@ func TestStubbornIsKilled(t *testing.T) {
 func TestResourceLimits(t *testing.T) {
 	t.Parallel()
 	needSandbox(t)
-	b := newBench(t, fast)
+	// The tests of other packages may take all the processors: a late answer
+	// is not what is tested here.
+	patient := fast
+	patient.HealthTimeout, patient.Call = 10*time.Second, 30*time.Second
+	// A low limit for the same reason; over two seconds, a start stays under.
+	patient.CPUWindow = 2 * time.Second
+	b := newBench(t, patient)
+	b.patience = time.Minute
 	log := func() string { l, _ := ReadLog(b.a.Dir, probeID, 1000); return strings.Join(l, "\n") }
-	b.running("", func(m *Manifest) { m.Runtime.Resources = Resources{MemoryMB: 64, CPUPercent: 20} })
+	b.running("", func(m *Manifest) { m.Runtime.Resources = Resources{MemoryMB: 64, CPUPercent: 5} })
 	_, _ = b.sup.Page(t.Context(), probeID, protocol.PageParams{Path: "eat", Query: map[string]string{"arg": "150"}})
 	b.wait(probeID, "the memory limit", func(store.ExtensionStatus) bool { return strings.Contains(log(), "limite de mémoire") })
 	b.wait(probeID, "a restart", func(store.ExtensionStatus) bool { return b.sup.session(probeID) != nil })

@@ -132,7 +132,8 @@ type bench struct {
 	a   *Admin
 	sup *Supervisor
 	// stop ends the supervisor, like Cairn stopping, and waits.
-	stop func()
+	stop     func()
+	patience time.Duration // of wait, when longer than usual
 }
 
 var fast = Timing{Poll: 20 * time.Millisecond, Start: 5 * time.Second, Stop: 500 * time.Millisecond, Health: 100 * time.Millisecond, HealthTimeout: 200 * time.Millisecond,
@@ -228,7 +229,7 @@ func (b *bench) status(id string) store.ExtensionStatus {
 
 func (b *bench) wait(id, what string, ok func(store.ExtensionStatus) bool) store.ExtensionStatus {
 	b.t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
+	deadline := time.Now().Add(max(b.patience, 15*time.Second))
 	for {
 		st := b.status(id)
 		if ok(st) {
