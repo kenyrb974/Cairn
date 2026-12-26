@@ -1,7 +1,7 @@
 // Package automate runs the rules the team writes in the console: when
 // this happens, if this is true, tell these channels.
 //
-// A rule only sends messages. It never acts on a customer, a server or a
+// A rule sends messages, and may open a runbook for a person to follow. It never acts on a customer, a server or a
 // source: such an action would need a human approval, which does not exist
 // yet (docs/AUTOMATIONS.md).
 //
@@ -58,6 +58,7 @@ type Rule struct {
 
 	Channels []string `json:"channels,omitempty" bson:"channels,omitempty"` // names; empty: every channel
 	Note     string   `json:"note,omitempty" bson:"note,omitempty"`         // added to the message
+	Runbook  string   `json:"runbook,omitempty" bson:"runbook,omitempty"`   // opened for the team to follow
 
 	Version   int       `json:"version" bson:"version"` // see Store.SaveRule
 	UpdatedAt time.Time `json:"updated_at" bson:"updated_at"`
@@ -168,7 +169,7 @@ func (r *Rule) Check() error {
 	switch {
 	case r.Name == "" || len([]rune(r.Name)) > 80:
 		return ErrName
-	case len([]rune(r.Note)) > 500 || len([]rune(r.NameHas)) > 100 || len(r.Target) > 300 || len(r.Channels) > 50:
+	case len([]rune(r.Note)) > 500 || len([]rune(r.NameHas)) > 100 || len(r.Target) > 300 || len(r.Runbook) > 100 || len(r.Channels) > 50:
 		return ErrText
 	case r.Mode != On && r.Mode != Observe && r.Mode != Off:
 		return ErrMode

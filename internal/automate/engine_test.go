@@ -369,3 +369,41 @@ func TestIssueInPlainWords(t *testing.T) {
 		}
 	}
 }
+
+func TestOpensARunbook(t *testing.T) {
+	b := newBench(t)
+	var opened []string
+	var fail error
+	b.e.Open = func(_ context.Context, r Rule, lines []string) (string, string, error) {
+		opened = append(opened, r.Runbook+"|"+strings.Join(lines, "/"))
+		return "use1", "Mémoire pleine", fail
+	}
+	r := Rule{Trigger: "machine_memory", Threshold: 90, Runbook: "rb", Repeat: 1, Resolved: true, Channels: []string{"mail"}, Mode: Observe}
+	b.rule(r)
+	b.ram(0, 95)
+	if len(opened) != 0 {
+		t.Fatalf("a rule that observes opened %q", opened)
+	}
+	r.Mode, r.Version = On, 1
+	b.rule(r)
+	b.ram(time.Minute, 95)
+	b.want("mail|Règle|n1 : mémoire 95 % (seuil 90 %)/Procédure à suivre dans Cairn : Mémoire pleine")
+	if x := b.runs()[0]; x.Use != "use1" || x.Runbook != "Mémoire pleine" {
+		t.Errorf("history %+v", x)
+	}
+	// Neither a reminder nor the end opens one.
+	for range 13 {
+		b.ram(5*time.Minute, 95)
+	}
+	b.ram(time.Minute, 50)
+	if len(b.got) != 2 || len(opened) != 1 || opened[0] != "rb|n1 : mémoire 95 % (seuil 90 %)" {
+		t.Errorf("opened %q, sent %q", opened, b.got)
+	}
+	// The message leaves even when the runbook is gone.
+	b.got, fail = nil, store.ErrNotFound
+	b.ram(time.Minute, 95)
+	b.want("mail|Règle|n1 : mémoire 95 % (seuil 90 %)")
+	if x := b.runs()[0]; x.Use != "" || x.Runbook != "" {
+		t.Errorf("history %+v", x)
+	}
+}

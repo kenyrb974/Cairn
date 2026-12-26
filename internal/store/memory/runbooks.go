@@ -84,6 +84,17 @@ func (s *runbooks) RunbookUse(_ context.Context, id string) (store.RunbookUse, e
 	return store.RunbookUse{}, store.ErrNotFound
 }
 
+func (s *runbooks) OpenRunbookUse(_ context.Context, rule, runbook string) (store.RunbookUse, error) {
+	s.rbMu.Lock()
+	defer s.rbMu.Unlock()
+	for _, u := range s.uses {
+		if u.Rule == rule && u.Runbook == runbook && u.EndedAt == nil {
+			return copyUse(u), nil
+		}
+	}
+	return store.RunbookUse{}, store.ErrNotFound
+}
+
 func (s *runbooks) SaveRunbookUse(_ context.Context, u store.RunbookUse) error {
 	s.rbMu.Lock()
 	defer s.rbMu.Unlock()

@@ -12,7 +12,10 @@ import (
 )
 
 func (s *Store) ensureRunbookIndexes(ctx context.Context) error {
-	if _, err := s.db.Collection("runbook_uses").Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "started_at", Value: -1}}}); err != nil {
+	if _, err := s.db.Collection("runbook_uses").Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{Keys: bson.D{{Key: "started_at", Value: -1}}},
+		{Keys: bson.D{{Key: "rule", Value: 1}}, Options: options.Index().SetSparse(true)},
+	}); err != nil {
 		return fmt.Errorf("mongo index runbook_uses: %w", err)
 	}
 	return nil
@@ -75,6 +78,10 @@ func (s *Store) RunbookUses(ctx context.Context, limit int) ([]store.RunbookUse,
 
 func (s *Store) RunbookUse(ctx context.Context, id string) (store.RunbookUse, error) {
 	return one[store.RunbookUse](ctx, s.db.Collection("runbook_uses"), byID(id))
+}
+
+func (s *Store) OpenRunbookUse(ctx context.Context, rule, runbook string) (store.RunbookUse, error) {
+	return one[store.RunbookUse](ctx, s.db.Collection("runbook_uses"), bson.D{{Key: "rule", Value: rule}, {Key: "runbook", Value: runbook}, {Key: "ended_at", Value: nil}})
 }
 
 func (s *Store) SaveRunbookUse(ctx context.Context, u store.RunbookUse) error {

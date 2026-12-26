@@ -52,7 +52,8 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P2 | Budget de jetons et journal de consommation de l'assistant IA : fait, à essayer avec un vrai fournisseur | Une clé de test |
 | **P3. Transferts et automatisation** | Transfert des fichiers entre deux serveurs Pterodactyl : fait et essayé sur un vrai panel jetable ([TRANSFERTS.md](TRANSFERTS.md)). Import depuis un autre hébergeur (panel ou archive) : fait. Bases de données : seulement comptées, le panel ne donne pas leur contenu. Import demandé par un client depuis son espace : fait. Reste : exportation | |
 | P3 | Procédures d'intervention, étape par étape, reliées aux anomalies, avec l'historique de chaque suivi ([PROCEDURES.md](PROCEDURES.md)) : fait | Aucune |
-| P3 | Éditeur visuel d'automatisations, registre d'extensions, déploiement de services | Actions approuvées |
+| P3 | Automatisations dessinées en blocs, qui peuvent ouvrir une procédure ([AUTOMATIONS.md](AUTOMATIONS.md)) : fait. Aucune automatisation n'agit sur un serveur ou un client | Aucune |
+| P3 | Registre d'extensions, déploiement de services | Actions approuvées |
 
 ## Ce que les extensions demandent au noyau
 

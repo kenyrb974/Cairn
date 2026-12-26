@@ -32,6 +32,8 @@ type Run struct {
 	Over     bool      `json:"over,omitempty" bson:"over,omitempty"`         // back to normal
 	Reminder bool      `json:"reminder,omitempty" bson:"reminder,omitempty"` // it still lasts
 	Note     string    `json:"note,omitempty" bson:"note,omitempty"`
+	Runbook  string    `json:"runbook,omitempty" bson:"runbook,omitempty"` // title of the one opened, empty when none was
+	Use      string    `json:"use,omitempty" bson:"use,omitempty"`         // where it is followed
 	Status   Status    `json:"status" bson:"status"`
 	SentTo   []string  `json:"sent_to,omitempty" bson:"sent_to,omitempty"`
 	Left     []string  `json:"left,omitempty" bson:"left,omitempty"` // channels that did not take it

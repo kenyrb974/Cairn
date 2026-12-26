@@ -45,6 +45,9 @@ type Engine struct {
 	// Channels names the alert channels that work; Send writes to one.
 	Channels func() []string
 	Send     func(ctx context.Context, channel string, m Message) error
+	// Open opens the runbook of a rule, or finds the one it opened that
+	// nobody ended yet (nil: rules only send messages).
+	Open func(ctx context.Context, r Rule, lines []string) (use, title string, err error)
 	// Issue puts the code of an anomaly in plain words (nil: the raw message).
 	Issue func(code string) string
 	Loc   *time.Location
@@ -367,6 +370,15 @@ func (e *Engine) record(ctx context.Context, r *Rule, run Run, now time.Time) er
 			run.Status = Failed
 		}
 	}
+	if r.Runbook != "" && e.Open != nil && r.Mode == On && !run.Over && !run.Reminder {
+		// Opened first: a stop in between finds it again at the next pass.
+		var err error
+		if run.Use, run.Runbook, err = e.Open(ctx, *r, run.Lines); err != nil {
+			// The message matters more than the runbook.
+			run.Use, run.Runbook = "", ""
+			e.Logf("automatisation « %s » : procédure non ouverte : %v", r.Name, err)
+		}
+	}
 	if err := e.Store.SaveAutomationRun(ctx, run); err != nil {
 		return fmt.Errorf("historique non enregistré : %w", err)
 	}
@@ -390,6 +402,9 @@ func (r *Run) Message() Message {
 	}
 	if r.Note != "" {
 		m.Lines = append(m.Lines, "À faire : "+r.Note)
+	}
+	if r.Runbook != "" {
+		m.Lines = append(m.Lines, "Procédure à suivre dans Cairn : "+r.Runbook)
 	}
 	return m
 }
