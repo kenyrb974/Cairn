@@ -36,6 +36,9 @@ type Store interface {
 	AddClientIdentity(ctx context.Context, id string, i Identity) error // ErrIdentityTaken
 	RemoveClientIdentity(ctx context.Context, id, provider string) error
 	SetClientReadKeys(ctx context.Context, id string, keys []string) error
+	SetClientMail(ctx context.Context, id string, kinds []string, lang string, mailed []string) error
+	SetClientMailed(ctx context.Context, id string, mailed []string) error
+	ClientsToMail(ctx context.Context) ([]Account, error) // those with MailKinds
 
 	CreateClientAccess(ctx context.Context, a Access) error
 	ClientAccess(ctx context.Context, id string) (Access, error)

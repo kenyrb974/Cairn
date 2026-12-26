@@ -68,6 +68,9 @@ type Server struct {
 	sessions sessions
 	flows    flows
 	factors  factors
+	posting  chan struct{}   // e-mails on their way
+	resets   *webkit.Limiter // forgotten passwords, per address
+	invites  *webkit.Limiter // invitations by e-mail, per account
 	visits   *webkit.Limiter // per address
 	logins   *webkit.Limiter // per address
 	targets  *webkit.Limiter // sign-in attempts per account
@@ -104,7 +107,8 @@ func (s *Server) Handler() (http.Handler, error) {
 		s.logins = webkit.NewLimiter(5.0/60, 5) // 5 attempts, then one every 12 s
 	}
 	s.targets = webkit.NewLimiter(1.0/30, 20)
-	s.hashing = make(chan struct{}, 4)
+	s.hashing, s.posting = make(chan struct{}, 4), make(chan struct{}, 20)
+	s.resets, s.invites = webkit.NewLimiter(1.0/600, 3), webkit.NewLimiter(1.0/300, 10)
 	s.sessions.store, s.sessions.logf = s.Store, s.Logf
 	if bs, ok := s.Store.(branding.Store); ok && s.Brand == nil {
 		s.Brand = &branding.Live{Store: bs, Logf: s.Logf}
@@ -120,6 +124,10 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /deconnexion", s.open(s.logout))
 	mux.HandleFunc("GET /langue/{lang}", s.setLang)
 	mux.HandleFunc("GET /affichage/{mode}", s.setMode)
+	mux.HandleFunc("GET /mot-de-passe-oublie", s.open(s.forgotPage))
+	mux.HandleFunc("POST /mot-de-passe-oublie", s.open(s.forgot))
+	mux.HandleFunc("GET /nouveau-mot-de-passe/{key}", s.open(s.resetPage))
+	mux.HandleFunc("POST /nouveau-mot-de-passe/{key}", s.open(s.reset))
 	mux.HandleFunc("GET /invitation/{secret}", s.open(s.invitePage))
 	mux.HandleFunc("POST /invitation/{secret}", s.open(s.inviteAccept))
 	mux.HandleFunc("GET /connexion/externe/{provider}", s.open(s.externalStart))
@@ -141,6 +149,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /collaborateurs/invitations/{id}/annuler", s.member(ownerOnly, s.inviteCancel))
 	mux.HandleFunc("GET /compte", s.member("", s.account))
 	mux.HandleFunc("POST /compte/mot-de-passe", s.member("", s.changePassword))
+	mux.HandleFunc("POST /compte/mail", s.member("", s.mailChoice))
 	mux.HandleFunc("GET /compte/2fa", s.member("", s.factorPage))
 	mux.HandleFunc("POST /compte/2fa/nouveau", s.member("", s.factorRedraw))
 	mux.HandleFunc("POST /compte/2fa/activer", s.member("", s.factorEnable))
@@ -491,6 +500,7 @@ type barePage struct {
 	Name        string
 	CSRF        string // set when signed in
 	Providers   []tenant.Provider
+	Mails       bool // a forgotten password can be changed by e-mail
 
 	Brand, Support, Version, Path string
 	look
@@ -498,6 +508,7 @@ type barePage struct {
 
 func (s *Server) bare(w http.ResponseWriter, r *http.Request, code int, set tenant.Settings, name string, p barePage) {
 	p.Brand, p.Support, p.Version, p.Path, p.Providers = s.brand(set), set.Support, s.Version, r.URL.Path, set.Providers
+	p.Mails = s.mails(set)
 	p.look = s.look(r, set)
 	s.execute(w, r, code, name, p)
 }

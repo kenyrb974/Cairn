@@ -1,12 +1,9 @@
 package alert
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/mailer/mailertest"
 )
 
 type recorder struct {
@@ -227,60 +225,10 @@ func TestHTTPChannels(t *testing.T) {
 	}
 }
 
-// fakeSMTP accepts one message on localhost, without TLS.
-func fakeSMTP(t *testing.T) (addr string, got chan string) {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { l.Close() })
-	got = make(chan string, 1)
-	go func() {
-		c, err := l.Accept()
-		if err != nil {
-			return
-		}
-		defer c.Close()
-		rd := bufio.NewReader(c)
-		say := func(s string) { io.WriteString(c, s+"\r\n") }
-		say("220 test")
-		var data strings.Builder
-		inData := false
-		for {
-			line, err := rd.ReadString('\n')
-			if err != nil {
-				return
-			}
-			if inData {
-				if line == ".\r\n" {
-					inData = false
-					got <- data.String()
-					say("250 ok")
-					continue
-				}
-				data.WriteString(line)
-				continue
-			}
-			switch cmd := strings.ToUpper(strings.Fields(line)[0]); cmd {
-			case "EHLO", "HELO":
-				say("250 test")
-			case "DATA":
-				inData = true
-				say("354 go")
-			case "QUIT":
-				say("221 bye")
-				return
-			default:
-				say("250 ok")
-			}
-		}
-	}()
-	return l.Addr().String(), got
-}
-
 func TestEmail(t *testing.T) {
-	addr, got := fakeSMTP(t)
+	srv := mailertest.New()
+	defer srv.Close()
+	addr, got := srv.Addr, srv.Got
 	ns := resolved(t, Config{Channels: []Channel{{Type: "email", SMTP: addr, From: "Cairn <cairn@example.com>", To: []string{"ops@example.com"}}}}, nil)
 	e := Event{Kind: KindAction, Title: "action échouée\r\nBcc: x@evil.example", Lines: []string{".hidden line"}, Time: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)}
 	if err := ns[0].Send(context.Background(), e); err != nil {
@@ -295,19 +243,5 @@ func TestEmail(t *testing.T) {
 	}
 	if !strings.Contains(msg, "Auto-Submitted: auto-generated") {
 		t.Error("no Auto-Submitted header")
-	}
-}
-
-func TestEmailRefusesCleartextToRemoteServer(t *testing.T) {
-	// Only a server on this machine may go without STARTTLS; this one is
-	// reached by name, so the check is on the host given in the config.
-	addr, _ := fakeSMTP(t)
-	_, port, _ := net.SplitHostPort(addr)
-	m := &Email{name: "m", addr: net.JoinHostPort("127.0.0.1", port), from: "a@example.com", to: []string{"b@example.com"}}
-	if !isLocal("127.0.0.1") || isLocal("smtp.example.com") {
-		t.Fatal("isLocal")
-	}
-	if err := m.Send(context.Background(), Event{Title: "x", Time: time.Now()}); err != nil {
-		t.Errorf("local server without TLS: %v", err)
 	}
 }

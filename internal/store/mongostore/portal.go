@@ -264,6 +264,18 @@ func (s *Store) SetClientReadKeys(ctx context.Context, id string, keys []string)
 	return update(ctx, s.accounts(), id, by("$set", by("read_keys", keys)))
 }
 
+func (s *Store) SetClientMail(ctx context.Context, id string, kinds []string, lang string, mailed []string) error {
+	return update(ctx, s.accounts(), id, by("$set", bson.D{{Key: "mail_kinds", Value: kinds}, {Key: "mail_lang", Value: lang}, {Key: "mailed_keys", Value: mailed}}))
+}
+
+func (s *Store) SetClientMailed(ctx context.Context, id string, mailed []string) error {
+	return update(ctx, s.accounts(), id, by("$set", by("mailed_keys", mailed)))
+}
+
+func (s *Store) ClientsToMail(ctx context.Context) ([]tenant.Account, error) {
+	return many[tenant.Account](ctx, s.accounts(), by("mail_kinds.0", by("$exists", true)))
+}
+
 func (s *Store) accesses() *mongo.Collection { return s.db.Collection("portal_accesses") }
 
 func (s *Store) CreateClientAccess(ctx context.Context, a tenant.Access) error {

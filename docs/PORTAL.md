@@ -33,7 +33,8 @@ lui seul est exposé à internet, la console reste privée.
    par exemple `clients.example.com` vers `127.0.0.1:8081`. Il doit transmettre `Host` et `X-Forwarded-For`.
    Pour tout garder sous un seul nom, avec la console sur `/admin` : [INSTALL.md](INSTALL.md#une-seule-adresse--espace-client-à-la-racine-console-sur-admin).
 5. Dans la console, ouvre **Réglages > Espace client** : remplis l'adresse publique, puis coche « Ouvrir l'espace client ».
-6. Sur la fiche d'un client, clique sur « Créer un accès » et envoie-lui le lien. Cairn n'envoie aucun e-mail lui-même.
+6. Sur la fiche d'un client, clique sur « Créer un accès ». Cairn lui envoie le lien si tu as réglé les [e-mails](#e-mails), sinon envoie-le
+   toi-même.
 
 Avec systemd : `deploy/systemd/cairn-portal.service`. Avec Docker Compose : remplis `CAIRN_PORTAL_MONGO_PASSWORD` dans `deploy/.env`, puis
 
@@ -53,7 +54,7 @@ docker compose -f deploy/compose.yaml --profile portal up -d
 | Mes protections | Nom masqué derrière Cloudflare ou adresse visible, sauvegardes à jour | Attaques : Cairn ne les mesure pas, la page le dit |
 | Mes collaborateurs | Inviter, limiter à des pages, des services ou une durée, retirer | Réservée au titulaire |
 | Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Réservées au titulaire ; rien si aucune extension n'en propose |
-| Mes notifications | Suspension, échéance, sauvegarde en échec ou en retard, annonces publiques | Aucun e-mail |
+| Mes notifications | Suspension, échéance, sauvegarde en échec ou en retard, annonces publiques | Par e-mail seulement si le client le demande |
 
 ## Lien vers le panel
 
@@ -68,6 +69,24 @@ Dans **Réglages > Espace client**, donne l'adresse à laquelle tes clients ouvr
 
 Un client reste connecté quand `cairn portal` redémarre : 12 heures au plus, 2 heures sans visite. MongoDB garde l'empreinte du cookie,
 jamais le cookie, et efface les sessions finies. Elles ne sont pas dans les sauvegardes de Cairn : une restauration ne reconnecte personne.
+
+## E-mails
+
+Facultatifs. Dans **Réglages > Espace client > E-mails aux clients**, donne ton serveur d'envoi. Cairn n'enregistre rien tant qu'un message
+d'essai n'est pas parti. L'espace client écrit alors dans trois cas :
+
+| Message | Quand |
+| --- | --- |
+| Invitation | Créée par l'équipe ou par un titulaire. Le lien reste affiché, au cas où le message n'arrive pas |
+| Mot de passe oublié | Demandé depuis la page de connexion. Le lien sert une fois, dans l'heure. La double authentification reste demandée |
+| Du nouveau | Seulement ce que le client a coché dans « Mon compte » : services, sauvegardes, annonces. Vérifié toutes les 5 minutes |
+
+- Rien n'est coché au départ : ta facturation écrit souvent déjà aux clients pour leurs échéances.
+- Le serveur doit accepter TLS (port 465, ou STARTTLS), sauf s'il est sur la même machine.
+- Son mot de passe est chiffré avec la clé partagée par la console et l'espace client. Sans cette clé, l'espace client n'envoie rien.
+- « Mot de passe oublié » répond la même chose, que l'adresse ait un compte ou non. Trois messages au plus d'affilée vers une même adresse, puis un
+  toutes les 10 minutes.
+- C'est `cairn portal` qui envoie les notifications : elles attendent s'il est arrêté.
 
 ## Double authentification
 
@@ -222,7 +241,7 @@ Erreur : `{"error": {"code", "message"}}`, avec 401, 403, 404, 405, 429 ou 503. 
 ## Limites
 
 - La double authentification est au choix de chaque client : l'hébergeur ne peut pas encore l'imposer.
-- Pas d'e-mail : ni invitation, ni notification, ni mot de passe oublié. Un nouveau mot de passe se donne depuis la fiche du client.
+- Les e-mails sont en texte simple, en français ou en anglais, sans modèle à personnaliser.
 - Un seul `cairn portal` par adresse publique : une connexion externe en cours et les messages d'une page à l'autre restent en mémoire.
 - La connexion externe des clients et celle de l'équipe (INSTALL.md) se règlent à part, même chez un seul fournisseur.
 - Les VPS (machines virtuelles) apparaissent comme services, sans leurs adresses ni leurs sauvegardes.

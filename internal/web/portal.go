@@ -112,6 +112,17 @@ func (s *Server) portalInvite(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
+		if set.Mail != nil {
+			err := set.Mail.Send(ctx, s.PortalBox, cmp.Or(set.Title, s.Brand.Current().Name, tenant.DefaultTitle), c.Email,
+				tenant.InviteLetter(s.lang(), cmp.Or(set.Title, s.Brand.Current().Name, tenant.DefaultTitle), set.PublicURL+"/invitation/"+link, i.ExpiresAt.In(s.Loc).Format("02/01/2006")), s.Now())
+			if err == nil {
+				return &flash{Tone: "ok", Title: "Invitation envoyée au client par e-mail. Voici le même lien, si le message n'arrive pas :", Secret: set.PublicURL + "/invitation/" + link,
+					Lines: []string{"Il ne sera plus affiché. Il sert une fois et expire dans 7 jours."}}, nil
+			}
+			s.Logf("web: invitation by e-mail: %v", err)
+			return &flash{Tone: "warn", Title: "L'e-mail n'est pas parti : envoie ce lien au client toi-même.", Secret: set.PublicURL + "/invitation/" + link,
+				Lines: []string{"Il ne sera plus affiché. Il sert une fois et expire dans 7 jours.", "La cause est dans le journal de Cairn. Vérifie le serveur d'envoi dans Réglages, Espace client."}}, nil
+		}
 		return &flash{Tone: "ok", Title: "Invitation prête : envoie ce lien au client toi-même.", Secret: set.PublicURL + "/invitation/" + link,
 			Lines: []string{"Il ne sera plus affiché. Il sert une fois et expire dans 7 jours."}}, nil
 	})
@@ -208,7 +219,10 @@ type portalData struct {
 	Error     string // settings form
 	AddError  string // provider form
 	Site      tenant.Provider
-	SiteError string   // site form
+	SiteError string // site form
+	Mail      tenant.Mail
+	MailTo    string
+	MailError string   // e-mail form
 	Billings  []option // the billing systems a site can speak for
 	CanSeal   bool
 	Themes    []themeChoice
@@ -246,6 +260,9 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 	}
 	for _, p := range set.Providers {
 		d.Providers = append(d.Providers, portalProvider{p, set.CallbackURL(p.ID), set.StartURL(p.ID), set.TicketURL(p.ID), p.Kind == tenant.KindSite})
+	}
+	if set.Mail != nil {
+		d.Mail = *set.Mail
 	}
 	if change != nil {
 		change(&d)
@@ -394,6 +411,88 @@ func (s *Server) portalAddProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notify(r, &flash{Tone: "ok", Title: "Fournisseur ajouté.", Lines: []string{"Son adresse répond. Le secret, lui, n'est vérifié qu'à la première connexion : essaie-la."}})
+	http.Redirect(w, r, "/systeme/espace-client", http.StatusSeeOther)
+}
+
+// portalMail saves how the portal writes to customers, once a test message
+// has left.
+func (s *Server) portalMail(w http.ResponseWriter, r *http.Request) {
+	ts, ok := s.portalStore()
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	ma := tenant.Mail{Server: r.PostFormValue("server"), From: r.PostFormValue("from"), Username: r.PostFormValue("username")}
+	refuse := func(text string) {
+		s.renderPortal(w, r, http.StatusUnprocessableEntity, func(d *portalData) { d.Mail, d.MailTo, d.MailError = ma, r.PostFormValue("to"), text })
+	}
+	if s.PortalBox == nil {
+		refuse("Cette console a été lancée sans configuration : elle ne peut pas enregistrer de fournisseur.")
+		return
+	}
+	if err := ma.Check(); err != nil {
+		refuse(err.Error())
+		return
+	}
+	to, err := tenant.CleanEmail(r.PostFormValue("to"))
+	if err != nil {
+		refuse("Adresse d'essai : adresse e-mail invalide")
+		return
+	}
+	password := r.PostFormValue("password")
+	if (ma.Username == "") != (password == "") {
+		refuse("Identifiant et mot de passe : remplis les deux, ou aucun")
+		return
+	}
+	// Sealed even without a password, which makes the key the portal needs.
+	sealed, err := s.PortalBox.Seal(password, ma.SecretContext())
+	if err != nil {
+		s.Logf("web: portal key: %v", err)
+		refuse("Secret non enregistré : " + err.Error())
+		return
+	}
+	if password != "" {
+		ma.SealedPassword = sealed
+	}
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	set, err := ts.PortalSettings(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	name := cmp.Or(set.Title, s.Brand.Current().Name, tenant.DefaultTitle)
+	if err := ma.Send(ctx, s.PortalBox, name, to, tenant.TestLetter(name), s.Now()); err != nil {
+		refuse("L'essai n'est pas parti, rien n'est enregistré : " + err.Error())
+		return
+	}
+	set.Mail = &ma
+	if err := s.audited(ctx, viewerOf(r).Name(), "portal.mail", "portal", ma.Server+", "+ma.From, func() error { return ts.SavePortalSettings(ctx, set) }); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.notify(r, &flash{Tone: "ok", Title: "Envoi d'e-mails activé.", Lines: []string{"Le message d'essai est parti : vérifie qu'il arrive, et pas dans les indésirables."}})
+	http.Redirect(w, r, "/systeme/espace-client", http.StatusSeeOther)
+}
+
+func (s *Server) portalMailOff(w http.ResponseWriter, r *http.Request) {
+	ts, ok := s.portalStore()
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	ctx, cancel := s.detached(r)
+	defer cancel()
+	set, err := ts.PortalSettings(ctx)
+	if err == nil && set.Mail != nil {
+		set.Mail = nil
+		err = s.audited(ctx, viewerOf(r).Name(), "portal.mail", "portal", "retrait", func() error { return ts.SavePortalSettings(ctx, set) })
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.notify(r, &flash{Tone: "ok", Title: "Envoi d'e-mails arrêté, son mot de passe est effacé de Cairn."})
 	http.Redirect(w, r, "/systeme/espace-client", http.StatusSeeOther)
 }
 

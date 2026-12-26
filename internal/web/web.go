@@ -220,6 +220,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /systeme/espace-client", s.space(store.PermUsers, s.portalPage))
 	mux.HandleFunc("POST /systeme/espace-client", s.writer(store.PermUsers, s.portalSave))
 	mux.HandleFunc("POST /systeme/espace-client/connexions", s.writer(store.PermUsers, s.portalAddProvider))
+	mux.HandleFunc("POST /systeme/espace-client/mail", s.writer(store.PermUsers, s.portalMail))
+	mux.HandleFunc("POST /systeme/espace-client/mail/retirer", s.writer(store.PermUsers, s.portalMailOff))
 	mux.HandleFunc("POST /systeme/espace-client/site", s.writer(store.PermUsers, s.portalAddSite))
 	mux.HandleFunc("POST /systeme/espace-client/connexions/{id}/retirer", s.writer(store.PermUsers, s.portalRemoveProvider))
 	mux.HandleFunc("GET /facturation/services", s.space(cust, s.services))

@@ -165,6 +165,22 @@ func (m *MemoryStore) SetClientReadKeys(_ context.Context, id string, keys []str
 	return m.changeAccount(id, func(a *Account) { a.ReadKeys = slices.Clone(keys) })
 }
 
+func (m *MemoryStore) SetClientMail(_ context.Context, id string, kinds []string, lang string, mailed []string) error {
+	return m.changeAccount(id, func(a *Account) {
+		a.MailKinds, a.MailLang, a.MailedKeys = slices.Clone(kinds), lang, slices.Clone(mailed)
+	})
+}
+
+func (m *MemoryStore) SetClientMailed(_ context.Context, id string, mailed []string) error {
+	return m.changeAccount(id, func(a *Account) { a.MailedKeys = slices.Clone(mailed) })
+}
+
+func (m *MemoryStore) ClientsToMail(context.Context) ([]Account, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return filter(m.accounts, func(a Account) bool { return len(a.MailKinds) > 0 }), nil
+}
+
 func (m *MemoryStore) CreateClientAccess(_ context.Context, a Access) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
