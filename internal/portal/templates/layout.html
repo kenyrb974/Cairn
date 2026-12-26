@@ -9,6 +9,8 @@
 <div class="app portal">
   <aside class="sidebar">
     <a class="brand" href="/">{{mark .Mode}}<span class="brand-name">{{.Brand}}</span></a>
+    <input class="menu-check" type="checkbox" id="menu" autocomplete="off" aria-label="{{t "Afficher le menu"}}">
+    <label class="menu-button" for="menu">{{icon "menu"}}{{icon "x"}}{{t "Menu"}}{{with .Unread}}<span class="pill" aria-hidden="true">{{.}}</span>{{end}}</label>
     <nav class="nav" aria-label="{{t "Navigation principale"}}">
       {{range .Menu}}<a href="{{.URL}}" {{if eq $.Nav .Key}}aria-current="page"{{end}}>{{icon .Icon}}<span>{{if .Literal}}{{.Label}}{{else}}{{t .Label}}{{end}}</span>{{if and (eq .Key "notifications") $.Unread}}<span class="pill push"><span class="sr-only">{{t "Non lues :"}} </span>{{$.Unread}}</span>{{end}}</a>
       {{end}}

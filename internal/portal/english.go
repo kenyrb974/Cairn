@@ -254,6 +254,8 @@ var english = map[string]string{
 	"Vos services et vos sauvegardes en chiffres.": "Your services and backups in figures.",
 	"Accueil": "Home",
 	"L'essentiel de vos services, d'un coup d'œil.": "Your services at a glance.",
+	"Afficher le menu":                        "Show the menu",
+	"Menu":                                    "Menu",
 	"Liens utiles":                            "Useful links",
 	"Prochaine échéance":                      "Next due date",
 	"Dernière sauvegarde réussie":             "Last good backup",

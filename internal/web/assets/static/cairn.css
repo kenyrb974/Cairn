@@ -337,6 +337,7 @@ a.kpi:hover { text-decoration: none; color: var(--text); background: var(--surfa
 .btn .icon { width: 15px; height: 15px; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .card .toolbar { margin-top: 14px; }
+.card .toolbar + p { margin-top: 10px; }
 .table .toolbar { margin-top: 0; flex-wrap: nowrap; }
 .row-actions { display: flex; gap: 6px; }
 .row-actions form { display: flex; gap: 6px; }
@@ -659,11 +660,43 @@ details.card-foot .table-wrap { margin: 0 -20px -12px; border-top: 1px solid var
 .check-in { margin-left: 24px; }
 .login .btn { width: 100%; }
 .guard-list .badge { min-width: 124px; }
+.menu-check, .menu-button { display: none; }
 @media (max-width: 820px) {
-  /* Customers often come from a phone: the whole menu and the way out stay in sight. */
+  /* Customers often come from a phone: one line at the top, which opens the
+     whole menu. A checkbox does it, since there is no script. */
   .portal { grid-template-rows: auto 1fr; }
-  .portal .nav { flex-wrap: wrap; overflow-x: visible; }
-  .portal .sidebar-foot { display: flex; flex-flow: row wrap; align-items: center; width: 100%; margin-top: 0; padding: 0 8px; }
+  .portal .sidebar { position: sticky; top: 0; z-index: 5; max-height: 100vh; max-height: 100dvh; padding: 8px 12px; gap: 0; }
+  .portal .brand { flex: 1; min-width: 0; }
+  .portal .brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu-check { display: block; position: absolute; opacity: 0; pointer-events: none; }
+  .menu-button { -webkit-tap-highlight-color: transparent; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font-weight: 600; cursor: pointer; }
+  .menu-button .icon + .icon, .menu-check:checked + .menu-button .icon { display: none; }
+  .menu-check:checked + .menu-button .icon + .icon { display: block; }
+  .menu-check:focus-visible + .menu-button { box-shadow: var(--focus); }
+  .portal .menu-check:not(:checked) ~ .nav, .portal .menu-check:not(:checked) ~ .sidebar-foot { display: none; }
+  .portal .nav { flex-direction: column; overflow: visible; padding-top: 10px; }
+  .portal .nav a { min-height: 44px; font-size: 15px; }
+  .portal .nav .push { margin-left: auto; }
+  .portal .nav-section { display: block; }
+  .portal .sidebar-foot { display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between; width: 100%; margin-top: 10px; padding: 12px 10px 6px; border-top: 1px solid var(--border); }
+  /* Figures as lines: what it is, then how much. */
+  .portal .kpis > * { flex-basis: 100%; }
+  .portal .kpi { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 10px 16px; }
+  .portal .kpi-value { grid-column: 2; font-size: 17px; }
+  .portal .kpi-label, .portal .kpi-sub { grid-column: 1; }
+  /* A table is read line after line: one block for each row. */
+  .portal .table-cards, .portal .table-cards tbody { display: block; }
+  .portal .table-cards thead { display: none; }
+  .portal .table-cards tr { display: block; padding: 10px 16px; }
+  .portal .table-cards tr + tr { border-top: 1px solid var(--border); }
+  .portal .table-cards td, .portal .table-cards td.num { display: block; padding: 3px 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; font: inherit; letter-spacing: normal; }
+  .portal .table-cards td:first-child { font-weight: 600; }
+  .portal .table-cards td[data-label] { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 0 12px; }
+  .portal .table-cards td[data-label]::before { content: attr(data-label); grid-row: 1 / span 20; color: var(--muted); }
+  .portal .table-cards td[data-label] > * { grid-column: 2; }
+  .portal .table-cards td:empty { display: none; }
+  .portal .table-cards td .badge { justify-self: start; }
+  .portal .service-card .btn { flex: 1; justify-content: center; height: 40px; }
 }
 
 /* Automations */
