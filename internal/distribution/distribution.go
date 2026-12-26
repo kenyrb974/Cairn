@@ -213,10 +213,8 @@ func (f Defaults) check(out **tasks.Config) []error {
 			errs = append(errs, fmt.Errorf("defaults.time_zone : %w", err))
 		}
 	}
-	if clean, err := settings.CleanCatalogues(f.Catalogues); err != nil {
+	if _, err := settings.CleanCatalogues(f.Catalogues); err != nil {
 		errs = append(errs, fmt.Errorf("defaults.catalogues : %w", err))
-	} else {
-		f.Catalogues = clean
 	}
 	if f.Menu != nil {
 		if err := f.Menu.Validate(); err != nil {
@@ -288,7 +286,8 @@ func (d *Distribution) Catalogues() []string {
 	if d == nil {
 		return nil
 	}
-	return d.Defaults.Catalogues
+	list, _ := settings.CleanCatalogues(d.Defaults.Catalogues) // checked when it was read
+	return list
 }
 
 // Menu is the one it sets, empty without any.
