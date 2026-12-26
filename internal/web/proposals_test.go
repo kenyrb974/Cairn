@@ -118,7 +118,7 @@ func TestProposalsFromConsole(t *testing.T) {
 
 func TestProposedRestart(t *testing.T) {
 	s, st, f, h := liveServer(t)
-	s.RestartWatch = 50 * time.Millisecond
+	s.RestartWatch, s.RestartSettle = 50*time.Millisecond, time.Millisecond
 	ops := &browser{t: t, h: h}
 	ops.login("ops", testPassword)
 	asking(t, s, st)("p1", store.ProposeRestart, "pterodactyl:eu:11")
@@ -174,7 +174,7 @@ func TestProposalsEnd(t *testing.T) {
 // the server the ordinary way, in the name of the extension.
 func TestActionsInAdvance(t *testing.T) {
 	s, st, f, h := liveServer(t)
-	s.RestartWatch = 50 * time.Millisecond
+	s.RestartWatch, s.RestartSettle = 50*time.Millisecond, time.Millisecond
 	asking(t, s, st)
 	admin, ops := &browser{t: t, h: h}, &browser{t: t, h: h}
 	admin.login("keny", testPassword)
@@ -208,12 +208,17 @@ func TestActionsInAdvance(t *testing.T) {
 	if _, body := admin.get(page); !strings.Contains(body, `value="server.restart" checked`) {
 		t.Error("the choice is not shown")
 	}
-	if _, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeSuspend, Target: "clientxcms:main:101"}); err == nil || len(f.calls) != 0 {
+	if _, _, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeSuspend, Target: "clientxcms:main:101"}); err == nil || len(f.calls) != 0 {
 		t.Errorf("a suspension: %v", f.calls)
 	}
-	if _, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeRestart, Target: "pterodactyl:eu:11"}); err != nil || len(f.calls) != 1 {
+	if _, _, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeRestart, Target: "pterodactyl:eu:11"}); err != nil || len(f.calls) != 1 {
 		t.Errorf("restart: %v %v", err, f.calls)
+	} // Sent, but the server never comes back: not told as done.
+	f.stuck, f.started = true, map[string]time.Time{}
+	if state, note, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeRestart, Target: "pterodactyl:eu:11"}); err != nil || state != store.ProposalUnknown || note == "" {
+		t.Errorf("not seen: %s %q %v", state, note, err)
 	}
+
 	audit, _ := st.ListAudit(t.Context(), store.AuditFilter{Target: "pterodactyl:eu:11"})
 	if len(audit) < 2 || audit[0].Actor != "extension:org.a.x" {
 		t.Errorf("audit: %+v", audit)

@@ -33,14 +33,19 @@ type serviceData struct {
 	Protections bool
 	Import      bool // a server can be asked for here
 	Restart     *actionState
+	Usage       bool // measures of its server
 }
 
 func (s *Server) service(w http.ResponseWriter, r *http.Request, v *visit) {
 	if v.view != nil {
 		// Not theirs and not existing give the same answer.
 		if sv, ok := v.view.Service(r.PathValue("id")); ok {
+			measured := false
+			if v.access.Can(tenant.SecStatistics) {
+				_, measured = s.usageOf(r.Context(), v.access.Customer, v.view)[sv.ID]
+			}
 			s.render(w, r, http.StatusOK, "service", v, page{Title: sv.Name, Literal: true, Nav: "services",
-				Data: serviceData{sv, v.access.Can(tenant.SecBackups), v.access.Can(tenant.SecProtections), v.set.Requests && v.access.Owner, s.restartOf(r.Context(), v.set, v.access, sv)}})
+				Data: serviceData{sv, v.access.Can(tenant.SecBackups), v.access.Can(tenant.SecProtections), v.set.Requests && v.access.Owner, s.restartOf(r.Context(), v.set, v.access, sv), measured}})
 			return
 		}
 	}
@@ -49,7 +54,7 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request, v *visit) {
 
 // --- statistics -------------------------------------------------------------------
 
-// unmeasured is what customers expect here and Cairn does not collect.
+// unmeasured is what customers expect here, when Cairn has no measure.
 var unmeasured = []string{"cpu", "memory", "disk", "network", "players"}
 
 type stats struct {
@@ -58,6 +63,12 @@ type stats struct {
 	Backups                int
 	BackupBytes            int64
 	Rows                   []statRow
+	Usage                  []usageRow
+}
+
+type usageRow struct {
+	Service tenant.Service
+	tenant.Usage
 }
 
 type statRow struct {
@@ -94,7 +105,13 @@ func statsOf(list []tenant.Service, now time.Time) stats {
 }
 
 func (s *Server) statistics(w http.ResponseWriter, r *http.Request, v *visit) {
-	s.render(w, r, http.StatusOK, "statistics", v, page{Title: "Mes statistiques", Desc: "Vos services et vos sauvegardes en chiffres.", Nav: "statistics", Data: statsOf(v.list(), s.Now())})
+	st, usage := statsOf(v.list(), s.Now()), s.usageOf(r.Context(), v.access.Customer, v.view)
+	for _, sv := range v.list() {
+		if u, ok := usage[sv.ID]; ok {
+			st.Usage = append(st.Usage, usageRow{sv, u})
+		}
+	}
+	s.render(w, r, http.StatusOK, "statistics", v, page{Title: "Mes statistiques", Desc: "Vos services et vos sauvegardes en chiffres.", Nav: "statistics", Data: st})
 }
 
 // --- backups and protections ----------------------------------------------------------

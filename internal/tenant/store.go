@@ -56,6 +56,10 @@ type Store interface {
 	// those drawn before a date.
 	PrunePortalPages(ctx context.Context, keep []string, before time.Time) error
 
+	// SaveClientUsage replaces the measures of a service, for its customer.
+	SaveClientUsage(ctx context.Context, u Usage) error
+	ClientUsage(ctx context.Context, customer string) ([]Usage, error)
+
 	// Forms sent to extensions and actions, see Entry. The portal sends and
 	// reads, the console takes and ends. actions picks one or the other.
 	SendEntry(ctx context.Context, e Entry) error

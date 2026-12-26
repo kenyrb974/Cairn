@@ -71,6 +71,10 @@ un SSD usé à 90 % ou plus donne `D17`.
 
 Droit `infra` : `GET /api/v1/usage` (dernière mesure de chaque machine, avec `warnings` pour celles à surveiller) et `GET /api/v1/usage/{ref}?period=24h|7d|30d|1y`.
 
+## Pour les clients
+
+Un client voit les mesures de ses propres serveurs dans son espace : [PORTAL.md](PORTAL.md#mesures-des-serveurs).
+
 ## Limites
 
 - Essayé avec de faux serveurs Proxmox et Pterodactyl, qui répondent comme la documentation et le code de ces outils. Pas encore avec de vrais.

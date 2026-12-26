@@ -499,7 +499,7 @@ func restartForm(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams, v *
 		return err
 	}
 	if len(asked) > 0 {
-		states := map[string]string{"open": fr("En attente de notre équipe", "Waiting for our team"), "running": fr("En cours", "Under way"), "done": fr("Fait", "Done"),
+		states := map[string]string{"open": fr("En attente de notre équipe", "Waiting for our team"), "running": fr("En cours", "Under way"), "done": fr("Fait", "Done"), "unknown": fr("Résultat à vérifier", "To check"),
 			"failed": fr("Échec", "Failed"), "refused": fr("Refusé", "Refused"), "expired": fr("Sans réponse", "No answer")}
 		rows := [][]string{}
 		for _, x := range asked[:min(len(asked), 5)] {

@@ -263,7 +263,11 @@ func (s *Server) actionRun(w http.ResponseWriter, r *http.Request) {
 	}
 	s.notify(r, f)
 	if res.Status != "refused" {
-		s.settle(ctx, prop, v.Name(), res.Status == "done")
+		state := store.ProposalFailed
+		if res.Status == "done" {
+			state = store.ProposalDone
+		}
+		s.settle(ctx, prop, v.Name(), state)
 	}
 	if res.Status == "refused" && errors.Is(res.err, action.ErrAborted) {
 		http.Redirect(w, r, "/facturation/services/"+url.PathEscape(ref)+"/"+opSlug(op)+prop.query(), http.StatusSeeOther)

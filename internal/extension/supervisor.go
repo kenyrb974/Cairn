@@ -77,7 +77,7 @@ type Supervisor struct {
 
 	// Act does an action of Cairn an administrator allowed in advance, by
 	// its ordinary way, and returns what to note (nil: a person does them all).
-	Act func(ctx context.Context, p store.Proposal) (note string, err error)
+	Act func(ctx context.Context, p store.Proposal) (state, note string, err error)
 
 	jobs    *jobs.Runner // see RegisterJobs
 	entries turn.Keys    // customers whose form is being handled

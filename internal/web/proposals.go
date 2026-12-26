@@ -166,13 +166,9 @@ func (s *Server) proposal(r *http.Request, id, act, target string) (*proposalRow
 }
 
 // settle notes what became of a proposal once its action was run.
-func (s *Server) settle(ctx context.Context, p *proposalRow, by string, done bool) {
+func (s *Server) settle(ctx context.Context, p *proposalRow, by, state string) {
 	if p == nil {
 		return
-	}
-	state := store.ProposalDone
-	if !done {
-		state = store.ProposalFailed
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
@@ -194,18 +190,19 @@ func (s *Server) proposalDecided(p store.Proposal) {
 
 // actFor does an action an administrator allowed in advance. The queue
 // holds actionLock.
-func (s *Server) actFor(ctx context.Context, p store.Proposal) (note string, err error) {
+func (s *Server) actFor(ctx context.Context, p store.Proposal) (state, note string, err error) {
 	if p.Action != store.ProposeRestart {
-		return "", errors.New("action inconnue")
+		return store.ProposalFailed, "", errors.New("action inconnue")
 	}
 	_, err = s.restartNow(ctx, p.Target, "extension:"+p.Extension, func(string) bool { return true })
-	switch {
-	case errors.Is(err, action.ErrNotSeen):
-		return restartErrorFR(err), nil
-	case err != nil:
-		return "", errors.New(restartErrorFR(err))
+	state = restartOutcome(err)
+	switch state {
+	case store.ProposalUnknown:
+		return state, restartErrorFR(err), nil
+	case store.ProposalFailed:
+		return state, "", errors.New(restartErrorFR(err))
 	}
-	return "Redémarrage vérifié : le serveur est reparti.", nil
+	return state, "Redémarrage vérifié : le serveur est reparti.", nil
 }
 
 // openProposal reads the one a form names. It answers itself when nil.

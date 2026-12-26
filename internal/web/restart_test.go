@@ -14,7 +14,7 @@ import (
 
 func TestRestartFromConsole(t *testing.T) {
 	s, st, f, h := liveServer(t)
-	s.RestartWatch = 50 * time.Millisecond
+	s.RestartWatch, s.RestartSettle = 50*time.Millisecond, time.Millisecond
 	page := "/infra/serveurs/" + url.PathEscape("pterodactyl:eu:11")
 	b := &browser{t: t, h: h}
 	b.login("ops", testPassword)

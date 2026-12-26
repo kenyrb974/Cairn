@@ -42,6 +42,7 @@ func TestRestart(t *testing.T) {
 		"already running again":              {[]core.PowerState{old, st("running", time.Second)}, nil, nil, store.StepDone},
 		"was off":                            {[]core.PowerState{st("offline", 0), st("offline", 0), st("running", 0)}, nil, nil, store.StepDone},
 		"never comes back":                   {[]core.PowerState{old, st("offline", 0)}, nil, ErrNotSeen, store.StepUnknown},
+		"crashes just after":                 {[]core.PowerState{old, st("starting", time.Second), st("running", 2*time.Second), st("offline", 0)}, nil, ErrStopped, store.StepUnknown},
 		"nothing changes":                    {[]core.PowerState{old, st("running", time.Hour+time.Second)}, nil, ErrNotSeen, store.StepUnknown},
 		"answer lost, restarted":             {[]core.PowerState{old, st("running", time.Second)}, cut, nil, store.StepDone},
 		"answer lost, not seen":              {[]core.PowerState{old}, cut, ErrUnknownOutcome, store.StepUnknown},
@@ -55,7 +56,7 @@ func TestRestart(t *testing.T) {
 				t.Fatal(err)
 			}
 			mem := memory.New()
-			r := &RestartRunner{Runner: *runner(mem, "5"), Watch: 40 * time.Millisecond, Every: time.Millisecond}
+			r := &RestartRunner{Runner: *runner(mem, "5"), Watch: 40 * time.Millisecond, Every: time.Millisecond, Settle: 20 * time.Millisecond}
 			err = r.Run(context.Background(), plan)
 			var se *httpx.StatusError
 			if !errors.Is(err, c.want) && !(errors.As(c.want, &se) && errors.As(err, &se)) {

@@ -52,7 +52,7 @@ func actionResult(e tenant.Entry) *flash {
 		return &flash{Tone: "warn", Text: m("Cette demande n'a pas pu être suivie jusqu'au bout. Regardez l'état de votre serveur avant de recommencer.")}
 	case e.State != tenant.EntryDone:
 		return &flash{Tone: "bad", Text: m(e.Message)}
-	case e.Message == tenant.RestartNotSeen:
+	case e.Message == tenant.RestartNotSeen, e.Message == tenant.RestartStopped:
 		return &flash{Tone: "warn", Text: m(e.Message)}
 	}
 	return &flash{Tone: "ok", Text: m(e.Message)}

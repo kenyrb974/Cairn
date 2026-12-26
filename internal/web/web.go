@@ -7,6 +7,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"embed"
 	"errors"
@@ -59,6 +60,9 @@ type Server struct {
 	// RestartWatch is how long a restart is watched for; default 45 s,
 	// under the usual minute of a reverse proxy.
 	RestartWatch time.Duration
+	// RestartSettle is how long a server must then stay up; default 25 s,
+	// since a panel may give the same answer for 20 s.
+	RestartSettle time.Duration
 	// StaleAfter marks the inventory as old in the header.
 	StaleAfter time.Duration
 	// RefreshEvery is shown in the header when a background refresh runs.
@@ -177,6 +181,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	if s.RestartWatch == 0 {
 		s.RestartWatch = 45 * time.Second
 	}
+	s.RestartSettle = cmp.Or(s.RestartSettle, 25*time.Second)
 	if s.Logf == nil {
 		s.Logf = func(string, ...any) {}
 	}

@@ -29,7 +29,8 @@ var collections = []string{
 
 // notSaved are left out of the backups: a restore must neither sign anyone
 // in again nor announce old news, nor handle a form twice.
-var notSaved = []string{"extension_events", "portal_entries", "portal_sessions"}
+// portal_usage is made again at the next measure.
+var notSaved = []string{"extension_events", "portal_entries", "portal_sessions", "portal_usage"}
 
 const stagePrefix = "restauration_"
 

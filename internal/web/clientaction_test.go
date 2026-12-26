@@ -14,7 +14,7 @@ import (
 // TestClientActions: what the portal left is checked again, then done once.
 func TestClientActions(t *testing.T) {
 	s, st, f, _ := liveServer(t)
-	s.RestartWatch = 50 * time.Millisecond
+	s.RestartWatch, s.RestartSettle = 50*time.Millisecond, time.Millisecond
 	s.Jobs = &jobs.Runner{Store: st, Lock: s.actionLock(), Keys: &turn.Keys{}, Now: s.Now, Logf: t.Logf}
 	s.RegisterJobs()
 	ctx, stop := context.WithCancel(t.Context())

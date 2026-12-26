@@ -20,6 +20,7 @@ type MemoryStore struct {
 	invites   []Invite
 	tokens    []Token
 	pages     []Page
+	usage     []Usage
 	entries   []Entry
 	requests  []Request
 	handovers []Handover
@@ -300,6 +301,19 @@ func (m *MemoryStore) PortalPages(_ context.Context, customer string) ([]Page, e
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return filter(m.pages, func(p Page) bool { return p.Customer == customer }), nil
+}
+
+func (m *MemoryStore) SaveClientUsage(_ context.Context, u Usage) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.usage = append(filter(m.usage, func(x Usage) bool { return x.Customer != u.Customer || x.Service != u.Service }), u)
+	return nil
+}
+
+func (m *MemoryStore) ClientUsage(_ context.Context, customer string) ([]Usage, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return filter(m.usage, func(u Usage) bool { return u.Customer == customer }), nil
 }
 
 func (m *MemoryStore) PrunePortalPages(_ context.Context, keep []string, before time.Time) error {

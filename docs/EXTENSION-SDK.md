@@ -386,7 +386,7 @@ p, err := c.Propose(ctx, protocol.ProposeParams{Action: protocol.ActionRestart, 
 | `job.run` | nom d'un [travail](#les-travaux-longs) de ton manifeste, avec `Key` et `Args` | `jobs:run` |
 
 - La personne voit ton motif (500 caractères au plus), relit le plan et confirme comme pour toute action de Cairn, avec ses propres droits.
-- `c.Proposals(ctx)` donne l'état de tes demandes : `open`, `running`, `refused`, `done`, `failed` ou `expired`. Rien ne dit qui a décidé. Pour `job.run`, `done` veut dire lancé.
+- `c.Proposals(ctx)` donne l'état de tes demandes : `open`, `running`, `refused`, `done`, `unknown`, `failed` ou `expired`. `unknown` : l'ordre est parti, mais le serveur n'est pas revenu ou s'est arrêté juste après ; ne l'annonce pas comme réussi. Rien ne dit qui a décidé. Pour `job.run`, `done` veut dire lancé.
 - La même demande, encore ouverte ou refusée depuis moins de 24 heures, rend l'ancienne. 20 demandes ouvertes au plus ; chacune se ferme après 7 jours.
 - Si l'extension est désactivée ou révoquée, ses demandes ne peuvent plus être approuvées.
 - `job.run` sert à faire approuver ce que ton extension fait elle-même ailleurs, par exemple une remise à zéro. La personne voit `Args` : pas de secret dedans.

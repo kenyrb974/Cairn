@@ -5,6 +5,13 @@
   <div class="kpi"><span class="kpi-value">{{.Backups}}</span><span class="kpi-label">{{t "Sauvegardes réussies"}}</span><span class="kpi-sub">{{size .BackupBytes}}</span></div>
 </section>
 {{with .NextDue}}<p class="muted">{{t "Prochaine échéance :"}} <strong>{{date .}}</strong></p>{{end}}
+{{if .Usage}}
+<section class="card flush"><div class="card-head"><h2>{{t "Vos serveurs en ce moment"}}</h2></div><div class="table-wrap"><table class="table table-cards">
+<thead><tr><th>{{t "Service"}}</th><th class="num">{{t "Processeur"}}</th><th class="num">{{t "Mémoire"}}</th><th class="num">{{t "Disque"}}</th><th></th></tr></thead>
+<tbody>{{range .Usage}}<tr><td class="strong">{{.Service.Name}}</td>
+<td data-label="{{t "Processeur"}}" class="num">{{share .CPU}}</td><td data-label="{{t "Mémoire"}}" class="num">{{share .Memory}}{{if .MemoryUsed}}<span class="sub">{{size .MemoryUsed}}</span>{{end}}</td><td data-label="{{t "Disque"}}" class="num">{{share .Disk}}{{if .DiskUsed}}<span class="sub">{{size .DiskUsed}}</span>{{end}}</td>
+<td><a class="btn btn-ghost btn-sm" href="/statistiques/{{.Service.ID}}">{{icon "chart"}}{{t "Courbes"}}<span class="sr-only"> {{.Service.Name}}</span></a></td></tr>{{end}}</tbody></table></div></section>
+{{end}}
 {{if .Rows}}
 <section class="card flush"><div class="table-wrap"><table class="table table-cards">
 <thead><tr><th>{{t "Service"}}</th><th>{{t "État"}}</th><th class="num">{{t "Sauvegardes réussies"}}</th><th class="num">{{t "Taille totale"}}</th><th>{{t "Dernière réussie"}}</th></tr></thead>
@@ -12,5 +19,5 @@
 {{if .Service.Backups.Known}}<td data-label="{{t "Sauvegardes réussies"}}" class="num">{{.Count}}</td><td data-label="{{t "Taille totale"}}" class="num">{{size .Bytes}}</td><td data-label="{{t "Dernière réussie"}}">{{with .Service.Backups.LastOK}}{{datetime .}}{{else}}<span class="muted">{{t "Aucune"}}</span>{{end}}</td>
 {{else}}<td colspan="3" class="muted">{{t "Sauvegardes non suivies pour ce service"}}</td>{{end}}</tr>{{end}}</tbody></table></div></section>
 {{end}}
-<p class="hint">{{icon "chart"}}{{t "Le processeur, la mémoire, le disque, le réseau et les joueurs connectés ne sont pas mesurés ici : aucun chiffre n'est donc affiché."}}</p>
+{{if .Usage}}<p class="hint">{{icon "chart"}}{{t "Les joueurs connectés ne sont pas mesurés ici."}}</p>{{else}}<p class="hint">{{icon "chart"}}{{t "Le processeur, la mémoire, le disque, le réseau et les joueurs connectés ne sont pas mesurés ici : aucun chiffre n'est donc affiché."}}</p>{{end}}
 {{end}}{{end}}

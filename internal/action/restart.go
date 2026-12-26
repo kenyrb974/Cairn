@@ -62,7 +62,7 @@ func NewRestart(ctx context.Context, inv *core.Inventory, serverRef string, reso
 // restarted reports that now is a newer process than before. An uptime
 // that did not go down may be an answer the panel kept from earlier.
 func restarted(before, now core.PowerState) bool {
-	if now.State != "running" && now.State != "starting" {
+	if !up(now.State) {
 		return false
 	}
 	if before.State == "offline" {
@@ -73,11 +73,12 @@ func restarted(before, now core.PowerState) bool {
 
 // RestartRunner restarts one server: confirmation, intent in the audit
 // log, order to the panel, then the panel is read until the new process
-// shows, for Watch at most.
+// shows, for Watch at most, and for Settle more to see that it stays up.
 type RestartRunner struct {
 	Runner
-	Watch time.Duration
-	Every time.Duration
+	Watch  time.Duration
+	Every  time.Duration
+	Settle time.Duration
 }
 
 // Run sends the order once, never again. ErrUnknownOutcome means that the
@@ -111,6 +112,10 @@ func (r *RestartRunner) Run(ctx context.Context, p *RestartPlan) error {
 	}
 
 	last, seen := r.watch(ctx, p)
+	if seen && !up(last) {
+		r.audit(ctx, opID, target, Restart, store.StepUnknown, "the server restarted, then stopped; last state: "+last)
+		return ErrStopped
+	}
 	if seen {
 		detail := "state read back: " + last
 		if sent != nil {
@@ -133,10 +138,16 @@ func (r *RestartRunner) Run(ctx context.Context, p *RestartPlan) error {
 // back when Cairn stopped looking. A server may take minutes to stop.
 var ErrNotSeen = errors.New("restart accepted, not seen yet")
 
-// watch reads the state until the restart shows. It returns the last state
-// read, or why it could not be read.
+// ErrStopped: the server did restart, then went down by itself.
+var ErrStopped = errors.New("restarted, then stopped")
+
+func up(state string) bool { return state == "running" || state == "starting" }
+
+// watch reads the state until the restart shows, then until Settle is over.
+// It returns the last state read, or why it could not be read.
 func (r *RestartRunner) watch(ctx context.Context, p *RestartPlan) (last string, seen bool) {
 	last = "not read"
+	outer := ctx
 	ctx, cancel := context.WithTimeout(ctx, r.Watch)
 	defer cancel()
 	for {
@@ -145,7 +156,7 @@ func (r *RestartRunner) watch(ctx context.Context, p *RestartPlan) (last string,
 		case err == nil:
 			last = now.State
 			if restarted(p.Before, now) {
-				return last, true
+				return r.settle(outer, p, last), true
 			}
 		case ctx.Err() == nil:
 			last = "not readable: " + err.Error()
@@ -154,6 +165,24 @@ func (r *RestartRunner) watch(ctx context.Context, p *RestartPlan) (last string,
 		case <-ctx.Done():
 			return last, false
 		case <-time.After(r.Every):
+		}
+	}
+}
+
+// settle returns the last state read: at once when the server went down.
+func (r *RestartRunner) settle(ctx context.Context, p *RestartPlan, last string) string {
+	ctx, cancel := context.WithTimeout(ctx, r.Settle)
+	defer cancel()
+	for {
+		select {
+		case <-ctx.Done():
+			return last
+		case <-time.After(r.Every):
+		}
+		if now, err := p.panel.PowerState(ctx, p.Server); err == nil {
+			if last = now.State; !up(last) {
+				return last
+			}
 		}
 	}
 }

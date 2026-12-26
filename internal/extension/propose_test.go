@@ -120,13 +120,13 @@ func TestCustomersAct(t *testing.T) {
 	b.customers()
 	var acted []store.Proposal
 	var mu sync.Mutex
-	b.sup.Act = func(_ context.Context, p store.Proposal) (string, error) {
+	b.sup.Act = func(_ context.Context, p store.Proposal) (string, string, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		if acted = append(acted, p); p.Customer == bob {
-			return "", errors.New("the panel refused")
+			return store.ProposalFailed, "", errors.New("the panel refused")
 		}
-		return "seen", nil
+		return store.ProposalDone, "seen", nil
 	}
 	id := b.running("entries-act", perms(PermInfra, PermPropose), forms, withJobs)
 	mine := func(customer string) string { return b.pages(customer)[0].Views["fr"].Blocks[0].Text }
@@ -149,7 +149,7 @@ func TestCustomersAct(t *testing.T) {
 	if len(list) != 1 || list[0].Target != "pterodactyl:eu:1" || list[0].Customer != alice || list[0].Auto {
 		t.Fatalf("%+v", list)
 	}
-	if err := b.st.DecideProposal(t.Context(), list[0].ID, store.ProposalDone, "keny", time.Now()); err != nil {
+	if err := b.st.DecideProposal(t.Context(), list[0].ID, store.ProposalDone, "keny", time.Now().Add(-4*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -160,6 +160,11 @@ func TestCustomersAct(t *testing.T) {
 	if err := b.a.SetAuto(t.Context(), "keny", id, []string{store.ProposeRestart, store.ProposeJob}, 3); err != nil {
 		t.Fatal(err)
 	}
+	// A person did it four minutes ago: not again so soon.
+	if e := b.send(id, alice, "order", order("restart")); !strings.HasPrefix(e.Message, fmt.Sprintf(",false,%d", protocol.CodeRateLimited)) {
+		t.Errorf("just after a person: %+v", e)
+	}
+	b.ahead.Store(int64(2 * time.Minute))
 	if e := b.send(id, alice, "order", order("restart")); !strings.HasPrefix(e.Message, "running,true,0") {
 		t.Errorf("allowed: %+v", e)
 	}

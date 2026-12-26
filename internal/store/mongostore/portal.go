@@ -57,6 +57,7 @@ func (s *Store) ensurePortalIndexes(ctx context.Context) error {
 			{Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
 		"portal_requests": {unique("id"), index("customer", "created_at"), index("state", "created_at")},
 		"portal_sessions": {{Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
+		"portal_usage":    {unique("customer", "service"), {Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
 		"portal_tokens":   {unique("id"), unique("hash"), index("access", "created_at")},
 	} {
 		if _, err := s.db.Collection(coll).Indexes().CreateMany(ctx, idx); err != nil {
@@ -502,6 +503,20 @@ func (s *Store) PortalPages(ctx context.Context, customer string) ([]tenant.Page
 		return nil, err
 	}
 	var out []tenant.Page
+	return out, cur.All(ctx, &out)
+}
+
+func (s *Store) SaveClientUsage(ctx context.Context, u tenant.Usage) error {
+	_, err := s.db.Collection("portal_usage").ReplaceOne(ctx, bson.D{{Key: "customer", Value: u.Customer}, {Key: "service", Value: u.Service}}, u, options.Replace().SetUpsert(true))
+	return err
+}
+
+func (s *Store) ClientUsage(ctx context.Context, customer string) ([]tenant.Usage, error) {
+	cur, err := s.db.Collection("portal_usage").Find(ctx, by("customer", customer))
+	if err != nil {
+		return nil, err
+	}
+	var out []tenant.Usage
 	return out, cur.All(ctx, &out)
 }
 

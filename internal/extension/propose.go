@@ -95,6 +95,9 @@ func (ses *session) propose(ctx context.Context, p protocol.ProposeParams) (any,
 			done++
 			again = again || same && now.Sub(old.CreatedAt) < autoPause
 		}
+		// Or by a person, who approved the same thing.
+		acted := state == store.ProposalDone || state == store.ProposalUnknown || state == store.ProposalFailed
+		again = again || same && acted && old.DecidedAt != nil && now.Sub(*old.DecidedAt) < autoPause
 	}
 	n.Auto = MayPropose(ext) && what.auto && slices.Contains(ext.Auto, n.Action) && done < ext.AutoPerHour && ses.r.s.canAct(n.Action)
 	switch {
@@ -258,11 +261,10 @@ func (s *Supervisor) runAction(ctx context.Context, id string, note func(string)
 	if err == nil && (!MayPropose(e) || !slices.Contains(e.Auto, p.Action) || s.Act == nil) {
 		err = errors.New("cette extension n'a plus le droit d'agir sans approbation")
 	}
-	said := ""
+	state, said := store.ProposalFailed, ""
 	if err == nil {
-		said, err = s.Act(ctx, p)
+		state, said, err = s.Act(ctx, p)
 	}
-	state := store.ProposalDone
 	if err != nil {
 		state = store.ProposalFailed
 		s.note(p.Extension, "action non faite : "+err.Error())
