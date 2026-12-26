@@ -456,6 +456,10 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
   Une mise à jour qui casserait une extension active est refusée avant de changer quoi que ce soit ; avant, l'autre s'arrêtait au démarrage suivant. Une dépendance facultative n'est pas attendue au démarrage : deux extensions qui se citent s'attendraient sans fin.
   Le retour en arrière n'est pas bloqué par ces règles : il sert à réparer. Un secret d'extension s'efface sans désinstaller, y compris celui d'une ancienne version. Les champs s'ajoutent au contrat `v1`.
 
+- **D89. Plusieurs pages par extension dans l'espace client** (26/12/2026) : elles sont déclarées dans le manifeste, préparées par le même programme lancé pour un seul client, et gardées dans un seul document `portal_pages`.
+  Les droits MongoDB de l'espace client ne changent donc pas, une page n'est jamais plus ancienne que les autres, et un espace client plus ancien montre encore la première.
+  Un lien ne mène qu'à une page déclarée : l'espace client n'appelle pas l'extension, il ne peut pas en dessiner une à la demande. Écarté : des paramètres dans l'adresse.
+
 Notes techniques sur les adaptateurs :
 
 - **ClientXCMS (`suspend`)** : Cairn ne fait pas confiance uniquement au code retour de `POST /api/application/services/{id}/suspend` ; il relit le statut du service et signale tout échec.

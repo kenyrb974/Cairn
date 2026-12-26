@@ -177,19 +177,19 @@ func TestAPIPages(t *testing.T) {
 	view := protocol.View{Title: "Commande", Blocks: []protocol.Block{{Type: "form", Form: &protocol.Form{Name: "order", Button: "Go", Confirm: "Je confirme", Fields: []protocol.Field{
 		{Name: "size", Label: "Taille", Type: "number", Required: true}, {Name: "gift", Label: "Cadeau", Type: "checkbox"}, {Name: "secret", Type: "hidden", Value: "s3cr3t"}}}}}}
 	b.must(b.st.SavePortalPage(ctx, tenant.Page{Extension: "org.exemple.stats", Customer: ref("clientxcms", "1").String(), Label: "Mes visites",
-		Views: map[string]protocol.View{"fr": view, "en": view}, At: b.now()}))
+		Views: map[string]protocol.View{"fr": {}, "en": {}}, At: b.now(), More: []tenant.SubPage{{Path: "orders/new", Label: "Commander", Views: map[string]protocol.View{"fr": view, "en": view}}}}))
 	alice, bob := b.as("alice"), b.as("bob")
 	mine, _ := b.token(alice, "pages")
 	reads, _ := b.token(alice, "services")
 	bobs, _ := b.token(bob, "pages")
 
-	if code, body := b.api(mine, "/pages"); code != 200 || !strings.Contains(body, `"id":"org.exemple.stats"`) {
+	if code, body := b.api(mine, "/pages"); code != 200 || !strings.Contains(body, `"id":"org.exemple.stats"`) || !strings.Contains(body, `"pages":[{"path":"orders/new","label":"Commander"}]`) {
 		t.Errorf("list: %d %s", code, body)
 	}
 	if _, body := b.api(bobs, "/pages"); strings.Contains(body, "org.exemple") {
 		t.Errorf("list of Bob: %s", body)
 	}
-	const page, form = "/pages/org.exemple.stats", "/pages/org.exemple.stats/forms/order"
+	const page, form = "/pages/org.exemple.stats?path=orders/new", "/pages/org.exemple.stats/forms/order?path=orders/new"
 	if code, _ := b.api(reads, page); code != 403 {
 		t.Errorf("token without the right: %d", code)
 	}
@@ -229,13 +229,16 @@ func TestAPIPages(t *testing.T) {
 	if _, err := b.st.TakeEntry(ctx, false, b.now()); err == nil {
 		t.Fatal("something was left")
 	}
+	if code, _ := b.call("POST", mine, "/pages/org.exemple.stats/forms/order", `{}`); code != 404 {
+		t.Errorf("form of another page: %d", code)
+	}
 	code, got := send(`{"size":3,"gift":false}`, true)
 	if code != 202 || got["kind"] != "form" {
 		t.Fatalf("sent: %d %v", code, got)
 	}
 	e, err := b.st.TakeEntry(ctx, false, b.now())
 	b.must(err)
-	if e.Values["size"] != "3" || e.Values["gift"] != "" || e.Values["secret"] != "s3cr3t" {
+	if e.Path != "orders/new" || e.Values["size"] != "3" || e.Values["gift"] != "" || e.Values["secret"] != "s3cr3t" {
 		t.Errorf("left: %+v", e)
 	}
 	e.State, e.Written, e.Errors = tenant.EntryDone, true, map[string]string{"size": "Trop grand"}

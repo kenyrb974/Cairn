@@ -192,7 +192,7 @@ Une [distribution](DISTRIBUTION.md#lespace-client) peut apporter le thème, l'af
 
 ## Pages ajoutées par des extensions
 
-Une extension qui demande la permission `portal:page` ajoute une page au menu des titulaires. La console la prépare toutes les 15 minutes
+Une extension qui demande la permission `portal:page` ajoute une page au menu des titulaires, et six autres en dessous au plus. La console les prépare toutes les 15 minutes
 environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas de la page.
 
 - Pour chaque client, la console lance le programme une fois de plus, à part. Il ne reçoit que ce que ce client voit déjà et n'a accès ni à
@@ -334,7 +334,7 @@ curl -H "Authorization: Bearer cairnc_..." https://clients.example.com/api/v1/se
 | `POST /api/v1/services/{id}/backups` | Créer des sauvegardes, si tu l'as permis |
 | `POST /api/v1/services/{id}/backups/{sauvegarde}/download` | Télécharger des sauvegardes, si tu l'as permis. L'action donne ensuite `url` et `url_until` |
 | `POST /api/v1/services/{id}/backups/{sauvegarde}/restore` | Restaurer des sauvegardes, si tu l'as permis. Envoie `{"confirm": true}` |
-| `GET /api/v1/pages`, `GET /api/v1/pages/{extension}` | Pages supplémentaires, jeton du titulaire seulement |
+| `GET /api/v1/pages`, `GET /api/v1/pages/{extension}` | Pages supplémentaires, jeton du titulaire seulement. `pages` liste les autres pages d'une extension : ajoute `?path=` pour en lire une ou envoyer son formulaire |
 | `POST /api/v1/pages/{extension}/forms/{formulaire}` | Pages supplémentaires, jeton du titulaire seulement |
 | `GET /api/v1/actions/{id}` | Celui de l'action demandée. Gardée 24 heures |
 

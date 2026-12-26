@@ -129,11 +129,11 @@ func TestExample(t *testing.T) {
 	// A customer answers its form: only their page changes, and the program
 	// that runs all the time is told.
 	b.portalFor(next)
-	e := b.send(id, alice, "contact", map[string]string{"how": "phone", "phone": ""})
+	e := b.sendFrom(id, alice, "contact", "contact", map[string]string{"how": "phone", "phone": ""})
 	if e.State != tenant.EntryDone || e.Errors["phone"] == "" {
 		t.Errorf("without a number: %+v", e)
 	}
-	if e = b.send(id, alice, "contact", map[string]string{"how": "phone", "phone": "0102030405"}); !e.Written || len(e.Errors) > 0 {
+	if e = b.sendFrom(id, alice, "contact", "contact", map[string]string{"how": "phone", "phone": "0102030405"}); !e.Written || len(e.Errors) > 0 {
 		t.Errorf("form: %+v", e)
 	}
 	b.wait(id, "the form in its history", func(store.ExtensionStatus) bool {

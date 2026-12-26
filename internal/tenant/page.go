@@ -2,6 +2,7 @@ package tenant
 
 import (
 	"cmp"
+	"slices"
 	"time"
 
 	"github.com/kenyrb974/cairn/sdk/protocol"
@@ -18,7 +19,33 @@ type Page struct {
 	Labels    map[string]string        `bson:"labels,omitempty"` // by language
 	Views     map[string]protocol.View `bson:"views"`            // by language
 	At        time.Time                `bson:"at"`
+	More      []SubPage                `bson:"more,omitempty"` // drawn with it
 }
+
+// SubPage is another page of the same extension.
+type SubPage struct {
+	Path   string                   `bson:"path"`
+	Label  string                   `bson:"label"`
+	Labels map[string]string        `bson:"labels,omitempty"`
+	Views  map[string]protocol.View `bson:"views"`
+}
+
+// Open is the page at path, "" being the main one.
+func (p Page) Open(path string) (Page, bool) {
+	if path == "" {
+		return p, true
+	}
+	i := slices.IndexFunc(p.More, func(s SubPage) bool { return s.Path == path })
+	if i < 0 {
+		return Page{}, false
+	}
+	s := p.More[i]
+	p.Label, p.Labels, p.Views = s.Label, s.Labels, s.Views
+	return p, true
+}
+
+// LabelIn is the label in a language.
+func (s SubPage) LabelIn(lang string) string { return cmp.Or(s.Labels[lang], s.Label) }
 
 // LabelIn is the label in a language. Pages kept from before have only one.
 func (p Page) LabelIn(lang string) string { return cmp.Or(p.Labels[lang], p.Label) }

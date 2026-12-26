@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/tenant"
@@ -38,6 +39,9 @@ func (s *Server) extensionMenu(ctx context.Context, v *visit, lang string) []men
 	var out []menuItem
 	for _, p := range s.extensionPages(ctx, v) {
 		out = append(out, menuItem{Key: "ext:" + p.Extension, URL: "/pages/" + p.Extension, Icon: "plug", Label: p.LabelIn(lang), Literal: true})
+		for _, m := range p.More {
+			out = append(out, menuItem{Key: "ext:" + p.Extension + "/" + m.Path, URL: "/pages/" + p.Extension + "/" + m.Path, Icon: "plug", Label: m.LabelIn(lang), Literal: true, Sub: true})
+		}
 	}
 	return out
 }
@@ -49,6 +53,7 @@ const (
 
 type extensionData struct {
 	tenant.Page
+	Path     string // of the open page, "" for the main one
 	View     protocol.View
 	Versions map[string]string // by form, see formVersion
 	Errors   map[string]msg    // by form and field: "order.size"
@@ -57,11 +62,17 @@ type extensionData struct {
 	Pending  string            // entry with no answer yet
 }
 
+// URL of a page of the same extension. Both parts were checked: Cairn only
+// saves the paths of the manifest.
+func (d extensionData) URL(path string) string {
+	return strings.TrimSuffix("/pages/"+d.Extension+"/"+path, "/")
+}
+
 func (s *Server) extensionPage(w http.ResponseWriter, r *http.Request, v *visit) {
-	d := s.extensionData(r, v)
+	d := s.extensionData(r, v, r.PathValue("path"))
 	if id := r.URL.Query().Get("envoi"); d != nil && id != "" {
 		// Theirs, or it does not exist.
-		if e, err := s.Store.EntryByID(r.Context(), id); err == nil && e.Customer == v.access.Customer && e.Extension == d.Extension {
+		if e, err := s.Store.EntryByID(r.Context(), id); err == nil && e.Customer == v.access.Customer && e.Extension == d.Extension && e.Path == d.Path {
 			s.showEntry(d, e)
 		}
 	}
@@ -69,10 +80,17 @@ func (s *Server) extensionPage(w http.ResponseWriter, r *http.Request, v *visit)
 }
 
 // extensionData: nil when this customer has no such page.
-func (s *Server) extensionData(r *http.Request, v *visit) *extensionData {
+func (s *Server) extensionData(r *http.Request, v *visit, path string) *extensionData {
 	for _, p := range s.extensionPages(r.Context(), v) {
-		if view, ok := p.Views[s.langOf(r)]; ok && p.Extension == r.PathValue("extension") {
-			d := &extensionData{Page: p, View: webkit.CopyForms(view), Versions: map[string]string{}, Errors: map[string]msg{}}
+		if p.Extension != r.PathValue("extension") {
+			continue
+		}
+		p, ok := p.Open(path)
+		if !ok {
+			return nil
+		}
+		if view, ok := p.Views[s.langOf(r)]; ok {
+			d := &extensionData{Page: p, Path: path, View: webkit.CopyForms(view), Versions: map[string]string{}, Errors: map[string]msg{}}
 			for _, b := range d.View.Blocks {
 				if b.Form != nil {
 					d.Versions[b.Form.Name] = formVersion(b.Form)
@@ -93,7 +111,7 @@ func (s *Server) showExtension(w http.ResponseWriter, r *http.Request, code int,
 	if title == "" {
 		title = d.LabelIn(s.langOf(r))
 	}
-	s.render(w, r, code, "extension", v, page{Title: title, Literal: true, Nav: "ext:" + d.Extension, Data: *d})
+	s.render(w, r, code, "extension", v, page{Title: title, Literal: true, Nav: strings.TrimSuffix("ext:"+d.Extension+"/"+d.Path, "/"), Data: *d})
 }
 
 // showEntry puts the answer to a form in its page.
@@ -135,7 +153,7 @@ var inputProblems = map[string]string{
 var errEntries = errors.New("Les envois ne sont pas disponibles pour le moment : contactez-nous")
 
 func (s *Server) extensionSend(w http.ResponseWriter, r *http.Request, v *visit) {
-	d := s.extensionData(r, v)
+	d := s.extensionData(r, v, r.PathValue("path"))
 	if d == nil {
 		s.showExtension(w, r, 0, v, nil)
 		return
@@ -152,7 +170,7 @@ func (s *Server) extensionSend(w http.ResponseWriter, r *http.Request, v *visit)
 		s.showExtension(w, r, http.StatusUnprocessableEntity, v, d)
 		return
 	}
-	s.redirect(w, r, v, "/pages/"+url.PathEscape(d.Extension)+"?envoi="+url.QueryEscape(e.ID), nil)
+	s.redirect(w, r, v, d.URL(d.Path)+"?envoi="+url.QueryEscape(e.ID), nil)
 }
 
 type sentForm struct {
@@ -196,9 +214,9 @@ func (s *Server) sendForm(r *http.Request, v *visit, d *extensionData, in sentFo
 	case open >= tenant.MaxEntriesOpen || !s.entries.Allow(v.access.Customer, now):
 		return refuse(http.StatusTooManyRequests, m("Trop d'envois à la suite. Attendez un peu, puis recommencez."))
 	}
-	e := tenant.Entry{ID: tenant.NewID(), Extension: d.Extension, Customer: v.access.Customer, Form: f.Name, Lang: s.langOf(r), Values: values,
+	e := tenant.Entry{ID: tenant.NewID(), Extension: d.Extension, Customer: v.access.Customer, Path: d.Path, Form: f.Name, Lang: s.langOf(r), Values: values,
 		State: tenant.EntryWaiting, CreatedAt: now, ExpiresAt: now.Add(tenant.EntryTTL)}
-	err = s.audited(r, v.access.Account, "client.form", v.access.Customer, "extension "+e.Extension+", formulaire "+e.Form+in.by, func(ctx context.Context) error {
+	err = s.audited(r, v.access.Account, "client.form", v.access.Customer, "extension "+strings.TrimSuffix(e.Extension+"/"+e.Path, "/")+", formulaire "+e.Form+in.by, func(ctx context.Context) error {
 		return s.Store.SendEntry(ctx, e)
 	})
 	if err != nil {

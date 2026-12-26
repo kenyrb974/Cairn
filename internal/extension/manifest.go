@@ -128,11 +128,19 @@ type PageDecl struct {
 	Right string `json:"right,omitempty"` // in rights: who lacks it has neither the entry nor the pages below Path
 }
 
+// PortalPageDecl is another page in the customer portal.
+type PortalPageDecl struct {
+	Path  string `json:"path"` // what "portal" receives
+	Label string `json:"label"`
+}
+
 type UI struct {
 	Menu   string     `json:"menu,omitempty"`   // label of the page; needs ui:page
 	Widget string     `json:"widget,omitempty"` // title of the dashboard block; needs ui:widget
 	Portal string     `json:"portal,omitempty"` // label of the page in the customer portal; needs portal:page
 	Pages  []PageDecl `json:"pages,omitempty"`  // more entries of the menu, under the one of menu
+	// PortalPages are more pages for the customers, under the one of portal.
+	PortalPages []PortalPageDecl `json:"portal_pages,omitempty"`
 }
 
 // maxRights keeps the settings of the roles readable.
@@ -469,6 +477,19 @@ func (m *Manifest) Validate() error {
 			need(PermPortal, "ui.portal")
 		} else if slices.Contains(m.Permissions, PermEntries) {
 			bad("portal:form demande ui.portal")
+		}
+		if len(m.UI.PortalPages) > 0 && m.UI.Portal == "" {
+			bad("ui.portal_pages : ui.portal, le nom de la page principale, manque")
+		}
+		if len(m.UI.PortalPages) > maxPages {
+			bad("ui.portal_pages : %d pages au plus", maxPages)
+		}
+		for _, p := range m.UI.PortalPages {
+			if !pageRE.MatchString(p.Path) {
+				bad("page %q de l'espace client : chemin invalide", p.Path)
+			}
+			once("page de l'espace client", p.Path)
+			text("ui.portal_pages", p.Label, 30, true)
 		}
 		if m.UI.Menu != "" {
 			need(PermPage, "ui.menu")

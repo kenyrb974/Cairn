@@ -97,7 +97,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `conflicts` | `{"id": "org.exemple.jumelle", "version": "<2.0.0", "reason": "elles dessinent la même page"}` : les deux ne tournent jamais ensemble, quelle que soit celle qui le déclare. Sans `version`, toutes les versions. Champ inconnu de la v0.1.0, qui refuse le manifeste, comme `optional`. |
 | `rights` | droits à donner par rôle dans l'extension, 20 au plus : `{"name": "orders", "label": "Gérer les commandes"}`, voir [plus bas](#les-droits-de-léquipe) |
 | `config` | réglages remplis par l'administrateur : `string`, `secret`, `number`, `bool`, `url` |
-| `ui` | `menu`, nom de la page ; `pages`, six autres entrées du menu au plus : `{"path": "notes", "label": "Notes"}`, avec un `right` si elle est réservée ; `widget`, titre du bloc du tableau de bord ; `portal`, nom de la page dans l'espace client |
+| `ui` | `menu`, nom de la page ; `pages`, six autres entrées du menu au plus : `{"path": "notes", "label": "Notes"}`, avec un `right` si elle est réservée ; `widget`, titre du bloc du tableau de bord ; `portal`, nom de la page dans l'espace client ; `portal_pages`, six autres au plus |
 | `translations` | les textes du manifeste dans une autre langue : `{"en": {"Boutique": "Shop"}}`. Un texte sans traduction reste tel quel ; une traduction dont le texte n'existe pas est refusée. |
 
 ## Les permissions
@@ -152,7 +152,7 @@ Toutes ces fonctions sont facultatives et peuvent être appelées en même temps
 | `Connector.Restart`, `Link` | à la demande d'une personne ou d'un client | 30 s |
 | `Connector.Backup`, `Restore` | à la demande d'un client. Réponds à la fin | 12 h |
 | `Connector.Usage` | toutes les 5 min | 1 min |
-| `Portal` | pour chaque client de l'espace client, dans un programme à part, en français puis en anglais | 10 s en tout |
+| `Portal` | pour chaque client de l'espace client, dans un programme à part, en français puis en anglais | 10 s par page, en tout |
 | `API` | à chaque question. Rends n'importe quelle valeur JSON, ou `sdk.ErrNotFound`. | 5 s |
 | `Health` | toutes les 15 s. Trois problèmes à la suite : redémarrage. | 5 s |
 | `Stop` | avant l'arrêt | 5 s |
@@ -383,7 +383,9 @@ Portal: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*proto
 - Seuls marchent les réglages (`c.Config`) et `c.Fetch`, si une permission `network:...` est approuvée. Inventaire, stockage (sans `portal:form`), anomalies et alertes
   répondent « permission absente », même si ton extension les a ailleurs.
 - `Start` et `Stop` n'y sont pas appelées. Sans le kit, `initialize` porte alors `"portal": true`, puis vient la méthode `portal`.
-- Les blocs sont ceux des autres pages, sauf `links`, `tabs`, `job` et les liens de tableau : un client n'a qu'une page par extension.
+- **Plusieurs pages** : `"portal_pages": [{"path": "commandes", "label": "Commandes"}]` dans `ui`, six au plus, sous la première dans le menu. `Portal` est
+  appelée pour chacune avec `p.Path`, vide pour la première. Toutes sont préparées et gardées ensemble, 8 Mio en tout : si l'une échoue, aucune n'est changée.
+- Les blocs sont ceux des autres pages, sauf `job` et les liens de tableau. `links` et `tabs` ne mènent qu'aux pages du manifeste, ou à la première avec un chemin vide.
 - Si tu interroges ton propre service, c'est à lui de ne répondre que pour `p.Customer.Ref`.
 
 ### Un formulaire pour tes clients
@@ -400,10 +402,10 @@ PortalForm: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalFormParams)
 - **Le stockage** y marche, mais ne montre que les clés de ce client : 50 clés de 64 octets, 16 Kio par valeur. `Portal` les relit pour dessiner la page.
   Ton programme principal voit la même valeur sous `protocol.CustomerKey(ref, "choix")` ; s'il la change, la page est refaite en quelques secondes.
   L'extension a alors 50 Mio en tout, au lieu de 10.
-- **Pour prévenir ton programme principal**, mets `portal.form` dans `events` : il reçoit `customer` et `form`, puis lit le stockage. Lui seul peut
+- **Pour prévenir ton programme principal**, mets `portal.form` dans `events` : il reçoit `customer`, `form` et `path`, puis lit le stockage. Lui seul peut
   prévenir l'équipe ou lancer un travail sans demander. Pour un redémarrage, le formulaire peut [le proposer lui-même](#pour-un-client). Vérifie ce qu'il lit : un client l'a écrit.
 - **Une seule fois** : un envoi n'est jamais rejoué. Si ton programme s'arrête en route, le client lit de vérifier la page avant de recommencer.
-- La page est refaite juste après, sauf si tu réponds avec `Errors`. `Path` n'a pas d'effet, et `Right` est refusé : les droits de l'équipe ne valent pas pour un client.
+- `p.Path` dit sur quelle page est le formulaire. Les pages sont refaites juste après, sauf si tu réponds avec `Errors`. `Path` n'a pas d'effet, et `Right` est refusé : les droits de l'équipe ne valent pas pour un client.
 - Réponds vite : au bout de 8 secondes, le client voit « en cours de traitement » et actualise la page.
 - Trois envois en attente au plus par client, dix à la suite, puis un toutes les 30 secondes. Seul le titulaire peut envoyer.
 

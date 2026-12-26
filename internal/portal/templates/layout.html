@@ -12,7 +12,7 @@
     <input class="menu-check" type="checkbox" id="menu" autocomplete="off" aria-label="{{t "Afficher le menu"}}">
     <label class="menu-button" for="menu">{{icon "menu"}}{{icon "x"}}{{t "Menu"}}{{with .Unread}}<span class="pill" aria-hidden="true">{{.}}</span>{{end}}</label>
     <nav class="nav" aria-label="{{t "Navigation principale"}}">
-      {{range .Menu}}<a href="{{.URL}}" {{if eq $.Nav .Key}}aria-current="page"{{end}}>{{icon .Icon}}<span>{{if .Literal}}{{.Label}}{{else}}{{t .Label}}{{end}}</span>{{if and (eq .Key "notifications") $.Unread}}<span class="pill push"><span class="sr-only">{{t "Non lues :"}} </span>{{$.Unread}}</span>{{end}}</a>
+      {{range .Menu}}<a href="{{.URL}}" {{if .Sub}}class="nav-sub" {{end}}{{if eq $.Nav .Key}}aria-current="page"{{end}}>{{icon .Icon}}<span>{{if .Literal}}{{.Label}}{{else}}{{t .Label}}{{end}}</span>{{if and (eq .Key "notifications") $.Unread}}<span class="pill push"><span class="sr-only">{{t "Non lues :"}} </span>{{$.Unread}}</span>{{end}}</a>
       {{end}}
       <a class="nav-account" href="/compte" {{if eq .Nav "account"}}aria-current="page"{{end}}>{{icon "user"}}<span>{{t "Mon compte"}}</span></a>
       {{with .Links}}<p class="nav-section">{{t "Liens utiles"}}</p>

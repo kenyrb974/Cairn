@@ -167,6 +167,8 @@ code {
   color: var(--text-2);
   font-weight: 450;
 }
+.nav a.nav-sub { padding-left: 34px; }
+.nav a.nav-sub .icon { display: none; }
 .nav a .icon { color: var(--muted); }
 .nav a:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
 .nav a[aria-current] { background: var(--rail-active); box-shadow: inset 2px 0 0 var(--accent); color: var(--text); font-weight: 600; }

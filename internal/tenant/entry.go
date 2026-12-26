@@ -16,7 +16,8 @@ type Entry struct {
 	ID        string            `bson:"id"`
 	Extension string            `bson:"extension"`
 	Customer  string            `bson:"customer"`
-	Form      string            `bson:"form"` // or the action
+	Path      string            `bson:"path,omitempty"` // of the page the form is on
+	Form      string            `bson:"form"`           // or the action
 	Lang      string            `bson:"lang"`
 	Values    map[string]string `bson:"values,omitempty"`
 	State     string            `bson:"state"`

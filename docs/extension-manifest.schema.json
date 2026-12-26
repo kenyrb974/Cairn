@@ -407,6 +407,26 @@
           "description": "Label of the page in the customer portal; needs portal:page.",
           "maxLength": 30
         },
+        "portal_pages": {
+          "type": "array",
+          "description": "More pages in the customer portal, under the one of portal.",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "label"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,40}(/[a-z0-9][a-z0-9-]{0,40}){0,3}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 30
+              }
+            }
+          }
+        },
         "pages": {
           "type": "array",
           "description": "More entries of the menu, under the one of menu.",

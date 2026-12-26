@@ -28,6 +28,7 @@ type apiAction struct {
 	URL       string            `json:"url,omitempty"` // of a download
 	URLUntil  *time.Time        `json:"url_until,omitempty"`
 	Page      string            `json:"page,omitempty"`
+	Path      string            `json:"path,omitempty"` // of the page
 	Form      string            `json:"form,omitempty"`
 	Message   string            `json:"message,omitempty"`
 	Fields    map[string]string `json:"fields,omitempty"` // problems, by field
@@ -43,6 +44,21 @@ type apiPage struct {
 	// Versions, by form: to send back, so that what is agreed to is what
 	// was read.
 	Versions map[string]string `json:"versions,omitempty"`
+	Path     string            `json:"path,omitempty"`  // of this page
+	Pages    []apiSubPage      `json:"pages,omitempty"` // the others: ?path=
+}
+
+type apiSubPage struct {
+	Path  string `json:"path"`
+	Label string `json:"label"`
+}
+
+func (s *Server) apiPageOf(r *http.Request, p tenant.Page) apiPage {
+	out := apiPage{ID: p.Extension, Label: p.LabelIn(s.langOf(r)), PreparedAt: p.At}
+	for _, m := range p.More {
+		out.Pages = append(out.Pages, apiSubPage{m.Path, m.LabelIn(s.langOf(r))})
+	}
+	return out
 }
 
 func (s *Server) apiActions(mux *http.ServeMux) {
@@ -58,12 +74,12 @@ func (s *Server) apiActions(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/pages", s.token(tenant.SecPages, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
 		out := []apiPage{}
 		for _, p := range s.extensionPages(r.Context(), c.visit()) {
-			out = append(out, apiPage{ID: p.Extension, Label: p.LabelIn(s.langOf(r)), PreparedAt: p.At})
+			out = append(out, s.apiPageOf(r, p))
 		}
 		reply(w, c, out)
 	}))
 	mux.Handle("GET /api/v1/pages/{extension}", s.token(tenant.SecPages, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
-		d := s.extensionData(r, c.visit())
+		d := s.extensionData(r, c.visit(), r.URL.Query().Get("path"))
 		if d == nil {
 			refuse(w, http.StatusNotFound, "not_found", "unknown page")
 			return
@@ -73,7 +89,9 @@ func (s *Server) apiActions(mux *http.ServeMux) {
 				b.Form.Fields = slices.DeleteFunc(b.Form.Fields, func(f protocol.Field) bool { return f.Type == protocol.FieldHidden })
 			}
 		}
-		reply(w, c, apiPage{d.Extension, d.LabelIn(s.langOf(r)), d.At, &d.View, d.Versions})
+		out := s.apiPageOf(r, d.Page)
+		out.View, out.Versions, out.Path = &d.View, d.Versions, d.Path
+		reply(w, c, out)
 	}))
 	mux.Handle("POST /api/v1/pages/{extension}/forms/{form}", s.token(tenant.SecPages, s.apiForm))
 }
@@ -170,7 +188,7 @@ var apiKinds = map[string]string{tenant.ActionRestart: "restart", tenant.ActionB
 func (s *Server) toAction(r *http.Request, c *apiCall, e tenant.Entry) apiAction {
 	out := apiAction{ID: e.ID, Kind: apiKinds[e.Form], State: e.State, Service: e.Service, Backup: e.Backup, CreatedAt: e.CreatedAt, EndedAt: e.EndedAt}
 	if e.Extension != "" {
-		out.Kind, out.Page, out.Form = "form", e.Extension, e.Form
+		out.Kind, out.Page, out.Path, out.Form = "form", e.Extension, e.Path, e.Form
 	}
 	if !e.Over(s.Now()) {
 		return out
@@ -201,7 +219,7 @@ type apiFormIn struct {
 
 func (s *Server) apiForm(w http.ResponseWriter, r *http.Request, c *apiCall) {
 	v := c.visit()
-	d := s.extensionData(r, v)
+	d := s.extensionData(r, v, r.URL.Query().Get("path"))
 	form := r.PathValue("form")
 	if d == nil || d.Versions[form] == "" {
 		refuse(w, http.StatusNotFound, "not_found", "unknown page or form")

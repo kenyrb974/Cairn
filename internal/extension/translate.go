@@ -62,6 +62,10 @@ func (m *Manifest) translated(texts map[string]string) (*Manifest, []string) {
 		for i := range ui.Pages {
 			tr(&ui.Pages[i].Label)
 		}
+		ui.PortalPages = slices.Clone(ui.PortalPages)
+		for i := range ui.PortalPages {
+			tr(&ui.PortalPages[i].Label)
+		}
 		out.UI = &ui
 	}
 	return &out, slices.Sorted(maps.Keys(left))
