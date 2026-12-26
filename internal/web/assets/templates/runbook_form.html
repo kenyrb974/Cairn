@@ -1,0 +1,18 @@
+{{define "content"}}
+{{$d := .Data}}{{$x := $d.Runbook}}
+<section class="card form-card">
+  {{template "formError" $d.Error}}
+  <form class="form" method="post" action="{{$d.Action}}">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="rev" value="{{$x.Rev}}">
+    <label class="field"><span class="field-label">Titre</span><input name="title" value="{{print $x.Title}}" maxlength="120" required></label>
+    <label class="field"><span class="field-label">Quand s'en servir</span><textarea name="when" rows="2" maxlength="1000">{{print $x.When}}</textarea></label>
+    <label class="field"><span class="field-label">Étapes, une par ligne</span><textarea name="steps" rows="10" required>{{print $d.Steps}}</textarea></label>
+    <p class="hint">{{icon "globe"}}<span>Une ligne peut finir par un lien : une page de Cairn, comme <code>/infra/serveurs</code>, ou une adresse https. N'écris ni mot de passe ni clé : toute l'équipe peut lire.</span></p>
+    <fieldset class="checks"><legend class="field-label">Proposer cette procédure sur ces anomalies</legend>
+      {{range $d.Rules}}<label class="check"><input type="checkbox" name="code" value="{{.Value}}"{{if .Selected}} checked{{end}}><span>{{.Label}}<span class="sub">{{.Value}}</span></span></label>{{end}}
+    </fieldset>
+    <div class="toolbar"><button class="btn" type="submit">Enregistrer</button><a class="btn btn-ghost" href="/procedures">Annuler</a></div>
+  </form>
+</section>
+{{end}}

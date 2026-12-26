@@ -1,0 +1,33 @@
+{{define "content"}}
+{{$d := .Data}}
+{{with $d.Open}}
+<section class="card flush">
+  <header class="card-head"><h2>En cours</h2><span class="badge badge-warn">{{len .}}</span></header>
+  {{template "runbookUses" .}}
+</section>
+{{end}}
+<section class="card flush">
+  <header class="card-head"><h2>Les procédures</h2>{{if .Viewer.CanWrite "runbooks"}}<div class="toolbar"><a class="btn" href="/procedures/nouvelle">{{icon "plus"}}Écrire une procédure</a></div>{{end}}</header>
+  {{if $d.List}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Titre</th><th>Anomalies</th><th class="num">Étapes</th><th>Modifiée le</th></tr></thead>
+    <tbody>{{range $d.List}}
+    <tr>
+      <td class="wrap"><a class="strong" href="/procedures/{{pathEsc .ID}}">{{print .Title}}</a></td>
+      <td>{{range $i, $c := .Codes}}{{if $i}}, {{end}}<a class="code" href="/anomalies?code={{$c}}" title="{{rule $c}}">{{$c}}</a>{{else}}<span class="muted">Aucune</span>{{end}}</td>
+      <td class="num">{{len .Steps}}</td>
+      <td class="small nowrap">{{datetime .UpdatedAt}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty">{{icon "book"}}<p>Aucune procédure pour l'instant. Écris ce que tu fais d'habitude quand un problème arrive : toute l'équipe pourra le suivre.</p></div>{{end}}
+</section>
+{{with $d.Done}}
+<section class="card flush">
+  <header class="card-head"><h2>Terminées récemment</h2></header>
+  {{template "runbookUses" .}}
+</section>
+{{end}}
+{{end}}

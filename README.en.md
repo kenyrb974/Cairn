@@ -262,6 +262,8 @@ Settings › Configuration › Systems, or in an environment variable named by `
 **Transfer a server.** "Copy to another server…" sends the files of a Pterodactyl or Pelican server to another one, across nodes or panels,
 compares every file, then lets you keep the copy or go back. The source server is never changed. A server of another provider is imported from its panel or from an archive. See [docs/TRANSFERTS.md](docs/TRANSFERTS.md) (in French).
 
+**Runbooks.** Write once what to do when a problem comes up. Cairn offers the runbook on the matching anomaly and keeps who did what. See [docs/PROCEDURES.md](docs/PROCEDURES.md) (in French).
+
 **Room left.** Technical › Room left adds up the memory and disk sold on each Pterodactyl or Pelican node, says how many
 servers of a given size still fit, and recommends the node for the next one.
 

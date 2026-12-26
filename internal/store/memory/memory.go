@@ -30,6 +30,7 @@ type Store struct {
 	growth.Memory
 	extensions
 	transfers
+	runbooks
 	brands
 	mu     sync.Mutex
 	invs   []*core.Inventory

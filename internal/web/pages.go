@@ -672,6 +672,7 @@ type ruleRow struct {
 	Text     string
 	Count    int
 	Skipped  string
+	Runbooks []store.Runbook // that answer it
 }
 
 type anomaliesData struct {
@@ -683,6 +684,8 @@ type anomaliesData struct {
 	Codes      []option
 	Q          string
 	TotalCount int
+	Runbooks   []store.Runbook // for the rule chosen
+	NewRunbook string          // where to write one for it
 }
 
 func (s *Server) anomalies(w http.ResponseWriter, r *http.Request) {
@@ -708,8 +711,17 @@ func (s *Server) anomalies(w http.ResponseWriter, r *http.Request) {
 		skipped[sk.Code] = sk.Reason
 	}
 	codes := []option{{Value: "", Label: "Toutes les règles", Selected: code == ""}}
+	answers, err := s.runbooksByRule(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	d.Runbooks = answers[code]
+	if ruleTextFR[code] != "" && s.runbookStore() != nil && viewerOf(r).CanWrite(store.PermRunbooks) {
+		d.NewRunbook = runbooksPath + "/nouvelle?code=" + code
+	}
 	for _, rule := range drift.Rules {
-		d.Rules = append(d.Rules, ruleRow{Code: rule.Code, Severity: rule.Severity, Text: ruleTextFR[rule.Code], Count: perCode[rule.Code], Skipped: skipped[rule.Code]})
+		d.Rules = append(d.Rules, ruleRow{Runbooks: answers[rule.Code], Code: rule.Code, Severity: rule.Severity, Text: ruleTextFR[rule.Code], Count: perCode[rule.Code], Skipped: skipped[rule.Code]})
 		codes = append(codes, option{Value: rule.Code, Label: rule.Code + " · " + ruleTextFR[rule.Code], Selected: rule.Code == code})
 	}
 	d.Codes = codes

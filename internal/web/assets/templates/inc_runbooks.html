@@ -1,0 +1,20 @@
+{{define "runbookUses"}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Procédure</th><th>Pour</th><th>Commencée le</th><th>Par</th><th>État</th></tr></thead>
+  <tbody>{{range .}}
+  <tr>
+    <td class="wrap"><a class="strong" href="/suivis/{{pathEsc .ID}}">{{print .Title}}</a></td>
+    <td class="wrap">{{print .About}}</td>
+    <td class="small nowrap">{{datetime .StartedAt}}</td>
+    <td>{{print .By}}</td>
+    <td>{{template "runbookState" .}}</td>
+  </tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+
+{{define "runbookState"}}{{if not .EndedAt}}<span class="badge badge-warn">{{if .Left}}Reste {{.Left}} étape(s){{else}}À terminer{{end}}</span>{{else if .Solved}}<span class="badge badge-ok">Réglé</span>{{else}}<span class="badge badge-bad">Pas réglé</span>{{end}}{{end}}
+
+{{define "stepLink"}}{{if .Link}}<span class="sub"><a href="{{.Link}}"{{if ne (slice .Link 0 1) "/"}} rel="noopener noreferrer" target="_blank"{{end}}>{{print .Link}}</a></span>{{end}}{{end}}

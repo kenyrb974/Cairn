@@ -27,6 +27,7 @@ var menu = []navGroup{
 	{"", []navItem{
 		{"dashboard", "/", "dashboard", "Tableau de bord", "L'essentiel de ton activité en un coup d'œil.", ""},
 		{"anomalies", "/anomalies", "alert", "Anomalies", "Ce qui ne colle pas entre la facturation, les serveurs et le réseau, à corriger.", store.PermIssues},
+		{"runbooks", runbooksPath, "book", "Procédures", "Quoi faire quand un problème arrive, étape par étape, et ce qui a déjà été fait.", store.PermRunbooks},
 		{"assistant", assistantPath, "bulb", "Expliquer une panne", "Colle une erreur ou un journal : une IA propose des causes possibles et quoi vérifier.", store.PermAssistant},
 		{"changes", "/changements", "refresh", "Changements", "Ce qui est apparu, a disparu ou a changé depuis un jour, une semaine ou un mois.", ""},
 		{"search", "/recherche", "search", "Rechercher", "Retrouver un client, un service, un serveur ou une adresse.", ""},
@@ -167,6 +168,7 @@ var areas = []struct{ Label, Perm string }{
 	{"Équipe et rôles", store.PermUsers},
 	{"Extensions", store.PermExtensions},
 	{"Automatisations", store.PermAutomations},
+	{"Procédures", store.PermRunbooks},
 	{"Explications par l'IA", store.PermAssistant},
 	{"Jetons d'API", store.PermTokens},
 	{"Configuration", store.PermSettings},

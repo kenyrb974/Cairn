@@ -30,6 +30,8 @@ const (
 	PermAutomations = "automations"
 	// AI assistant; write: ask for an explanation (it costs money and sends text out).
 	PermAssistant = "assistant"
+	// Runbooks of the team; write: create, change, follow one.
+	PermRunbooks = "runbooks"
 	// Search in the logs of the machines: they hold personal data, so this
 	// is apart from infra. Reading is all there is.
 	PermLogs = "logs"
@@ -72,14 +74,14 @@ var Roles = slices.Concat(JobRoles, AreaRoles)
 // permission, those added later included.
 var rolePerms = map[string][]string{
 	RoleCEO: {PermIssues, PermCustomers + writeSuffix, PermTickets + writeSuffix, PermFinance + writeSuffix, PermInfra, PermNetwork,
-		PermStatus + writeSuffix, PermAudit, PermSources, PermUsers, PermExtensions, PermAutomations + writeSuffix, PermAssistant + writeSuffix},
+		PermStatus + writeSuffix, PermAudit, PermSources, PermUsers, PermExtensions, PermAutomations + writeSuffix, PermAssistant + writeSuffix, PermRunbooks + writeSuffix},
 	RoleAccountant: {PermCustomers, PermFinance + writeSuffix},
-	RoleStaff:      {PermIssues, PermCustomers + writeSuffix, PermTickets + writeSuffix, PermInfra, PermNetwork, PermStatus + writeSuffix, PermAssistant + writeSuffix},
-	RoleTech:       {PermIssues, PermInfra + writeSuffix, PermNetwork + writeSuffix, PermStatus + writeSuffix, PermSources, PermAutomations + writeSuffix, PermAssistant + writeSuffix, PermLogs},
+	RoleStaff:      {PermIssues, PermCustomers + writeSuffix, PermTickets + writeSuffix, PermInfra, PermNetwork, PermStatus + writeSuffix, PermAssistant + writeSuffix, PermRunbooks + writeSuffix},
+	RoleTech:       {PermIssues, PermInfra + writeSuffix, PermNetwork + writeSuffix, PermStatus + writeSuffix, PermSources, PermAutomations + writeSuffix, PermAssistant + writeSuffix, PermRunbooks + writeSuffix, PermLogs},
 
-	RoleBilling: {PermIssues, PermCustomers + writeSuffix, PermFinance + writeSuffix},
-	RoleInfra:   {PermIssues, PermInfra + writeSuffix, PermStatus + writeSuffix, PermAutomations + writeSuffix},
-	RoleNetwork: {PermIssues, PermNetwork + writeSuffix},
+	RoleBilling: {PermIssues, PermCustomers + writeSuffix, PermFinance + writeSuffix, PermRunbooks},
+	RoleInfra:   {PermIssues, PermInfra + writeSuffix, PermStatus + writeSuffix, PermAutomations + writeSuffix, PermRunbooks + writeSuffix},
+	RoleNetwork: {PermIssues, PermNetwork + writeSuffix, PermRunbooks},
 }
 
 // RoleCan reports whether a role holds a permission.
