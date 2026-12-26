@@ -140,58 +140,72 @@ func (s *Server) extensionSend(w http.ResponseWriter, r *http.Request, v *visit)
 		s.showExtension(w, r, 0, v, nil)
 		return
 	}
-	refuse := func(code int, text msg) {
-		d.Problem = text
+	e, code := s.sendForm(r, v, d, sentForm{name: r.PostFormValue("formulaire"), version: r.PostFormValue("version"), agreed: r.PostFormValue("confirmation") == "oui",
+		value: func(name string) string { return r.PostFormValue("champ." + name) }})
+	if code != 0 {
 		s.showExtension(w, r, code, v, d)
-	}
-	f := webkit.FormOf(&d.View, r.PostFormValue("formulaire"))
-	// What they agreed to is what they saw, hidden fields included.
-	if f == nil || r.PostFormValue("version") != d.Versions[f.Name] {
-		refuse(http.StatusConflict, m("Cette page a changé entre-temps. Relisez-la, puis recommencez."))
 		return
 	}
-	values, problems := webkit.ReadForm(f, func(name string) string { return r.PostFormValue("champ." + name) })
-	for name, text := range problems {
-		if own := inputProblems[text]; own != "" {
-			text = own
-		}
-		d.Errors[f.Name+"."+name] = m(text)
-	}
-	if f.Confirm != "" && r.PostFormValue("confirmation") != "oui" {
-		d.Errors[f.Name+"."] = m("Cochez la case pour donner votre accord")
-	}
-	if len(d.Errors) > 0 {
-		refuse(http.StatusUnprocessableEntity, m("Corrigez les champs signalés, puis recommencez."))
-		return
-	}
-	ctx, now := r.Context(), s.Now().UTC()
-	open, err := s.Store.OpenEntries(ctx, v.access.Customer, now)
-	switch {
-	case err != nil:
-		s.Logf("portal: form of an extension (are the rights of deploy/mongo-portal.js up to date?): %v", err)
-		refuse(http.StatusServiceUnavailable, m(errEntries.Error()))
-		return
-	case open >= tenant.MaxEntriesOpen || !s.entries.Allow(v.access.Customer, now):
-		refuse(http.StatusTooManyRequests, m("Trop d'envois à la suite. Attendez un peu, puis recommencez."))
-		return
-	}
-	e := tenant.Entry{ID: tenant.NewID(), Extension: d.Extension, Customer: v.access.Customer, Form: f.Name, Lang: s.langOf(r), Values: values,
-		State: tenant.EntryWaiting, CreatedAt: now, ExpiresAt: now.Add(tenant.EntryTTL)}
-	err = s.audited(r, v.acc.ID, "client.form", v.access.Customer, "extension "+e.Extension+", formulaire "+e.Form, func(ctx context.Context) error {
-		return s.Store.SendEntry(ctx, e)
-	})
-	if err != nil {
-		s.Logf("portal: form of an extension: %v", err)
-		refuse(http.StatusServiceUnavailable, m(errEntries.Error()))
-		return
-	}
-	if e = s.waitEntry(ctx, e); len(e.Errors) > 0 {
+	if e = s.waitEntry(r.Context(), e); len(e.Errors) > 0 {
 		// Shown again with what was typed: nothing was done.
 		s.showEntry(d, e)
 		s.showExtension(w, r, http.StatusUnprocessableEntity, v, d)
 		return
 	}
 	s.redirect(w, r, v, "/pages/"+url.PathEscape(d.Extension)+"?envoi="+url.QueryEscape(e.ID), nil)
+}
+
+type sentForm struct {
+	name, version string
+	agreed        bool
+	value         func(field string) string
+	by            string // for the audit
+}
+
+// sendForm leaves a form to the console. The status is 0 when it was left;
+// otherwise d.Problem and d.Errors say why.
+func (s *Server) sendForm(r *http.Request, v *visit, d *extensionData, in sentForm) (tenant.Entry, int) {
+	refuse := func(code int, text msg) (tenant.Entry, int) {
+		d.Problem = text
+		return tenant.Entry{}, code
+	}
+	f := webkit.FormOf(&d.View, in.name)
+	// What they agreed to is what they saw, hidden fields included.
+	if f == nil || in.version != d.Versions[f.Name] {
+		return refuse(http.StatusConflict, m("Cette page a changé entre-temps. Relisez-la, puis recommencez."))
+	}
+	values, problems := webkit.ReadForm(f, in.value)
+	for name, text := range problems {
+		if own := inputProblems[text]; own != "" {
+			text = own
+		}
+		d.Errors[f.Name+"."+name] = m(text)
+	}
+	if f.Confirm != "" && !in.agreed {
+		d.Errors[f.Name+"."] = m("Cochez la case pour donner votre accord")
+	}
+	if len(d.Errors) > 0 {
+		return refuse(http.StatusUnprocessableEntity, m("Corrigez les champs signalés, puis recommencez."))
+	}
+	ctx, now := r.Context(), s.Now().UTC()
+	open, err := s.Store.OpenEntries(ctx, v.access.Customer, now)
+	switch {
+	case err != nil:
+		s.Logf("portal: form of an extension (are the rights of deploy/mongo-portal.js up to date?): %v", err)
+		return refuse(http.StatusServiceUnavailable, m(errEntries.Error()))
+	case open >= tenant.MaxEntriesOpen || !s.entries.Allow(v.access.Customer, now):
+		return refuse(http.StatusTooManyRequests, m("Trop d'envois à la suite. Attendez un peu, puis recommencez."))
+	}
+	e := tenant.Entry{ID: tenant.NewID(), Extension: d.Extension, Customer: v.access.Customer, Form: f.Name, Lang: s.langOf(r), Values: values,
+		State: tenant.EntryWaiting, CreatedAt: now, ExpiresAt: now.Add(tenant.EntryTTL)}
+	err = s.audited(r, v.access.Account, "client.form", v.access.Customer, "extension "+e.Extension+", formulaire "+e.Form+in.by, func(ctx context.Context) error {
+		return s.Store.SendEntry(ctx, e)
+	})
+	if err != nil {
+		s.Logf("portal: form of an extension: %v", err)
+		return refuse(http.StatusServiceUnavailable, m(errEntries.Error()))
+	}
+	return e, 0
 }
 
 func (s *Server) waitEntry(ctx context.Context, e tenant.Entry) tenant.Entry {

@@ -23,7 +23,7 @@
       {{range .Services}}<label class="check check-in"><input type="checkbox" name="service" value="{{.ID}}"><span>{{.Name}}</span></label>{{end}}
       <label class="check"><input type="radio" name="scope" value="all"><span>{{t "Tous, y compris les prochains"}}</span></label>
     </fieldset>
-    <p class="hint">{{icon "lock"}}{{t "Un collaborateur consulte seulement : il ne peut inviter personne ni rien modifier."}}</p>
+    <p class="hint">{{icon "lock"}}{{t "Un collaborateur consulte seulement, sauf si vous le laissez redémarrer les serveurs. Il ne peut inviter personne."}}</p>
     <div><button class="btn" type="submit">{{icon "plus"}}{{t "Créer l'invitation"}}</button></div>
   </form>
 </section>

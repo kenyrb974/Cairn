@@ -11,12 +11,16 @@ import (
 	"github.com/kenyrb974/cairn/internal/tenant"
 )
 
-// The client API: JSON under /api/v1, read only. A token belongs to one
+// The client API: JSON under /api/v1. It reads, and does what the pages do
+// (see apiactions.go) when the token was given that right. A token belongs to one
 // access, so to one customer, and never opens more than that access does
 // at the time of the call. Routes and fields are in docs/PORTAL.md.
 
 type apiCall struct {
-	access tenant.Access
+	access tenant.Access // what the token leaves of full
+	full   tenant.Access
+	set    tenant.Settings
+	token  string // id
 	view   *tenant.View
 }
 
@@ -152,9 +156,10 @@ func (s *Server) api() http.Handler {
 		}
 		reply(w, c, out)
 	}))
+	s.apiActions(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			refuse(w, http.StatusMethodNotAllowed, "method_not_allowed", "this API is read only")
+			refuse(w, http.StatusMethodNotAllowed, "method_not_allowed", "this route cannot be written")
 			return
 		}
 		refuse(w, http.StatusNotFound, "not_found", "unknown route")
@@ -225,7 +230,7 @@ func (s *Server) call(r *http.Request, raw string) (*apiCall, int, error) {
 	if !ok || a.Account != t.Account {
 		return nil, http.StatusUnauthorized, nil
 	}
-	c := &apiCall{access: t.Narrow(a)}
+	c := &apiCall{access: t.Narrow(a), full: a, set: set, token: t.ID}
 	ix, err := s.index(ctx, c.access.Customer)
 	if err != nil {
 		return nil, 0, err
@@ -237,7 +242,11 @@ func (s *Server) call(r *http.Request, raw string) (*apiCall, int, error) {
 }
 
 func reply(w http.ResponseWriter, c *apiCall, data any, unavailable ...string) {
-	write(w, http.StatusOK, map[string]any{"data": data, "meta": apiMeta{c.view.At, c.view.Partial, unavailable}})
+	answer(w, http.StatusOK, c, data, unavailable...)
+}
+
+func answer(w http.ResponseWriter, code int, c *apiCall, data any, unavailable ...string) {
+	write(w, code, map[string]any{"data": data, "meta": apiMeta{c.view.At, c.view.Partial, unavailable}})
 }
 
 func refuse(w http.ResponseWriter, code int, id, text string) {

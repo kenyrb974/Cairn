@@ -1,5 +1,7 @@
 package portal
 
+import "github.com/kenyrb974/cairn/internal/tenant"
+
 // english is the portal in English, by French text.
 var english = map[string]string{
 	// frame
@@ -25,6 +27,23 @@ var english = map[string]string{
 	"Retour à l'accueil":       "Back to the start",
 	"Vos services ne sont pas lisibles pour le moment. Ils ne sont pas supprimés pour autant : réessayez plus tard, ou contactez-nous si cela dure.": "Your services cannot be read right now. That does not mean they were deleted: try again later, or contact us if it lasts.",
 	"Un de nos systèmes n'a pas répondu à la dernière lecture : des informations peuvent manquer.":                                                   "One of our systems did not answer the last reading: some information may be missing.",
+
+	// actions
+	"Redémarrer le serveur":                      "Restart the server",
+	"Redémarrer":                                 "Restart",
+	"Redémarrer les serveurs":                    "Restart the servers",
+	"Pages supplémentaires et leurs formulaires": "Extra pages and their forms",
+	"Redémarrage en cours.":                      "Restarting.",
+	"Je veux redémarrer ce serveur maintenant":   "I want to restart this server now",
+	"Il s'arrête puis repart : les personnes connectées sont coupées un moment.":                                 "It stops then starts again: whoever is connected is cut off for a moment.",
+	"Un serveur suspendu, ou dont le service n'est pas actif, ne peut pas être redémarré ici.":                   "A suspended server, or one whose service is not active, cannot be restarted here.",
+	"Cette demande n'a pas pu être suivie jusqu'au bout. Regardez l'état de votre serveur avant de recommencer.": "This request could not be followed to its end. Look at your server before trying again.",
+	tenant.RestartSeen:         "Your server restarted.",
+	tenant.RestartNotSeen:      "Restart sent. Your server may take a few minutes to come back.",
+	tenant.RestartFailed:       "The restart could not be done. Contact us if this goes on.",
+	tenant.RestartRefused:      "This server cannot be restarted for now.",
+	tenant.ErrTooSoon.Error():  "This server was just restarted, or is about to be. Wait five minutes",
+	tenant.ErrTooOften.Error(): "Too many restarts in an hour. Wait a little, then try again",
 
 	// handovers
 	"Céder un service": "Give a service away",
@@ -352,7 +371,7 @@ var english = map[string]string{
 	"Pages":                         "Pages",
 	"Seulement ceux cochés ici":     "Only those ticked here",
 	"Tous, y compris les prochains": "All, including future ones",
-	"Un collaborateur consulte seulement : il ne peut inviter personne ni rien modifier.": "A collaborator only reads: they cannot invite anyone or change anything.",
+	"Un collaborateur consulte seulement, sauf si vous le laissez redémarrer les serveurs. Il ne peut inviter personne.": "A collaborator only reads, unless you let them restart the servers. They cannot invite anyone.",
 	"Créer l'invitation": "Create the invitation",
 	"Invitation prête pour %s. Envoyez-lui ce lien vous-même : il ne sera plus affiché, sert une fois et expire dans 7 jours.": "Invitation ready for %s. Send them this link yourself: it will not be shown again, works once and expires in 7 days.",
 	"Accès retiré, avec effet immédiat.":                                   "Access removed, effective immediately.",
@@ -379,8 +398,8 @@ var english = map[string]string{
 	"Lier":                                         "Link",
 	"Seul moyen de connexion":                      "Only way to sign in",
 	"Jetons d'API":                                 "API tokens",
-	"Pour lire vos informations depuis un programme, en lecture seule.": "To read your information from a program, read only.",
-	"Peut lire":                     "May read",
+	"Pour lire vos informations depuis un programme, ou agir si vous cochez de quoi le faire.": "To read your information from a program, or act if you tick what allows it.",
+	"Donne accès à":                 "Opens",
 	"Expire le":                     "Expires on",
 	"Révoquer":                      "Revoke",
 	"Nom du jeton":                  "Token name",

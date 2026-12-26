@@ -235,6 +235,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			loops.Go(func() { sched.Loop(ctx) })
 			if srv.Jobs != nil {
 				loops.Go(func() { srv.Jobs.Loop(ctx) })
+				loops.Go(func() { srv.WatchClientActions(ctx) })
 			}
 			if ext != nil {
 				loops.Go(func() { ext.Run(ctx) })

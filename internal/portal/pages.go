@@ -32,6 +32,7 @@ type serviceData struct {
 	Backups     bool // the access opens these sections
 	Protections bool
 	Import      bool // a server can be asked for here
+	Restart     *actionState
 }
 
 func (s *Server) service(w http.ResponseWriter, r *http.Request, v *visit) {
@@ -39,7 +40,7 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request, v *visit) {
 		// Not theirs and not existing give the same answer.
 		if sv, ok := v.view.Service(r.PathValue("id")); ok {
 			s.render(w, r, http.StatusOK, "service", v, page{Title: sv.Name, Literal: true, Nav: "services",
-				Data: serviceData{sv, v.access.Can(tenant.SecBackups), v.access.Can(tenant.SecProtections), v.set.Requests && v.access.Owner}})
+				Data: serviceData{sv, v.access.Can(tenant.SecBackups), v.access.Can(tenant.SecProtections), v.set.Requests && v.access.Owner, s.restartOf(r.Context(), v.set, v.access, sv)}})
 			return
 		}
 	}
@@ -267,6 +268,8 @@ var sectionLabels = map[string]string{
 	tenant.SecStatistics:  "Statistiques",
 	tenant.SecBackups:     "Sauvegardes",
 	tenant.SecProtections: "Protections",
+	tenant.SecRestart:     "Redémarrer les serveurs",
+	tenant.SecPages:       "Pages supplémentaires et leurs formulaires",
 }
 
 type memberRow struct {
@@ -288,10 +291,12 @@ type membersData struct {
 	Email    string
 }
 
-func sectionChoices(rights tenant.Rights) [][2]string {
+// sectionChoices is what an owner can give: to restart only where the hoster
+// allows it.
+func sectionChoices(set tenant.Settings, rights tenant.Rights) [][2]string {
 	var out [][2]string
 	for _, k := range tenant.Sections {
-		if rights.Can(k) {
+		if rights.Can(k) && (k != tenant.SecRestart || set.Restart) {
 			out = append(out, [2]string{k, sectionLabels[k]})
 		}
 	}
@@ -325,7 +330,7 @@ func (s *Server) showMembers(w http.ResponseWriter, r *http.Request, code int, v
 		}
 		return m
 	}
-	d := membersData{Services: v.list(), Sections: sectionChoices(v.access.Rights), Email: r.PostFormValue("email")}
+	d := membersData{Services: v.list(), Sections: sectionChoices(v.set, v.access.Rights), Email: r.PostFormValue("email")}
 	if problem != nil {
 		d.Error = m(problem.Error())
 	}
@@ -481,7 +486,10 @@ func (s *Server) account(w http.ResponseWriter, r *http.Request, v *visit) {
 }
 
 func (s *Server) showAccount(w http.ResponseWriter, r *http.Request, code int, v *visit, problem error) {
-	d := accountData{HasPassword: v.acc.PasswordHash != "", Factor: v.acc.HasTOTP(), CanFactor: s.canSeal(), MustFactor: v.set.SecondFactor, CodesLeft: len(v.acc.RecoveryCodes), Sections: sectionChoices(v.access.Rights), API: v.set.PublicURL + "/api/v1/services"}
+	d := accountData{HasPassword: v.acc.PasswordHash != "", Factor: v.acc.HasTOTP(), CanFactor: s.canSeal(), MustFactor: v.set.SecondFactor, CodesLeft: len(v.acc.RecoveryCodes), Sections: sectionChoices(v.set, v.access.Rights), API: v.set.PublicURL + "/api/v1/services"}
+	if len(s.extensionPages(r.Context(), v)) > 0 {
+		d.Sections = append(d.Sections, [2]string{tenant.SecPages, sectionLabels[tenant.SecPages]})
+	}
 	if problem != nil {
 		d.Error = m(problem.Error())
 	}

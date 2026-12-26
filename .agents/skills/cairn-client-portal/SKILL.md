@@ -23,7 +23,8 @@ Un processus à part (`cairn portal`), seul exposé à internet, en lecture seul
 | Demandes des clients | `internal/portal/requests.go`, `internal/tenant/request.go`, côté équipe `internal/web/transfer_requests.go` |
 | Cession d'un service à un autre client | `internal/portal/handovers.go`, `internal/tenant/handover.go`, côté équipe `internal/web/handovers.go` |
 | Pages et formulaires | `internal/portal/pages.go`, `internal/portal/templates` |
-| API client | `internal/portal/api.go` |
+| API client | `internal/portal/api.go`, `internal/portal/apiactions.go` |
+| Action d'un client | dépôt : `internal/portal/action.go` ; contrôle et exécution : `internal/web/clientaction.go` |
 | Traductions | `internal/portal/english.go` |
 | Pages d'extensions | `internal/portal/extension.go`, `internal/extension/portal.go` |
 | Droits du compte MongoDB | `deploy/mongo-portal.js`, les mêmes dans `portalRights` (`internal/store/mongostore/reach.go`) |

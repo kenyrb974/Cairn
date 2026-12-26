@@ -30,9 +30,11 @@ const (
 	SecStatistics  = "statistics"
 	SecBackups     = "backups"
 	SecProtections = "protections"
+	SecRestart     = "restart" // acts: see ActionRestart
+	SecPages       = "pages"   // of extensions, through the API; an owner has them all
 )
 
-var Sections = []string{SecServices, SecStatistics, SecBackups, SecProtections}
+var Sections = []string{SecServices, SecStatistics, SecBackups, SecProtections, SecRestart}
 
 // Account signs in to the portal. It gives nothing by itself: see Access.
 type Account struct {
@@ -218,7 +220,7 @@ func NewToken(a Access, name string, sections []string, days int, now time.Time)
 		return "", Token{}, errors.New("Pages : au moins une à cocher")
 	}
 	for _, s := range sections {
-		if !slices.Contains(Sections, s) || !a.Can(s) {
+		if s != SecPages && !slices.Contains(Sections, s) || !a.Can(s) {
 			return "", Token{}, errors.New("Impossible de donner plus que son propre accès")
 		}
 	}
@@ -281,6 +283,8 @@ type Settings struct {
 	// Handovers lets the owners give a service to another customer: see
 	// Handover.
 	Handovers bool `bson:"handovers,omitempty"`
+	// Restart lets the customers restart their servers: see ActionRestart.
+	Restart bool `bson:"restart,omitempty"`
 	// SecondFactor asks every account that signs in by password to have one.
 	// An external sign-in follows the rules of its provider.
 	SecondFactor bool `bson:"second_factor,omitempty"`

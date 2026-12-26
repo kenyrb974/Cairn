@@ -31,7 +31,7 @@ const (
 )
 
 func (s *Supervisor) watchEntries(ctx context.Context) {
-	if err := s.Portal.InterruptEntries(ctx, s.Now()); err != nil && ctx.Err() == nil {
+	if err := s.Portal.InterruptEntries(ctx, false, s.Now()); err != nil && ctx.Err() == nil {
 		s.Logf("envois des clients : %v", err)
 	}
 	var work sync.WaitGroup
@@ -45,7 +45,7 @@ func (s *Supervisor) watchEntries(ctx context.Context) {
 			return
 		case places <- struct{}{}:
 		}
-		e, err := s.Portal.TakeEntry(ctx, s.Now())
+		e, err := s.Portal.TakeEntry(ctx, false, s.Now())
 		if err == nil {
 			quiet = false
 			work.Go(func() {

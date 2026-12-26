@@ -24,9 +24,9 @@ type PortalStore interface {
 	OwnedCustomers(ctx context.Context, now time.Time) ([]string, error)
 	SavePortalPage(ctx context.Context, p tenant.Page) error
 	PortalPages(ctx context.Context, customer string) ([]tenant.Page, error)
-	TakeEntry(ctx context.Context, now time.Time) (tenant.Entry, error)
+	TakeEntry(ctx context.Context, actions bool, now time.Time) (tenant.Entry, error)
 	EndEntry(ctx context.Context, e tenant.Entry) error
-	InterruptEntries(ctx context.Context, now time.Time) error
+	InterruptEntries(ctx context.Context, actions bool, now time.Time) error
 	PrunePortalPages(ctx context.Context, keep []string, before time.Time) error
 	HostLinks(ctx context.Context) ([]store.HostLink, error)
 }

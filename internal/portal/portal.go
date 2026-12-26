@@ -81,7 +81,7 @@ type Server struct {
 	targets  *webkit.Limiter // sign-in attempts per account
 	calls    *webkit.Limiter // per API token
 	entries  *webkit.Limiter // forms of extensions, per customer
-	patience time.Duration   // for the answer to a form of an extension
+	patience time.Duration   // for the answer of the console to an entry
 	hashing  chan struct{}   // checking a password is slow on purpose
 	cache    struct {
 		sync.Mutex
@@ -154,6 +154,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /{$}", s.member("", s.home))
 	mux.HandleFunc("GET /services", s.member(tenant.SecServices, s.services))
 	mux.HandleFunc("GET /services/{id}", s.member(tenant.SecServices, s.service))
+	mux.HandleFunc("POST /services/{id}/redemarrer", s.member(tenant.SecRestart, s.serviceRestart))
 	mux.HandleFunc("GET /statistiques", s.member(tenant.SecStatistics, s.statistics))
 	mux.HandleFunc("GET /sauvegardes", s.member(tenant.SecBackups, s.backups))
 	mux.HandleFunc("GET /protections", s.member(tenant.SecProtections, s.protections))

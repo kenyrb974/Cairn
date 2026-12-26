@@ -326,6 +326,7 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	set.PublicURL, set.Support = r.PostFormValue("public_url"), r.PostFormValue("support")
 	set.Theme, set.Mode = r.PostFormValue("theme"), r.PostFormValue("mode")
 	set.Requests, set.Handovers = r.PostFormValue("requests") != "", r.PostFormValue("handovers") != ""
+	set.Restart = r.PostFormValue("restart") != ""
 	set.SecondFactor = r.PostFormValue("second_factor") != ""
 	inv, _, err := s.loadInventory(ctx)
 	if err != nil {

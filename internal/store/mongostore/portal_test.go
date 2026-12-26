@@ -321,7 +321,23 @@ func TestPortalPagesStore(t *testing.T) {
 	if n, err := s.OpenEntries(ctx, "a", now); err != nil || n != 2 {
 		t.Errorf("open: %d %v", n, err)
 	}
-	one, err := s.TakeEntry(ctx, now)
+	// Actions of Cairn are apart from the forms of extensions.
+	for i, id := range []string{"act1", "act2"} {
+		if err := s.SendEntry(ctx, tenant.Entry{ID: id, Customer: "z", Form: tenant.ActionRestart, Service: "s", State: tenant.EntryWaiting,
+			CreatedAt: now.Add(time.Duration(i-5) * time.Second), ExpiresAt: later}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if e, err := s.TakeEntry(ctx, true, now); err != nil || e.ID != "act1" || e.Service != "s" {
+		t.Errorf("action taken: %+v %v", e, err)
+	}
+	if err := s.InterruptEntries(ctx, true, now); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := s.ActionsOf(ctx, "z"); err != nil || len(list) != 2 || list[0].ID != "act2" || list[1].State != tenant.EntryFailed {
+		t.Errorf("actions: %+v %v", list, err)
+	}
+	one, err := s.TakeEntry(ctx, false, now)
 	if err != nil || one.ID != "e1" || one.Values["k"] != "typed" || one.State != tenant.EntryRunning {
 		t.Fatalf("taken: %+v %v", one, err)
 	}
@@ -332,16 +348,16 @@ func TestPortalPagesStore(t *testing.T) {
 	if e, err := s.EntryByID(ctx, "e1"); err != nil || e.State != tenant.EntryDone || e.Values != nil || e.Errors["k"] != "no" || !e.ExpiresAt.Equal(later) {
 		t.Errorf("ended: %+v %v", e, err)
 	}
-	if two, err := s.TakeEntry(ctx, now); err != nil || two.ID != "e2" {
+	if two, err := s.TakeEntry(ctx, false, now); err != nil || two.ID != "e2" {
 		t.Errorf("second: %+v %v", two, err)
 	}
-	if err := s.InterruptEntries(ctx, now); err != nil {
+	if err := s.InterruptEntries(ctx, false, now); err != nil {
 		t.Fatal(err)
 	}
-	if three, err := s.TakeEntry(ctx, now); err != nil || three.ID != "e3" {
+	if three, err := s.TakeEntry(ctx, false, now); err != nil || three.ID != "e3" {
 		t.Errorf("third: %+v %v", three, err)
 	}
-	if _, err := s.TakeEntry(ctx, now); !errors.Is(err, store.ErrNotFound) {
+	if _, err := s.TakeEntry(ctx, false, now); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("none left: %v", err)
 	}
 	for _, id := range []string{"e2", "late"} {

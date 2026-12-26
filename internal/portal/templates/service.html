@@ -12,6 +12,17 @@
   </dl>
   {{if not $s.Server}}<p class="hint">{{icon "alert"}}{{t "Nous n'avons pas de serveur rattaché de façon certaine à ce service : ses adresses et ses sauvegardes ne sont pas affichées."}}</p>{{end}}
 </section>
+{{with $s.Restart}}
+<section class="card">
+  <div class="card-head"><h2>{{t "Redémarrer le serveur"}}</h2></div>
+  {{if .Busy}}<div class="banner banner-info inline" role="status">{{icon "clock"}}<div>{{t "Redémarrage en cours."}} <a href="/services/{{$s.ID}}">{{t "Actualiser"}}</a></div></div>
+  {{else}}{{with .Last}}<div class="banner banner-{{.Tone}} inline" role="status">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>{{say .Text}}<span class="sub">{{datetime $s.Restart.At}}</span></div></div>{{end}}
+  {{if .Offered}}<form class="form" method="post" action="/services/{{$s.ID}}/redemarrer">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <label class="check"><input type="checkbox" name="confirmation" value="oui" required><span>{{t "Je veux redémarrer ce serveur maintenant"}}<span class="sub">{{t "Il s'arrête puis repart : les personnes connectées sont coupées un moment."}}</span></span></label>
+    <div class="toolbar"><button class="btn" type="submit">{{icon "refresh"}}{{t "Redémarrer"}}</button></div>
+  </form>{{else}}<p class="muted">{{t "Un serveur suspendu, ou dont le service n'est pas actif, ne peut pas être redémarré ici."}}</p>{{end}}{{end}}
+</section>{{end}}
 {{$panel := ""}}{{with $s.Server}}{{$panel = .PanelURL}}{{end}}
 {{if and $s.Server (or $panel $s.Backups $s.Protections $s.Import)}}
 <section class="card">
