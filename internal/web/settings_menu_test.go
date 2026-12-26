@@ -12,6 +12,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/distribution"
 	"github.com/kenyrb974/cairn/internal/settings"
+	"github.com/kenyrb974/cairn/internal/store"
 )
 
 // The list of package settings and the menu are the same, but for the two
@@ -19,7 +20,7 @@ import (
 func TestMenuKeys(t *testing.T) {
 	var keys []string
 	for _, g := range menu {
-		for _, it := range g.Items {
+		for _, it := range g.Pages() {
 			if it.Key != "dashboard" && it.Key != "settings" {
 				keys = append(keys, it.Key)
 			}
@@ -30,10 +31,56 @@ func TestMenuKeys(t *testing.T) {
 	}
 }
 
+// The menu has one line per subject; the other pages are tabs, and an entry
+// opens on the first page the account may read.
+func TestMenuEntries(t *testing.T) {
+	seen := map[string]bool{}
+	for _, g := range menu {
+		for _, it := range g.Pages() {
+			if seen[it.Key] || seen[it.URL] {
+				t.Errorf("%s is twice in the menu", it.Key)
+			}
+			seen[it.Key], seen[it.URL] = true, true
+		}
+	}
+	entry := func(v *viewer, label string) *navEntry {
+		for _, g := range v.Menu() {
+			for _, e := range g.Entries {
+				if e.Label == label {
+					return &e
+				}
+			}
+		}
+		return nil
+	}
+	admin := &viewer{User: store.User{Roles: []string{store.RoleAdmin}}}
+	if e := entry(admin, "Machines"); e == nil || len(e.Pages) != 4 || e.Current("infrastructure") != "page" || e.Current("logs") != "true" || e.Current("servers") != "" {
+		t.Errorf("Machines: %+v", e)
+	}
+	if got := admin.Tabs("/infra/nodes"); len(got) != 4 {
+		t.Errorf("tabs of the machines: %+v", got)
+	}
+	for _, path := range []string{"/", "/infra/sauvegardes", "/infra/nodes/x", settingsHome} {
+		if got := admin.Tabs(path); got != nil {
+			t.Errorf("%s has tabs: %+v", path, got)
+		}
+	}
+	// Only one page left: it gives its name, and has no tab.
+	accountant := &viewer{User: store.User{Roles: []string{store.RoleAccountant}}}
+	if e := entry(accountant, "Changements"); e == nil || e.URL() != "/changements" || entry(accountant, "À surveiller") != nil || accountant.Tabs("/changements") != nil {
+		t.Errorf("Changements: %+v", e)
+	}
+	admin.hidden = []string{"infrastructure"}
+	if e := entry(admin, "Machines"); e == nil || e.URL() != performancePath {
+		t.Errorf("without its first page: %+v", e)
+	}
+}
+
 func TestMenuSettings(t *testing.T) {
 	s, st, b := settingsBrowser(t)
 	const entry = `title="Ce que tu peux encore vendre sur chaque machine."`
-	if _, body := b.get("/"); !strings.Contains(body, entry) {
+	const page = "/infra/nodes" // its tabs hold the entry
+	if _, body := b.get(page); !strings.Contains(body, entry) {
 		t.Fatal("the entry is not there at first")
 	}
 	send := func(label, address string) (*http.Response, string) {
@@ -48,7 +95,7 @@ func TestMenuSettings(t *testing.T) {
 	if res, _ := send("Boutique <b>", "https://shop.example.org/a"); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("save: %d", res.StatusCode)
 	}
-	_, body := b.get("/")
+	_, body := b.get(page)
 	if strings.Contains(body, entry) || !strings.Contains(body, `<a href="https://shop.example.org/a" target="_blank" rel="noopener noreferrer">`) || !strings.Contains(body, "Boutique &lt;b&gt;") {
 		t.Error("the menu did not change")
 	}
@@ -78,7 +125,7 @@ func TestMenuSettings(t *testing.T) {
 	if res, _ := b.post(menuPath, menuPath+"/origine", url.Values{}); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("reset: %d", res.StatusCode)
 	}
-	if _, body := b.get("/"); !strings.Contains(body, "panel.example.org") || !strings.Contains(body, entry) {
+	if _, body := b.get(page); !strings.Contains(body, "panel.example.org") || !strings.Contains(body, entry) {
 		t.Error("the menu of the distribution does not apply")
 	}
 }

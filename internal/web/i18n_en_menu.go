@@ -3,10 +3,19 @@ package web
 import "maps"
 
 var menuEN = map[string]string{
-	"Menu":          "Menu",
-	"Pages du menu": "Pages of the menu",
-	"Général":       "General",
-	"Raccourcis":    "Shortcuts",
+	"Menu":                "Menu",
+	"Pages du menu":       "Pages of the menu",
+	"Général":             "General",
+	"Raccourcis":          "Shortcuts",
+	"À surveiller":        "To watch",
+	"Statut et annonces":  "Status and notices",
+	"Rentabilité et prix": "Profit and prices",
+	"Factures clients":    "Customer invoices",
+	"Paiements et banque": "Payments and bank",
+	"Outils reliés":       "Linked tools",
+	"Pages du même sujet": "Pages on the same subject",
+	"Toutes les pages":    "All pages",
+	"Tu ne sais pas où aller ? Voici à quoi sert chaque page.": "Not sure where to go? Here is what each page is for.",
 	"Décoche ce que ton équipe n'utilise pas. Une page cachée reste ouverte par son adresse et par les liens des autres pages : pour en interdire l'accès, change les rôles dans": "Untick what your team does not use. A hidden page still opens by its address and by the links of other pages: to forbid it, change the roles in",
 	"Des liens vers tes autres outils, en bas du menu, pour toute l'équipe : ta boutique, ton panel, ta documentation.":                                                           "Links to your other tools, at the bottom of the menu, for the whole team: your shop, your panel, your documentation.",
 	"Vide une ligne pour la retirer.":                     "Empty a line to remove it.",

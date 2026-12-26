@@ -196,7 +196,7 @@ go run ./cmd/cairn selfbackup restore <fichier>    # Cairn arrêté ; montre le 
 
 La page `/statut` montre l'état des composants que tu choisis (panel, facturation, nodes, VM, tunnels), leur disponibilité
 sur 90 jours, les incidents, les maintenances et les annonces. Elle est privée tant que tu ne la publies pas,
-et ne contient que les noms et textes marqués publics. Réglages dans Communication › Page de statut et Communication › Annonces et incidents.
+et ne contient que les noms et textes marqués publics. Réglages dans Clients › Statut et annonces, onglets Page de statut et Annonces et incidents.
 Ce qui est mesuré, calcul de la disponibilité et reverse proxy : [docs/STATUS.md](docs/STATUS.md).
 
 ## Espace client
@@ -252,7 +252,7 @@ Au premier lancement il crée `cairn.env.bat` : mets-y l'adresse MongoDB, le res
 `start.bat compte` crée ton compte administrateur. `start.bat demo` montre la console avec des données
 et des systèmes fictifs (comptes `demo`, `ceo`, `comptable`, `staff` et `technicien`, mot de passe `demo-cairn-2026` : un par rôle) : tu peux y tester les actions sans risque.
 
-Chaque compte a un rôle, et ne voit dans le menu que ce qui le concerne. Le serveur vérifie les mêmes droits sur chaque page et chaque action :
+Chaque compte a un rôle, et ne voit dans le menu que ce qui le concerne. Le menu a une ligne par sujet ; les pages d'un même sujet sont des onglets en haut de la page, et **Rechercher** dit à quoi sert chacune. Le serveur vérifie les mêmes droits sur chaque page et chaque action :
 
 | Partie de la console | CEO (`ceo`) | Comptable (`accountant`) | Staff (`staff`) | Technicien (`tech`) |
 |---|---|---|---|---|

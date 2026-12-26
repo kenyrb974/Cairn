@@ -15,6 +15,7 @@ résultats de recherche et reste facultatif : **n'ajoute pas de JavaScript**. Fi
    Une erreur passe par `s.fail`, un objet absent par `s.notFound`.
 3. Route dans `internal/web/web.go`, sous `/facturation`, `/infra`, `/reseau` ou `/systeme`, avec `s.space` ou `s.writer` et une permission (voir `cairn-security`).
 4. Entrée de menu dans la table `menu` de `internal/web/nav.go` : clé (celle de `Nav`), adresse, icône, nom, phrase d'explication sans jargon, permission.
+   Range-la avec les pages du même sujet : elle devient un onglet. Une nouvelle ligne du menu (`single`) est réservée à un nouveau sujet. Ajoute aussi la clé à `MenuKeys` dans `internal/settings/menu.go`, dans le même ordre.
    Le menu et la phrase sous le titre en découlent : n'ajoute pas de lien à la main dans `layout.html`.
 5. Anglais : voir plus bas.
 6. Ajoute la page à `TestEveryPageRenders`, `TestEnglishConsole` et `TestRolesOnEveryPage`, puis à `TestEmptyStore` si elle marche sans données.
