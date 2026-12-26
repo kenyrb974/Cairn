@@ -29,6 +29,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/distribution"
 	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/oidc"
 	"github.com/kenyrb974/cairn/internal/secret"
@@ -105,6 +106,10 @@ type Server struct {
 	Automations *automate.Engine
 	// GitHub publishes extensions (nil: api.github.com).
 	GitHub *extension.GitHub
+	// Jobs does the long works in the background (nil: the few that exist
+	// run while the page waits).
+	Jobs *jobs.Runner
+
 	// Assistant calls the AI provider set in the console (nil: the real ones).
 	Assistant *assistant.Client
 	// Base, when it ends, makes the actions stop at their next step: Cairn
@@ -208,6 +213,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /recherche", s.search)    // results filtered by role
 	mux.HandleFunc("GET /recherche/suggestions", s.suggest)
 	mux.HandleFunc("GET /anomalies", s.space(store.PermIssues, s.anomalies))
+	s.jobRoutes(mux)
 	mux.HandleFunc("GET "+proposalsPath, s.writer("", s.proposalsPage)) // filtered by role
 	mux.HandleFunc("POST "+proposalsPath+"/{id}/refuser", s.writer("", s.proposalRefuse))
 

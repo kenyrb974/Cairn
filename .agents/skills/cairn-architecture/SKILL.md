@@ -29,6 +29,7 @@ cairn.json (facultatif) + variables d'environnement
 | `internal/action` | plan, confirmation, exécution et relecture d'une suspension |
 | `internal/overdue` | politique des impayés : simulation, plafond, disjoncteur |
 | `internal/tasks` | tâches de `tasks.json` et rapports |
+| `internal/jobs` | opérations longues lancées par une personne : file, étapes, arrêt, reprise. Types déclarés dans `internal/web/jobs.go` |
 | `internal/expiry` | fin des domaines (RDAP) et des certificats, rappels |
 | `internal/finance` | livre, achats, cotisations, rentabilité, échéances, impayés, relevés bancaires |
 | `internal/metrics` | mesures des machines toutes les 5 minutes (`core.Meter`) et leur historique |
@@ -76,6 +77,8 @@ la traduction dans `internal/web/i18n_en.go`, la ligne dans `docs/DESIGN.md` (5.
 
 **Route d'API** : une entrée dans `apiRoutes` (`internal/web/apispec.go`) alimente à la fois le routeur et OpenAPI. Mets toujours le `Scope`.
 Page de console : voir `cairn-ui`.
+
+**Opération longue** : un `jobs.Kind` dans `Server.RegisterJobs`, avec des étapes à clé fixe. `AutoResume` seulement si refaire une étape est sans effet.
 
 **Tâche planifiée** : nom et champ dans `internal/tasks/config.go`, exécution dans `internal/tasks/builtin.go`,
 modèle dans `tasks.example.json`. Une tâche qui agit est en simulation par défaut.

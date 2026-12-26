@@ -17,6 +17,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/action"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
@@ -616,7 +617,10 @@ func (s *Server) importPayments(ctx context.Context, actor string) ([]syncOut, e
 	inv := s.Operator.Collect(ctx) // to place payments on nodes and offers
 	unpaid := map[string]error{}
 	var out []syncOut
-	results := finance.Sync(ctx, l, sources, inv, settings, time.Time{}, s.Loc)
+	var results []finance.SyncResult
+	for _, src := range sources {
+		results = append(results, s.importFrom(ctx, actor, l, src, inv, settings, func(int, int) {}))
+	}
 	if bs, ok := s.billStore(); ok {
 		unpaid = finance.SyncUnpaid(ctx, bs, sources, s.Now(), s.Loc)
 	}
@@ -625,18 +629,35 @@ func (s *Server) importPayments(ctx context.Context, actor string) ([]syncOut, e
 		if err := unpaid[r.Source]; err != nil {
 			o.UnpaidError = err.Error()
 		}
-		step := store.StepDone
 		if r.Err != nil {
-			o.Error, step = r.Err.Error(), store.StepFailed
-			s.background(func() { s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, "finance.sync", r.Source, o.Error) })
+			o.Error = r.Err.Error()
 		}
-		s.auditEvent(ctx, actor, "finance.sync", r.Source, step, fmt.Sprintf("%d ajoutées, %d déjà inscrites %s", r.Added, r.Skipped, o.Error))
 		out = append(out, o)
 	}
 	return out, nil
 }
 
+// importFrom reads the payments of one source, and logs the result.
+func (s *Server) importFrom(ctx context.Context, actor string, l *finance.Ledger, src finance.PaymentSource, inv *core.Inventory, settings *finance.Settings, seen func(done, total int)) finance.SyncResult {
+	r := finance.SyncFollowed(ctx, l, []finance.PaymentSource{src}, inv, settings, time.Time{}, s.Loc, seen)[0]
+	step, problem := store.StepDone, ""
+	if r.Err != nil {
+		step, problem = store.StepFailed, r.Err.Error()
+		if !errors.Is(context.Cause(ctx), jobs.ErrCanceled) {
+			s.background(func() {
+				s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, "finance.sync", r.Source, problem)
+			})
+		}
+	}
+	s.auditEvent(ctx, actor, "finance.sync", r.Source, step, fmt.Sprintf("%d ajoutées, %d déjà inscrites %s", r.Added, r.Skipped, problem))
+	return r
+}
+
 func (s *Server) syncPayments(w http.ResponseWriter, r *http.Request) {
+	if s.Jobs != nil {
+		s.startJob(w, r, jobImport)
+		return
+	}
 	ctx, cancel := s.detached(r)
 	defer cancel()
 	res, err := s.importPayments(ctx, viewerOf(r).Name())

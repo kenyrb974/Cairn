@@ -48,7 +48,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P2 | Plusieurs pages par extension, formulaires, webhooks entrants, traductions, permissions propres, événements entre extensions | |
 | P2 | Extension comme source de données (connecteur) | Actions approuvées |
 | P2 | Distribution : navigation, fonctions visibles, connexion externe | |
-| P2 | Tâches longues : file, progression, reprise, annulation, historique | P0 |
+| P2 | Tâches longues : file, progression, reprise, annulation, historique : fait, utilisé par l'import des paiements ; à étendre aux sauvegardes de Cairn | |
 | P2 | Budget de jetons et journal de consommation de l'assistant IA : fait, à essayer avec un vrai fournisseur | Une clé de test |
 | **P3. Transferts et automatisation** | Transferts : plan, contrôle de place, copie, vérification, bascule, retour arrière ; la source reste intacte jusqu'à la validation | Tâches longues, actions approuvées |
 | P3 | Éditeur visuel d'automatisations, runbooks, registre d'extensions, déploiement de services | Actions approuvées |

@@ -1,0 +1,22 @@
+{{define "content"}}
+<section class="card flush">
+  <header class="card-head"><h2>Opérations récentes</h2></header>
+  {{if .Data}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Opération</th><th>Demandée le</th><th>Par</th><th>Étapes</th><th>État</th></tr></thead>
+    <tbody>{{range .Data}}
+    <tr>
+      <td><a class="strong" href="/operations/{{pathEsc .ID}}">{{.Label}}</a></td>
+      <td class="small nowrap">{{datetime .CreatedAt}}</td>
+      <td>{{print .By}}</td>
+      <td>{{if .Steps}}{{.Ended}} / {{len .Steps}}{{else}}—{{end}}</td>
+      <td>{{template "jobState" .State}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  <p class="card-foot muted">Cairn garde les opérations terminées 90 jours.</p>
+  {{else}}<div class="empty">{{icon "check"}}<p>Aucune opération pour l'instant.</p></div>{{end}}
+</section>
+{{end}}
