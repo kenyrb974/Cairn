@@ -4,8 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -310,14 +315,14 @@ func TestPortalIndex(t *testing.T) {
 	if err := s.PublishPortal(ctx); err != nil {
 		t.Fatalf("no inventory: %v", err)
 	}
-	if _, err := s.PortalIndex(ctx); !errors.Is(err, store.ErrNotFound) {
+	if _, err := s.PortalCustomer(ctx, "x"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("no inventory: %v", err)
 	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	ref := func(id string) core.SourceRef { return core.SourceRef{System: "clientxcms", Instance: "main", ID: id} }
 	save := func(at time.Time, service string) {
 		t.Helper()
-		if err := s.SaveInventory(ctx, &core.Inventory{CollectedAt: at, Customers: []core.Customer{{Ref: ref("1"), Name: "Alice"}},
+		if err := s.SaveInventory(ctx, &core.Inventory{CollectedAt: at, Customers: []core.Customer{{Ref: ref("1"), Name: "Alice", Email: "alice@example.net"}},
 			Services: []core.Service{{Ref: ref("100"), CustomerID: "1", Name: service}},
 			Tunnels:  []core.Tunnel{{Ref: ref("t"), RoutesRead: true, Routes: []core.TunnelRoute{{Hostname: "play.example.org", Service: "http://10.0.0.1"}}}}}); err != nil {
 			t.Fatal(err)
@@ -325,7 +330,7 @@ func TestPortalIndex(t *testing.T) {
 	}
 	check := func(what, service string, hosts int) {
 		t.Helper()
-		ix, err := s.PortalIndex(ctx)
+		ix, err := s.PortalCustomer(ctx, ref("1").String())
 		if err != nil {
 			t.Fatalf("%s: %v", what, err)
 		}
@@ -352,7 +357,7 @@ func TestPortalIndex(t *testing.T) {
 	check("panel address saved", "new", 0)
 
 	index := s.db.Collection("portal_index")
-	if _, err := index.UpdateOne(ctx, bson.D{}, bson.D{{Key: "$set", Value: bson.D{{Key: "json", Value: `{"format":99}`}}}}); err != nil {
+	if _, err := index.UpdateMany(ctx, bson.D{}, bson.D{{Key: "$set", Value: bson.D{{Key: "json", Value: `{"format":99}`}}}}); err != nil {
 		t.Fatal(err)
 	}
 	check("written by another version", "new", 0)
@@ -363,7 +368,201 @@ func TestPortalIndex(t *testing.T) {
 	if err := s.PublishPortal(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := s.Count(ctx, "portal_index"); err != nil || n != 1 {
+	if n, err := s.Count(ctx, "portal_index"); err != nil || n != 2 { // Alice, and all of them
 		t.Errorf("published: %d, %v", n, err)
+	}
+}
+
+// TestPortalPerCustomer: what the portal reads for one customer holds nothing
+// of another, whoever writes and in any order.
+func TestPortalPerCustomer(t *testing.T) {
+	uri := os.Getenv("CAIRN_TEST_MONGO_URI")
+	if uri == "" || os.Getenv("CAIRN_TEST_MONGO_DB") != "" {
+		t.Skip("CAIRN_TEST_MONGO_URI not set, or a single database allowed")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	s, err := Open(ctx, Options{URI: uri, Database: fmt.Sprintf("cairn_test_%d", time.Now().UnixNano())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = s.db.Drop(ctx)
+		_ = s.Close(ctx)
+	}()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	ref := func(id string) core.SourceRef { return core.SourceRef{System: "clientxcms", Instance: "main", ID: id} }
+	save := func(at time.Time, names ...string) {
+		t.Helper()
+		inv := &core.Inventory{CollectedAt: at}
+		for _, n := range names {
+			inv.Customers = append(inv.Customers, core.Customer{Ref: ref(n), Name: n, Email: n[:3] + "@example.net"})
+			inv.Services = append(inv.Services, core.Service{Ref: ref("s-" + n), CustomerID: n, Name: "service of " + n})
+		}
+		if err := s.SaveInventory(ctx, inv); err != nil {
+			t.Fatal(err)
+		}
+	}
+	has := func(what, n string, want bool) {
+		t.Helper()
+		ix, err := s.PortalCustomer(ctx, ref(n).String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := ix.MarshalJSON()
+		for _, other := range []string{"alice", "bob", "eve-1", "eve-2"} {
+			if strings.Contains(string(raw), other) != (want && other == n) {
+				t.Errorf("%s: %s reads %s", what, n, raw)
+			}
+		}
+	}
+	email := func(address, want string) {
+		t.Helper()
+		if want != "" {
+			want = ref(want).String()
+		}
+		if got, err := s.PortalCustomerByEmail(ctx, address); err != nil || got != want {
+			t.Errorf("%s: %q, %v", address, got, err)
+		}
+	}
+	save(now, "alice", "bob", "eve-1", "eve-2")
+	has("saved", "alice", true)
+	has("saved", "bob", true)
+	has("never seen", "carol", false)
+	email("BOB@example.net ", "bob")
+	email("eve@example.net", "") // two customers
+	email("carol@example.net", "")
+	email("", "")
+
+	save(now.Add(time.Minute), "alice", "eve-1")
+	has("left", "bob", false)
+	email("bob@example.net", "")
+	email("eve@example.net", "eve-1")
+	save(now, "bob", "alice") // a slow console
+	has("an older inventory", "bob", false)
+	has("an older inventory", "eve-1", true)
+
+	// Several at once: the last inventory stays whole.
+	var all sync.WaitGroup
+	for range 6 {
+		all.Go(func() {
+			if err := s.PublishPortal(ctx); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	all.Wait()
+	has("published by several", "alice", true)
+	has("published by several", "eve-1", true)
+
+	// Back to an older console: it writes the whole index alone, and what is
+	// left of the customers is not believed.
+	inv := &core.Inventory{CollectedAt: now.Add(time.Hour), Customers: []core.Customer{{Ref: ref("bob"), Name: "bob", Email: "bob@example.net"}}}
+	d, err := pack(inv.CollectedAt, tenant.NewIndex(inv, nil, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Collection("portal_index").ReplaceOne(ctx, by("_id", portalIndexID), d); err != nil {
+		t.Fatal(err)
+	}
+	has("older console", "alice", false)
+	has("older console", "bob", true)
+	email("bob@example.net", "bob")
+}
+
+// TestPortalRights: the rights checked at startup are those that
+// deploy/mongo-portal.js gives.
+func TestPortalRights(t *testing.T) {
+	js, err := os.ReadFile("../../../deploy/mongo-portal.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]string{}
+	for _, m := range regexp.MustCompile(`(?m)^  on\((.+)\),$`).FindAllStringSubmatch(string(js), -1) {
+		var words []string
+		for w := range strings.SplitSeq(m[1], ",") {
+			words = append(words, strings.Trim(w, ` "`))
+		}
+		got[words[0]] = words[1:]
+	}
+	if !reflect.DeepEqual(got, portalRights) {
+		t.Errorf("script %v\n  code %v", got, portalRights)
+	}
+}
+
+func TestPortalReach(t *testing.T) {
+	uri := os.Getenv("CAIRN_TEST_MONGO_URI")
+	if uri == "" || os.Getenv("CAIRN_TEST_MONGO_DB") != "" || strings.Contains(uri, "@") {
+		t.Skip("needs CAIRN_TEST_MONGO_URI, on a server that lets anyone create accounts")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	name := fmt.Sprintf("cairn_test_%d", time.Now().UnixNano())
+	s, err := Open(ctx, Options{URI: uri, Database: name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = s.db.RunCommand(ctx, bson.D{{Key: "dropAllUsersFromDatabase", Value: 1}}).Err()
+		_ = s.db.RunCommand(ctx, bson.D{{Key: "dropAllRolesFromDatabase", Value: 1}}).Err()
+		_ = s.db.Drop(ctx)
+		_ = s.Close(ctx)
+	}()
+	if r, err := s.PortalReach(ctx); err != nil || !r.Open {
+		t.Errorf("no account: %+v, %v", r, err)
+	}
+	narrow := bson.A{}
+	for coll, actions := range portalRights {
+		narrow = append(narrow, bson.D{{Key: "resource", Value: bson.D{{Key: "db", Value: name}, {Key: "collection", Value: coll}}}, {Key: "actions", Value: actions}})
+	}
+	on := func(coll, action string) bson.D {
+		return bson.D{{Key: "resource", Value: bson.D{{Key: "db", Value: name}, {Key: "collection", Value: coll}}}, {Key: "actions", Value: bson.A{action}}}
+	}
+	for i, tc := range []struct {
+		what  string
+		more  bson.A
+		roles bson.A
+		want  Reach
+	}{
+		{what: "as the script makes it"},
+		{what: "as an older script", more: bson.A{on("inventories", "find")}, want: Reach{Inventories: true}},
+		{what: "one more collection", more: bson.A{on("ledger", "find")}, want: Reach{Extra: []string{"find on ledger"}}},
+		{what: "one more action", more: bson.A{on("audit", "find")}, want: Reach{Extra: []string{"find on audit"}}},
+		{what: "another database", roles: bson.A{bson.D{{Key: "role", Value: "read"}, {Key: "db", Value: "other"}}}},
+		{what: "read and write", roles: bson.A{"readWrite"}},
+		{what: "administrator", roles: bson.A{bson.D{{Key: "role", Value: "root"}, {Key: "db", Value: "admin"}}}},
+	} {
+		id := fmt.Sprint("u", i)
+		if err := s.db.RunCommand(ctx, bson.D{{Key: "createRole", Value: id}, {Key: "privileges", Value: append(slices.Clone(narrow), tc.more...)}, {Key: "roles", Value: bson.A{}}}).Err(); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.db.RunCommand(ctx, bson.D{{Key: "createUser", Value: id}, {Key: "pwd", Value: "p"}, {Key: "roles", Value: append(bson.A{id}, tc.roles...)}}).Err(); err != nil {
+			t.Fatal(err)
+		}
+		u, err := url.Parse(uri)
+		if err != nil {
+			t.Fatal(err)
+		}
+		u.User, u.Path = url.UserPassword(id, "p"), "/"+name
+		p, err := Open(ctx, Options{URI: u.String(), Database: name, Portal: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := p.accountReach(ctx)
+		if err != nil || r.Open {
+			t.Errorf("%s: %+v, %v", tc.what, r, err)
+		}
+		if len(tc.roles) > 0 {
+			if len(r.Extra) == 0 {
+				t.Errorf("%s: nothing found", tc.what)
+			}
+		} else if !reflect.DeepEqual(r, tc.want) {
+			t.Errorf("%s: %+v", tc.what, r)
+		}
+		// This server lets anyone in: narrow rights do not hide it.
+		if r, err := p.PortalReach(ctx); err != nil || len(tc.roles)+len(tc.more) == 0 && !r.Open {
+			t.Errorf("%s: not enforced, yet %+v, %v", tc.what, r, err)
+		}
+		_ = p.Close(ctx)
 	}
 }

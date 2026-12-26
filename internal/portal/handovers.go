@@ -150,7 +150,7 @@ func (s *Server) offered(r *http.Request, v *visit) (h tenant.Handover, err erro
 	if !ok || !a.Owner || a.Customer != h.From {
 		return h, store.ErrNotFound
 	}
-	ix, err := s.index(r.Context())
+	ix, err := s.index(r.Context(), a.Customer)
 	if err != nil {
 		return h, err
 	}

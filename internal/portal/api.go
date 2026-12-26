@@ -226,7 +226,7 @@ func (s *Server) call(r *http.Request, raw string) (*apiCall, int, error) {
 		return nil, http.StatusUnauthorized, nil
 	}
 	c := &apiCall{access: t.Narrow(a)}
-	ix, err := s.index(ctx)
+	ix, err := s.index(ctx, c.access.Customer)
 	if err != nil {
 		return nil, 0, err
 	}

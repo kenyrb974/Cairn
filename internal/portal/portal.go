@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"maps"
 	"net/http"
 	"runtime/debug"
 	"slices"
@@ -39,10 +40,12 @@ var templates embed.FS
 // Store is all the portal can do with the database.
 type Store interface {
 	tenant.Store
-	// PortalIndex is what the console prepared of the last inventory. The
-	// portal never reads the inventory itself. store.ErrNotFound when there
-	// is none yet.
-	PortalIndex(ctx context.Context) (*tenant.Index, error)
+	// PortalCustomer is what the console prepared of the last inventory for
+	// one customer. The portal never reads the inventory itself, nor all the
+	// customers at once. store.ErrNotFound when there is none yet.
+	PortalCustomer(ctx context.Context, customer string) (*tenant.Index, error)
+	// PortalCustomerByEmail: "" when no customer, or several, have it.
+	PortalCustomerByEmail(ctx context.Context, email string) (string, error)
 	StatusPage(ctx context.Context) (status.Page, error)
 	Notices(ctx context.Context) ([]status.Notice, error)
 	AppendAudit(ctx context.Context, e store.AuditEvent) error
@@ -80,12 +83,17 @@ type Server struct {
 	hashing  chan struct{}   // checking a password is slow on purpose
 	cache    struct {
 		sync.Mutex
-		ix    *tenant.Index
-		until time.Time
+		m map[string]cachedIndex // by customer
 	}
 }
 
+type cachedIndex struct {
+	ix    *tenant.Index
+	until time.Time
+}
+
 const (
+	maxCached    = 1000
 	indexTTL     = 15 * time.Second
 	maxFormBytes = 64 << 10
 )
@@ -354,12 +362,12 @@ func (s *Server) load(ctx context.Context, v *visit) error {
 	}
 	i := max(0, slices.IndexFunc(v.accesses, func(a tenant.Access) bool { return a.ID == v.sess.access }))
 	v.access = v.accesses[i]
-	ix, err := s.index(ctx)
-	if err != nil {
-		return err
-	}
 	for _, a := range v.accesses {
 		sp := space{ID: a.ID, Current: a.ID == v.access.ID}
+		ix, err := s.index(ctx, a.Customer)
+		if err != nil {
+			return err
+		}
 		view, err := ix.View(a, now)
 		if err == nil {
 			sp.Name = view.Name
@@ -374,25 +382,35 @@ func (s *Server) load(ctx context.Context, v *visit) error {
 	return nil
 }
 
-// index reads what the console prepared, at most once per indexTTL.
-func (s *Server) index(ctx context.Context) (*tenant.Index, error) {
+// index reads what the console prepared for a customer, at most once per
+// indexTTL.
+func (s *Server) index(ctx context.Context, customer string) (*tenant.Index, error) {
+	now := s.Now()
 	s.cache.Lock()
-	defer s.cache.Unlock()
-	if s.cache.ix != nil && s.Now().Before(s.cache.until) {
-		return s.cache.ix, nil
+	c, ok := s.cache.m[customer]
+	s.cache.Unlock()
+	if ok && now.Before(c.until) {
+		return c.ix, nil
 	}
-	// One visitor leaving must not fail the read for the others.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	ix, err := s.Store.PortalIndex(ctx)
+	ix, err := s.Store.PortalCustomer(ctx, customer)
 	if errors.Is(err, store.ErrNotFound) {
 		ix, err = &tenant.Index{}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	s.cache.ix, s.cache.until = ix, s.Now().Add(indexTTL)
-	return s.cache.ix, nil
+	s.cache.Lock()
+	defer s.cache.Unlock()
+	if len(s.cache.m) >= maxCached {
+		maps.DeleteFunc(s.cache.m, func(_ string, c cachedIndex) bool { return !now.Before(c.until) })
+	}
+	if s.cache.m == nil || len(s.cache.m) >= maxCached {
+		s.cache.m = map[string]cachedIndex{}
+	}
+	s.cache.m[customer] = cachedIndex{ix, now.Add(indexTTL)}
+	return ix, nil
 }
 
 // audit writes to the same log as the console. Customers are named by

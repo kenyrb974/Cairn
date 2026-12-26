@@ -42,8 +42,24 @@ func (s *Store) HostLinks(context.Context) ([]store.HostLink, error) {
 	return slices.Clone(s.hostLinks), nil
 }
 
-// PortalIndex goes through JSON, as in a database.
-func (s *Store) PortalIndex(ctx context.Context) (*tenant.Index, error) {
+func (s *Store) PortalCustomer(ctx context.Context, customer string) (*tenant.Index, error) {
+	ix, err := s.portalIndex(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return ix.Of(customer), nil
+}
+
+func (s *Store) PortalCustomerByEmail(ctx context.Context, email string) (string, error) {
+	ix, err := s.portalIndex(ctx)
+	if err != nil {
+		return "", err
+	}
+	return ix.CustomerByEmail(email), nil
+}
+
+// portalIndex goes through JSON, as in a database.
+func (s *Store) portalIndex(ctx context.Context) (*tenant.Index, error) {
 	inv, err := s.LatestInventory(ctx)
 	if err != nil {
 		return nil, err

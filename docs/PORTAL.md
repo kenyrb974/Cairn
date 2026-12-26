@@ -28,7 +28,7 @@ lui seul est exposé à internet, la console reste privée.
    ```
 
    Sans fichier `cairn.json`, cette adresse suffit (base `cairn`).
-   Sans `CAIRN_PORTAL_MONGO_URI`, il prend le compte de la console et le signale au démarrage : à éviter en production.
+   Pour un essai sur ta machine, sans `-tls-proxy`, il accepte aussi le compte de la console et dit ce qu'il faudra corriger.
 4. Mets un reverse proxy avec TLS devant lui, comme pour la console ([INSTALL.md](INSTALL.md#reverse-proxy-et-tls)), avec un autre nom,
    par exemple `clients.example.com` vers `127.0.0.1:8081`. Il doit transmettre `Host` et `X-Forwarded-For`.
    Pour tout garder sous un seul nom, avec la console sur `/admin` : [INSTALL.md](INSTALL.md#une-seule-adresse--espace-client-à-la-racine-console-sur-admin).
@@ -43,6 +43,18 @@ docker compose -f deploy/compose.yaml up -d
 docker compose -f deploy/compose.yaml exec mongo sh -c 'mongosh "mongodb://root:$MONGO_INITDB_ROOT_PASSWORD@localhost/admin" /mongo-portal.js'
 docker compose -f deploy/compose.yaml --profile portal up -d
 ```
+
+### Ce que Cairn refuse en production
+
+Avec `-tls-proxy`, un certificat ou une adresse du réseau, l'espace client **ne démarre pas** si une faille chez lui ouvrirait la console :
+
+- son compte MongoDB peut faire plus que celui de `deploy/mongo-portal.js` ;
+- MongoDB ne contrôle pas les mots de passe (`authorization` désactivé) ;
+- `CAIRN_SECRET_KEY` ou `CAIRN_MONGO_URI`, qui sont à la console, est dans son environnement ;
+- il peut lire `cairn.key` : donne-lui son propre compte système et son propre dossier.
+
+Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis respectent ces règles. Le temps d'une réparation,
+`-allow-unsafe` le laisse démarrer et garde les avertissements dans son journal.
 
 ## Ce que voit un client
 
@@ -159,6 +171,9 @@ environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas 
 3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index` et de `portal_pages`, l'usage de `portal_sessions`, de `portal_requests` et de `portal_handovers`,
    et perd la lecture des inventaires entiers.
 
+**Depuis la v0.1.0** : l'espace client refuse maintenant de démarrer avec des réglages dangereux ([la liste](#ce-que-cairn-refuse-en-production)).
+Vérifie-les avant de le mettre à jour. La console enregistre aussi un document par client : rien à relancer.
+
 Sans l'étape 3, l'espace client marche encore, mais son compte lit toujours l'inventaire de tous les clients. Les pages d'extensions
 manquent alors si `portal_pages` n'était pas permis, et un redémarrage déconnecte les clients si `portal_sessions` ne l'était pas. Le journal
 de `cairn portal` le dit. Les demandes et les cessions donnent une erreur : relance le script avant
@@ -170,8 +185,9 @@ avant de la démarrer. Aucune donnée n'est perdue.
 ## Isolation
 
 - Le compte MongoDB de l'espace client ne lit pas l'inventaire. À chaque lecture, la console enregistre à part (`portal_index`) les services de
-  chaque client, sans machine, adresse privée, lieu de stockage, tunnel ni adresse e-mail en clair. Ce document couvre tous les clients :
-  la séparation entre eux est faite par le programme, comme ci-dessous.
+  chaque client, sans machine, adresse privée, lieu de stockage, tunnel ni adresse e-mail en clair. Chaque client a son
+  document, et une page ne charge que celui du client connecté : une erreur dans une page ne peut pas montrer ce qui n'a pas été lu.
+  Le compte MongoDB, lui, peut lire tous ces documents : MongoDB n'a pas de droit par document.
 - À chaque requête, le serveur relit le compte et l'accès dans la base, puis ne prépare que les services de ce client.
   Un retrait vaut dès la requête suivante. Un service d'un autre client répond comme un service qui n'existe pas (404).
 - Un service appartient au client dont il porte le **numéro** dans la facturation. Un inventaire lu par un Cairn plus ancien n'a pas ce

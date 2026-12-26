@@ -42,6 +42,7 @@ func portalSetup(flags *flag.FlagSet) func(Env) error {
 	tlsProxy := flags.Bool("tls-proxy", false, "a reverse proxy in front of the portal terminates TLS: allow plain HTTP on a network address, mark cookies Secure and read the visitor's address from X-Forwarded-For")
 	tz := flags.String("tz", "Europe/Paris", "time zone used to display dates")
 	lang := flags.String("lang", "fr", "language when the browser asks for neither: fr or en")
+	unsafe := flags.Bool("allow-unsafe", false, "serve the network although the check of docs/PORTAL.md found the portal too close to the secrets of the console; for the time of a repair")
 	return func(env Env) error {
 		useTLS := *certFile != "" || *keyFile != ""
 		switch {
@@ -81,14 +82,16 @@ func portalSetup(flags *flag.FlagSet) func(Env) error {
 		if err != nil {
 			return err
 		}
-		if env.Getenv(config.PortalURIEnv) == "" {
-			logf("%s n'est pas défini : l'espace client utilise le compte MongoDB de la console, qui peut tout lire. Voir deploy/mongo-portal.js", config.PortalURIEnv)
-		}
 		st, closeStore, err := openPortalStore(env, sc)
 		if err != nil {
 			return err
 		}
 		defer closeStore()
+		host, _, _ := net.SplitHostPort(*listen)
+		public := useTLS || *tlsProxy || !isLoopback(host)
+		if err := portalSafety(env, *path, st, public && !*unsafe, logf); err != nil {
+			return err
+		}
 
 		srv := &portal.Server{Store: st, Loc: loc, Version: Version, Lang: *lang, BehindTLSProxy: *tlsProxy, Box: portalBox(env, *path), Logf: logf,
 			Brand: liveBrand(dist, st, logf), Defaults: dist.Portal()}

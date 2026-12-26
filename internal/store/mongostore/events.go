@@ -3,6 +3,7 @@ package mongostore
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -25,16 +26,19 @@ func (s *Store) QueueEvents(ctx context.Context, list []store.ExtensionEvent) er
 		return nil
 	}
 	_, err := s.events().InsertMany(ctx, list, options.InsertMany().SetOrdered(false))
+	if onlyDuplicates(err) { // some that were already known
+		return nil
+	}
+	return err
+}
+
+// onlyDuplicates: everything was written but what is already in place.
+func onlyDuplicates(err error) bool {
 	var bulk mongo.BulkWriteException
 	if !errors.As(err, &bulk) || bulk.WriteConcernError != nil {
-		return err
+		return false
 	}
-	for _, e := range bulk.WriteErrors {
-		if !mongo.IsDuplicateKeyError(e) {
-			return err
-		}
-	}
-	return nil // only some that were already known
+	return !slices.ContainsFunc(bulk.WriteErrors, func(e mongo.BulkWriteError) bool { return !mongo.IsDuplicateKeyError(e) })
 }
 
 func (s *Store) TrimEvents(ctx context.Context, ext, state string, keep int) (int, error) {

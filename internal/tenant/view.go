@@ -234,6 +234,54 @@ var ErrNoCustomer = errors.New("customer not in the inventory")
 // systems of the hoster.
 func ID(ref string) string { return Hash("service|" + ref)[:16] }
 
+// Of keeps one customer and what is theirs. The portal only ever holds this:
+// a mistake in a page cannot show what was never read. Without the customer,
+// it is empty but for its date.
+func (ix *Index) Of(customer string) *Index {
+	out := &Index{d: indexData{Format: indexFormat, At: ix.d.At, Partial: ix.d.Partial}}
+	for _, c := range ix.d.Customers {
+		if c.Ref == customer {
+			out.d.Customers = append(out.d.Customers, c)
+		}
+	}
+	for _, s := range ix.d.Services {
+		if s.Customer == customer {
+			out.d.Services = append(out.d.Services, s)
+		}
+	}
+	return out
+}
+
+// Part is what is stored for one customer.
+type Part struct {
+	Customer string
+	Email    string // see EmailKey
+	Index    *Index
+}
+
+// Split cuts the index into one part per customer.
+func (ix *Index) Split() []Part {
+	at := make(map[string]*Index, len(ix.d.Customers))
+	parts := make([]Part, 0, len(ix.d.Customers))
+	for _, c := range ix.d.Customers {
+		if at[c.Ref] != nil {
+			continue
+		}
+		p := &Index{d: indexData{Format: indexFormat, At: ix.d.At, Partial: ix.d.Partial, Customers: []indexCustomer{c}}}
+		at[c.Ref] = p
+		parts = append(parts, Part{Customer: c.Ref, Email: c.Email, Index: p})
+	}
+	for _, s := range ix.d.Services {
+		if p := at[s.Customer]; p != nil {
+			p.d.Services = append(p.d.Services, s)
+		}
+	}
+	return parts
+}
+
+// EmailKey is what an address is compared by. "" for no address.
+func EmailKey(email string) string { return emailHash(email) }
+
 // View returns what an access opens. The caller has checked, on this very
 // request, that the access is valid.
 func (ix *Index) View(a Access, now time.Time) (*View, error) {
