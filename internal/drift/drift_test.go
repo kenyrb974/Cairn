@@ -2,6 +2,8 @@ package drift
 
 import (
 	"net/netip"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/kenyrb974/cairn/internal/core"
@@ -158,5 +160,39 @@ func TestD10PanelNodeOnStoppedVM(t *testing.T) {
 	}
 	if len(d10) != 1 || d10[0].Node.ID != "1" || d10[0].Server.ID != "100" {
 		t.Fatalf("D10 = %+v", d10)
+	}
+}
+
+func TestDisks(t *testing.T) {
+	worn := func(v int) *int { return &v }
+	node := func(name string, h *core.Hardware) core.Node {
+		return core.Node{Ref: core.SourceRef{System: "proxmox", Instance: "pve", ID: name}, Name: name, Hardware: h}
+	}
+	inv := &core.Inventory{Sources: []core.SourceInfo{{Name: "pve", Kind: core.KindHypervisor, OK: true}}, Nodes: []core.Node{
+		node("a", &core.Hardware{DisksRead: true, Disks: []core.Disk{
+			{Path: "/dev/sda", Health: core.DiskFailing, Serial: "SECRET1", Worn: worn(95)}, {Path: "/dev/sdb", Health: core.DiskFailing},
+			{Path: "/dev/sdc", Health: core.DiskOK, Worn: worn(89)}, {Path: "/dev/sdd"}}}),
+		{Ref: core.SourceRef{System: "pterodactyl", Instance: "eu", ID: "1"}}}} // a panel says nothing of its disks
+	var got []string
+	r := Analyze(inv)
+	for _, f := range r.Findings {
+		got = append(got, f.Code+f.Disk)
+		if strings.Contains(f.Message, "SECRET1") {
+			t.Error("the serial number is in a message")
+		}
+	}
+	slices.Sort(got)
+	if want := []string{"D16/dev/sda", "D16/dev/sdb", "D17/dev/sda"}; !slices.Equal(got, want) {
+		t.Errorf("got %v", got)
+	}
+	skipped := func(r *Report) bool {
+		return slices.ContainsFunc(r.NotEvaluated, func(s Skipped) bool { return s.Code == "D16" })
+	}
+	if skipped(r) {
+		t.Error("everything was read")
+	}
+	inv.Nodes = append(inv.Nodes, node("b", nil))
+	if !skipped(Analyze(inv)) {
+		t.Error("b was not read")
 	}
 }

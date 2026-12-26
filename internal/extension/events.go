@@ -261,6 +261,9 @@ func driftKey(f drift.Finding, i protocol.Issue) string {
 	if f.Address != "" {
 		k += "\x00" + f.Address
 	}
+	if f.Disk != "" {
+		k += "\x00" + f.Disk
+	}
 	if i.Target == "" && f.Source == "" {
 		k += "\x00" + f.Message
 	}

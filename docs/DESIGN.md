@@ -193,6 +193,8 @@ Part de l'inventaire et applique des règles simples, chacune avec un code stabl
 | `D13` | Source de sauvegarde sans sauvegarde réussie plus récente que son `max_age` | moyenne |
 | `D14` | Deux serveurs sur la même adresse et le même port, ou deux clients différents sur la même adresse, dans une plage inscrite dans la console | haute |
 | `D15` | Adresse réservée, utilisée par autre chose que le client ou la machine prévus | moyenne |
+| `D16` | Disque d'un hôte Proxmox qui s'annonce en panne (SMART) | haute |
+| `D17` | SSD d'un hôte Proxmox usé à 90 % ou plus | moyenne |
 
 Une règle dont une source a échoué est marquée « non évaluée ». Sortie en tableau ou en JSON, et code de sortie non nul s'il existe un écart de gravité haute (utile en tâche planifiée).
 
@@ -385,6 +387,7 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
 - **D37. Machines à surveiller** (26/12/2026) : `metrics.Watcher` lit les mesures et signale un processeur, une mémoire ou un disque à 90 %, et un disque plein dans 30 jours. Une seule règle sert à la page, à l'API et aux alertes (`capacity`). Fin de l'alerte à 85 % ou 45 jours, pour ne pas la répéter autour du seuil. Le rythme d'un disque est la médiane des pentes entre ses moyennes quotidiennes, que ne fausse ni un nettoyage ni une copie isolée. La mémoire d'une VM est exclue : l'hyperviseur compte le cache de l'invité comme utilisé. Une machine muette n'est ni saturée ni guérie. Les seuils se règlent dans la console (`usage_limits`), pour toutes les machines à la fois ; zéro arrête la surveillance, et la fin d'une alerte se déduit du seuil.
 - **D38. Mesures des serveurs de panel** (26/12/2026) : l'API client ne les donne qu'un serveur à la fois et limite les demandes par compte. L'adaptateur les espace, en fait 180 par passage, à tour de rôle au-delà, et laisse un node en panne jusqu'au passage suivant. Sans clé client, rien n'est demandé. Ces serveurs n'envoient pas d'alerte : un client qui utilise tout ce qu'il a acheté n'est pas une panne. Pas de lecture directe de Wings : il faudrait un accès à chaque node.
 - **D39. Dépendances et incidents** (26/12/2026) : la carte se calcule à chaque affichage depuis l'inventaire (hôte, VM, node de panel, serveurs), sans rien enregistrer ni deviner : un node est sous sa VM si une seule porte son nom (`core.NodeVM`). Un incident garde les références des machines que la personne a laissées cochées (`Notice.Machines`) ; Cairn propose, il ne déclare jamais seul. Ces références restent dans la console, même quand l'incident est public.
+- **D40. Matériel et disques** (26/12/2026) : Proxmox donne le processeur, la mémoire, et la santé et l'usure des disques avec le rôle `PVEAuditor` déjà demandé. Cairn les lit donc par l'API, sans agent, à chaque inventaire : deux appels par hôte allumé, 20 secondes au plus en tout, et un refus n'empêche pas l'inventaire. Un agent ne se justifie plus que pour les températures et les machines sans Proxmox. Le numéro de série reste dans l'inventaire et la page de la machine : ni les anomalies ni les alertes ne le citent.
 
 Notes techniques sur les adaptateurs :
 

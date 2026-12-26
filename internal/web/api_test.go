@@ -78,7 +78,7 @@ func TestAPIEveryRoute(t *testing.T) {
 		"/api/v1/services?status=active":             4,
 		"/api/v1/services?link=none":                 2,
 		"/api/v1/servers?state=suspended":            1,
-		"/api/v1/drift?severity=high":                4,
+		"/api/v1/drift?severity=high":                5,
 		"/api/v1/backups?state=failed":               2,
 		"/api/v1/backups/coverage?state=stale":       3,
 		"/api/v1/vms?state=template":                 1,

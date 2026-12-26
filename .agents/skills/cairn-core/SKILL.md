@@ -14,7 +14,7 @@ description: Comprendre Cairn, le lancer en démonstration sans système réel, 
 - **Lien** : service relié à un serveur. *Sûr* (`mapping`, `external_id`, `server_hint`) ou *probable* (`email+name`), ce dernier étant interdit pour une action.
 - **Extension** : programme isolé ajouté à Cairn, qui lit ce que l'administrateur a approuvé (`cairn-extension-development`).
 - **Distribution** : dossier (nom, logo, extensions, réglages par défaut) désigné par `CAIRN_DISTRIBUTION` (`docs/DISTRIBUTION.md`).
-- **Écart** : anomalie avec un code stable, `D01` à `D15`. Liste : `cairn drift -rules`.
+- **Écart** : anomalie avec un code stable, `D01` à `D17`. Liste : `cairn drift -rules`.
 
 ## Lancer sans aucun système réel
 

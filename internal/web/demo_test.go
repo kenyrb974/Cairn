@@ -17,6 +17,8 @@ import (
 // demoNow is a fixed clock: the pages show "December 2026" in tests.
 var demoNow = time.Date(2026, 12, 13, 18, 30, 0, 0, time.UTC)
 
+func worn(v int) *int { return &v }
+
 func ref(system, instance, id string) core.SourceRef {
 	return core.SourceRef{System: system, Instance: instance, ID: id}
 }
@@ -81,7 +83,10 @@ func demoInventory() *core.Inventory {
 				Resources: &core.Resources{MemoryTotal: 64 << 10, MemoryLimit: 64 << 10, MemorySold: 58 << 10, DiskTotal: 900 << 10, DiskLimit: 900 << 10, DiskSold: 610 << 10}},
 			{Ref: pt("2"), Name: "eu2", FQDN: "eu2.nodes.example.net", AllocationsTotal: 60, AllocationsUsed: 21,
 				Resources: &core.Resources{MemoryTotal: 128 << 10, MemoryLimit: 128 << 10, MemorySold: 76 << 10, DiskTotal: 1800 << 10, DiskLimit: 1800 << 10, DiskSold: 420 << 10, Unlimited: 1}},
-			{Ref: ref("proxmox", "pve", "pve1"), Name: "pve1", Status: "online"},
+			{Ref: ref("proxmox", "pve", "pve1"), Name: "pve1", Status: "online", Hardware: &core.Hardware{CPU: "AMD EPYC 7302P 16-Core Processor", Sockets: 1, Threads: 32, Memory: 128 << 30, System: "Proxmox VE 8.4.1", DisksRead: true, Disks: []core.Disk{
+				{Path: "/dev/nvme0n1", Model: "SAMSUNG MZQL2960HCJR", Serial: "S64FNE0R000001", Type: "nvme", Size: 960197124096, Health: core.DiskOK, Worn: worn(12)},
+				{Path: "/dev/nvme1n1", Model: "SAMSUNG MZQL2960HCJR", Serial: "S64FNE0R000002", Type: "nvme", Size: 960197124096, Health: core.DiskOK, Worn: worn(91)},
+				{Path: "/dev/sda", Model: "ST8000NM000A", Serial: "WKD00001", Type: "hdd", Size: 8001563222016, Health: core.DiskFailing}}}},
 		},
 		VMs: []core.VM{
 			{Ref: ref("proxmox", "pve", "100"), Name: "eu1", Kind: "qemu", NodeName: "pve1", Status: "running"},

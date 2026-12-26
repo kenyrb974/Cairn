@@ -728,6 +728,8 @@ var ruleTextFR = map[string]string{
 	"D13": "Source de sauvegarde sans sauvegarde assez récente",
 	"D14": "Deux serveurs, services ou machines sur la même adresse",
 	"D15": "Adresse réservée, utilisée par autre chose que prévu",
+	"D16": "Disque d'un hôte qui s'annonce en panne",
+	"D17": "SSD d'un hôte usé à 90 % ou plus",
 }
 
 // RuleText is the French text of an anomaly's code, "" when unknown.
