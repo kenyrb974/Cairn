@@ -294,6 +294,11 @@ func (c *container) start(p *Process, s Spec) error {
 		return err
 	}
 	var env []uint16
+	// Windows replaces them by folders of the container, and refuses to start
+	// a program that has none.
+	for _, k := range []string{"LOCALAPPDATA", "TEMP", "TMP"} {
+		p.cmd.Env = append(p.cmd.Env, k+"="+s.Dir)
+	}
 	for _, e := range p.cmd.Env {
 		if strings.IndexByte(e, 0) >= 0 {
 			return errors.New("variable d'environnement invalide")
