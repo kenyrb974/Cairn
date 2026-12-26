@@ -167,7 +167,7 @@ code {
   color: var(--text-2);
   font-weight: 450;
 }
-.nav a.nav-sub { padding-left: 34px; }
+.nav a.nav-sub { padding-left: 46px; }
 .nav a.nav-sub .icon { display: none; }
 .nav a .icon { color: var(--muted); }
 .nav a:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
