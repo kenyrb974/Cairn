@@ -30,6 +30,7 @@ type session struct {
 	alerts    *bucket
 	events    *bucket    // sent to other extensions
 	hooks     *bucket    // received from other programs
+	starts    *bucket    // long works
 	storage   sync.Mutex // one write at a time, to count the quota
 	asking    sync.Mutex // one proposal at a time, to count them
 }

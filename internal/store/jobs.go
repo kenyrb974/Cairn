@@ -32,6 +32,12 @@ type Job struct {
 	CancelBy  string     `json:"cancel_by,omitempty" bson:"cancel_by,omitempty"`
 	Cuts      int        `json:"cuts,omitempty" bson:"cuts,omitempty"` // times it was found running after a crash
 	Error     string     `json:"error,omitempty" bson:"error,omitempty"`
+
+	// Of an extension only.
+	Extension string   `json:"extension,omitempty" bson:"extension,omitempty"`
+	Title     string   `json:"title,omitempty" bson:"title,omitempty"` // as its manifest says it
+	Needs     []string `json:"needs,omitempty" bson:"needs,omitempty"` // console permissions, all of them, to see it
+	Args      string   `json:"-" bson:"args,omitempty"`                // JSON, for the extension
 }
 
 // Open: waiting or running.

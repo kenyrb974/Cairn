@@ -79,6 +79,41 @@ func main() {
 		Tasks: map[string]func(context.Context, *sdk.Cairn) error{
 			"tick": func(ctx context.Context, c *sdk.Cairn) error { return c.Set(ctx, "ticked", true) },
 		},
+		Jobs: map[string]func(context.Context, *sdk.Cairn, *sdk.Job) error{
+			"copy": func(ctx context.Context, c *sdk.Cairn, j *sdk.Job) error {
+				var n int
+				if err := j.Decode(&n); err != nil {
+					return err
+				}
+				if n < 0 {
+					return errors.New("the other side refused")
+				}
+				for i := range n {
+					j.Progress(ctx, i, n)
+				}
+				j.Finish(ctx, n, n, fmt.Sprintf("%d copied", n))
+				return nil
+			},
+			"wait": func(ctx context.Context, c *sdk.Cairn, j *sdk.Job) error {
+				_ = c.Set(ctx, "began:"+j.Key, true)
+				<-ctx.Done()
+				_ = c.Set(context.WithoutCancel(ctx), "tidied:"+j.Key, true)
+				return ctx.Err()
+			},
+			"fragile": func(ctx context.Context, c *sdk.Cairn, j *sdk.Job) error { // resumable
+				if j.Attempt == 1 {
+					time.Sleep(200 * time.Millisecond) // the page that started it answers first
+					os.Exit(6)
+				}
+				j.Finish(ctx, 1, 1, fmt.Sprintf("attempt %d", j.Attempt))
+				return nil
+			},
+			"brittle": func(ctx context.Context, c *sdk.Cairn, j *sdk.Job) error {
+				time.Sleep(200 * time.Millisecond)
+				os.Exit(6)
+				return nil
+			},
+		},
 		API: func(ctx context.Context, c *sdk.Cairn, p protocol.APIParams) (any, error) {
 			if p.Path != "hello" {
 				return nil, sdk.ErrNotFound

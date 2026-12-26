@@ -5,6 +5,7 @@
 <section class="card">
   <header class="card-head"><h2>Avancement</h2>{{template "jobState" $d.State}}</header>
   <dl class="facts">
+    {{if $d.Extension}}<div><dt>Travail</dt><dd>{{print $d.Label}}</dd></div>{{end}}
     <div><dt>Demandée par</dt><dd>{{print $d.By}}</dd></div>
     <div><dt>Demandée le</dt><dd>{{datetime $d.CreatedAt}}</dd></div>
     {{with $d.StartedAt}}<div><dt>Commencée le</dt><dd>{{datetime .}}</dd></div>{{end}}
@@ -15,7 +16,7 @@
   {{with $d.About}}<p><a href="{{.}}">Voir le transfert</a></p>{{end}}
   {{if and $d.CanAct (or $d.Open $d.CanResume)}}<div class="toolbar">
     {{if $d.Open}}{{if $d.CancelBy}}<span class="muted">Arrêt en cours</span>{{else}}<form method="post" action="/operations/{{pathEsc $d.ID}}/arreter"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost" type="submit">Arrêter</button></form>{{end}}{{end}}
-    {{if $d.CanResume}}<form method="post" action="/operations/{{pathEsc $d.ID}}/reprendre"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn" type="submit">{{icon "refresh"}}Reprendre ce qui manque</button></form>{{end}}
+    {{if $d.CanResume}}<form method="post" action="/operations/{{pathEsc $d.ID}}/reprendre"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn" type="submit">{{icon "refresh"}}{{if $d.Extension}}Relancer{{else}}Reprendre ce qui manque{{end}}</button></form>{{end}}
   </div>{{end}}
   {{if $d.Open}}<p class="hint">{{icon "clock"}}La page se met à jour toute seule, et tu peux la quitter : l'opération continue.</p>{{end}}
 </section>
@@ -29,7 +30,7 @@
     <tr>
       <td><span class="strong">{{.Label}}</span>{{with .About}}<span class="sub">{{print .}}</span>{{end}}</td>
       <td>{{template "jobState" .State}}</td>
-      <td class="wrap">{{if eq (print .State) "failed"}}{{print .Note}}{{else}}{{.Note}}{{end}}</td>
+      <td class="wrap">{{if or $d.Extension (eq (print .State) "failed")}}{{print .Note}}{{else}}{{.Note}}{{end}}</td>
     </tr>{{end}}
     </tbody>
   </table>

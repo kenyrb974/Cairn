@@ -34,6 +34,7 @@ const (
 	PermBackups   = "inventory:provide-backups"
 	PermDomains   = "inventory:provide-domains"
 	PermPublish   = "events:publish"
+	PermJobs      = "jobs:run"
 
 	netPrefix = "network:" // network:api.example.com
 )
@@ -59,6 +60,7 @@ var permInfos = []PermInfo{
 	{PermWebhook, "Recevoir des messages d'autres logiciels, à une adresse secrète que tu crées", true},
 	{PermAlerts, "Envoyer des alertes sur les canaux de Cairn", false},
 	{PermTasks, "Travailler à intervalle régulier", false},
+	{PermJobs, "Lancer des travaux longs en arrière-plan, un à la fois. Ils se suivent et s'arrêtent dans Opérations", false},
 	{PermPage, "Afficher une page dans la console", false},
 	{PermWidget, "Afficher un bloc sur le tableau de bord", false},
 	{PermForm, "Mettre des formulaires dans ses pages, et recevoir ce que ton équipe y écrit", true},

@@ -309,6 +309,30 @@
         }
       }
     },
+    "jobs": {
+      "type": "array",
+      "description": "Long works it may start, seen and stopped in the operations of the console; needs jobs:run.",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "label"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "resume": {
+            "type": "boolean",
+            "description": "Run it again by itself after a restart in the middle. Only for a work that does nothing twice."
+          }
+        }
+      }
+    },
     "rights": {
       "type": "array",
       "description": "What not everyone of the team may do in the extension. An administrator gives each to roles; needs ui:page.",

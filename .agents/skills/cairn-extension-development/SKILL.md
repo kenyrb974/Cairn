@@ -15,6 +15,7 @@ des lignes JSON-RPC 2.0 sur l'entrée et la sortie standard (contrat `v1`). Elle
 | Lire un nouveau panel, une facturation, un DNS | adaptateur (`cairn-adapter-development`) : une extension ne peut pas encore être une source |
 | Page, bloc du tableau de bord, réponse d'API, réaction à un événement, travail régulier | extension |
 | Page pour les clients, dans l'espace client | extension avec `portal:page`, un programme lancé par client |
+| Import, export, rapport : plus de quelques secondes | extension avec `jobs:run`, suivie dans « Opérations » |
 | Faire suspendre, réactiver ou redémarrer | extension avec `actions:propose` : elle demande, une personne fait l'action |
 | Agir seule sur un système, lire la comptabilité ou les comptes | impossible par extension : aucune permission n'existe |
 | Outil externe qui interroge Cairn | API `/api/v1` (`cairn-core`) |
@@ -72,6 +73,7 @@ ne l'affiche pas et ne la mets pas dans un dépôt. Publier une version sur GitH
 | Événements, file dans la base | `internal/extension/events.go`, `internal/store/events.go` |
 | Contrôle des pages et des droits de qui regarde | `internal/extension/view.go`, `internal/web/extensions.go` |
 | Formulaires | `internal/extension/form.go`, `extensionForm` dans `internal/web/extensions.go` |
+| Travaux longs | `internal/extension/job.go`, `jobRow` dans `internal/web/jobs.go` |
 | Webhooks et événements entre extensions | `internal/extension/hook.go`, `extensionHook` dans `internal/web/extensions.go` |
 | Traductions du manifeste | `internal/extension/translate.go` |
 | Page d'un client, dans l'espace client | `internal/extension/portal.go`, `internal/portal/extension.go` |

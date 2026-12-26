@@ -23,6 +23,7 @@ func main() {
 		Start:   x.start,
 		Event:   x.event,
 		Tasks:   map[string]func(context.Context, *sdk.Cairn) error{"check": x.check},
+		Jobs:    map[string]func(context.Context, *sdk.Cairn, *sdk.Job) error{"report": report},
 		Page:    x.page,
 		Form:    x.form,
 		Webhook: x.webhook,
@@ -176,6 +177,10 @@ func (x *example) home(ctx context.Context, c *sdk.Cairn, p protocol.PageParams)
 	if suspended > 0 {
 		tone = "warn"
 	}
+	last, err := lastReport(ctx, c, p)
+	if err != nil {
+		return nil, err
+	}
 	return &protocol.View{Title: text(p, "Exemple", "Example"), Blocks: []protocol.Block{
 		{Type: "text", Text: c.Config("greeting") + text(p, " ! Cette page vient d'une extension.", "! This page comes from an extension.")},
 		{Type: "stats", Stats: []protocol.Stat{
@@ -188,7 +193,63 @@ func (x *example) home(ctx context.Context, c *sdk.Cairn, p protocol.PageParams)
 		}},
 		{Type: "heading", Text: text(p, "Serveurs", "Servers")},
 		{Type: "table", Columns: []string{text(p, "Nom", "Name"), text(p, "Référence", "Reference"), text(p, "État", "State")}, Rows: rows},
+		{Type: "heading", Text: text(p, "Rapport", "Report")},
+		{Type: "text", Text: last},
+		{Type: "form", Form: &protocol.Form{Name: "report", Button: text(p, "Lancer le rapport", "Start the report"), Fields: []protocol.Field{
+			{Name: "which", Label: text(p, "Serveurs", "Servers"), Type: protocol.FieldSelect, Required: true, Options: []protocol.Option{
+				{Value: "all", Label: text(p, "Tous", "All")}, {Value: "suspended", Label: text(p, "Suspendus", "Suspended")}}}}}},
 	}}, nil
+}
+
+// --- a long work -----------------------------------------------------------------------
+
+type reportArgs struct {
+	Which string `json:"which"`
+	Lang  string `json:"lang"`
+}
+
+// report goes through the servers one by one. It is seen and stopped in the
+// operations of the console. It only reads, so it may be run again: the
+// manifest says "resume".
+func report(ctx context.Context, c *sdk.Cairn, j *sdk.Job) error {
+	var a reportArgs
+	if err := j.Decode(&a); err != nil {
+		return err
+	}
+	servers, err := c.Servers(ctx)
+	if err != nil {
+		return err
+	}
+	found, addresses := 0, 0
+	for i, s := range servers {
+		if err := ctx.Err(); err != nil { // someone stopped it
+			return err
+		}
+		if a.Which == "all" || s.Suspended {
+			found, addresses = found+1, addresses+len(s.IPs)
+		}
+		j.Progress(ctx, i, len(servers))
+	}
+	j.Finish(ctx, len(servers), len(servers), fmt.Sprintf(text(protocol.PageParams{Lang: a.Lang}, "%d serveurs, %d adresses", "%d servers, %d addresses"), found, addresses))
+	return nil
+}
+
+func lastReport(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (string, error) {
+	list, err := c.Jobs(ctx)
+	if err != nil {
+		return "", err
+	}
+	if len(list) == 0 {
+		return text(p, "Aucun rapport pour l'instant.", "No report yet."), nil
+	}
+	switch last := list[0]; last.State {
+	case "done":
+		return last.Note, nil
+	case "queued", "running":
+		return text(p, "En cours.", "Under way."), nil
+	default:
+		return text(p, "Le dernier rapport n'est pas allé au bout.", "The last report did not finish."), nil
+	}
 }
 
 // --- a second page, with a form ------------------------------------------------------
@@ -241,6 +302,12 @@ func (x *example) form(ctx context.Context, c *sdk.Cairn, p protocol.FormParams)
 			return nil, err
 		}
 		return &protocol.FormResult{Message: text(lang, "Notes effacées.", "Notes deleted.")}, nil
+	}
+	if p.Form == "report" {
+		if _, err := c.StartJob(ctx, "report", p.Values["which"], reportArgs{p.Values["which"], p.Lang}); err != nil {
+			return nil, err
+		}
+		return &protocol.FormResult{Message: text(lang, "Rapport lancé. Il se suit dans Opérations.", "Report started. Follow it in Operations.")}, nil
 	}
 	n := note{p.Values["about"], p.Values["text"], p.Values["until"]}
 	if len(n.Text) < 3 {
