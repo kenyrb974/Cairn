@@ -237,8 +237,9 @@ func collectedNote(ctx context.Context, s *Supervisor, id string) (string, error
 		}
 		p.Servers, p.Nodes = append(p.Servers, got.Servers...), append(p.Nodes, got.Nodes...)
 		p.Backups, p.Zones = append(p.Backups, got.Backups...), append(p.Zones, got.Zones...)
+		p.Customers, p.Services = append(p.Customers, got.Customers...), append(p.Services, got.Services...)
 	}
-	return fmt.Sprintf("%d serveur(s), %d machine(s), %d sauvegarde(s), %d domaine(s)", len(p.Servers), len(p.Nodes), len(p.Backups), len(p.Zones)), nil
+	return fmt.Sprintf("%d serveur(s), %d machine(s), %d sauvegarde(s), %d domaine(s), %d client(s), %d service(s)", len(p.Servers), len(p.Nodes), len(p.Backups), len(p.Zones), len(p.Customers), len(p.Services)), nil
 }
 
 // tryAlerts keeps the alerts instead of sending them.

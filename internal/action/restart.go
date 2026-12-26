@@ -41,7 +41,7 @@ func NewRestart(ctx context.Context, inv *core.Inventory, serverRef string, reso
 	if ref == nil {
 		return nil, fmt.Errorf("%w: %s", ErrNoServer, serverRef)
 	}
-	panel, ok := panelOf(*ref, resolve).(PowerPanel)
+	panel, ok := adapterOf(*ref, resolve).(PowerPanel)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrNotCapable, ref.Instance)
 	}

@@ -72,7 +72,11 @@ func NewIndex(inv *core.Inventory, manual map[string]string, panels []Panel) *In
 	}
 	ix := &Index{d: indexData{Format: indexFormat, At: inv.CollectedAt, Partial: len(inv.Errors) > 0}}
 	for _, c := range inv.Customers {
-		ix.d.Customers = append(ix.d.Customers, indexCustomer{Ref: c.Ref.String(), Name: firstOf(c.Name, c.Email), Email: emailHash(c.Email)})
+		email := emailHash(c.Email)
+		if c.Ref.System == core.SystemExtension {
+			email = "" // an extension must not choose who signs in: invited only
+		}
+		ix.d.Customers = append(ix.d.Customers, indexCustomer{Ref: c.Ref.String(), Name: firstOf(c.Name, c.Email), Email: email})
 	}
 	for _, s := range inv.Services {
 		if owner := src.owner(s); owner != "" {

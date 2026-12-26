@@ -13,7 +13,7 @@
       {{with $s.Note}}<div><dt>Note</dt><dd class="wrap">{{print .}}</dd></div>{{end}}
       {{else}}
       <div><dt>Panel attendu</dt><dd>{{system $s.PanelType}}</dd></div>
-      <div><dt>Serveur indiqué par l'extension</dt><dd class="mono">{{dash $s.ServerHint}}</dd></div>
+      <div><dt>Serveur indiqué par l'extension</dt><dd class="mono">{{dash (or $s.ServerHint $s.ServerRef)}}</dd></div>
       {{end}}
       <div><dt>IP</dt><dd class="mono">{{ips $s.IPs}}</dd></div>
       {{if $.Viewer.CanRead "finance"}}<div><dt>Encaissé</dt><dd>{{money $d.Paid}}</dd></div>{{end}}

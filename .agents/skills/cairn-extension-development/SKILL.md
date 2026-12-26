@@ -12,7 +12,8 @@ des lignes JSON-RPC 2.0 sur l'entrée et la sortie standard (contrat `v1`). Elle
 
 | Besoin | Voie |
 |---|---|
-| Lire un nouveau panel, une facturation, un DNS | adaptateur (`cairn-adapter-development`) : une extension ne peut pas encore être une source |
+| Relier un nouveau panel, une facturation, un DNS, sans toucher au code de Cairn | extension avec `inventory:provide…` et un `Connector` (serveurs, sauvegardes, domaines, clients, services) |
+| Le même, avec paiements, factures ou transfert de fichiers | adaptateur (`cairn-adapter-development`) |
 | Page, bloc du tableau de bord, réponse d'API, réaction à un événement, travail régulier | extension |
 | Page pour les clients, dans l'espace client | extension avec `portal:page`, un programme lancé par client |
 | Commande à taper sur le serveur | extension avec `cli:command`, un programme lancé par commande |

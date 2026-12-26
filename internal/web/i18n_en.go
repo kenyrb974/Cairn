@@ -254,6 +254,7 @@ var catalogEN = map[string]string{
 	"Faible":                                  "Low",
 	"Saisie manuelle":                         "Manual entry",
 	"Hyperviseur":                             "Hypervisor",
+	"Donné par une extension":                 "Given by an extension",
 	"Correspondance manuelle":                 "Manual mapping",
 	"Extension de facturation":                "Billing extension",
 	"Probable (email + nom)":                  "Probable (email + name)",

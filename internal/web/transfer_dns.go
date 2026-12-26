@@ -50,7 +50,13 @@ func (s *Server) movableRecords(ctx context.Context, inv *core.Inventory, t stor
 }
 
 func (s *Server) recordEditor(ref core.SourceRef) (core.RecordEditor, bool) {
-	if s.Operator == nil || ref.System == core.SystemExtension {
+	if ref.System == core.SystemExtension {
+		if s.Running == nil {
+			return nil, false
+		}
+		return s.Running.Records(ref.Instance)
+	}
+	if s.Operator == nil {
 		return nil, false
 	}
 	a, _ := s.Operator.Adapter(ref.Instance)
@@ -227,10 +233,11 @@ func (s *Server) setRecord(ctx context.Context, t *store.Transfer, i int, by, st
 		return editor.SetRecord(ctx, x.Zone, ref.ID, from, to)
 	})
 	var refused *httpx.StatusError
+	var no *core.Refusal
 	switch {
 	case err == nil:
 		x.State = done
-	case state == store.RecordAsked && (errors.Is(err, core.ErrRecordChanged) || errors.As(err, &refused)):
+	case state == store.RecordAsked && (errors.Is(err, core.ErrRecordChanged) || errors.As(err, &refused) || errors.As(err, &no)):
 		t.Records = slices.Delete(t.Records, i, i+1) // surely not written
 	default:
 		return err

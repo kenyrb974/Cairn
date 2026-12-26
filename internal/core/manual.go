@@ -72,6 +72,12 @@ func WithManual(inv *Inventory, m Manual) *Inventory {
 	for _, s := range out.Servers {
 		servers[s.Ref.String()] = s.Ref
 	}
+	typed := map[string]bool{}
+	for _, s := range m.Services {
+		typed[s.HostRef] = true
+	}
+	// What a person typed wins over what an extension says.
+	out.Links = slices.DeleteFunc(out.Links, func(l Link) bool { return l.Method == LinkExtension && typed[l.Server.String()] })
 	for _, l := range out.Links {
 		delete(servers, l.Server.String())
 	}

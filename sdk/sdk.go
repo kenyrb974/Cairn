@@ -60,9 +60,9 @@ type Extension struct {
 	// per sending: two people may send the same form.
 	Form func(ctx context.Context, c *Cairn, p protocol.FormParams) (*protocol.FormResult, error)
 	// Collect lists what another system holds, for the inventory: servers and
-	// machines, backups, domains. Return an error rather than an incomplete list.
+	// machines, backups, domains, customers and services. Return an error rather than an incomplete list.
 	Collect func(ctx context.Context, c *Cairn) (*protocol.Collected, error)
-	// Connector acts on the servers Collect brings, and measures them.
+	// Connector acts on what Collect brings, and measures the servers.
 	Connector Connector
 	// Webhook receives a message of another program. After an error that
 	// program is told to try again: the same message may come twice.
@@ -98,6 +98,17 @@ type Connector struct {
 	// Link gives an https address to download a backup, for five minutes at least.
 	Link  func(ctx context.Context, c *Cairn, server, backup string) (url string, err error)
 	Usage func(ctx context.Context, c *Cairn) ([]protocol.Usage, error)
+
+	// SetRecord makes a DNS record of Collect lead to p.To. Refuse when it no
+	// longer leads to p.From. Cairn calls Collect again to check. It needs
+	// domains:write.
+	SetRecord func(ctx context.Context, c *Cairn, p protocol.RecordParams) error
+
+	// The services of Collect, with services:suspend. Service gives the status
+	// as it is now: Cairn reads it after each order.
+	Service   func(ctx context.Context, c *Cairn, service string) (status string, err error)
+	Suspend   func(ctx context.Context, c *Cairn, service string) error
+	Unsuspend func(ctx context.Context, c *Cairn, service string) error
 }
 
 // Refused is the error of an order that was refused before anything was done.
@@ -107,6 +118,31 @@ func Refused(format string, args ...any) error {
 
 func (k *Connector) dispatch(ctx context.Context, c *Cairn, m *protocol.Message) (any, error) {
 	unknown := &protocol.Error{Code: protocol.CodeUnknownMethod, Message: "not handled by this extension: " + m.Method}
+	switch m.Method {
+	case protocol.MethodRecordSet:
+		var p protocol.RecordParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, err
+		}
+		if k.SetRecord == nil {
+			return nil, unknown
+		}
+		return struct{}{}, k.SetRecord(ctx, c, p)
+	case protocol.MethodService, protocol.MethodSuspend, protocol.MethodUnsuspend:
+		var p protocol.ServiceParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, err
+		}
+		order := map[string]func(context.Context, *Cairn, string) error{protocol.MethodSuspend: k.Suspend, protocol.MethodUnsuspend: k.Unsuspend}[m.Method]
+		switch {
+		case order != nil:
+			return struct{}{}, order(ctx, c, p.Service)
+		case m.Method == protocol.MethodService && k.Service != nil:
+			status, err := k.Service(ctx, c, p.Service)
+			return protocol.ServiceState{Status: status}, err
+		}
+		return nil, unknown
+	}
 	var p protocol.BackupParams // holds ServerParams
 	if err := json.Unmarshal(m.Params, &p); err != nil {
 		return nil, err
@@ -339,7 +375,8 @@ func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message,
 			err = errors.New("Collect returned nothing")
 		}
 		return got, err
-	case protocol.MethodState, protocol.MethodRestart, protocol.MethodBackupMake, protocol.MethodBackupBack, protocol.MethodBackupLink, protocol.MethodUsage:
+	case protocol.MethodState, protocol.MethodRestart, protocol.MethodBackupMake, protocol.MethodBackupBack, protocol.MethodBackupLink, protocol.MethodUsage,
+		protocol.MethodRecordSet, protocol.MethodService, protocol.MethodSuspend, protocol.MethodUnsuspend:
 		return e.Connector.dispatch(ctx, c, m)
 	case protocol.MethodWebhook:
 		var p protocol.WebhookParams

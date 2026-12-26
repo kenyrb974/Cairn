@@ -122,7 +122,7 @@ func (s *Server) plan(ctx context.Context, op action.Op, ref string) (*action.Pl
 		return nil, errNoOperator
 	}
 	inv := s.Operator.Collect(ctx)
-	return action.NewPlan(inv, op, ref, s.Operator.Adapter)
+	return action.NewPlan(inv, op, ref, s.adapter)
 }
 
 // runAction plans again from the live sources and runs. confirmServer is

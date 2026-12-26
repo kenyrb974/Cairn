@@ -4,8 +4,10 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/brand"
+	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/tenant"
 )
 
@@ -65,5 +67,28 @@ func TestThemesWithDefaults(t *testing.T) {
 	mine.Corners = 12
 	if s := (tenant.Settings{Themes: []brand.ThemeFile{mine}}).With(d); len(s.Themes) != 1 || s.Themes[0] != mine {
 		t.Errorf("the console must win: %+v", s.Themes)
+	}
+}
+
+// An extension does not choose who signs in: its customers are only invited,
+// and it cannot blur the address of a real one.
+func TestExtensionCustomerHasNoAddress(t *testing.T) {
+	ref := func(system, instance, id string) core.SourceRef {
+		return core.SourceRef{System: system, Instance: instance, ID: id}
+	}
+	real, theirs := ref("clientxcms", "main", "1"), ref(core.SystemExtension, "com.example.x/billing", "1")
+	inv := &core.Inventory{Customers: []core.Customer{{Ref: theirs, Email: "alice@example.net"}, {Ref: real, Email: "alice@example.net"}, {Ref: ref(core.SystemExtension, "com.example.x/billing", "2"), Email: "bob@example.net"}},
+		Services: []core.Service{{Ref: ref(core.SystemExtension, "com.example.x/billing", "9"), CustomerID: "1", CustomerEmail: "alice@example.net", Name: "game", Status: core.StatusActive}}}
+	ix := tenant.NewIndex(inv, nil, nil)
+	if got := ix.CustomerByEmail("alice@example.net"); got != real.String() {
+		t.Errorf("alice: %q", got)
+	}
+	if got := ix.CustomerByEmail("bob@example.net"); got != "" {
+		t.Errorf("bob: %q", got)
+	}
+	for customer, want := range map[string]int{real.String(): 0, theirs.String(): 1} {
+		if v, err := ix.View(tenant.Access{Customer: customer, Rights: tenant.OwnerRights()}, time.Now()); err != nil || len(v.Services) != want {
+			t.Errorf("%s: %+v, %v", customer, v, err)
+		}
 	}
 }

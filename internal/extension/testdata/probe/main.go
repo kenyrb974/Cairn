@@ -134,6 +134,8 @@ func main() {
 				return nil, errors.New("system down")
 			case "connector":
 				return brought(), nil
+			case "shop":
+				return shop(), nil
 			case "collect-more":
 				return &protocol.Collected{BackupMaxAgeHours: 200,
 					Backups: []protocol.CollectedBackup{{ID: "b1", Name: "daily", Status: "ok", CreatedAt: time.Now().Add(-time.Hour), VMID: "100"}},

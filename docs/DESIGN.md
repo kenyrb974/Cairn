@@ -467,6 +467,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
   Elle perd ce que seul `cairn web` tient (alertes, événements, travaux, propositions). Écarté : des commandes au premier niveau (`cairn boutique`), qu'une version de Cairn pourrait prendre un jour.
 - **D93. Thèmes ajoutés à l'espace client** (26/12/2026) : un thème est une liste de couleurs que Cairn vérifie et écrit lui-même, jamais du CSS : il ne peut ni cacher un texte, ni appeler un autre site. Le contraste est contrôlé à l'ajout, avec les mêmes règles que les thèmes de Cairn.
   Il est copié dans les réglages de l'espace client, qu'il vienne d'un fichier ou d'une extension : l'espace client ne lit toujours rien des extensions, ses droits MongoDB ne changent pas, et ce que voient les clients ne change que si une personne le demande. Écarté : des feuilles de style libres, et des thèmes pour la console, dont les couleurs portent un sens.
+- **D94. Facturation et DNS apportés par une extension** (26/12/2026) : une extension peut lister des clients et des services, les suspendre sur ordre d'une personne, et changer où mène un enregistrement DNS qu'elle a listé. Cairn garde le même chemin que pour ses adaptateurs : intention écrite avant, un seul ordre, relecture.
+  Ce qu'elle dit ne suffit jamais à toucher ce qui n'est pas à elle. Relier ses services aux serveurs des panels est une permission à part, et ne prend qu'un serveur libre ; ses adresses e-mail n'ouvrent pas l'espace client ; la suspension automatique des impayés l'ignore. Écarté : les paiements et les factures, qui entrent dans un livre en ajout seul.
 
 Notes techniques sur les adaptateurs :
 

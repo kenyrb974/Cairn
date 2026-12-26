@@ -310,6 +310,8 @@ func linkLabel(method string) string {
 		return "external_id"
 	case core.LinkServerHint:
 		return "Extension de facturation"
+	case core.LinkExtension:
+		return "Donné par une extension"
 	case core.LinkProbable:
 		return "Probable (email + nom)"
 	}

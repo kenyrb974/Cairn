@@ -67,7 +67,7 @@ const (
 	MethodWidget     = "widget"      // -> View
 	MethodForm       = "form"        // FormParams -> FormResult; sent once, never again
 	MethodAPI        = "api"         // APIParams -> any JSON
-	MethodCollect    = "collect"     // -> Collected; needs inventory:provide, -backups or -domains
+	MethodCollect    = "collect"     // -> Collected; needs inventory:provide, -backups, -domains or -billing
 	MethodWebhook    = "webhook"     // WebhookParams; an error makes the sender try again
 	MethodPortal     = "portal"      // PortalParams -> View, links only to the pages of the manifest
 	MethodPortalForm = "portal.form" // PortalFormParams -> FormResult
@@ -83,6 +83,12 @@ const (
 	MethodBackupMake = "backup.make"    // BackupParams -> MadeBackup, at its end. This and the next ones need servers:backups
 	MethodBackupBack = "backup.restore" // BackupParams; answers at its end, the server may stay stopped
 	MethodBackupLink = "backup.link"    // BackupParams -> BackupLink
+
+	// About the domains and the services Collect brings.
+	MethodRecordSet = "record.set"        // RecordParams; needs domains:write
+	MethodService   = "service.state"     // ServiceParams -> ServiceState; this and the next ones need services:suspend
+	MethodSuspend   = "service.suspend"   // ServiceParams
+	MethodUnsuspend = "service.unsuspend" // ServiceParams
 )
 
 // Methods the extension calls on Cairn.
@@ -519,13 +525,16 @@ type InventoryListResult struct {
 
 // Collected is everything the extension reads in its system: what is missing
 // has disappeared. Answer an error rather than a part. Servers and machines
-// need inventory:provide, backups inventory:provide-backups, and zones
-// inventory:provide-domains.
+// need inventory:provide, backups inventory:provide-backups, zones
+// inventory:provide-domains, customers and services inventory:provide-billing.
 type Collected struct {
 	Servers []CollectedServer `json:"servers"`
 	Nodes   []CollectedNode   `json:"nodes"`
 	Backups []CollectedBackup `json:"backups,omitempty"`
 	Zones   []CollectedZone   `json:"zones,omitempty"`
+	// Customers and Services come from a billing system.
+	Customers []CollectedCustomer `json:"customers,omitempty"`
+	Services  []CollectedService  `json:"services,omitempty"`
 	// BackupMaxAgeHours is how old the newest backup may be before Cairn
 	// reports it; 48 when it is 0.
 	BackupMaxAgeHours int `json:"backup_max_age_hours,omitempty"`
@@ -600,6 +609,55 @@ type CollectedBackup struct {
 	ServerID  string    `json:"server_id,omitempty"` // CollectedServer.ID
 	Server    string    `json:"server,omitempty"`    // Server.Ref, of another system
 	VMID      string    `json:"vmid,omitempty"`      // Proxmox number
+}
+
+// CollectedCustomer is a customer of a billing system.
+type CollectedCustomer struct {
+	ID    string `json:"id"`
+	Name  string `json:"name,omitempty"`
+	Email string `json:"email,omitempty"`
+}
+
+// CollectedService is what a customer pays for.
+type CollectedService struct {
+	ID         string    `json:"id"`
+	CustomerID string    `json:"customer_id"` // CollectedCustomer.ID
+	Name       string    `json:"name"`
+	Product    string    `json:"product,omitempty"`
+	Status     string    `json:"status"` // active, suspended, expired, cancelled, pending
+	DueDate    time.Time `json:"due_date,omitzero"`
+	CreatedAt  time.Time `json:"created_at,omitzero"`
+	// One of these two at most. ServerID is a CollectedServer.ID; Server is a
+	// Server.Ref of another system, and needs inventory:link. Without them, an
+	// administrator links the service by hand.
+	ServerID string   `json:"server_id,omitempty"`
+	Server   string   `json:"server,omitempty"`
+	IPs      []string `json:"ips,omitempty"` // given to this service alone
+}
+
+// ServiceParams names a service by its CollectedService.ID.
+type ServiceParams struct {
+	Service string `json:"service"`
+}
+
+// ServiceState is what the billing system says now, never a remembered answer.
+type ServiceState struct {
+	Status string `json:"status"` // as CollectedService.Status
+}
+
+// RecordParams changes where a record leads, and nothing else of it.
+type RecordParams struct {
+	Record string       `json:"record"` // CollectedRecord.ID
+	Zone   string       `json:"zone"`
+	Type   string       `json:"type"`
+	Name   string       `json:"name"`
+	From   RecordTarget `json:"from"` // what Cairn read just before
+	To     RecordTarget `json:"to"`
+}
+
+type RecordTarget struct {
+	Value string `json:"value"`
+	Port  uint16 `json:"port,omitempty"` // SRV
 }
 
 // CollectedZone is a domain name with its records.
