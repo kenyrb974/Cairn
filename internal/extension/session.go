@@ -11,6 +11,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/extension/sandbox"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
@@ -20,7 +21,9 @@ type session struct {
 	m         *Manifest
 	proc      *sandbox.Process
 	conn      *conn
-	customer  string // the only one it knows, when it draws their page
+	customer  string                      // the only one it knows, when it draws their page
+	view      atomic.Pointer[tenant.View] // what this customer has
+	acting    atomic.Bool                 // it handles a form of theirs
 	granted   []string
 	config    map[string]string
 	tokenHash [sha256.Size]byte
@@ -28,10 +31,9 @@ type session struct {
 	cut       atomic.Bool // because an administrator said so
 	ready     atomic.Bool
 	alerts    *bucket
-	events    *bucket    // sent to other extensions
-	hooks     *bucket    // received from other programs
-	starts    *bucket    // long works
-	asking    sync.Mutex // one proposal at a time, to count them
+	events    *bucket // sent to other extensions
+	hooks     *bucket // received from other programs
+	starts    *bucket // long works
 }
 
 // explain adds what is known about the end of the program.

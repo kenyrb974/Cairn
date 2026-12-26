@@ -12,6 +12,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/extension"
+	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
 )
@@ -167,4 +168,89 @@ func TestProposalsEnd(t *testing.T) {
 	now := s.Now()
 	s.Now = func() time.Time { return now.Add(90 * time.Minute) }
 	closed("too old")
+}
+
+// An administrator lets an extension do without a person: Cairn restarts
+// the server the ordinary way, in the name of the extension.
+func TestActionsInAdvance(t *testing.T) {
+	s, st, f, h := liveServer(t)
+	s.RestartWatch = 50 * time.Millisecond
+	asking(t, s, st)
+	admin, ops := &browser{t: t, h: h}, &browser{t: t, h: h}
+	admin.login("keny", testPassword)
+	ops.login("ops", testPassword)
+	const page = "/systeme/extensions/org.a.x"
+	e, _ := st.ExtensionByID(t.Context(), "org.a.x")
+	if _, body := admin.get(page); strings.Contains(body, "sans approbation") {
+		t.Error("offered to an extension that cannot see the servers")
+	}
+	e.Granted = append(e.Granted, extension.PermInfra)
+	if _, err := st.SaveExtension(t.Context(), e); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := admin.get(page); !strings.Contains(body, `value="server.restart"`) || strings.Contains(body, `value="server.restart" checked`) || strings.Contains(body, `value="service.suspend"`) {
+		t.Error("the choice is not there, or already made")
+	}
+	auto := func() []string { e, _ := st.ExtensionByID(t.Context(), "org.a.x"); return e.Auto }
+	form := url.Values{"action": {store.ProposeRestart}, "par_heure": {"5"}}
+	if res, _ := ops.post(proposalsPath, page+"/actions", form); res.StatusCode != http.StatusForbidden || len(auto()) != 0 {
+		t.Errorf("by someone else: %d %v", res.StatusCode, auto())
+	}
+	for _, bad := range []url.Values{{"action": {store.ProposeSuspend}, "par_heure": {"5"}}, {"action": {store.ProposeRestart}, "par_heure": {"1000"}}} {
+		if admin.post(page, page+"/actions", bad); len(auto()) != 0 {
+			t.Errorf("accepted: %v", bad)
+		}
+	}
+	admin.post(page, page+"/actions", form)
+	if got := auto(); len(got) != 1 {
+		t.Fatalf("not saved: %v", got)
+	}
+	if _, body := admin.get(page); !strings.Contains(body, `value="server.restart" checked`) {
+		t.Error("the choice is not shown")
+	}
+	if _, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeSuspend, Target: "clientxcms:main:101"}); err == nil || len(f.calls) != 0 {
+		t.Errorf("a suspension: %v", f.calls)
+	}
+	if _, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeRestart, Target: "pterodactyl:eu:11"}); err != nil || len(f.calls) != 1 {
+		t.Errorf("restart: %v %v", err, f.calls)
+	}
+	audit, _ := st.ListAudit(t.Context(), store.AuditFilter{Target: "pterodactyl:eu:11"})
+	if len(audit) < 2 || audit[0].Actor != "extension:org.a.x" {
+		t.Errorf("audit: %+v", audit)
+	}
+}
+
+// A long work of an extension is approved from the list, once, by who may
+// send its forms.
+func TestApprovedWork(t *testing.T) {
+	s, st, _, h := liveServer(t)
+	s.Jobs = &jobs.Runner{Store: st, Now: s.Now, Logf: t.Logf}
+	s.Running = &extension.Supervisor{Store: st, Now: s.Now, Logf: t.Logf}
+	s.RegisterJobs()
+	asking(t, s, st)
+	e, _ := st.ExtensionByID(t.Context(), "org.a.x")
+	e.Granted = append(e.Granted, extension.PermInfra, extension.PermJobs)
+	if _, err := st.SaveExtension(t.Context(), e); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddProposal(t.Context(), store.Proposal{ID: "w", Extension: "org.a.x", Action: store.ProposeJob, Target: "report", Title: "Rapport", Args: `"<i>all"`, Reason: "r",
+		Customer: "clientxcms:main:1", State: store.ProposalOpen, CreatedAt: s.Now(), ExpiresAt: s.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	compta, ops := &browser{t: t, h: h}, &browser{t: t, h: h}
+	compta.login("compta", testPassword)
+	ops.login("ops", testPassword)
+	if res, _ := compta.post(proposalsPath, proposalsPath+"/w/approuver", url.Values{}); res.StatusCode != http.StatusNotFound {
+		t.Errorf("without the right: %d", res.StatusCode)
+	}
+	if _, body := ops.get(proposalsPath); !strings.Contains(body, "&lt;i&gt;all") || !strings.Contains(body, "Rapport") || !strings.Contains(body, "/w/approuver") {
+		t.Errorf("list: %s", body)
+	}
+	for range 2 {
+		ops.post(proposalsPath, proposalsPath+"/w/approuver", url.Values{})
+	}
+	list, _ := st.Jobs(t.Context(), 10)
+	if len(list) != 1 || list[0].By != "ops" || list[0].Subject != "org.a.x/report/" || list[0].Args != `"<i>all"` {
+		t.Errorf("jobs: %+v", list)
+	}
 }

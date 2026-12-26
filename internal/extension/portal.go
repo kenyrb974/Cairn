@@ -224,6 +224,7 @@ func checkPortalView(v *protocol.View, forms bool) error {
 // drawViews asks for the page in each language, then saves it. The answers
 // have until c ends, saving until ctx does.
 func (s *Supervisor) drawViews(ctx, c context.Context, ses *session, e store.Extension, customer string, view *tenant.View) error {
+	ses.view.Store(view)
 	page := tenant.Page{Extension: e.ID, Customer: customer, Label: portalLabel(e, ""), Labels: map[string]string{}, Views: map[string]protocol.View{}}
 	for _, lang := range portalLangs {
 		var v protocol.View

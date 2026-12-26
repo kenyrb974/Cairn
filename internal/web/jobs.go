@@ -52,6 +52,7 @@ func (s *Server) RegisterJobs() {
 		s.registerTransfers()
 	}
 	if s.Running != nil {
+		s.Running.Act = s.actFor
 		s.Running.RegisterJobs(s.Jobs)
 	}
 	if s.SelfBackup != nil {
@@ -135,7 +136,10 @@ func (s *Server) jobRow(j store.Job, v *viewer, lang string) (jobRow, bool) {
 		if v == nil || s.Running == nil || slices.ContainsFunc(j.Needs, func(p string) bool { return !v.CanRead(p) }) {
 			return jobRow{}, false
 		}
-		row.Label, row.CanAct = s.Running.JobTitle(j, lang), maySend(v, extension.Screen{Needs: j.Needs})
+		if j.Kind != extension.JobKindAction {
+			row.Label = s.Running.JobTitle(j, lang)
+		}
+		row.CanAct = maySend(v, extension.Screen{Needs: j.Needs})
 		if i := slices.IndexFunc(j.Needs, func(p string) bool { return !v.CanWrite(p) && !slices.Contains(readOnlyAreas, p) }); i >= 0 {
 			row.needs = j.Needs[i]
 		}

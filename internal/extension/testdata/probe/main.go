@@ -175,6 +175,14 @@ func main() {
 				if mode == "entries-right" {
 					f.Right = "clear"
 				}
+				if mode == "entries-act" { // to draw a page is not to act
+					_, bad := c.Propose(ctx, protocol.ProposeParams{Action: protocol.ActionRestart, Target: p.Customer.Services[0].ID, Reason: "x"})
+					list, err := c.Proposals(ctx)
+					mine = fmt.Sprintf("%d %v", sdk.Code(bad), err)
+					for _, x := range list {
+						mine += fmt.Sprintf(" %s:%s:%v", x.Action, x.State, x.Target == p.Customer.Services[0].ID)
+					}
+				}
 				return &protocol.View{Blocks: []protocol.Block{{Type: "text", Text: "mine=" + mine}, {Type: "form", Form: f}}}, nil
 			}
 			got, _ := json.Marshal(p)
@@ -194,6 +202,17 @@ func main() {
 		// What is typed is a command.
 		PortalForm: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalFormParams) (*protocol.FormResult, error) {
 			switch what := p.Values["what"]; what {
+			case "restart", "suspend", "work":
+				ask := protocol.ProposeParams{Action: map[string]string{"restart": protocol.ActionRestart, "suspend": protocol.ActionSuspend, "work": protocol.ActionJob}[what], Reason: "asked by the customer"}
+				var out []string
+				for _, s := range append(p.Customer.Services, protocol.PortalService{ID: "pterodactyl:eu:2"}) {
+					if ask.Target = s.ID; what == "work" {
+						ask.Target, ask.Key, ask.Args = "copy", p.Customer.Ref, json.RawMessage("2")
+					}
+					got, err := c.Propose(ctx, ask)
+					out = append(out, fmt.Sprintf("%s,%v,%d", got.State, got.Target == ask.Target, sdk.Code(err)))
+				}
+				return &protocol.FormResult{Message: strings.Join(out, " ")}, nil
 			case "wrong":
 				return &protocol.FormResult{Errors: map[string]string{"what": "not this one"}}, nil
 			case "crash":

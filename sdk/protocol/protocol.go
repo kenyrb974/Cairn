@@ -660,24 +660,35 @@ const (
 	ActionSuspend   = "service.suspend"
 	ActionUnsuspend = "service.unsuspend"
 	ActionRestart   = "server.restart"
+	ActionJob       = "job.run" // a job of the manifest of this extension
 )
 
-// ProposeParams asks a person to run an action. Nothing happens without them.
+// ProposeParams asks for an action. A person decides, unless an
+// administrator allowed this extension to do without for this action.
+//
+// From PortalForm, Target is PortalService.ID, and only ActionRestart and
+// ActionJob can be asked for.
 type ProposeParams struct {
 	Action string `json:"action"`
-	Target string `json:"target"` // Service.Ref or Server.Ref
+	Target string `json:"target"` // Service.Ref, Server.Ref or the name of the job
 	Reason string `json:"reason"` // plain text shown to the person, 500 characters at most
+	// For ActionJob only, see JobStartParams. The person sees Args.
+	Key  string          `json:"key,omitempty"`
+	Args json.RawMessage `json:"args,omitempty"`
 }
 
-// Proposal states: open, refused, done, failed, expired.
+// Proposal states: open, running, refused, done, failed, expired. A job is
+// done once it is started.
 type Proposal struct {
-	ID        string     `json:"id"`
-	Action    string     `json:"action"`
-	Target    string     `json:"target"`
-	Reason    string     `json:"reason"`
-	State     string     `json:"state"`
-	CreatedAt time.Time  `json:"created_at"`
-	ExpiresAt time.Time  `json:"expires_at"`
+	ID        string    `json:"id"`
+	Action    string    `json:"action"`
+	Target    string    `json:"target"`
+	Reason    string    `json:"reason"`
+	State     string    `json:"state"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+	// Customer is who asked for it from their page, if anyone.
+	Customer  string     `json:"customer,omitempty"`
 	DecidedAt *time.Time `json:"decided_at,omitempty"`
 }
 

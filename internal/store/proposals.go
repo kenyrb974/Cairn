@@ -10,10 +10,12 @@ const (
 	ProposeSuspend   = "service.suspend"
 	ProposeUnsuspend = "service.unsuspend"
 	ProposeRestart   = "server.restart"
+	ProposeJob       = "job.run" // a long work of the extension itself
 )
 
 const (
 	ProposalOpen    = "open"
+	ProposalRunning = "running" // allowed in advance, see Extension.Auto
 	ProposalRefused = "refused"
 	ProposalDone    = "done"
 	ProposalFailed  = "failed"  // approved, then the action did not succeed
@@ -23,22 +25,38 @@ const (
 // Proposal is an action an extension asks for. It changes nothing by
 // itself: a person approves it by running the action, with their own rights.
 type Proposal struct {
-	ID        string     `json:"id" bson:"_id"`
-	Extension string     `json:"extension" bson:"extension"`
-	Action    string     `json:"action" bson:"action"`
-	Target    string     `json:"target" bson:"target"` // reference of the service or of the server
-	Reason    string     `json:"reason" bson:"reason"` // written by the extension: never trusted
-	State     string     `json:"state" bson:"state"`
-	CreatedAt time.Time  `json:"created_at" bson:"created_at"`
-	ExpiresAt time.Time  `json:"expires_at" bson:"expires_at"`
+	ID        string    `json:"id" bson:"_id"`
+	Extension string    `json:"extension" bson:"extension"`
+	Action    string    `json:"action" bson:"action"`
+	Target    string    `json:"target" bson:"target"` // reference of the service or of the server
+	Reason    string    `json:"reason" bson:"reason"` // written by the extension: never trusted
+	State     string    `json:"state" bson:"state"`
+	CreatedAt time.Time `json:"created_at" bson:"created_at"`
+	ExpiresAt time.Time `json:"expires_at" bson:"expires_at"`
+	// Customer asked for it, from their page; Service is what they call the
+	// target.
+	Customer string `json:"customer,omitempty" bson:"customer,omitempty"`
+	Service  string `json:"-" bson:"service,omitempty"`
+	// Of ProposeJob, whose Target is the name of the work.
+	Title string `json:"title,omitempty" bson:"title,omitempty"`
+	Key   string `json:"key,omitempty" bson:"key,omitempty"`
+	Args  string `json:"args,omitempty" bson:"args,omitempty"` // JSON
+	// Auto: no person decided on this one.
+	Auto      bool       `json:"auto,omitempty" bson:"auto,omitempty"`
 	DecidedAt *time.Time `json:"decided_at,omitempty" bson:"decided_at,omitempty"`
 	DecidedBy string     `json:"decided_by,omitempty" bson:"decided_by,omitempty"`
 }
+
+// RunningLimit: an action under way for longer was cut.
+const RunningLimit = time.Hour
 
 // Now is the state at a time: an open proposal ends by itself.
 func (p Proposal) Now(t time.Time) string {
 	if p.State == ProposalOpen && !t.Before(p.ExpiresAt) {
 		return ProposalExpired
+	}
+	if p.State == ProposalRunning && t.Sub(p.CreatedAt) > RunningLimit {
+		return ProposalFailed
 	}
 	return p.State
 }
@@ -49,6 +67,6 @@ type ProposalStore interface {
 	// Proposals gives the newest first; ext "" means every extension.
 	Proposals(ctx context.Context, ext string, limit int) ([]Proposal, error)
 	ProposalByID(ctx context.Context, id string) (Proposal, error) // ErrNotFound
-	// DecideProposal closes an open proposal, once: ErrConflict after that.
+	// DecideProposal closes an open or running proposal, once: ErrConflict after that.
 	DecideProposal(ctx context.Context, id, state, by string, at time.Time) error
 }

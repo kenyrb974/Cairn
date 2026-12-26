@@ -75,6 +75,10 @@ type Supervisor struct {
 	// return at once.
 	Listen func(...protocol.Event)
 
+	// Act does an action of Cairn an administrator allowed in advance, by
+	// its ordinary way, and returns what to note (nil: a person does them all).
+	Act func(ctx context.Context, p store.Proposal) (note string, err error)
+
 	jobs    *jobs.Runner // see RegisterJobs
 	entries turn.Keys    // customers whose form is being handled
 	stale   sync.Map     // pages of customers to draw again: [extension, customer]
@@ -341,6 +345,7 @@ type runner struct {
 	dataReady bool
 
 	storage sync.Mutex // one write to its storage at a time, for the quotas
+	asking  sync.Mutex // one proposal or job at a time, to count them
 
 	mu  sync.Mutex
 	ses *session
@@ -553,8 +558,8 @@ func (r *runner) once(ctx context.Context) error {
 // portalPerm: all that a process drawing the page of one customer keeps.
 // Anything else could show what belongs to others. With PermEntries, the
 // storage it sees is only that of this customer.
-func portalPerm(p string) bool {
-	return p == PermPortal || p == PermEntries || strings.HasPrefix(p, netPrefix)
+func portalPerm(p string, granted []string) bool {
+	return p == PermPortal || p == PermEntries || strings.HasPrefix(p, netPrefix) || p == PermPropose && slices.Contains(granted, PermEntries)
 }
 
 // launch checks the package, starts the program and introduces it. The
@@ -575,7 +580,9 @@ func (r *runner) launch(ctx context.Context, e store.Extension, customer string)
 	if err != nil {
 		return nil, nil, final(err)
 	}
-	granted := slices.DeleteFunc(slices.Clone(m.Permissions), func(p string) bool { return !slices.Contains(e.Granted, p) || customer != "" && !portalPerm(p) })
+	granted := slices.DeleteFunc(slices.Clone(m.Permissions), func(p string) bool {
+		return !slices.Contains(e.Granted, p) || customer != "" && !portalPerm(p, e.Granted)
+	})
 	config, err := openConfig(m, e, s.Secrets)
 	if err != nil {
 		return nil, nil, final(err)

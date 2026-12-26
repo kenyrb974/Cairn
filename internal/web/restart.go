@@ -101,6 +101,11 @@ func (s *Server) runRestart(ctx context.Context, ref, actor, confirm string) (tr
 		return false, errBusy
 	}
 	defer s.actionLock().Unlock()
+	return s.restartNow(ctx, ref, actor, func(id string) bool { return strings.TrimSpace(confirm) == id })
+}
+
+// restartNow is runRestart for who already holds actionLock.
+func (s *Server) restartNow(ctx context.Context, ref, actor string, confirm func(id string) bool) (tried bool, err error) {
 	p, err := s.planRestart(ctx, ref)
 	if err != nil {
 		return false, err
@@ -108,7 +113,7 @@ func (s *Server) runRestart(ctx context.Context, ref, actor, confirm string) (tr
 	runner := &action.RestartRunner{Watch: s.RestartWatch, Every: min(3*time.Second, s.RestartWatch/10), Runner: action.Runner{
 		Store: s.Store, Actor: actor, Out: io.Discard, Now: func() time.Time { return s.Now().UTC() }, Take: s.take(),
 		Confirm: func(_, expected string) bool {
-			tried = strings.TrimSpace(confirm) == expected
+			tried = confirm(expected)
 			return tried
 		},
 	}}

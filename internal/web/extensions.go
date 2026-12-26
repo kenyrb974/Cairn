@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -330,6 +331,9 @@ type extensionData struct {
 	UsedBy      []string
 	Hooks       []hookRow
 	Rights      []rightRow
+	Automatic   []autoRow // actions that can do without a person
+	AutoPerHour int
+	AutoMax     int
 	DataCopy    bool // a rollback can restore the data
 	Waiting     int  // events not delivered yet
 	Failed      []store.ExtensionEvent
@@ -368,6 +372,10 @@ func (s *Server) extensionData(ctx context.Context, id, lang string) (*extension
 		}
 		d.Rights = append(d.Rights, row)
 	}
+	for _, x := range extension.Automatic(d.Extension) {
+		d.Automatic = append(d.Automatic, autoRow{x[0], x[1], slices.Contains(d.Extension.Auto, x[0])})
+	}
+	d.AutoPerHour, d.AutoMax = cmp.Or(d.Extension.AutoPerHour, extension.DefaultAutoPerHour), extension.MaxAutoPerHour
 	settings := m
 	if d.Pending != "" {
 		if settings, err = extension.ManifestOf(d.Extension, d.Pending); err != nil {
@@ -393,6 +401,11 @@ func (s *Server) extensionData(ctx context.Context, id, lang string) (*extension
 		}
 	}
 	return d, nil
+}
+
+type autoRow struct {
+	Name, Label string
+	On          bool
 }
 
 func (d *extensionData) ask(m *extension.Manifest, had []string) {
@@ -546,6 +559,12 @@ func (s *Server) extensionAct(w http.ResponseWriter, r *http.Request) {
 			roles[name] = append(roles[name], role)
 		}
 		err, done = a.SetRights(ctx, actor, id, roles), "Droits de l'équipe enregistrés."
+	case "actions":
+		n, nerr := strconv.Atoi(r.PostFormValue("par_heure"))
+		if nerr != nil {
+			n = 0
+		}
+		err, done = a.SetAuto(ctx, actor, id, r.PostForm["action"], n), "Actions sans approbation enregistrées."
 	case "adresse":
 		name := r.PostFormValue("nom")
 		token, herr := a.NewHook(ctx, actor, id, name)

@@ -117,7 +117,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `tasks:schedule` | les tâches du manifeste |
 | `jobs:run` | lancer les travaux longs du manifeste, voir [plus bas](#les-travaux-longs) |
 | `alerts:publish` | `Alert`, dix par heure |
-| `actions:propose` | `Propose`, `Proposals` : demander une action à une personne, voir [plus bas](#proposer-une-action) |
+| `actions:propose` | `Propose`, `Proposals` : demander une action, y compris pour un client, voir [plus bas](#proposer-une-action) |
 | `ui:page`, `ui:widget` | des pages, un bloc du tableau de bord |
 | `ui:form` | des formulaires dans ses pages, voir [plus bas](#les-formulaires) |
 | `portal:page` | une page par client dans l'espace client, voir [plus bas](#la-page-dun-client) |
@@ -125,7 +125,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `api:serve` | répondre sous `/api/v1/extensions/<id>/data/` |
 | `network:api.exemple.org` | `Fetch` en HTTPS vers ce nom, s'il mène à une adresse publique |
 
-Il n'y en a pas d'autres. Rien ne donne accès à la comptabilité, aux comptes ni aux jetons, et aucune ne fait agir une extension d'elle-même.
+Il n'y en a pas d'autres. Rien ne donne accès à la comptabilité, aux comptes ni aux jetons, et aucune ne fait agir une extension sur tes systèmes : c'est toujours Cairn qui agit.
 Une personne ne voit la page d'une extension que si son rôle permet déjà de lire les mêmes domaines.
 
 Un refus est une erreur ordinaire : `sdk.Code(err) == protocol.CodeForbidden`.
@@ -364,7 +364,7 @@ PortalForm: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalFormParams)
   Ton programme principal voit la même valeur sous `protocol.CustomerKey(ref, "choix")` ; s'il la change, la page est refaite en quelques secondes.
   L'extension a alors 50 Mio en tout, au lieu de 10.
 - **Pour prévenir ton programme principal**, mets `portal.form` dans `events` : il reçoit `customer` et `form`, puis lit le stockage. Lui seul peut
-  lancer un travail, prévenir ou [proposer une action](#proposer-une-action) à l'équipe. Vérifie ce qu'il lit : un client l'a écrit.
+  prévenir l'équipe ou lancer un travail sans demander. Pour un redémarrage, le formulaire peut [le proposer lui-même](#pour-un-client). Vérifie ce qu'il lit : un client l'a écrit.
 - **Une seule fois** : un envoi n'est jamais rejoué. Si ton programme s'arrête en route, le client lit de vérifier la page avant de recommencer.
 - La page est refaite juste après, sauf si tu réponds avec `Errors`. `Path` n'a pas d'effet, et `Right` est refusé : les droits de l'équipe ne valent pas pour un client.
 - Réponds vite : au bout de 8 secondes, le client voit « en cours de traitement » et actualise la page.
@@ -372,7 +372,8 @@ PortalForm: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalFormParams)
 
 ## Proposer une action
 
-Ton extension n'agit jamais elle-même. Avec `actions:propose`, elle demande, et une personne décide dans la page « Demandes à approuver » :
+Ton extension n'agit jamais elle-même. Avec `actions:propose`, elle demande. Une personne décide dans la page « Demandes à approuver », sauf si un
+administrateur a permis cette action d'avance :
 
 ```go
 p, err := c.Propose(ctx, protocol.ProposeParams{Action: protocol.ActionRestart, Target: server.Ref, Reason: "Ne répond plus depuis 10 minutes."})
@@ -382,11 +383,26 @@ p, err := c.Propose(ctx, protocol.ProposeParams{Action: protocol.ActionRestart, 
 |---|---|---|
 | `service.suspend`, `service.unsuspend` | `Service.Ref` | `inventory:customers` |
 | `server.restart` | `Server.Ref` | `inventory:infra` |
+| `job.run` | nom d'un [travail](#les-travaux-longs) de ton manifeste, avec `Key` et `Args` | `jobs:run` |
 
 - La personne voit ton motif (500 caractères au plus), relit le plan et confirme comme pour toute action de Cairn, avec ses propres droits.
-- `c.Proposals(ctx)` donne l'état de tes demandes : `open`, `refused`, `done`, `failed` ou `expired`. Rien ne dit qui a décidé.
+- `c.Proposals(ctx)` donne l'état de tes demandes : `open`, `running`, `refused`, `done`, `failed` ou `expired`. Rien ne dit qui a décidé. Pour `job.run`, `done` veut dire lancé.
 - La même demande, encore ouverte ou refusée depuis moins de 24 heures, rend l'ancienne. 20 demandes ouvertes au plus ; chacune se ferme après 7 jours.
 - Si l'extension est désactivée ou révoquée, ses demandes ne peuvent plus être approuvées.
+- `job.run` sert à faire approuver ce que ton extension fait elle-même ailleurs, par exemple une remise à zéro. La personne voit `Args` : pas de secret dedans.
+
+### Sans approbation
+
+Dans la page de l'extension, un administrateur peut permettre d'avance `server.restart` et `job.run`, avec un nombre par heure (10 au départ, 60 au plus).
+Ton code ne change pas : `Propose` répond alors `running` au lieu de `open`. Au-delà du nombre, la demande attend une personne. La même cible ne passe
+qu'une fois en cinq minutes (`CodeRateLimited`). Une suspension ou une réactivation attend toujours une personne.
+
+### Pour un client
+
+Dans `PortalForm`, `Propose` marche aussi, avec `portal:form` et `actions:propose` : `Target` est alors le `ID` d'un service de `p.Customer`, et seuls
+`server.restart` et `job.run` sont possibles. Cairn vérifie que le serveur est bien à ce client et à lui seul. Trois demandes en attente au plus par client.
+Dans `Portal`, `c.Proposals` donne ce que ce client a demandé ; la page est refaite quand le résultat arrive. Dessiner une page ne peut rien demander.
+L'extension d'exemple montre un bouton de redémarrage complet.
 
 ## Garder des données
 

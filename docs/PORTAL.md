@@ -161,6 +161,7 @@ environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas 
 - L'espace client lit seulement la page enregistrée pour le client affiché. Il ne lance aucune extension et ne lui parle pas.
 - Avec la permission `portal:form`, la page peut contenir des formulaires. L'espace client dépose l'envoi dans la base (`portal_entries`), et la
   console le donne à l'extension en une seconde environ. Ce qui a été écrit est effacé dès la réponse ; la réponse disparaît après 24 heures.
+  Une extension peut y proposer le redémarrage du serveur de ce client : l'équipe l'approuve, ou un administrateur l'a permis d'avance.
   Chaque envoi est dans le journal d'audit (`client.form`), sans son contenu. Si la console est arrêtée, l'envoi attend 10 minutes puis est abandonné.
 - Seuls les clients qui ont un accès ont une page. Un collaborateur n'en voit aucune : son accès peut être limité à certains services, la
   page ne l'est pas.

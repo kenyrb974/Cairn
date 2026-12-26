@@ -22,6 +22,7 @@ import (
 const (
 	JobKind       = "extension"        // run again only when a person asks
 	JobKindResume = "extension.resume" // run again by itself
+	JobKindAction = "extension.action" // never run again, see runAction
 
 	poolJobs    = "extension"
 	jobTimeout  = 2 * time.Hour
@@ -59,6 +60,7 @@ func (s *Supervisor) RegisterJobs(r *jobs.Runner) {
 	r.Register(k)
 	k.Name, k.AutoResume = JobKindResume, true
 	r.Register(k)
+	r.Register(jobs.Kind{Name: JobKindAction, Label: "Action demandée par une extension", Pool: JobKindAction, Plan: s.planAction})
 }
 
 // jobParts reads the subject: the extension, the name and the key.
@@ -87,6 +89,14 @@ func (s *Supervisor) JobTitle(j store.Job, lang string) string {
 	return j.Title
 }
 
+func newJob(id string, d JobDecl, p protocol.JobStartParams, needs []string, by string) store.Job {
+	j := store.Job{Kind: JobKind, Subject: id + "/" + p.Name + "/" + p.Key, By: by, Extension: id, Title: d.Label, Needs: needs, Args: string(p.Args)}
+	if d.Resume {
+		j.Kind = JobKindResume
+	}
+	return j
+}
+
 func (ses *session) startJob(ctx context.Context, p protocol.JobStartParams) (any, *protocol.Error) {
 	q, id := ses.r.s.jobs, ses.r.ext.ID
 	d, ok := ses.m.job(p.Name)
@@ -103,13 +113,9 @@ func (ses *session) startJob(ctx context.Context, p protocol.JobStartParams) (an
 	if len(p.Args) == 0 {
 		p.Args = json.RawMessage("null")
 	}
-	j := store.Job{Kind: JobKind, Subject: id + "/" + p.Name + "/" + p.Key, By: "extension:" + id,
-		Extension: id, Title: d.Label, Needs: ConsolePerms(ses.granted), Args: string(p.Args)}
-	if d.Resume {
-		j.Kind = JobKindResume
-	}
-	ses.asking.Lock() // counted one at a time
-	defer ses.asking.Unlock()
+	j := newJob(id, d, p, ConsolePerms(ses.granted), "extension:"+id)
+	ses.r.asking.Lock() // counted one at a time
+	defer ses.r.asking.Unlock()
 	open, err := q.Store.OpenJobs(ctx)
 	if err != nil {
 		return nil, ses.unavailable(err)

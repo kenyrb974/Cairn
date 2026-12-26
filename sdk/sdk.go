@@ -611,14 +611,19 @@ func (c *Cairn) PublishOnce(ctx context.Context, event, id string, data any) err
 	return c.Call(ctx, protocol.MethodPublish, protocol.PublishParams{Event: event, Data: raw, ID: id}, nil)
 }
 
-// Propose asks a person to run an action. Proposing the same thing again
-// gives back the proposal that is still open, or was refused today.
+// Propose asks for an action: a person decides, or Cairn does it at once
+// (state "running") when an administrator allowed that. Proposing the same
+// thing again gives back the proposal that is still open, or was refused
+// today.
+//
+// A customer page may also call it, from PortalForm, for their own server.
 func (c *Cairn) Propose(ctx context.Context, p protocol.ProposeParams) (out protocol.Proposal, err error) {
 	err = c.Call(ctx, protocol.MethodPropose, p, &out)
 	return out, err
 }
 
-// Proposals lists what this extension proposed, and what became of it.
+// Proposals lists what this extension proposed, and what became of it. In
+// the page of a customer: what they asked for.
 func (c *Cairn) Proposals(ctx context.Context) ([]protocol.Proposal, error) {
 	var out protocol.Proposals
 	err := c.Call(ctx, protocol.MethodProposals, struct{}{}, &out)
