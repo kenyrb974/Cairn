@@ -19,7 +19,7 @@ description: Préparer une version de Cairn ou modifier la CI, les binaires, l'i
 
 Cibles : Linux amd64 et arm64, Windows amd64. `CGO_ENABLED=0`. La version est posée par `-ldflags` dans la variable `Version` de `internal/cli/cli.go`.
 
-La signature n'a encore jamais tourné : elle a besoin d'une vraie publication. Vérifie-la avec `gh attestation verify` à la première version.
+La signature a tourné pour la v0.1.0. Sa vérification par `gh attestation verify` n'a pas encore été essayée.
 
 ## Danger
 

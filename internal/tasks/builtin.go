@@ -43,8 +43,9 @@ type Deps struct {
 	OneShot bool
 	// SelfBackup saves Cairn itself (nil: this process cannot).
 	SelfBackup func(ctx context.Context) (string, error)
-	Expiry     expiry.Prober // reads the expiry dates; nil: the real registries and servers
-	Settle     time.Duration // wait before checking that a panel followed
+	Expiry     expiry.Prober                                                          // reads the expiry dates; nil: the real registries and servers
+	Settle     time.Duration                                                          // wait before checking that a panel followed
+	Take       func(ctx context.Context, names ...string) (release func(), err error) // reserves a server, see action.Runner
 	Now        func() time.Time
 }
 
@@ -438,7 +439,7 @@ func (b builder) weeklyReport(ctx context.Context) (string, error) {
 
 func (b builder) overdue(ctx context.Context, p overdue.Policy) (string, error) {
 	inv := b.d.Collect(ctx)
-	r := &overdue.Runner{Store: b.d.Store, Resolve: b.d.Resolve, Actor: "cairn:overdue", Now: b.d.Now, Settle: b.d.Settle}
+	r := &overdue.Runner{Store: b.d.Store, Resolve: b.d.Resolve, Actor: "cairn:overdue", Now: b.d.Now, Settle: b.d.Settle, Take: b.d.Take}
 	res, err := r.Run(ctx, inv, p)
 	if res == nil {
 		return "", err

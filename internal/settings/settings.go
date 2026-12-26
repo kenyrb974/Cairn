@@ -147,6 +147,8 @@ type State struct {
 
 	UsageLimits     metrics.Limits // when a machine is to be watched
 	UsageLimitsMeta store.Setting
+	JobLimits       JobLimits // operations at once
+	JobLimitsMeta   store.Setting
 
 	// Catalogues are the addresses of the lists of extensions to read.
 	Catalogues     []string
@@ -380,6 +382,7 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 	st.manual(list, bad)
 	st.selfBackup(set, bad)
 	st.usageLimits(set, bad)
+	st.jobLimits(set, bad)
 	st.menu(set, bad)
 	st.catalogues(set, bad)
 	st.addresses(list, bad)

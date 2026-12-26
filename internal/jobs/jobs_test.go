@@ -6,12 +6,14 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
+	"github.com/kenyrb974/cairn/internal/turn"
 )
 
 func newRunner(st *memory.Store, kinds ...Kind) *Runner {
@@ -240,4 +242,131 @@ func TestLockIsHeldForOneStep(t *testing.T) {
 		}
 		stop()
 	})
+}
+
+// TestSeveralAtOnce: limits by pool, one job at a time on a thing, and the
+// order of the queue.
+func TestSeveralAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		st := memory.New()
+		r := newRunner(st)
+		r.Keys = &turn.Keys{}
+		var limit atomic.Int64
+		limit.Store(2)
+		r.Limits = func() map[string]int { return map[string]int{"copy": int(limit.Load())} }
+		var mu sync.Mutex
+		var began []string
+		busy, most := 0, 0
+		work := func(_ context.Context, j store.Job) ([]Step, error) {
+			return []Step{{Key: "1", Alone: true, Run: func(ctx context.Context, _ *Progress) error {
+				mu.Lock()
+				began = append(began, j.Subject)
+				busy++
+				most = max(most, busy)
+				mu.Unlock()
+				select {
+				case <-time.After(time.Minute):
+				case <-ctx.Done():
+				}
+				mu.Lock()
+				busy--
+				mu.Unlock()
+				return ctx.Err()
+			}}}, nil
+		}
+		// The server is the first letter of the subject.
+		uses := func(_ context.Context, j store.Job) ([]string, error) { return []string{j.Subject[:1]}, nil }
+		r.Register(Kind{Name: "copy", Pool: "copy", Uses: uses, Plan: work})
+		r.Register(Kind{Name: "return", Pool: "copy", Priority: 10, Uses: uses, Plan: work})
+		r.Register(Kind{Name: "other", Pool: "other", Uses: func(context.Context, store.Job) ([]string, error) { return nil, errors.New("gone") }, Plan: work})
+		for _, j := range [][2]string{{"copy", "a1"}, {"copy", "a2"}, {"copy", "b1"}, {"copy", "c1"}, {"return", "d1"}, {"other", "x"}} {
+			if _, _, err := r.AddFor(t.Context(), j[0], j[1], "keny"); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(time.Second)
+		}
+		held, err := r.Keys.Take(t.Context(), "b") // an action
+		if err != nil {
+			t.Fatal(err)
+		}
+		stop := start(t, r)
+		look := func(want ...string) {
+			t.Helper()
+			time.Sleep(30 * time.Second)
+			mu.Lock()
+			defer mu.Unlock()
+			got := slices.Clone(began)
+			slices.Sort(got)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("began %v, want %v", got, want)
+			}
+		}
+		look("d1", "a1", "x")
+		if _, err := r.Keys.Take(t.Context(), "a"); !errors.Is(err, turn.ErrHeld) {
+			t.Errorf("an action may touch a server being copied: %v", err)
+		}
+		time.Sleep(time.Minute)
+		look("d1", "a1", "x", "a2", "c1") // b is not free
+		held()
+		time.Sleep(2 * time.Minute)
+		look("d1", "a1", "x", "a2", "c1", "b1")
+		if most != 3 {
+			t.Errorf("%d at once", most)
+		}
+		// Stopping waits for all of them.
+		limit.Store(5)
+		for _, x := range []string{"e", "f", "g"} {
+			_, _, _ = r.AddFor(t.Context(), "copy", x, "keny")
+		}
+		time.Sleep(10 * time.Second)
+		stop()
+		mu.Lock()
+		defer mu.Unlock()
+		if busy != 0 || most != 3 {
+			t.Errorf("%d still busy", busy)
+		}
+	})
+}
+
+func TestNothingWaitsForever(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		st := memory.New()
+		var order []string
+		run := func(_ context.Context, j store.Job) ([]Step, error) {
+			return []Step{{Key: "1", Alone: true, Run: func(context.Context, *Progress) error {
+				order = append(order, j.Subject)
+				return nil
+			}}}, nil
+		}
+		r := newRunner(st, Kind{Name: "low", Plan: run}, Kind{Name: "high", Priority: 3, Plan: run})
+		_, _, _ = r.AddFor(t.Context(), "low", "old", "keny")
+		time.Sleep(4 * ageStep)
+		_, _, _ = r.AddFor(t.Context(), "low", "new", "keny")
+		_, _, _ = r.AddFor(t.Context(), "high", "urgent", "keny")
+		stop := start(t, r)
+		time.Sleep(time.Second)
+		stop()
+		if !slices.Equal(order, []string{"old", "urgent", "new"}) {
+			t.Errorf("%v", order)
+		}
+	})
+}
+
+func TestRoom(t *testing.T) {
+	r := newRunner(memory.New(), Kind{Name: "a", Plan: plan(step("1", ok))})
+	for i := range maxOpen {
+		if err := r.Room(t.Context(), "keny"); err != nil {
+			t.Fatalf("%d: %v", i, err)
+		}
+		if _, _, err := r.AddFor(t.Context(), "a", string(rune('A'+i)), "keny"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Room(t.Context(), "keny"); !errors.Is(err, ErrTooMany) {
+		t.Errorf("no limit: %v", err)
+	}
+	if err := r.Room(t.Context(), "bob"); err != nil {
+		t.Errorf("another person: %v", err)
+	}
 }

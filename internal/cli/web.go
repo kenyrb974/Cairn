@@ -127,6 +127,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			return errors.New("this store cannot hold the settings of the console")
 		}
 		busy := sharedTurn(st, logf) // one action or task on the sources at a time
+		keys := sharedKeys(st, logf)
 		// The monitor and the scheduler always exist: a channel or a task may
 		// be added from the console at any time.
 		alerts := &alert.Monitor{Now: time.Now, Logf: logf, App: sess.brand.Name}
@@ -157,11 +158,11 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		}
 		sess.settings.OnChange = apply
 		srv := &web.Server{Store: st, Settings: sess.settings, Scheduler: sched, Loc: loc, Version: Version, StaleAfter: *stale,
-			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, BehindTLSProxy: *tlsProxy, Lang: *lang,
+			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, Keys: keys, BehindTLSProxy: *tlsProxy, Lang: *lang,
 			RequireTOTP: *require2FA, Alerts: alerts, Cloudflare: sess.linker,
 			AccountBox: sess.settings.Box, Outside: outsideSources(transfer.PublicTransport()), PortalBox: portalBox(env, f.config), Brand: sess.brand, Distribution: sess.dist, SelfBackup: saver}
 		if js, ok := st.(store.JobStore); ok {
-			srv.Jobs = &jobs.Runner{Store: js, Lock: busy, Now: time.Now, Logf: logf}
+			srv.Jobs = &jobs.Runner{Store: js, Lock: busy, Keys: keys, Now: time.Now, Logf: logf, Limits: srv.JobLimits}
 			srv.RegisterJobs()
 		}
 		base, cancelBase := context.WithCancel(context.Background())

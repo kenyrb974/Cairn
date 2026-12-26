@@ -11,6 +11,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
+	"github.com/kenyrb974/cairn/internal/turn"
 )
 
 var now = time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
@@ -246,5 +247,21 @@ func TestTypedServiceIsNeverSelected(t *testing.T) {
 		if c.Service.Ref.Manual() {
 			t.Errorf("selected: %+v", c)
 		}
+	}
+}
+
+func TestServerInUseWaitsForTheNextRun(t *testing.T) {
+	inv, w := fixture(1)
+	r := runner(w, memory.New())
+	k := &turn.Keys{}
+	held, _ := k.Take(context.Background(), inv.Servers[0].Ref.String())
+	r.Take = k.Take
+	res, err := r.Run(context.Background(), inv, Policy{Apply: true, MaxPerRun: 2})
+	if err != nil || res.Count(Skipped) != 1 || res.Count(Failed) != 0 || len(w.writes) != 0 {
+		t.Fatalf("%v, %s, writes %v", err, res.Summary(), w.writes)
+	}
+	held()
+	if res, err = r.Run(context.Background(), inv, Policy{Apply: true, MaxPerRun: 2}); err != nil || res.Count(Suspended) != 1 {
+		t.Fatalf("%v, %s", err, res.Summary())
 	}
 }

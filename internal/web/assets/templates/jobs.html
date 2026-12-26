@@ -1,11 +1,11 @@
 {{define "content"}}
 <section class="card flush">
   <header class="card-head"><h2>Opérations récentes</h2></header>
-  {{if .Data}}
+  {{if .Data.Rows}}
   <div class="table-wrap">
   <table class="table">
     <thead><tr><th>Opération</th><th>Demandée le</th><th>Par</th><th>Étapes</th><th>État</th></tr></thead>
-    <tbody>{{range .Data}}
+    <tbody>{{range .Data.Rows}}
     <tr>
       <td><a class="strong" href="/operations/{{pathEsc .ID}}">{{.Label}}</a></td>
       <td class="small nowrap">{{datetime .CreatedAt}}</td>
@@ -19,4 +19,16 @@
   <p class="card-foot muted">Cairn garde les opérations terminées 90 jours.</p>
   {{else}}<div class="empty">{{icon "check"}}<p>Aucune opération pour l'instant.</p></div>{{end}}
 </section>
+{{with .Data}}{{if .Copies}}
+<section class="card" id="reglages">
+  <header class="card-head"><h2>En même temps</h2></header>
+  <form class="filters" method="post" action="/systeme/reglages/operations">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="version" value="{{.Version}}">
+    <label class="field"><span class="field-label">Copies de serveurs</span><input type="number" name="copies" min="1" max="{{.MaxCopies}}" step="1" value="{{.Copies}}" required></label>
+    <button class="btn" type="submit">Enregistrer</button>
+  </form>
+  <p class="hint">Transferts, exports et retours en arrière. Chaque copie occupe le disque des machines et le réseau de Cairn. Deux opérations ne touchent jamais le même serveur en même temps.</p>
+</section>
+{{end}}{{end}}
 {{end}}

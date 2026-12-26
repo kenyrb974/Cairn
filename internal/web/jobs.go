@@ -7,12 +7,14 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/jobs"
+	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
@@ -24,6 +26,8 @@ const (
 	jobsShown = 100
 	jobImport = "finance.import"
 	jobBackup = "selfbackup"
+
+	poolCopy = "copy" // whole servers, on the disks and the network of the panels
 )
 
 func (s *Server) jobRoutes(mux *http.ServeMux) {
@@ -33,18 +37,21 @@ func (s *Server) jobRoutes(mux *http.ServeMux) {
 	// Any account passes the guard: each job then asks for the right of its kind.
 	mux.HandleFunc("GET "+jobsPath, s.writer("", s.jobsPage))
 	mux.HandleFunc("GET "+jobsPath+"/{id}", s.writer("", s.jobPage))
+	if s.Settings != nil {
+		mux.HandleFunc("POST "+jobLimitsPath, s.writer(store.PermSettings, s.jobLimitsSave))
+	}
 	mux.HandleFunc("POST "+jobsPath+"/{id}/arreter", s.writer("", s.jobCancel))
 	mux.HandleFunc("POST "+jobsPath+"/{id}/reprendre", s.writer("", s.jobResume))
 }
 
 // RegisterJobs tells Jobs what this console can do.
 func (s *Server) RegisterJobs() {
-	s.Jobs.Register(jobs.Kind{Name: jobImport, Label: "Import des paiements", Perm: store.PermFinance, AutoResume: true, Plan: s.planImport})
+	s.Jobs.Register(jobs.Kind{Name: jobImport, Label: "Import des paiements", Perm: store.PermFinance, Pool: jobImport, AutoResume: true, Plan: s.planImport})
 	if _, ok := s.Store.(store.TransferStore); ok {
 		s.registerTransfers()
 	}
 	if s.SelfBackup != nil {
-		s.Jobs.Register(jobs.Kind{Name: jobBackup, Label: "Sauvegarde de Cairn", Perm: store.PermSettings, Plan: s.planBackup})
+		s.Jobs.Register(jobs.Kind{Name: jobBackup, Label: "Sauvegarde de Cairn", Perm: store.PermSettings, Pool: jobBackup, Plan: s.planBackup})
 	}
 }
 
@@ -146,6 +153,11 @@ func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	d := jobsData{}
+	if s.Settings != nil && viewerOf(r).CanWrite(store.PermSettings) {
+		st := s.Settings.State()
+		d.Copies, d.MaxCopies, d.Version = st.JobLimits.Copies, settings.MaxCopies, st.JobLimitsMeta.Version
+	}
 	var rows []jobRow
 	for _, j := range list {
 		if row, ok := s.jobRow(j, viewerOf(r)); ok {
@@ -155,8 +167,36 @@ func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request) {
 	if slices.ContainsFunc(rows, func(r jobRow) bool { return r.Open() }) {
 		w.Header().Set("Refresh", "5") // no script: the page asks again
 	}
+	d.Rows = rows
 	_, snap, _ := s.loadInventory(r.Context())
-	s.render(w, r, http.StatusOK, "jobs", view{Title: "Opérations", Nav: "ledger", Snapshot: snap, Data: rows})
+	s.render(w, r, http.StatusOK, "jobs", view{Title: "Opérations", Nav: "ledger", Snapshot: snap, Data: d})
+}
+
+type jobsData struct {
+	Rows      []jobRow
+	Copies    int // at once; 0: this account may not change it
+	MaxCopies int
+	Version   int
+}
+
+const jobLimitsPath = settingsHome + "/operations"
+
+// JobLimits tells the runner how many jobs of a pool run at once.
+func (s *Server) JobLimits() map[string]int {
+	n := settings.DefaultJobLimits.Copies
+	if s.Settings != nil {
+		n = s.Settings.State().JobLimits.Copies
+	}
+	return map[string]int{poolCopy: n}
+}
+
+func (s *Server) jobLimitsSave(w http.ResponseWriter, r *http.Request) {
+	n, _ := strconv.Atoi(r.PostFormValue("copies")) // refused when it is not a number
+	version := formVersion(r)
+	s.changeSetting(w, r, "settings.jobs", "setting:"+settings.KeyJobLimits, fmt.Sprintf("copies=%d", n), "Réglage enregistré.", jobsPath, false, func(ctx context.Context, actor string) error {
+		return s.Settings.SaveJobLimits(ctx, settings.JobLimits{Copies: n}, version, actor)
+	})
+	s.Jobs.Wake()
 }
 
 // findJob answers the request itself when the job is not theirs to see:
@@ -215,6 +255,16 @@ func (s *Server) startJob(w http.ResponseWriter, r *http.Request, kind string) {
 		s.notify(r, &flash{Tone: "warn", Title: "Cette opération est déjà en cours : la voici."})
 	}
 	http.Redirect(w, r, jobURL(j.ID), http.StatusSeeOther)
+}
+
+// tooMany answers the request when this person has many jobs waiting.
+func (s *Server) tooMany(w http.ResponseWriter, r *http.Request, err error) bool {
+	if !errors.Is(err, jobs.ErrTooMany) {
+		return false
+	}
+	s.notify(r, &flash{Tone: "warn", Title: "Tu as déjà beaucoup d'opérations en attente. Attends qu'elles avancent."})
+	http.Redirect(w, r, jobsPath, http.StatusSeeOther)
+	return true
 }
 
 func (s *Server) jobCancel(w http.ResponseWriter, r *http.Request) {

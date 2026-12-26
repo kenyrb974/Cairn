@@ -90,6 +90,11 @@ func (r *RestartRunner) Run(ctx context.Context, p *RestartPlan) error {
 	if !r.Confirm(fmt.Sprintf("Pour confirmer, retape l'identifiant du serveur (%s) : ", id), id) {
 		return ErrAborted
 	}
+	release, err := r.reserve(ctx, p.Server.Ref.String())
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("stopped, nothing was done: %w", err)
 	}

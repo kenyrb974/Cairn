@@ -4,6 +4,13 @@ import "maps"
 
 // transfersEN translates the copy of a server over another one.
 var transfersEN = map[string]string{
+	"En même temps":       "At the same time",
+	"Copies de serveurs":  "Copies of servers",
+	"Réglage enregistré.": "Setting saved.",
+	"Transferts, exports et retours en arrière. Chaque copie occupe le disque des machines et le réseau de Cairn. Deux opérations ne touchent jamais le même serveur en même temps.": "Transfers, exports and ways back. Each copy uses the disks of the machines and the network of Cairn. Two operations never touch the same server at the same time.",
+	"Tu as déjà beaucoup d'opérations en attente. Attends qu'elles avancent.":                                                                                                        "You already have many operations waiting. Wait for them to move on.",
+	"Une copie, un export ou une autre opération est en cours sur ce serveur. Attends sa fin, ou arrête-la dans Opérations.":                                                         "A copy, an export or another operation is under way on this server. Wait for its end, or stop it in Operations.",
+	"Nombre invalide : entre 1 et 5 copies en même temps.":                                                                                                                           "Invalid number: between 1 and 5 copies at the same time.",
 	"Transferts": "Transfers",
 	"Transfert":  "Transfer",
 	"Copier un serveur sur un autre, vérifier, puis garder ou revenir en arrière.": "Copy a server over another one, check, then keep it or go back.",

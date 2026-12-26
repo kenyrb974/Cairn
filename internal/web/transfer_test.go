@@ -20,6 +20,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
+	"github.com/kenyrb974/cairn/internal/turn"
 )
 
 // movePanel keeps the files of its servers in memory.
@@ -33,6 +34,7 @@ type movePanel struct {
 	hurt   int
 	n      int
 	dbs    int
+	meet   *sync.WaitGroup // when set, Unpack waits for the other copies there
 }
 
 type moveOperator struct {
@@ -101,6 +103,10 @@ func (x *movePlace) RestoreSnapshot(_ context.Context, id string) error {
 }
 
 func (x *movePlace) Unpack(_ context.Context, _ int64, r io.Reader) error {
+	if m := x.p.meet; m != nil {
+		m.Done()
+		m.Wait()
+	}
 	x.p.mu.Lock()
 	defer x.p.mu.Unlock()
 	gz, err := gzip.NewReader(r)
@@ -137,7 +143,8 @@ func moveServer(t *testing.T) (s *Server, st *memory.Store, p *movePanel, from, 
 	from, to = inv.Servers[0], inv.Servers[1]
 	p.files = map[string]map[string]string{from.Ref.ID: {"world/a": "new", "b": "same"}, to.Ref.ID: {"world/a": "old", "b": "same", "mine": "kept"}}
 	p.power = map[string]string{from.Ref.ID: "running", to.Ref.ID: "offline"}
-	s.Jobs = &jobs.Runner{Store: st, Lock: s.actionLock(), Now: s.Now, Logf: s.Logf}
+	s.Keys = &turn.Keys{}
+	s.Jobs = &jobs.Runner{Store: st, Lock: s.actionLock(), Now: s.Now, Logf: s.Logf, Keys: s.Keys, Limits: s.JobLimits}
 	s.RegisterJobs()
 	loop, stop := context.WithCancel(context.Background())
 	ended := make(chan struct{})
@@ -271,5 +278,124 @@ func TestTransferFindsADamagedFile(t *testing.T) {
 	wait(page)
 	if x, _ := st.Transfers(t.Context(), 1); x[0].State != store.TransferReady || p.files[to.Ref.ID]["world/a"] != "new" || len(p.snaps) != 2 {
 		t.Errorf("%+v, %d snapshots", x[0], len(p.snaps))
+	}
+}
+
+// TestOneOperationPerServer: a copy waits for an action, an action is refused
+// during a copy, and it can be tried again.
+func TestOneOperationPerServer(t *testing.T) {
+	s, st, p, from, to, wait := moveServer(t)
+	h := handler(t, s)
+	ops, write := loginAs(t, st, h, "ops"), newToken(t, st, store.ScopeBillingWrite)
+
+	held, err := s.Keys.Take(t.Context(), to.Ref.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const form = transfersPath + "/nouveau"
+	res, _ := ops.post(form, form, url.Values{"source": {from.Ref.String()}, "target": {to.Ref.String()}, "confirm": {to.Ref.ID}})
+	page := res.Header.Get("Location")
+	if !strings.HasPrefix(page, transfersPath+"/") {
+		t.Fatalf("%d %s", res.StatusCode, page)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if list, _ := st.Jobs(t.Context(), 1); len(list) != 1 || list[0].State != store.JobQueued || p.n != 0 {
+		t.Fatalf("the copy did not wait: %+v", list)
+	}
+	held()
+	s.Jobs.Wake()
+	wait(page)
+
+	s.Operator = s.Operator.(moveOperator).fakeOperator
+	held, err = s.Keys.Take(t.Context(), "pterodactyl:eu:11")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, _, _ := s.loadInventory(t.Context())
+	calls := len(p.snaps)
+	restart := "/infra/serveurs/" + url.PathEscape("pterodactyl:eu:11")
+	ops.post(restart+"/redemarrer", restart+"/redemarrer", url.Values{"confirm": {"11"}})
+	if _, body := ops.get(restart); !strings.Contains(body, "est en cours sur ce serveur") {
+		t.Error("the restart does not say why it was refused")
+	}
+	suspend := "/api/v1/services/" + url.PathEscape("clientxcms:main:101") + "/suspend"
+	if code, body := apiPost(t, h, write, suspend, actionIn{Confirm: "101"}); code != http.StatusConflict || body["error"].(map[string]any)["code"] != "busy" {
+		t.Errorf("suspended during a copy: %d %v", code, body)
+	}
+	if again, _, _ := s.loadInventory(t.Context()); len(again.Services) != len(inv.Services) || len(p.snaps) != calls {
+		t.Error("something was done")
+	}
+	if log := auditText(t, st); strings.Contains(log, `"action":"restart"`) || strings.Contains(log, "clientxcms:main:101") {
+		t.Errorf("an action that did not start is in the audit log:\n%s", log)
+	}
+	held()
+	if code, body := apiPost(t, h, write, suspend, actionIn{Confirm: "101"}); code != http.StatusOK {
+		t.Errorf("still refused: %d %v", code, body)
+	}
+}
+
+func TestTooManyOperations(t *testing.T) {
+	s, st, _, from, to, _ := moveServer(t)
+	h := handler(t, s)
+	ops := loginAs(t, st, h, "ops")
+	var names []string
+	for i := range 50 {
+		names = append(names, fmt.Sprint("pterodactyl:eu:9", i))
+	}
+	held, err := s.Keys.Take(t.Context(), names...) // so that they all wait
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held()
+	for _, n := range names {
+		e := store.Export{ID: n, Server: n, By: "ops"}
+		if err := st.AddExport(t.Context(), e); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.Jobs.AddFor(t.Context(), jobExport, e.ID, "ops"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const form = transfersPath + "/nouveau"
+	res, _ := ops.post(form, form, url.Values{"source": {from.Ref.String()}, "target": {to.Ref.String()}, "confirm": {to.Ref.ID}})
+	if list, _ := st.Transfers(t.Context(), 10); res.Header.Get("Location") != jobsPath || len(list) != 0 {
+		t.Errorf("%d %s, %d transfers", res.StatusCode, res.Header.Get("Location"), len(list))
+	}
+}
+
+// TestTwoCopiesAtOnce: each waits for the other in the middle, so one after
+// the other would never end.
+func TestTwoCopiesAtOnce(t *testing.T) {
+	s, st, p, _, _, wait := moveServer(t)
+	h := handler(t, s)
+	ops := loginAs(t, st, h, "ops")
+	inv, _, _ := s.loadInventory(t.Context())
+	var refs []core.SourceRef
+	for _, srv := range inv.Servers {
+		if !srv.Suspended {
+			refs = append(refs, srv.Ref)
+		}
+	}
+	if len(refs) < 4 {
+		t.Fatalf("%d servers", len(refs))
+	}
+	p.meet = &sync.WaitGroup{}
+	p.meet.Add(2)
+	const form = transfersPath + "/nouveau"
+	var pages []string
+	for i := range 2 {
+		from, to := refs[2*i], refs[2*i+1]
+		p.mu.Lock()
+		p.files[from.ID], p.files[to.ID] = map[string]string{"a": from.ID}, map[string]string{"a": "old"}
+		p.power[from.ID], p.power[to.ID] = "offline", "offline"
+		p.mu.Unlock()
+		res, _ := ops.post(form, form, url.Values{"source": {from.String()}, "target": {to.String()}, "confirm": {to.ID}})
+		pages = append(pages, res.Header.Get("Location"))
+	}
+	for i, page := range pages {
+		wait(page)
+		if got := p.files[refs[2*i+1].ID]["a"]; got != refs[2*i].ID {
+			t.Errorf("copy %d received the files of %q", i, got)
+		}
 	}
 }

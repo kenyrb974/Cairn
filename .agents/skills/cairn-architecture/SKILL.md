@@ -29,7 +29,7 @@ cairn.json (facultatif) + variables d'environnement
 | `internal/action` | plan, confirmation, exécution et relecture d'une suspension |
 | `internal/overdue` | politique des impayés : simulation, plafond, disjoncteur |
 | `internal/tasks` | tâches de `tasks.json` et rapports |
-| `internal/jobs` | opérations longues lancées par une personne : file, étapes, arrêt, reprise. Types déclarés dans `internal/web/jobs.go` |
+| `internal/jobs` | opérations longues lancées par une personne : file, étapes, arrêt, reprise, limite par groupe et priorité (D67). Types déclarés dans `internal/web/jobs.go` ; `Uses` nomme les serveurs touchés |
 | `internal/expiry` | fin des domaines (RDAP) et des certificats, rappels |
 | `internal/finance` | livre, achats, cotisations, rentabilité, échéances, impayés, relevés bancaires |
 | `internal/metrics` | mesures des machines toutes les 5 minutes (`core.Meter`) et leur historique |

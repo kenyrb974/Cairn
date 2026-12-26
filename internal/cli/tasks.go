@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log"
 	"os"
 	"os/signal"
 	"sync"
@@ -118,7 +119,7 @@ func sessionDeps(s *session, st store.Store, alerts *alert.Monitor, financePath 
 	op := liveOperator{s}
 	d := tasks.Deps{
 		Store: st, Collect: op.Collect, Resolve: op.Adapter, PaymentSources: op.PaymentSources(),
-		FinancePath: financePath, Settle: settle, Alerts: alerts,
+		FinancePath: financePath, Settle: settle, Take: sharedKeys(st, log.Printf).Take, Alerts: alerts,
 	}
 	if s.settings != nil {
 		d.Finance = s.settings.Finance

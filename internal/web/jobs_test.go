@@ -130,3 +130,33 @@ func TestImportInTheBackground(t *testing.T) {
 		t.Error("no link to the operations")
 	}
 }
+
+func TestCopiesAtOnce(t *testing.T) {
+	s, st, _ := settingsBrowser(t)
+	s.Jobs = &jobs.Runner{Store: st, Lock: s.actionLock(), Now: s.Now, Logf: s.Logf}
+	s.RegisterJobs()
+	h := handler(t, s)
+	b, ops := loginAs(t, st, h, "keny"), loginAs(t, st, h, "ops")
+	if n := s.JobLimits()[poolCopy]; n != 2 {
+		t.Errorf("%d by default", n)
+	}
+	if _, body := b.get(jobsPath); !strings.Contains(body, `name="copies"`) {
+		t.Error("no form")
+	}
+	if _, body := ops.get(jobsPath); strings.Contains(body, `name="copies"`) {
+		t.Error("the form is offered without the right")
+	}
+	if res, _ := ops.post("/", jobLimitsPath, url.Values{"copies": {"3"}, "version": {"0"}}); res.StatusCode != http.StatusForbidden {
+		t.Errorf("ops: %d", res.StatusCode)
+	}
+	for _, bad := range []string{"0", "6", "x", ""} {
+		b.post(jobsPath, jobLimitsPath, url.Values{"copies": {bad}, "version": {"0"}})
+	}
+	if n := s.JobLimits()[poolCopy]; n != 2 {
+		t.Errorf("%d after refused values", n)
+	}
+	b.post(jobsPath, jobLimitsPath, url.Values{"copies": {"3"}, "version": {"0"}})
+	if n := s.JobLimits()[poolCopy]; n != 3 || !strings.Contains(auditText(t, st), "settings.jobs") {
+		t.Errorf("%d, or not in the audit log", n)
+	}
+}

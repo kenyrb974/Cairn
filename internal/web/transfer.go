@@ -96,9 +96,24 @@ func (s *Server) mover(ref core.SourceRef) (core.Mover, bool) {
 // --- the operations ---------------------------------------------------------------------
 
 func (s *Server) registerTransfers() {
-	s.Jobs.Register(jobs.Kind{Name: jobCopy, Label: "Copie d'un serveur", Perm: store.PermInfra, Plan: s.planCopy})
-	s.Jobs.Register(jobs.Kind{Name: jobReturn, Label: "Retour en arrière d'un transfert", Perm: store.PermInfra, Plan: s.planReturn})
-	s.Jobs.Register(jobs.Kind{Name: jobExport, Label: "Export d'un serveur", Perm: store.PermInfra, Plan: s.planExport})
+	s.Jobs.Register(jobs.Kind{Name: jobCopy, Label: "Copie d'un serveur", Perm: store.PermInfra, Pool: poolCopy, Uses: s.usesTransfer, Plan: s.planCopy})
+	s.Jobs.Register(jobs.Kind{Name: jobReturn, Label: "Retour en arrière d'un transfert", Perm: store.PermInfra, Pool: poolCopy, Priority: 10, Uses: s.usesTransfer, Plan: s.planReturn})
+	s.Jobs.Register(jobs.Kind{Name: jobExport, Label: "Export d'un serveur", Perm: store.PermInfra, Pool: poolCopy, Uses: s.usesExport, Plan: s.planExport})
+}
+
+// usesTransfer and usesExport name the servers of an operation: nothing else
+// acts on them until it ends.
+func (s *Server) usesTransfer(ctx context.Context, j store.Job) ([]string, error) {
+	t, err := s.transferStore().Transfer(ctx, j.Subject)
+	if err != nil || t.Outside {
+		return []string{t.To}, err
+	}
+	return []string{t.From, t.To}, nil
+}
+
+func (s *Server) usesExport(ctx context.Context, j store.Job) ([]string, error) {
+	e, err := s.transferStore().Export(ctx, j.Subject)
+	return []string{e.Server}, err
 }
 
 // moving is a transfer under way, shared by the steps of one run.
@@ -562,6 +577,9 @@ func (s *Server) transferStart(w http.ResponseWriter, r *http.Request) {
 		s.renderTransferForm(w, r, http.StatusConflict, d)
 		return
 	}
+	if s.tooMany(w, r, err) {
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -575,6 +593,9 @@ func (s *Server) launchCopy(ctx context.Context, t store.Transfer) error {
 		from = t.FromName
 	}
 	return s.audited(ctx, t.By, "transfer.start", t.To, "from="+from, func() error {
+		if err := s.Jobs.Room(ctx, t.By); err != nil {
+			return err
+		}
 		if err := s.transferStore().AddTransfer(ctx, t); err != nil {
 			return err
 		}
