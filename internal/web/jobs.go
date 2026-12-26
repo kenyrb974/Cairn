@@ -193,6 +193,8 @@ func (s *Server) jobPage(w http.ResponseWriter, r *http.Request) {
 		nav = "selfbackup"
 	case jobCopy, jobReturn:
 		nav, row.About = "transfers", transferURL(row.Subject)
+	case jobExport:
+		nav, row.About = "transfers", exportURL(row.Subject)
 	}
 	_, snap, _ := s.loadInventory(r.Context())
 	s.render(w, r, http.StatusOK, "job", view{Title: row.Label, Nav: nav, Snapshot: snap, Back: jobsPath, Crumbs: []crumb{{"Opérations", jobsPath}}, Data: row})

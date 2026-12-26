@@ -13,7 +13,7 @@
     </dl>
     {{$restart := and ($.Viewer.CanWrite "infra") (not $s.Suspended) (ne $s.Ref.System "extension")}}
     {{if or $restart $d.Measured}}
-    <div class="toolbar">{{if $d.Measured}}<a class="btn" href="/infra/performances/{{refURL $s.Ref}}">{{icon "pulse"}}Performances</a>{{end}}{{if $restart}}<a class="btn" href="/infra/serveurs/{{refURL $s.Ref}}/redemarrer">{{icon "refresh"}}Redémarrer…</a>{{if transfers}}<a class="btn" href="/infra/transferts/nouveau?source={{urlquery $s.Ref}}">{{icon "arrow"}}Copier sur un autre serveur…</a>{{end}}{{end}}</div>
+    <div class="toolbar">{{if $d.Measured}}<a class="btn" href="/infra/performances/{{refURL $s.Ref}}">{{icon "pulse"}}Performances</a>{{end}}{{if $restart}}<a class="btn" href="/infra/serveurs/{{refURL $s.Ref}}/redemarrer">{{icon "refresh"}}Redémarrer…</a>{{if transfers}}<a class="btn" href="/infra/transferts/nouveau?source={{urlquery $s.Ref}}">{{icon "arrow"}}Copier sur un autre serveur…</a><a class="btn" href="/infra/transferts/exporter?source={{urlquery $s.Ref}}">{{icon "archive"}}Exporter ses fichiers…</a>{{end}}{{end}}</div>
     {{end}}
   </section>
   <section class="card">

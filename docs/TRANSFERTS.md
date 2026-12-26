@@ -41,6 +41,20 @@ La clé et l'adresse sont chiffrées avec `cairn.key`, jamais réaffichées, et 
 Cairn ne joint que des adresses publiques, sans passer par un proxy. Un ancien serveur dans ton propre réseau s'ajoute comme une source, puis se copie normalement.
 Pas de SFTP ni de FTP : fais une archive.
 
+## Exporter un serveur
+
+**Technique › Transferts › Exporter un serveur**, ou « Exporter ses fichiers » sur la fiche d'un serveur : une archive `.tar.gz` de tous ses fichiers, pour un client qui part ou pour toi.
+
+1. Le panel fait l'archive et la garde. Il faut une sauvegarde de libre ; `.pteroignore` n'est pas appliqué.
+2. Cairn la relit en entier pour savoir qu'elle est bonne, et compte ses fichiers.
+3. Tu la télécharges autant de fois qu'il faut. Cairn n'en garde pas de copie.
+4. Tu la supprimes : **elle ne se supprime pas toute seule** et occupe la place d'une sauvegarde.
+
+- L'archive n'est pas chiffrée et peut contenir des mots de passe. Il faut le droit d'agir sur l'infrastructure, et chaque téléchargement est dans l'historique.
+- Les bases de données, le démarrage, les ports et les tâches du panel n'y sont pas.
+- Un téléchargement a douze heures. Coupé, il se recommence du début. Un proxy devant Cairn peut avoir une limite plus courte.
+- Une archive à la fois par serveur.
+
 ## Quand un client le demande
 
 Coche « Laisser les clients demander l'import d'un serveur » dans **Réglages > Espace client** (décoché au départ). Le titulaire d'un compte trouve alors
@@ -57,7 +71,7 @@ Cairn ne prévient ni l'équipe ni le client par message : il faut regarder la p
 
 Avec Pterodactyl 1.15.3 et Wings 1.13.6, deux nodes, 409 fichiers et 189 Mo : copie, retour en arrière, Cairn tué en pleine copie puis reprise,
 deuxième copie qui n'envoie que ce qui a changé.
-Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Pas encore essayé : le panel d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
+Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : seulement avec un faux panel ; la sauvegarde et la lecture qu'il utilise sont celles de la copie, essayée. Pas encore essayé : le panel d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
 
 ## Ajouter un autre système
 

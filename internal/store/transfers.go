@@ -54,4 +54,10 @@ type TransferStore interface {
 	Transfers(ctx context.Context, limit int) ([]Transfer, error)
 	// SaveTransfer replaces the one that still has t.Rev, else ErrConflict.
 	SaveTransfer(ctx context.Context, t Transfer) (Transfer, error)
+
+	// The same for the exports: one open at a time for a server.
+	AddExport(ctx context.Context, e Export) error
+	Export(ctx context.Context, id string) (Export, error)
+	Exports(ctx context.Context, limit int) ([]Export, error)
+	SaveExport(ctx context.Context, e Export) (Export, error)
 }

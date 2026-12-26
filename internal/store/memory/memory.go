@@ -30,6 +30,7 @@ type Store struct {
 	growth.Memory
 	extensions
 	transfers
+	exports
 	runbooks
 	brands
 	mu     sync.Mutex

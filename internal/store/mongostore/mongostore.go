@@ -137,6 +137,9 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 		err = s.ensureTransferIndexes(ctx)
 	}
 	if err == nil {
+		err = s.ensureExportIndexes(ctx)
+	}
+	if err == nil {
 		err = s.ensureRunbookIndexes(ctx)
 	}
 	if err != nil {

@@ -1,0 +1,48 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "infra"}}{{$state := print $d.State}}
+<section class="card">
+  <header class="card-head"><h2>{{print $d.Name}}</h2>{{template "exportState" $d.State}}</header>
+  <dl class="facts">
+    <div><dt>Serveur</dt><dd><a href="/infra/serveurs/{{pathEsc $d.Server}}">{{print $d.Name}}</a></dd></div>
+    <div><dt>Demandé par</dt><dd>{{print $d.By}}</dd></div>
+    <div><dt>Demandé le</dt><dd>{{datetime $d.CreatedAt}}</dd></div>
+    {{if $d.Files}}<div><dt>Fichiers</dt><dd>{{num $d.Files}}</dd></div><div><dt>Taille, une fois dépaquetée</dt><dd>{{size $d.Bytes}}</dd></div>{{end}}
+    {{with $d.DeletedAt}}<div><dt>Supprimée le</dt><dd>{{datetime .}}</dd></div>{{end}}
+    {{with $d.DeletedBy}}<div><dt>Supprimée par</dt><dd>{{print .}}</dd></div>{{end}}
+  </dl>
+  {{if eq $state "ready"}}
+  {{with $d.Databases}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Bases de données à exporter toi-même : {{.}}</div></div>{{end}}
+  {{if $write}}<div class="toolbar"><a class="btn" href="/infra/transferts/exports/{{pathEsc $d.ID}}/archive">{{icon "archive"}}Télécharger l'archive</a></div>
+  <p class="hint">{{icon "lock"}}L'archive n'est pas chiffrée et peut contenir des mots de passe, dans les fichiers de réglage du jeu : ne la donne qu'au client à qui est ce serveur.</p>{{end}}
+  {{end}}
+</section>
+{{with $d.Job}}
+<section class="card flush">
+  <header class="card-head"><h2>Étapes</h2><a href="/operations/{{pathEsc .ID}}">Suivre, arrêter ou reprendre l'opération</a></header>
+  {{with .Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{print .}}</div></div>{{end}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Étape</th><th>État</th><th>Résultat</th></tr></thead>
+    <tbody>{{range .Steps}}
+    <tr>
+      <td><span class="strong">{{.Label}}</span></td>
+      <td>{{template "jobState" .State}}</td>
+      <td class="wrap">{{if eq (print .State) "failed"}}{{print .Note}}{{else}}{{.Note}}{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+{{if and $write $d.CanDelete}}
+<section class="card">
+  <header class="card-head"><h2>Supprimer l'archive</h2></header>
+  <p>Elle occupe la place d'une sauvegarde de ce serveur sur le panel. Supprime-la une fois téléchargée.</p>
+  <form class="form" method="post" action="/infra/transferts/exports/{{pathEsc $d.ID}}/supprimer">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <label class="check"><input type="checkbox" name="anyway" value="1"><span>Fermer cet export même si le panel ne répond pas ou si le serveur n'existe plus</span></label>
+    <div class="toolbar"><button class="btn btn-danger" type="submit">Supprimer l'archive</button></div>
+  </form>
+</section>
+{{end}}
+{{end}}
