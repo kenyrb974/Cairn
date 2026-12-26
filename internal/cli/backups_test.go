@@ -46,3 +46,19 @@ func TestBackupsFromAFolder(t *testing.T) {
 		t.Errorf("drift output:\n%s", out.String())
 	}
 }
+
+// A script that reads the JSON list is told when a source is missing.
+func TestBackupsJSONTellsFailures(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "cairn.json")
+	js, _ := json.Marshal(map[string]any{"sources": []map[string]string{{"name": "nas", "type": "dir", "path": filepath.Join(t.TempDir(), "absent")}}})
+	os.WriteFile(cfg, js, 0o600)
+	for _, args := range [][]string{{"backups", "-json", "-config", cfg}, {"backups", "-coverage", "-json", "-config", cfg}} {
+		var out, errs bytes.Buffer
+		if err := Run(args, Env{Out: &out, Err: &errs, Getenv: func(string) string { return "" }}); err != nil {
+			t.Fatal(err)
+		}
+		if !json.Valid(out.Bytes()) || !strings.Contains(errs.String(), "nas") {
+			t.Errorf("%v: out %q, err %q", args, out.String(), errs.String())
+		}
+	}
+}

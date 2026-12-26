@@ -2,6 +2,7 @@ package s3
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -99,5 +100,24 @@ func TestAccessDeniedIsReported(t *testing.T) {
 	_, err := a.Collect(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "403") || strings.Contains(err.Error(), "SECRETVALUE") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// The first answer comes from a real Garage server, the second follows the
+// documentation of Amazon S3.
+func TestWrongRegion(t *testing.T) {
+	for code, body := range map[int]string{
+		400: `<?xml version="1.0" encoding="UTF-8"?><Error><Code>AuthorizationHeaderMalformed</Code><Message>Authorization header malformed, unexpected scope: 20261226/us-east-1/s3/aws4_request</Message><Resource>/b</Resource><Region>garage</Region></Error>`,
+		301: `<Error><Code>PermanentRedirect</Code><Bucket>b</Bucket></Error>`,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(code)
+			w.Write([]byte(body))
+		}))
+		a, _ := New(Options{Name: "s", Endpoint: srv.URL, Bucket: "b", AccessKey: "AK", SecretKey: "x"})
+		if _, err := a.Collect(context.Background()); !errors.Is(err, ErrRegion) {
+			t.Errorf("%d: %v", code, err)
+		}
+		srv.Close()
 	}
 }
