@@ -121,6 +121,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `ui:page`, `ui:widget` | des pages, un bloc du tableau de bord |
 | `ui:form` | des formulaires dans ses pages, voir [plus bas](#les-formulaires) |
 | `portal:page` | une page par client dans l'espace client, voir [plus bas](#la-page-dun-client) |
+| `portal:form` | des formulaires dans cette page, et un stockage à part pour chaque client, voir [plus bas](#un-formulaire-pour-tes-clients) |
 | `api:serve` | répondre sous `/api/v1/extensions/<id>/data/` |
 | `network:api.exemple.org` | `Fetch` en HTTPS vers ce nom, s'il mène à une adresse publique |
 
@@ -342,11 +343,32 @@ Portal: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*proto
 - `p.Customer` contient la référence et le nom du client, puis ses services : nom, formule, état, échéance, serveur, adresses publiques, noms de
   domaine, dernière sauvegarde. C'est tout ce que tu reçois. La première adresse est la principale. `Names` dit comment chaque nom mène au
   service : `Direct`, `Web` (par un relais web : un jeu n'y passe pas) et le port de ses enregistrements SRV.
-- Seuls marchent les réglages (`c.Config`) et `c.Fetch`, si une permission `network:...` est approuvée. Inventaire, stockage, anomalies et alertes
+- Seuls marchent les réglages (`c.Config`) et `c.Fetch`, si une permission `network:...` est approuvée. Inventaire, stockage (sans `portal:form`), anomalies et alertes
   répondent « permission absente », même si ton extension les a ailleurs.
 - `Start` et `Stop` n'y sont pas appelées. Sans le kit, `initialize` porte alors `"portal": true`, puis vient la méthode `portal`.
-- Les blocs sont ceux des autres pages, sauf `links` : un client n'a qu'une page par extension.
+- Les blocs sont ceux des autres pages, sauf `links`, `tabs`, `job` et les liens de tableau : un client n'a qu'une page par extension.
 - Si tu interroges ton propre service, c'est à lui de ne répondre que pour `p.Customer.Ref`.
+
+### Un formulaire pour tes clients
+
+Avec `portal:form`, la page du client peut contenir des blocs `form`, comme [dans la console](#les-formulaires). La réponse arrive dans un programme
+lancé pour ce client seul :
+
+```go
+PortalForm: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalFormParams) (*protocol.FormResult, error) {
+	return &protocol.FormResult{Message: "C'est noté."}, c.Set(ctx, "choix", p.Values["choix"])
+},
+```
+
+- **Le stockage** y marche, mais ne montre que les clés de ce client : 50 clés de 64 octets, 16 Kio par valeur. `Portal` les relit pour dessiner la page.
+  Ton programme principal voit la même valeur sous `protocol.CustomerKey(ref, "choix")` ; s'il la change, la page est refaite en quelques secondes.
+  L'extension a alors 50 Mio en tout, au lieu de 10.
+- **Pour prévenir ton programme principal**, mets `portal.form` dans `events` : il reçoit `customer` et `form`, puis lit le stockage. Lui seul peut
+  lancer un travail, prévenir ou [proposer une action](#proposer-une-action) à l'équipe. Vérifie ce qu'il lit : un client l'a écrit.
+- **Une seule fois** : un envoi n'est jamais rejoué. Si ton programme s'arrête en route, le client lit de vérifier la page avant de recommencer.
+- La page est refaite juste après, sauf si tu réponds avec `Errors`. `Path` n'a pas d'effet, et `Right` est refusé : les droits de l'équipe ne valent pas pour un client.
+- Réponds vite : au bout de 8 secondes, le client voit « en cours de traitement » et actualise la page.
+- Trois envois en attente au plus par client, dix à la suite, puis un toutes les 30 secondes. Seul le titulaire peut envoyer.
 
 ## Proposer une action
 

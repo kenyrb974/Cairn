@@ -305,6 +305,50 @@ func TestPortalPagesStore(t *testing.T) {
 	if got, _ := s.PortalPages(ctx, "b"); len(got) != 0 {
 		t.Errorf("no extension left: %+v", got)
 	}
+
+	// Forms: taken once, oldest first, and what was typed is erased.
+	entry := func(id, customer string, at time.Time) tenant.Entry {
+		return tenant.Entry{ID: id, Extension: "x", Customer: customer, Form: "f", Lang: "fr", Values: map[string]string{"k": "typed"}, State: tenant.EntryWaiting, CreatedAt: at, ExpiresAt: later}
+	}
+	for _, e := range []tenant.Entry{entry("e2", "a", now.Add(-time.Second)), entry("e1", "a", now.Add(-time.Minute)), entry("late", "a", past), entry("e3", "b", now)} {
+		if err := s.SendEntry(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SendEntry(ctx, entry("e1", "b", now)); err == nil {
+		t.Error("the same id twice")
+	}
+	if n, err := s.OpenEntries(ctx, "a", now); err != nil || n != 2 {
+		t.Errorf("open: %d %v", n, err)
+	}
+	one, err := s.TakeEntry(ctx, now)
+	if err != nil || one.ID != "e1" || one.Values["k"] != "typed" || one.State != tenant.EntryRunning {
+		t.Fatalf("taken: %+v %v", one, err)
+	}
+	one.State, one.Errors, one.EndedAt = tenant.EntryDone, map[string]string{"k": "no"}, &now
+	if err := s.EndEntry(ctx, one); err != nil {
+		t.Fatal(err)
+	}
+	if e, err := s.EntryByID(ctx, "e1"); err != nil || e.State != tenant.EntryDone || e.Values != nil || e.Errors["k"] != "no" || !e.ExpiresAt.Equal(later) {
+		t.Errorf("ended: %+v %v", e, err)
+	}
+	if two, err := s.TakeEntry(ctx, now); err != nil || two.ID != "e2" {
+		t.Errorf("second: %+v %v", two, err)
+	}
+	if err := s.InterruptEntries(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	if three, err := s.TakeEntry(ctx, now); err != nil || three.ID != "e3" {
+		t.Errorf("third: %+v %v", three, err)
+	}
+	if _, err := s.TakeEntry(ctx, now); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("none left: %v", err)
+	}
+	for _, id := range []string{"e2", "late"} {
+		if e, err := s.EntryByID(ctx, id); err != nil || e.State != tenant.EntryFailed || e.Values != nil {
+			t.Errorf("%s: %+v %v", id, e, err)
+		}
+	}
 }
 
 // The portal reads what the console prepared, and an older console or an

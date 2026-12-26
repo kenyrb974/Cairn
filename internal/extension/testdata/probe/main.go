@@ -165,6 +165,18 @@ func main() {
 				}
 				time.Sleep(time.Hour)
 			}
+			if strings.HasPrefix(mode, "entries") {
+				var mine string
+				_, err := c.Get(ctx, "order", &mine)
+				if err != nil {
+					return nil, err
+				}
+				f := &protocol.Form{Name: "order", Button: "Go", Fields: []protocol.Field{{Name: "what", Label: "What", Type: "text", Required: true}, {Name: "id", Type: "hidden", Value: "7"}}}
+				if mode == "entries-right" {
+					f.Right = "clear"
+				}
+				return &protocol.View{Blocks: []protocol.Block{{Type: "text", Text: "mine=" + mine}, {Type: "form", Form: f}}}, nil
+			}
 			got, _ := json.Marshal(p)
 			out := &protocol.View{Title: p.Lang, Blocks: []protocol.Block{{Type: "text", Text: string(got)}, {Type: "text", Text: fmt.Sprintf("calls=%d perms=%v", portalCalls, c.Info.Permissions)}}}
 			for method, params := range map[string]string{
@@ -178,6 +190,40 @@ func main() {
 				out.Blocks = append(out.Blocks, protocol.Block{Type: "text", Text: fmt.Sprintf("%s=%d", method, sdk.Code(err))})
 			}
 			return out, nil
+		},
+		// What is typed is a command.
+		PortalForm: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalFormParams) (*protocol.FormResult, error) {
+			switch what := p.Values["what"]; what {
+			case "wrong":
+				return &protocol.FormResult{Errors: map[string]string{"what": "not this one"}}, nil
+			case "crash":
+				os.Exit(5)
+			case "hang":
+				select {}
+			case "others": // tries to reach what is not of this customer
+				var out []string
+				for _, k := range []string{"secret", "../secret", protocol.CustomerPrefix + "clientxcms:main:8/order"} {
+					ok, err := c.Get(ctx, k, new(any))
+					out = append(out, fmt.Sprintf("%v,%d", ok, sdk.Code(err)))
+				}
+				keys, err := c.Keys(ctx, "")
+				out = append(out, fmt.Sprintf("%v,%d", keys, sdk.Code(err)))
+				for _, m := range []string{protocol.MethodInventoryList, protocol.MethodAlertPublish, protocol.MethodPropose, protocol.MethodPublish, protocol.MethodJobStart} {
+					out = append(out, strconv.Itoa(sdk.Code(c.Call(ctx, m, map[string]any{}, nil))))
+				}
+				return &protocol.FormResult{Message: strings.Join(out, " ")}, nil
+			case "fill":
+				var last error
+				n := 0
+				for ; n < 100 && last == nil; n++ {
+					last = c.Set(ctx, fmt.Sprintf("k%d", n), n)
+				}
+				big := c.Set(ctx, "k1", strings.Repeat("x", 17<<10))
+				return &protocol.FormResult{Message: fmt.Sprintf("%d %d %d", n, sdk.Code(last), sdk.Code(big))}, nil
+			default:
+				return &protocol.FormResult{Message: "took " + what + " " + p.Values["id"]}, c.Set(ctx, "order", what)
+			}
+			return nil, nil
 		},
 		// The path of the page is a command.
 		Page: func(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {

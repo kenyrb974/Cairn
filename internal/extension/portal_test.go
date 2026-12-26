@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/store/memory"
 	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
@@ -37,6 +39,13 @@ func (b *bench) customers() {
 		{Ref: ref("clientxcms", "main", "103"), CustomerID: "9", Name: "svc-carol", Status: core.StatusActive},
 	}
 	inv.Servers = append(inv.Servers, core.Server{Ref: ref("pterodactyl", "eu", "2"), Name: "srv-bob"})
+	b.portalFor(inv)
+}
+
+// portalFor saves inv and opens the portal to Alice and Bob.
+func (b *bench) portalFor(inv *core.Inventory) {
+	b.t.Helper()
+	ref := func(sys, inst, id string) core.SourceRef { return core.SourceRef{System: sys, Instance: inst, ID: id} }
 	inv.Links = []core.Link{{Service: ref("clientxcms", "main", "101"), Server: ref("pterodactyl", "eu", "1"), Method: "external_id"},
 		{Service: ref("clientxcms", "main", "102"), Server: ref("pterodactyl", "eu", "2"), Method: "external_id"}}
 	ctx := b.t.Context()
@@ -191,4 +200,145 @@ func TestPortalPageFailures(t *testing.T) {
 			t.Error("a page while the portal is closed")
 		}
 	})
+}
+
+func forms(m *Manifest) {
+	portalPage(m)
+	m.Permissions = append(m.Permissions, PermEntries)
+}
+
+// send does what the portal does, and waits for the answer.
+func (b *bench) send(id, customer, form string, values map[string]string) tenant.Entry {
+	b.t.Helper()
+	b.until("the page of "+customer, func() bool { return len(b.pages(customer)) == 1 })
+	now := time.Now()
+	e := tenant.Entry{ID: tenant.NewID(), Extension: id, Customer: customer, Form: form, Lang: "fr", Values: values, State: tenant.EntryWaiting, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
+	if err := b.st.SendEntry(b.t.Context(), e); err != nil {
+		b.t.Fatal(err)
+	}
+	b.until("the answer", func() bool {
+		e, _ = b.st.EntryByID(context.Background(), e.ID)
+		return e.Over(time.Now())
+	})
+	if len(e.Values) > 0 {
+		b.t.Errorf("what was typed is still there: %v", e.Values)
+	}
+	return e
+}
+
+func order(what string) map[string]string { return map[string]string{"what": what, "id": "7"} }
+
+// A form of a customer is handled by a process that knows them only, whose
+// storage holds nothing of the others.
+func TestPortalForms(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	timing := fast
+	timing.Call = 2 * time.Second
+	b := newBench(t, timing)
+	b.customers()
+	id := b.running("entries", perms(PermInfra, PermCustomers, PermAlerts, PermEvents), forms, func(m *Manifest) { m.Events = []string{protocol.EventPortalForm} })
+	b.ask(id, "call", `storage.set {"key":"secret","value":"x"}`)
+
+	if e := b.send(id, bob, "order", order("bob-thing")); e.Message != "took bob-thing 7" || !e.Written {
+		t.Fatalf("%+v", e)
+	}
+	mine := func(customer string) string { return b.pages(customer)[0].Views["en"].Blocks[0].Text }
+	if mine(bob) != "mine=bob-thing" { // already drawn again
+		t.Errorf("page of Bob: %s", mine(bob))
+	}
+	b.wait(id, "the event", func(store.ExtensionStatus) bool {
+		v, _ := b.st.ExtensionData(t.Context(), id, "event:portal.form")
+		return strings.Contains(string(v), bob) && strings.Contains(string(v), "order") && !strings.Contains(string(v), "bob-thing")
+	})
+	if e := b.send(id, alice, "order", order("others")); e.Message != "false,0 false,0 false,0 [],0 -32002 -32002 -32002 -32002 -32002" {
+		t.Errorf("reached: %+v", e)
+	}
+	if mine(alice) != "mine=" {
+		t.Errorf("page of Alice: %s", mine(alice))
+	}
+	// The main program sees and changes them; the page follows.
+	if got := b.ask(id, "call", `storage.get {"key":"`+protocol.CustomerKey(bob, "order")+`"}`); !strings.Contains(got, "bob-thing") {
+		t.Errorf("main process: %s", got)
+	}
+	b.ask(id, "call", `storage.set {"key":"`+protocol.CustomerKey(bob, "order")+`","value":"ready"}`)
+	b.until("the page to follow", func() bool { return mine(bob) == "mine=ready" })
+
+	if e := b.send(id, alice, "order", order("fill")); e.Message != "51 -32004 -32004" {
+		t.Errorf("quota: %+v", e)
+	}
+	if e := b.send(id, alice, "order", order("wrong")); e.State != tenant.EntryDone || e.Errors["what"] != "not this one" {
+		t.Errorf("refused: %+v", e)
+	}
+	for what, values := range map[string]map[string]string{"crash": order("crash"), "hang": order("hang")} {
+		if e := b.send(id, alice, "order", values); e.State != tenant.EntryFailed || e.Message != entryFailed {
+			t.Errorf("%s: %+v", what, e)
+		}
+	}
+	// The portal is exposed: what it says is checked again.
+	for what, values := range map[string]map[string]string{"hidden field": {"what": "x", "id": "8"}, "nothing": {"id": "7"}, "extra": {"what": "x", "id": "7", "more": "1"}} {
+		if e := b.send(id, alice, "order", values); e.State != tenant.EntryFailed || e.Message != entryChanged {
+			t.Errorf("%s: %+v", what, e)
+		}
+	}
+	if e := b.send(id, alice, "nothing", order("x")); e.Message != entryChanged {
+		t.Errorf("unknown form: %+v", e)
+	}
+	if err := b.st.RevokeClientAccess(t.Context(), "a", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if e := b.send(id, alice, "order", order("x")); e.State != tenant.EntryFailed || e.Message != entryUnavailable {
+		t.Errorf("no access any more: %+v", e)
+	}
+	if b.status(id).State != StateRunning {
+		t.Error("a form took the extension with it")
+	}
+	if err := b.a.Disable(t.Context(), "keny", id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPortalFormsRefused(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	for mode, tc := range map[string]struct {
+		edit func(*Manifest)
+		want string
+	}{"entries": {portalPage, "non préparée"}, "entries-right": {forms, "droits de l'équipe"}} {
+		t.Run(mode, func(t *testing.T) {
+			b := newBench(t, fast)
+			b.customers()
+			b.running(mode, tc.edit)
+			b.until("the refusal", func() bool {
+				log, _ := ReadLog(b.a.Dir, probeID, 50)
+				return strings.Contains(strings.Join(log, "\n"), tc.want)
+			})
+			if len(b.pages(alice)) != 0 {
+				t.Error("the page was saved")
+			}
+		})
+	}
+	if err := probeManifest(func(m *Manifest) { m.Permissions = append(m.Permissions, PermEntries) }).Validate(); err == nil || !strings.Contains(err.Error(), PermEntries) {
+		t.Errorf("manifest: %v", err)
+	}
+}
+
+// An entry taken by a Cairn that stopped is not handled again.
+func TestPortalFormInterrupted(t *testing.T) {
+	st := memory.New()
+	now := time.Now()
+	for _, e := range []tenant.Entry{{ID: "run", State: tenant.EntryRunning, CreatedAt: now}, {ID: "old", State: tenant.EntryWaiting, CreatedAt: now.Add(-time.Hour)}} {
+		if err := st.SendEntry(t.Context(), e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &Supervisor{Store: st, Portal: st, Now: time.Now, Logf: t.Logf, Timing: Timing{Entries: time.Millisecond}}
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	s.watchEntries(ctx)
+	for _, id := range []string{"run", "old"} {
+		if e, err := st.EntryByID(t.Context(), id); err != nil || e.State != tenant.EntryFailed {
+			t.Errorf("%s: %+v %v", id, e, err)
+		}
+	}
 }

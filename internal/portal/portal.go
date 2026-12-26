@@ -80,6 +80,8 @@ type Server struct {
 	logins   *webkit.Limiter // per address
 	targets  *webkit.Limiter // sign-in attempts per account
 	calls    *webkit.Limiter // per API token
+	entries  *webkit.Limiter // forms of extensions, per customer
+	patience time.Duration   // for the answer to a form of an extension
 	hashing  chan struct{}   // checking a password is slow on purpose
 	cache    struct {
 		sync.Mutex
@@ -118,6 +120,10 @@ func (s *Server) Handler() (http.Handler, error) {
 	}
 	s.targets = webkit.NewLimiter(1.0/30, 20)
 	s.hashing, s.posting = make(chan struct{}, 4), make(chan struct{}, 20)
+	if s.patience == 0 {
+		s.patience = entryPatience
+	}
+	s.entries = webkit.NewLimiter(1.0/30, 10)
 	s.resets, s.invites = webkit.NewLimiter(1.0/600, 3), webkit.NewLimiter(1.0/300, 10)
 	s.sessions.store, s.sessions.logf = s.Store, s.Logf
 	if bs, ok := s.Store.(branding.Store); ok && s.Brand == nil {
@@ -154,6 +160,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /notifications", s.member("", s.notifications))
 	mux.HandleFunc("POST /notifications", s.member("", s.markRead))
 	mux.HandleFunc("GET /pages/{extension}", s.member(ownerOnly, s.extensionPage))
+	mux.HandleFunc("POST /pages/{extension}", s.member(ownerOnly, s.extensionSend))
 	mux.HandleFunc("GET /collaborateurs", s.member(ownerOnly, s.members))
 	mux.HandleFunc("POST /collaborateurs", s.member(ownerOnly, s.invite))
 	mux.HandleFunc("POST /collaborateurs/{id}/retirer", s.member(ownerOnly, s.memberRemove))

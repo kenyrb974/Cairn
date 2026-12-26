@@ -56,6 +56,19 @@ type Store interface {
 	// those drawn before a date.
 	PrunePortalPages(ctx context.Context, keep []string, before time.Time) error
 
+	// Forms sent to extensions, see Entry. The portal sends and reads, the
+	// console takes and ends.
+	SendEntry(ctx context.Context, e Entry) error
+	EntryByID(ctx context.Context, id string) (Entry, error)
+	OpenEntries(ctx context.Context, customer string, now time.Time) (int, error)
+	// TakeEntry gives the oldest one that waits, once, and closes those that
+	// waited too long. store.ErrNotFound when there is none.
+	TakeEntry(ctx context.Context, now time.Time) (Entry, error)
+	EndEntry(ctx context.Context, e Entry) error // erases Values
+	// InterruptEntries closes those a stopped console had taken: the
+	// extension may have done its work.
+	InterruptEntries(ctx context.Context, now time.Time) error
+
 	CreateClientInvite(ctx context.Context, i Invite) error
 	ClientInviteByHash(ctx context.Context, hash string) (Invite, error)
 	InvitesToCustomer(ctx context.Context, customer string) ([]Invite, error)

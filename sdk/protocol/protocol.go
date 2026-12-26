@@ -59,18 +59,19 @@ const (
 const (
 	MethodInitialize = "initialize" // first message; the extension must answer before anything else
 	MethodHealth     = "health"
-	MethodShutdown   = "shutdown" // answer, then exit
-	MethodEvent      = "event"    // EventParams
-	MethodTask       = "task"     // TaskParams
-	MethodPage       = "page"     // PageParams -> View
-	MethodWidget     = "widget"   // -> View
-	MethodForm       = "form"     // FormParams -> FormResult; sent once, never again
-	MethodAPI        = "api"      // APIParams -> any JSON
-	MethodCollect    = "collect"  // -> Collected; needs inventory:provide, -backups or -domains
-	MethodWebhook    = "webhook"  // WebhookParams; an error makes the sender try again
-	MethodPortal     = "portal"   // PortalParams -> View, without links
-	MethodJob        = "job"      // JobParams; answers at the end of the work
-	MethodJobStop    = "job.stop" // JobStopParams: end this one soon
+	MethodShutdown   = "shutdown"    // answer, then exit
+	MethodEvent      = "event"       // EventParams
+	MethodTask       = "task"        // TaskParams
+	MethodPage       = "page"        // PageParams -> View
+	MethodWidget     = "widget"      // -> View
+	MethodForm       = "form"        // FormParams -> FormResult; sent once, never again
+	MethodAPI        = "api"         // APIParams -> any JSON
+	MethodCollect    = "collect"     // -> Collected; needs inventory:provide, -backups or -domains
+	MethodWebhook    = "webhook"     // WebhookParams; an error makes the sender try again
+	MethodPortal     = "portal"      // PortalParams -> View, without links
+	MethodPortalForm = "portal.form" // PortalFormParams -> FormResult
+	MethodJob        = "job"         // JobParams; answers at the end of the work
+	MethodJobStop    = "job.stop"    // JobStopParams: end this one soon
 )
 
 // Methods the extension calls on Cairn.
@@ -195,6 +196,7 @@ const (
 	EventBackupCompleted    = "backup.completed"
 	EventDriftDetected      = "drift.detected"
 	EventDriftResolved      = "drift.resolved"
+	EventPortalForm         = "portal.form" // PortalFormEvent, to the extension of the form only
 	EventExtensionStarted   = "extension.started"
 	EventExtensionStopped   = "extension.stopped"
 	EventExtensionFailed    = "extension.failed"
@@ -204,7 +206,7 @@ var EventTypes = []string{
 	EventInventoryUpdated, EventSourceUnreachable, EventSourceRecovered,
 	EventServerCreated, EventServerUpdated, EventServerDeleted, EventNodeUnavailable, EventNodeRecovered,
 	EventServiceSuspended, EventServiceReactivated, EventBackupFailed, EventBackupCompleted,
-	EventDriftDetected, EventDriftResolved,
+	EventDriftDetected, EventDriftResolved, EventPortalForm,
 	EventExtensionStarted, EventExtensionStopped, EventExtensionFailed,
 }
 
@@ -250,6 +252,30 @@ type PortalParams struct {
 	Lang     string         `json:"lang"` // "fr" or "en"
 	Customer PortalCustomer `json:"customer"`
 }
+
+// PortalFormParams is a form of the page of a customer, sent by its owner.
+// As for the page, the program that receives it knows this customer only.
+type PortalFormParams struct {
+	Lang     string            `json:"lang"`
+	Customer PortalCustomer    `json:"customer"`
+	Form     string            `json:"form"`
+	Values   map[string]string `json:"values"` // every field, checked
+}
+
+// PortalFormEvent tells the program that runs all the time that a customer
+// sent a form, and that PortalForm accepted it.
+type PortalFormEvent struct {
+	Customer string `json:"customer"` // PortalCustomer.Ref
+	Form     string `json:"form"`
+}
+
+// CustomerPrefix starts, in the storage of the extension, the keys written
+// by the pages of the customers.
+const CustomerPrefix = "@customer/"
+
+// CustomerKey is where the program that runs all the time finds what the
+// page of a customer stored under key. In the page itself, the key is just key.
+func CustomerKey(ref, key string) string { return CustomerPrefix + ref + "/" + key }
 
 type PortalCustomer struct {
 	Ref      string          `json:"ref"` // system:instance:id, in the billing system

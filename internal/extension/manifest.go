@@ -449,6 +449,8 @@ func (m *Manifest) Validate() error {
 		text("ui.portal", m.UI.Portal, 30, false)
 		if m.UI.Portal != "" {
 			need(PermPortal, "ui.portal")
+		} else if slices.Contains(m.Permissions, PermEntries) {
+			bad("portal:form demande ui.portal")
 		}
 		if m.UI.Menu != "" {
 			need(PermPage, "ui.menu")

@@ -20,6 +20,7 @@ type MemoryStore struct {
 	invites   []Invite
 	tokens    []Token
 	pages     []Page
+	entries   []Entry
 	requests  []Request
 	handovers []Handover
 	sessions  map[string]Session
@@ -349,5 +350,65 @@ func (m *MemoryStore) EndClientSessions(_ context.Context, e SessionEnd) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	maps.DeleteFunc(m.sessions, func(_ string, s Session) bool { return e.Ends(s) })
+	return nil
+}
+
+func (m *MemoryStore) SendEntry(_ context.Context, e Entry) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.entries = append(m.entries, e)
+	return nil
+}
+
+func (m *MemoryStore) EntryByID(_ context.Context, id string) (Entry, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return find(m.entries, func(e Entry) bool { return e.ID == id })
+}
+
+func (m *MemoryStore) OpenEntries(_ context.Context, customer string, now time.Time) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(filter(m.entries, func(e Entry) bool { return e.Customer == customer && !e.Over(now) })), nil
+}
+
+func (m *MemoryStore) TakeEntry(_ context.Context, now time.Time) (Entry, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.entries {
+		e := &m.entries[i]
+		if e.State != EntryWaiting {
+			continue
+		}
+		if now.Sub(e.CreatedAt) > EntryPatience {
+			e.State, e.Values = EntryFailed, nil
+			continue
+		}
+		e.State = EntryRunning
+		return *e, nil
+	}
+	return Entry{}, store.ErrNotFound
+}
+
+func (m *MemoryStore) EndEntry(_ context.Context, e Entry) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e.Values = nil
+	for i := range m.entries {
+		if m.entries[i].ID == e.ID {
+			m.entries[i] = e
+		}
+	}
+	return nil
+}
+
+func (m *MemoryStore) InterruptEntries(_ context.Context, now time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.entries {
+		if e := &m.entries[i]; e.State == EntryRunning {
+			e.State, e.Values, e.EndedAt = EntryFailed, nil, &now
+		}
+	}
 	return nil
 }

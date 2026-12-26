@@ -1,4 +1,7 @@
-{{define "content"}}{{with .Data}}
+{{define "content"}}{{with .Data}}{{$data := .}}{{$csrf := $.CSRF}}
+{{template "problem" .Problem}}
+{{with .Result}}<div class="banner banner-{{.Tone}} inline" role="status">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>{{say .Text}}</div></div>{{end}}
+{{with .Pending}}<div class="banner banner-info inline" role="status">{{icon "clock"}}<div>{{t "Votre envoi est en cours de traitement."}} <a href="?envoi={{.}}">{{t "Actualiser"}}</a></div></div>{{end}}
 <section class="card">
 {{range .View.Blocks}}
 {{if eq .Type "section"}}</section><section class="card"><header class="card-head"><h2>{{.Text}}</h2></header>
@@ -13,7 +16,24 @@
 {{else if eq .Type "table"}}{{$tones := .Table}}<div class="table-wrap"><table class="table table-cards">{{$columns := .Columns}}
   <thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
   <tbody>{{range .Rows}}<tr>{{range $i, $cell := .}}<td{{if $i}} data-label="{{index $columns $i}}"{{end}} class="wrap">{{with cellTone $tones $cell}}<span class="badge badge-{{extTone .}}">{{$cell}}</span>{{else}}{{$cell}}{{end}}</td>{{end}}</tr>{{end}}</tbody>
-</table></div>{{end}}
+</table></div>
+{{else if eq .Type "form"}}{{$f := .Form}}
+<form class="form form-grid" method="post" action="/pages/{{$data.Extension}}" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <input type="hidden" name="formulaire" value="{{$f.Name}}">
+  <input type="hidden" name="version" value="{{index $data.Versions $f.Name}}">
+  {{range $f.Fields}}{{$error := say (index $data.Errors (print $f.Name "." .Name))}}{{$name := print "champ." .Name}}
+  {{if eq .Type "hidden"}}{{else if eq .Type "checkbox"}}<label class="check field-full"><input type="checkbox" name="{{$name}}" value="true"{{if .Value}} checked{{end}}{{if .Required}} required{{end}}><span>{{.Label}}{{with .Help}}<span class="sub">{{.}}</span>{{end}}{{with $error}}<span class="sub tone-bad" role="alert">{{.}}</span>{{end}}</span></label>
+  {{else}}<label class="field{{if eq .Type "textarea"}} field-full{{end}}"><span class="field-label">{{.Label}}</span>
+    {{if eq .Type "textarea"}}<textarea name="{{$name}}" rows="4" maxlength="4000"{{if .Required}} required{{end}}{{if $error}} aria-invalid="true"{{end}}>{{.Value}}</textarea>
+    {{else if eq .Type "select"}}{{$value := .Value}}<select name="{{$name}}"{{if .Required}} required{{end}}{{if $error}} aria-invalid="true"{{end}}>{{range .Options}}<option value="{{.Value}}"{{if eq .Value $value}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    {{else}}<input type="{{if eq .Type "number"}}number{{else if eq .Type "date"}}date{{else}}text{{end}}"{{if eq .Type "number"}} step="any"{{end}} name="{{$name}}" value="{{.Value}}" maxlength="500"{{if .Required}} required{{end}}{{if $error}} aria-invalid="true"{{end}}>{{end}}
+    {{with .Help}}<span class="sub">{{.}}</span>{{end}}{{with $error}}<span class="sub tone-bad" role="alert">{{.}}</span>{{end}}</label>{{end}}
+  {{end}}
+  {{if $f.Confirm}}<label class="check field-full"><input type="checkbox" name="confirmation" value="oui" required><span>{{$f.Confirm}}{{with say (index $data.Errors (print $f.Name "."))}}<span class="sub tone-bad" role="alert">{{.}}</span>{{end}}</span></label>{{end}}
+  <div class="toolbar field-full"><button class="btn{{if $f.Danger}} btn-danger{{end}}" type="submit">{{$f.Button}}</button></div>
+</form>
+{{end}}
 {{end}}
 </section>
 <p class="muted small">{{t "Page préparée le"}} <time datetime="{{iso .At}}">{{datetime .At}}</time></p>

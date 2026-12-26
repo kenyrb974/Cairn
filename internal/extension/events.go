@@ -53,6 +53,8 @@ func eventPerm(typ string) string {
 		return PermSources
 	case "drift":
 		return PermIssues
+	case "portal":
+		return PermEntries
 	}
 	return "" // inventory.updated (counts only), extension.*
 }

@@ -90,6 +90,7 @@ var extensionsEN = map[string]string{
 	"Lancer des travaux longs en arrière-plan, un à la fois. Ils se suivent et s'arrêtent dans Opérations":                 "Run long works in the background, one at a time. They are followed and stopped in Operations",
 	"Afficher une page dans la console":                                                                                    "Show a page in the console",
 	"Afficher un bloc sur le tableau de bord":                                                                              "Show a block on the dashboard",
+	"Recevoir ce que tes clients envoient depuis cette page, et le garder":                                                 "Receive what your customers send from this page, and keep it",
 	"Afficher une page à tes clients, dans l'espace client. Elle est préparée à part pour chacun, avec ses seuls services": "Show a page to your customers, in the customer portal. It is prepared apart for each one, with their services only",
 	"Répondre à d'autres logiciels par l'API de Cairn, avec un jeton qui a les mêmes droits de lecture":                    "Answer other software through Cairn's API, with a token that holds the same read permissions",
 	"Échanger des données avec %s, hors de Cairn":                                                                          "Exchange data with %s, outside Cairn",

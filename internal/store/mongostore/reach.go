@@ -25,6 +25,7 @@ var portalRights = map[string][]string{
 	"portal_accesses":  {"find", "insert", "update"},
 	"portal_invites":   {"find", "insert", "update"},
 	"portal_tokens":    {"find", "insert", "update"},
+	"portal_entries":   {"find", "insert"},
 	"portal_requests":  {"find", "insert", "update"},
 	"portal_handovers": {"find", "insert", "update"},
 	"portal_sessions":  {"find", "insert", "update", "remove"},

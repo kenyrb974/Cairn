@@ -109,7 +109,7 @@ func (s *Supervisor) restoreData(ctx context.Context, e store.Extension) error {
 		}
 	}
 	for k, v := range snap.Data {
-		if err := s.Store.SetExtensionData(ctx, e.ID, k, v, 2*storageQuota); err != nil {
+		if err := s.Store.SetExtensionData(ctx, e.ID, k, v, 2*portalQuota); err != nil {
 			return err
 		}
 	}

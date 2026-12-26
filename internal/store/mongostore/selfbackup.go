@@ -28,8 +28,8 @@ var collections = []string{
 }
 
 // notSaved are left out of the backups: a restore must neither sign anyone
-// in again nor announce old news.
-var notSaved = []string{"extension_events", "portal_sessions"}
+// in again nor announce old news, nor handle a form twice.
+var notSaved = []string{"extension_events", "portal_entries", "portal_sessions"}
 
 const stagePrefix = "restauration_"
 
