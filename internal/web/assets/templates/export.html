@@ -7,12 +7,15 @@
     <div><dt>Demandé par</dt><dd>{{print $d.By}}</dd></div>
     <div><dt>Demandé le</dt><dd>{{datetime $d.CreatedAt}}</dd></div>
     {{if $d.Files}}<div><dt>Fichiers</dt><dd>{{num $d.Files}}</dd></div><div><dt>Taille, une fois dépaquetée</dt><dd>{{size $d.Bytes}}</dd></div>{{end}}
+    {{if $d.Size}}<div><dt>Taille de l'archive</dt><dd>{{size $d.Size}}</dd></div>{{end}}
+    {{if and (eq $state "ready") $d.ExpiresAt}}<div><dt>Supprimée toute seule le</dt><dd>{{datetime $d.ExpiresAt}}</dd></div>{{end}}
     {{with $d.DeletedAt}}<div><dt>Supprimée le</dt><dd>{{datetime .}}</dd></div>{{end}}
     {{with $d.DeletedBy}}<div><dt>Supprimée par</dt><dd>{{print .}}</dd></div>{{end}}
   </dl>
   {{if eq $state "ready"}}
   {{with $d.Databases}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Bases de données à exporter toi-même : {{.}}</div></div>{{end}}
   {{if $write}}<div class="toolbar"><a class="btn" href="/infra/transferts/exports/{{pathEsc $d.ID}}/archive">{{icon "archive"}}Télécharger l'archive</a></div>
+  {{with $d.Sum}}<p class="hint">{{icon "check"}}<span>Un téléchargement coupé reprend où il s'est arrêté. Somme SHA-256 du fichier : <code class="mono wrap">{{print .}}</code></span></p>{{end}}
   <p class="hint">{{icon "lock"}}L'archive n'est pas chiffrée et peut contenir des mots de passe, dans les fichiers de réglage du jeu : ne la donne qu'au client à qui est ce serveur.</p>{{end}}
   {{end}}
 </section>

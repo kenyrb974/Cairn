@@ -126,6 +126,7 @@ func (s *Server) mover(ref core.SourceRef) (core.Mover, bool) {
 func (s *Server) registerTransfers() {
 	s.Jobs.Register(jobs.Kind{Name: jobCopy, Label: "Copie d'un serveur", Perm: store.PermInfra, Pool: poolCopy, Uses: s.usesTransfer, Plan: s.planCopy})
 	s.Jobs.Register(jobs.Kind{Name: jobReturn, Label: "Retour en arrière d'un transfert", Perm: store.PermInfra, Pool: poolCopy, Priority: 10, Uses: s.usesTransfer, Plan: s.planReturn})
+	s.Jobs.Register(jobs.Kind{Name: jobExpire, Label: "Suppression d'une archive à sa date", Perm: store.PermInfra, Pool: poolCopy, AutoResume: true, Uses: s.usesExport, Plan: s.planExpire})
 	s.Jobs.Register(jobs.Kind{Name: jobExport, Label: "Export d'un serveur", Perm: store.PermInfra, Pool: poolCopy, Uses: s.usesExport, Plan: s.planExport})
 }
 

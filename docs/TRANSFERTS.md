@@ -130,11 +130,11 @@ Pas de FTP : ni le mot de passe ni les fichiers n'y sont chiffrés. Fais une arc
 1. Le panel fait l'archive et la garde. Il faut une sauvegarde de libre ; `.pteroignore` n'est pas appliqué.
 2. Cairn la relit en entier pour savoir qu'elle est bonne, et compte ses fichiers.
 3. Tu la télécharges autant de fois qu'il faut. Cairn n'en garde pas de copie.
-4. Tu la supprimes : **elle ne se supprime pas toute seule** et occupe la place d'une sauvegarde.
+4. Tu la supprimes, ou Cairn le fait à la date choisie au départ : 1, 7 ou 30 jours après qu'elle est prête. Sans date, **elle ne se supprime pas toute seule** et occupe la place d'une sauvegarde. La suppression prévue se voit dans **Opérations**, où tu peux l'arrêter.
 
 - L'archive n'est pas chiffrée et peut contenir des mots de passe. Il faut le droit d'agir sur l'infrastructure, et chaque téléchargement est dans l'historique.
 - Les bases de données, le démarrage, les ports et les tâches du panel n'y sont pas.
-- Un téléchargement a douze heures. Coupé, il se recommence du début. Un proxy devant Cairn peut avoir une limite plus courte.
+- Un téléchargement a douze heures. Coupé, il reprend où il s'était arrêté : Cairn relit alors le début de l'archive chez le panel sans te le renvoyer. La page donne la somme SHA-256 du fichier, pour vérifier ce que tu as reçu. Une archive faite avant cette version se recommence du début. Un proxy devant Cairn peut avoir une limite plus courte.
 - Une archive à la fois par serveur.
 
 ## Quand un client le demande
@@ -156,7 +156,7 @@ deuxième copie qui n'envoie que ce qui a changé.
 Avec le même panel, un node, 206 fichiers et 251 Mo : variables et tâches reprises, puis remises comme avant, puis gardées et activées ; service relié, et le client voit le nouveau serveur.
 Le même jour, 207 fichiers et 269 Mo : départ une minute plus tard, vitesse limitée à 4 puis à 40 Mo/s, temps restant, dossiers laissés de côté, bilan.
 Seulement avec des tests automatiques : l'alerte, les réglages lus chez un autre hébergeur.
-Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : seulement avec un faux panel ; la sauvegarde et la lecture qu'il utilise sont celles de la copie, essayée. SFTP : 209 fichiers et 274 Mo lus par le vrai SFTP de Wings, identiques à l'arrivée ; empreinte et mauvais mot de passe compris. Pour cet essai, le refus des adresses privées était levé. Pas encore essayé : le panel ou le SFTP d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
+Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : 209 fichiers et 274 Mo, téléchargement coupé puis repris, même somme, suppression à la date (avancée pour l'essai). SFTP : 209 fichiers et 274 Mo lus par le vrai SFTP de Wings, identiques à l'arrivée ; empreinte et mauvais mot de passe compris. Pour cet essai, le refus des adresses privées était levé. Pas encore essayé : le panel ou le SFTP d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
 
 ## Ajouter un autre système
 
