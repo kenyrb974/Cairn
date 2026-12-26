@@ -3,7 +3,7 @@
 Cairn est une console open source (Go, MongoDB, Apache 2.0) qui relie les outils d'un hébergeur sans les remplacer :
 facturation (ClientXCMS, WHMCS), panels (Pterodactyl, Pelican), Proxmox, Cloudflare et sauvegardes.
 Il lit, compare, signale les écarts et, après confirmation, suspend ou réactive un service, redémarre un serveur ou copie un serveur sur un autre. Il tient aussi la comptabilité
-et publie une page de statut. Un espace client à part (`cairn portal`) montre à chaque client ses propres services, en lecture seule.
+et publie une page de statut. Un espace client à part (`cairn portal`) montre à chaque client ses propres services. Il lui permet aussi de redémarrer ses serveurs si l'hébergeur l'autorise.
 
 ## Avant de commencer
 

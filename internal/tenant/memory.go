@@ -372,12 +372,20 @@ func (m *MemoryStore) OpenEntries(_ context.Context, customer string, now time.T
 	return len(filter(m.entries, func(e Entry) bool { return e.Customer == customer && !e.Over(now) })), nil
 }
 
-func (m *MemoryStore) TakeEntry(_ context.Context, now time.Time) (Entry, error) {
+func (m *MemoryStore) ActionsOf(_ context.Context, customer string) ([]Entry, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	list := filter(m.entries, func(e Entry) bool { return e.Customer == customer && e.Extension == "" })
+	slices.Reverse(list)
+	return list, nil
+}
+
+func (m *MemoryStore) TakeEntry(_ context.Context, actions bool, now time.Time) (Entry, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i := range m.entries {
 		e := &m.entries[i]
-		if e.State != EntryWaiting {
+		if e.State != EntryWaiting || (e.Extension == "") != actions {
 			continue
 		}
 		if now.Sub(e.CreatedAt) > EntryPatience {
@@ -402,11 +410,11 @@ func (m *MemoryStore) EndEntry(_ context.Context, e Entry) error {
 	return nil
 }
 
-func (m *MemoryStore) InterruptEntries(_ context.Context, now time.Time) error {
+func (m *MemoryStore) InterruptEntries(_ context.Context, actions bool, now time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i := range m.entries {
-		if e := &m.entries[i]; e.State == EntryRunning {
+		if e := &m.entries[i]; e.State == EntryRunning && (e.Extension == "") == actions {
 			e.State, e.Values, e.EndedAt = EntryFailed, nil, &now
 		}
 	}

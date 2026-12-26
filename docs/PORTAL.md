@@ -62,6 +62,7 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | --- | --- | --- |
 | Accueil | Services actifs, prochaine échéance, dernière sauvegarde, ce qui est à regarder, puis six services au plus | Rien de plus que les autres pages que cet accès ouvre |
 | Mes services | État, échéance, formule, adresses publiques, noms de domaine | Machines, identifiants internes, adresses privées |
+| Redémarrer un serveur | Sur la page du service, avec le résultat ([plus bas](#redémarrer-un-serveur)) | Titulaire, et collaborateurs à qui il en donne le droit ; seulement si tu l'as permis |
 | Mes statistiques | Services actifs, échéances, nombre et taille des sauvegardes | Processeur, mémoire, disque, réseau, joueurs : Cairn ne les mesure pas, la page le dit |
 | Mes sauvegardes | Liste, résultat, retard | Lieu de stockage ; ni restauration, ni téléchargement |
 | Mes protections | Nom masqué derrière Cloudflare ou adresse visible, sauvegardes à jour | Attaques : Cairn ne les mesure pas, la page le dit |
@@ -70,6 +71,18 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | Mes demandes | Demander la copie d'un serveur qu'il a ailleurs ([TRANSFERTS.md](TRANSFERTS.md#quand-un-client-le-demande)) | Réservée au titulaire, et seulement si tu l'as permis |
 | Céder un service | Donner un de ses services à un autre client ([plus bas](#céder-un-service)) | Réservée au titulaire, et seulement si tu l'as permis |
 | Mes notifications | Suspension, échéance, sauvegarde en échec ou en retard, annonces publiques | Par e-mail seulement si le client le demande |
+
+## Redémarrer un serveur
+
+Désactivé au départ : coche « Laisser les clients redémarrer leurs serveurs » dans Réglages › Espace client. Il faut la clé qui permet déjà
+à la console de redémarrer un serveur.
+
+- L'espace client n'agit pas : il dépose la demande dans la base (`portal_entries`). La console relit le réglage, l'accès, le service et son
+  serveur, puis redémarre et vérifie. La demande apparaît dans Opérations et dans le journal d'audit, au nom de `client:…`.
+- Refusé : service qui n'est pas actif, serveur suspendu, lien non certain, ou serveur partagé avec un autre client.
+- Une fois toutes les cinq minutes par service, dix fois par heure par client.
+- Un collaborateur déjà invité ne reçoit pas ce droit : le titulaire l'invite de nouveau en cochant « Redémarrer les serveurs ».
+- Une demande que la console n'a pas prise en dix minutes est abandonnée. Interrompue en route, elle n'est jamais refaite toute seule.
 
 ## Céder un service
 
@@ -276,7 +289,8 @@ Les secrets sont chiffrés avec une clé propre à l'espace client : `portal.key
 
 ## API client
 
-Le client crée ses jetons dans « Mon compte ». Lecture seule, un jeton par accès, 365 jours au plus.
+Le client crée ses jetons dans « Mon compte ». Un jeton appartient à un accès, dure 365 jours au plus et n'ouvre que ce qui est coché. Un
+jeton déjà créé ne gagne aucun droit nouveau.
 
 ```sh
 curl -H "Authorization: Bearer cairnc_..." https://clients.example.com/api/v1/services
@@ -289,10 +303,27 @@ curl -H "Authorization: Bearer cairnc_..." https://clients.example.com/api/v1/se
 | `GET /api/v1/backups` | Sauvegardes |
 | `GET /api/v1/protections` | Protections |
 | `GET /api/v1/notifications` | Tous, limité à ce que le jeton ouvre. Sans `at` quand la date est inconnue |
+| `POST /api/v1/services/{id}/restart` | Redémarrer les serveurs, si tu l'as permis |
+| `GET /api/v1/pages`, `GET /api/v1/pages/{extension}` | Pages supplémentaires, jeton du titulaire seulement |
+| `POST /api/v1/pages/{extension}/forms/{formulaire}` | Pages supplémentaires, jeton du titulaire seulement |
+| `GET /api/v1/actions/{id}` | Celui de l'action demandée. Gardée 24 heures |
+
+Un `POST` répond 202 sans attendre la fin : `data.id` et l'en-tête `Location` donnent l'action à suivre. `state` vaut `waiting`, `running`,
+`done` ou `failed`, `message` est le texte à montrer, et `fields` les champs refusés par l'extension.
+
+Pour un formulaire, lis d'abord la page, puis renvoie la version reçue dans `versions` :
+
+```sh
+curl -X POST -H "Authorization: Bearer cairnc_..." -d '{"version": "f7f979588ef8cfe0", "values": {"message": "Bonjour"}, "confirm": true}' \
+  https://clients.example.com/api/v1/pages/org.exemple.contact/forms/contact
+```
+
+`confirm` donne l'accord que le formulaire demande. Une case à cocher prend un booléen. La réponse est 409 si la page a changé, 422 avec
+`error.fields` si une valeur ne va pas. Un champ caché n'apparaît pas et ne peut pas être envoyé.
 
 Réponse : `{"data": …, "meta": {"collected_at", "partial", "unavailable"}}`. `unavailable` cite ce que Cairn ne mesure pas.
 Un service relié à un serveur donne aussi `server.panel_url`, si l'hébergeur a rempli l'adresse du panel.
-Erreur : `{"error": {"code", "message"}}`, avec 401, 403, 404, 405, 429 ou 503. Limite : 5 appels par seconde et par jeton, 30 d'un coup.
+Erreur : `{"error": {"code", "message"}}`, avec 400, 401, 403, 404, 405, 409, 422, 429 ou 503. Limite : 5 appels par seconde et par jeton, 30 d'un coup.
 
 ## Limites
 

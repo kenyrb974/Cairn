@@ -27,7 +27,7 @@ func demoPortal(t *testing.T, s *Server, st *memory.Store, addr string) {
 	}
 	s.PortalBox = &secret.Box{Env: strings.Repeat("demo", 10)}
 	title := cmp.Or(s.Distribution.Look().Name, "Hébergeur démo")
-	must(st.SavePortalSettings(ctx, tenant.Settings{Open: true, Title: title, PublicURL: "http://" + addr, Support: "aide@example.net", Handovers: true,
+	must(st.SavePortalSettings(ctx, tenant.Settings{Open: true, Title: title, PublicURL: "http://" + addr, Support: "aide@example.net", Handovers: true, Restart: true,
 		Panels: []tenant.Panel{{Source: "pterodactyl:eu", URL: "https://panel.example.com"}}}))
 	hash, err := store.HashPassword("demo-cairn-2026")
 	must(err)

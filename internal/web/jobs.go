@@ -55,6 +55,9 @@ func (s *Server) RegisterJobs() {
 		s.Running.Act = s.actFor
 		s.Running.RegisterJobs(s.Jobs)
 	}
+	if _, ok := s.portalStore(); ok {
+		s.registerClientActions()
+	}
 	if s.SelfBackup != nil {
 		s.Jobs.Register(jobs.Kind{Name: jobBackup, Label: "Sauvegarde de Cairn", Perm: store.PermSettings, Pool: jobBackup, Plan: s.planBackup})
 	}

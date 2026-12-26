@@ -977,7 +977,7 @@ func TestExtensionForms(t *testing.T) {
 		got := make(chan tenant.Entry, 1)
 		go func() {
 			for range 200 {
-				if x, err := b.st.TakeEntry(ctx, b.now()); err == nil {
+				if x, err := b.st.TakeEntry(ctx, false, b.now()); err == nil {
 					got <- x
 					x.State, x.Message, x.Tone, x.Errors, x.Written = e.State, e.Message, e.Tone, e.Errors, e.Written
 					_ = b.st.EndEntry(ctx, x)
@@ -1003,7 +1003,7 @@ func TestExtensionForms(t *testing.T) {
 			t.Errorf("%s: %d %s", name, code, body)
 		}
 	}
-	if _, err := b.st.TakeEntry(ctx, b.now()); err == nil {
+	if _, err := b.st.TakeEntry(ctx, false, b.now()); err == nil {
 		t.Fatal("something was sent")
 	}
 

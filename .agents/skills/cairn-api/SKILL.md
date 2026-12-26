@@ -11,7 +11,7 @@ Deux API séparées, dans deux processus. Une route n'est jamais partagée entre
 |---|---|---|
 | Processus, jeton | `cairn web`, `cairn_…` | `cairn portal`, `cairnc_…` |
 | Table des routes | `apiRoutes` dans `internal/web/apispec.go` | `api()` dans `internal/portal/api.go` |
-| Lecture, écriture | `internal/web/api.go`, `internal/web/apiwrite.go` | lecture seule |
+| Lecture, écriture | `internal/web/api.go`, `internal/web/apiwrite.go` | `internal/portal/apiactions.go` : dépose, la console agit (`internal/web/clientaction.go`) |
 | Contrôle | `Scope` de la route | section de l'accès, puis `tenant.View` |
 | Contrat | OpenAPI produit depuis la table | tableau de `docs/PORTAL.md` |
 | Droits des jetons | `internal/store/tokens.go` | `tenant.NewToken`, `Token.Narrow` |
@@ -25,6 +25,7 @@ Deux API séparées, dans deux processus. Une route n'est jamais partagée entre
 - Ce qui n'est pas mesuré est absent ou annoncé dans `unavailable`, jamais mis à zéro.
 - Une écriture appelle la même fonction que la console, avec audit et confirmation (`cairn-security`).
 - Un logiciel extérieur, par exemple un panel, doit continuer à marcher si Cairn ne répond pas : l'API complète, elle ne conditionne pas.
+- Côté client, une action a sa section à elle (`tenant.SecRestart`), que les accès et jetons existants ne gagnent pas. La console relit tout avant d'agir.
 - L'API d'une extension passe par `/api/v1/extensions/{id}/data/` (`cairn-extension-development`).
 
 ## Tester

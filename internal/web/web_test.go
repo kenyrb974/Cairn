@@ -400,6 +400,7 @@ func TestDemoServe(t *testing.T) {
 	s.Jobs = &jobs.Runner{Store: st, Lock: s.actionLock(), Now: time.Now, Logf: t.Logf}
 	s.RegisterJobs()
 	go s.Jobs.Loop(context.Background())
+	go s.WatchClientActions(context.Background())
 	h := handler(t, s)
 	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	fmt.Printf("Console de démonstration : http://%s  (comptes demo, ceo, comptable, staff, technicien ; mot de passe demo-cairn-2026 ; données et systèmes fictifs)\n", addr)

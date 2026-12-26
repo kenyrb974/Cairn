@@ -45,13 +45,30 @@ func (s *Store) closeEntries(ctx context.Context, which bson.D, now time.Time) e
 	return err
 }
 
-func (s *Store) TakeEntry(ctx context.Context, now time.Time) (tenant.Entry, error) {
+// kindOf separates the actions of Cairn from the forms of extensions.
+func kindOf(actions bool) bson.E {
+	if actions {
+		return bson.E{Key: "extension", Value: ""}
+	}
+	return bson.E{Key: "extension", Value: by("$ne", "")}
+}
+
+func (s *Store) ActionsOf(ctx context.Context, customer string) ([]tenant.Entry, error) {
+	cur, err := s.entries().Find(ctx, bson.D{{Key: "customer", Value: customer}, kindOf(true)}, options.Find().SetSort(by("created_at", -1)).SetLimit(200))
+	if err != nil {
+		return nil, err
+	}
+	var out []tenant.Entry
+	return out, cur.All(ctx, &out)
+}
+
+func (s *Store) TakeEntry(ctx context.Context, actions bool, now time.Time) (tenant.Entry, error) {
 	limit := now.Add(-tenant.EntryPatience)
 	var e tenant.Entry
-	err := s.entries().FindOneAndUpdate(ctx, bson.D{{Key: "state", Value: tenant.EntryWaiting}, {Key: "created_at", Value: by("$gte", limit)}},
+	err := s.entries().FindOneAndUpdate(ctx, bson.D{{Key: "state", Value: tenant.EntryWaiting}, kindOf(actions), {Key: "created_at", Value: by("$gte", limit)}},
 		by("$set", by("state", tenant.EntryRunning)), options.FindOneAndUpdate().SetSort(by("created_at", 1)).SetReturnDocument(options.After)).Decode(&e)
 	if errors.Is(err, mongo.ErrNoDocuments) {
-		if err := s.closeEntries(ctx, bson.D{{Key: "state", Value: tenant.EntryWaiting}, {Key: "created_at", Value: by("$lt", limit)}}, now); err != nil {
+		if err := s.closeEntries(ctx, bson.D{{Key: "state", Value: tenant.EntryWaiting}, kindOf(actions), {Key: "created_at", Value: by("$lt", limit)}}, now); err != nil {
 			return e, err
 		}
 		return e, store.ErrNotFound
@@ -65,6 +82,6 @@ func (s *Store) EndEntry(ctx context.Context, e tenant.Entry) error {
 	return err
 }
 
-func (s *Store) InterruptEntries(ctx context.Context, now time.Time) error {
-	return s.closeEntries(ctx, by("state", tenant.EntryRunning), now)
+func (s *Store) InterruptEntries(ctx context.Context, actions bool, now time.Time) error {
+	return s.closeEntries(ctx, bson.D{{Key: "state", Value: tenant.EntryRunning}, kindOf(actions)}, now)
 }

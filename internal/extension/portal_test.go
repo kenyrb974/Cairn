@@ -327,7 +327,7 @@ func TestPortalFormsRefused(t *testing.T) {
 func TestPortalFormInterrupted(t *testing.T) {
 	st := memory.New()
 	now := time.Now()
-	for _, e := range []tenant.Entry{{ID: "run", State: tenant.EntryRunning, CreatedAt: now}, {ID: "old", State: tenant.EntryWaiting, CreatedAt: now.Add(-time.Hour)}} {
+	for _, e := range []tenant.Entry{{ID: "run", Extension: "x", State: tenant.EntryRunning, CreatedAt: now}, {ID: "old", Extension: "x", State: tenant.EntryWaiting, CreatedAt: now.Add(-time.Hour)}} {
 		if err := st.SendEntry(t.Context(), e); err != nil {
 			t.Fatal(err)
 		}
