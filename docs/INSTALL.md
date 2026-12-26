@@ -119,6 +119,7 @@ Pour utiliser les extensions sur une installation plus ancienne, il y a [deux r�
 Sauvegarde Cairn avant (`cairn selfbackup create`, Cairn arrêté, voir [RESTORE.md](RESTORE.md)) : elle est mise à jour au démarrage, et les prochaines versions de Cairn refuseront une base plus récente qu'elles.
 Revenir en arrière : remets l'ancien binaire **et** la sauvegarde. Une version d'avant la première mise à jour de la base l'ouvre sans avertir,
 mais ne lit pas un gros inventaire compressé (plus de 8 Mo) et ne connaît pas les actions au « résultat inconnu ».
+Avec l'espace client, remets aussi [les droits MongoDB de l'ancienne version](PORTAL.md#mettre-à-jour-un-espace-client-déjà-installé).
 
 ### Depuis la v0.1.0
 
