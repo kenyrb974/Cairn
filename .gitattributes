@@ -3,3 +3,4 @@
 *.woff2 binary
 # Embedded in the program, whatever the machine that builds it.
 internal/agent/cairn-agent.service text eol=lf
+*.backup binary

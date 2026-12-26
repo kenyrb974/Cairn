@@ -32,7 +32,7 @@ Ne crée et ne pousse un tag qu'après un accord explicite qui nomme le numéro 
 2. Fabrique tout sans rien publier : `.github/build-release.sh v0.0.0-essai`, puis regarde `dist/`.
 
 3. Image locale : `docker build --build-arg VERSION=test -t cairn:test .` puis `docker run --rm cairn:test version`.
-4. Compatibilité : anciens `cairn.json`, `tasks.json` et `finance.json` acceptés, anciennes données migrées sans perte (retour arrière : un Cairn qui connaît les versions de schéma refuse une base plus récente, mais un Cairn
+4. Mise à niveau : `internal/cli/upgrade_test.go` ouvre une sauvegarde faite par la v0.1.0. Après chaque version publiée, ajoute une sauvegarde faite par elle, sans changer les anciennes. Compatibilité : anciens `cairn.json`, `tasks.json` et `finance.json` acceptés, anciennes données migrées sans perte (retour arrière : un Cairn qui connaît les versions de schéma refuse une base plus récente, mais un Cairn
    d'avant ce mécanisme l'ouvre sans avertir ; prévois une sauvegarde avant la mise à jour), anciennes adresses redirigées.
 5. Rédige les notes : nouveautés, changements qui demandent une action, droits d'API en plus, limites connues.
 6. Présente le numéro SemVer proposé, les notes et les vrais résultats, puis **attends l'accord**.

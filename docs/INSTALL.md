@@ -120,6 +120,18 @@ Sauvegarde Cairn avant (`cairn selfbackup create`, Cairn arrêté, voir [RESTORE
 Revenir en arrière : remets l'ancien binaire **et** la sauvegarde. Une version d'avant la première mise à jour de la base l'ouvre sans avertir,
 mais ne lit pas un gros inventaire compressé (plus de 8 Mo) et ne connaît pas les actions au « résultat inconnu ».
 
+### Depuis la v0.1.0
+
+Rien à convertir : comptes, réglages, comptabilité, mesures, espace client et sauvegardes sont repris tels quels. Dans l'ordre :
+
+1. Sauvegarde Cairn, puis remplace le programme et redémarre **la console en premier** : elle prépare ce que lit l'espace client.
+2. Avec l'espace client, relance [`deploy/mongo-portal.js`](../deploy/mongo-portal.js) : il lit de nouvelles collections. Sans cela, il marche mais n'affiche pas les mesures des serveurs, et son journal le dit.
+3. Redémarre l'espace client. Ouvert au réseau, il refuse maintenant de démarrer s'il peut atteindre les secrets de la console (compte MongoDB trop large, `CAIRN_SECRET_KEY`,
+   `CAIRN_MONGO_URI` ou `cairn.key` lisible) ; son message dit quoi retirer. Voir [PORTAL.md](PORTAL.md).
+
+Ce qu'un client peut faire de nouveau (redémarrer, gérer ses sauvegardes) est éteint au départ. Le retour à la v0.1.0 marche aussi : si un canal d'alerte
+a reçu depuis l'événement « Copie de serveur à valider », décoche-le avant. Chaque version est vérifiée sur une sauvegarde faite par la v0.1.0 publiée.
+
 Surveillance : `/healthz` répond quand Cairn tourne, `/readyz` seulement si MongoDB répond aussi (503 sinon).
 
 ## Reverse proxy et TLS
