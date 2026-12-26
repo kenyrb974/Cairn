@@ -71,7 +71,7 @@ func TestOnARealPanel(t *testing.T) {
 	want, err := transfer.Read(ctx, src, copyOf, nil)
 	must(err)
 	must(transfer.Room(want, have, to))
-	did, err := transfer.Copy(ctx, src, copyOf, dst, want, have, to.MaxPiece, t.TempDir(), nil)
+	did, err := transfer.Copy(ctx, src, copyOf, dst, want, have, nil, to.MaxPiece, t.TempDir(), nil)
 	must(err)
 	t.Logf("%+v", did)
 	after, err := dst.Snapshot(ctx, "cairn: check")

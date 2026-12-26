@@ -19,14 +19,16 @@ const JobAge = 90 * 24 * time.Hour
 
 // Job is a long work done in the background, step by step.
 type Job struct {
-	ID        string     `json:"id" bson:"_id"`
-	Kind      string     `json:"kind" bson:"kind"`
-	Subject   string     `json:"subject,omitempty" bson:"subject,omitempty"` // what it works on, for its kind
-	By        string     `json:"by" bson:"by"`
-	State     string     `json:"state" bson:"state"`
-	Steps     []JobStep  `json:"steps,omitempty" bson:"steps,omitempty"`
-	CreatedAt time.Time  `json:"created_at" bson:"created_at"`
-	QueuedAt  time.Time  `json:"queued_at" bson:"queued_at"` // its place in the queue
+	ID        string    `json:"id" bson:"_id"`
+	Kind      string    `json:"kind" bson:"kind"`
+	Subject   string    `json:"subject,omitempty" bson:"subject,omitempty"` // what it works on, for its kind
+	By        string    `json:"by" bson:"by"`
+	State     string    `json:"state" bson:"state"`
+	Steps     []JobStep `json:"steps,omitempty" bson:"steps,omitempty"`
+	CreatedAt time.Time `json:"created_at" bson:"created_at"`
+	QueuedAt  time.Time `json:"queued_at" bson:"queued_at"` // its place in the queue
+	// NotBefore keeps it waiting until then.
+	NotBefore *time.Time `json:"not_before,omitempty" bson:"not_before,omitempty"`
 	StartedAt *time.Time `json:"started_at,omitempty" bson:"started_at,omitempty"`
 	EndedAt   *time.Time `json:"ended_at,omitempty" bson:"ended_at,omitempty"`
 	CancelBy  string     `json:"cancel_by,omitempty" bson:"cancel_by,omitempty"`

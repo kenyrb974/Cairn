@@ -435,6 +435,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
 - **D81. Extensions sous Windows : un AppContainer par programme** (26/12/2026) : l'objet « job » limitait la mémoire, pas ce que l'extension lisait. Chaque programme lancé a maintenant son propre conteneur, sans aucune capacité, effacé à la fin : deux programmes d'une même extension, pour deux clients, ne se voient pas.
   Le dossier de l'extension s'ouvre par une capacité au nom calculé depuis son chemin, pour ne pas changer ses droits à chaque lancement. Écarté : le conteneur partagé par extension (mémoire et dossier communs aux clients), un compte Windows dédié (droits d'administrateur) et le mode LPAC (pas essayé avec Python et Node).
   Limites : « Program Files » reste lisible, et le réseau n'est coupé que si le service du pare-feu tourne, sinon Cairn refuse. `allow_unconfined` ne sert plus que là où le conteneur ne peut pas être créé.
+- **D82. Options d'une copie de serveur** (26/12/2026) : ce qui est laissé de côté est retiré de la liste des fichiers voulus, donc aussi de la comparaison finale, et n'est jamais supprimé à l'arrivée. La limite de vitesse porte sur les flux de Cairn, pas sur le travail des panels.
+  Un départ programmé est une opération en attente avec une heure (`not_before`) : pas de second planificateur, l'annulation et l'historique sont ceux des opérations. Le bilan est gardé avec le transfert, car les opérations s'effacent après 90 jours.
 
 Notes techniques sur les adaptateurs :
 

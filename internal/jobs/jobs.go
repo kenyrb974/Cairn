@@ -254,11 +254,17 @@ func (r *Runner) dispatch(ctx context.Context) {
 	if r.Limits != nil {
 		limits = r.Limits()
 	}
-	queue := slices.DeleteFunc(open, func(j store.Job) bool { return j.State != store.JobQueued })
 	now := r.Now()
+	queue := slices.DeleteFunc(open, func(j store.Job) bool {
+		return j.State != store.JobQueued || j.NotBefore != nil && now.Before(*j.NotBefore)
+	})
 	rank := func(j store.Job) int {
 		k, _ := r.Kind(j.Kind)
-		return k.Priority + int(now.Sub(j.QueuedAt)/ageStep)
+		since := j.QueuedAt
+		if j.NotBefore != nil && j.NotBefore.After(since) {
+			since = *j.NotBefore
+		}
+		return k.Priority + int(now.Sub(since)/ageStep)
 	}
 	slices.SortStableFunc(queue, func(a, b store.Job) int { return cmp.Compare(rank(b), rank(a)) })
 	for _, j := range queue {

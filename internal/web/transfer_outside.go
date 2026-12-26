@@ -101,6 +101,7 @@ type importForm struct {
 	To      []option
 	Request *requestRow // nil: the staff gives the address itself
 	Folder  string
+	Options copyOptions
 	Problem string
 }
 
@@ -142,7 +143,7 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 	}
 	o := transfer.Outside{Address: strings.TrimSpace(r.PostFormValue("address")), Key: strings.TrimSpace(r.PostFormValue("key")), Folder: strings.TrimSpace(r.PostFormValue("folder"))}
 	refuse := func(status int, problem string) {
-		s.renderImport(w, r, status, inv, importForm{Folder: o.Folder, Problem: problem, Request: q})
+		s.renderImport(w, r, status, inv, importForm{Folder: o.Folder, Options: typedOptions(r.PostForm), Problem: problem, Request: q})
 	}
 	if q != nil {
 		asked, err := s.requestAccess(q.Request)
@@ -163,6 +164,10 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 		if x.Selected {
 			t.ToName, confirm = x.Label, t.To[strings.LastIndex(t.To, ":")+1:]
 		}
+	}
+	if err := s.applyOptions(typedOptions(r.PostForm), &t); err != nil {
+		refuse(http.StatusUnprocessableEntity, err.Error())
+		return
 	}
 	if u, err := url.Parse(o.Address); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		refuse(http.StatusUnprocessableEntity, "Donne une adresse complète, qui commence par https://.")

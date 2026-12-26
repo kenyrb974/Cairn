@@ -187,14 +187,16 @@ type Copied struct {
 
 // Copy sends the files of the snapshot id of src, whose contents are want,
 // that dst does not already have. A file goes whole: running it again is
-// harmless.
-func Copy(ctx context.Context, src core.Source, id string, dst core.Place, want, have Contents, maxPiece int64, tmp string, progress func(bytes int64)) (Copied, error) {
+// harmless. skip is what want was taken without.
+func Copy(ctx context.Context, src core.Source, id string, dst core.Place, want, have Contents, skip Skip, maxPiece int64, tmp string, progress func(bytes int64)) (Copied, error) {
 	var done Copied
 	p := &packer{dst: dst, max: maxPiece, dir: tmp}
 	defer p.drop()
 	var read int64
 	err := walk(ctx, src, id, func(name string, h *tar.Header, r io.Reader) error {
 		switch {
+		case skip.Has(name):
+			return nil
 		case isFolder(h):
 			return p.add(ctx, name, h, nil, 0)
 		case !isLink(h) && !isFile(h):

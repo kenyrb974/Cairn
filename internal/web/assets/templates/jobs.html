@@ -11,7 +11,7 @@
       <td class="small nowrap">{{datetime .CreatedAt}}</td>
       <td>{{print .By}}</td>
       <td>{{if .Steps}}{{.Ended}} / {{len .Steps}}{{else}}—{{end}}</td>
-      <td>{{template "jobState" .State}}</td>
+      <td>{{template "jobState" .State}}{{if .Waits}}<span class="sub">Départ prévu {{datetime .NotBefore}}</span>{{end}}</td>
     </tr>{{end}}
     </tbody>
   </table>

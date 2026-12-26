@@ -7,12 +7,16 @@
     <div><dt>Vers</dt><dd><a href="/infra/serveurs/{{pathEsc $d.To}}">{{print $d.ToName}}</a></dd></div>
     <div><dt>Demandé par</dt><dd>{{print $d.By}}</dd></div>
     <div><dt>Demandé le</dt><dd>{{datetime $d.CreatedAt}}</dd></div>
+    {{with $d.StartAt}}<div><dt>Départ prévu</dt><dd>{{datetime .}}</dd></div>{{end}}
+    {{with $d.Rate}}<div><dt>Vitesse maximale</dt><dd>{{tr (printf "%d Mo/s" .)}}</dd></div>{{end}}
+    {{with $d.Skip}}<div><dt>Laissé de côté</dt><dd>{{range $i, $n := .}}{{if $i}}, {{end}}<span class="mono">{{print $n}}</span>{{end}}</dd></div>{{end}}
     {{with $d.DecidedBy}}<div><dt>Décidé par</dt><dd>{{print .}}</dd></div>{{end}}
   </dl>
 </section>
 {{with $d.Job}}
 <section class="card flush">
   <header class="card-head"><h2>Étapes</h2><a href="/operations/{{pathEsc .ID}}">Suivre, arrêter ou reprendre l'opération</a></header>
+  {{if .Waits}}<p class="hint">{{icon "clock"}}Départ prévu {{datetime .NotBefore}}</p>{{end}}
   {{with .Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{print .}}</div></div>{{end}}
   <div class="table-wrap">
   <table class="table">
@@ -28,6 +32,22 @@
   </div>
 </section>
 {{end}}
+{{with $d.Report}}{{if .CheckedAt}}
+<section class="card">
+  <header class="card-head"><h2>Bilan</h2></header>
+  <dl class="facts">
+    <div><dt>Commencé</dt><dd>{{datetime .StartedAt}}</dd></div>
+    <div><dt>Vérifié</dt><dd>{{datetime .CheckedAt}}</dd></div>
+    <div><dt>Fichiers à copier</dt><dd>{{num .Files}}<span class="sub">{{size .Bytes}}</span></dd></div>
+    <div><dt>Envoyés</dt><dd>{{num .Sent}}<span class="sub">{{size .SentBytes}} ; les autres étaient déjà identiques</span></dd></div>
+    {{with .Again}}<div><dt>Renvoyés</dt><dd>{{num .}}<span class="sub">Arrivés différents la première fois</span></dd></div>{{end}}
+    <div><dt>Gardés à l'arrivée</dt><dd>{{num .Kept}}<span class="sub">Ils n'étaient pas au départ, ou tu les as laissés de côté</span></dd></div>
+    {{if .Skipped}}<div><dt>Laissés de côté</dt><dd>{{num .Skipped}}<span class="sub">{{size .SkippedBytes}}</span></dd></div>{{end}}
+    {{with .Special}}<div><dt>Ignorés</dt><dd>{{num .}}<span class="sub">Ce ne sont pas des fichiers : prises, tubes</span></dd></div>{{end}}
+    {{with .Databases}}<div><dt>Bases de données</dt><dd>{{num .}}<span class="sub">À copier toi-même</span></dd></div>{{end}}
+  </dl>
+</section>
+{{end}}{{end}}
 {{with $d.Left}}
 <section class="card">
   <header class="card-head"><h2>À refaire à la main</h2></header>

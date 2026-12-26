@@ -61,7 +61,7 @@ func copied(t *testing.T, src core.Source) (map[string]string, error) {
 		return nil, err
 	}
 	dst := &fakePlace{files: map[string]string{}}
-	_, err = Copy(t.Context(), src, id, dst, want, nil, 0, t.TempDir(), nil)
+	_, err = Copy(t.Context(), src, id, dst, want, nil, nil, 0, t.TempDir(), nil)
 	return dst.files, err
 }
 

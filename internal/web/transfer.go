@@ -148,7 +148,19 @@ type moving struct {
 	t    store.Transfer
 	src  core.Source
 	dst  core.Place
-	want transfer.Contents // of the source, read once
+	want transfer.Contents // of the source, read once, without what is skipped
+	// The same two under the speed limit, to read and send files.
+	slowSrc core.Source
+	slowDst core.Place
+}
+
+func (m *moving) skip() transfer.Skip { return transfer.Skip(m.t.Skip) }
+
+func (m *moving) report() *store.TransferReport {
+	if m.t.Report == nil {
+		m.t.Report = &store.TransferReport{StartedAt: m.s.Now().UTC()}
+	}
+	return m.t.Report
 }
 
 func (s *Server) moving(ctx context.Context, j store.Job, state string) (*moving, error) {
@@ -169,6 +181,11 @@ func (s *Server) moving(ctx context.Context, j store.Job, state string) (*moving
 	}
 	if m.src, err = s.source(ctx, inv, t); err != nil && state == store.TransferCopying {
 		return nil, fmt.Errorf("serveur de départ : %w", err)
+	}
+	limit := transfer.NewLimiter(int64(t.Rate) * mega)
+	m.slowDst = limit.Place(m.dst)
+	if m.src != nil {
+		m.slowSrc = limit.Source(m.src)
 	}
 	return m, nil
 }
@@ -236,9 +253,14 @@ const mega = 1 << 20
 
 func (m *moving) wanted(ctx context.Context) (err error) {
 	if m.want == nil {
-		if m.want, err = transfer.Read(ctx, m.src, m.t.Copy, nil); err != nil {
+		if m.want, err = transfer.Read(ctx, m.slowSrc, m.t.Copy, nil); err != nil {
 			m.want = nil
-		} else if len(m.want) == 0 {
+			return err
+		}
+		rep := m.report()
+		rep.Skipped, rep.SkippedBytes = m.skip().Without(m.want)
+		rep.Files, rep.Bytes = len(m.want), m.want.Bytes()
+		if len(m.want) == 0 {
 			err = errors.New("il n'y a aucun fichier à copier")
 		}
 	}
@@ -256,6 +278,7 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 			if err != nil {
 				return err
 			}
+			m.report().Databases = src.Databases
 			if src.Databases > 0 {
 				p.Note(fmt.Sprintf("%s, et %d base(s) de données à copier toi-même", transfer.Size(src.DiskUsed), src.Databases))
 			} else {
@@ -309,10 +332,13 @@ func (m *moving) copy(ctx context.Context, p *jobs.Progress) error {
 	} else if !ok {
 		return errors.New("la sauvegarde du serveur de destination a disparu : sans elle, impossible de revenir en arrière")
 	}
+	if err := transfer.Workspace(os.TempDir(), pieceOf(dst)); err != nil {
+		return err
+	}
 	if err := m.wanted(ctx); err != nil {
 		return err
 	}
-	have, err := transfer.Read(ctx, m.dst, m.t.Before, nil)
+	have, err := transfer.Read(ctx, m.slowDst, m.t.Before, nil)
 	if err != nil {
 		return err
 	}
@@ -327,7 +353,12 @@ func (m *moving) copy(ctx context.Context, p *jobs.Progress) error {
 		return err
 	}
 	total := int((m.want.Bytes() + mega - 1) / mega)
-	did, err := transfer.Copy(ctx, m.src, m.t.Copy, m.dst, m.want, have, pieceOf(dst), os.TempDir(), func(n int64) { p.Set(int(n/mega), total) })
+	did, err := transfer.Copy(ctx, m.slowSrc, m.t.Copy, m.slowDst, m.want, have, m.skip(), pieceOf(dst), os.TempDir(), func(n int64) { p.Set(int(n/mega), total) })
+	rep := m.report()
+	rep.Sent, rep.SentBytes, rep.Special = did.Sent, did.Bytes, did.Skipped
+	if err == nil {
+		err = m.save(ctx)
+	}
 	p.Note(fmt.Sprintf("%d fichier(s) envoyé(s), %d déjà identique(s)", did.Sent, did.Same))
 	return err
 }
@@ -342,6 +373,8 @@ func (m *moving) verify(ctx context.Context, p *jobs.Progress) error {
 		wrong, extra := transfer.Diff(m.want, got)
 		if len(wrong) == 0 {
 			p.Note(fmt.Sprintf("%d fichier(s) identique(s), %d autre(s) déjà là et gardé(s)", len(m.want), extra))
+			now, rep := m.s.Now().UTC(), m.report()
+			rep.CheckedAt, rep.Kept = &now, extra
 			m.t.State = store.TransferReady
 			if err := m.save(ctx); err != nil {
 				return err
@@ -359,7 +392,8 @@ func (m *moving) verify(ctx context.Context, p *jobs.Progress) error {
 		if err := transfer.Check(src, dst, true, true); err != nil {
 			return err
 		}
-		if _, err := transfer.Copy(ctx, m.src, m.t.Copy, m.dst, m.want, got, pieceOf(dst), os.TempDir(), nil); err != nil {
+		m.report().Again = len(wrong)
+		if _, err := transfer.Copy(ctx, m.slowSrc, m.t.Copy, m.slowDst, m.want, got, m.skip(), pieceOf(dst), os.TempDir(), nil); err != nil {
 			return err
 		}
 	}
@@ -378,7 +412,7 @@ func (m *moving) arrived(ctx context.Context) (transfer.Contents, error) {
 	if err := m.wanted(ctx); err != nil {
 		return nil, err
 	}
-	return transfer.Read(ctx, m.dst, m.t.Check, nil)
+	return transfer.Read(ctx, m.slowDst, m.t.Check, nil)
 }
 
 func (m *moving) dropCheck(ctx context.Context) {
@@ -514,6 +548,7 @@ type transferForm struct {
 	Source   core.PlaceState
 	Target   core.PlaceState
 	Setup    setupPlan
+	Options  copyOptions
 	Problem  string // the plan cannot work
 	Refused  string // it can, but what was sent was not accepted
 }
@@ -532,7 +567,7 @@ func (s *Server) movable(inv *core.Inventory, selected string) []option {
 
 // transferForm: posted is nil when the form opens.
 func (s *Server) transferForm(ctx context.Context, inv *core.Inventory, from, to string, posted url.Values) transferForm {
-	d := transferForm{FromRef: from, ToRef: to, From: s.movable(inv, from), To: s.movable(inv, to), Import: s.canImport()}
+	d := transferForm{FromRef: from, ToRef: to, From: s.movable(inv, from), To: s.movable(inv, to), Import: s.canImport(), Options: typedOptions(posted)}
 	for i, x := range d.From {
 		if x.Selected {
 			d.FromName = x.Label
@@ -615,12 +650,17 @@ func (s *Server) transferStart(w http.ResponseWriter, r *http.Request) {
 	if d.Problem == "" && strings.TrimSpace(r.PostFormValue("confirm")) != d.Confirm {
 		d.Refused = "L'identifiant retapé n'est pas celui du serveur de destination. Rien n'a été fait."
 	}
+	by := viewerOf(r).Name()
+	t := store.Transfer{ID: rand.Text()[:20], From: d.FromRef, To: d.ToRef, FromName: d.FromName, ToName: d.ToName, By: by, CreatedAt: s.Now().UTC(), State: store.TransferCopying}
+	if d.Refused == "" {
+		if err := s.applyOptions(d.Options, &t); err != nil {
+			d.Refused = err.Error()
+		}
+	}
 	if d.Problem != "" || d.Refused != "" {
 		s.renderTransferForm(w, r, http.StatusUnprocessableEntity, d)
 		return
 	}
-	by := viewerOf(r).Name()
-	t := store.Transfer{ID: rand.Text()[:20], From: d.FromRef, To: d.ToRef, FromName: d.FromName, ToName: d.ToName, By: by, CreatedAt: s.Now().UTC(), State: store.TransferCopying}
 	d.Setup.into(&t)
 	err = s.launchCopy(ctx, t)
 	if errors.Is(err, store.ErrConflict) {
@@ -650,7 +690,7 @@ func (s *Server) launchCopy(ctx context.Context, t store.Transfer) error {
 		if err := s.transferStore().AddTransfer(ctx, t); err != nil {
 			return err
 		}
-		_, _, err := s.Jobs.AddFor(ctx, jobCopy, t.ID, t.By)
+		_, _, err := s.Jobs.Put(ctx, store.Job{Kind: jobCopy, Subject: t.ID, By: t.By, NotBefore: t.StartAt})
 		return err
 	})
 }

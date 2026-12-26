@@ -4,6 +4,7 @@
 {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
 <section class="card">
   <header class="card-head"><h2>Avancement</h2>{{template "jobState" $d.State}}</header>
+  {{if $d.Waits}}<p class="hint">{{icon "clock"}}Départ prévu {{datetime $d.NotBefore}}</p>{{end}}
   <dl class="facts">
     {{if $d.Extension}}<div><dt>Travail</dt><dd>{{print $d.Label}}</dd></div>{{end}}
     <div><dt>Demandée par</dt><dd>{{print $d.By}}</dd></div>

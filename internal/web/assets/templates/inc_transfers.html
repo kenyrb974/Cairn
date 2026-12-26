@@ -1,2 +1,12 @@
 {{define "transferState"}}{{$s := print .}}{{if eq $s "copying"}}<span class="badge badge-info">Copie</span>{{else if eq $s "ready"}}<span class="badge badge-warn">À valider</span>{{else if eq $s "returning"}}<span class="badge badge-info">Retour en arrière</span>{{else if eq $s "accepted"}}<span class="badge badge-ok">Gardé</span>{{else}}<span class="badge badge-muted">Annulé</span>{{end}}{{end}}
 {{define "exportState"}}{{$s := print .}}{{if eq $s "making"}}<span class="badge badge-info">En préparation</span>{{else if eq $s "ready"}}<span class="badge badge-ok">Prête</span>{{else}}<span class="badge badge-muted">Supprimée</span>{{end}}{{end}}
+{{define "copyOptions"}}<details{{if .Any}} open{{end}}><summary>Laisser des fichiers de côté, limiter la vitesse, partir plus tard</summary>
+      <label class="field"><span class="field-label">Fichiers et dossiers à ne pas copier, un par ligne</span>
+        <textarea name="skip" rows="3" maxlength="10000" spellcheck="false" placeholder="logs&#10;*.log&#10;plugins/dynmap/web/tiles">{{print .Skip}}</textarea>
+        <span class="sub">Un nom seul est cherché partout, un chemin part de la racine du serveur, * remplace une partie du nom. À l'arrivée, ce qui porte ces noms ne change pas.</span></label>
+      <label class="field"><span class="field-label">Vitesse maximale, en Mo par seconde (vide : sans limite)</span>
+        <input type="number" name="rate" min="1" max="10000" step="1" value="{{print .Rate}}"></label>
+      <label class="field"><span class="field-label">Départ (vide : tout de suite)</span>
+        <input type="datetime-local" name="start_at" value="{{print .StartAt}}">
+        <span class="sub">Le serveur de destination doit être arrêté à ce moment-là. Tu peux annuler d'ici là.</span></label>
+    </details>{{end}}

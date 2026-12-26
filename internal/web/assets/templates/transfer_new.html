@@ -10,7 +10,7 @@
       <label class="field"><span class="field-label">Vers</span>
         <select name="target" required><option value="">Choisir</option>{{range $d.To}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
       <p class="hint">{{icon "server"}}Le serveur de destination doit déjà exister : crée-le sur son panel, avec le même type de jeu et la même version.</p>
-      {{if $d.Import}}<p class="hint">{{icon "globe"}}Le serveur est chez un autre hébergeur ? <a href="/infra/transferts/importer">Importe-le</a>.</p>{{end}}
+      {{if $d.Import}}<p class="hint">{{icon "globe"}}<span>Le serveur est chez un autre hébergeur ? <a href="/infra/transferts/importer">Importe-le</a>.</span></p>{{end}}
       <div class="toolbar"><button class="btn{{if $d.Plan}} btn-ghost{{end}}" type="submit">Vérifier</button></div>
     </form>
   </section>
@@ -46,6 +46,7 @@
     {{with $d.Setup.Locked}}<p class="hint">{{icon "lock"}}<span>À changer toi-même dans l'administration du panel : {{range $i, $n := .}}{{if $i}}, {{end}}<span class="mono">{{print $n}}</span>{{end}}</span></p>{{end}}
     {{with $d.Setup.Schedules}}<label class="check"><input type="checkbox" name="schedules" value="1"{{if $d.Setup.Carry}} checked{{end}}><span>Reprendre les tâches planifiées<span class="sub">{{range $i, $n := .}}{{if $i}}, {{end}}{{print $n}}{{end}}. Elles restent en pause jusqu'à ta décision.</span></span></label>{{end}}
     {{end}}
+    {{template "copyOptions" $d.Options}}
     <label class="field"><span class="field-label">Retape l'identifiant du serveur de destination : <strong class="mono">{{$d.Confirm}}</strong></span>
       <input name="confirm" autocomplete="off" spellcheck="false" required></label>
     <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "arrow"}}Lancer la copie</button><a class="btn btn-ghost" href="/infra/transferts">Annuler</a></div>
