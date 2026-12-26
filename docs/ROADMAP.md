@@ -29,7 +29,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 10 | F2. Adaptateurs | Autres panels, facturations, IPAM, sur de vraies réponses de test | | À faire |
 | 11 | F3. Continuité | RPO, RTO, tests de restauration | | À faire |
 
-SBOM, signature et licences des dépendances : prêts dans le workflow de publication. La signature ne s'essaie qu'en publiant une première version.
+SBOM, signature et licences des dépendances : publiés avec la v0.1.0. La vérification par `gh attestation verify` n'a pas encore été essayée.
 
 ## Priorités
 
