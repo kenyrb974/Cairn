@@ -66,11 +66,12 @@ func TestImport(t *testing.T) {
 		}
 		return open(o)
 	}
+	// A dot is never in the random token of a form, unlike two letters.
 	sftp := func(address, print string) string {
 		f := maps.Clone(form)
 		f["address"], f["host_key"] = []string{address}, []string{print}
 		res, body := ops.post(importPath, importPath, f)
-		if res.StatusCode != http.StatusUnprocessableEntity || strings.Contains(body, "k3y") || strings.Contains(body, "pw") {
+		if res.StatusCode != http.StatusUnprocessableEntity || strings.Contains(body, "k3y") || strings.Contains(body, "p-w.d") {
 			t.Errorf("%s: %d", address, res.StatusCode)
 		}
 		return body
@@ -81,7 +82,7 @@ func TestImport(t *testing.T) {
 	if body := sftp("sftp://me@files.example.net:2022", "SHA256:other"); strings.Contains(body, `value="SHA256:good"`) || !strings.Contains(body, "autre empreinte") {
 		t.Error("a wrong fingerprint must not be replaced by the one shown")
 	}
-	sftp("sftp://me:pw@files.example.net:2022", "")
+	sftp("sftp://me:p-w.d@files.example.net:2022", "")
 	if list, _ := st.Transfers(t.Context(), 1); len(list) != 0 {
 		t.Fatalf("not compared, yet started: %+v", list)
 	}
