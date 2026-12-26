@@ -8,6 +8,19 @@
 
 {{if not $d.Q}}
 <div class="card empty">{{icon "search"}}<p>Un seul champ pour retrouver un client, un service, un serveur, une VM ou un domaine.</p><p class="muted small">Pour un signalement d'abus ou un ticket, colle l'adresse reçue : la page dit à qui elle est dans le dernier inventaire.</p></div>
+<h2>Toutes les pages</h2>
+<p class="muted">Tu ne sais pas où aller ? Voici à quoi sert chaque page.</p>
+{{range .Viewer.Menu}}
+<section class="card flush">
+  <header class="card-head"><h2>{{if .Label}}{{.Label}}{{else}}Général{{end}}</h2>{{with .Desc}}<span class="muted small">{{.}}</span>{{end}}</header>
+  <ul class="page-map">
+    {{range .Entries}}{{$alone := eq (len .Pages) 1}}
+    <li><p class="page-map-entry">{{icon .Icon}}<span>{{.Label}}</span></p>
+      <ul>{{range .Pages}}<li><a href="{{.URL}}">{{if $alone}}Ouvrir{{else}}{{.Label}}{{end}}</a><span>{{.Desc}}</span></li>{{end}}</ul></li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
 {{end}}
 
 {{if and $d.IsAddr (or $d.Holders (not $d.Nodes))}}

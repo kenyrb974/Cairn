@@ -19,8 +19,8 @@
     </a>
     <nav class="nav" aria-label="Navigation principale">
       {{range .Viewer.Menu}}
-      {{with .Label}}<p class="nav-section">{{.}}</p>{{end}}
-      {{range .Items}}<a href="{{.URL}}" title="{{.Desc}}" {{if eq $.Nav .Key}}aria-current="page"{{end}}>{{icon .Icon}}<span>{{.Label}}</span></a>
+      {{if .Label}}<p class="nav-section"{{with .Desc}} title="{{.}}"{{end}}>{{.Label}}</p>{{end}}
+      {{range .Entries}}<a href="{{.URL}}" title="{{if eq (len .Pages) 1}}{{range .Pages}}{{.Desc}}{{end}}{{else}}{{range $i, $p := .Pages}}{{if $i}}, {{end}}{{$p.Label}}{{end}}{{end}}"{{with .Current $.Nav}} aria-current="{{.}}"{{end}}>{{icon .Icon}}<span>{{.Label}}</span></a>
       {{end}}
       {{end}}
       {{with .Viewer.Links}}<p class="nav-section">Raccourcis</p>
@@ -57,6 +57,7 @@
         {{end}}
       </div>
     </header>
+    {{with .Viewer.Tabs .Path}}<nav class="subnav" aria-label="Pages du même sujet">{{range .}}<a href="{{.URL}}" title="{{.Desc}}"{{if eq $.Nav .Key}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>{{end}}
 
     {{if .Needs}}
       <div class="banner banner-info">{{icon "plug"}}<div>{{.Needs}} {{if .Viewer.CanWrite "settings"}}<a href="/systeme/reglages/systemes">Brancher un système</a>{{else}}Un administrateur peut le faire dans Réglages, Configuration.{{end}}</div></div>

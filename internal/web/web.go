@@ -451,6 +451,7 @@ type view struct {
 	Flash    *flash
 	Adds     []pageAdd // what can be added from this page
 	Back     string    // this page's path, for forms that come back to it
+	Path     string    // the address asked for
 	Data     any
 }
 
@@ -536,6 +537,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 		return
 	}
 	v.Version = s.Version
+	v.Path = r.URL.Path
 	v.Year = s.Now().In(s.Loc).Year()
 	if v.Back == "" {
 		v.Back = r.URL.Path

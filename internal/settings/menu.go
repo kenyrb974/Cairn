@@ -21,12 +21,13 @@ const MaxLinks = 10
 // MenuKeys are the entries that can be hidden. The dashboard and the
 // settings are not among them: one could not come back.
 var MenuKeys = []string{
-	"anomalies", "runbooks", "assistant", "changes", "search",
-	"customers", "services", "tickets", "growth",
-	"finance", "prices", "payables", "contributions", "invoices", "debtors", "settlements", "bank", "ledger",
-	"servers", "infrastructure", "performance", "capacity", "backups", "transfers", "logs", "network", "expiry", "addresses", "cloudflare",
-	"status", "notices",
-	"selfbackup", "automations", "users", "portal", "audit", "sources", "extensions", "tokens", "api",
+	"anomalies", "changes", "runbooks", "assistant", "search",
+	"customers", "growth", "services", "tickets", "status", "notices", "portal",
+	"finance", "prices", "invoices", "debtors", "payables", "contributions", "ledger", "settlements", "bank",
+	"infrastructure", "capacity", "performance", "logs",
+	"servers", "transfers", "backups",
+	"network", "expiry", "cloudflare", "addresses",
+	"automations", "users", "audit", "sources", "extensions", "tokens", "api", "selfbackup",
 }
 
 // Menu arranges the menu of the console. It is comfort, not protection: a

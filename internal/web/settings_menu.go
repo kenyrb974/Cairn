@@ -62,7 +62,7 @@ func (s *Server) showMenu(w http.ResponseWriter, r *http.Request, status int, m 
 	d := menuSettingsData{Version: st.MenuMeta.Version, Own: st.MenuMeta.Key != "", Dist: s.Distribution != nil && s.Distribution.Defaults.Menu != nil, Error: problem}
 	for _, g := range menu {
 		out := menuChoices{Label: g.Label}
-		for _, it := range g.Items {
+		for _, it := range g.Pages() {
 			if slices.Contains(settings.MenuKeys, it.Key) {
 				out.Items = append(out.Items, menuChoice{it.Key, it.Label, it.Desc, !slices.Contains(m.Hidden, it.Key)})
 			}

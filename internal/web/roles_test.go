@@ -274,7 +274,11 @@ func TestMenuInEnglish(t *testing.T) {
 	}
 	for _, g := range menu {
 		check(g.Label)
-		for _, it := range g.Items {
+		check(g.Desc)
+		for _, e := range g.Entries {
+			check(e.Label)
+		}
+		for _, it := range g.Pages() {
 			check(it.Label)
 			check(it.Desc)
 		}
