@@ -150,7 +150,7 @@ func TestLineChartBounds(t *testing.T) {
 	start := usageStart(demoNow, p)
 	hi := 3.0e9
 	pts := []metrics.Point{{At: start, NetIn: &metrics.Value{Avg: hi, Max: hi}}, {At: start.Add(p.Length - p.Slice), NetIn: &metrics.Value{}}}
-	c := s.drawLines(pts, []lineSeries{{Name: "x", Class: "a", value: func(p metrics.Point) *float64 { return &p.NetIn.Avg }}}, start, p, false)
+	c := s.drawLines(pts, []lineSeries{{Name: "x", Class: "a", value: func(p metrics.Point) *float64 { return &p.NetIn.Avg }}}, start, p, inBytes)
 	if len(c.Dots) != 2 || len(c.Lines) != 0 || len(c.Slots) != 2 {
 		t.Fatalf("%+v", c)
 	}

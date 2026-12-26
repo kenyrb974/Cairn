@@ -109,6 +109,9 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 		err = s.ensureTokenIndexes(ctx)
 	}
 	if err == nil {
+		err = s.ensureAgentIndexes(ctx)
+	}
+	if err == nil {
 		err = s.ensureUserIndexes(ctx)
 	}
 	if err == nil {

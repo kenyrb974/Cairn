@@ -51,6 +51,7 @@ func (s *Server) funcs() template.FuncMap {
 		"negate":      func(c finance.Cents) finance.Cents { return -c },
 		"pathEsc":     url.PathEscape,
 		"machineType": machineTypeLabel,
+		"celsius":     celsius,
 		"dict": func(kv ...any) map[string]any {
 			m := map[string]any{}
 			for i := 0; i+1 < len(kv); i += 2 {
@@ -266,6 +267,7 @@ var systemNames = map[string]string{
 	"bank":                "Relevé bancaire",
 	"bill":                "Échéance",
 	"extension":           "Extension",
+	"agent":               "Agent",
 }
 
 func systemLabel(s string) string {
@@ -315,6 +317,16 @@ func linkLabel(method string) string {
 }
 
 // refURL makes a SourceRef usable as one path segment.
+func celsius(v any) string {
+	switch v := v.(type) {
+	case float64:
+		return celsiusText(v)
+	case *float64:
+		return celsiusText(*v)
+	}
+	return "—"
+}
+
 func refURL(r core.SourceRef) string { return url.PathEscape(r.String()) }
 
 func joinIPs(ips []netip.Addr) string {

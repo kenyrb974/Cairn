@@ -91,10 +91,23 @@ func (s *Server) AlertUsage(ctx context.Context) {
 			current[x.Key()] = s.warningText(x)
 		}
 	}
+	agents, read := s.agentAlerts(ctx, current)
+	hasAgent := map[string]bool{}
+	for _, a := range agents {
+		hasAgent[a.Machine.String()] = true
+	}
 	s.Alerts.Capacity(ctx, current, func(key string) (over, tell bool) {
 		what, ref, _ := strings.Cut(key, ":")
+		if what == silentWhat {
+			a, active := agents[ref]
+			return read && !(active && silentSince(a, s.Now())), active
+		}
 		// A machine gone for good, or no longer watched, is dropped without a word.
 		watched := s.usageLimits().Of(what) > 0
+		if what == metrics.CPUHot || what == metrics.DiskHot {
+			// The machine may still be measured, but not its temperature.
+			return read && (measured[key] || !hasAgent[ref] || !watched), measured[key] && watched
+		}
 		return measured[ref] || !known[ref] || !watched, measured[ref] && watched
 	})
 }
@@ -105,6 +118,10 @@ func (s *Server) warningText(w metrics.Warning) string {
 		name += " (" + w.Host + ")"
 	}
 	switch v := pctText(w.Value); w.What {
+	case metrics.CPUHot:
+		return fmt.Sprintf("%s : processeur à %s", name, celsiusText(w.Celsius))
+	case metrics.DiskHot:
+		return fmt.Sprintf("%s : disque à %s", name, celsiusText(w.Celsius))
 	case metrics.DiskFull:
 		return fmt.Sprintf("%s : disque plein vers le %s à ce rythme, %s aujourd'hui", name, s.fmtTime(w.FullAt, "02/01/2006"), v)
 	case metrics.DiskHigh:

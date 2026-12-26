@@ -41,7 +41,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P0 | Alertes, assistant IA, tickets Discord et pages d'extension de l'espace client essayés en vrai | Une clé ou un jeton de test |
 | P0 | Première version officielle, avec SBOM et binaires signés | Les lignes au-dessus |
 | **P1. Supervision** | Mesures de Proxmox VE et des serveurs de Pterodactyl et Pelican : fait, à essayer sur de vrais systèmes | Un accès de test |
-| P1 | Agent léger, seulement pour ce qu'aucune API ne donne : températures, disques des machines sans Proxmox (matériel et disques des hôtes Proxmox : fait) | Une machine de test |
+| P1 | Agent léger et facultatif, pour ce qu'aucune API ne donne ([AGENT.md](AGENT.md)) : fait pour Linux, essayé avec systemd ; températures et ZFS testés seulement avec de fausses valeurs. Reste SMART hors Proxmox, Windows, consommation électrique, iLO, IPMI, SNMP | Une machine physique de test |
 | P1 | Espace client : lien vers le panel, sessions gardées au redémarrage, double authentification et e-mails : fait, essayé avec un serveur d'envoi jetable sans TLS sur la même machine. Reste la réception dans de vraies boîtes | Un compte d'envoi |
 | P1 | Déconnexion demandée par le fournisseur d'identité (OpenID Connect), équipe et clients : fait et essayé sur un vrai Keycloak | |
 | **P2. Extensions et distributions** | Actions proposées par une extension et approuvées par une personne : fait pour suspendre, réactiver et redémarrer | |

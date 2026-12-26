@@ -1,6 +1,7 @@
 // Package metrics keeps the history of what machines consume: processor,
-// memory, disk and network. It asks the systems that already measure it
-// (core.Meter) and installs nothing on the machines.
+// memory, disk and network, and their temperature. It asks the systems that already measure it
+// (core.Meter): installing the agent of Cairn on a machine is a choice, for
+// what no other system says of it.
 package metrics
 
 import (
@@ -35,6 +36,9 @@ type Sample struct {
 	NetIn  *float64 `json:"net_in_bytes_per_second,omitempty" bson:"net_in,omitempty"`
 	NetOut *float64 `json:"net_out_bytes_per_second,omitempty" bson:"net_out,omitempty"`
 
+	CPUTemp  *float64 `json:"cpu_celsius,omitempty" bson:"cpu_temp,omitempty"`
+	DiskTemp *float64 `json:"disk_celsius,omitempty" bson:"disk_temp,omitempty"`
+
 	MemoryUsed  int64 `json:"memory_used_bytes,omitempty" bson:"memory_used,omitempty"`
 	MemoryTotal int64 `json:"memory_total_bytes,omitempty" bson:"memory_total,omitempty"`
 	DiskUsed    int64 `json:"disk_used_bytes,omitempty" bson:"disk_used,omitempty"`
@@ -55,16 +59,22 @@ type Point struct {
 	Disk   *Value    `json:"disk_pct,omitempty"`
 	NetIn  *Value    `json:"net_in_bytes_per_second,omitempty"`
 	NetOut *Value    `json:"net_out_bytes_per_second,omitempty"`
+
+	CPUTemp  *Value `json:"cpu_celsius,omitempty"`
+	DiskTemp *Value `json:"disk_celsius,omitempty"`
 }
 
+// Fields is how many values a measure may hold.
+const Fields = 7
+
 // Values gives the fields in a fixed order, to treat them alike.
-func (p *Point) Values() [5]**Value {
-	return [5]**Value{&p.CPU, &p.Memory, &p.Disk, &p.NetIn, &p.NetOut}
+func (p *Point) Values() [Fields]**Value {
+	return [Fields]**Value{&p.CPU, &p.Memory, &p.Disk, &p.NetIn, &p.NetOut, &p.CPUTemp, &p.DiskTemp}
 }
 
 // Values are in the order of Point.Values.
-func (s Sample) Values() [5]*float64 {
-	return [5]*float64{s.CPU, s.Memory, s.Disk, s.NetIn, s.NetOut}
+func (s Sample) Values() [Fields]*float64 {
+	return [Fields]*float64{s.CPU, s.Memory, s.Disk, s.NetIn, s.NetOut, s.CPUTemp, s.DiskTemp}
 }
 
 // Point is the measure alone.
@@ -93,7 +103,7 @@ type Store interface {
 // without a measure gives no point.
 func Reduce(points []Point, start time.Time, slice time.Duration) []Point {
 	var out []Point
-	var n [5]int
+	var n [Fields]int
 	last := int64(math.MinInt64)
 	for _, p := range points {
 		if p.At.Before(start) {
@@ -101,7 +111,7 @@ func Reduce(points []Point, start time.Time, slice time.Duration) []Point {
 		}
 		k := int64(p.At.Sub(start) / slice)
 		if k != last {
-			out, n, last = append(out, Point{At: start.Add(time.Duration(k) * slice)}), [5]int{}, k
+			out, n, last = append(out, Point{At: start.Add(time.Duration(k) * slice)}), [Fields]int{}, k
 		}
 		dst := out[len(out)-1].Values()
 		for i, src := range p.Values() {

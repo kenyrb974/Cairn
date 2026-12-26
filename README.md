@@ -294,7 +294,8 @@ Ces panels ne l'autorisent qu'avec une clé **client** (`ptlc_…` ou `pacc_…`
 dans Réglages › Configuration › Systèmes, ou dans une variable d'environnement nommée par `client_token_env` à la source dans `cairn.json`. Sans elle, Cairn ne mesure et ne redémarre aucun serveur.
 
 **Performances.** Technique › Performances suit le processeur, la mémoire, le disque et le réseau des hôtes, VM, conteneurs et stockages
-Proxmox VE, et des serveurs Pterodactyl et Pelican (avec une clé client), sur un an. Rien à installer sur les machines. Voir [docs/PERFORMANCES.md](docs/PERFORMANCES.md).
+Proxmox VE, et des serveurs Pterodactyl et Pelican (avec une clé client), sur un an. Rien à installer sur les machines ; un agent facultatif
+ajoute les températures, tous les disques et les machines sans Proxmox VE. Voir [docs/PERFORMANCES.md](docs/PERFORMANCES.md) et [docs/AGENT.md](docs/AGENT.md).
 
 **Transférer un serveur.** « Copier sur un autre serveur… » envoie les fichiers d'un serveur Pterodactyl ou Pelican sur un autre, d'un node ou d'un panel à l'autre,
 compare chaque fichier, puis te laisse garder ou revenir en arrière. Il peut reprendre les variables de démarrage et les tâches planifiées, puis relier le service au nouveau serveur. Le serveur de départ n'est jamais modifié. Un serveur d'un autre hébergeur s'importe depuis son panel ou depuis une archive. Voir [docs/TRANSFERTS.md](docs/TRANSFERTS.md).
@@ -432,7 +433,7 @@ Cairn prévient sur Discord, Telegram, par e-mail ou sur n'importe quel webhook 
 | Échéance à payer | `due` | 7, 3 et 1 jours avant la date limite, le jour même, puis chaque semaine de retard (tâche planifiée `dues_reminder`) |
 | Expiration | `expiry` | un domaine finit dans 30 jours ou un certificat dans 14 (réglable), puis à 14, 7, 3 et 1 jours, le dernier jour, et chaque semaine ensuite ; une fois quand une date attendue reste illisible trois passages de suite ; quand c'est renouvelé (tâche planifiée `expiry`) |
 | Copie à valider | `transfer` | la copie d'un serveur est finie et attend que tu la gardes ou que tu reviennes en arrière |
-| Saturation | `capacity` | un processeur, ou la mémoire d'un hôte ou d'un conteneur, reste à 90 % en moyenne pendant une heure ; un disque atteint 90 % ou sera plein dans 30 jours à son rythme ; quand c'est terminé (voir [PERFORMANCES.md](docs/PERFORMANCES.md)) |
+| Saturation | `capacity` | un processeur, ou la mémoire d'un hôte ou d'un conteneur, reste à 90 % en moyenne pendant une heure ; un disque atteint 90 % ou sera plein dans 30 jours à son rythme ; un processeur ou un disque est trop chaud, ou un agent ne répond plus ; quand c'est terminé (voir [PERFORMANCES.md](docs/PERFORMANCES.md)) |
 
 Les canaux se règlent dans la console, ou se déclarent dans la section `alerts` de `cairn.json` (voir `cairn.example.json`). Comme pour les sources,
 le fichier ne contient aucun secret : il nomme la variable d'environnement qui contient l'adresse du webhook,

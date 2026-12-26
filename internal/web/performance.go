@@ -82,6 +82,7 @@ type usageGroup struct {
 	Title   string
 	Total   int // before the cut
 	Storage bool
+	Heat    bool // one of them gives a temperature
 	Rows    []usageRow
 }
 
@@ -129,6 +130,7 @@ func (s *Server) performanceData(list []metrics.Sample) performanceData {
 		case core.UsageServer:
 			i = 3
 		}
+		groups[i].Heat = groups[i].Heat || x.CPUTemp != nil || x.DiskTemp != nil
 		groups[i].Rows = append(groups[i].Rows, row)
 		if x.At.After(newest) {
 			newest = x.At
@@ -255,6 +257,14 @@ func (s *Server) performanceOf(w http.ResponseWriter, r *http.Request) {
 				d.KPIs = append(d.KPIs, kpi{Label: v.label, Value: pctText(v.v.Avg), Sub: "en moyenne, " + pctText(v.v.Max) + " au plus haut", Icon: v.icon, Tone: kpiTone(v.v.Max)})
 			}
 		}
+		for _, v := range []struct {
+			label string
+			v     *metrics.Value
+		}{{"Température", all[0].CPUTemp}, {"Température des disques", all[0].DiskTemp}} {
+			if v.v != nil {
+				d.KPIs = append(d.KPIs, kpi{Label: v.label, Value: celsiusText(v.v.Avg), Sub: "en moyenne, " + celsiusText(v.v.Max) + " au plus haut", Icon: "pulse"})
+			}
+		}
 		if in, out := all[0].NetIn, all[0].NetOut; in != nil && out != nil {
 			d.KPIs = append(d.KPIs, kpi{Label: "Réseau", Value: rateText(in.Avg + out.Avg), Sub: "reçu et envoyé, en moyenne", Icon: "globe"})
 		}
@@ -278,20 +288,22 @@ func (s *Server) performanceOf(w http.ResponseWriter, r *http.Request) {
 	cpu := func(p metrics.Point) *metrics.Value { return p.CPU }
 	for _, c := range []struct {
 		title string
-		pct   bool
+		unit  lineUnit
 		list  []lineSeries
 	}{
-		{"Processeur", true, []lineSeries{{Name: "Pic", Class: "peak", value: peak(cpu)}, {Name: "Moyenne", Class: "a", value: avg(cpu)}}},
-		{"Mémoire et disque", true, []lineSeries{{Name: "Mémoire", Class: "b", value: avg(func(p metrics.Point) *metrics.Value { return p.Memory })},
+		{"Processeur", inPercent, []lineSeries{{Name: "Pic", Class: "peak", value: peak(cpu)}, {Name: "Moyenne", Class: "a", value: avg(cpu)}}},
+		{"Mémoire et disque", inPercent, []lineSeries{{Name: "Mémoire", Class: "b", value: avg(func(p metrics.Point) *metrics.Value { return p.Memory })},
 			{Name: "Disque", Class: "c", value: avg(func(p metrics.Point) *metrics.Value { return p.Disk })}}},
-		{"Réseau", false, []lineSeries{{Name: "Reçu", Class: "a", value: avg(func(p metrics.Point) *metrics.Value { return p.NetIn })},
+		{"Réseau", inBytes, []lineSeries{{Name: "Reçu", Class: "a", value: avg(func(p metrics.Point) *metrics.Value { return p.NetIn })},
 			{Name: "Envoyé", Class: "c", value: avg(func(p metrics.Point) *metrics.Value { return p.NetOut })}}},
+		{"Températures", inCelsius, []lineSeries{{Name: "Processeur", Class: "a", value: avg(func(p metrics.Point) *metrics.Value { return p.CPUTemp })},
+			{Name: "Disque le plus chaud", Class: "c", value: avg(func(p metrics.Point) *metrics.Value { return p.DiskTemp })}}},
 	} {
 		list := slices.DeleteFunc(c.list, func(l lineSeries) bool {
 			return !slices.ContainsFunc(points, func(p metrics.Point) bool { return l.value(p) != nil })
 		})
 		if len(list) > 0 {
-			d.Charts = append(d.Charts, usageChart{Title: c.title, Legend: list, Chart: s.drawLines(points, list, start, p, c.pct)})
+			d.Charts = append(d.Charts, usageChart{Title: c.title, Legend: list, Chart: s.drawLines(points, list, start, p, c.unit)})
 		}
 	}
 	s.render(w, r, http.StatusOK, "performance_machine", view{Title: firstNonEmpty(m.Name, m.Ref.ID), Nav: "performance", Snapshot: snap,
@@ -323,6 +335,14 @@ type lineChart struct {
 	Slots                  []lineSlot
 }
 
+type lineUnit int
+
+const (
+	inPercent lineUnit = iota
+	inBytes            // per second
+	inCelsius
+)
+
 type lineSeries struct {
 	Name, Class string
 	value       func(metrics.Point) *float64
@@ -349,14 +369,19 @@ type lineSlot struct {
 
 type lineValue struct{ Name, Text string }
 
-func (s *Server) drawLines(points []metrics.Point, list []lineSeries, start time.Time, p usagePeriod, pct bool) lineChart {
+func (s *Server) drawLines(points []metrics.Point, list []lineSeries, start time.Time, p usagePeriod, unit lineUnit) lineChart {
 	c := lineChart{W: 960, H: 220, Left: 72, Top: 12}
 	c.PlotH = c.H - c.Top - 30
 	c.Bottom, c.LabelY = c.Top+c.PlotH, c.H-8
 	top, step := int64(100), int64(25)
 	label := func(v int64) string { return num(int(v)) + " %" }
 	text := pctText
-	if !pct {
+	if unit == inCelsius {
+		step = 30
+		top = 120
+		label, text = func(v int64) string { return celsiusText(float64(v)) }, celsiusText
+	}
+	if unit == inBytes {
 		var hi float64
 		for _, pt := range points {
 			for _, l := range list {

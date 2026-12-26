@@ -96,22 +96,17 @@ func NewToken(name string, scopes []string, by string, now time.Time, ttl time.D
 			return "", APIToken{}, fmt.Errorf("unknown scope %q (known: %s)", s, strings.Join(Scopes, ", "))
 		}
 	}
-	id := make([]byte, 4)
-	secret := make([]byte, 32)
-	if _, err := rand.Read(id); err != nil {
-		return "", APIToken{}, err
-	}
-	if _, err := rand.Read(secret); err != nil {
+	id, plain, err := newSecret()
+	if err != nil {
 		return "", APIToken{}, err
 	}
 	t := APIToken{
-		ID:        hex.EncodeToString(id),
+		ID:        id,
 		Name:      name,
 		Scopes:    slices.Clone(scopes),
 		CreatedAt: now.UTC().Truncate(time.Millisecond),
 		CreatedBy: by,
 	}
-	plain := base64.RawURLEncoding.EncodeToString(secret)
 	t.Hash = hashSecret(plain)
 	if ttl > 0 {
 		exp := t.CreatedAt.Add(ttl)
@@ -120,14 +115,25 @@ func NewToken(name string, scopes []string, by string, now time.Time, ttl time.D
 	return tokenPrefix + t.ID + "_" + plain, t, nil
 }
 
+// newSecret draws the two parts of a token.
+func newSecret() (id, secret string, err error) {
+	raw := make([]byte, 4+32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", "", err
+	}
+	return hex.EncodeToString(raw[:4]), base64.RawURLEncoding.EncodeToString(raw[4:]), nil
+}
+
 func hashSecret(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:])
 }
 
 // ParseToken splits a presented token into its id and secret.
-func ParseToken(raw string) (id, secret string, ok bool) {
-	rest, ok := strings.CutPrefix(raw, tokenPrefix)
+func ParseToken(raw string) (id, secret string, ok bool) { return parseToken(raw, tokenPrefix) }
+
+func parseToken(raw, prefix string) (id, secret string, ok bool) {
+	rest, ok := strings.CutPrefix(raw, prefix)
 	if !ok {
 		return "", "", false
 	}
@@ -139,7 +145,8 @@ func ParseToken(raw string) (id, secret string, ok bool) {
 }
 
 // Matches compares a presented secret with the stored hash in constant time.
-func (t APIToken) Matches(secret string) bool {
-	got := hashSecret(secret)
-	return subtle.ConstantTimeCompare([]byte(got), []byte(t.Hash)) == 1
+func (t APIToken) Matches(secret string) bool { return matches(secret, t.Hash) }
+
+func matches(secret, hash string) bool {
+	return subtle.ConstantTimeCompare([]byte(hashSecret(secret)), []byte(hash)) == 1
 }
