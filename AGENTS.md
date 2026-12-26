@@ -2,7 +2,7 @@
 
 Cairn est une console open source (Go, MongoDB, Apache 2.0) qui relie les outils d'un hébergeur sans les remplacer :
 facturation (ClientXCMS, WHMCS), panels (Pterodactyl, Pelican), Proxmox, Cloudflare et sauvegardes.
-Il lit, compare, signale les écarts et, après confirmation, suspend ou réactive un service, ou redémarre un serveur. Il tient aussi la comptabilité
+Il lit, compare, signale les écarts et, après confirmation, suspend ou réactive un service, redémarre un serveur ou copie un serveur sur un autre. Il tient aussi la comptabilité
 et publie une page de statut. Un espace client à part (`cairn portal`) montre à chaque client ses propres services, en lecture seule.
 
 ## Avant de commencer
@@ -32,7 +32,7 @@ Chaque skill est dans `.agents/skills/<nom>/SKILL.md`. Si ton outil ne charge pa
 
 - **Pas de système réel sans demande explicite.** Travaille avec les tests et la démo. Un `cairn.json` ou une variable `CAIRN_MONGO_URI`
   présents sur la machine désignent de vrais systèmes : même une commande en lecture seule les contacte.
-- **Demande avant toute écriture réelle** : suspension, réactivation, redémarrage, réglages de la console, livre des recettes, comptes, jetons, envoi d'alertes,
+- **Demande avant toute écriture réelle** : suspension, réactivation, redémarrage, transfert, réglages de la console, livre des recettes, comptes, jetons, envoi d'alertes,
   annonces publiques, tâches planifiées, installation ou approbation d'une extension. Ne retape jamais une confirmation à la place de la personne.
 - **Aucun secret** dans le code, les tests, les journaux, les messages de commit ou tes réponses. N'ouvre pas `cairn.env.bat`,
   `deploy/cairn.env`, `cairn.key`, `portal.key` ni un autre fichier de secrets.
@@ -89,6 +89,7 @@ La CI vérifie aussi `gofmt` avec la version de Go de `go.mod` ; une version plu
 | Automatisations | `docs/AUTOMATIONS.md` |
 | Extensions | `docs/EXTENSIONS.md` |
 | Espace client et son API | `docs/PORTAL.md` |
+| Transfert d'un serveur à un autre | `docs/TRANSFERTS.md` |
 | Tickets de support | `docs/TICKETS.md` |
 | Distribution personnalisée, apparence | `docs/DISTRIBUTION.md` |
 | Assistant IA, masquage | `docs/ASSISTANT.md` |

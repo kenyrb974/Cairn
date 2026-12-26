@@ -21,6 +21,7 @@ const JobAge = 90 * 24 * time.Hour
 type Job struct {
 	ID        string     `json:"id" bson:"_id"`
 	Kind      string     `json:"kind" bson:"kind"`
+	Subject   string     `json:"subject,omitempty" bson:"subject,omitempty"` // what it works on, for its kind
 	By        string     `json:"by" bson:"by"`
 	State     string     `json:"state" bson:"state"`
 	Steps     []JobStep  `json:"steps,omitempty" bson:"steps,omitempty"`

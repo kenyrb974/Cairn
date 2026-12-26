@@ -29,7 +29,10 @@ func (s *Server) audited(ctx context.Context, actor, act, target, detail string,
 	if err != nil {
 		ev.Step, ev.Detail = store.StepFailed, err.Error()
 	}
-	if aerr := s.Store.AppendAudit(ctx, ev); aerr != nil {
+	// The result is written even when ctx is what stopped fn.
+	end, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if aerr := s.Store.AppendAudit(end, ev); aerr != nil {
 		s.Logf("web: audit: %v", aerr)
 	}
 	return err

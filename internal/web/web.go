@@ -214,6 +214,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /recherche/suggestions", s.suggest)
 	mux.HandleFunc("GET /anomalies", s.space(store.PermIssues, s.anomalies))
 	s.jobRoutes(mux)
+	s.transferRoutes(mux)
 	mux.HandleFunc("GET "+proposalsPath, s.writer("", s.proposalsPage)) // filtered by role
 	mux.HandleFunc("POST "+proposalsPath+"/{id}/refuser", s.writer("", s.proposalRefuse))
 

@@ -1,0 +1,51 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "infra"}}{{$state := print $d.State}}
+<section class="card">
+  <header class="card-head"><h2>{{print $d.FromName}}</h2>{{template "transferState" $d.State}}</header>
+  <dl class="facts">
+    <div><dt>De</dt><dd><a href="/infra/serveurs/{{pathEsc $d.From}}">{{print $d.FromName}}</a></dd></div>
+    <div><dt>Vers</dt><dd><a href="/infra/serveurs/{{pathEsc $d.To}}">{{print $d.ToName}}</a></dd></div>
+    <div><dt>Demandé par</dt><dd>{{print $d.By}}</dd></div>
+    <div><dt>Demandé le</dt><dd>{{datetime $d.CreatedAt}}</dd></div>
+    {{with $d.DecidedBy}}<div><dt>Décidé par</dt><dd>{{print .}}</dd></div>{{end}}
+  </dl>
+</section>
+{{with $d.Job}}
+<section class="card flush">
+  <header class="card-head"><h2>Étapes</h2><a href="/operations/{{pathEsc .ID}}">Suivre, arrêter ou reprendre l'opération</a></header>
+  {{with .Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{print .}}</div></div>{{end}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Étape</th><th>État</th><th>Résultat</th></tr></thead>
+    <tbody>{{range .Steps}}
+    <tr>
+      <td><span class="strong">{{.Label}}</span></td>
+      <td>{{template "jobState" .State}}</td>
+      <td class="wrap">{{if eq (print .State) "failed"}}{{print .Note}}{{else if and (eq (print .State) "running") .Total}}{{num .Done}} / {{num .Total}}{{else}}{{.Note}}{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+{{if and $write (eq $state "ready")}}
+<section class="card">
+  <header class="card-head"><h2>Garder la copie</h2></header>
+  <p>Chaque fichier est arrivé identique. Démarre le serveur de destination sur son panel et regarde s'il marche bien avant de décider.</p>
+  <form method="post" action="/infra/transferts/{{pathEsc $d.ID}}/garder"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Garder la copie</button></div></form>
+  <p class="hint">{{icon "link"}}Pense ensuite à relier le service du client à ce serveur, et à changer l'adresse que tes clients utilisent.</p>
+</section>
+{{end}}
+{{if and $write $d.CanReturn}}
+<section class="card">
+  <header class="card-head"><h2>Revenir en arrière</h2></header>
+  <p>Remet le serveur de destination comme avant la copie. Ce qui y a été fait depuis est perdu. Il doit être arrêté.</p>
+  <form class="form" method="post" action="/infra/transferts/{{pathEsc $d.ID}}/revenir">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <label class="field"><span class="field-label">Retape l'identifiant du serveur de destination : <strong class="mono">{{$d.Confirm}}</strong></span>
+      <input name="confirm" autocomplete="off" spellcheck="false" required></label>
+    <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "refresh"}}Revenir en arrière</button></div>
+  </form>
+</section>
+{{end}}
+{{end}}

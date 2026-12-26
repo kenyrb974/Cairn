@@ -8,6 +8,7 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -37,7 +38,9 @@ type Step struct {
 	Required bool
 	// Alone: it touches no connected system, so it does not hold Lock.
 	Alone bool
-	Run   func(ctx context.Context, p *Progress) error
+	// Timeout replaces StepTimeout.
+	Timeout time.Duration
+	Run     func(ctx context.Context, p *Progress) error
 }
 
 // Kind is a sort of job.
@@ -105,6 +108,11 @@ func (r *Runner) Wake() {
 // Add puts a job in the queue. When one of the same kind already waits or
 // runs, it returns that one instead.
 func (r *Runner) Add(ctx context.Context, kind, by string) (j store.Job, added bool, err error) {
+	return r.AddFor(ctx, kind, "", by)
+}
+
+// AddFor is Add for one subject: two different ones both wait their turn.
+func (r *Runner) AddFor(ctx context.Context, kind, subject, by string) (j store.Job, added bool, err error) {
 	if _, ok := r.Kind(kind); !ok {
 		return j, false, fmt.Errorf("unknown kind of job %q", kind)
 	}
@@ -113,12 +121,12 @@ func (r *Runner) Add(ctx context.Context, kind, by string) (j store.Job, added b
 		return j, false, err
 	}
 	for _, o := range open {
-		if o.Kind == kind {
+		if o.Kind == kind && o.Subject == subject {
 			return o, false, nil
 		}
 	}
 	now := r.Now().UTC()
-	j = store.Job{ID: rand.Text()[:20], Kind: kind, By: by, State: store.JobQueued, CreatedAt: now, QueuedAt: now}
+	j = store.Job{ID: rand.Text()[:20], Kind: kind, Subject: subject, By: by, State: store.JobQueued, CreatedAt: now, QueuedAt: now}
 	if err := r.Store.AddJob(ctx, j); err != nil {
 		return j, false, err
 	}
@@ -340,7 +348,7 @@ func (w *work) step(ctx context.Context, i int, p Step) error {
 	}
 	w.set(i, func(st *store.JobStep) { st.State = store.JobRunning })
 	w.save(ctx, true)
-	sctx, cancel := context.WithTimeout(ctx, StepTimeout)
+	sctx, cancel := context.WithTimeout(ctx, cmp.Or(p.Timeout, StepTimeout))
 	defer cancel()
 	err := w.r.safely(func() error { return p.Run(sctx, &Progress{w, i, ctx}) })
 	w.set(i, func(st *store.JobStep) {

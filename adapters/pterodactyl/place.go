@@ -1,0 +1,274 @@
+package pterodactyl
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/httpx"
+)
+
+// The files of a server, through the Client API: its backups to read them,
+// an archive that is sent then unpacked to write them.
+
+// ignoreNothing replaces the .pteroignore of the server: a copy must have
+// every file. The panel takes an empty list for no list.
+const ignoreNothing = "/.cairn-ignore-nothing"
+
+// pieceName is where an archive waits to be unpacked.
+const pieceName = ".cairn-transfer.tar.gz"
+
+type place struct {
+	a    *Adapter
+	srv  core.Server
+	slow *httpx.Client // no time limit but the context's
+	raw  *http.Client  // to the nodes: the key of the panel stays here
+	wait time.Duration
+}
+
+// Place needs the client key, like a restart.
+func (a *Adapter) Place(ctx context.Context, srv core.Server) (core.Place, error) {
+	if _, err := a.clientURL(srv, ""); err != nil {
+		return nil, err
+	}
+	hc := *a.power.HTTP
+	hc.Timeout = 0
+	slow := *a.power
+	slow.HTTP = &hc
+	return &place{a: a, srv: srv, slow: &slow, raw: &hc, wait: 3 * time.Second}, nil
+}
+
+func (p *place) url(path string) string {
+	u, _ := p.a.clientURL(p.srv, path) // checked by Place
+	return u
+}
+
+type placeInfo struct {
+	Attributes struct {
+		Suspended    bool    `json:"is_suspended"`
+		Transferring bool    `json:"is_transferring"`
+		Maintenance  bool    `json:"is_node_under_maintenance"`
+		Status       *string `json:"status"`
+		Limits       struct {
+			Disk int64 `json:"disk"`
+		} `json:"limits"`
+		Features struct {
+			Backups int `json:"backups"`
+		} `json:"feature_limits"`
+	} `json:"attributes"`
+}
+
+func (i placeInfo) busy() bool {
+	at := i.Attributes
+	return at.Suspended || at.Transferring || at.Maintenance || at.Status != nil && *at.Status != ""
+}
+
+func (p *place) State(ctx context.Context) (core.PlaceState, error) {
+	var st core.PlaceState
+	var info placeInfo
+	if err := p.a.power.GetJSON(ctx, p.url(""), &info); err != nil {
+		return st, err
+	}
+	st.Busy, st.DiskTotal = info.busy(), info.Attributes.Limits.Disk<<20
+	if st.Busy {
+		return st, nil // the panel refuses the rest
+	}
+	var use stats
+	if err := p.a.power.GetJSON(ctx, p.url("/resources"), &use); err != nil {
+		return st, err
+	}
+	st.Power, st.DiskUsed = use.Attributes.State, use.Attributes.Resources.Disk
+	list, err := p.backups(ctx)
+	if err != nil {
+		return st, err
+	}
+	st.Snapshots = info.Attributes.Features.Backups - len(slices.DeleteFunc(list, func(b backup) bool { return b.CompletedAt != nil && !b.IsSuccessful }))
+	// Only the Application API gives the limit of the node.
+	var n struct {
+		Attributes struct {
+			UploadSize int64 `json:"upload_size"`
+		} `json:"attributes"`
+	}
+	if err := p.a.http.GetJSON(ctx, p.a.baseURL+"/api/application/nodes/"+url.PathEscape(p.srv.NodeID), &n); err != nil {
+		return st, err
+	}
+	st.MaxPiece = n.Attributes.UploadSize << 20
+	return st, nil
+}
+
+func (p *place) backups(ctx context.Context) ([]backup, error) {
+	b := *p.a
+	b.http = p.a.power
+	return fetchAll[backup](ctx, &b, "/api/client/servers/"+url.PathEscape(p.srv.UUID)+"/backups", nil)
+}
+
+type oneBackup struct {
+	Attributes backup `json:"attributes"`
+}
+
+func (p *place) Snapshot(ctx context.Context, name string) (string, error) {
+	var b oneBackup
+	if err := p.slow.Post(ctx, p.url("/backups"), map[string]any{"name": name, "ignored": ignoreNothing}, &b); err != nil {
+		return "", err
+	}
+	id := b.Attributes.UUID
+	if id == "" {
+		return "", errors.New("the panel gave no backup")
+	}
+	for b.Attributes.CompletedAt == nil {
+		if err := p.pause(ctx); err != nil {
+			return "", err
+		}
+		if err := p.a.power.GetJSON(ctx, p.url("/backups/"+url.PathEscape(id)), &b); err != nil {
+			return "", err
+		}
+	}
+	if !b.Attributes.IsSuccessful {
+		return "", errors.New("la sauvegarde a échoué sur le panel")
+	}
+	return id, nil
+}
+
+func (p *place) pause(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(p.wait):
+		return nil
+	}
+}
+
+func (p *place) HasSnapshot(ctx context.Context, id string) (bool, error) {
+	var b oneBackup
+	err := p.a.power.GetJSON(ctx, p.url("/backups/"+url.PathEscape(id)), &b)
+	var se *httpx.StatusError
+	if errors.As(err, &se) && se.Code == http.StatusNotFound {
+		return false, nil
+	}
+	return err == nil && b.Attributes.CompletedAt != nil && b.Attributes.IsSuccessful, err
+}
+
+type signed struct {
+	Attributes struct {
+		URL string `json:"url"`
+	} `json:"attributes"`
+}
+
+// send talks to a node, or to the store of the backups. The address holds
+// a token: it must not reach an error.
+func (p *place) send(req *http.Request, what string) (*http.Response, error) {
+	resp, err := p.raw.Do(req)
+	if err != nil {
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return nil, fmt.Errorf("%s, %s: %w", what, req.URL.Host, err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		resp.Body.Close()
+		return nil, &httpx.StatusError{Code: resp.StatusCode, URL: what + ", " + req.URL.Host, Body: string(body)}
+	}
+	return resp, nil
+}
+
+func (p *place) OpenSnapshot(ctx context.Context, id string) (io.ReadCloser, error) {
+	var to signed
+	if err := p.a.power.GetJSON(ctx, p.url("/backups/"+url.PathEscape(id)+"/download"), &to); err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, to.Attributes.URL, nil)
+	if err != nil {
+		return nil, errors.New("the panel gave an invalid address for the backup")
+	}
+	// The archive is wanted as it is, not unpacked on the way.
+	req.Header.Set("Accept-Encoding", "identity")
+	resp, err := p.send(req, "download of a backup")
+	if err != nil {
+		return nil, err
+	}
+	return resp.Body, nil
+}
+
+func (p *place) DeleteSnapshot(ctx context.Context, id string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, p.url("/backups/"+url.PathEscape(id)), nil)
+	if err != nil {
+		return err
+	}
+	for k, v := range p.a.power.Headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := p.send(req, "deletion of a backup")
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
+}
+
+func (p *place) RestoreSnapshot(ctx context.Context, id string) error {
+	if err := p.slow.Post(ctx, p.url("/backups/"+url.PathEscape(id)+"/restore"), map[string]any{"truncate": true}, nil); err != nil {
+		return err
+	}
+	for {
+		if err := p.pause(ctx); err != nil {
+			return err
+		}
+		var info placeInfo
+		if err := p.a.power.GetJSON(ctx, p.url(""), &info); err != nil {
+			return err
+		}
+		if s := info.Attributes.Status; s == nil || *s != "restoring_backup" {
+			return nil
+		}
+	}
+}
+
+func (p *place) Unpack(ctx context.Context, size int64, r io.Reader) error {
+	defer func() {
+		// Also after a failure: it takes room.
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		_ = p.a.power.Post(c, p.url("/files/delete"), map[string]any{"root": "/", "files": []string{pieceName}}, nil)
+	}()
+	var to signed
+	if err := p.a.power.GetJSON(ctx, p.url("/files/upload"), &to); err != nil {
+		return err
+	}
+	u, err := url.Parse(to.Attributes.URL)
+	if err != nil {
+		return errors.New("the panel gave an invalid address to send files")
+	}
+	q := u.Query()
+	q.Set("directory", "/")
+	u.RawQuery = q.Encode()
+
+	// The form is written by hand around the file, to know its length.
+	var head strings.Builder
+	mw := multipart.NewWriter(&head)
+	if _, err := mw.CreateFormFile("files", pieceName); err != nil {
+		return err
+	}
+	tail := "\r\n--" + mw.Boundary() + "--\r\n"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), io.MultiReader(strings.NewReader(head.String()), r, strings.NewReader(tail)))
+	if err != nil {
+		return err
+	}
+	req.ContentLength = int64(head.Len()) + size + int64(len(tail))
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	resp, err := p.send(req, "upload of "+strconv.FormatInt(size>>20, 10)+" MiB")
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	return p.slow.Post(ctx, p.url("/files/decompress"), map[string]any{"root": "/", "file": pieceName}, nil)
+}

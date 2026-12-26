@@ -40,6 +40,9 @@ func (s *Server) jobRoutes(mux *http.ServeMux) {
 // RegisterJobs tells Jobs what this console can do.
 func (s *Server) RegisterJobs() {
 	s.Jobs.Register(jobs.Kind{Name: jobImport, Label: "Import des paiements", Perm: store.PermFinance, AutoResume: true, Plan: s.planImport})
+	if _, ok := s.Store.(store.TransferStore); ok {
+		s.registerTransfers()
+	}
 	if s.SelfBackup != nil {
 		s.Jobs.Register(jobs.Kind{Name: jobBackup, Label: "Sauvegarde de Cairn", Perm: store.PermSettings, Plan: s.planBackup})
 	}
@@ -104,6 +107,7 @@ type jobRow struct {
 	Current *store.JobStep // under way
 	Ended   int            // steps done
 	Stuck   bool           // nobody does the queue
+	About   string         // the page of what it works on
 }
 
 // jobStuckAfter: a job is started within seconds, unless another one runs
@@ -184,8 +188,11 @@ func (s *Server) jobPage(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Refresh", "3")
 	}
 	nav := "ledger"
-	if row.Kind == jobBackup {
+	switch row.Kind {
+	case jobBackup:
 		nav = "selfbackup"
+	case jobCopy, jobReturn:
+		nav, row.About = "transfers", transferURL(row.Subject)
 	}
 	_, snap, _ := s.loadInventory(r.Context())
 	s.render(w, r, http.StatusOK, "job", view{Title: row.Label, Nav: nav, Snapshot: snap, Back: jobsPath, Crumbs: []crumb{{"Opérations", jobsPath}}, Data: row})

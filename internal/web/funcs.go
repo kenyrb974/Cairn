@@ -60,6 +60,7 @@ func (s *Server) funcs() template.FuncMap {
 		"explains":  s.canExplain,
 		"stay":      stayLabel,
 		"live":      func() bool { return s.Operator != nil },
+		"transfers": func() bool { return s.transferStore() != nil && s.Jobs != nil && s.Operator != nil },
 		"has":       func(list []string, v string) bool { return slices.Contains(list, v) },
 		"truncate":  truncate,
 		"method":    methodLabel,
