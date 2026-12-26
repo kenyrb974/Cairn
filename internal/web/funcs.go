@@ -18,6 +18,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/icons"
 	"github.com/kenyrb974/cairn/internal/status"
 	static "github.com/kenyrb974/cairn/internal/web/assets"
+	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
 func (s *Server) funcs() template.FuncMap {
@@ -84,6 +85,9 @@ func (s *Server) funcs() template.FuncMap {
 		"lineText": func(l string) string { return l[lineText(l):] },
 		"names":    func(list []string) string { return strings.Join(list, ", ") }, // written by operators: never translated
 		// extensions: what they wrote is printed, never translated
+		"extForm": func(d extensionScreenData, f *protocol.Form) extensionFormData {
+			return extensionFormData{f, d.FormURL, d.CSRF, d.Errors}
+		},
 		"extTone": func(t string) string {
 			if t == "error" {
 				return "bad"

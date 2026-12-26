@@ -92,7 +92,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `tasks` | `{"name": "check", "every": "1h"}`, une minute au moins |
 | `dependencies` | `{"id": "org.exemple.autre", "version": "^1.2.0"}` : l'autre doit être installée et démarre avant |
 | `config` | réglages remplis par l'administrateur : `string`, `secret`, `number`, `bool`, `url` |
-| `ui` | `menu`, nom de la page ; `widget`, titre du bloc du tableau de bord ; `portal`, nom de la page dans l'espace client |
+| `ui` | `menu`, nom de la page ; `pages`, six autres entrées du menu au plus : `{"path": "notes", "label": "Notes"}` ; `widget`, titre du bloc du tableau de bord ; `portal`, nom de la page dans l'espace client |
 
 ## Les permissions
 
@@ -107,7 +107,8 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `tasks:schedule` | les tâches du manifeste |
 | `alerts:publish` | `Alert`, dix par heure |
 | `actions:propose` | `Propose`, `Proposals` : demander une action à une personne, voir [plus bas](#proposer-une-action) |
-| `ui:page`, `ui:widget` | une page, un bloc du tableau de bord |
+| `ui:page`, `ui:widget` | des pages, un bloc du tableau de bord |
+| `ui:form` | des formulaires dans ses pages, voir [plus bas](#les-formulaires) |
 | `portal:page` | une page par client dans l'espace client, voir [plus bas](#la-page-dun-client) |
 | `api:serve` | répondre sous `/api/v1/extensions/<id>/data/` |
 | `network:api.exemple.org` | `Fetch` en HTTPS vers ce nom, s'il mène à une adresse publique |
@@ -127,6 +128,7 @@ Toutes ces fonctions sont facultatives et peuvent être appelées en même temps
 | `Event` | à chaque événement. Une erreur : Cairn le renvoie, quatre essais en tout. | 10 s |
 | `Tasks[nom]` | à l'intervalle prévu, une à la fois. Si Cairn était arrêté, au retour. | 5 min |
 | `Page`, `Widget` | quand quelqu'un regarde | 5 s |
+| `Form` | quand une personne envoie un formulaire. Une seule fois, jamais rejoué. | 5 s |
 | `Portal` | pour chaque client de l'espace client, dans un programme à part, en français puis en anglais | 10 s en tout |
 | `API` | à chaque question. Rends n'importe quelle valeur JSON, ou `sdk.ErrNotFound`. | 5 s |
 | `Health` | toutes les 15 s. Trois problèmes à la suite : redémarrage. | 5 s |
@@ -145,9 +147,35 @@ Une vue est une liste de blocs :
 | `table` | `Columns`, `Rows` |
 | `list` | `Items` |
 | `links` | `Links` : `Label`, `Path` vers une autre page de l'extension, par exemple `serveurs?page=2` |
+| `form` | `Form`, avec la permission `ui:form` |
 
 `PageParams.Path` vaut `""` pour la page principale, sinon ce qui suit ; `Query` porte les paramètres, `Lang` vaut `fr` ou `en`.
-Au plus 50 blocs, 500 lignes et 12 colonnes par tableau. Les pages servent à lire : il n'y a pas de formulaire.
+Au plus 50 blocs, 500 lignes et 12 colonnes par tableau.
+
+## Les formulaires
+
+Un bloc `form` décrit les champs. Cairn les dessine, vérifie ce qui est écrit, puis appelle `Form` :
+
+```go
+{Type: "form", Form: &protocol.Form{Name: "add", Button: "Ajouter", Fields: []protocol.Field{
+	{Name: "text", Label: "Note", Type: protocol.FieldTextarea, Required: true},
+}}},
+
+Form: func(ctx context.Context, c *sdk.Cairn, p protocol.FormParams) (*protocol.FormResult, error) {
+	if len(p.Values["text"]) < 3 {
+		return &protocol.FormResult{Errors: map[string]string{"text": "Écris au moins trois lettres."}}, nil
+	}
+	return &protocol.FormResult{Message: "Note ajoutée."}, c.Set(ctx, "note", p.Values["text"])
+},
+```
+
+- Types : `text`, `textarea`, `number`, `date`, `checkbox`, `select` avec ses `Options`. Pas de mot de passe : un secret est un réglage du manifeste.
+- Juste avant, Cairn redemande la page pour connaître ses champs. `Values` a tous ceux du formulaire, vérifiés, et rien d'autre.
+- `Errors` réaffiche le formulaire avec ce qui était écrit. Sinon la personne revient sur la page, ou va à `Path`, avec ton `Message`.
+- Envoyer demande le droit d'**agir** sur les domaines que l'extension lit, pas seulement de les voir. Le journal d'audit note qui a envoyé quel formulaire, jamais son contenu.
+- Un formulaire ne change que ce que l'extension garde. Pour agir sur un système, il y a toujours [`actions:propose`](#proposer-une-action).
+- Dans une page, pas dans un bloc du tableau de bord ni dans l'espace client.
+- Un Cairn qui ne connaît pas encore `ui.pages` ou `ui:form` refuse d'installer l'extension : indique la version voulue dans `compatibility.cairn`.
 
 ## La page d'un client
 

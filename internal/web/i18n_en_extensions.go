@@ -3,8 +3,17 @@ package web
 // extensionsEN is the part of the English catalog for the extensions. What
 // an extension writes itself is never translated.
 var extensionsEN = map[string]string{
-	"Extensions": "Extensions",
-	"Des programmes ajoutés à Cairn, isolés, qui ne voient que ce que tu approuves.": "Programs added to Cairn, isolated, that only see what you approve.",
+	"Mettre des formulaires dans ses pages, et recevoir ce que ton équipe y écrit":      "Put forms in its pages, and receive what your team writes in them",
+	"Ton compte ne permet pas d'envoyer ce formulaire.":                                 "Your account does not allow sending this form.",
+	"Ce formulaire a changé entre-temps : recommence.":                                  "This form changed meanwhile: start again.",
+	"L'extension n'a pas confirmé cet envoi. Vérifie sur sa page avant de recommencer.": "The extension did not confirm this sending. Check on its page before trying again.",
+	"Ce champ est obligatoire.":                                                         "This field is required.",
+	"Ce texte est trop long, ou illisible.":                                             "This text is too long, or unreadable.",
+	"Écris un nombre.":                                                                  "Write a number.",
+	"Écris une date.":                                                                   "Write a date.",
+	"Choisis dans la liste.":                                                            "Choose from the list.",
+	"Extensions":                                                                        "Extensions",
+	"Des programmes ajoutés à Cairn, isolés, qui ne voient que ce que tu approuves.":    "Programs added to Cairn, isolated, that only see what you approve.",
 
 	// List and installation.
 	"Extensions installées":     "Installed extensions",

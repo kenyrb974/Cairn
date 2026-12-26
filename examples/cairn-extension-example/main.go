@@ -24,6 +24,7 @@ func main() {
 		Event:  x.event,
 		Tasks:  map[string]func(context.Context, *sdk.Cairn) error{"check": x.check},
 		Page:   x.page,
+		Form:   x.form,
 		Widget: x.widget,
 		Portal: portal,
 		API:    x.api,
@@ -140,6 +141,8 @@ func (x *example) page(ctx context.Context, c *sdk.Cairn, p protocol.PageParams)
 		return x.home(ctx, c, p)
 	case "history":
 		return x.history(ctx, c, p)
+	case "notes":
+		return x.notes(ctx, c, p)
 	case "permissions":
 		return x.permissions(ctx, c, p)
 	}
@@ -185,6 +188,61 @@ func (x *example) home(ctx context.Context, c *sdk.Cairn, p protocol.PageParams)
 		{Type: "heading", Text: text(p, "Serveurs", "Servers")},
 		{Type: "table", Columns: []string{text(p, "Nom", "Name"), text(p, "Référence", "Reference"), text(p, "État", "State")}, Rows: rows},
 	}}, nil
+}
+
+// --- a second page, with a form ------------------------------------------------------
+
+type note struct {
+	About string `json:"about"`
+	Text  string `json:"text"`
+	Until string `json:"until,omitempty"`
+}
+
+func (x *example) notes(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {
+	var list []note
+	if _, err := c.Get(ctx, "notes", &list); err != nil {
+		return nil, err
+	}
+	server, other := text(p, "Un serveur", "A server"), text(p, "Autre chose", "Something else")
+	rows := [][]string{}
+	for _, n := range list {
+		about := other
+		if n.About == "server" {
+			about = server
+		}
+		rows = append(rows, []string{about, n.Text, n.Until})
+	}
+	return &protocol.View{Title: "Notes", Blocks: []protocol.Block{
+		{Type: "form", Form: &protocol.Form{Name: "add", Button: text(p, "Ajouter la note", "Add the note"), Fields: []protocol.Field{
+			{Name: "about", Label: text(p, "À propos de", "About"), Type: protocol.FieldSelect, Required: true, Options: []protocol.Option{
+				{Value: "server", Label: server}, {Value: "other", Label: other}}},
+			{Name: "until", Label: text(p, "Valable jusqu'au", "Valid until"), Type: protocol.FieldDate},
+			{Name: "text", Label: text(p, "Note", "Note"), Type: protocol.FieldTextarea, Required: true, Help: text(p, "Toute l'équipe la verra.", "The whole team will see it.")},
+		}}},
+		{Type: "heading", Text: text(p, "Notes de l'équipe", "Notes of the team")},
+		{Type: "table", Columns: []string{text(p, "À propos de", "About"), text(p, "Note", "Note"), text(p, "Jusqu'au", "Until")}, Rows: rows},
+	}}, nil
+}
+
+// form gets values that Cairn has checked against the fields above. What is
+// particular to the extension is checked here.
+func (x *example) form(ctx context.Context, c *sdk.Cairn, p protocol.FormParams) (*protocol.FormResult, error) {
+	lang := protocol.PageParams{Lang: p.Lang}
+	n := note{p.Values["about"], p.Values["text"], p.Values["until"]}
+	if len(n.Text) < 3 {
+		return &protocol.FormResult{Errors: map[string]string{"text": text(lang, "Écris au moins trois lettres.", "Write at least three letters.")}}, nil
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	var list []note
+	if _, err := c.Get(ctx, "notes", &list); err != nil {
+		return nil, err
+	}
+	list = append([]note{n}, list...)
+	if err := c.Set(ctx, "notes", list[:min(len(list), keep)]); err != nil {
+		return nil, err
+	}
+	return &protocol.FormResult{Message: text(lang, "Note ajoutée.", "Note added.")}, nil
 }
 
 func (x *example) history(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {
