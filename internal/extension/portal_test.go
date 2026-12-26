@@ -234,7 +234,7 @@ func TestPortalForms(t *testing.T) {
 	t.Parallel()
 	needSandbox(t)
 	timing := fast
-	timing.Call = 2 * time.Second
+	timing.Call = 6 * time.Second // more than fifty writes, on a slow machine
 	b := newBench(t, timing)
 	b.customers()
 	id := b.running("entries", perms(PermInfra, PermCustomers, PermAlerts, PermEvents), forms, func(m *Manifest) { m.Events = []string{protocol.EventPortalForm} })

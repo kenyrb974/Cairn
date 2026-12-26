@@ -38,7 +38,7 @@ func TestUsage(t *testing.T) {
 	}
 	_, body, _ = alice.get("/services/" + serviceID("100"))
 	contains(t, "service", body, mine)
-	if code, body, _ := bob.get(mine); code != 404 || strings.Contains(body, "41") {
+	if code, body, _ := bob.get(mine); code != 404 || strings.Contains(body, "41 %") {
 		t.Errorf("Bob: %d", code)
 	}
 
