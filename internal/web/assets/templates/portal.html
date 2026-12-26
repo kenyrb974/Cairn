@@ -19,6 +19,7 @@
         <span><strong>{{.Label}}</strong><span class="sub">{{.Desc}}</span></span></label>{{end}}</div></fieldset>
       <label class="field"><span class="field-label">Clair ou sombre, au départ</span><select name="mode">{{template "options" $d.Modes}}</select></label>
       <p class="muted small">Le nom, le logo et la couleur se règlent dans <a href="/systeme/reglages/apparence">Apparence</a>. Chaque client peut choisir clair ou sombre dans son compte.</p>
+      <label class="check"><input type="checkbox" name="requests" value="1" {{if $d.Set.Requests}}checked{{end}}><span>Laisser les clients demander l'import d'un serveur<span class="sub">Rien ne démarre tout seul : la demande arrive dans <a href="/infra/transferts">Transferts</a>, et quelqu'un de l'équipe la lance ou la refuse.</span></span></label>
       <label class="check"><input type="checkbox" name="open" value="1" {{if $d.Set.Open}}checked{{end}}><span>Ouvrir l'espace client<span class="sub">Fermé, il ne montre rien et ses jetons d'API ne marchent pas.</span></span></label>
       <div><button class="btn" type="submit">Enregistrer</button></div>
     </form>

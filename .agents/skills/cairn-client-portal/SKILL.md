@@ -20,6 +20,7 @@ Un processus à part (`cairn portal`), seul exposé à internet, en lecture seul
 | Double authentification | `internal/portal/twofactor.go` |
 | Sessions | `internal/portal/session.go` ; ce que la base en garde : `internal/tenant/session.go` |
 | Connexion depuis le site de l'hébergeur | `internal/portal/site.go` |
+| Demandes des clients | `internal/portal/requests.go`, `internal/tenant/request.go`, côté équipe `internal/web/transfer_requests.go` |
 | Pages et formulaires | `internal/portal/pages.go`, `internal/portal/templates` |
 | API client | `internal/portal/api.go` |
 | Traductions | `internal/portal/english.go` |

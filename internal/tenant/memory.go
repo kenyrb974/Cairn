@@ -20,6 +20,7 @@ type MemoryStore struct {
 	invites  []Invite
 	tokens   []Token
 	pages    []Page
+	requests []Request
 	sessions map[string]Session
 }
 

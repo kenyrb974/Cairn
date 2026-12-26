@@ -1,0 +1,143 @@
+package portal
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
+	"github.com/kenyrb974/cairn/internal/transfer"
+)
+
+// An owner asks for a server they have elsewhere to be copied here. The
+// portal only keeps the request, sealed: it connects to nothing.
+
+const requestsKey = "requests"
+
+var requestLabels = map[string]string{
+	tenant.RequestWaiting:   "En attente",
+	tenant.RequestAccepted:  "Copie en cours chez nous",
+	tenant.RequestDone:      "Terminée",
+	tenant.RequestFailed:    "Annulée par notre équipe, votre serveur a été remis comme avant",
+	tenant.RequestRefused:   "Refusée",
+	tenant.RequestCancelled: "Annulée",
+	tenant.RequestExpired:   "Expirée",
+}
+
+type requestRow struct {
+	tenant.Request
+	Label   string
+	Waiting bool
+}
+
+type requestsData struct {
+	List     []requestRow
+	Services []tenant.Service // those with a server
+	Chosen   string
+	Note     string
+	Error    msg
+}
+
+func (s *Server) requests(w http.ResponseWriter, r *http.Request, v *visit) {
+	s.showRequests(w, r, http.StatusOK, v, nil)
+}
+
+func (s *Server) showRequests(w http.ResponseWriter, r *http.Request, code int, v *visit, problem error) {
+	if !v.set.Requests {
+		s.after(w, r, v, "", msg{}, store.ErrNotFound)
+		return
+	}
+	list, err := s.Store.RequestsOfCustomer(r.Context(), v.access.Customer)
+	if err != nil {
+		s.fail(w, r, v.set, err)
+		return
+	}
+	d := requestsData{Chosen: r.FormValue("service"), Note: r.PostFormValue("note")}
+	if problem != nil {
+		d.Error = m(problem.Error())
+	}
+	slices.Reverse(list)
+	for _, x := range list {
+		st := x.StateAt(s.Now())
+		d.List = append(d.List, requestRow{x, requestLabels[st], st == tenant.RequestWaiting})
+	}
+	for _, sv := range v.list() {
+		if sv.Server != nil {
+			d.Services = append(d.Services, sv)
+		}
+	}
+	s.render(w, r, code, "requests", v, page{Title: "Mes demandes", Desc: "Faire copier un serveur que vous avez ailleurs sur un de vos serveurs ici.", Nav: requestsKey, Data: d})
+}
+
+func (s *Server) requestSend(w http.ResponseWriter, r *http.Request, v *visit) {
+	err := s.newRequest(r, v)
+	switch {
+	case err == nil:
+		s.redirect(w, r, v, "/demandes", &flash{Tone: "ok", Text: m("Demande envoyée. Notre équipe vous répond ici.")})
+	case errors.Is(err, store.ErrNotFound) || !known(err):
+		s.after(w, r, v, "", msg{}, err)
+	default:
+		s.showRequests(w, r, http.StatusUnprocessableEntity, v, err)
+	}
+}
+
+func (s *Server) newRequest(r *http.Request, v *visit) error {
+	if !v.set.Requests {
+		return store.ErrNotFound
+	}
+	o := transfer.Outside{Address: strings.TrimSpace(r.PostFormValue("address")), Key: strings.TrimSpace(r.PostFormValue("key"))}
+	u, err := url.Parse(o.Address)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || len(o.Address) > 4000 || len(o.Key) > 500 {
+		return errors.New("Donnez une adresse complète, qui commence par https://")
+	}
+	var sv tenant.Service
+	if v.view != nil {
+		sv, _ = v.view.Service(r.PostFormValue("service"))
+	}
+	if sv.Server == nil {
+		return errors.New("Choisissez un de vos services")
+	}
+	if r.PostFormValue("agree") == "" {
+		return errors.New("Cochez la case pour donner votre accord")
+	}
+	note, err := tenant.CleanNote(r.PostFormValue("note"))
+	if err != nil {
+		return err
+	}
+	refs, _ := v.view.ServiceRefs([]string{sv.ID})
+	q := tenant.Request{ID: tenant.NewID(), Customer: v.access.Customer, Service: refs[0], Name: sv.Name, Account: v.acc.ID, From: u.Host, Note: note}
+	access, err := json.Marshal(o)
+	if err != nil {
+		return err
+	}
+	if q.Access, err = s.Box.SealReady(string(access), q.AccessContext()); err != nil {
+		s.Logf("portal: request: %v", err)
+		return errors.New("Les demandes ne sont pas disponibles pour le moment : contactez-nous")
+	}
+	return s.audited(r, v.acc.ID, "client.request", v.access.Customer, "demande "+q.ID, func(ctx context.Context) error {
+		return tenant.SendRequest(ctx, s.Store, q, s.Now())
+	})
+}
+
+func (s *Server) requestCancel(w http.ResponseWriter, r *http.Request, v *visit) {
+	// Theirs, or it does not exist.
+	q, err := s.Store.ClientRequest(r.Context(), r.PathValue("id"))
+	if err == nil && (q.Customer != v.access.Customer || !q.Waiting(s.Now())) {
+		err = store.ErrNotFound
+	}
+	if err == nil {
+		err = s.audited(r, v.acc.ID, "client.unrequest", v.access.Customer, "demande "+q.ID, func(ctx context.Context) error {
+			ok, err := s.Store.CloseClientRequest(ctx, q.Close(tenant.RequestCancelled, "client:"+v.acc.ID, "", s.Now()), tenant.RequestWaiting)
+			if err == nil && !ok {
+				err = store.ErrNotFound
+			}
+			return err
+		})
+	}
+	s.after(w, r, v, "/demandes", m("Demande annulée."), err)
+}

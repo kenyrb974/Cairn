@@ -1,15 +1,29 @@
 {{define "content"}}
 {{$d := .Data}}
 {{template "formError" $d.Problem}}
+{{with $d.Request}}
+<section class="card">
+  <header class="card-head"><h2>Demande d'un client</h2></header>
+  <dl class="facts">
+    <div><dt>Client</dt><dd>{{print .Client}}</dd></div>
+    <div><dt>Depuis</dt><dd>{{print .From}}</dd></div>
+    <div><dt>Vers son service</dt><dd>{{print .Name}}{{if not .Target}}<span class="sub">Aucun serveur relié de façon sûre : vérifie bien à qui est celui que tu choisis.</span>{{end}}</dd></div>
+    <div><dt>Demandé le</dt><dd>{{datetime .CreatedAt}}</dd></div>
+  </dl>
+  {{with .Note}}<p class="prose">{{print .}}</p>{{end}}
+</section>
+{{end}}
 <div class="grid grid-2-1">
   <section class="card">
     <form class="form" method="post" action="/infra/transferts/importer">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      {{if $d.Request}}<input type="hidden" name="demande" value="{{$d.Request.ID}}">{{else}}
       <h2>D'où vient le serveur</h2>
       <label class="field"><span class="field-label">Adresse du serveur ou de l'archive</span>
         <input type="url" name="address" maxlength="4000" pattern="https://.*" placeholder="https://panel.example.net/server/1a2b3c4d" autocomplete="off" spellcheck="false" required></label>
       <label class="field"><span class="field-label">Clé API du panel (inutile pour une archive)</span>
         <input type="password" name="key" maxlength="500" autocomplete="new-password"></label>
+      {{end}}
       <label class="field"><span class="field-label">Dossier à prendre dans l'archive (vide : tout)</span>
         <input name="folder" value="{{print $d.Folder}}" maxlength="500" autocomplete="off" spellcheck="false"></label>
       <h2>Où il va</h2>
@@ -22,12 +36,24 @@
     </form>
   </section>
   <section class="card">
+    {{if $d.Request}}<header class="card-head"><h2>À savoir</h2></header>{{else}}
     <header class="card-head"><h2>Deux façons de faire</h2></header>
     <p><strong>Son panel est Pterodactyl ou Pelican.</strong> Ouvre le serveur chez l'autre hébergeur et copie l'adresse de la page, puis crée une clé API dans ton compte. Il faut pouvoir y faire une sauvegarde.</p>
     <p><strong>Un autre panel.</strong> Donne un lien https direct vers une archive .zip ou .tar.gz de ses fichiers.</p>
+    {{end}}
     <p class="hint">{{icon "pulse"}}Pour une copie exacte, arrête le serveur de départ avant.</p>
     <p class="hint">{{icon "lock"}}La clé et l'adresse sont chiffrées, puis effacées à la fin du transfert. Supprime ensuite la clé chez l'autre hébergeur.</p>
     <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur de départ : une sauvegarde y est créée le temps de la copie. Les bases de données ne sont pas copiées.</p>
   </section>
 </div>
+{{with $d.Request}}
+<section class="card">
+  <header class="card-head"><h2>Refuser</h2></header>
+  <form class="form" method="post" action="/infra/transferts/demandes/{{pathEsc .ID}}/refuser">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <label class="field"><span class="field-label">Réponse, que le client lira</span><textarea name="answer" rows="3" maxlength="1000" required></textarea></label>
+    <div class="toolbar"><button class="btn btn-ghost" type="submit">Refuser la demande</button></div>
+  </form>
+</section>
+{{end}}
 {{end}}

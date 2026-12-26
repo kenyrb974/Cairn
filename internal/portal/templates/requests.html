@@ -1,0 +1,26 @@
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+{{if .List}}<section class="card flush"><div class="table-wrap"><table class="table">
+<thead><tr><th>{{t "Depuis"}}</th><th>{{t "Sur"}}</th><th>{{t "Demandé le"}}</th><th>{{t "État"}}</th><th></th></tr></thead><tbody>
+{{range .List}}<tr><td class="strong">{{.From}}</td><td>{{.Name}}</td><td>{{date .CreatedAt}}</td><td class="wrap">{{t .Label}}{{with .Answer}}<span class="sub prose">{{.}}</span>{{end}}</td>
+<td>{{if .Waiting}}<form method="post" action="/demandes/{{.ID}}/annuler"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-ghost btn-sm" type="submit">{{t "Annuler la demande"}}</button></form>{{end}}</td></tr>{{end}}
+</tbody></table></div></section>{{end}}
+
+<section class="card form-card">
+  <div class="card-head"><h2>{{t "Nouvelle demande"}}</h2></div>
+  {{template "problem" .Error}}
+  {{if .Services}}{{$chosen := .Chosen}}
+  <form class="form" method="post" action="/demandes">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label class="field"><span class="field-label">{{t "Adresse de la page du serveur chez l'autre hébergeur, ou lien vers une archive .zip ou .tar.gz"}}</span><input type="url" name="address" maxlength="4000" pattern="https://.*" placeholder="https://panel.example.net/server/1a2b3c4d" autocomplete="off" required></label>
+    <label class="field"><span class="field-label">{{t "Clé API de votre compte sur son panneau (inutile pour une archive)"}}</span><input type="password" name="key" maxlength="500" autocomplete="new-password"></label>
+    <label class="field"><span class="field-label">{{t "Copier sur"}}</span><select name="service" required>{{range .Services}}<option value="{{.ID}}" {{if eq .ID $chosen}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <p class="hint">{{icon "alert"}}{{t "Les fichiers de ce serveur qui portent le même nom seront remplacés. Notre équipe le sauvegarde avant."}}</p>
+    <label class="field"><span class="field-label">{{t "Message pour notre équipe (facultatif)"}}</span><textarea name="note" rows="3" maxlength="1000">{{.Note}}</textarea></label>
+    <label class="check"><input type="checkbox" name="agree" value="1" required><span>{{t "J'ai le droit de copier ce serveur et j'accepte que notre hébergeur s'y connecte pour cela."}}</span></label>
+    <p class="hint">{{icon "shield"}}{{t "Le serveur d'origine n'est ni modifié ni supprimé. Arrêtez-le avant la copie pour ne rien perdre. Les bases de données ne sont pas copiées."}}</p>
+    <p class="hint">{{icon "lock"}}{{t "La clé et l'adresse sont chiffrées, puis effacées dès que la demande est traitée ou annulée, au plus tard après 14 jours. Supprimez ensuite la clé chez l'autre hébergeur."}}</p>
+    <div><button class="btn" type="submit">{{icon "arrow"}}{{t "Envoyer la demande"}}</button></div>
+  </form>
+  {{else}}<div class="empty">{{icon "server"}}<p>{{t "Aucun de vos services n'a de serveur sur lequel copier."}}</p></div>{{end}}
+</section>
+{{end}}{{end}}

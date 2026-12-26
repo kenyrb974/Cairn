@@ -1,5 +1,24 @@
 {{define "content"}}
 {{$d := .Data}}
+{{with $d.Requests}}
+<section class="card flush">
+  <header class="card-head"><h2>Demandes des clients</h2><span class="badge badge-warn">{{len .}}</span></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Client</th><th>Depuis</th><th>Vers son service</th><th>Demandé le</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .}}
+    <tr>
+      <td class="strong">{{print .Client}}</td>
+      <td>{{print .From}}</td>
+      <td>{{print .Name}}</td>
+      <td class="small nowrap">{{datetime .CreatedAt}}</td>
+      <td>{{if and $d.Import ($.Viewer.CanWrite "infra")}}<a class="btn btn-sm" href="/infra/transferts/importer?demande={{urlquery .ID}}">Traiter</a>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
 <section class="card flush">
   <header class="card-head"><h2>Transferts récents</h2>{{if and $d.Able (.Viewer.CanWrite "infra")}}<div class="toolbar">{{if $d.Import}}<a class="btn btn-ghost" href="/infra/transferts/importer">{{icon "globe"}}Importer un serveur</a>{{end}}<a class="btn" href="/infra/transferts/nouveau">{{icon "arrow"}}Copier un serveur</a></div>{{end}}</header>
   {{if $d.List}}

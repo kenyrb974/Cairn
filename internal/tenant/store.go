@@ -68,6 +68,14 @@ type Store interface {
 	TokensOfAccess(ctx context.Context, access string) ([]Token, error)
 	RevokeClientToken(ctx context.Context, id string, at time.Time) error
 
+	// Requests of customers. CloseClientRequest replaces the one still in the
+	// state from; false when it no longer is.
+	CreateClientRequest(ctx context.Context, r Request) error
+	ClientRequest(ctx context.Context, id string) (Request, error)
+	RequestsOfCustomer(ctx context.Context, customer string) ([]Request, error) // oldest first
+	ClientRequests(ctx context.Context, limit int) ([]Request, error)           // newest first
+	CloseClientRequest(ctx context.Context, r Request, from string) (bool, error)
+
 	// Sessions, by hash. Each may answer ErrNoSessions.
 	CreateClientSession(ctx context.Context, s Session) error
 	ClientSession(ctx context.Context, hash string) (Session, error)

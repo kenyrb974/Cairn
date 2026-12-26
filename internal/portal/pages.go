@@ -35,6 +35,7 @@ type serviceData struct {
 	tenant.Service
 	Backups     bool // the access opens these sections
 	Protections bool
+	Import      bool // a server can be asked for here
 }
 
 func (s *Server) service(w http.ResponseWriter, r *http.Request, v *visit) {
@@ -42,7 +43,7 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request, v *visit) {
 		// Not theirs and not existing give the same answer.
 		if sv, ok := v.view.Service(r.PathValue("id")); ok {
 			s.render(w, r, http.StatusOK, "service", v, page{Title: sv.Name, Literal: true, Nav: "services",
-				Data: serviceData{sv, v.access.Can(tenant.SecBackups), v.access.Can(tenant.SecProtections)}})
+				Data: serviceData{sv, v.access.Can(tenant.SecBackups), v.access.Can(tenant.SecProtections), v.set.Requests && v.access.Owner}})
 			return
 		}
 	}

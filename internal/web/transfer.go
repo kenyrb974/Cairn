@@ -16,6 +16,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/httpx"
 	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/internal/transfer"
 )
 
@@ -46,6 +47,7 @@ func (s *Server) transferRoutes(mux *http.ServeMux) {
 	if s.canImport() {
 		mux.HandleFunc("GET "+importPath, s.writer(p, s.importNew))
 		mux.HandleFunc("POST "+importPath, s.writer(p, s.importStart))
+		mux.HandleFunc("POST "+transfersPath+"/demandes/{id}/refuser", s.writer(p, s.requestRefuse))
 	}
 	mux.HandleFunc("GET "+transfersPath+"/{id}", s.space(p, s.transferPage))
 	mux.HandleFunc("POST "+transfersPath+"/{id}/garder", s.writer(p, s.transferAccept))
@@ -372,6 +374,7 @@ func (s *Server) planReturn(ctx context.Context, j store.Job) ([]jobs.Step, erro
 		}),
 		m.step(j, "end", "Terminer", func(ctx context.Context, _ *jobs.Progress) error {
 			m.forget(ctx)
+			s.settleRequest(ctx, m.t, tenant.RequestFailed)
 			m.t.State = store.TransferReturned
 			return m.save(ctx)
 		}),
@@ -417,6 +420,7 @@ func (s *Server) transfersPage(w http.ResponseWriter, r *http.Request) {
 	d := struct {
 		Able, Import bool
 		List         []store.Transfer
+		Requests     []requestRow
 	}{Able: s.transferStore() != nil && s.Jobs != nil && s.Operator != nil, Import: s.canImport()}
 	if ts := s.transferStore(); ts != nil {
 		var err error
@@ -425,7 +429,12 @@ func (s *Server) transfersPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	_, snap, _ := s.loadInventory(r.Context())
+	inv, snap, _ := s.loadInventory(r.Context())
+	var err error
+	if d.Requests, err = s.waitingRequests(r.Context(), inv); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	s.render(w, r, http.StatusOK, "transfers", view{Title: "Transferts", Nav: "transfers", Snapshot: snap, Data: d})
 }
 
@@ -660,6 +669,7 @@ func (s *Server) transferAccept(w http.ResponseWriter, r *http.Request) {
 				m.src, _ = s.source(ctx, inv, t)
 			}
 			m.forget(ctx)
+			s.settleRequest(ctx, t, tenant.RequestDone)
 			return m.save(ctx)
 		})
 	}

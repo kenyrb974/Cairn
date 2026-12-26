@@ -92,7 +92,7 @@ func (s *Server) setLang(w http.ResponseWriter, r *http.Request) {
 func (s *Server) date(t time.Time) string { return t.In(s.Loc).Format("02/01/2006") }
 
 var (
-	withMenu    = []string{"services", "service", "statistics", "backups", "protections", "notifications", "members", "account", "twofactor", "extension", "error"}
+	withMenu    = []string{"services", "service", "statistics", "backups", "protections", "notifications", "members", "requests", "account", "twofactor", "extension", "error"}
 	withoutMenu = []string{"login", "code", "forgot", "reset", "invite", "message", "noaccess"}
 )
 
