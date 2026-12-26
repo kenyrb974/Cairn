@@ -55,6 +55,8 @@ type Undo struct {
 	Old   map[string]string // values before
 	Had   []string          // the schedules of the target before
 	Made  []core.Schedule   // their identifier at the target, Active as at the source
+	// Databases were made by Cairn at the target.
+	Databases []MadeDatabase
 }
 
 // Left is something that was not carried, or not put back.

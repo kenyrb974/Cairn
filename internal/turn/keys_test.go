@@ -57,12 +57,18 @@ func TestKeys(t *testing.T) {
 		}
 		other()
 	}
-	time.Sleep(30 * time.Millisecond)
-	p.mu.Lock()
-	n := p.n
-	p.mu.Unlock()
-	if n < 10 {
-		t.Errorf("no sign of life: %d", n)
+	// How long ten take depends on the clock of the system: 15 ms a tick on
+	// Windows.
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		p.mu.Lock()
+		n := p.n
+		p.mu.Unlock()
+		if n >= 10 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("no sign of life: %d", n)
+		}
 	}
 	release()
 	release()

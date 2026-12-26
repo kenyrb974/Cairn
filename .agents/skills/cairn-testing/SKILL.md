@@ -38,6 +38,14 @@ docker stop cairn-test-mongo
 
 Sans cette variable, le test est **ignoré** : un « ok » ne prouve alors rien sur MongoDB. N'y mets jamais l'adresse d'une base réelle.
 
+La copie des bases de données d'un serveur (`internal/dbcopy`) s'essaie de même, sur un MySQL et un MariaDB jetables au mot de passe root `essai`. Le test y crée et supprime des bases `s1_plugins` à `s4_plugins` :
+
+```sh
+docker run -d --rm --name cairn-test-mysql -p 127.0.0.1:13308:3306 -e MYSQL_ROOT_PASSWORD=essai mysql:8
+docker run -d --rm --name cairn-test-mariadb -p 127.0.0.1:13309:3306 -e MARIADB_ROOT_PASSWORD=essai mariadb:11
+CAIRN_TEST_MYSQL=127.0.0.1:13308 CAIRN_TEST_MARIADB=127.0.0.1:13309 go test ./internal/dbcopy -count=1 -v
+```
+
 ## Outils disponibles
 
 | Besoin | Où |

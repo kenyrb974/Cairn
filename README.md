@@ -89,7 +89,7 @@ Les secrets sont chiffrés avant d'être enregistrés et ne sont plus jamais aff
 
 ## Démarrer en ligne de commande
 
-Prérequis : Go 1.26 ou plus récent. Seule dépendance externe : le pilote officiel MongoDB, isolé dans `internal/store/mongostore`.
+Prérequis : Go 1.26 ou plus récent. Les quelques dépendances externes sont dans `go.mod` : pilotes MongoDB et MySQL, bibliothèques `golang.org/x`.
 
 ```sh
 go test ./...                       # tests de contrat, sans aucun serveur réel

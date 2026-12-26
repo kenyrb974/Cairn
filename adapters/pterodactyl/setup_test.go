@@ -78,3 +78,36 @@ func TestSetup(t *testing.T) {
 		}
 	}
 }
+
+// The answers have the shape Pterodactyl 1.15 gives.
+func TestDatabases(t *testing.T) {
+	const one = `{"object":"server_database","attributes":{"id":"mYv1","host":{"address":"db.example.net","port":3307},"name":"s1_plugins","username":"u1_x","connections_from":"10.0.0.%","max_connections":0,
+		"relationships":{"password":{"object":"database_password","attributes":{"password":"essai"}}}}}`
+	var made string
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/client/servers/u/databases", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("include") != "password" {
+			t.Error("the password is not asked")
+		}
+		_, _ = io.WriteString(w, `{"object":"list","data":[`+one+`]}`)
+	})
+	mux.HandleFunc("POST /api/client/servers/u/databases", func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		made = string(raw)
+		_, _ = io.WriteString(w, one)
+	})
+	mux.HandleFunc("DELETE /api/client/servers/u/databases/gone", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(404) })
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	p := fakePlace(srv.URL)
+	want := core.Database{ID: "mYv1", Name: "s1_plugins", Host: "db.example.net", Port: 3307, User: "u1_x", Password: "essai", Remote: "10.0.0.%"}
+	if got, err := p.Databases(t.Context()); err != nil || !slices.Equal(got, []core.Database{want}) {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if got, err := p.AddDatabase(t.Context(), "plugins", "10.0.0.%"); err != nil || got != want || made != `{"database":"plugins","remote":"10.0.0.%"}` {
+		t.Errorf("%+v, %v, %s", got, err, made)
+	}
+	if err := p.DeleteDatabase(t.Context(), "gone"); err != nil {
+		t.Error(err)
+	}
+}

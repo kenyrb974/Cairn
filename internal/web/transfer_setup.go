@@ -34,6 +34,7 @@ type setupPlan struct {
 	Schedules []string
 	Carry     bool   // the schedules
 	Problem   string // why it cannot be read
+	Databases []databaseChoice
 }
 
 func undoContext(id string) string { return "transfer-undo:" + id }
@@ -80,6 +81,11 @@ func (p setupPlan) into(t *store.Transfer) {
 		}
 	}
 	t.Schedules = p.Carry
+	for _, d := range p.Databases {
+		if d.Checked {
+			t.Databases = append(t.Databases, d.Name)
+		}
+	}
 }
 
 func (o outsideSource) Setup(ctx context.Context) (core.Setup, error) {

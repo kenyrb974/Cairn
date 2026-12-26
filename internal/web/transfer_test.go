@@ -25,6 +25,8 @@ import (
 
 // movePanel keeps the files of its servers in memory.
 type movePanel struct {
+	data   *databasePanel
+	room   int // databases it still accepts
 	mu     sync.Mutex
 	files  map[string]map[string]string // by server
 	snaps  map[string]map[string]string
@@ -57,7 +59,7 @@ type movePlace struct {
 func (x *movePlace) State(context.Context) (core.PlaceState, error) {
 	x.p.mu.Lock()
 	defer x.p.mu.Unlock()
-	return core.PlaceState{Power: x.p.power[x.id], Snapshots: 5, DiskTotal: 1 << 30, MaxPiece: 1 << 20, Databases: x.p.dbs}, nil
+	return core.PlaceState{Power: x.p.power[x.id], Snapshots: 5, DiskTotal: 1 << 30, MaxPiece: 1 << 20, Databases: x.p.dbs, DatabaseRoom: x.p.room}, nil
 }
 
 func (x *movePlace) Snapshot(context.Context, string) (string, error) {
@@ -135,7 +137,7 @@ func (x *movePlace) Unpack(_ context.Context, _ int64, r io.Reader) error {
 // moveServer has two servers of the demo that can be copied.
 func moveServer(t *testing.T) (s *Server, st *memory.Store, p *movePanel, from, to core.Server, run func(page string)) {
 	s, st, f, _ := liveServer(t)
-	p = &movePanel{snaps: map[string]map[string]string{}, power: map[string]string{}}
+	p = &movePanel{snaps: map[string]map[string]string{}, power: map[string]string{}, room: -1}
 	s.Operator = moveOperator{fakeOperator{f}, p}
 	inv, _, err := s.loadInventory(t.Context())
 	if err != nil {
@@ -154,18 +156,26 @@ func moveServer(t *testing.T) (s *Server, st *memory.Store, p *movePanel, from, 
 	return s, st, p, from, to, func(page string) {
 		t.Helper()
 		id := strings.TrimPrefix(page, transfersPath+"/")
-		for range 300 {
-			open := false
+		// Long enough for a machine whose disk is slow for a while. What takes
+		// that long is told, should the test fail after all.
+		for start := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+			var open []store.Job
 			list, _ := st.Jobs(t.Context(), 100)
 			for _, j := range list {
-				open = open || j.Subject == id && j.Open()
+				if j.Subject == id && j.Open() {
+					open = append(open, j)
+				}
 			}
-			if !open {
+			if len(open) == 0 {
+				if d := time.Since(start); d > 3*time.Second {
+					t.Logf("the operation took %v", d)
+				}
 				return
 			}
-			time.Sleep(10 * time.Millisecond)
+			if time.Since(start) > 30*time.Second {
+				t.Fatalf("the operation does not end: %+v", open)
+			}
 		}
-		t.Fatal("the operation does not end")
 	}
 }
 

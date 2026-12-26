@@ -44,14 +44,28 @@
     <div><dt>Gardés à l'arrivée</dt><dd>{{num .Kept}}<span class="sub">Ils n'étaient pas au départ, ou tu les as laissés de côté</span></dd></div>
     {{if .Skipped}}<div><dt>Laissés de côté</dt><dd>{{num .Skipped}}<span class="sub">{{size .SkippedBytes}}</span></dd></div>{{end}}
     {{with .Special}}<div><dt>Ignorés</dt><dd>{{num .}}<span class="sub">Ce ne sont pas des fichiers : prises, tubes</span></dd></div>{{end}}
-    {{with .Databases}}<div><dt>Bases de données</dt><dd>{{num .}}<span class="sub">À copier toi-même</span></dd></div>{{end}}
+    {{with .Alone}}<div><dt>Bases de données</dt><dd>{{num .}}<span class="sub">À copier toi-même</span></dd></div>{{end}}
   </dl>
+</section>
+{{end}}{{end}}
+{{with $d.Report}}{{if and .Copied (ne $state "returned")}}
+<section class="card flush">
+  <header class="card-head"><h2>Bases de données copiées</h2></header>
+  <p class="hint">{{icon "key"}}Écris le nouveau nom, l'adresse, le compte et le mot de passe dans les réglages de ce qui s'en sert. Tu les trouves sur le panel, dans les bases de données du serveur de destination.</p>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Au départ</th><th>À l'arrivée</th><th>Adresse</th><th class="num">Tables</th><th class="num">Lignes</th></tr></thead>
+    <tbody>{{range .Copied}}
+    <tr><td class="mono">{{print .From}}</td><td class="mono strong">{{print .To}}</td><td class="mono">{{print .Host}}</td><td class="num">{{num .Tables}}</td><td class="num">{{num .Rows}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
 </section>
 {{end}}{{end}}
 {{with $d.Left}}
 <section class="card">
   <header class="card-head"><h2>À refaire à la main</h2></header>
-  <p>Ces réglages n'ont pas pu être repris ou remis. Change-les sur le panel.</p>
+  <p>Ceci n'a pas pu être repris ou remis. Fais-le toi-même.</p>
   <ul class="list">{{range .}}<li><span class="list-main"><strong class="mono">{{print .Name}}</strong><span class="sub">{{.Why}}</span></span></li>{{end}}</ul>
 </section>
 {{end}}
