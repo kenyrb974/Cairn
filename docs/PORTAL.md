@@ -147,6 +147,17 @@ pour tous les clients et leurs collaborateurs. Une adresse commence par `https:/
 Un client reste connecté quand `cairn portal` redémarre : 12 heures au plus, 2 heures sans visite. MongoDB garde l'empreinte du cookie,
 jamais le cookie, et efface les sessions finies. Elles ne sont pas dans les sauvegardes de Cairn : une restauration ne reconnecte personne.
 
+## Page Sécurité
+
+Coche « Montrer aux clients leurs connexions » dans **Réglages > Espace client**. Chaque personne, collaborateurs compris, voit alors pour son compte :
+
+- ses sessions ouvertes, avec l'appareil et l'adresse IP. Elle peut en fermer une, ou toutes les autres ;
+- ses vingt dernières connexions, et à part les dix dernières tentatives refusées : quelqu'un qui essaie des mots de passe n'efface pas les vraies connexions de la liste ;
+- si tu as réglé les [e-mails](#e-mails), le choix « Connexion depuis un nouvel appareil » dans « Mon compte », décoché au départ.
+
+Cairn garde l'adresse IP et le nom de l'appareil 90 jours au plus, dans le compte du client. Sans cette case, il ne les écrit pas ; la décocher efface l'historique tout de suite, et les
+sessions déjà ouvertes gardent les leurs jusqu'à leur fin. Le journal d'audit de l'équipe, lui, reçoit l'adresse IP des connexions dans les deux cas. Le nom de l'appareil vient du navigateur, qui peut mentir.
+
 ## E-mails
 
 Facultatifs. Dans **Réglages > Espace client > E-mails aux clients**, donne ton serveur d'envoi. Cairn n'enregistre rien tant qu'un message

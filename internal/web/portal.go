@@ -351,6 +351,8 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	set.Theme, set.Mode = r.PostFormValue("theme"), r.PostFormValue("mode")
 	set.Requests, set.Handovers = r.PostFormValue("requests") != "", r.PostFormValue("handovers") != ""
 	set.Restart = r.PostFormValue("restart") != ""
+	watched := set.Security
+	set.Security = r.PostFormValue("security") != ""
 	set.BackupMake, set.BackupDownload, set.BackupRestore = r.PostFormValue("backup_make") != "", r.PostFormValue("backup_download") != "", r.PostFormValue("backup_restore") != ""
 	set.SecondFactor = r.PostFormValue("second_factor") != ""
 	inv, _, err := s.loadInventory(ctx)
@@ -402,6 +404,9 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 		state += ", double authentification obligatoire"
 	}
 	err = s.audited(ctx, viewerOf(r).Name(), "portal.settings", "portal", state+", "+set.PublicURL, func() error { return ts.SavePortalSettings(ctx, set) })
+	if err == nil && watched && !set.Security {
+		err = ts.ForgetClientLogins(ctx, s.Now().Add(time.Hour))
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return

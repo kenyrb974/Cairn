@@ -300,16 +300,22 @@ func (s *Server) mailNewsTo(ctx context.Context, set tenant.Settings, acc tenant
 	return nil
 }
 
-// Run sends what is new until ctx ends.
+// Run sends what is new and forgets old sign-ins until ctx ends.
 func (s *Server) Run(ctx context.Context) {
 	tick := time.NewTicker(mailEvery)
 	defer tick.Stop()
-	last := ""
+	last, forgot := "", time.Time{}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+		}
+		if now := s.Now(); now.Sub(forgot) >= time.Hour {
+			forgot = now
+			if err := s.Store.ForgetClientLogins(ctx, now.Add(-tenant.LoginTTL)); err != nil && ctx.Err() == nil {
+				s.Logf("portal: old sign-ins: %v", err)
+			}
 		}
 		text := ""
 		if err := s.MailNews(ctx); err != nil && ctx.Err() == nil {

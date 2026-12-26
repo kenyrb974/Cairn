@@ -74,6 +74,9 @@ type Account struct {
 	MailLang   string   `bson:"mail_lang,omitempty"`
 	MailedKeys []string `bson:"mailed_keys,omitempty"`
 	ReadKeys   []string `bson:"read_keys,omitempty"`
+	// Logins are the last sign-ins, RefusedLogins the last ones refused.
+	Logins        []Login `bson:"logins,omitempty"`
+	RefusedLogins []Login `bson:"refused_logins,omitempty"`
 }
 
 // Identity is a sign-in at an external provider. Subject is the
@@ -169,6 +172,7 @@ type Token struct {
 	CreatedAt time.Time  `bson:"created_at"`
 	ExpiresAt time.Time  `bson:"expires_at"`
 	RevokedAt *time.Time `bson:"revoked_at,omitempty"`
+	UsedAt    *time.Time `bson:"used_at,omitempty"` // to the hour
 }
 
 func (t Token) Active(now time.Time) bool { return t.RevokedAt == nil && now.Before(t.ExpiresAt) }
@@ -311,6 +315,9 @@ type Settings struct {
 	// SecondFactor asks every account that signs in by password to have one.
 	// An external sign-in follows the rules of its provider.
 	SecondFactor bool `bson:"second_factor,omitempty"`
+	// Security shows customers their open sessions and last sign-ins, with
+	// the address and the device. Off, none of it is written down.
+	Security bool `bson:"security,omitempty"`
 	// Links lead to the other sites of the hoster. nil: never chosen, a
 	// distribution may have its own; empty: none is wanted.
 	Links []Shortcut `bson:"links"`

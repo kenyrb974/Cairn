@@ -19,6 +19,7 @@ type session struct {
 	access            string // the customer being looked at, when there are several
 	provider          string // Provider.Key of the external sign-in that opened it, "" for a password
 	providerSession   string // its id there, when the provider gives one
+	ip, device        string // kept with Settings.Security only
 	created, seen     time.Time
 }
 
@@ -46,12 +47,12 @@ func (s *session) expires() time.Time {
 func csrfOf(id string) string { return tenant.Hash("csrf|" + id) }
 
 func (s *session) record() tenant.Session {
-	return tenant.Session{Hash: tenant.Hash(s.id), Account: s.account, Stamp: s.stamp, Access: s.access, Provider: s.provider, ProviderSession: s.providerSession,
+	return tenant.Session{Hash: tenant.Hash(s.id), Account: s.account, Stamp: s.stamp, Access: s.access, Provider: s.provider, ProviderSession: s.providerSession, IP: s.ip, Device: s.device,
 		Created: s.created.UTC(), Seen: s.seen.UTC(), Expires: s.expires().UTC()}
 }
 
 func opened(id string, r tenant.Session) *session {
-	return &session{id: id, account: r.Account, csrf: csrfOf(id), stamp: r.Stamp, access: r.Access, provider: r.Provider, providerSession: r.ProviderSession, created: r.Created, seen: r.Seen}
+	return &session{id: id, account: r.Account, csrf: csrfOf(id), stamp: r.Stamp, access: r.Access, provider: r.Provider, providerSession: r.ProviderSession, ip: r.IP, device: r.Device, created: r.Created, seen: r.Seen}
 }
 
 // seenEvery: how often a visit is written down.
@@ -75,9 +76,9 @@ type lateFlash struct {
 }
 
 // create never fails: at worst the session is lost at the next restart.
-func (ss *sessions) create(ctx context.Context, a tenant.Account, provider, providerSession string, now time.Time) *session {
+func (ss *sessions) create(ctx context.Context, a tenant.Account, provider, providerSession string, from tenant.Login, now time.Time) *session {
 	id := webkit.Token()
-	s := &session{id: id, account: a.ID, csrf: csrfOf(id), stamp: a.Stamp(), provider: provider, providerSession: providerSession, created: now, seen: now}
+	s := &session{id: id, account: a.ID, csrf: csrfOf(id), stamp: a.Stamp(), provider: provider, providerSession: providerSession, ip: from.IP, device: from.Device, created: now, seen: now}
 	err := ss.store.CreateClientSession(ctx, s.record())
 	if err == nil {
 		return s

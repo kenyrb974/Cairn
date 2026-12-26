@@ -222,6 +222,11 @@ func (s *Server) call(r *http.Request, raw string) (*apiCall, int, error) {
 	if !s.calls.Allow(t.ID, now) {
 		return nil, http.StatusTooManyRequests, nil
 	}
+	if t.UsedAt == nil || now.Sub(*t.UsedAt) >= time.Hour {
+		if err := s.Store.SetClientTokenUsed(ctx, t.ID, now.UTC().Truncate(time.Millisecond)); err != nil {
+			s.Logf("portal: token: %v", err)
+		}
+	}
 	a, err := s.Store.ClientAccess(ctx, t.Access)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, http.StatusUnauthorized, nil

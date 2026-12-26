@@ -192,6 +192,19 @@ func TestPortalStore(t *testing.T) {
 		t.Errorf("revoked token: %+v, %v", l, err)
 	}
 
+	check("token used", s.SetClientTokenUsed(ctx, tok.ID, now))
+	for i := range tenant.MaxLogins + 5 {
+		check("sign-in", s.AddClientLogin(ctx, acc.ID, tenant.Login{At: now.Add(time.Duration(i) * time.Second), How: tenant.LoginPassword, Device: fmt.Sprint(i)}))
+	}
+	check("refused", s.AddClientLogin(ctx, acc.ID, tenant.Login{At: now.Add(-tenant.LoginTTL), How: tenant.LoginCode, Refused: true}))
+	if a, err := s.ClientByID(ctx, acc.ID); err != nil || len(a.Logins) != tenant.MaxLogins || a.Logins[tenant.MaxLogins-1].Device != fmt.Sprint(tenant.MaxLogins+4) || len(a.RefusedLogins) != 1 {
+		t.Errorf("sign-ins: %+v, %v", a, err)
+	}
+	check("forget", s.ForgetClientLogins(ctx, now))
+	if a, err := s.ClientByID(ctx, acc.ID); err != nil || len(a.Logins) != tenant.MaxLogins || len(a.RefusedLogins) != 0 {
+		t.Errorf("sign-ins left: %+v, %v", a, err)
+	}
+
 	ses := tenant.Session{Hash: "h1", Account: acc.ID, Stamp: "s", Provider: "p", Created: now, Seen: now, Expires: until}
 	check("session", s.CreateClientSession(ctx, ses))
 	ses.Access, ses.Seen = "a1", now.Add(time.Minute)
@@ -199,6 +212,9 @@ func TestPortalStore(t *testing.T) {
 	gotSession, err := s.ClientSession(ctx, "h1")
 	check("session", err)
 	same("session", gotSession, ses)
+	if l, err := s.ClientSessions(ctx, acc.ID); err != nil || len(l) != 1 || l[0].Hash != "h1" {
+		t.Errorf("sessions of the account: %+v, %v", l, err)
+	}
 	check("end session", s.DeleteClientSession(ctx, "h1"))
 	check("end session twice", s.DeleteClientSession(ctx, "h1"))
 	if err := s.UpdateClientSession(ctx, ses); !errors.Is(err, store.ErrNotFound) {

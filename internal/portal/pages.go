@@ -490,6 +490,7 @@ var mailLabels = map[string]string{
 	tenant.MailServices: "Mes services : suspension, échéance",
 	tenant.MailBackups:  "Mes sauvegardes : échec, retard",
 	tenant.MailNews:     "Annonces et incidents",
+	tenant.MailSecurity: "Connexion depuis un nouvel appareil",
 }
 
 type providerRow struct {
@@ -513,6 +514,9 @@ func (s *Server) showAccount(w http.ResponseWriter, r *http.Request, code int, v
 	}
 	if s.mails(v.set) {
 		for _, k := range tenant.MailKinds {
+			if k == tenant.MailSecurity && !v.set.Security {
+				continue
+			}
 			d.Mails = append(d.Mails, mailRow{k, mailLabels[k], slices.Contains(v.acc.MailKinds, k)})
 		}
 	}

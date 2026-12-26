@@ -110,6 +110,16 @@ func NewsLetter(lang, name, page, account string, lines []string) Letter {
 	return Letter{"Du nouveau sur vos services chez " + name, fmt.Sprintf("Bonjour,\n\n%s\nLe détail : %s\n\nPour ne plus recevoir ces messages : %s\n", list.String(), page, account)}
 }
 
+// SignInLetter tells of a sign-in from a device never seen before.
+func SignInLetter(lang, name, device, ip string, at time.Time, page string) Letter {
+	name, device = oneLine(name), oneLine(device)
+	when := at.UTC().Format("2006-01-02 15:04 UTC")
+	if lang == "en" {
+		return Letter{"New sign-in to " + name, fmt.Sprintf("Hello,\n\nYour access to %s was opened from a new device.\n\nDevice: %s\nIP address: %s\nDate: %s\n\nIf it was you, there is nothing to do. Otherwise, close this session and change your password:\n\n%s\n", name, device, ip, when, page)}
+	}
+	return Letter{"Nouvelle connexion à " + name, fmt.Sprintf("Bonjour,\n\nVotre accès à %s a été ouvert depuis un nouvel appareil.\n\nAppareil : %s\nAdresse IP : %s\nDate : %s\n\nSi c'était vous, il n'y a rien à faire. Sinon, fermez cette session et changez votre mot de passe :\n\n%s\n", name, device, ip, when, page)}
+}
+
 // TestLetter goes to the team, to try the settings.
 func TestLetter(name string) Letter {
 	return Letter{"Essai d'envoi de " + oneLine(name), "L'espace client peut envoyer des e-mails.\n\nThe customer portal can send e-mails.\n"}
@@ -121,9 +131,10 @@ const (
 	MailServices = "services"
 	MailBackups  = "backups"
 	MailNews     = "news"
+	MailSecurity = "security" // only offered with Settings.Security
 )
 
-var MailKinds = []string{MailServices, MailBackups, MailNews}
+var MailKinds = []string{MailServices, MailBackups, MailNews, MailSecurity}
 
 // CleanMailKinds keeps the known ones, once each.
 func CleanMailKinds(kinds []string) []string {

@@ -157,11 +157,12 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request, set tenant.Se
 	}
 	if !good {
 		s.audit(r, acc.ID, "client.login", "client:"+acc.ID, store.StepFailed, "code de double authentification refusé, ip "+s.clientIP(r))
+		s.refused(r, set, acc, tenant.LoginCode)
 		retry(http.StatusUnauthorized, "Code incorrect ou déjà utilisé.")
 		return
 	}
 	s.factors.done(id)
-	sess := s.startAs(w, r, acc, "", "", byPassword+" et "+how)
+	sess := s.startAs(w, r, acc, "", "", byPassword+" et "+how, tenant.LoginCode)
 	if how == byRecovery {
 		s.sessions.setFlash(sess.id, &flash{Tone: "warn", Text: m("Un code de secours a servi. Il vous en reste %s : vous pouvez en créer d'autres dans Mon compte.", strconv.Itoa(len(acc.RecoveryCodes)-1))}, s.Now())
 	}
