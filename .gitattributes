@@ -1,3 +1,5 @@
 # Les scripts Windows gardent leurs fins de ligne CRLF.
 *.bat text eol=crlf
 *.woff2 binary
+# Embedded in the program, whatever the machine that builds it.
+internal/agent/cairn-agent.service text eol=lf
