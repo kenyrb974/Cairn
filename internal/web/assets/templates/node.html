@@ -52,6 +52,29 @@
   {{if $d.Under}}<div class="table-wrap"><table class="table"><thead><tr><th>Machine</th><th>Type</th><th>État</th></tr></thead><tbody>{{template "dependRows" (dict "Rows" $d.Under "Counts" false)}}</tbody></table></div>{{else}}<div class="empty"><p>Aucun node de panel reconnu ici.</p></div>{{end}}
 </section>
 {{end}}
+{{with $d.Node.Hardware}}
+<section class="card flush">
+  <header class="card-head"><h2>Matériel</h2><span class="muted small">{{if .CPU}}{{if .Threads}}{{.Threads}} × {{end}}{{print .CPU}}{{end}}{{if .Memory}} · {{size .Memory}}{{end}}{{with .System}} · {{print .}}{{end}}</span></header>
+  {{if not .DisksRead}}<div class="empty"><p>Proxmox n'a pas donné la liste des disques. Vérifie que le jeton a le rôle PVEAuditor sur « / ».</p></div>
+  {{else if .Disks}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Disque</th><th>Numéro de série</th><th>Type</th><th class="num">Taille</th><th class="num">Usure</th><th>Santé</th></tr></thead>
+    <tbody>{{range .Disks}}
+    <tr>
+      <td><span class="strong">{{print (or .Model .Path)}}</span>{{if .Model}}<span class="sub">{{print .Path}}</span>{{end}}</td>
+      <td class="mono small">{{print (dash .Serial)}}</td>
+      <td>{{if eq .Type "hdd"}}Disque dur{{else if eq .Type "ssd"}}SSD{{else if eq .Type "nvme"}}NVMe{{else if eq .Type "usb"}}USB{{else}}—{{end}}</td>
+      <td class="num nowrap">{{if .Size}}{{size .Size}}{{else}}—{{end}}</td>
+      <td class="num">{{if .Worn}}<span{{if .WornOut}} class="tone-warn"{{end}}>{{.Worn}} %</span>{{else}}—{{end}}</td>
+      <td>{{if eq .Health "failing"}}<span class="badge badge-bad">En panne annoncée</span>{{else if eq .Health "ok"}}<span class="badge badge-ok">Bonne</span>{{else}}<span class="badge badge-muted">Inconnue</span>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty"><p>Aucun disque vu par Proxmox.</p></div>{{end}}
+</section>
+{{end}}
 {{if $d.Hosts}}
 <section class="card flush">
   <header class="card-head"><h2>Domaines qui mènent ici</h2>{{if gt $d.HostTotal (len $d.Hosts)}}<span class="muted small">Les {{len $d.Hosts}} premiers sur {{$d.HostTotal}}</span>{{else}}<span class="muted small">Ils ne répondent plus si cette machine s'arrête</span>{{end}}</header>

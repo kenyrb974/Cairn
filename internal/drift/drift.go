@@ -33,6 +33,7 @@ type Finding struct {
 	Backup   *core.SourceRef `json:"backup,omitempty"`
 	Source   string          `json:"source,omitempty"`  // backup source (D13)
 	Address  string          `json:"address,omitempty"` // D14, D15
+	Disk     string          `json:"disk,omitempty"`    // D16, D17
 }
 
 type Skipped struct {
@@ -69,6 +70,8 @@ var Rules = []struct {
 	{"D13", Medium, "backup source with no backup newer than its allowed age"},
 	{"D14", High, "two servers, services or machines claim the same address of a declared range"},
 	{"D15", Medium, "reserved address used by something else than what it is reserved for"},
+	{"D16", High, "disk of a hypervisor that reports itself as failing (SMART)"},
+	{"D17", Medium, "SSD of a hypervisor that has used 90% of its life or more"},
 }
 
 // Analyze runs every rule on an inventory.
@@ -211,6 +214,7 @@ func Analyze(inv *core.Inventory) *Report {
 	r.d10(inv, add, skip)
 	r.backups(inv, skip)
 	r.addresses(inv)
+	r.disks(inv)
 
 	sort.SliceStable(r.Findings, func(i, j int) bool {
 		if rank(r.Findings[i].Severity) != rank(r.Findings[j].Severity) {
@@ -415,6 +419,49 @@ func rank(s Severity) int {
 		return 2
 	}
 	return 3
+}
+
+// disks runs D16 and D17 on what the hypervisors say of their disks. The
+// serial number stays out of the messages, which may leave as alerts.
+func (r *Report) disks(inv *core.Inventory) {
+	hypervisor := map[string]bool{}
+	failed := false
+	for _, s := range inv.Sources {
+		if s.Kind == core.KindHypervisor {
+			hypervisor[s.Name] = true
+			failed = failed || !s.OK
+		}
+	}
+	for _, n := range inv.Nodes {
+		if !hypervisor[n.Ref.Instance] {
+			continue
+		}
+		if n.Hardware == nil || !n.Hardware.DisksRead {
+			failed = true
+			continue
+		}
+		ref := n.Ref
+		for _, d := range n.Hardware.Disks {
+			what := d.Path
+			if d.Model != "" {
+				what += " (" + d.Model + ")"
+			}
+			f := Finding{Node: &ref, Disk: d.Path}
+			if d.Health == core.DiskFailing {
+				f.Code, f.Severity, f.Message = "D16", High, fmt.Sprintf("disk %s of %s reports itself as failing", what, n.Name)
+				r.Findings = append(r.Findings, f)
+			}
+			if d.WornOut() {
+				f.Code, f.Severity, f.Message = "D17", Medium, fmt.Sprintf("SSD %s of %s has used %d%% of its life", what, n.Name, *d.Worn)
+				r.Findings = append(r.Findings, f)
+			}
+		}
+	}
+	if failed {
+		for _, c := range []string{"D16", "D17"} {
+			r.NotEvaluated = append(r.NotEvaluated, Skipped{c, "the disks of a hypervisor could not be read"})
+		}
+	}
 }
 
 // addresses runs D14 and D15, on the ranges declared in the console only.

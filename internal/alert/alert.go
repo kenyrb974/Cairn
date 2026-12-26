@@ -162,11 +162,12 @@ func (m *Monitor) Inventory(ctx context.Context, inv *core.Inventory) {
 	for _, e := range inv.Errors {
 		current["source:"+e.Source] = &problem{kind: KindSource, text: e.Source + " : " + e.Err}
 	}
-	for _, f := range drift.Analyze(inv).Findings {
+	analysis := drift.Analyze(inv)
+	for _, f := range analysis.Findings {
 		if f.Severity != drift.High {
 			continue
 		}
-		key := "drift:" + f.Code + f.Address
+		key := "drift:" + f.Code + f.Address + f.Disk
 		for _, r := range []*core.SourceRef{f.Service, f.Server, f.Node} {
 			if r != nil {
 				key += ":" + r.String()
@@ -175,6 +176,9 @@ func (m *Monitor) Inventory(ctx context.Context, inv *core.Inventory) {
 		current[key] = &problem{kind: KindDrift, code: f.Code, text: f.Code + " " + f.Message}
 	}
 	m.report(ctx, current, []Kind{KindSource, KindDrift}, func(_ string, p *problem) (ended, tell bool) {
+		if p.code == "D16" && slices.ContainsFunc(analysis.NotEvaluated, func(s drift.Skipped) bool { return s.Code == p.code }) {
+			return false, true // the disks of a machine were not read this time
+		}
 		return !unchecked(inv, p.code), true
 	})
 }
@@ -260,6 +264,7 @@ var ruleSources = map[string][]core.Kind{
 	"D10": {core.KindPanel, core.KindHypervisor},
 	"D12": {core.KindPanel, core.KindHypervisor, core.KindBackup},
 	"D14": {core.KindBilling, core.KindPanel, core.KindNetwork},
+	"D16": {core.KindHypervisor},
 }
 
 // unchecked reports whether a rule lacked a source this time: an anomaly

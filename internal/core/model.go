@@ -93,7 +93,41 @@ type Node struct {
 	TLSPort     int        `json:"tls_port,omitempty"`  // panel nodes: where Wings answers in HTTPS
 	Resources   *Resources `json:"resources,omitempty"` // panel nodes; nil: unknown
 	Machine     *Machine   `json:"machine,omitempty"`   // typed in the console
+	Hardware    *Hardware  `json:"hardware,omitempty"`  // hypervisor nodes; nil: not read
 }
+
+// Hardware is what a machine is made of, as its system tells it.
+type Hardware struct {
+	CPU     string `json:"cpu,omitempty"` // model
+	Sockets int    `json:"sockets,omitempty"`
+	Threads int    `json:"threads,omitempty"`
+	Memory  int64  `json:"memory_bytes,omitempty"`
+	System  string `json:"system,omitempty"` // e.g. "Proxmox VE 8.2.2"
+	Kernel  string `json:"kernel,omitempty"`
+	// DisksRead: Disks is what the system sees, even when empty.
+	DisksRead bool   `json:"disks_read"`
+	Disks     []Disk `json:"disks,omitempty"`
+}
+
+// Health of a disk, as the disk itself says (SMART).
+const (
+	DiskOK      = "ok"
+	DiskFailing = "failing"
+)
+
+type Disk struct {
+	Path   string `json:"path"` // e.g. /dev/sda
+	Model  string `json:"model,omitempty"`
+	Serial string `json:"serial,omitempty"`
+	Type   string `json:"type,omitempty"` // hdd, ssd, nvme, usb
+	Size   int64  `json:"size,omitempty"`
+	Health string `json:"health,omitempty"` // "": the disk does not say
+	// Worn is how much of its life an SSD has used, in percent.
+	Worn *int `json:"worn_pct,omitempty"`
+}
+
+// WornOut tells an SSD to be replaced soon.
+func (d Disk) WornOut() bool { return d.Worn != nil && *d.Worn >= 90 }
 
 // Resources is what a panel node offers and what its servers were promised
 // (their limits, not their real usage), in MiB.

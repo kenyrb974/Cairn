@@ -1,0 +1,46 @@
+{
+  "data": [
+    {
+      "devpath": "/dev/sda",
+      "model": "ST8000NM000A",
+      "serial": "WKD00001",
+      "type": "hdd",
+      "rpm": 7200,
+      "size": 8001563222016,
+      "health": "FAILED!",
+      "wearout": "N/A",
+      "used": "ZFS",
+      "gpt": 1,
+      "osdid": -1
+    },
+    {
+      "devpath": "/dev/nvme0n1",
+      "model": "SAMSUNG MZQL2960HCJR",
+      "serial": "S64FNE0R000001",
+      "type": "nvme",
+      "rpm": 0,
+      "size": 960197124096,
+      "health": "PASSED",
+      "wearout": 96,
+      "used": "BIOS boot",
+      "gpt": 1,
+      "osdid": -1
+    },
+    {
+      "devpath": "/dev/sdb",
+      "model": "unknown",
+      "serial": "unknown",
+      "type": "ssd",
+      "size": 480103981056,
+      "health": "OK",
+      "wearout": "0"
+    },
+    {
+      "devpath": "/dev/sdc",
+      "type": "unknown",
+      "size": 15376318464,
+      "health": "UNKNOWN",
+      "wearout": "N/A"
+    }
+  ]
+}

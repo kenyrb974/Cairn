@@ -1,0 +1,29 @@
+{
+  "data": {
+    "cpuinfo": {
+      "model": "AMD EPYC 7302P 16-Core Processor",
+      "sockets": 1,
+      "cores": 16,
+      "cpus": 32,
+      "mhz": "2994.374"
+    },
+    "memory": {
+      "total": 137438953472,
+      "used": 68719476736,
+      "free": 68719476736
+    },
+    "pveversion": "pve-manager/8.2.2/9355359cd7afbae4",
+    "current-kernel": {
+      "sysname": "Linux",
+      "release": "6.8.4-2-pve",
+      "machine": "x86_64"
+    },
+    "kversion": "Linux 6.8.4-2-pve",
+    "uptime": 864000,
+    "loadavg": [
+      "0.51",
+      "0.44",
+      "0.40"
+    ]
+  }
+}

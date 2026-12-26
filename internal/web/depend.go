@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/drift"
 	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/status"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -49,11 +50,13 @@ type depend struct {
 	Customers int
 	Load      bool // short of something, or soon
 	Backup    bool // late or failed
+	Disk      bool // failing or worn out
 	Incidents int  // open
 }
 
 func (ix *index) dependOf(n core.Node) depend {
 	d := depend{Ref: n.Ref, Name: firstNonEmpty(n.Name, n.FQDN, n.Ref.ID), Kind: "Node de panel"}
+	d.Disk = slices.ContainsFunc(ix.findings[n.Ref.String()], func(f drift.Finding) bool { return f.Disk != "" })
 	if v, ok := ix.vm(n.Ref); ok {
 		d.Kind, d.State, d.Tone = "VM", "Arrêtée", "bad"
 		if v.Kind == "lxc" {

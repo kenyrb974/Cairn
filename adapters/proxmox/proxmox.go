@@ -1,5 +1,6 @@
 // Package proxmox reads nodes, VMs and containers from Proxmox VE with one
-// call: GET /api2/json/cluster/resources. Read-only.
+// call, GET /api2/json/cluster/resources, then the hardware of each node.
+// Read-only.
 //
 // Use an API token with privilege separation and the PVEAuditor role on /.
 // Header: Authorization: PVEAPIToken=USER@REALM!TOKENID=SECRET
@@ -81,6 +82,7 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 			})
 		}
 	}
+	a.readHardware(ctx, p.Nodes)
 	return p, nil
 }
 

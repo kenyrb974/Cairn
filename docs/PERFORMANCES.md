@@ -57,6 +57,16 @@ Si Cairn est arrêté, rien n'est mesuré : le graphique montre un trou.
 
 Retour à une version plus ancienne : elle ne connaît pas `capacity`. Décoche cet événement sur tes canaux avant, sinon elle les refuse.
 
+## Matériel et disques
+
+La page d'un hôte Proxmox (**Technique > Machines**) montre son processeur, sa mémoire et ses disques : modèle, numéro de série, taille, usure des SSD et santé.
+Cairn les relit à chaque inventaire, avec le même rôle `PVEAuditor`. Un disque qui s'annonce en panne donne l'anomalie critique `D16`, qui part en alerte ;
+un SSD usé à 90 % ou plus donne `D17`.
+
+- La santé vient du disque lui-même (SMART). Un disque peut tomber en panne sans l'avoir annoncé : garde tes sauvegardes.
+- Derrière une carte RAID, Proxmox voit souvent le volume et pas les disques : leur santé est alors inconnue.
+- Si Proxmox refuse ou ne répond pas à temps, les deux règles sont marquées « non évaluées » et le reste de l'inventaire est lu.
+
 ## API
 
 Droit `infra` : `GET /api/v1/usage` (dernière mesure de chaque machine, avec `warnings` pour celles à surveiller) et `GET /api/v1/usage/{ref}?period=24h|7d|30d|1y`.
@@ -65,4 +75,4 @@ Droit `infra` : `GET /api/v1/usage` (dernière mesure de chaque machine, avec `w
 
 - Essayé avec de faux serveurs Proxmox et Pterodactyl, qui répondent comme la documentation et le code de ces outils. Pas encore avec de vrais.
 - Les seuils sont les mêmes pour toutes les machines.
-- Températures, état des disques et inventaire matériel : Proxmox ne les donne pas dans ces appels.
+- Températures : Proxmox ne les donne pas.
