@@ -28,6 +28,11 @@ func clientPanel(t *testing.T, adminAll bool, backups string) *httptest.Server {
 		case "/api/client/servers/00000001/backups":
 			file = "backups_00000001.json"
 		case "/api/client/servers/00000003/backups":
+			if backups == "" { // suspended: the answer of Pterodactyl 1.x and 2.0
+				w.WriteHeader(http.StatusConflict)
+				w.Write([]byte(`{"errors":[{"code":"ServerStateConflictException","status":"409","detail":"This server is currently suspended and the functionality requested is unavailable."}]}`))
+				return
+			}
 			file = backups
 		default:
 			t.Errorf("unexpected %s", r.URL)
@@ -72,6 +77,15 @@ func TestBackupStatuses(t *testing.T) {
 	}
 	if failed.Status != core.BackupFailed || running.Status != core.BackupRunning {
 		t.Errorf("failed = %+v running = %+v", failed, running)
+	}
+}
+
+// The panel refuses the backups of a suspended server: the others are read.
+func TestBackupsOfASuspendedServer(t *testing.T) {
+	_, p := collectBackups(t, true, "")
+	want := core.BackupHint{Kind: core.HintServerUUID, ID: "00000003-0000-4000-8000-000000000003", Instance: "eu"}
+	if len(p.UnreadBackups) != 1 || p.UnreadBackups[0] != want || len(p.Warnings) != 1 || p.Warnings[0] != Unread {
+		t.Errorf("unread %+v, warnings %q", p.UnreadBackups, p.Warnings)
 	}
 }
 

@@ -72,6 +72,7 @@ func Collect(ctx context.Context, collectors []Collector, mapping Mapping, now f
 		inv.Tunnels = append(inv.Tunnels, r.p.Tunnels...)
 		inv.VMs = append(inv.VMs, r.p.VMs...)
 		inv.Backups = append(inv.Backups, r.p.Backups...)
+		inv.UnreadBackups = append(inv.UnreadBackups, r.p.UnreadBackups...)
 	}
 	yieldDomains(inv)
 	inv.Links = LinkServices(inv.Services, inv.Servers, mapping)

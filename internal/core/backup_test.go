@@ -79,3 +79,25 @@ func TestLinkAndCoverage(t *testing.T) {
 		t.Errorf("server = %+v", srv)
 	}
 }
+
+// Backups that could not be read are not missing backups.
+func TestCoverageOfUnreadBackups(t *testing.T) {
+	now := time.Date(2026, 12, 26, 8, 0, 0, 0, time.UTC)
+	uuid := func(n string) string { return "0000000" + n + "-0000-4000-8000-000000000000" }
+	inv := &Inventory{CollectedAt: now, Sources: []SourceInfo{{Name: "sauv", Kind: KindBackup, OK: true}}}
+	for _, n := range []string{"1", "2", "3", "4"} {
+		inv.Servers = append(inv.Servers, Server{Ref: SourceRef{System: "pterodactyl", Instance: "eu", ID: n}, UUID: uuid(n)})
+	}
+	for n, age := range map[string]time.Duration{"1": time.Hour, "3": time.Hour} {
+		inv.Backups = append(inv.Backups, Backup{Ref: SourceRef{System: "s3", Instance: "sauv", ID: n}, Status: BackupOK,
+			CreatedAt: now.Add(-age), Hint: BackupHint{Kind: HintServerUUID, ID: uuid(n)}})
+	}
+	// 2 and 3 are suspended; a recent backup of 3 is known from elsewhere.
+	inv.UnreadBackups = []BackupHint{{Kind: HintServerUUID, ID: uuid("2"), Instance: "eu"}, {Kind: HintServerUUID, ID: uuid("3"), Instance: "eu"}}
+	LinkBackups(inv)
+	for _, c := range Coverage(inv) {
+		if covered, stale := c.Target.ID != "2", c.Target.ID == "4"; c.Covered != covered || c.Stale(now) != stale {
+			t.Errorf("server %s: covered %v, stale %v", c.Target.ID, c.Covered, c.Stale(now))
+		}
+	}
+}
