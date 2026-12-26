@@ -21,6 +21,7 @@ var powerLabels = map[string]string{"running": "Allumé", "starting": "En démar
 // restartErrorFR explains a restart error in French.
 func restartErrorFR(err error) string {
 	var se *httpx.StatusError
+	var no *core.Refusal
 	switch {
 	case errors.Is(err, action.ErrNoServer):
 		return "Ce serveur n'est plus dans l'inventaire."
@@ -36,6 +37,8 @@ func restartErrorFR(err error) string {
 		return "Le serveur s'est arrêté et n'est pas reparti pour l'instant : sa console, sur le panel, dit pourquoi."
 	case errors.Is(err, action.ErrStopped):
 		return "Le serveur a redémarré, puis s'est arrêté tout seul : sa console, sur le panel, dit pourquoi."
+	case errors.As(err, &no):
+		return "Le système du serveur a refusé, rien n'a été fait : " + no.Reason
 	case errors.Is(err, action.ErrUnknownOutcome):
 		return "Résultat inconnu : le panel n'a pas répondu et le redémarrage n'a pas été vu. Regarde le serveur sur le panel avant de recommencer."
 	case errors.As(err, &se) && (se.Code == http.StatusUnauthorized || se.Code == http.StatusForbidden):
@@ -81,7 +84,7 @@ func (s *Server) planRestart(ctx context.Context, ref string) (*action.RestartPl
 	if err != nil {
 		return nil, err
 	}
-	return action.NewRestart(ctx, inv, ref, s.Operator.Adapter)
+	return action.NewRestart(ctx, inv, ref, s.adapter)
 }
 
 func (s *Server) restartPlan(w http.ResponseWriter, r *http.Request) {

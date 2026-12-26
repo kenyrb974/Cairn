@@ -1,0 +1,26 @@
+{
+  "manifest_version": 1,
+  "id": "org.cairn.docker",
+  "name": "Docker",
+  "description": "Ajoute à Cairn les conteneurs d'une machine Docker, les mesure et les redémarre.",
+  "version": "1.0.0",
+  "author": "Cairn",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/kenyrb974/Cairn",
+  "compatibility": { "api_version": "v1" },
+  "runtime": {
+    "type": "process",
+    "protocol": "jsonrpc-stdio",
+    "commands": {
+      "linux/amd64": "bin/linux-amd64/docker",
+      "linux/arm64": "bin/linux-arm64/docker",
+      "windows/amd64": "bin/windows-amd64/docker.exe"
+    },
+    "resources": { "memory_mb": 64, "cpu_percent": 25 }
+  },
+  "permissions": ["inventory:provide", "inventory:provide-usage", "servers:restart"],
+  "config": [
+    { "key": "url", "label": "Adresse de l'API de Docker", "help": "Par exemple http://10.0.0.5:2375. Qui atteint cette adresse contrôle la machine : ne l'ouvre qu'à Cairn, ou passe par un proxy qui ne laisse que les conteneurs et leur redémarrage.", "type": "url", "required": true },
+    { "key": "label", "label": "Étiquette des conteneurs à prendre", "help": "Vide : tous les conteneurs.", "type": "string" }
+  ]
+}

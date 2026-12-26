@@ -2,6 +2,7 @@ package tenant
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
@@ -124,9 +125,14 @@ const (
 	RestoreUnsure = "La restauration a commencé, mais nous n'avons pas vu sa fin. Contactez-nous avant de recommencer."
 )
 
-// CanAct: what is suspended or ended is left to the hoster.
-func (s Service) CanAct() bool {
-	return s.Status == core.StatusActive && s.Server != nil && !s.Server.Suspended
+// CanAct: what is suspended or ended is left to the hoster, and not every
+// server can be acted on.
+func (s Service) CanAct(action string) bool {
+	need := core.DoesBackups
+	if action == ActionRestart {
+		need = core.DoesRestart
+	}
+	return s.Status == core.StatusActive && s.Server != nil && !s.Server.Suspended && !slices.Contains(s.Server.Cannot, need)
 }
 
 // untried: the panel was asked for nothing.

@@ -12,6 +12,9 @@ var extensionsEN = map[string]string{
 	"Les administrateurs ont toujours tous ces droits. Ils ne valent que dans cette extension et n'ouvrent rien d'autre dans Cairn. Un rôle doit aussi pouvoir lire ce que l'extension lit.": "Administrators always have all these rights. They only apply inside this extension and open nothing else in Cairn. A role must also be able to read what the extension reads.",
 	"Ajouter les sauvegardes d'un autre système. Cairn s'y fie pour dire si un serveur est bien sauvegardé, et les montre à son client":                                                      "Add the backups of another system. Cairn relies on them to tell whether a server is backed up, and shows them to its customer",
 	"Ajouter les noms de domaine d'un autre fournisseur. Cairn les relie aux services comme ceux de Cloudflare, et les montre à leur client":                                                 "Add the domain names of another provider. Cairn links them to services like those of Cloudflare, and shows them to their customer",
+	"Mesurer les serveurs et les machines qu'elle ajoute. Leurs clients peuvent voir ces mesures":                                                                                            "Measure the servers and machines it adds. Their customers may see these measures",
+	"Redémarrer les serveurs qu'elle ajoute, quand ton équipe ou leur client le demande dans Cairn":                                                                                          "Restart the servers it adds, when your team or their customer asks for it in Cairn",
+	"Créer, restaurer et donner à télécharger les sauvegardes des serveurs qu'elle ajoute, quand leur client le demande dans Cairn":                                                          "Make, restore and give for download the backups of the servers it adds, when their customer asks for it in Cairn",
 	"Ajouter à l'inventaire les serveurs et les machines d'un autre système. Toi seul les relies à un client":                                                                                "Add the servers and machines of another system to the inventory. Only you link them to a customer",
 	"Recevoir des messages d'autres logiciels, à une adresse secrète que tu crées":                                                                                                           "Receive messages from other programs, at a secret address that you create",
 	"Prévenir d'autres extensions. Seules celles qui peuvent lire au moins les mêmes choses qu'elle reçoivent ses messages":                                                                  "Tell other extensions. Only those that can read at least the same things as it does receive its messages",
@@ -120,7 +123,7 @@ var extensionsEN = map[string]string{
 	// Approval.
 	"Approuver une extension": "Approve an extension",
 	"Ce qu'elle pourra faire": "What it will be able to do",
-	"Rien d'autre : elle n'a accès ni à la base de Cairn, ni aux jetons de tes systèmes, ni à la comptabilité, ni aux comptes. Elle ne peut rien modifier dans tes systèmes par Cairn.": "Nothing else: it cannot reach Cairn's database, the tokens of your systems, the accounting or the accounts. It cannot change anything in your systems through Cairn.",
+	"Rien d'autre : elle n'a accès ni à la base de Cairn, ni aux jetons de tes systèmes, ni à la comptabilité, ni aux comptes. Elle ne modifie rien d'autre dans tes systèmes par Cairn.": "Nothing else: it cannot reach Cairn's database, the tokens of your systems, the accounting or the accounts. It changes nothing else in your systems through Cairn.",
 	"Auteur":               "Author",
 	"Signature":            "Signature",
 	"A besoin de":          "Needs",

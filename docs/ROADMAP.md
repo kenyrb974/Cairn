@@ -72,8 +72,9 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 
 ## Extensions : prévu plus tard
 
-- Commandes `cairn` apportées par une extension, thèmes livrés par une extension, fichiers de traduction, connecteurs complets (facturation, sauvegardes, réseau), fournisseurs d'identité.
-- Actions sur les systèmes connectés : aucune permission ne le permet aujourd'hui.
+- Commandes `cairn` apportées par une extension, thèmes livrés par une extension, fichiers de traduction, connecteurs de facturation, copie d'un serveur par une extension, fournisseurs d'identité.
+- Connecteur apporté par une extension (serveurs, machines, domaines, sauvegardes, mesures, redémarrage) : fait. Mesures et redémarrage essayés sur un vrai Docker ; sauvegardes testées seulement avec un système simulé.
+- Actions directes sur les systèmes que Cairn connaît déjà : aucune permission ne le permet, une extension passe par une demande.
 - Effacer un réglage secret (aujourd'hui, il se remplace).
 - Essai sur un vrai poste Windows : seuls les tests automatiques y ont tourné.
 

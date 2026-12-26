@@ -6,7 +6,7 @@ description: Écrire, tester, signer ou installer une extension Cairn, ou modifi
 # Extensions Cairn
 
 Une extension est un **programme à part**, dans n'importe quel langage. `cairn web` la lance, l'isole et la surveille. Les deux échangent
-des lignes JSON-RPC 2.0 sur l'entrée et la sortie standard (contrat `v1`). Elle lit ce que l'administrateur a approuvé et n'agit sur aucun système.
+des lignes JSON-RPC 2.0 sur l'entrée et la sortie standard (contrat `v1`). Elle lit ce que l'administrateur a approuvé et n'agit que sur les serveurs qu'elle apporte, sur ordre de Cairn.
 
 ## Choisir la bonne voie
 
@@ -31,7 +31,7 @@ Ouvre seulement la ligne utile. Ne recopie pas ces documents ailleurs.
 | Commandes, états, mise à jour | `docs/EXTENSIONS.md` |
 | Barrières, risques restants, test de chaque scénario | `docs/EXTENSION-SECURITY.md` |
 | Toutes les formes échangées | `sdk/protocol/protocol.go` |
-| Modèle à copier : complet, webhook signé, sans SDK | `examples/cairn-extension-example`, `examples/cairn-extension-webhook`, `examples/hello-python` |
+| Modèle à copier : complet, webhook signé, connecteur, sans SDK | `examples/cairn-extension-example`, `examples/cairn-extension-webhook`, `examples/cairn-extension-docker`, `examples/hello-python` |
 
 ## Écrire une extension
 
@@ -54,6 +54,7 @@ Pièges :
 - Un événement peut arriver deux fois, avec le même `id` et `attempt` supérieur à 1. Délais et cas où il faut relire la liste dans `Start` : `docs/EVENTS.md`.
 - Les fonctions sont appelées en même temps : protège l'état partagé.
 - Une page est une liste de blocs, sans HTML. Un formulaire (`ui:form`) est un bloc que Cairn dessine et vérifie.
+- `Connector.State` doit lire le système à chaque appel : c'est ce qui prouve un redémarrage.
 - Avec `inventory:customers` et `network:...`, des données personnelles peuvent sortir. Dis-le clairement à la personne.
 
 **Installer, approuver, configurer ou retirer** une extension sur une vraie installation demande l'accord de la personne. C'est elle qui lit les

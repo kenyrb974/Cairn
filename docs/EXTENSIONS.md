@@ -118,6 +118,14 @@ Une extension peut te proposer de suspendre ou réactiver un service, ou de red�
 habituelle de l'action, où tu confirmes toi-même ; « Refuser » ferme la demande, que l'extension ne peut pas refaire avant 24 heures.
 Une alerte part aussi, si un canal est réglé. Sans réponse, une demande se ferme après 7 jours.
 
+## Relier un système que Cairn ne connaît pas
+
+Une extension peut apporter des serveurs, des machines, des sauvegardes et des domaines, puis les mesurer, redémarrer les serveurs et s'occuper de leurs sauvegardes.
+Relie un de ses serveurs à un service comme n'importe quel autre, sur la page du service, « Choisir le serveur à la main » : son client le voit alors dans son espace.
+Une extension arrêtée n'agit plus et ne mesure plus. Révoquée ou désactivée, ses serveurs quittent l'inventaire.
+
+Pour Docker, l'API donne la main sur toute la machine : ne l'ouvre qu'à Cairn, ou place devant un proxy qui ne laisse passer que `/info`, la lecture des conteneurs et leur redémarrage.
+
 ## Mettre à jour et revenir en arrière
 
 Cairn ne cherche des mises à jour que si tu le demandes. La nouvelle version doit porter la même signature que l'ancienne.
@@ -137,4 +145,5 @@ Un jeton avec le droit `extensions` lit la liste (`GET /api/v1/extensions`) et l
 ## Exemples
 
 Dans [`examples/`](../examples) : `cairn-extension-example` montre tout, `cairn-extension-webhook` envoie les événements signés à une adresse,
+`cairn-extension-docker` ajoute les conteneurs d'une machine Docker, les mesure et les redémarre,
 `hello-python` tient en une page sans bibliothèque. `start.bat demo` installe le premier dans la console de démonstration.

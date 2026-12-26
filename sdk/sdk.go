@@ -56,6 +56,8 @@ type Extension struct {
 	// Collect lists what another system holds, for the inventory: servers and
 	// machines, backups, domains. Return an error rather than an incomplete list.
 	Collect func(ctx context.Context, c *Cairn) (*protocol.Collected, error)
+	// Connector acts on the servers Collect brings, and measures them.
+	Connector Connector
 	// Webhook receives a message of another program. After an error that
 	// program is told to try again: the same message may come twice.
 	Webhook func(ctx context.Context, c *Cairn, p protocol.WebhookParams) error
@@ -71,6 +73,60 @@ type Extension struct {
 	Health func(ctx context.Context) error
 	// Stop runs before the program ends, for a few seconds at most.
 	Stop func(ctx context.Context, c *Cairn)
+}
+
+// Connector lets Cairn do with the servers of Collect what it does with those
+// of a panel. Each function needs its permission: servers:restart for Restart,
+// servers:backups for the backups, both of them State, and
+// inventory:provide-usage for Usage.
+//
+// Return Refused when nothing was done. After any other error, Cairn does not
+// know: it reads State again after a restart, and tells the person to look.
+type Connector struct {
+	State func(ctx context.Context, c *Cairn, server string) (*protocol.ServerState, error)
+	// Restart returns once the order is taken, without waiting for the end.
+	Restart func(ctx context.Context, c *Cairn, server string) error
+	// Backup and Restore return at the end, which may take hours.
+	Backup  func(ctx context.Context, c *Cairn, server, name string) (id string, err error)
+	Restore func(ctx context.Context, c *Cairn, server, backup string) error
+	// Link gives an https address to download a backup, for five minutes at least.
+	Link  func(ctx context.Context, c *Cairn, server, backup string) (url string, err error)
+	Usage func(ctx context.Context, c *Cairn) ([]protocol.Usage, error)
+}
+
+// Refused is the error of an order that was refused before anything was done.
+func Refused(format string, args ...any) error {
+	return &protocol.Error{Code: protocol.CodeRefused, Message: fmt.Sprintf(format, args...)}
+}
+
+func (k *Connector) dispatch(ctx context.Context, c *Cairn, m *protocol.Message) (any, error) {
+	unknown := &protocol.Error{Code: protocol.CodeUnknownMethod, Message: "not handled by this extension: " + m.Method}
+	var p protocol.BackupParams // holds ServerParams
+	if err := json.Unmarshal(m.Params, &p); err != nil {
+		return nil, err
+	}
+	switch {
+	case m.Method == protocol.MethodState && k.State != nil:
+		st, err := k.State(ctx, c, p.Server)
+		if st == nil && err == nil {
+			err = errors.New("State returned nothing")
+		}
+		return st, err
+	case m.Method == protocol.MethodRestart && k.Restart != nil:
+		return struct{}{}, k.Restart(ctx, c, p.Server)
+	case m.Method == protocol.MethodBackupMake && k.Backup != nil:
+		id, err := k.Backup(ctx, c, p.Server, p.Name)
+		return protocol.MadeBackup{ID: id}, err
+	case m.Method == protocol.MethodBackupBack && k.Restore != nil:
+		return struct{}{}, k.Restore(ctx, c, p.Server, p.Backup)
+	case m.Method == protocol.MethodBackupLink && k.Link != nil:
+		url, err := k.Link(ctx, c, p.Server, p.Backup)
+		return protocol.BackupLink{URL: url}, err
+	case m.Method == protocol.MethodUsage && k.Usage != nil:
+		list, err := k.Usage(ctx, c)
+		return protocol.Usages{Usages: list}, err
+	}
+	return nil, unknown
 }
 
 // ErrNotFound answers 404 to a caller of the API.
@@ -263,6 +319,8 @@ func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message,
 			err = errors.New("Collect returned nothing")
 		}
 		return got, err
+	case protocol.MethodState, protocol.MethodRestart, protocol.MethodBackupMake, protocol.MethodBackupBack, protocol.MethodBackupLink, protocol.MethodUsage:
+		return e.Connector.dispatch(ctx, c, m)
 	case protocol.MethodWebhook:
 		var p protocol.WebhookParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {

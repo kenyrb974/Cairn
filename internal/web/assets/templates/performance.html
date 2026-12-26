@@ -42,7 +42,7 @@
   </div>
 </section>
 {{end}}
-<p class="hint">Mesures données par Proxmox VE et par tes panels. Un tiret veut dire que ce chiffre n'est pas donné, comme le disque d'une VM, ou qu'aucune limite n'est réglée. Le disque d'un hôte est celui de son système ; les autres sont dans « Stockages ».</p>
+<p class="hint">Mesures données par Proxmox VE, tes panels et tes extensions. Un tiret veut dire que ce chiffre n'est pas donné, comme le disque d'une VM, ou qu'aucune limite n'est réglée. Le disque d'un hôte est celui de son système ; les autres sont dans « Stockages ».</p>
 {{else}}
 <div class="card empty">{{icon "chart"}}<p>Aucune mesure pour l'instant.</p><p class="muted small">Cairn mesure toutes les 5 minutes les machines Proxmox VE, et les serveurs des panels qui ont une clé client, tant que cairn web tourne. Les premières mesures apparaissent quelques minutes après son démarrage.</p></div>
 {{end}}

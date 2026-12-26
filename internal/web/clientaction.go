@@ -179,7 +179,7 @@ const linkLife = 4 * time.Minute
 // clientBackup does what a customer asks of the backups of their server.
 func (s *Server) clientBackup(ctx context.Context, ts tenant.Store, e tenant.Entry, inv *core.Inventory, server, backup string, note func(string)) error {
 	end := func(state, message string) { s.endClientAction(ctx, ts, e, state, message) }
-	place, err := s.place(ctx, inv, server)
+	place, err := s.vault(ctx, inv, server)
 	if err != nil {
 		end(tenant.EntryFailed, tenant.BackupRefused)
 		return errors.New(backupErrorFR(err))
@@ -255,6 +255,7 @@ func (s *Server) startAgain(ctx context.Context, server, by string) error {
 }
 
 func backupErrorFR(err error) string {
+	var no *core.Refusal
 	switch {
 	case errors.Is(err, action.ErrFull):
 		return "Le serveur a déjà toutes les sauvegardes que son panel permet."
@@ -262,6 +263,8 @@ func backupErrorFR(err error) string {
 		return "Cette sauvegarde n'existe plus sur le panel, ou n'est pas de ce serveur."
 	case errors.Is(err, action.ErrBusyServer):
 		return "Le serveur est suspendu, ou son panel travaille déjà dessus."
+	case errors.As(err, &no):
+		return "Le système du serveur a refusé, rien n'a été fait : " + no.Reason
 	case errors.Is(err, core.ErrFailedThere):
 		return "Le panel a essayé, puis a échoué. Après une restauration, des fichiers peuvent manquer : regarde le serveur."
 	case errors.Is(err, core.ErrUnconfirmed):
@@ -303,7 +306,7 @@ func (s *Server) clientServer(ctx context.Context, ts tenant.Store, e tenant.Ent
 		return nil, "", "", err
 	}
 	sv, ok := theirs.Service(e.Service)
-	if !ok || !sv.CanAct() {
+	if !ok || !sv.CanAct(e.Form) {
 		return nil, "", "", errRefusedToClient
 	}
 	if e.Form == tenant.ActionRestore || e.Form == tenant.ActionDownload {

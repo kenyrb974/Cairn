@@ -15,6 +15,11 @@ var (
 	ErrFailedThere = errors.New("the system says that it failed")
 )
 
+// Refusal is what a system said when it refused an order and did nothing.
+type Refusal struct{ Reason string }
+
+func (r *Refusal) Error() string { return "refused, nothing was done: " + r.Reason }
+
 // Mover is implemented by the panels whose servers can be copied to
 // another server, on the same panel or not.
 type Mover interface {
@@ -38,6 +43,14 @@ type Source interface {
 // an address that works for a few minutes and opens nothing else.
 type Linker interface {
 	SnapshotURL(ctx context.Context, id string) (string, error)
+}
+
+// Vault is the snapshots a system keeps of one server.
+type Vault interface {
+	State(ctx context.Context) (PlaceState, error)
+	Snapshot(ctx context.Context, name string) (id string, err error)
+	HasSnapshot(ctx context.Context, id string) (bool, error)
+	RestoreSnapshot(ctx context.Context, id string) error
 }
 
 // Place is the files of one server that can also receive some.

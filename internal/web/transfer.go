@@ -12,7 +12,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/action"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/httpx"
 	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -82,6 +84,29 @@ func (s *Server) place(ctx context.Context, inv *core.Inventory, ref string) (co
 		}
 	}
 	return m.Place(ctx, srv)
+}
+
+// vault finds the backups the system of a server keeps of it.
+func (s *Server) vault(ctx context.Context, inv *core.Inventory, ref string) (core.Vault, error) {
+	i := slices.IndexFunc(inv.Servers, func(x core.Server) bool { return x.Ref.String() == ref })
+	if i < 0 || inv.Servers[i].Ref.System != core.SystemExtension {
+		return s.place(ctx, inv, ref)
+	}
+	if s.Running == nil {
+		return nil, extension.ErrNotRunning
+	}
+	return s.Running.Vault(inv.Servers[i].Ref), nil
+}
+
+// adapter also finds the extensions that act on the servers they bring.
+func (s *Server) adapter(name string) (any, bool) {
+	if id, ok := strings.CutPrefix(name, action.ExtensionName("")); ok {
+		if s.Running == nil {
+			return nil, false
+		}
+		return s.Running.Power(id), true
+	}
+	return s.Operator.Adapter(name)
 }
 
 func (s *Server) mover(ref core.SourceRef) (core.Mover, bool) {

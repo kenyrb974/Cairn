@@ -95,6 +95,41 @@ func TestViewHoldsOnlyWhatIsTheirs(t *testing.T) {
 	}
 }
 
+// A server an extension brought: only what the extension may do is offered,
+// and only for the backups that extension keeps itself.
+func TestServerOfAnExtension(t *testing.T) {
+	for _, does := range [][]string{nil, {core.DoesRestart}, {core.DoesRestart, core.DoesBackups}} {
+		inv := inventory()
+		srv := core.SourceRef{System: core.SystemExtension, Instance: "org.x", ID: "7"}
+		inv.Servers = append(inv.Servers, core.Server{Ref: srv, Name: "box", Does: does})
+		for i := range inv.Links {
+			if inv.Links[i].Service.ID == "100" {
+				inv.Links[i].Server = srv
+			}
+		}
+		own := core.SourceRef{System: core.SystemExtension, Instance: "org.x/backups", ID: "b1"}
+		other := core.SourceRef{System: core.SystemExtension, Instance: "org.y/backups", ID: "b1"}
+		inv.Backups = nil
+		for _, r := range []core.SourceRef{own, other} {
+			inv.Backups = append(inv.Backups, core.Backup{Ref: r, Name: r.ID, Status: core.BackupOK, CreatedAt: now.Add(-time.Hour), Target: &srv})
+		}
+		v, err := tenant.NewIndex(inv, nil, nil).View(owner("1"), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := v.Services[0]
+		if s.CanAct(tenant.ActionRestart) != (len(does) > 0) || s.CanAct(tenant.ActionBackup) != (len(does) > 1) || s.CanAct(tenant.ActionRestore) != (len(does) > 1) {
+			t.Errorf("%v: %+v", does, s.Server)
+		}
+		if _, ok := s.Backup(tenant.BackupID(own)); !ok {
+			t.Error("its own backup cannot be named")
+		}
+		if _, ok := s.Backup(tenant.BackupID(other)); ok {
+			t.Error("the backup of another extension can be restored")
+		}
+	}
+}
+
 // What is stored for the portal gives the same views as the inventory and
 // holds nothing internal.
 func TestStoredIndex(t *testing.T) {

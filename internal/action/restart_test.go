@@ -93,17 +93,22 @@ func TestRestartDoesNothingWithout(t *testing.T) {
 	}
 }
 
-// A source may bear the name of an extension: its panel must not receive an
-// order meant for a server the extension brought.
+// A source may bear the id of an extension: its panel must not receive an
+// order meant for a server the extension brought. A suspension never goes to one.
 func TestExtensionServersGetNoOrder(t *testing.T) {
 	inv, _, _, _ := setup(core.LinkMapping)
 	inv.Servers[0].Ref.System = core.SystemExtension
 	inv.Links[0].Server = inv.Servers[0].Ref
 	p := &powerPanel{states: []core.PowerState{{State: "running"}}}
-	if _, err := NewRestart(context.Background(), inv, inv.Servers[0].Ref.String(), func(string) (any, bool) { return p, true }); !errors.Is(err, ErrNotCapable) {
+	ref := inv.Servers[0].Ref
+	byName := func(name string) (any, bool) { return p, name == ref.Instance }
+	if _, err := NewRestart(context.Background(), inv, ref.String(), byName); !errors.Is(err, ErrNotCapable) {
 		t.Errorf("restart: %v", err)
 	}
-	if a := panelOf(inv.Servers[0].Ref, func(string) (any, bool) { return p, true }); a != nil {
-		t.Error("an adapter was given")
+	if _, err := NewRestart(context.Background(), inv, ref.String(), func(name string) (any, bool) { return p, name == "extension:"+ref.Instance }); err != nil {
+		t.Errorf("restart by the extension: %v", err)
+	}
+	if _, err := NewPlan(inv, Suspend, "clientxcms:main:1234", func(string) (any, bool) { return p, true }); !errors.Is(err, ErrNotCapable) {
+		t.Errorf("suspension: %v", err)
 	}
 }

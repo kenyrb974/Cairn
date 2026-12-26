@@ -49,7 +49,7 @@ Chaque skill est dans `.agents/skills/<nom>/SKILL.md`. Si ton outil ne charge pa
 - Les réglages faits dans la console passent avant les fichiers, qui ne sont jamais modifiés (`internal/settings`).
 - `Collect` ne fait que lire. Une source en panne n'arrête pas les autres.
 - L'espace client n'importe ni la console, ni les actions, ni un adaptateur. Un client ne voit que ce que donne `internal/tenant`.
-- Une extension est un programme isolé, en lecture seule ; elle peut proposer une action, que Cairn ne fait qu'avec l'accord d'une personne, ou permise d'avance par un administrateur : rien de ce qu'elle envoie n'est fiable, et sa panne n'arrête pas Cairn.
+- Une extension est un programme isolé. Elle lit, et n'agit que sur les serveurs qu'elle apporte, sur ordre de Cairn ; pour les autres, elle peut proposer une action, que Cairn ne fait qu'avec l'accord d'une personne, ou permise d'avance par un administrateur : rien de ce qu'elle envoie n'est fiable, et sa panne n'arrête pas Cairn.
 - Le journal d'audit et le livre des recettes sont en ajout seul.
 - Les installations existantes doivent continuer à marcher : clés de `cairn.json`, routes, données MongoDB, codes d'écart.
 - Améliore l'existant avant d'ajouter. Ne supprime pas une fonction sans accord.
