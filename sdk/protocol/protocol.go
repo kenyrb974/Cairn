@@ -19,6 +19,9 @@ const Version = "v1"
 // MaxMessage is the largest line either side accepts.
 const MaxMessage = 1 << 20
 
+// MaxPiece is how much of a file one message carries.
+const MaxPiece = 512 << 10
+
 // Message is a request (method and id), a notification (method alone) or a
 // response (id with result or error). Ids are numbers.
 type Message struct {
@@ -83,6 +86,16 @@ const (
 	MethodBackupMake = "backup.make"    // BackupParams -> MadeBackup, at its end. This and the next ones need servers:backups
 	MethodBackupBack = "backup.restore" // BackupParams; answers at its end, the server may stay stopped
 	MethodBackupLink = "backup.link"    // BackupParams -> BackupLink
+
+	// The files of the servers Collect brings, to copy a server. They need
+	// servers:files, and travel by pieces of a stream whose number Cairn picks.
+	MethodBackupDelete = "backup.delete" // BackupParams; not an error when it is already gone
+	MethodFilesOpen    = "files.open"    // StreamParams: a backup, as a tar.gz, to read
+	MethodFilesRead    = "files.read"    // StreamParams -> Piece
+	MethodFilesReceive = "files.receive" // StreamParams: a tar.gz to write over the files of a server
+	MethodFilesWrite   = "files.write"   // StreamParams with Data
+	MethodFilesDone    = "files.done"    // StreamParams: all is sent; answers once all is written
+	MethodFilesClose   = "files.close"   // StreamParams: finished with it, or given up
 
 	// About the domains and the services Collect brings.
 	MethodRecordSet = "record.set"        // RecordParams; needs domains:write
@@ -562,6 +575,26 @@ type ServerState struct {
 	// Backups are those that can be restored now, by CollectedBackup.ID.
 	Backups     []string `json:"backups,omitempty"`
 	BackupsLeft *int     `json:"backups_left,omitempty"` // how many more it accepts; no limit when absent
+
+	// To copy files here, with servers:files.
+	DiskUsed  int64 `json:"disk_used,omitempty"`  // bytes
+	DiskTotal int64 `json:"disk_total,omitempty"` // no limit when absent
+	MaxUpload int64 `json:"max_upload,omitempty"` // the biggest tar.gz it takes at once; Cairn chooses when absent
+	Databases int   `json:"databases,omitempty"`  // that a copy of the files leaves behind
+}
+
+// StreamParams names a stream, and what it carries when it opens.
+type StreamParams struct {
+	Stream int64  `json:"stream"`
+	Server string `json:"server,omitempty"`
+	Backup string `json:"backup,omitempty"`
+	Size   int64  `json:"size,omitempty"` // of the whole tar.gz sent
+	Data   []byte `json:"data,omitempty"` // MaxPiece at most
+}
+
+type Piece struct {
+	Data []byte `json:"data,omitempty"`
+	End  bool   `json:"end,omitempty"` // nothing comes after
 }
 
 type MadeBackup struct {

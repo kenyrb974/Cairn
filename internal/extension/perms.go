@@ -40,6 +40,7 @@ const (
 	PermUsage     = "inventory:provide-usage"
 	PermRestart   = "servers:restart"
 	PermVault     = "servers:backups"
+	PermFiles     = "servers:files"
 	PermRecords   = "domains:write"
 	PermSuspend   = "services:suspend"
 	PermPublish   = "events:publish"
@@ -70,6 +71,7 @@ var permInfos = []PermInfo{
 	{PermUsage, "Mesurer les serveurs et les machines qu'elle ajoute. Leurs clients peuvent voir ces mesures", false},
 	{PermRestart, "Redémarrer les serveurs qu'elle ajoute, quand ton équipe ou leur client le demande dans Cairn", true},
 	{PermVault, "Créer, restaurer et donner à télécharger les sauvegardes des serveurs qu'elle ajoute, quand leur client le demande dans Cairn", true},
+	{PermFiles, "Lire les fichiers des serveurs qu'elle ajoute, et y écrire ceux d'un autre serveur, quand ton équipe lance une copie, un import ou un export", true},
 	{PermSources, "Voir l'état des systèmes connectés, sans leurs jetons", false},
 	{PermIssues, "Voir les anomalies", false},
 	{PermEvents, "Être prévenue de ce qui change, dans les domaines qu'elle peut voir", false},

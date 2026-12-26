@@ -99,6 +99,16 @@ type Connector struct {
 	Link  func(ctx context.Context, c *Cairn, server, backup string) (url string, err error)
 	Usage func(ctx context.Context, c *Cairn) ([]protocol.Usage, error)
 
+	// Copying a server, with servers:files. OpenBackup gives a backup as a
+	// tar.gz whose paths start at the root of the server. Unpack writes a
+	// tar.gz over the files of the server, and leaves the others alone: refuse
+	// a path that leads out of it. DeleteBackup only ever gets those that
+	// Cairn asked for. Restore must then also remove what was added since the
+	// backup, and leave the server stopped.
+	OpenBackup   func(ctx context.Context, c *Cairn, server, backup string) (io.ReadCloser, error)
+	DeleteBackup func(ctx context.Context, c *Cairn, server, backup string) error
+	Unpack       func(ctx context.Context, c *Cairn, server string, size int64, r io.Reader) error
+
 	// SetRecord makes a DNS record of Collect lead to p.To. Refuse when it no
 	// longer leads to p.From. Cairn calls Collect again to check. It needs
 	// domains:write.
@@ -119,6 +129,8 @@ func Refused(format string, args ...any) error {
 func (k *Connector) dispatch(ctx context.Context, c *Cairn, m *protocol.Message) (any, error) {
 	unknown := &protocol.Error{Code: protocol.CodeUnknownMethod, Message: "not handled by this extension: " + m.Method}
 	switch m.Method {
+	case protocol.MethodFilesOpen, protocol.MethodFilesRead, protocol.MethodFilesReceive, protocol.MethodFilesWrite, protocol.MethodFilesDone, protocol.MethodFilesClose:
+		return k.files(ctx, c, m)
 	case protocol.MethodRecordSet:
 		var p protocol.RecordParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {
@@ -161,6 +173,8 @@ func (k *Connector) dispatch(ctx context.Context, c *Cairn, m *protocol.Message)
 		return protocol.MadeBackup{ID: id}, err
 	case m.Method == protocol.MethodBackupBack && k.Restore != nil:
 		return struct{}{}, k.Restore(ctx, c, p.Server, p.Backup)
+	case m.Method == protocol.MethodBackupDelete && k.DeleteBackup != nil:
+		return struct{}{}, k.DeleteBackup(ctx, c, p.Server, p.Backup)
 	case m.Method == protocol.MethodBackupLink && k.Link != nil:
 		url, err := k.Link(ctx, c, p.Server, p.Backup)
 		return protocol.BackupLink{URL: url}, err
@@ -197,6 +211,7 @@ type Cairn struct {
 	w       io.Writer
 	next    int64
 	pending map[int64]chan *protocol.Message
+	streams map[int64]*stream
 	closed  chan struct{}
 }
 
@@ -375,7 +390,8 @@ func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message,
 			err = errors.New("Collect returned nothing")
 		}
 		return got, err
-	case protocol.MethodState, protocol.MethodRestart, protocol.MethodBackupMake, protocol.MethodBackupBack, protocol.MethodBackupLink, protocol.MethodUsage,
+	case protocol.MethodState, protocol.MethodRestart, protocol.MethodBackupMake, protocol.MethodBackupBack, protocol.MethodBackupLink, protocol.MethodBackupDelete,
+		protocol.MethodFilesOpen, protocol.MethodFilesRead, protocol.MethodFilesReceive, protocol.MethodFilesWrite, protocol.MethodFilesDone, protocol.MethodFilesClose, protocol.MethodUsage,
 		protocol.MethodRecordSet, protocol.MethodService, protocol.MethodSuspend, protocol.MethodUnsuspend:
 		return e.Connector.dispatch(ctx, c, m)
 	case protocol.MethodWebhook:

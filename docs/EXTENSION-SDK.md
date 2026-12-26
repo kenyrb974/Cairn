@@ -127,6 +127,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `domains:write` | `Connector.SetRecord` : changer où mène un enregistrement ajouté, quand Cairn le demande, voir [plus bas](#changer-un-enregistrement-dns) |
 | `inventory:provide-usage` | `Connector.Usage` : mesurer les serveurs et les machines ajoutés, voir [plus bas](#agir-sur-les-serveurs-apportés) |
 | `servers:restart` | `Connector.Restart` : redémarrer un serveur ajouté, quand Cairn le demande |
+| `servers:files` | `Connector.OpenBackup`, `Unpack`, `DeleteBackup` : [copier ses serveurs](#copier-un-serveur-apporté) vers un autre, ou l'inverse. Demande `servers:backups` |
 | `servers:backups` | `Connector.Backup`, `Restore`, `Link` : ses sauvegardes, quand Cairn le demande |
 | `sources:read` | `Sources` : état des systèmes connectés |
 | `issues:read` | `Issues` : anomalies |
@@ -414,7 +415,25 @@ Connector: sdk.Connector{
 - L'adresse de `Link` va au client : son hôte doit être une permission `network:...` ou un réglage `url` de l'extension, sinon Cairn la refuse. Elle doit marcher sans autre identification.
 - `Usage` : `CPU` de 0 à 1, `NetIn` et `NetOut` en octets depuis le démarrage. Laisse vide ce que ton système ne dit pas.
 - Côté client, rien ne s'ouvre tant que l'administrateur n'a pas coché ces actions dans l'[espace client](PORTAL.md#redémarrer-un-serveur).
-- Une suspension passe par la facturation : elle ne concerne pas ces serveurs. La copie d'un serveur vers un autre non plus.
+- Une suspension passe par la facturation : elle ne concerne pas ces serveurs.
+
+### Copier un serveur apporté
+
+Avec `servers:files`, ces serveurs se choisissent dans **Technique › Transferts**, au départ comme à l'arrivée : copie, import, export, retour en arrière. L'autre serveur peut être celui d'un panel de Cairn.
+
+```go
+OpenBackup:   func(ctx context.Context, c *sdk.Cairn, server, backup string) (io.ReadCloser, error) { /* la sauvegarde, en tar.gz */ },
+Unpack:       func(ctx context.Context, c *sdk.Cairn, server string, size int64, r io.Reader) error { /* écrit ce tar.gz dans le serveur */ },
+DeleteBackup: func(ctx context.Context, c *sdk.Cairn, server, backup string) error { /* une sauvegarde de travail */ },
+```
+
+- Il faut aussi `State`, `Backup` et `Restore`. Cairn sauvegarde les deux serveurs, envoie ce qui diffère, puis relit tout et compare l'empreinte de chaque fichier.
+- `OpenBackup` : les chemins partent de la racine du serveur. Lis au fur et à mesure, sans tout garder en mémoire ; `ctx` s'arrête quand Cairn a fini ou abandonne.
+- `Unpack` remplace les fichiers de même nom et laisse les autres. Refuse un chemin qui sort du serveur. Il peut être appelé plusieurs fois par copie. Une erreur de `r` veut dire que l'archive n'est pas entière.
+- `Restore` remet le serveur exactement comme il était, sans ce qui a été ajouté depuis, et le laisse arrêté : c'est lui qui fait le retour en arrière.
+- Dans `State`, donne `DiskUsed` et `DiskTotal`, et `MaxUpload` si ton système limite la taille d'une archive reçue. `Databases` compte les bases qui ne suivront pas.
+- Les fichiers passent par les messages, en morceaux de 512 Kio : l'extension n'a besoin d'aucun accès de plus. Dans un autre langage que Go, voir les messages `files.*` de [`protocol.go`](../sdk/protocol/protocol.go).
+- Pas pris en charge : bases de données, variables de démarrage, tâches planifiées, création d'un serveur.
 
 Modèle à copier : [`examples/cairn-extension-docker`](../examples/cairn-extension-docker/main.go), pour les conteneurs d'une machine Docker (mesures et redémarrage).
 

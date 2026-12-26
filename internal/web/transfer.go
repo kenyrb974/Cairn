@@ -119,8 +119,14 @@ func (s *Server) adapter(name string) (any, bool) {
 }
 
 func (s *Server) mover(ref core.SourceRef) (core.Mover, bool) {
-	if s.Operator == nil || ref.System == core.SystemExtension {
+	if s.Operator == nil {
 		return nil, false
+	}
+	if ref.System == core.SystemExtension {
+		if s.Running == nil {
+			return nil, false
+		}
+		return s.Running.Files(ref.Instance)
 	}
 	a, _ := s.Operator.Adapter(ref.Instance)
 	m, ok := a.(core.Mover)

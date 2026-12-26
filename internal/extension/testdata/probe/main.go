@@ -136,6 +136,8 @@ func main() {
 				return brought(), nil
 			case "shop":
 				return shop(), nil
+			case "files":
+				return disks.list(), nil
 			case "collect-more":
 				return &protocol.Collected{BackupMaxAgeHours: 200,
 					Backups: []protocol.CollectedBackup{{ID: "b1", Name: "daily", Status: "ok", CreatedAt: time.Now().Add(-time.Hour), VMID: "100"}},
@@ -145,7 +147,7 @@ func main() {
 			return &protocol.Collected{Nodes: []protocol.CollectedNode{{ID: "n1", Name: "host", Status: "online"}},
 				Servers: []protocol.CollectedServer{{ID: "101", Name: "outside", NodeID: "n1", IPs: []string{"203.0.113.9"}}}}, nil
 		},
-		Connector: connector,
+		Connector: map[bool]sdk.Connector{false: connector, true: diskConnector()}[mode == "files"],
 		Webhook: func(ctx context.Context, c *sdk.Cairn, p protocol.WebhookParams) error {
 			if p.Body == "refuse" {
 				return errors.New("not today")
