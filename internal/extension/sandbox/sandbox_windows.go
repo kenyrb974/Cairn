@@ -12,50 +12,66 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Check: a job object limits resources, but nothing closes the files and
-// the network of the account that runs Cairn.
+// Check: an AppContainer closes the files and the network. Where one cannot be
+// made, a job object still limits resources.
 func Check() (Level, error) {
-	return LimitsOnly, fmt.Errorf("%w : sous Windows, Cairn limite sa mémoire mais ne protège ni les fichiers ni le réseau", ErrNotConfined)
+	if err := canContain(); err != nil {
+		return LimitsOnly, fmt.Errorf("%w : %w", ErrNotConfined, err)
+	}
+	return Confined, nil
 }
 
 func Start(s Spec) (*Process, error) {
-	if _, err := Check(); err != nil && !s.Unconfined {
+	level, err := Check()
+	if err != nil && !s.Unconfined {
 		return nil, err
 	}
 	job, err := newJob(s.MemoryBytes)
 	if err != nil {
 		return nil, err
 	}
-	p := &Process{Level: LimitsOnly, done: make(chan struct{})}
+	p := &Process{Level: level, done: make(chan struct{})}
 	p.cmd = exec.Command(s.Path, s.Args...)
 	p.cmd.Dir = s.Dir
 	p.cmd.Env = append(systemEnv(), s.Env...)
-	// Suspended until it is in the job: it cannot start anything before.
-	p.cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true,
-		CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NEW_PROCESS_GROUP | windows.BELOW_NORMAL_PRIORITY_CLASS}
 	closeChild, err := p.pipes()
 	if err != nil {
 		windows.CloseHandle(job)
 		return nil, err
 	}
-	err = p.cmd.Start()
+	end := func() {}
+	// Suspended until it is in the job: it cannot start anything before.
+	if level == Confined {
+		var c *container
+		if c, err = newContainer(); err == nil {
+			end = c.remove
+			err = c.start(p, s)
+		}
+	} else {
+		p.cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true,
+			CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NEW_PROCESS_GROUP | windows.BELOW_NORMAL_PRIORITY_CLASS}
+		err = p.cmd.Start()
+	}
 	closeChild()
 	if err != nil {
 		p.closePipes()
 		windows.CloseHandle(job)
+		end()
 		return nil, err
 	}
 	if err := p.joinJob(job); err != nil {
 		p.cmd.Process.Kill()
-		p.cmd.Wait()
+		p.cmd.Process.Wait()
 		p.closePipes()
 		windows.CloseHandle(job)
+		end()
 		return nil, err
 	}
 	go func() {
-		p.err = p.cmd.Wait()
-		close(p.done)
+		p.err = wait(p.cmd.Process)
 		windows.CloseHandle(job) // ends what is left in it
+		end()
+		close(p.done)
 	}()
 	return p, nil
 }
@@ -86,6 +102,13 @@ func newJob(memory int64) (windows.Handle, error) {
 		info.JobMemoryLimit = uintptr(memory + 512<<20)
 	}
 	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
+		windows.CloseHandle(job)
+		return 0, fmt.Errorf("job: %w", err)
+	}
+	// Neither the clipboard nor the windows of the desktop.
+	ui := windows.JOBOBJECT_BASIC_UI_RESTRICTIONS{UIRestrictionsClass: windows.JOB_OBJECT_UILIMIT_DESKTOP | windows.JOB_OBJECT_UILIMIT_DISPLAYSETTINGS | windows.JOB_OBJECT_UILIMIT_EXITWINDOWS |
+		windows.JOB_OBJECT_UILIMIT_GLOBALATOMS | windows.JOB_OBJECT_UILIMIT_HANDLES | windows.JOB_OBJECT_UILIMIT_READCLIPBOARD | windows.JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS | windows.JOB_OBJECT_UILIMIT_WRITECLIPBOARD}
+	if _, err := windows.SetInformationJobObject(job, windows.JobObjectBasicUIRestrictions, uintptr(unsafe.Pointer(&ui)), uint32(unsafe.Sizeof(ui))); err != nil {
 		windows.CloseHandle(job)
 		return 0, fmt.Errorf("job: %w", err)
 	}
@@ -159,7 +182,7 @@ func (p *Process) Usage() (Usage, error) {
 // Launch is only used on Linux.
 func Launch([]string) { os.Exit(126) }
 
-// Interpreter finds an interpreter. The usual Python of Windows is only
+// Interpreter finds an interpreter, and lets the containers read it. The usual Python of Windows is only
 // called "python".
 func Interpreter(name string) (string, []string, error) {
 	names := []string{name}
@@ -168,5 +191,14 @@ func Interpreter(name string) (string, []string, error) {
 	}
 	env := systemEnv("PATH", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA")
 	path, err := findInterpreter(names, filepath.SplitList(os.Getenv("PATH")), env)
-	return path, nil, err
+	if err != nil {
+		return "", nil, err
+	}
+	dir := filepath.Dir(path)
+	if canContain() == nil {
+		if _, err := openInterpreter(dir); err != nil {
+			return "", nil, err
+		}
+	}
+	return path, []string{dir}, nil
 }

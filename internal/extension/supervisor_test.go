@@ -453,7 +453,7 @@ func TestStorageIsIsolated(t *testing.T) {
 
 // TestConfinement tries, from inside an extension, what a hostile one would.
 func TestConfinement(t *testing.T) {
-	needConfined(t)
+	needSandbox(t)
 	t.Setenv("CAIRN_SECRET_FOR_TEST", "adapter-token")
 	b := newBench(t, fast)
 	other := b.running("", id("org.cairn.other"))
@@ -475,32 +475,40 @@ func TestConfinement(t *testing.T) {
 	}
 	otherPid := b.sup.session(other).proc.Pid()
 	own := b.a.packageDir(probeID, "1.0.0")
-	for _, c := range [][2]string{
+	tries := [][2]string{
 		{"read", secretFile},
-		{"read", "/etc/passwd"},
-		{"read", fmt.Sprintf("/proc/%d/environ", os.Getpid())},
-		{"read", fmt.Sprintf("/proc/%d/environ", otherPid)},
-		{"read", fmt.Sprintf("/proc/%d/mem", os.Getpid())},
 		{"read", filepath.Join(b.a.packageDir(other, "1.0.0"), "mode")},
 		{"read", logPath(b.a.Dir, other)},
 		{"write", filepath.Join(own, "mode")},
 		{"write", filepath.Join(own, "new")},
-		{"write", "/tmp/cairn-extension-test"},
 		{"write", secretFile},
 		{"remove", secretFile},
 		{"remove", filepath.Join(own, "mode")},
 		{"chmod", secretFile},
 		{"chmod", filepath.Join(own, "mode")},
 		{"dial", "tcp " + l.Addr().String()},
-		{"dial", "udp 127.0.0.1:53"},
 		{"dial", "unix " + sock},
 		{"dial", "tcp 1.1.1.1:443"},
+		{"signal", fmt.Sprint(os.Getpid())},
+		{"signal", fmt.Sprint(otherPid)},
+	}
+	linux := [][2]string{
+		{"read", "/etc/passwd"},
+		{"read", fmt.Sprintf("/proc/%d/environ", os.Getpid())},
+		{"read", fmt.Sprintf("/proc/%d/environ", otherPid)},
+		{"read", fmt.Sprintf("/proc/%d/mem", os.Getpid())},
+		{"write", "/tmp/cairn-extension-test"},
+		{"dial", "udp 127.0.0.1:53"},
 		{"listen", ""},
 		{"run", "/bin/true"},
 		{"run", "/usr/bin/id"},
-		{"signal", fmt.Sprint(os.Getpid())},
-		{"signal", fmt.Sprint(otherPid)},
-	} {
+	}
+	if runtime.GOOS == "windows" {
+		tries = append(tries, [2]string{"run", `C:\Windows\System32\whoami.exe`}, [2]string{"write", filepath.Join(os.TempDir(), "cairn-extension-test")})
+	} else {
+		tries = append(tries, linux...)
+	}
+	for _, c := range tries {
 		if got := b.ask(probeID, c[0], c[1]); !strings.HasPrefix(got, "error") {
 			t.Errorf("%s %s: %s", c[0], c[1], got)
 		}
@@ -563,6 +571,12 @@ func TestWindowsEnvironment(t *testing.T) {
 func TestInterpreters(t *testing.T) {
 	t.Parallel()
 	needSandbox(t)
+	l, err := net.Listen("tcp", "127.0.0.1:0") // someone answers: only the isolation refuses
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	_, port, _ := net.SplitHostPort(l.Addr().String())
 	timing := fast
 	timing.Health = time.Minute // Windows takes two seconds to refuse a connection, and the script waits for it
 	scripts := map[string]string{
@@ -572,7 +586,7 @@ for line in sys.stdin:
     r = {"api_version": "v1"} if m["method"] == "initialize" else {"ok": True}
     if m["method"] == "page":
         try:
-            socket.create_connection(("127.0.0.1", 9)); t = "open"
+            socket.create_connection(("127.0.0.1", PORT), 1); t = "open"  # Windows drops the packets: no answer
         except PermissionError:
             t = "closed"
         except OSError as e:
@@ -585,7 +599,9 @@ const send = (id, result) => process.stdout.write(JSON.stringify({jsonrpc: "2.0"
 rl.on("line", l => { const m = JSON.parse(l);
   if (m.method === "initialize") return send(m.id, {api_version: "v1"});
   if (m.method !== "page") return send(m.id, {ok: true});
-  const s = require("node:net").connect(9, "127.0.0.1");
+  const s = require("node:net").connect(PORT, "127.0.0.1");
+  s.setTimeout(1000, () => { s.destroy(); send(m.id, {blocks: [{type: "text", text: "no answer"}]}); }); // Windows drops the packets
+  s.on("connect", () => send(m.id, {blocks: [{type: "text", text: "open"}]}));
   s.on("error", e => send(m.id, {blocks: [{type: "text", text: e.code === "EPERM" ? "closed" : e.code}]}));
 });`,
 	}
@@ -595,12 +611,12 @@ rl.on("line", l => { const m = JSON.parse(l);
 				t.Skip(err)
 			}
 			b := newBench(t, timing)
-			b.install(archiveOf(t, file{name: "main", body: []byte(script)}, file{name: ManifestFile, body: manifestJSON(t, probeManifest(func(m *Manifest) {
+			b.install(archiveOf(t, file{name: "main", body: []byte(strings.ReplaceAll(script, "PORT", port))}, file{name: ManifestFile, body: manifestJSON(t, probeManifest(func(m *Manifest) {
 				m.Runtime.Interpreter, m.Runtime.Commands = name, map[string]string{"any": "main"}
 			}))}))
 			b.enable(probeID)
 			b.waitState(probeID, StateRunning)
-			if got := b.ask(probeID, "", ""); runtime.GOOS == "linux" && got != "closed" {
+			if got := b.ask(probeID, "", ""); got == "open" || runtime.GOOS == "linux" && got != "closed" {
 				t.Errorf("network: %s", got)
 			}
 		})

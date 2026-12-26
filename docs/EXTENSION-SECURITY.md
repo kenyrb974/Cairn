@@ -16,6 +16,7 @@ Elle ne peut rien modifier par Cairn dans les systèmes qu'il connaît déjà. A
 4. **Pendant qu'elle tourne**, sous Linux :
    - Landlock : lecture de son dossier et de l'interpréteur, aucune écriture ;
    - seccomp : pas de réseau, pas d'autre programme, pas de signal ni d'inspection d'un autre processus ;
+   - sous Windows, un AppContainer neuf pour chaque programme lancé, sans aucun droit, pour les mêmes effets ;
    - limites de mémoire, de processeur et de fichiers ouverts. Elle s'arrête avec Cairn.
 5. **À chaque demande.** Jeton propre à ce démarrage, puis permission. Le nombre de demandes et leur taille sont limités.
 6. **Vers l'extérieur.** Cairn fait la requête et contrôle l'adresse réellement jointe : un nom public ne peut pas mener au réseau interne, et l'adresse des métadonnées des hébergeurs est toujours refusée.
@@ -38,12 +39,14 @@ Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suit
 - **Pour ses propres serveurs, Cairn ne sait que ce qu'elle lui dit** : un état faux donne un redémarrage annoncé à tort. Le journal d'audit garde la demande, pas une preuve venue d'ailleurs.
 - **Une signature ne dit pas que le code est honnête**, seulement qu'il vient de la même clé.
 - **Une faille du noyau Linux** pourrait contourner l'isolation. Garde le système à jour.
-- **Sous Windows**, ou avec `allow_unconfined` là où Landlock manque, une extension peut lire tout ce que lit le compte de Cairn, réseau compris. Ne le fais qu'avec du code que tu as lu.
+- **Sous Windows**, une extension lit aussi ce que Windows ouvre à toutes les applications, dont « Program Files » : n'y range ni `cairn.json`, ni un fichier de secrets. Un dossier de ton choix (`C:\cairn`) lui est fermé.
+  C'est le service du pare-feu Windows qui lui coupe le réseau : s'il est arrêté, Cairn refuse de la lancer.
+- **Avec `allow_unconfined`**, là où l'isolation manque (Landlock ou AppContainer), une extension peut lire tout ce que lit le compte de Cairn, réseau compris. Ne le fais qu'avec du code que tu as lu.
 - **Le compte qui lance Cairn** possède le dossier des extensions : qui a ce compte a déjà tout Cairn.
 - Les pages d'extension de la console sont pour ton équipe : elles ne sont pas filtrées par client. Seule la page `portal:page` va aux clients.
 - **Ce qu'un client envoie n'est pas sûr**, même contrôlé : une extension qui s'en sert dans son programme principal doit le traiter comme un texte écrit par un inconnu.
-- **Avec `portal:page` et un `network:...`**, l'extension peut envoyer les données d'un client à ce nom et afficher ce qu'il répond : l'isolation entre clients dépend alors aussi de ce service. Sans isolation (Windows, `allow_unconfined`), le programme pourrait aussi lire ailleurs sur la machine.
-- L'isolation a été essayée sous Linux amd64, dont dans un conteneur Docker sans droits et en lecture seule. Elle a aussi été vérifiée sous l'unité systemd fournie (Debian 13, noyau 6.12, amd64). Pas encore sous arm64. Sous Windows, les tests automatiques passent, sans isolation.
+- **Avec `portal:page` et un `network:...`**, l'extension peut envoyer les données d'un client à ce nom et afficher ce qu'il répond : l'isolation entre clients dépend alors aussi de ce service. Sans isolation (`allow_unconfined`), le programme pourrait aussi lire ailleurs sur la machine.
+- L'isolation a été essayée sous Linux amd64, dont dans un conteneur Docker sans droits et en lecture seule. Elle a aussi été vérifiée sous l'unité systemd fournie (Debian 13, noyau 6.12, amd64). Pas encore sous arm64. Sous Windows, elle n'a été essayée que sur Windows Server 2025, par les tests automatiques de GitHub : fichiers, réseau, autres programmes, registre, Python et Node. Pas encore sur un poste Windows 10 ou 11, ni avec Cairn lancé comme service.
 - **Permettre les redémarrages d'avance, c'est laisser l'extension couper des serveurs**, dans la limite choisie. Commence par un petit nombre ; décocher la case ou révoquer l'extension l'arrête tout de suite.
 
 ## Vérifier

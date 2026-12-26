@@ -22,8 +22,9 @@ une route d'API, une réaction à un événement, un travail régulier. C'est un
 
 Docker et systemd : voir [INSTALL.md](INSTALL.md#extensions).
 
-**Sous Windows**, Cairn sait limiter la mémoire et les processus d'une extension, mais pas ce qu'elle lit. Il refuse donc de la lancer,
-sauf avec `"extensions": {"allow_unconfined": true}`. Les tests automatiques passent sous Windows ; aucun usage réel n'y a encore été essayé.
+**Sous Windows** (10 ou plus récent), l'isolation passe par un AppContainer et le service du pare-feu Windows, qui doit tourner. Ne range ni `cairn.json` ni un secret
+dans « Program Files », que Windows ouvre à toutes les applications. Python ou Node installés pour un seul compte : Cairn ajoute à leur dossier un droit de lecture pour les extensions ; installe-les de préférence pour tous les utilisateurs.
+Essayé par les tests automatiques sur Windows Server 2025, pas encore sur un poste.
 
 ## Installer
 

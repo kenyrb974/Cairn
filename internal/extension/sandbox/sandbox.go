@@ -10,8 +10,11 @@
 //     and none of the system calls that kernel attacks go through;
 //   - resource limits, and the end of the program when Cairn ends.
 //
-// On Windows a job object limits memory and processes and ends the program
-// with Cairn, but files and network stay open: Check says so.
+// On Windows the program runs in an AppContainer of its own, without any
+// capability: it reads its own folder and what Windows opens to every
+// application ("Windows" and "Program Files"), writes nothing, and has no
+// network. A job object limits memory and processes and ends the program with
+// Cairn. Where no container can be made, Check says so.
 package sandbox
 
 import (
