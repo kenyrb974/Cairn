@@ -33,6 +33,11 @@ func (v *View) Protocol(ref string) protocol.PortalCustomer {
 		}
 		for _, h := range s.Hosts {
 			p.Hosts = append(p.Hosts, h.Name)
+			n := protocol.PortalName{Name: h.Name, Web: h.Hidden, Direct: h.Direct}
+			for _, x := range h.Ports {
+				n.Ports = append(n.Ports, protocol.PortalPort{Service: x.Service, Port: x.Port})
+			}
+			p.Names = append(p.Names, n)
 		}
 		if s.Backups.LastOK != nil {
 			p.LastBackup = *s.Backups.LastOK

@@ -282,7 +282,8 @@ Portal: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*proto
 ```
 
 - `p.Customer` contient la référence et le nom du client, puis ses services : nom, formule, état, échéance, serveur, adresses publiques, noms de
-  domaine, dernière sauvegarde. C'est tout ce que tu reçois.
+  domaine, dernière sauvegarde. C'est tout ce que tu reçois. La première adresse est la principale. `Names` dit comment chaque nom mène au
+  service : `Direct`, `Web` (par un relais web : un jeu n'y passe pas) et le port de ses enregistrements SRV.
 - Seuls marchent les réglages (`c.Config`) et `c.Fetch`, si une permission `network:...` est approuvée. Inventaire, stockage, anomalies et alertes
   répondent « permission absente », même si ton extension les a ailleurs.
 - `Start` et `Stop` n'y sont pas appelées. Sans le kit, `initialize` porte alors `"portal": true`, puis vient la méthode `portal`.

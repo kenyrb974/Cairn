@@ -204,9 +204,26 @@ type PortalService struct {
 	Status     string    `json:"status"`
 	DueDate    time.Time `json:"due_date,omitzero"`
 	Server     string    `json:"server,omitempty"`    // its name
-	Addresses  []string  `json:"addresses,omitempty"` // public ones
+	Addresses  []string  `json:"addresses,omitempty"` // public ones, the main one first
 	Hosts      []string  `json:"hosts,omitempty"`
 	LastBackup time.Time `json:"last_backup,omitzero"` // last good one
+	// Names says how each of Hosts leads to the service.
+	Names []PortalName `json:"names,omitempty"`
+}
+
+// PortalName is a hostname. When neither Web nor Direct is set, Cairn does
+// not know where it leads.
+type PortalName struct {
+	Name   string `json:"name"`
+	Web    bool   `json:"web,omitempty"`    // through a web proxy or a tunnel: a browser gets there, a game may not
+	Direct bool   `json:"direct,omitempty"` // its address is that of the server
+	// Ports come from its SRV records.
+	Ports []PortalPort `json:"ports,omitempty"`
+}
+
+type PortalPort struct {
+	Service string `json:"service"` // _minecraft._tcp
+	Port    uint16 `json:"port"`
 }
 
 // APIParams is a GET on /api/v1/extensions/ID/data/PATH. Cairn has already
