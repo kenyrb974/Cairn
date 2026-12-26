@@ -448,6 +448,7 @@ type accountData struct {
 	HasPassword bool
 	Factor      bool // second factor on
 	CanFactor   bool
+	MustFactor  bool // the hoster asks for it
 	CodesLeft   int
 	Mails       []mailRow // empty when the portal sends none
 	Providers   []providerRow
@@ -480,7 +481,7 @@ func (s *Server) account(w http.ResponseWriter, r *http.Request, v *visit) {
 }
 
 func (s *Server) showAccount(w http.ResponseWriter, r *http.Request, code int, v *visit, problem error) {
-	d := accountData{HasPassword: v.acc.PasswordHash != "", Factor: v.acc.HasTOTP(), CanFactor: s.canSeal(), CodesLeft: len(v.acc.RecoveryCodes), Sections: sectionChoices(v.access.Rights), API: v.set.PublicURL + "/api/v1/services"}
+	d := accountData{HasPassword: v.acc.PasswordHash != "", Factor: v.acc.HasTOTP(), CanFactor: s.canSeal(), MustFactor: v.set.SecondFactor, CodesLeft: len(v.acc.RecoveryCodes), Sections: sectionChoices(v.access.Rights), API: v.set.PublicURL + "/api/v1/services"}
 	if problem != nil {
 		d.Error = m(problem.Error())
 	}

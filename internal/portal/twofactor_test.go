@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/action"
+	"github.com/kenyrb974/cairn/internal/oidc/oidctest"
 	"github.com/kenyrb974/cairn/internal/secret"
+	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/internal/totp"
 )
 
@@ -195,5 +197,79 @@ func TestFinishedActionsAreClosed(t *testing.T) {
 	b.must(err)
 	for _, e := range open {
 		t.Errorf("%s reported as interrupted", e.Action)
+	}
+}
+
+// Required by the hoster: a session opened by password sees only the page
+// that turns it on, one that was open already included.
+func TestSecondFactorRequired(t *testing.T) {
+	b := newBench(t)
+	ctx := context.Background()
+	alice := b.as("alice")
+	secure := b.as("bob")
+	_, codes := secure.secured()
+	set, err := b.st.PortalSettings(ctx)
+	b.must(err)
+	set.SecondFactor = true
+	b.must(b.st.SavePortalSettings(ctx, set))
+
+	for _, path := range []string{"/", "/services", "/compte", "/collaborateurs", "/notifications"} {
+		if code, body, at := alice.get(path); code != 200 || at != factorURL || strings.Contains(body, `href="/services"`) {
+			t.Errorf("%s: %d at %s", path, code, at)
+		}
+	}
+	for _, path := range []string{"/compte/jetons", "/collaborateurs", "/compte/mot-de-passe", "/compte/2fa/codes", "/compte/2fa/retirer"} {
+		if code, _, _ := alice.post(path, url.Values{}); code != 403 {
+			t.Errorf("%s: %d", path, code)
+		}
+	}
+	if !secure.in() {
+		t.Error("an account that has it is stopped")
+	}
+	b.later(time.Minute)
+	if code, _, _ := secure.post("/compte/2fa/retirer", url.Values{"password": {password}, "code": {codes[0]}}); code != 403 {
+		t.Errorf("removed although required: %d", code)
+	}
+	if _, body, _ := secure.get("/compte"); strings.Contains(body, "/compte/2fa/retirer") {
+		t.Error("offers to remove it")
+	}
+	alice.secured()
+	if !alice.in() {
+		t.Error("still stopped once it is on")
+	}
+}
+
+// The key went missing: closed, not open.
+func TestSecondFactorRequiredWithoutKey(t *testing.T) {
+	b := newBench(t)
+	set, err := b.st.PortalSettings(context.Background())
+	b.must(err)
+	set.SecondFactor = true
+	b.must(b.st.SavePortalSettings(context.Background(), set))
+	b.srv.Box = &secret.Box{Path: filepath.Join(t.TempDir(), "portal.key")}
+	b.restart(b.st)
+	v := b.visitor()
+	if code, _, _ := v.login("alice@example.net", password); code != 503 || v.in() {
+		t.Errorf("%d", code)
+	}
+}
+
+// An external sign-in has its own rules, as long as it is what opened the
+// session.
+func TestSecondFactorRequiredExternal(t *testing.T) {
+	b, ctx := newBench(t), context.Background()
+	b.sso.SignIn(oidctest.Person{Subject: "s", Email: "alice@example.net", Verified: true})
+	set, err := b.st.PortalSettings(ctx)
+	b.must(err)
+	set.SecondFactor = true
+	b.must(b.st.SavePortalSettings(ctx, set))
+	b.must(b.st.AddClientIdentity(ctx, "alice", tenant.Identity{Provider: set.Providers[0].Key(), Subject: "s"}))
+	v := b.visitor()
+	if v.get("/connexion/externe/sso"); !v.in() {
+		t.Fatal("stopped after an external sign-in")
+	}
+	// Unlinked from inside, the session goes on as one of the password.
+	if v.post("/compte/externe/sso/retirer", nil); v.in() {
+		t.Error("still open once unlinked")
 	}
 }

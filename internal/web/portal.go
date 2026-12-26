@@ -326,6 +326,7 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	set.PublicURL, set.Support = r.PostFormValue("public_url"), r.PostFormValue("support")
 	set.Theme, set.Mode = r.PostFormValue("theme"), r.PostFormValue("mode")
 	set.Requests, set.Handovers = r.PostFormValue("requests") != "", r.PostFormValue("handovers") != ""
+	set.SecondFactor = r.PostFormValue("second_factor") != ""
 	inv, _, err := s.loadInventory(ctx)
 	if err != nil {
 		s.fail(w, r, err)
@@ -354,6 +355,13 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 			err = sealErr
 		}
 	}
+	if err == nil && set.SecondFactor {
+		if s.PortalBox == nil {
+			err = errors.New("Double authentification : elle n'est pas disponible sur cette installation")
+		} else if _, sealErr := s.PortalBox.Seal("", "portal-totp"); sealErr != nil { // makes the key
+			err = sealErr
+		}
+	}
 	if err != nil {
 		s.renderPortal(w, r, http.StatusUnprocessableEntity, func(d *portalData) { d.Set, d.Error = set, err.Error() })
 		return
@@ -362,6 +370,9 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	state := "fermé"
 	if set.Open {
 		state = "ouvert"
+	}
+	if set.SecondFactor {
+		state += ", double authentification obligatoire"
 	}
 	err = s.audited(ctx, viewerOf(r).Name(), "portal.settings", "portal", state+", "+set.PublicURL, func() error { return ts.SavePortalSettings(ctx, set) })
 	if err != nil {

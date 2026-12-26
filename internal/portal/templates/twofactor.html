@@ -1,5 +1,6 @@
 {{define "content"}}{{$csrf := .CSRF}}{{$email := .Account.Email}}{{with .Data}}
 {{template "problem" .Error}}
+{{if .Required}}<div class="banner banner-warn">{{icon "shield"}}<div>{{t "La double authentification est obligatoire sur cet espace."}} {{t "Activez-la pour ouvrir les autres pages."}}</div></div>{{end}}
 <div class="grid grid-1-1">
 <section class="card">
   <div class="card-head"><h2>{{t "1. Ajoutez ce compte à votre application"}}</h2></div>

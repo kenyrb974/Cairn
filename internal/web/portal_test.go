@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -22,6 +23,27 @@ const (
 	bobPage   = "/facturation/clients/clientxcms:main:2"
 	portalSet = "/systeme/espace-client"
 )
+
+// Asking for a second factor needs the key the portal seals it with.
+func TestPortalSecondFactorRequired(t *testing.T) {
+	s, st, _, h := liveServer(t)
+	boss := &browser{t: t, h: h}
+	boss.login("keny", testPassword)
+	form := url.Values{"title": {"T"}, "second_factor": {"1"}}
+	s.PortalBox = nil
+	if res, _ := boss.post(portalSet, portalSet, form); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("without a key: %d", res.StatusCode)
+	}
+	s.PortalBox = &secret.Box{Path: filepath.Join(t.TempDir(), "portal.key")}
+	boss.post(portalSet, portalSet, form)
+	if set, _ := st.PortalSettings(context.Background()); !set.SecondFactor || s.PortalBox.Ready() != nil {
+		t.Errorf("not required, or no key made: %+v", set)
+	}
+	boss.post(portalSet, portalSet, url.Values{"title": {"T"}})
+	if set, _ := st.PortalSettings(context.Background()); set.SecondFactor {
+		t.Error("cannot be turned off")
+	}
+}
 
 func TestPortalSettings(t *testing.T) {
 	s, st, _, h := liveServer(t)
