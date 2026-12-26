@@ -48,6 +48,7 @@ type apiService struct {
 }
 
 type apiBackup struct {
+	ID        string    `json:"id,omitempty"` // "" when only the hoster can use it
 	Service   string    `json:"service"`
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"created_at"`
@@ -131,7 +132,7 @@ func (s *Server) api() http.Handler {
 		out := []apiBackup{}
 		for _, sv := range c.view.Services {
 			for _, b := range sv.Backups.List {
-				out = append(out, apiBackup{sv.ID, b.Name, b.At, b.Size, string(b.Status), b.Verified})
+				out = append(out, apiBackup{b.ID, sv.ID, b.Name, b.At, b.Size, string(b.Status), b.Verified})
 			}
 		}
 		reply(w, c, out)

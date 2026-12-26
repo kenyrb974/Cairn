@@ -17,3 +17,8 @@
 {{define "problem"}}{{with say .}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}{{end}}
 
 {{define "noticeText"}}{{if .URL}}<a href="{{.URL}}">{{say .Text}}</a>{{else}}{{say .Text}}{{end}}{{end}}
+
+{{define "backupState"}}{{if eq .Verified "failed"}}<span class="badge badge-bad">{{t "Contrôle échoué"}}</span>{{else if eq .Status "failed"}}<span class="badge badge-bad">{{t "Échouée"}}</span>{{else if eq .Status "running"}}<span class="badge badge-info">{{t "En cours"}}</span>{{else if eq .Verified "ok"}}<span class="badge badge-ok">{{t "Réussie et contrôlée"}}</span>{{else}}<span class="badge badge-ok">{{t "Réussie"}}</span>{{end}}{{end}}
+
+{{define "backupNow"}}{{if .Busy}}<div class="banner banner-info inline" role="status">{{icon "clock"}}<div>{{if eq .Form "backup.create"}}{{t "Sauvegarde en cours."}}{{else if eq .Form "backup.restore"}}{{t "Restauration en cours : le serveur s'arrête, puis repart s'il tournait."}}{{else}}{{t "Téléchargement en préparation."}}{{end}} <a href="{{.Page}}">{{t "Actualiser"}}</a></div></div>
+{{else}}{{with .Last}}<div class="banner banner-{{.Tone}} inline" role="status">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>{{say .Text}}<span class="sub">{{datetime $.At}}</span>{{with $.Link}}<div class="toolbar"><a class="btn" href="{{.}}" rel="noopener noreferrer">{{icon "download"}}{{t "Télécharger le fichier"}}</a></div>{{end}}</div></div>{{end}}{{end}}{{end}}

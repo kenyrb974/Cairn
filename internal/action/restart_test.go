@@ -41,7 +41,7 @@ func TestRestart(t *testing.T) {
 		"old answer kept, stops, starts":     {[]core.PowerState{old, old, st("stopping", time.Hour), st("offline", 0), st("starting", time.Second)}, nil, nil, store.StepDone},
 		"already running again":              {[]core.PowerState{old, st("running", time.Second)}, nil, nil, store.StepDone},
 		"was off":                            {[]core.PowerState{st("offline", 0), st("offline", 0), st("running", 0)}, nil, nil, store.StepDone},
-		"never comes back":                   {[]core.PowerState{old, st("offline", 0)}, nil, ErrNotSeen, store.StepUnknown},
+		"never comes back":                   {[]core.PowerState{old, st("offline", 0)}, nil, ErrDown, store.StepUnknown},
 		"crashes just after":                 {[]core.PowerState{old, st("starting", time.Second), st("running", 2*time.Second), st("offline", 0)}, nil, ErrStopped, store.StepUnknown},
 		"nothing changes":                    {[]core.PowerState{old, st("running", time.Hour+time.Second)}, nil, ErrNotSeen, store.StepUnknown},
 		"answer lost, restarted":             {[]core.PowerState{old, st("running", time.Second)}, cut, nil, store.StepDone},

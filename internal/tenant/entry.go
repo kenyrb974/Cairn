@@ -24,6 +24,11 @@ type Entry struct {
 	Account string `bson:"account,omitempty"`
 	Access  string `bson:"access,omitempty"`
 	Service string `bson:"service,omitempty"` // Service.ID
+	Backup  string `bson:"backup,omitempty"`  // Backup.ID, to restore or download
+	// Link opens the files to whoever holds it, until LinkUntil: it is shown
+	// to Account only.
+	Link      string     `bson:"link,omitempty"`
+	LinkUntil *time.Time `bson:"link_until,omitempty"`
 
 	Message string            `bson:"message,omitempty"`
 	Tone    string            `bson:"tone,omitempty"`
@@ -50,54 +55,110 @@ const (
 
 // Over says whether an answer is still to come.
 func (e Entry) Over(now time.Time) bool {
-	return e.State == EntryDone || e.State == EntryFailed || now.Sub(e.CreatedAt) > EntryPatience+time.Minute
+	limit := EntryPatience + time.Minute
+	if e.Extension == "" && e.State == EntryRunning {
+		limit += Actions[e.Form].Takes
+	}
+	return e.State == EntryDone || e.State == EntryFailed || now.Sub(e.CreatedAt) > limit
 }
 
-// ActionRestart restarts the server of a service. The hoster allows it
-// (Settings.Restart), and the owner of the account to each collaborator
-// (SecRestart).
+// What a customer does by themselves. The hoster allows each action
+// (Settings), and the owner of the account to each collaborator (Section).
 const (
-	ActionRestart = "server.restart"
-
-	restartPause   = 5 * time.Minute // for one service
-	restartsAnHour = 10              // for one customer
+	ActionRestart  = "server.restart"
+	ActionBackup   = "backup.create"
+	ActionRestore  = "backup.restore"
+	ActionDownload = "backup.download"
 )
 
+type Action struct {
+	Section string
+	Allowed func(Settings) bool
+	Pause   time.Duration // for one service
+	AnHour  int           // for one customer
+	Takes   time.Duration // at most, once the console took it
+	Refused string        // what the customer reads when nothing was tried
+	Again   error         // before Pause is over
+	Often   error         // more than AnHour
+}
+
+var Actions = map[string]Action{
+	ActionRestart:  {SecRestart, func(s Settings) bool { return s.Restart }, 5 * time.Minute, 10, 0, RestartRefused, ErrTooSoon, ErrTooOften},
+	ActionBackup:   {SecBackupMake, func(s Settings) bool { return s.BackupMake }, 10 * time.Minute, 5, LongAction, BackupRefused, ErrBackupSoon, ErrBackupOften},
+	ActionRestore:  {SecBackupRestore, func(s Settings) bool { return s.BackupRestore }, 5 * time.Minute, 5, LongAction, BackupRefused, ErrBackupSoon, ErrBackupOften},
+	ActionDownload: {SecBackupDownload, func(s Settings) bool { return s.BackupDownload }, 0, 20, 0, BackupRefused, ErrBackupSoon, ErrBackupOften},
+}
+
+// LongAction: hundreds of gigabytes take hours.
+const LongAction = 12 * time.Hour
+
 var (
-	ErrTooSoon  = errors.New("Ce serveur vient d'être redémarré, ou va l'être. Attendez cinq minutes")
-	ErrTooOften = errors.New("Trop de redémarrages en une heure. Attendez un peu, puis recommencez")
+	ErrTooSoon     = errors.New("Ce serveur vient d'être redémarré, ou va l'être. Attendez cinq minutes")
+	ErrTooOften    = errors.New("Trop de redémarrages en une heure. Attendez un peu, puis recommencez")
+	ErrBackupSoon  = errors.New("Une demande sur les sauvegardes de ce serveur est récente ou en cours. Attendez dix minutes")
+	ErrBackupOften = errors.New("Trop de demandes sur vos sauvegardes en une heure. Attendez un peu, puis recommencez")
 )
 
 // What the customer reads of an action, translated by the portal.
 const (
 	RestartSeen    = "Votre serveur a redémarré."
 	RestartNotSeen = "Redémarrage demandé. Votre serveur peut mettre quelques minutes à revenir."
+	RestartDown    = "Votre serveur s'est arrêté et n'est pas reparti pour l'instant. Regardez sa console dans le panneau, ou contactez-nous."
 	RestartStopped = "Votre serveur a redémarré, puis s'est arrêté. Regardez sa console dans le panneau, ou contactez-nous."
 	RestartFailed  = "Le redémarrage n'a pas pu être fait. Contactez-nous si cela continue."
 	RestartRefused = "Ce serveur ne peut pas être redémarré pour le moment."
+
+	BackupMade    = "Sauvegarde terminée. Elle rejoint la liste à sa prochaine mise à jour."
+	BackupFull    = "Votre serveur a déjà toutes les sauvegardes permises. Supprimez-en une dans son panneau, puis recommencez."
+	BackupFailed  = "La sauvegarde n'a pas pu être faite. Contactez-nous si cela continue."
+	BackupUnsure  = "La sauvegarde a été demandée, mais nous n'avons pas vu sa fin. Regardez la liste plus tard avant de recommencer."
+	BackupRefused = "Cette action n'est pas possible pour le moment sur ce serveur."
+	BackupGone    = "Cette sauvegarde n'existe plus."
+	BackupLink    = "Votre téléchargement est prêt. Le lien ne marche que quelques minutes."
+	BackupNoLink  = "Le téléchargement n'a pas pu être préparé. Contactez-nous si cela continue."
+	RestoreDone   = "Sauvegarde restaurée : les fichiers du serveur sont ceux de ce jour-là."
+	RestoreOff    = "Sauvegarde restaurée. Le serveur était arrêté, et l'est toujours : démarrez-le depuis son panneau."
+	RestoreNotUp  = "Sauvegarde restaurée, mais le serveur n'est pas reparti, ou pas encore. Regardez-le dans son panneau, ou contactez-nous."
+	RestoreFailed = "La restauration n'a pas été faite : rien n'a changé. Contactez-nous si cela continue."
+	RestoreBroken = "La restauration a échoué en route : des fichiers peuvent manquer. Contactez-nous, ou restaurez une autre sauvegarde."
+	RestoreUnsure = "La restauration a commencé, mais nous n'avons pas vu sa fin. Contactez-nous avant de recommencer."
 )
 
-// CanRestart: what is suspended or ended is not started again by its customer.
-func (s Service) CanRestart() bool {
+// CanAct: what is suspended or ended is left to the hoster.
+func (s Service) CanAct() bool {
 	return s.Status == core.StatusActive && s.Server != nil && !s.Server.Suspended
 }
 
-// MayRestart checks a new restart against the actions of the last day. The
-// console gives its own entry, and counts only what it took before.
-func MayRestart(day []Entry, own, service string, now time.Time) error {
-	n := 0
+// untried: the panel was asked for nothing.
+func (e Entry) untried() bool {
+	return e.Message != "" && (e.Message == Actions[e.Form].Refused || e.Message == BackupFull || e.Message == BackupGone)
+}
+
+// MayAct checks a new action against those of the last day. The console
+// gives own, its own entry, and counts only what it took before.
+func MayAct(day []Entry, own, action, service string, now time.Time) error {
+	a, n := Actions[action], 0
 	for _, e := range day {
-		if e.ID == own || own != "" && e.State == EntryWaiting || e.Form != ActionRestart || e.Message == RestartRefused {
+		if e.ID == own || own != "" && e.State == EntryWaiting || e.untried() {
 			continue
 		}
-		if age := now.Sub(e.CreatedAt); age < time.Hour {
-			if n++; e.Service == service && age < restartPause {
-				return ErrTooSoon
-			}
+		// One at a time on the backups of a server.
+		if e.Service == service && e.Form != action && e.Form != ActionRestart && action != ActionRestart && action != ActionDownload && !e.Over(now) {
+			return a.Again
+		}
+		if e.Form != action {
+			continue
+		}
+		age := now.Sub(e.CreatedAt)
+		if e.Service == service && (age < a.Pause || a.Takes > 0 && !e.Over(now)) {
+			return a.Again
+		}
+		if age < time.Hour {
+			n++
 		}
 	}
-	if n >= restartsAnHour {
-		return ErrTooOften
+	if n >= a.AnHour {
+		return a.Often
 	}
 	return nil
 }

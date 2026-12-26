@@ -1,0 +1,83 @@
+package pterodactyl
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/httpx"
+)
+
+// The panel gives the same state after a restore that failed: only the
+// activity of the server tells. Events as Pterodactyl 1.15 writes them.
+func TestRestoreIsConfirmed(t *testing.T) {
+	event := func(name string, sec int) string {
+		return fmt.Sprintf(`{"attributes":{"event":%q,"timestamp":"2026-12-26T10:00:%02d+00:00"}}`, name, sec)
+	}
+	const start, done, failed = "server:backup.restore", "server:backup.restore-complete", "server.backup.restore-failed"
+	for name, c := range map[string]struct {
+		events string
+		code   int
+		want   error
+	}{
+		"done":                        {event(done, 9) + "," + event(start, 5), 200, nil},
+		"done in the same second":     {event(start, 5) + "," + event(done, 5), 200, nil},
+		"failed":                      {event(failed, 9) + "," + event(start, 5), 200, core.ErrFailedThere},
+		"only the one before is told": {event(start, 9) + "," + event(done, 5) + "," + event(start, 1), 200, core.ErrUnconfirmed},
+		"nothing":                     {"", 200, core.ErrUnconfirmed},
+		"not allowed to read it":      {"", 403, core.ErrUnconfirmed},
+	} {
+		reads := 0
+		mux := http.NewServeMux()
+		mux.HandleFunc("POST /api/client/servers/u/backups/b/restore", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+		mux.HandleFunc("GET /api/client/servers/u", func(w http.ResponseWriter, _ *http.Request) {
+			switch reads++; reads {
+			case 1:
+				_, _ = w.Write([]byte(`{"attributes":{"status":"restoring_backup"}}`))
+			case 2: // busy for a moment
+				w.WriteHeader(http.StatusForbidden)
+			default:
+				_, _ = w.Write([]byte(`{"attributes":{"status":null}}`))
+			}
+		})
+		mux.HandleFunc("GET /api/client/servers/u/activity", func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("sort") != "-timestamp" || r.URL.Query().Get("filter[event]") != "backup.restore" {
+				t.Errorf("asked for %s", r.URL)
+			}
+			w.WriteHeader(c.code)
+			_, _ = w.Write([]byte(`{"data":[` + c.events + `]}`))
+		})
+		srv := httptest.NewServer(mux)
+		if err := fakePlace(srv.URL).RestoreSnapshot(t.Context(), "b"); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+		srv.Close()
+	}
+}
+
+func fakePlace(base string) *place {
+	c := &httpx.Client{HTTP: http.DefaultClient}
+	return &place{a: &Adapter{baseURL: base, power: c}, srv: core.Server{UUID: "u"}, slow: c, raw: http.DefaultClient, wait: time.Millisecond}
+}
+
+func TestSnapshotURL(t *testing.T) {
+	for given, ok := range map[string]bool{
+		"https://node.example.net:8080/download/backup?token=x": true,
+		"javascript:alert(1)":            false,
+		"//node.example.net/x":           false,
+		"https://a:b@node.example.net/x": false,
+		"":                               false,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = fmt.Fprintf(w, `{"attributes":{"url":%q}}`, given)
+		}))
+		if got, err := fakePlace(srv.URL).SnapshotURL(t.Context(), "b"); (err == nil) != ok || ok && got != given {
+			t.Errorf("%q: %q, %v", given, got, err)
+		}
+		srv.Close()
+	}
+}

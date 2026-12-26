@@ -140,14 +140,14 @@ func (p *place) Snapshot(ctx context.Context, name string) (string, error) {
 	}
 	for b.Attributes.CompletedAt == nil {
 		if err := p.pause(ctx); err != nil {
-			return "", err
+			return id, fmt.Errorf("%w: %w", core.ErrAccepted, err)
 		}
-		if err := p.a.power.GetJSON(ctx, p.url("/backups/"+url.PathEscape(id)), &b); err != nil {
-			return "", err
+		if err := p.follow(ctx, "/backups/"+url.PathEscape(id), &b); err != nil {
+			return id, err
 		}
 	}
 	if !b.Attributes.IsSuccessful {
-		return "", errors.New("la sauvegarde a échoué sur le panel")
+		return "", fmt.Errorf("la sauvegarde a échoué sur le panel (%w)", core.ErrFailedThere)
 	}
 	return id, nil
 }
@@ -158,6 +158,23 @@ func (p *place) pause(ctx context.Context) error {
 		return ctx.Err()
 	case <-time.After(p.wait):
 		return nil
+	}
+}
+
+// follow reads how far the panel is. It may answer badly for a while without
+// having stopped the work.
+func (p *place) follow(ctx context.Context, path string, out any) error {
+	for missed := 0; ; missed++ {
+		err := p.a.power.GetJSON(ctx, p.url(path), out)
+		if err == nil {
+			return nil
+		}
+		if missed == 4 {
+			return fmt.Errorf("%w: %w", core.ErrAccepted, err)
+		}
+		if perr := p.pause(ctx); perr != nil {
+			return fmt.Errorf("%w: %w", core.ErrAccepted, perr)
+		}
 	}
 }
 
@@ -196,14 +213,29 @@ func (p *place) send(req *http.Request, what string) (*http.Response, error) {
 	return resp, nil
 }
 
-func (p *place) OpenSnapshot(ctx context.Context, id string) (io.ReadCloser, error) {
+var errBackupURL = errors.New("the panel gave an invalid address for the backup")
+
+// SnapshotURL: signed by the panel, for this backup only, 15 minutes at most.
+func (p *place) SnapshotURL(ctx context.Context, id string) (string, error) {
 	var to signed
 	if err := p.a.power.GetJSON(ctx, p.url("/backups/"+url.PathEscape(id)+"/download"), &to); err != nil {
+		return "", err
+	}
+	u, err := url.Parse(to.Attributes.URL)
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || u.User != nil {
+		return "", errBackupURL
+	}
+	return u.String(), nil
+}
+
+func (p *place) OpenSnapshot(ctx context.Context, id string) (io.ReadCloser, error) {
+	to, err := p.SnapshotURL(ctx, id)
+	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, to.Attributes.URL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, to, nil)
 	if err != nil {
-		return nil, errors.New("the panel gave an invalid address for the backup")
+		return nil, errBackupURL
 	}
 	// The archive is wanted as it is, not unpacked on the way.
 	req.Header.Set("Accept-Encoding", "identity")
@@ -235,16 +267,53 @@ func (p *place) RestoreSnapshot(ctx context.Context, id string) error {
 	}
 	for {
 		if err := p.pause(ctx); err != nil {
-			return err
+			return fmt.Errorf("%w: %w", core.ErrAccepted, err)
 		}
 		var info placeInfo
-		if err := p.a.power.GetJSON(ctx, p.url(""), &info); err != nil {
+		if err := p.follow(ctx, "", &info); err != nil {
 			return err
 		}
 		if s := info.Attributes.Status; s == nil || *s != "restoring_backup" {
-			return nil
+			return p.restored(ctx)
 		}
 	}
+}
+
+// restored reads in the activity of the server how the last restore ended:
+// its state is the same after a failure.
+func (p *place) restored(ctx context.Context) error {
+	var out struct {
+		Data []struct {
+			Attributes struct {
+				Event string    `json:"event"`
+				At    time.Time `json:"timestamp"`
+			} `json:"attributes"`
+		} `json:"data"`
+	}
+	q := url.Values{"filter[event]": {"backup.restore"}, "sort": {"-timestamp"}, "per_page": {"20"}}
+	if err := p.a.power.GetJSON(ctx, p.url("/activity?"+q.Encode()), &out); err != nil {
+		return fmt.Errorf("%w: %w", core.ErrUnconfirmed, err)
+	}
+	// Two events of the same second come in any order.
+	var began time.Time
+	for _, e := range out.Data {
+		if e.Attributes.Event == "server:backup.restore" && e.Attributes.At.After(began) {
+			began = e.Attributes.At
+		}
+	}
+	end := core.ErrUnconfirmed
+	for _, e := range out.Data {
+		if began.IsZero() || e.Attributes.At.Before(began) {
+			continue
+		}
+		switch {
+		case strings.HasSuffix(e.Attributes.Event, "backup.restore-failed"):
+			return fmt.Errorf("la restauration a échoué sur le panel, des fichiers peuvent manquer (%w)", core.ErrFailedThere)
+		case strings.HasSuffix(e.Attributes.Event, "backup.restore-complete"):
+			end = nil
+		}
+	}
+	return end
 }
 
 func (p *place) Unpack(ctx context.Context, size int64, r io.Reader) error {

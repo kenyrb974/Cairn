@@ -64,7 +64,7 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | Mes services | État, échéance, formule, adresses publiques, noms de domaine | Machines, identifiants internes, adresses privées |
 | Redémarrer un serveur | Sur la page du service, avec le résultat ([plus bas](#redémarrer-un-serveur)) | Titulaire, et collaborateurs à qui il en donne le droit ; seulement si tu l'as permis |
 | Mes statistiques | Services actifs, échéances, sauvegardes ; processeur, mémoire, disque et réseau de ses serveurs, sur 24 heures ou 7 jours ([plus bas](#mesures-des-serveurs)) | Joueurs : Cairn ne les mesure pas, la page le dit |
-| Mes sauvegardes | Liste, résultat, retard | Lieu de stockage ; ni restauration, ni téléchargement |
+| Mes sauvegardes | Liste, résultat, retard ; créer, télécharger et restaurer si tu l'as permis ([plus bas](#sauvegardes-en-libre-service)) | Lieu de stockage |
 | Mes protections | Nom masqué derrière Cloudflare ou adresse visible, sauvegardes à jour | Attaques : Cairn ne les mesure pas, la page le dit |
 | Mes collaborateurs | Inviter, limiter à des pages, des services ou une durée, retirer | Réservée au titulaire |
 | Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Réservées au titulaire ; rien si aucune extension n'en propose |
@@ -93,6 +93,22 @@ Désactivé au départ : coche « Laisser les clients redémarrer leurs serveurs
 - Une fois toutes les cinq minutes par service, dix fois par heure par client.
 - Un collaborateur déjà invité ne reçoit pas ce droit : le titulaire l'invite de nouveau en cochant « Redémarrer les serveurs ».
 - Une demande que la console n'a pas prise en dix minutes est abandonnée. Interrompue en route, elle n'est jamais refaite toute seule.
+
+## Sauvegardes en libre-service
+
+Trois cases dans Réglages › Espace client, décochées au départ : laisser les clients **sauvegarder** leurs serveurs, **télécharger** leurs
+sauvegardes, les **restaurer**. Il faut la clé client du panel, comme pour un redémarrage, et une source `pterodactyl-backups` ou
+`pelican-backups` ([BACKUPS.md](BACKUPS.md)) pour que la liste soit remplie. Les mêmes contrôles s'appliquent : la console relit tout avant d'agir.
+
+- **Créer** : le panel garde la sauvegarde, et sa limite par serveur s'applique. Une toutes les dix minutes par service, cinq par heure par
+  client. Elle rejoint la liste au prochain inventaire.
+- **Télécharger** : le panel donne un lien signé, pour ce fichier seulement. L'espace client ne le montre qu'à la personne qui l'a demandé,
+  pendant quatre minutes. Il mène à la machine du serveur ou au stockage S3 : le client doit pouvoir les joindre, et il en voit le nom.
+- **Restaurer** : après une case à cocher. Tous les fichiers sont remplacés, le serveur s'arrête, puis Cairn le redémarre s'il tournait.
+  Cairn lit dans l'activité du panel si la restauration a réussi ; quand il ne peut pas le savoir, il le dit.
+- Seules les sauvegardes du panel, réussies, peuvent être téléchargées ou restaurées. Celles d'un stockage à part restent en lecture.
+- Trois droits séparés pour un collaborateur ou un jeton : créer, restaurer, télécharger. Télécharger donne tous les fichiers du serveur,
+  mots de passe compris.
 
 ## Céder un service
 
@@ -311,10 +327,13 @@ curl -H "Authorization: Bearer cairnc_..." https://clients.example.com/api/v1/se
 | `GET /api/v1/services`, `GET /api/v1/services/{id}` | Services |
 | `GET /api/v1/statistics` | Statistiques |
 | `GET /api/v1/services/{id}/usage?period=24h` ou `7d` | Statistiques |
-| `GET /api/v1/backups` | Sauvegardes |
+| `GET /api/v1/backups` | Sauvegardes. `id` est absent quand le client ne peut rien faire de la sauvegarde |
 | `GET /api/v1/protections` | Protections |
 | `GET /api/v1/notifications` | Tous, limité à ce que le jeton ouvre. Sans `at` quand la date est inconnue |
 | `POST /api/v1/services/{id}/restart` | Redémarrer les serveurs, si tu l'as permis |
+| `POST /api/v1/services/{id}/backups` | Créer des sauvegardes, si tu l'as permis |
+| `POST /api/v1/services/{id}/backups/{sauvegarde}/download` | Télécharger des sauvegardes, si tu l'as permis. L'action donne ensuite `url` et `url_until` |
+| `POST /api/v1/services/{id}/backups/{sauvegarde}/restore` | Restaurer des sauvegardes, si tu l'as permis. Envoie `{"confirm": true}` |
 | `GET /api/v1/pages`, `GET /api/v1/pages/{extension}` | Pages supplémentaires, jeton du titulaire seulement |
 | `POST /api/v1/pages/{extension}/forms/{formulaire}` | Pages supplémentaires, jeton du titulaire seulement |
 | `GET /api/v1/actions/{id}` | Celui de l'action demandée. Gardée 24 heures |

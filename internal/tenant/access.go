@@ -30,11 +30,27 @@ const (
 	SecStatistics  = "statistics"
 	SecBackups     = "backups"
 	SecProtections = "protections"
-	SecRestart     = "restart" // acts: see ActionRestart
+	SecRestart     = "restart" // acts: see Actions, and those of the backups
 	SecPages       = "pages"   // of extensions, through the API; an owner has them all
 )
 
-var Sections = []string{SecServices, SecStatistics, SecBackups, SecProtections, SecRestart}
+const (
+	SecBackupMake     = "backups.create"
+	SecBackupRestore  = "backups.restore"
+	SecBackupDownload = "backups.download"
+)
+
+var Sections = []string{SecServices, SecStatistics, SecBackups, SecProtections, SecRestart, SecBackupMake, SecBackupRestore, SecBackupDownload}
+
+// Lets says whether the hoster lets customers use a section at all.
+func (s Settings) Lets(section string) bool {
+	for _, a := range Actions {
+		if a.Section == section {
+			return a.Allowed(s)
+		}
+	}
+	return true
+}
 
 // Account signs in to the portal. It gives nothing by itself: see Access.
 type Account struct {
@@ -285,6 +301,10 @@ type Settings struct {
 	Handovers bool `bson:"handovers,omitempty"`
 	// Restart lets the customers restart their servers: see ActionRestart.
 	Restart bool `bson:"restart,omitempty"`
+	// What the customers do of the backups their panel keeps.
+	BackupMake     bool `bson:"backup_make,omitempty"`
+	BackupRestore  bool `bson:"backup_restore,omitempty"`
+	BackupDownload bool `bson:"backup_download,omitempty"`
 	// SecondFactor asks every account that signs in by password to have one.
 	// An external sign-in follows the rules of its provider.
 	SecondFactor bool `bson:"second_factor,omitempty"`

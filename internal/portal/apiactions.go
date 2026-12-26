@@ -21,9 +21,12 @@ import (
 
 type apiAction struct {
 	ID        string            `json:"id"`
-	Kind      string            `json:"kind"`  // restart, or form
+	Kind      string            `json:"kind"`  // restart, backup, restore, download, or form
 	State     string            `json:"state"` // waiting, running, done, failed
 	Service   string            `json:"service,omitempty"`
+	Backup    string            `json:"backup,omitempty"`
+	URL       string            `json:"url,omitempty"` // of a download
+	URLUntil  *time.Time        `json:"url_until,omitempty"`
 	Page      string            `json:"page,omitempty"`
 	Form      string            `json:"form,omitempty"`
 	Message   string            `json:"message,omitempty"`
@@ -44,6 +47,13 @@ type apiPage struct {
 
 func (s *Server) apiActions(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/services/{id}/restart", s.token(tenant.SecRestart, s.apiRestart))
+	mux.Handle("POST /api/v1/services/{id}/backups", s.token(tenant.SecBackupMake, func(w http.ResponseWriter, r *http.Request, c *apiCall) { s.apiBackupAct(w, r, c, tenant.ActionBackup) }))
+	mux.Handle("POST /api/v1/services/{id}/backups/{backup}/restore", s.token(tenant.SecBackupRestore, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
+		s.apiBackupAct(w, r, c, tenant.ActionRestore)
+	}))
+	mux.Handle("POST /api/v1/services/{id}/backups/{backup}/download", s.token(tenant.SecBackupDownload, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
+		s.apiBackupAct(w, r, c, tenant.ActionDownload)
+	}))
 	mux.Handle("GET /api/v1/actions/{id}", s.token("", s.apiActionGet))
 	mux.Handle("GET /api/v1/pages", s.token(tenant.SecPages, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
 		out := []apiPage{}
@@ -80,14 +90,43 @@ func (s *Server) apiRestart(w http.ResponseWriter, r *http.Request, c *apiCall) 
 		refuse(w, http.StatusNotFound, "not_found", "unknown service")
 		return
 	}
-	e, code, err := s.sendRestart(r, c.set, c.full, sv, c.by())
+	s.apiSend(w, r, c, tenant.ActionRestart, sv, "")
+}
+
+func (s *Server) apiBackupAct(w http.ResponseWriter, r *http.Request, c *apiCall, action string) {
+	sv, ok := c.view.Service(r.PathValue("id"))
+	if !ok {
+		refuse(w, http.StatusNotFound, "not_found", "unknown service")
+		return
+	}
+	id := r.PathValue("backup")
+	if action != tenant.ActionBackup {
+		if _, ok := sv.Backup(id); !ok {
+			refuse(w, http.StatusNotFound, "not_found", "unknown backup, or not one the panel can give back")
+			return
+		}
+	}
+	if action == tenant.ActionRestore {
+		var in struct {
+			Confirm bool `json:"confirm"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in); err != nil || !in.Confirm {
+			refuse(w, http.StatusUnprocessableEntity, "not_confirmed", `the files of the server will be replaced: send {"confirm": true}`)
+			return
+		}
+	}
+	s.apiSend(w, r, c, action, sv, id)
+}
+
+func (s *Server) apiSend(w http.ResponseWriter, r *http.Request, c *apiCall, action string, sv tenant.Service, backup string) {
+	e, code, err := s.sendAction(r, c.set, c.full, action, sv, backup, c.by())
 	switch {
 	case code == http.StatusConflict:
-		refuse(w, code, "not_available", "this server cannot be restarted: not allowed here, suspended, or no server")
-	case errors.Is(err, tenant.ErrTooSoon):
-		refuse(w, code, "too_soon", "this server was restarted less than five minutes ago")
+		refuse(w, code, "not_available", "not possible on this server: not allowed here, suspended, or no server")
+	case errors.Is(err, tenant.Actions[action].Again):
+		refuse(w, code, "too_soon", "done a moment ago on this server, or still going on")
 	case code == http.StatusTooManyRequests:
-		refuse(w, code, "rate_limited", "too many restarts in an hour")
+		refuse(w, code, "rate_limited", "too many times in an hour")
 	case code != 0:
 		refuse(w, code, "unavailable", "try again later")
 	default:
@@ -97,7 +136,7 @@ func (s *Server) apiRestart(w http.ResponseWriter, r *http.Request, c *apiCall) 
 
 func (s *Server) accepted(w http.ResponseWriter, r *http.Request, c *apiCall, e tenant.Entry) {
 	w.Header().Set("Location", "/api/v1/actions/"+e.ID)
-	answer(w, http.StatusAccepted, c, s.toAction(r, e))
+	answer(w, http.StatusAccepted, c, s.toAction(r, c, e))
 }
 
 func (s *Server) apiActionGet(w http.ResponseWriter, r *http.Request, c *apiCall) {
@@ -111,7 +150,7 @@ func (s *Server) apiActionGet(w http.ResponseWriter, r *http.Request, c *apiCall
 		refuse(w, http.StatusNotFound, "not_found", "unknown action, or older than a day")
 		return
 	}
-	reply(w, c, s.toAction(r, e))
+	reply(w, c, s.toAction(r, c, e))
 }
 
 // follows: of this customer, and of the kind and the service this token opens.
@@ -123,11 +162,13 @@ func (c *apiCall) follows(e tenant.Entry) bool {
 		return c.full.Owner && c.access.Can(tenant.SecPages)
 	}
 	_, ok := c.view.Service(e.Service)
-	return ok && c.access.Can(tenant.SecRestart)
+	return ok && c.access.Can(tenant.Actions[e.Form].Section)
 }
 
-func (s *Server) toAction(r *http.Request, e tenant.Entry) apiAction {
-	out := apiAction{ID: e.ID, Kind: "restart", State: e.State, Service: e.Service, CreatedAt: e.CreatedAt, EndedAt: e.EndedAt}
+var apiKinds = map[string]string{tenant.ActionRestart: "restart", tenant.ActionBackup: "backup", tenant.ActionRestore: "restore", tenant.ActionDownload: "download"}
+
+func (s *Server) toAction(r *http.Request, c *apiCall, e tenant.Entry) apiAction {
+	out := apiAction{ID: e.ID, Kind: apiKinds[e.Form], State: e.State, Service: e.Service, Backup: e.Backup, CreatedAt: e.CreatedAt, EndedAt: e.EndedAt}
 	if e.Extension != "" {
 		out.Kind, out.Page, out.Form = "form", e.Extension, e.Form
 	}
@@ -139,6 +180,9 @@ func (s *Server) toAction(r *http.Request, e tenant.Entry) apiAction {
 	}
 	if e.Extension == "" {
 		out.Message = s.say(s.langOf(r), actionResult(e).Text)
+		if out.URL = s.linkOf(e, c.full.Account); out.URL != "" {
+			out.URLUntil = e.LinkUntil
+		}
 		return out
 	}
 	d := extensionData{Errors: map[string]msg{}}

@@ -50,8 +50,9 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P2 | Distribution : pages visibles et raccourcis du menu : fait. Connexion externe : elle se règle sur chaque installation, car elle a besoin d'un secret | |
 | P2 | Tâches longues : file, progression, reprise, annulation, historique : fait, utilisé par l'import des paiements et les sauvegardes de Cairn lancées à la main | |
 | P2 | Budget de jetons et journal de consommation de l'assistant IA : fait, à essayer avec un vrai fournisseur | Une clé de test |
-| P2 | Redémarrage par le client et API client qui agit, avec un droit à part : fait, testé automatiquement et avec les données de démonstration, à essayer sur un vrai panel | Un panel de test |
-| P2 | Processeur, mémoire, disque et réseau de ses serveurs montrés au client, page et API : fait, testé automatiquement et avec les données de démonstration, à essayer sur un vrai panel | Un panel de test |
+| P2 | Redémarrage par le client et API client qui agit, avec un droit à part : fait, page essayée sur un vrai Pterodactyl jetable, y compris avec un serveur qui retombe | |
+| P2 | Processeur, mémoire, disque et réseau de ses serveurs montrés au client, page et API : fait, page essayée sur un vrai Pterodactyl jetable | |
+| P2 | Sauvegardes en libre-service : création, téléchargement et restauration par le client, avec trois droits à part ([PORTAL.md](PORTAL.md#sauvegardes-en-libre-service)) : fait, pages essayées sur un vrai Pterodactyl jetable. Pelican et stockage S3 : jamais essayés | Un Pelican de test |
 | **P3. Transferts et automatisation** | Transfert des fichiers entre deux serveurs Pterodactyl : fait et essayé sur un vrai panel jetable ([TRANSFERTS.md](TRANSFERTS.md)). Import depuis un autre hébergeur (panel ou archive) : fait. Bases de données : seulement comptées, le panel ne donne pas leur contenu. Import demandé par un client depuis son espace : fait. Export d'un serveur en archive : fait, à essayer sur un vrai panel | |
 | P3 | Procédures d'intervention, étape par étape, reliées aux anomalies, avec l'historique de chaque suivi ([PROCEDURES.md](PROCEDURES.md)) : fait | Aucune |
 | P3 | Automatisations dessinées en blocs, qui peuvent ouvrir une procédure ([AUTOMATIONS.md](AUTOMATIONS.md)) : fait. Aucune automatisation n'agit sur un serveur ou un client | Aucune |

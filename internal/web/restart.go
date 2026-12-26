@@ -32,6 +32,8 @@ func restartErrorFR(err error) string {
 		return "Cairn ne sait pas redémarrer les serveurs de cette source."
 	case errors.Is(err, action.ErrNotSeen):
 		return "Redémarrage demandé, mais pas encore visible. Un serveur peut mettre plusieurs minutes à s'arrêter : regarde-le sur le panel avant de recommencer."
+	case errors.Is(err, action.ErrDown):
+		return "Le serveur s'est arrêté et n'est pas reparti pour l'instant : sa console, sur le panel, dit pourquoi."
 	case errors.Is(err, action.ErrStopped):
 		return "Le serveur a redémarré, puis s'est arrêté tout seul : sa console, sur le panel, dit pourquoi."
 	case errors.Is(err, action.ErrUnknownOutcome):
@@ -48,7 +50,7 @@ func restartErrorFR(err error) string {
 
 // unsure: the order was sent, and Cairn did not see a server that stays up.
 func unsure(err error) bool {
-	return errors.Is(err, action.ErrNotSeen) || errors.Is(err, action.ErrStopped) || errors.Is(err, action.ErrUnknownOutcome)
+	return errors.Is(err, action.ErrNotSeen) || errors.Is(err, action.ErrDown) || errors.Is(err, action.ErrStopped) || errors.Is(err, action.ErrUnknownOutcome)
 }
 
 // restartOutcome is what to tell the extension that asked, and its customer.
@@ -136,7 +138,7 @@ func (s *Server) restartNow(ctx context.Context, ref, actor string, confirm func
 		},
 	}}
 	err = runner.Run(ctx, p)
-	if err != nil && !errors.Is(err, action.ErrAborted) && !errors.Is(err, action.ErrNotSeen) && !errors.Is(err, action.ErrStopped) && !errors.Is(err, action.ErrInUse) {
+	if err != nil && !errors.Is(err, action.ErrAborted) && !errors.Is(err, action.ErrNotSeen) && !errors.Is(err, action.ErrDown) && !errors.Is(err, action.ErrStopped) && !errors.Is(err, action.ErrInUse) {
 		s.background(func() {
 			s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, string(action.Restart), ref, restartErrorFR(err))
 		})

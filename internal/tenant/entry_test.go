@@ -9,7 +9,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/tenant"
 )
 
-func TestMayRestart(t *testing.T) {
+func TestMayAct(t *testing.T) {
 	now := time.Now()
 	at := func(ago time.Duration, service, state, message string) tenant.Entry {
 		return tenant.Entry{ID: fmt.Sprint(ago, service), Form: tenant.ActionRestart, Service: service, State: state, Message: message, CreatedAt: now.Add(-ago)}
@@ -34,7 +34,34 @@ func TestMayRestart(t *testing.T) {
 		"ten in the hour":           {many, "", tenant.ErrTooOften},
 		"its own entry, and no one": {[]tenant.Entry{at(0, "a", tenant.EntryRunning, "")}, "0sa", nil},
 	} {
-		if err := tenant.MayRestart(c.day, c.own, "a", now); !errors.Is(err, c.want) {
+		if err := tenant.MayAct(c.day, c.own, tenant.ActionRestart, "a", now); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestMayActOnBackups(t *testing.T) {
+	now := time.Now()
+	at := func(ago time.Duration, form, state, message string) []tenant.Entry {
+		return []tenant.Entry{{ID: "e", Form: form, Service: "a", State: state, Message: message, CreatedAt: now.Add(-ago)}}
+	}
+	for name, c := range map[string]struct {
+		day    []tenant.Entry
+		action string
+		want   error
+	}{
+		"just made":                   {at(time.Minute, tenant.ActionBackup, tenant.EntryDone, tenant.BackupMade), tenant.ActionBackup, tenant.ErrBackupSoon},
+		"made, restored":              {at(time.Minute, tenant.ActionBackup, tenant.EntryDone, tenant.BackupMade), tenant.ActionRestore, nil},
+		"no room, one was deleted":    {at(time.Minute, tenant.ActionBackup, tenant.EntryFailed, tenant.BackupFull), tenant.ActionBackup, nil},
+		"still being made, long":      {at(2*time.Hour, tenant.ActionBackup, tenant.EntryRunning, ""), tenant.ActionBackup, tenant.ErrBackupSoon},
+		"being made, restore":         {at(time.Hour, tenant.ActionBackup, tenant.EntryRunning, ""), tenant.ActionRestore, tenant.ErrBackupSoon},
+		"being restored, backup":      {at(time.Hour, tenant.ActionRestore, tenant.EntryRunning, ""), tenant.ActionBackup, tenant.ErrBackupSoon},
+		"being made, download":        {at(time.Hour, tenant.ActionBackup, tenant.EntryRunning, ""), tenant.ActionDownload, nil},
+		"never taken":                 {at(time.Hour, tenant.ActionBackup, tenant.EntryWaiting, ""), tenant.ActionBackup, nil},
+		"downloaded, another at once": {at(time.Second, tenant.ActionDownload, tenant.EntryDone, tenant.BackupLink), tenant.ActionDownload, nil},
+		"restarted, backup":           {at(time.Second, tenant.ActionRestart, tenant.EntryRunning, ""), tenant.ActionBackup, nil},
+	} {
+		if err := tenant.MayAct(c.day, "", c.action, "a", now); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
