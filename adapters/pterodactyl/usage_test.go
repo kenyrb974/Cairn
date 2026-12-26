@@ -75,7 +75,7 @@ func TestUsage(t *testing.T) {
 	}
 	const limits = `{"memory":1024,"disk":4096,"cpu":151}`
 	p, a := newUsagePanel(t, []string{
-		usageServer(1, 1, limits, ""),
+		usageServer(1, 1, limits, `,"relationships":[]`), // as Pterodactyl 2 answers
 		usageServer(2, 1, `{"memory":0,"disk":0,"cpu":0}`, ""),
 		usageServer(3, 2, limits, ""),
 		usageServer(4, 2, limits, `,"suspended":true`),

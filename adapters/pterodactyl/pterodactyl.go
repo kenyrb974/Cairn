@@ -6,6 +6,7 @@ package pterodactyl
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"net/url"
@@ -101,12 +102,25 @@ type server struct {
 		Disk   int64 `json:"disk"`
 		CPU    int64 `json:"cpu"` // percent of a core, 0: no limit
 	} `json:"limits"`
-	Relationships struct {
-		Allocations *list[allocation] `json:"allocations"`
-		User        *struct {
-			Attributes user `json:"attributes"`
-		} `json:"user"`
-	} `json:"relationships"`
+	Relationships relationships `json:"relationships"`
+}
+
+type relationships struct {
+	Allocations *list[allocation] `json:"allocations"`
+	User        *struct {
+		Attributes user `json:"attributes"`
+	} `json:"user"`
+}
+
+// UnmarshalJSON: with nothing in it, PHP writes an empty array and not an
+// empty object. Pterodactyl 2 does so when no "include" was asked.
+func (r *relationships) UnmarshalJSON(b []byte) error {
+	if string(b) == "[]" {
+		*r = relationships{}
+		return nil
+	}
+	type plain relationships // without this method
+	return json.Unmarshal(b, (*plain)(r))
 }
 
 type node struct {
