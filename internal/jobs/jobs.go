@@ -519,7 +519,13 @@ type Progress struct {
 
 // Set tells how much is done; total 0 when unknown.
 func (p *Progress) Set(done, total int) {
-	p.w.set(p.i, func(st *store.JobStep) { st.Done, st.Total = done, total })
+	p.w.set(p.i, func(st *store.JobStep) {
+		if st.Since == nil || done < st.Done {
+			at := p.w.r.Now().UTC()
+			st.Since, st.First = &at, done
+		}
+		st.Done, st.Total = done, total
+	})
 	p.w.save(p.ctx, false)
 }
 

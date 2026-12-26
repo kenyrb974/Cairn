@@ -12,7 +12,7 @@
     {{with $d.EndedAt}}<div><dt>Finie le</dt><dd>{{datetime .}}</dd></div>{{end}}
     {{with $d.CancelBy}}<div><dt>Arrêtée par</dt><dd>{{print .}}</dd></div>{{end}}
   </dl>
-  {{if $d.Current}}{{if $d.Current.Total}}<p>{{num $d.Current.Done}} / {{num $d.Current.Total}}{{template "bar" $d.Bar}}</p>{{end}}{{end}}
+  {{if $d.Current}}{{if $d.Current.Total}}<p>{{num $d.Current.Done}} / {{num $d.Current.Total}}{{with remaining $d.Current}} <span class="muted small">{{.}}</span>{{end}}{{template "bar" $d.Bar}}</p>{{end}}{{end}}
   {{with $d.About}}<p><a href="{{.}}">Voir le transfert</a></p>{{end}}
   {{if and $d.CanAct (or $d.Open $d.CanResume)}}<div class="toolbar">
     {{if $d.Open}}{{if $d.CancelBy}}<span class="muted">Arrêt en cours</span>{{else}}<form method="post" action="/operations/{{pathEsc $d.ID}}/arreter"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost" type="submit">Arrêter</button></form>{{end}}{{end}}

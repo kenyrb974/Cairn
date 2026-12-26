@@ -29,6 +29,8 @@
       <h2>Où il va</h2>
       <label class="field"><span class="field-label">Vers</span>
         <select name="target" required><option value="">Choisir</option>{{range $d.To}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
+      <label class="check"><input type="checkbox" name="variables" value="1" checked><span>Reprendre les variables de démarrage<span class="sub">Sauf les ports et les adresses. Seulement depuis un panel Pterodactyl ou Pelican.</span></span></label>
+      <label class="check"><input type="checkbox" name="schedules" value="1" checked><span>Reprendre les tâches planifiées<span class="sub">En pause jusqu'à ta décision. Seulement depuis un panel Pterodactyl ou Pelican.</span></span></label>
       <label class="field"><span class="field-label">Retape l'identifiant de ce serveur (son n°)</span>
         <input name="confirm" autocomplete="off" spellcheck="false" required></label>
       <p class="hint">{{icon "server"}}Le serveur de destination doit déjà exister : crée-le sur son panel, avec le même type de jeu et la même version.</p>
@@ -43,7 +45,7 @@
     {{end}}
     <p class="hint">{{icon "pulse"}}Pour une copie exacte, arrête le serveur de départ avant.</p>
     <p class="hint">{{icon "lock"}}La clé et l'adresse sont chiffrées, puis effacées à la fin du transfert. Supprime ensuite la clé chez l'autre hébergeur.</p>
-    <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur de départ : une sauvegarde y est créée le temps de la copie. Les bases de données ne sont pas copiées.</p>
+    <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur de départ : une sauvegarde y est créée le temps de la copie. Les bases de données et les ports ne sont pas copiés.</p>
   </section>
 </div>
 {{with $d.Request}}

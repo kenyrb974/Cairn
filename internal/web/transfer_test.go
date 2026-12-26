@@ -34,6 +34,7 @@ type movePanel struct {
 	hurt   int
 	n      int
 	dbs    int
+	setups map[string]core.Setup
 	meet   *sync.WaitGroup // when set, Unpack waits for the other copies there
 }
 

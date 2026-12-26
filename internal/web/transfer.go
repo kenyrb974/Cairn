@@ -54,6 +54,7 @@ func (s *Server) transferRoutes(mux *http.ServeMux) {
 	s.exportRoutes(mux)
 	mux.HandleFunc("GET "+transfersPath+"/{id}", s.space(p, s.transferPage))
 	mux.HandleFunc("POST "+transfersPath+"/{id}/garder", s.writer(p, s.transferAccept))
+	mux.HandleFunc("POST "+transfersPath+"/{id}/relier", s.writer(p, s.transferLinkSave))
 	mux.HandleFunc("POST "+transfersPath+"/{id}/revenir", s.writer(p, s.transferReturn))
 }
 
@@ -249,7 +250,7 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 	if err != nil {
 		return nil, err
 	}
-	return []jobs.Step{
+	steps := []jobs.Step{
 		m.step(j, "check", "Vérifier les deux serveurs", func(ctx context.Context, p *jobs.Progress) error {
 			src, dst, err := m.states(ctx)
 			if err != nil {
@@ -272,8 +273,11 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 			return m.snapshot(ctx, m.dst, &m.t.Before, "Cairn : avant la copie")
 		}),
 		m.step(j, "copy", "Copier les fichiers (Mo)", m.copy),
-		m.step(j, "verify", "Comparer chaque fichier", m.verify),
-	}, nil
+	}
+	if m.t.Setup() {
+		steps = append(steps, m.step(j, "setup", "Reprendre les réglages du serveur", m.copySetup))
+	}
+	return append(steps, m.step(j, "verify", "Comparer chaque fichier", m.verify)), nil
 }
 
 // snapshot makes one, unless an earlier run already did.
@@ -339,7 +343,11 @@ func (m *moving) verify(ctx context.Context, p *jobs.Progress) error {
 		if len(wrong) == 0 {
 			p.Note(fmt.Sprintf("%d fichier(s) identique(s), %d autre(s) déjà là et gardé(s)", len(m.want), extra))
 			m.t.State = store.TransferReady
-			return m.save(ctx)
+			if err := m.save(ctx); err != nil {
+				return err
+			}
+			m.s.Alerts.TransferReady(ctx, m.t.FromName, m.t.ToName, m.t.By, len(m.t.Left))
+			return nil
 		}
 		if again {
 			return fmt.Errorf("%d fichier(s) différent(s) ou manquant(s) à l'arrivée, dont %s", len(wrong), strings.Join(wrong[:min(3, len(wrong))], ", "))
@@ -396,7 +404,7 @@ func (s *Server) planReturn(ctx context.Context, j store.Job) ([]jobs.Step, erro
 	if err != nil {
 		return nil, err
 	}
-	return []jobs.Step{
+	steps := []jobs.Step{
 		m.step(j, "restore", "Remettre le serveur de destination comme avant", func(ctx context.Context, p *jobs.Progress) error {
 			if !m.t.Writing {
 				p.Note("Rien n'avait été copié")
@@ -419,13 +427,17 @@ func (s *Server) planReturn(ctx context.Context, j store.Job) ([]jobs.Step, erro
 			}
 			return err
 		}),
+	}
+	if m.t.Setup() {
+		steps = append(steps, m.step(j, "setup", "Remettre ses réglages comme avant", m.putSetupBack))
+	}
+	return append(steps,
 		m.step(j, "end", "Terminer", func(ctx context.Context, _ *jobs.Progress) error {
 			m.forget(ctx)
 			s.settleRequest(ctx, m.t, tenant.RequestFailed)
 			m.t.State = store.TransferReturned
 			return m.save(ctx)
-		}),
-	}, nil
+		})), nil
 }
 
 // forget deletes the snapshots that served to copy. The one of the target,
@@ -444,6 +456,7 @@ func (m *moving) forget(ctx context.Context) {
 		}
 		*x.id = ""
 	}
+	m.t.Undo = ""
 	m.t.Access = "" // even when a snapshot stays at the other provider
 }
 
@@ -500,6 +513,7 @@ type transferForm struct {
 	Confirm  string // what to type
 	Source   core.PlaceState
 	Target   core.PlaceState
+	Setup    setupPlan
 	Problem  string // the plan cannot work
 	Refused  string // it can, but what was sent was not accepted
 }
@@ -516,7 +530,8 @@ func (s *Server) movable(inv *core.Inventory, selected string) []option {
 	return out
 }
 
-func (s *Server) transferForm(ctx context.Context, inv *core.Inventory, from, to string) transferForm {
+// transferForm: posted is nil when the form opens.
+func (s *Server) transferForm(ctx context.Context, inv *core.Inventory, from, to string, posted url.Values) transferForm {
 	d := transferForm{FromRef: from, ToRef: to, From: s.movable(inv, from), To: s.movable(inv, to), Import: s.canImport()}
 	for i, x := range d.From {
 		if x.Selected {
@@ -553,7 +568,11 @@ func (s *Server) transferForm(ctx context.Context, inv *core.Inventory, from, to
 		if d.Target, err = dst.State(ctx); err != nil {
 			return err
 		}
-		return transfer.Check(d.Source, d.Target, false, false)
+		if err := transfer.Check(d.Source, d.Target, false, false); err != nil {
+			return err
+		}
+		d.Setup = s.setupPlan(ctx, src, dst, posted)
+		return nil
 	}()
 	if errors.Is(err, core.ErrNoPower) {
 		d.Problem = "Il manque la clé client d'un des deux panels : ajoute-la dans sa configuration."
@@ -577,7 +596,7 @@ func (s *Server) transferNew(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), actionTimeout)
 	defer cancel()
 	q := r.URL.Query()
-	s.renderTransferForm(w, r, http.StatusOK, s.transferForm(ctx, inv, q.Get("source"), q.Get("target")))
+	s.renderTransferForm(w, r, http.StatusOK, s.transferForm(ctx, inv, q.Get("source"), q.Get("target"), nil))
 }
 
 func (s *Server) transferStart(w http.ResponseWriter, r *http.Request) {
@@ -588,7 +607,8 @@ func (s *Server) transferStart(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	d := s.transferForm(ctx, inv, r.PostFormValue("source"), r.PostFormValue("target"))
+	from, to := r.PostFormValue("source"), r.PostFormValue("target")
+	d := s.transferForm(ctx, inv, from, to, r.PostForm)
 	if d.Problem == "" && !d.Plan {
 		d.Problem = "Choisis deux serveurs différents."
 	}
@@ -601,6 +621,7 @@ func (s *Server) transferStart(w http.ResponseWriter, r *http.Request) {
 	}
 	by := viewerOf(r).Name()
 	t := store.Transfer{ID: rand.Text()[:20], From: d.FromRef, To: d.ToRef, FromName: d.FromName, ToName: d.ToName, By: by, CreatedAt: s.Now().UTC(), State: store.TransferCopying}
+	d.Setup.into(&t)
 	err = s.launchCopy(ctx, t)
 	if errors.Is(err, store.ErrConflict) {
 		d.Problem = "Un des deux serveurs est déjà dans un transfert qui n'est pas terminé."
@@ -682,12 +703,19 @@ func (s *Server) transferPage(w http.ResponseWriter, r *http.Request) {
 	if row.Job != nil && row.Job.Open() {
 		w.Header().Set("Refresh", "5")
 	}
-	_, snap, _ := s.loadInventory(r.Context())
+	inv, snap, _ := s.loadInventory(r.Context())
+	var link *transferLink
+	if inv != nil && row.State == store.TransferAccepted {
+		ix := newIndex(inv)
+		ix.who = viewerOf(r)
+		link = s.linkAfter(ix, row.Transfer, s.askedService(r.Context(), row.Transfer))
+	}
 	s.render(w, r, http.StatusOK, "transfer", view{Title: "Transfert", Nav: "transfers", Snapshot: snap, Back: transfersPath, Crumbs: []crumb{{"Transferts", transfersPath}},
 		Data: struct {
 			transferRow
 			Confirm string
-		}{row, row.To[strings.LastIndex(row.To, ":")+1:]}})
+			Link    *transferLink
+		}{row, row.To[strings.LastIndex(row.To, ":")+1:], link}})
 }
 
 // decide changes the state from what the person saw.
@@ -725,6 +753,13 @@ func (s *Server) transferAccept(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	err := error(store.ErrConflict)
 	if row.State == store.TransferReady {
+		m := &moving{s: s, t: row.Transfer}
+		if err := m.startSchedules(ctx); err != nil {
+			s.notify(r, &flash{Tone: "error", Title: "Les tâches planifiées n'ont pas pu être activées. Rien n'est décidé : réessaie.", Lines: []string{transferError(err)}})
+			http.Redirect(w, r, transferURL(row.ID), http.StatusSeeOther)
+			return
+		}
+		row.Left = m.t.Left
 		err = s.decide(ctx, row.Transfer, store.TransferAccepted, "transfer.accept", viewerOf(r).Name(), func(t store.Transfer) error {
 			m := &moving{s: s, t: t}
 			if inv, _, err := s.loadInventory(ctx); err == nil {

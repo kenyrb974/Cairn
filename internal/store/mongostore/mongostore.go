@@ -51,6 +51,23 @@ type Options struct {
 	Restoring bool
 }
 
+// firstTry is short: asking again costs nothing.
+const firstTry = 2 * time.Second
+
+// firstPing waits for the server. The driver (2.11) may miss its answer when
+// it comes just as the first operation starts to wait for it, and then waits
+// ten seconds for the next one. A second try sees what is already known.
+func firstPing(ctx context.Context, client *mongo.Client, limit time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	try, stop := context.WithTimeout(ctx, firstTry)
+	defer stop()
+	if err := client.Ping(try, nil); err == nil || try.Err() == nil {
+		return err
+	}
+	return client.Ping(ctx, nil)
+}
+
 // Open connects, checks the server answers and ensures indexes.
 func Open(ctx context.Context, o Options) (*Store, error) {
 	if o.Database == "" {
@@ -64,7 +81,7 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 		return nil, fmt.Errorf("mongo connect: %w", err)
 	}
 	s := &Store{client: client, db: client.Database(o.Database)}
-	if err := client.Ping(ctx, nil); err != nil {
+	if err := firstPing(ctx, client, o.ConnectTimeout); err != nil {
 		_ = client.Disconnect(ctx)
 		return nil, fmt.Errorf("mongo ping: %w", err)
 	}
