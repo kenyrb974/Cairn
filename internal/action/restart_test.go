@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
@@ -48,24 +49,27 @@ func TestRestart(t *testing.T) {
 		"answer lost, not seen":              {[]core.PowerState{old}, cut, ErrUnknownOutcome, store.StepUnknown},
 		"refused, no wait for a new process": {[]core.PowerState{old, st("running", 0)}, &httpx.StatusError{Code: 409}, &httpx.StatusError{Code: 409}, store.StepFailed},
 	} {
+		// On a clock of its own: a real one ticks every 15 ms on Windows.
 		t.Run(name, func(t *testing.T) {
-			inv, _, _, _ := setup(core.LinkExternalID)
-			p := &powerPanel{states: c.states, err: c.sendErr}
-			plan, err := NewRestart(context.Background(), inv, "pterodactyl:eu:5", func(string) (any, bool) { return p, true })
-			if err != nil {
-				t.Fatal(err)
-			}
-			mem := memory.New()
-			r := &RestartRunner{Runner: *runner(mem, "5"), Watch: 40 * time.Millisecond, Every: time.Millisecond, Settle: 20 * time.Millisecond}
-			err = r.Run(context.Background(), plan)
-			var se *httpx.StatusError
-			if !errors.Is(err, c.want) && !(errors.As(c.want, &se) && errors.As(err, &se)) {
-				t.Errorf("err = %v, want %v", err, c.want)
-			}
-			ev, _ := mem.ListAudit(context.Background(), store.AuditFilter{})
-			if p.restarts != 1 || len(ev) != 2 || ev[0].Step != c.step || ev[1].Step != store.StepIntent {
-				t.Errorf("restarts %d, audit %+v", p.restarts, ev)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				inv, _, _, _ := setup(core.LinkExternalID)
+				p := &powerPanel{states: c.states, err: c.sendErr}
+				plan, err := NewRestart(context.Background(), inv, "pterodactyl:eu:5", func(string) (any, bool) { return p, true })
+				if err != nil {
+					t.Fatal(err)
+				}
+				mem := memory.New()
+				r := &RestartRunner{Runner: *runner(mem, "5"), Watch: 40 * time.Millisecond, Every: time.Millisecond, Settle: 20 * time.Millisecond}
+				err = r.Run(context.Background(), plan)
+				var se *httpx.StatusError
+				if !errors.Is(err, c.want) && !(errors.As(c.want, &se) && errors.As(err, &se)) {
+					t.Errorf("err = %v, want %v", err, c.want)
+				}
+				ev, _ := mem.ListAudit(context.Background(), store.AuditFilter{})
+				if p.restarts != 1 || len(ev) != 2 || ev[0].Step != c.step || ev[1].Step != store.StepIntent {
+					t.Errorf("restarts %d, audit %+v", p.restarts, ev)
+				}
+			})
 		})
 	}
 }
