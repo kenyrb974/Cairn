@@ -3,12 +3,15 @@ package web
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,9 +28,13 @@ import (
 const (
 	exportsPath = transfersPath + "/exports"
 	jobExport   = "server.export"
+	jobExpire   = "server.export.expire"
 	// exportTime is for one download: a big server on a slow line.
 	exportTime = 12 * time.Hour
 )
+
+// exportKeeps are the days an archive may stay on its panel.
+var exportKeeps = []int{1, 7, 30}
 
 func exportURL(id string) string { return exportsPath + "/" + url.PathEscape(id) }
 
@@ -70,14 +77,7 @@ func (s *Server) planExport(ctx context.Context, j store.Job) ([]jobs.Step, erro
 		return err
 	}
 	step := func(key, label string, fn func(ctx context.Context, p *jobs.Progress) error) jobs.Step {
-		return jobs.Step{Key: key, Label: label, Required: true, Alone: true, Timeout: transferStep, Run: func(ctx context.Context, p *jobs.Progress) error {
-			err := fn(ctx, p)
-			if err != nil && ctx.Err() == nil {
-				err = errors.New(transferError(err))
-				s.Alerts.ActionFailed(ctx, j.By, j.Kind, e.Server, err.Error())
-			}
-			return err
-		}}
+		return s.exportStep(j, e.Server, key, label, fn)
 	}
 	return []jobs.Step{
 		step("archive", "Faire l'archive sur le panel", func(ctx context.Context, p *jobs.Progress) error {
@@ -100,7 +100,8 @@ func (s *Server) planExport(ctx context.Context, j store.Job) ([]jobs.Step, erro
 			return save(ctx)
 		}),
 		step("read", "Relire toute l'archive (Mo)", func(ctx context.Context, p *jobs.Progress) error {
-			got, err := transfer.Read(ctx, src, e.Snapshot, func(n int64) { p.Set(int(n/mega), 0) })
+			m := &measured{Source: src}
+			got, err := transfer.Read(ctx, m, e.Snapshot, func(n int64) { p.Set(int(n/mega), 0) })
 			if err != nil {
 				return err
 			}
@@ -108,11 +109,79 @@ func (s *Server) planExport(ctx context.Context, j store.Job) ([]jobs.Step, erro
 				return errors.New("l'archive ne contient aucun fichier")
 			}
 			e.Files, e.Bytes, e.State = len(got), got.Bytes(), store.ExportReady
+			e.Size, e.Sum = m.size, m.sum
 			p.Note(fmt.Sprintf("%d fichier(s), %s", e.Files, transfer.Size(e.Bytes)))
+			if e.Keep == 0 {
+				return save(ctx)
+			}
+			at := s.Now().UTC().AddDate(0, 0, e.Keep)
+			e.ExpiresAt = &at
+			// Asked for first: a date on the page that nothing follows would be worse.
+			if _, _, err := s.Jobs.Put(ctx, store.Job{Kind: jobExpire, Subject: e.ID, By: "Cairn", NotBefore: &at}); err != nil {
+				return err
+			}
 			return save(ctx)
 		}),
 	}, nil
 }
+
+func (s *Server) exportStep(j store.Job, server, key, label string, fn func(ctx context.Context, p *jobs.Progress) error) jobs.Step {
+	return jobs.Step{Key: key, Label: label, Required: true, Alone: true, Timeout: transferStep, Run: func(ctx context.Context, p *jobs.Progress) error {
+		err := fn(ctx, p)
+		if err != nil && ctx.Err() == nil {
+			err = errors.New(transferError(err))
+			s.Alerts.ActionFailed(ctx, j.By, j.Kind, server, err.Error())
+		}
+		return err
+	}}
+}
+
+// planExpire deletes an archive whose day has come.
+func (s *Server) planExpire(ctx context.Context, j store.Job) ([]jobs.Step, error) {
+	e, err := s.transferStore().Export(ctx, j.Subject)
+	if err != nil {
+		return nil, err
+	}
+	return []jobs.Step{s.exportStep(j, e.Server, "delete", "Supprimer l'archive du panel", func(ctx context.Context, _ *jobs.Progress) error {
+		if !e.Open() {
+			return nil
+		}
+		return s.closeExport(ctx, e, j.By, false)
+	})}, nil
+}
+
+// measured notes the size and the sum of the archive while it is read.
+type measured struct {
+	core.Source
+	size int64
+	sum  string
+}
+
+func (m *measured) OpenSnapshot(ctx context.Context, id string) (io.ReadCloser, error) {
+	body, err := m.Source.OpenSnapshot(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.New()
+	return &measuring{Reader: io.TeeReader(body, sum), body: body, done: func(n int64) { m.size, m.sum = n, hex.EncodeToString(sum.Sum(nil)) }}, nil
+}
+
+type measuring struct {
+	io.Reader
+	body io.Closer
+	n    int64
+	done func(size int64)
+}
+
+func (m *measuring) Read(b []byte) (int, error) {
+	n, err := m.Reader.Read(b)
+	if m.n += int64(n); err == io.EOF {
+		m.done(m.n)
+	}
+	return n, err
+}
+
+func (m *measuring) Close() error { return m.body.Close() }
 
 func exportable(st core.PlaceState) error {
 	switch {
@@ -132,11 +201,13 @@ type exportForm struct {
 	Name    string
 	State   core.PlaceState
 	Plan    bool
+	Keeps   []int
+	Keep    int
 	Problem string
 }
 
 func (s *Server) exportForm(ctx context.Context, inv *core.Inventory, ref string) exportForm {
-	d := exportForm{Ref: ref, From: s.movable(inv, ref)}
+	d := exportForm{Ref: ref, Keeps: exportKeeps, From: s.movable(inv, ref)}
 	if ref == "" {
 		return d
 	}
@@ -197,6 +268,9 @@ func (s *Server) exportStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e := store.Export{ID: rand.Text()[:20], Server: d.Ref, Name: d.Name, By: viewerOf(r).Name(), CreatedAt: s.Now().UTC(), State: store.ExportMaking}
+	if n, _ := strconv.Atoi(r.PostFormValue("keep")); slices.Contains(exportKeeps, n) {
+		d.Keep, e.Keep = n, n
+	}
 	err = s.audited(ctx, e.By, "export.start", e.Server, "export="+e.ID, func() error {
 		if err := s.Jobs.Room(ctx, e.By); err != nil {
 			return err
@@ -286,12 +360,12 @@ func (s *Server) exportDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The body follows the context of the request: gone with the visitor.
-	body, err := src.OpenSnapshot(r.Context(), row.Snapshot)
-	if err != nil {
+	file := &archiveFile{size: row.Size, open: func() (io.ReadCloser, error) { return src.OpenSnapshot(r.Context(), row.Snapshot) }}
+	if err := file.reopen(); err != nil { // before anything is answered
 		sorry(err)
 		return
 	}
-	defer body.Close()
+	defer file.Close()
 	if err := s.audited(r.Context(), viewerOf(r).Name(), "export.download", row.Server, "export="+row.ID, func() error { return nil }); err != nil {
 		s.fail(w, r, err)
 		return
@@ -302,10 +376,87 @@ func (s *Server) exportDownload(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "application/gzip")
 	h.Set("Content-Disposition", `attachment; filename="`+exportFile(row.Export)+`"`)
-	if _, err := io.Copy(w, body); err != nil {
+	if row.Size > 0 { // a download that was cut goes on where it stopped
+		h.Set("ETag", `"`+row.Sum+`"`)
+		http.ServeContent(w, r, "", time.Time{}, file)
+		if file.err != nil {
+			s.Logf("web: export %s : %v", row.ID, file.err)
+			panic(http.ErrAbortHandler)
+		}
+		return
+	}
+	if _, err := io.Copy(w, file.body); err != nil {
 		s.Logf("web: export %s : %v", row.ID, err)
 		panic(http.ErrAbortHandler) // the browser must see that a part is missing
 	}
+}
+
+// archiveFile lets http.ServeContent start anywhere in an archive that can
+// only be read from its beginning: what comes before is read and dropped.
+type archiveFile struct {
+	open func() (io.ReadCloser, error)
+	size int64
+	body io.ReadCloser
+	at   int64 // where body is
+	want int64 // where the next Read starts
+	err  error // of a Read, which ServeContent keeps for itself
+}
+
+func (f *archiveFile) reopen() (err error) {
+	f.Close()
+	f.body, err = f.open()
+	f.at = 0
+	return err
+}
+
+func (f *archiveFile) Close() {
+	if f.body != nil {
+		f.body.Close()
+		f.body = nil
+	}
+}
+
+func (f *archiveFile) Seek(offset int64, whence int) (int64, error) {
+	switch whence {
+	case io.SeekCurrent:
+		offset += f.want
+	case io.SeekEnd:
+		offset += f.size
+	}
+	if offset < 0 {
+		return 0, errors.New("before the start of the archive")
+	}
+	f.want = offset
+	return offset, nil
+}
+
+func (f *archiveFile) Read(b []byte) (n int, err error) {
+	if f.want >= f.size {
+		return 0, io.EOF
+	}
+	defer func() {
+		if err == io.EOF && f.want < f.size {
+			err = io.ErrUnexpectedEOF
+		}
+		if err != nil && err != io.EOF {
+			f.err = err
+		}
+	}()
+	if f.want < f.at || f.body == nil {
+		if err := f.reopen(); err != nil {
+			return 0, err
+		}
+	}
+	if skip := f.want - f.at; skip > 0 {
+		n, err := io.CopyN(io.Discard, f.body, skip)
+		if f.at += n; err != nil {
+			return 0, err
+		}
+	}
+	n, err = f.body.Read(b)
+	f.at += int64(n)
+	f.want = f.at
+	return n, err
 }
 
 // exportFile names the archive after the server, without what a file name
@@ -334,23 +485,44 @@ func (s *Server) exportDelete(w http.ResponseWriter, r *http.Request) {
 		f = &flash{Tone: "warn", Title: "Cet export a changé entre-temps : voici où il en est."}
 	} else {
 		err := s.audited(ctx, by, "export.delete", row.Server, "export="+row.ID, func() error {
-			e := row.Export
-			if e.Snapshot != "" {
-				if err := s.dropExport(ctx, e); err != nil && r.PostFormValue("anyway") == "" {
-					return err
-				}
-			}
-			now := s.Now().UTC()
-			e.State, e.DeletedBy, e.DeletedAt = store.ExportDeleted, by, &now
-			_, err := s.transferStore().SaveExport(ctx, e)
-			return err
+			return s.closeExport(ctx, row.Export, by, r.PostFormValue("anyway") != "")
 		})
 		if err != nil {
 			f = &flash{Tone: "error", Title: "L'archive n'a pas été supprimée.", Lines: []string{transferError(err)}}
+		} else {
+			s.forgetExpiry(ctx, row.ID, by)
 		}
 	}
 	s.notify(r, f)
 	http.Redirect(w, r, exportURL(row.ID), http.StatusSeeOther)
+}
+
+// closeExport deletes the archive, then notes it. anyway: even if its panel
+// cannot do it.
+func (s *Server) closeExport(ctx context.Context, e store.Export, by string, anyway bool) error {
+	if e.Snapshot != "" {
+		if err := s.dropExport(ctx, e); err != nil && !anyway {
+			return err
+		}
+	}
+	now := s.Now().UTC()
+	e.State, e.DeletedBy, e.DeletedAt = store.ExportDeleted, by, &now
+	_, err := s.transferStore().SaveExport(ctx, e)
+	return err
+}
+
+// forgetExpiry takes back the deletion that was planned: it has nothing left
+// to do.
+func (s *Server) forgetExpiry(ctx context.Context, id, by string) {
+	open, err := s.Jobs.Store.OpenJobs(ctx)
+	for _, j := range open {
+		if j.Kind == jobExpire && j.Subject == id {
+			err = errors.Join(err, s.Jobs.Store.CancelJob(ctx, j.ID, by, s.Now().UTC()))
+		}
+	}
+	if err != nil {
+		s.Logf("web: export %s : %v", id, err) // it will find the archive deleted
+	}
 }
 
 // dropExport deletes the archive on the panel, if it is still there.

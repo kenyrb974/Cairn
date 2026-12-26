@@ -203,7 +203,7 @@ func (m *moving) startSchedules(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if m.dst, err = m.s.place(ctx, inv, m.t.To); err != nil {
+	if m.dst, err = m.s.target(ctx, inv, m.t); err != nil {
 		return err
 	}
 	to, err := m.tuner()

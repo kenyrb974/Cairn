@@ -101,6 +101,8 @@ type importForm struct {
 	To      []option
 	Request *requestRow // nil: the staff gives the address itself
 	Folder  string
+	Address string // of an SFTP server only: the others may hold a token
+	HostKey string // of an SFTP server, to compare then send again
 	Options copyOptions
 	Problem string
 }
@@ -127,8 +129,8 @@ func (s *Server) importNew(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// importStart checks both sides before it writes anything. What was typed
-// is not shown again: it holds a key, or a link that is worth one.
+// importStart checks both sides before it writes anything. The key is not
+// shown again, nor a link that is worth one.
 func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := s.detached(r)
 	defer cancel()
@@ -142,8 +144,14 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o := transfer.Outside{Address: strings.TrimSpace(r.PostFormValue("address")), Key: strings.TrimSpace(r.PostFormValue("key")), Folder: strings.TrimSpace(r.PostFormValue("folder"))}
+	if o.HostKey = strings.TrimSpace(r.PostFormValue("host_key")); !transfer.IsSFTP(o.Address) {
+		o.HostKey = ""
+	}
+	shown := importForm{HostKey: o.HostKey}
 	refuse := func(status int, problem string) {
-		s.renderImport(w, r, status, inv, importForm{Folder: o.Folder, Options: typedOptions(r.PostForm), Problem: problem, Request: q})
+		d := shown
+		d.Folder, d.Options, d.Problem, d.Request = o.Folder, typedOptions(r.PostForm), problem, q
+		s.renderImport(w, r, status, inv, d)
 	}
 	if q != nil {
 		asked, err := s.requestAccess(q.Request)
@@ -169,8 +177,14 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	if u, err := url.Parse(o.Address); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
-		refuse(http.StatusUnprocessableEntity, "Donne une adresse complète, qui commence par https://.")
+	u, err := url.Parse(o.Address)
+	switch {
+	case err == nil && u.Host != "" && transfer.IsSFTP(o.Address) && q == nil:
+		if _, secret := u.User.Password(); !secret {
+			shown.Address = o.Address
+		}
+	case err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil:
+		refuse(http.StatusUnprocessableEntity, "Donne une adresse complète, qui commence par https:// ou sftp://.")
 		return
 	}
 	switch {
@@ -210,6 +224,12 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 		t.Access, err = s.sealAccess(t.ID, o)
 		return err
 	}()
+	var key *transfer.HostKeyError
+	if errors.As(err, &key) && key.Expected == "" {
+		shown.HostKey = key.Shown
+		refuse(http.StatusUnprocessableEntity, "Le serveur SFTP montre l'empreinte "+key.Shown+". Compare-la avec celle que donne l'autre hébergeur : si c'est la même, retape le mot de passe et relance. Le mot de passe n'a pas été envoyé.")
+		return
+	}
 	if err != nil {
 		refuse(http.StatusUnprocessableEntity, transferError(err))
 		return

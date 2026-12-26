@@ -89,7 +89,7 @@ Les secrets sont chiffrés avant d'être enregistrés et ne sont plus jamais aff
 
 ## Démarrer en ligne de commande
 
-Prérequis : Go 1.26 ou plus récent. Les quelques dépendances externes sont dans `go.mod` : pilotes MongoDB et MySQL, bibliothèques `golang.org/x`.
+Prérequis : Go 1.26 ou plus récent. Les quelques dépendances externes sont dans `go.mod` : pilotes MongoDB et MySQL, bibliothèque SFTP, bibliothèques `golang.org/x`.
 
 ```sh
 go test ./...                       # tests de contrat, sans aucun serveur réel
@@ -114,7 +114,7 @@ Droits minimaux des clés :
 | Système | Lecture (inventory, stats, drift) | En plus pour suspend / unsuspend |
 |---|---|---|
 | ClientXCMS | `customers:index`, `services:index` ; `tickets:index`, `tickets:show` pour les tickets | `services:suspend`, `services:unsuspend` |
-| Pterodactyl / Pelican | clé Application en lecture sur servers, nodes, allocations, users | écriture sur servers |
+| Pterodactyl / Pelican | clé Application en lecture sur servers, nodes, allocations, users | écriture sur servers, aussi pour cloner un serveur |
 | WHMCS | rôle API limité à `GetClients`, `GetClientsProducts`, restreint par IP | `ModuleSuspend`, `ModuleUnsuspend` |
 | Cloudflare | `Zone Read`, `DNS Read` et `Cloudflare Tunnel Read` ; `account` est facultatif, le compte se déduit des zones | — (aucune écriture chez Cloudflare) |
 | Loki | Aucun droit s'il est sur la même machine ; sinon le mot de passe du reverse proxy, en lecture. Voir [docs/LOGS.md](docs/LOGS.md) | — (lecture seule) |
@@ -298,7 +298,7 @@ Proxmox VE, et des serveurs Pterodactyl et Pelican (avec une clé client), sur u
 ajoute les températures, tous les disques et les machines sans Proxmox VE. Voir [docs/PERFORMANCES.md](docs/PERFORMANCES.md) et [docs/AGENT.md](docs/AGENT.md).
 
 **Transférer un serveur.** « Copier sur un autre serveur… » envoie les fichiers d'un serveur Pterodactyl ou Pelican sur un autre, d'un node ou d'un panel à l'autre,
-compare chaque fichier, puis te laisse garder ou revenir en arrière. Il peut reprendre les variables de démarrage et les tâches planifiées, puis relier le service au nouveau serveur. Le serveur de départ n'est jamais modifié. Un serveur d'un autre hébergeur s'importe depuis son panel ou depuis une archive. Voir [docs/TRANSFERTS.md](docs/TRANSFERTS.md).
+compare chaque fichier, puis te laisse garder ou revenir en arrière. Il peut reprendre les variables de démarrage et les tâches planifiées, puis relier le service au nouveau serveur. Le serveur de départ n'est jamais modifié. Un serveur d'un autre hébergeur s'importe depuis son panel, une archive ou un accès SFTP. Voir [docs/TRANSFERTS.md](docs/TRANSFERTS.md).
 
 **Procédures.** Écris une fois ce qu'il faut faire quand un problème arrive. Cairn propose la procédure sur l'anomalie concernée et garde qui a fait quoi. Voir [docs/PROCEDURES.md](docs/PROCEDURES.md).
 

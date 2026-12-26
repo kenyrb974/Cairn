@@ -58,6 +58,34 @@ func TestImport(t *testing.T) {
 	if list, _ := st.Transfers(t.Context(), 1); len(list) != 0 || p.n != 0 {
 		t.Fatalf("refused, yet something was done: %+v", list)
 	}
+	// An SFTP server shows its fingerprint before it gets the password.
+	open := s.Outside
+	s.Outside = func(o transfer.Outside) (core.Source, string, error) {
+		if o.HostKey != "SHA256:good" {
+			return nil, "", &transfer.HostKeyError{Shown: "SHA256:good", Expected: o.HostKey}
+		}
+		return open(o)
+	}
+	sftp := func(address, print string) string {
+		f := maps.Clone(form)
+		f["address"], f["host_key"] = []string{address}, []string{print}
+		res, body := ops.post(importPath, importPath, f)
+		if res.StatusCode != http.StatusUnprocessableEntity || strings.Contains(body, "k3y") || strings.Contains(body, "pw") {
+			t.Errorf("%s: %d", address, res.StatusCode)
+		}
+		return body
+	}
+	if body := sftp("sftp://me@files.example.net:2022", ""); !strings.Contains(body, `name="host_key" value="SHA256:good"`) || !strings.Contains(body, `value="sftp://me@files.example.net:2022"`) {
+		t.Error("the fingerprint to compare")
+	}
+	if body := sftp("sftp://me@files.example.net:2022", "SHA256:other"); strings.Contains(body, `value="SHA256:good"`) || !strings.Contains(body, "autre empreinte") {
+		t.Error("a wrong fingerprint must not be replaced by the one shown")
+	}
+	sftp("sftp://me:pw@files.example.net:2022", "")
+	if list, _ := st.Transfers(t.Context(), 1); len(list) != 0 {
+		t.Fatalf("not compared, yet started: %+v", list)
+	}
+	s.Outside = open
 	before := maps.Clone(p.files[to.Ref.ID])
 
 	p.fail = errors.New("node down")

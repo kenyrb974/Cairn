@@ -9,7 +9,7 @@
         <select name="source" required><option value="">Choisir</option>{{range $d.From}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
       <label class="field"><span class="field-label">Vers</span>
         <select name="target" required><option value="">Choisir</option>{{range $d.To}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
-      <p class="hint">{{icon "server"}}Le serveur de destination doit déjà exister : crée-le sur son panel, avec le même type de jeu et la même version.</p>
+      <p class="hint">{{icon "server"}}<span>Le serveur de destination doit déjà exister, avec le même type de jeu et la même version. Sinon, <a href="{{$d.BuildURL}}">copie dans un nouveau serveur</a>.</span></p>
       {{if $d.Import}}<p class="hint">{{icon "globe"}}<span>Le serveur est chez un autre hébergeur ? <a href="/infra/transferts/importer">Importe-le</a>.</span></p>{{end}}
       <div class="toolbar"><button class="btn{{if $d.Plan}} btn-ghost{{end}}" type="submit">Vérifier</button></div>
     </form>
@@ -44,11 +44,9 @@
       {{range .}}<label class="check"><input type="checkbox" name="variable" value="{{print .Name}}"{{if .Checked}} checked{{end}}><span class="mono">{{print .Name}}</span></label>{{end}}
       <p class="hint">Laisse décoché ce qui est propre au serveur de destination, comme ses ports.</p></fieldset>{{else}}<p class="hint">{{icon "check"}}Aucune variable de démarrage à reprendre.</p>{{end}}
     {{with $d.Setup.Locked}}<p class="hint">{{icon "lock"}}<span>À changer toi-même dans l'administration du panel : {{range $i, $n := .}}{{if $i}}, {{end}}<span class="mono">{{print $n}}</span>{{end}}</span></p>{{end}}
-    {{with $d.Setup.Schedules}}<label class="check"><input type="checkbox" name="schedules" value="1"{{if $d.Setup.Carry}} checked{{end}}><span>Reprendre les tâches planifiées<span class="sub">{{range $i, $n := .}}{{if $i}}, {{end}}{{print $n}}{{end}}. Elles restent en pause jusqu'à ta décision.</span></span></label>{{end}}
+    {{template "scheduleChoice" $d.Setup}}
     {{end}}
-    {{with $d.Setup.Databases}}<fieldset class="checks"><legend class="field-label">Bases de données à copier</legend>
-      {{range .}}<label class="check"><input type="checkbox" name="database" value="{{print .Name}}"{{if .Checked}} checked{{end}}{{if and .Problem (not .Checked)}} disabled{{end}}><span><span class="mono">{{print .Name}}</span>{{with .Problem}}<span class="sub">{{.}}</span>{{end}}</span></label>{{end}}
-      <p class="hint">Chacune va dans une nouvelle base du serveur de destination, avec un autre nom, un autre compte et un autre mot de passe : il faudra les écrire dans les réglages des plugins.</p></fieldset>{{end}}
+    {{template "databaseChoice" $d.Setup.Databases}}
     {{template "copyOptions" $d.Options}}
     <label class="field"><span class="field-label">Retape l'identifiant du serveur de destination : <strong class="mono">{{$d.Confirm}}</strong></span>
       <input name="confirm" autocomplete="off" spellcheck="false" required></label>

@@ -5,7 +5,7 @@ Dans la console : **Technique › Transferts**, ou « Copier sur un autre serveu
 
 ## Avant
 
-- Crée le serveur de destination sur son panel, avec le même type de jeu et la même version. Laisse-le **éteint**.
+- Crée le serveur de destination sur son panel, avec le même type de jeu et la même version. Laisse-le **éteint**. Sur le même panel, Cairn peut aussi [le faire créer](#cloner-ou-copier-dans-un-nouveau-serveur).
 - Ajoute la **clé client** d'un administrateur dans la configuration de chaque panel (la même que pour redémarrer).
 - Il faut pouvoir garder une sauvegarde de plus au départ et deux à l'arrivée. Pterodactyl en accepte souvent deux par serveur toutes les dix minutes.
 - Cairn doit joindre les nodes eux-mêmes, pas seulement le panel : les fichiers passent par lui. Il lui faut jusqu'à 576 Mo libres dans son dossier temporaire, par copie en cours, et il le vérifie.
@@ -83,12 +83,27 @@ Un serveur ne sert qu'à une opération à la fois. Pendant une copie ou un expo
 
 Si Cairn est tué net, ses serveurs restent réservés deux minutes au plus.
 
+## Cloner, ou copier dans un nouveau serveur
+
+« Cloner… » sur la fiche d'un serveur, ou « copie dans un nouveau serveur » dans le formulaire de copie. Cela sert à changer de machine, à préparer un environnement d'essai, ou à garder un double.
+
+Cairn fait créer le serveur par le panel, attend son installation, puis copie comme d'habitude. Tu choisis son nom, sa machine, sa mémoire, son disque et son processeur.
+
+- **Même panel, même client, même type de jeu.** La commande de démarrage, l'image et toutes les variables sont reprises, même celles réservées à l'administration.
+- **Les ports changent** : Cairn prend les premiers ports libres de la machine, autant qu'au départ, sur la même adresse IP si possible. Une variable qui contient un port du départ reçoit celui qui le remplace. Un port écrit dans un fichier est à changer toi-même ; la page donne l'ancien et le nouveau.
+- Cairn refuse si la machine n'a plus assez de mémoire, de disque ou de ports à donner.
+- Le nouveau serveur peut garder au moins deux sauvegardes, la copie en a besoin.
+- Il arrive éteint. **Revenir en arrière le vide, sans le supprimer** : Cairn ne supprime jamais un serveur. Fais-le sur le panel s'il ne sert plus.
+- La facturation n'est pas touchée. Un clone gardé n'est lié à aucun service tant que tu ne le relies pas : Cairn le signale comme serveur sans service.
+
+Il faut une clé Application qui peut **écrire** les serveurs, comme pour suspendre.
+
 ## Ce que Cairn ne fait pas
 
 - Copier les bases PostgreSQL ou MongoDB : aucun panel relié à Cairn ne sait en créer. Une base installée dans les fichiers du serveur, comme SQLite, est copiée avec eux.
 - Changer les réglages des plugins : le nouveau nom et le nouveau mot de passe d'une base copiée sont à y écrire toi-même.
 - Copier les bases d'un serveur importé d'un autre hébergeur : Cairn dit combien il y en a ; exporte-les depuis phpMyAdmin ou avec `mysqldump`.
-- Copier les ports, la commande de démarrage ou l'image Docker : c'est le panel qui les donne au nouveau serveur.
+- Copier les ports, la commande de démarrage ou l'image Docker vers un serveur qui existe déjà : c'est le panel qui les lui donne.
 - Changer un nom de domaine, supprimer l'ancien serveur : c'est à toi.
 - Envoyer un fichier qui, compressé, dépasse la limite d'envoi du node (« Upload Size ») : augmente-la.
 
@@ -98,10 +113,15 @@ Si Cairn est tué net, ses serveurs restent réservés deux minutes au plus.
 
 - **Son panel est Pterodactyl ou Pelican** : l'adresse de la page du serveur (`https://panel…/server/1a2b3c4d`) et une clé API créée dans le compte du client. Une sauvegarde est créée là-bas, puis supprimée à la fin : il faut qu'il en reste une de libre.
 - **Un autre panel** : un lien `https` direct vers une archive `.zip` ou `.tar.gz`. Le site doit permettre la lecture par morceaux pour un `.zip` (la plupart le font). Si les fichiers sont rangés dans un dossier de l'archive, indique-le : son contenu arrive à la racine du serveur.
+- **Seulement un accès SFTP** : `sftp://compte@serveur:port`, son mot de passe, et le dossier à prendre (vide : celui où le compte arrive).
+  - La première fois, Cairn montre l'empreinte du serveur sans envoyer le mot de passe. Compare-la avec celle que donne l'autre hébergeur, puis relance. Si elle change ensuite, la copie s'arrête.
+  - Arrête d'abord le serveur là-bas : sans panel, Cairn ne peut ni l'arrêter ni en faire une sauvegarde. Un fichier qui change pendant la lecture arrête la copie, ou fait échouer la comparaison.
+  - Chaque fichier est relu une deuxième fois pour la comparaison : compte deux lectures complètes.
+  - Les clés SSH ne sont pas acceptées, et un client ne peut pas demander un import par SFTP.
 
 La clé et l'adresse sont chiffrées avec `cairn.key`, jamais réaffichées, et effacées quand le transfert est gardé ou annulé. Supprime ensuite la clé chez l'autre hébergeur.
 Cairn ne joint que des adresses publiques, sans passer par un proxy. Un ancien serveur dans ton propre réseau s'ajoute comme une source, puis se copie normalement.
-Pas de SFTP ni de FTP : fais une archive.
+Pas de FTP : ni le mot de passe ni les fichiers n'y sont chiffrés. Fais une archive.
 
 ## Exporter un serveur
 
@@ -110,11 +130,11 @@ Pas de SFTP ni de FTP : fais une archive.
 1. Le panel fait l'archive et la garde. Il faut une sauvegarde de libre ; `.pteroignore` n'est pas appliqué.
 2. Cairn la relit en entier pour savoir qu'elle est bonne, et compte ses fichiers.
 3. Tu la télécharges autant de fois qu'il faut. Cairn n'en garde pas de copie.
-4. Tu la supprimes : **elle ne se supprime pas toute seule** et occupe la place d'une sauvegarde.
+4. Tu la supprimes, ou Cairn le fait à la date choisie au départ : 1, 7 ou 30 jours après qu'elle est prête. Sans date, **elle ne se supprime pas toute seule** et occupe la place d'une sauvegarde. La suppression prévue se voit dans **Opérations**, où tu peux l'arrêter.
 
 - L'archive n'est pas chiffrée et peut contenir des mots de passe. Il faut le droit d'agir sur l'infrastructure, et chaque téléchargement est dans l'historique.
 - Les bases de données, le démarrage, les ports et les tâches du panel n'y sont pas.
-- Un téléchargement a douze heures. Coupé, il se recommence du début. Un proxy devant Cairn peut avoir une limite plus courte.
+- Un téléchargement a douze heures. Coupé, il reprend où il s'était arrêté : Cairn relit alors le début de l'archive chez le panel sans te le renvoyer. La page donne la somme SHA-256 du fichier, pour vérifier ce que tu as reçu. Une archive faite avant cette version se recommence du début. Un proxy devant Cairn peut avoir une limite plus courte.
 - Une archive à la fois par serveur.
 
 ## Quand un client le demande
@@ -136,7 +156,7 @@ deuxième copie qui n'envoie que ce qui a changé.
 Avec le même panel, un node, 206 fichiers et 251 Mo : variables et tâches reprises, puis remises comme avant, puis gardées et activées ; service relié, et le client voit le nouveau serveur.
 Le même jour, 207 fichiers et 269 Mo : départ une minute plus tard, vitesse limitée à 4 puis à 40 Mo/s, temps restant, dossiers laissés de côté, bilan.
 Seulement avec des tests automatiques : l'alerte, les réglages lus chez un autre hébergeur.
-Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : seulement avec un faux panel ; la sauvegarde et la lecture qu'il utilise sont celles de la copie, essayée. Pas encore essayé : le panel d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
+Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : 209 fichiers et 274 Mo, téléchargement coupé puis repris, même somme, suppression à la date (avancée pour l'essai). SFTP : 209 fichiers et 274 Mo lus par le vrai SFTP de Wings, identiques à l'arrivée ; empreinte et mauvais mot de passe compris. Pour cet essai, le refus des adresses privées était levé. Pas encore essayé : le panel ou le SFTP d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
 
 ## Ajouter un autre système
 

@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -84,7 +85,8 @@ func (x *movePlace) OpenSnapshot(_ context.Context, id string) (io.ReadCloser, e
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	for name, body := range x.p.snaps[id] {
+	for _, name := range slices.Sorted(maps.Keys(x.p.snaps[id])) { // the same bytes each time
+		body := x.p.snaps[id][name]
 		_ = tw.WriteHeader(&tar.Header{Name: name, Size: int64(len(body)), Mode: 0o644, Typeflag: tar.TypeReg})
 		_, _ = io.WriteString(tw, body)
 	}
@@ -162,7 +164,7 @@ func moveServer(t *testing.T) (s *Server, st *memory.Store, p *movePanel, from, 
 			var open []store.Job
 			list, _ := st.Jobs(t.Context(), 100)
 			for _, j := range list {
-				if j.Subject == id && j.Open() {
+				if j.Subject == id && j.Kind != jobExpire && j.Open() {
 					open = append(open, j)
 				}
 			}

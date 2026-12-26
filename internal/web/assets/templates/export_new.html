@@ -16,7 +16,7 @@
       <li><strong>Une archive</strong> de tous les fichiers, faite et gardée par le panel.</li>
       <li><strong>La relecture</strong> de toute l'archive, pour savoir qu'elle est bonne.</li>
       <li><strong>Le téléchargement</strong> par toi, autant de fois qu'il faut.</li>
-      <li><strong>La suppression</strong> de l'archive, quand tu la demandes.</li>
+      <li><strong>La suppression</strong> de l'archive, quand tu la demandes ou à la date choisie.</li>
     </ol>
     <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur. Les bases de données et les réglages du panel ne sont pas dans l'archive.</p>
   </section>
@@ -29,6 +29,9 @@
   {{with $d.State.Databases}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Bases de données à exporter toi-même : {{.}}</div></div>{{end}}
   <form class="form" method="post" action="/infra/transferts/exporter">
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="source" value="{{$d.Ref}}">
+    <label class="field"><span class="field-label">Garder l'archive sur le panel</span>
+      <select name="keep"><option value="">Jusqu'à ce que je la supprime</option>{{range $d.Keeps}}<option value="{{.}}"{{if eq . $d.Keep}} selected{{end}}>{{.}} jour(s)</option>{{end}}</select>
+      <span class="sub">Compté à partir du moment où elle est prête. Elle occupe la place d'une sauvegarde de ce serveur.</span></label>
     <div class="toolbar"><button class="btn" type="submit">{{icon "archive"}}Faire l'archive</button><a class="btn btn-ghost" href="/infra/transferts">Annuler</a></div>
   </form>
 </section>
