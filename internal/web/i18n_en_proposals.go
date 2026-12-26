@@ -19,6 +19,7 @@ var proposalsEN = map[string]string{
 	"Suspendre le service":                    "Suspend the service",
 	"Réactiver le service":                    "Reactivate the service",
 	"Redémarrer le serveur":                   "Restart the server",
+	"Résultat à vérifier":                     "To check",
 	"Faite":                                   "Done",
 	"Approuvée, puis échec":                   "Approved, then failed",
 	"Refusée":                                 "Refused",

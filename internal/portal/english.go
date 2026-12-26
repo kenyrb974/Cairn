@@ -63,6 +63,7 @@ var english = map[string]string{
 	"Cette demande n'a pas pu être suivie jusqu'au bout. Regardez l'état de votre serveur avant de recommencer.": "This request could not be followed to its end. Look at your server before trying again.",
 	tenant.RestartSeen:         "Your server restarted.",
 	tenant.RestartNotSeen:      "Restart sent. Your server may take a few minutes to come back.",
+	tenant.RestartStopped:      "Your server restarted, then stopped. Look at its console in the panel, or contact us.",
 	tenant.RestartFailed:       "The restart could not be done. Contact us if this goes on.",
 	tenant.RestartRefused:      "This server cannot be restarted for now.",
 	tenant.ErrTooSoon.Error():  "This server was just restarted, or is about to be. Wait five minutes",

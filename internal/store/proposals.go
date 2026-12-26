@@ -19,6 +19,7 @@ const (
 	ProposalRefused = "refused"
 	ProposalDone    = "done"
 	ProposalFailed  = "failed"  // approved, then the action did not succeed
+	ProposalUnknown = "unknown" // the order was sent, its result was not seen
 	ProposalExpired = "expired" // never stored, see Now
 )
 

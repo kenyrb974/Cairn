@@ -120,7 +120,10 @@ func (s *Server) runClientAction(ctx context.Context, id string, note func(strin
 	switch {
 	case err == nil:
 		s.endClientAction(ctx, ts, e, tenant.EntryDone, tenant.RestartSeen)
-	case errors.Is(err, action.ErrNotSeen), errors.Is(err, action.ErrUnknownOutcome):
+	case errors.Is(err, action.ErrStopped):
+		note(restartErrorFR(err))
+		s.endClientAction(ctx, ts, e, tenant.EntryDone, tenant.RestartStopped)
+	case unsure(err):
 		note(restartErrorFR(err))
 		s.endClientAction(ctx, ts, e, tenant.EntryDone, tenant.RestartNotSeen)
 	case errors.Is(err, action.ErrInUse): // nothing was sent

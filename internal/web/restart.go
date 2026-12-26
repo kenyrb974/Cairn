@@ -32,6 +32,8 @@ func restartErrorFR(err error) string {
 		return "Cairn ne sait pas redémarrer les serveurs de cette source."
 	case errors.Is(err, action.ErrNotSeen):
 		return "Redémarrage demandé, mais pas encore visible. Un serveur peut mettre plusieurs minutes à s'arrêter : regarde-le sur le panel avant de recommencer."
+	case errors.Is(err, action.ErrStopped):
+		return "Le serveur a redémarré, puis s'est arrêté tout seul : sa console, sur le panel, dit pourquoi."
 	case errors.Is(err, action.ErrUnknownOutcome):
 		return "Résultat inconnu : le panel n'a pas répondu et le redémarrage n'a pas été vu. Regarde le serveur sur le panel avant de recommencer."
 	case errors.As(err, &se) && (se.Code == http.StatusUnauthorized || se.Code == http.StatusForbidden):
@@ -42,6 +44,22 @@ func restartErrorFR(err error) string {
 		return "Le panel refuse pour l'instant : serveur suspendu, en installation, en transfert ou en restauration, ou node en maintenance."
 	}
 	return actionErrorFR(err)
+}
+
+// unsure: the order was sent, and Cairn did not see a server that stays up.
+func unsure(err error) bool {
+	return errors.Is(err, action.ErrNotSeen) || errors.Is(err, action.ErrStopped) || errors.Is(err, action.ErrUnknownOutcome)
+}
+
+// restartOutcome is what to tell the extension that asked, and its customer.
+func restartOutcome(err error) string {
+	switch {
+	case err == nil:
+		return store.ProposalDone
+	case unsure(err):
+		return store.ProposalUnknown
+	}
+	return store.ProposalFailed
 }
 
 type restartPage struct {
@@ -110,7 +128,7 @@ func (s *Server) restartNow(ctx context.Context, ref, actor string, confirm func
 	if err != nil {
 		return false, err
 	}
-	runner := &action.RestartRunner{Watch: s.RestartWatch, Every: min(3*time.Second, s.RestartWatch/10), Runner: action.Runner{
+	runner := &action.RestartRunner{Watch: s.RestartWatch, Settle: s.RestartSettle, Every: min(3*time.Second, s.RestartWatch/10), Runner: action.Runner{
 		Store: s.Store, Actor: actor, Out: io.Discard, Now: func() time.Time { return s.Now().UTC() }, Take: s.take(),
 		Confirm: func(_, expected string) bool {
 			tried = confirm(expected)
@@ -118,7 +136,7 @@ func (s *Server) restartNow(ctx context.Context, ref, actor string, confirm func
 		},
 	}}
 	err = runner.Run(ctx, p)
-	if err != nil && !errors.Is(err, action.ErrAborted) && !errors.Is(err, action.ErrNotSeen) && !errors.Is(err, action.ErrInUse) {
+	if err != nil && !errors.Is(err, action.ErrAborted) && !errors.Is(err, action.ErrNotSeen) && !errors.Is(err, action.ErrStopped) && !errors.Is(err, action.ErrInUse) {
 		s.background(func() {
 			s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, string(action.Restart), ref, restartErrorFR(err))
 		})
@@ -140,12 +158,12 @@ func (s *Server) restartRun(w http.ResponseWriter, r *http.Request) {
 	}
 	tried, err := s.runRestart(ctx, ref, by, r.PostFormValue("confirm"))
 	if tried && !errors.Is(err, action.ErrInUse) { // else it can be tried again
-		s.settle(ctx, prop, by, err == nil || errors.Is(err, action.ErrNotSeen))
+		s.settle(ctx, prop, by, restartOutcome(err))
 	}
 	switch {
 	case err == nil:
 		s.notify(r, &flash{Tone: "ok", Title: "Redémarrage vérifié : le serveur est reparti."})
-	case errors.Is(err, action.ErrNotSeen), errors.Is(err, action.ErrUnknownOutcome):
+	case unsure(err):
 		s.notify(r, &flash{Tone: "warn", Title: restartErrorFR(err)})
 	default:
 		s.notify(r, &flash{Tone: "error", Title: restartErrorFR(err)})

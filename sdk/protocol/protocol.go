@@ -677,8 +677,8 @@ type ProposeParams struct {
 	Args json.RawMessage `json:"args,omitempty"`
 }
 
-// Proposal states: open, running, refused, done, failed, expired. A job is
-// done once it is started.
+// Proposal states: open, running, refused, done, failed, expired, and unknown:
+// sent, but its result was not seen. A job is done once it is started.
 type Proposal struct {
 	ID        string    `json:"id"`
 	Action    string    `json:"action"`

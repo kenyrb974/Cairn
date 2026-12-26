@@ -10,4 +10,4 @@
 </section>
 {{end}}
 
-{{define "proposalState"}}{{if eq . "done"}}<span class="badge badge-ok">Faite</span>{{else if eq . "running"}}<span class="badge badge-info">En cours</span>{{else if eq . "failed"}}<span class="badge badge-bad">Échec</span>{{else if eq . "refused"}}<span class="badge badge-muted">Refusée</span>{{else}}<span class="badge badge-muted">Sans réponse, close</span>{{end}}{{end}}
+{{define "proposalState"}}{{if eq . "done"}}<span class="badge badge-ok">Faite</span>{{else if eq . "running"}}<span class="badge badge-info">En cours</span>{{else if eq . "unknown"}}<span class="badge badge-warn">Résultat à vérifier</span>{{else if eq . "failed"}}<span class="badge badge-bad">Échec</span>{{else if eq . "refused"}}<span class="badge badge-muted">Refusée</span>{{else}}<span class="badge badge-muted">Sans réponse, close</span>{{end}}{{end}}

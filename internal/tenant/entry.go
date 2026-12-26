@@ -72,6 +72,7 @@ var (
 const (
 	RestartSeen    = "Votre serveur a redémarré."
 	RestartNotSeen = "Redémarrage demandé. Votre serveur peut mettre quelques minutes à revenir."
+	RestartStopped = "Votre serveur a redémarré, puis s'est arrêté. Regardez sa console dans le panneau, ou contactez-nous."
 	RestartFailed  = "Le redémarrage n'a pas pu être fait. Contactez-nous si cela continue."
 	RestartRefused = "Ce serveur ne peut pas être redémarré pour le moment."
 )
