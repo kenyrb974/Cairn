@@ -178,7 +178,7 @@ func (s *Server) distributionExport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		set = set.With(s.Distribution.Portal())
-		if p := (tenant.Defaults{Theme: set.Theme, Mode: set.Mode, Links: set.Links}); p.Theme+p.Mode != "" || len(p.Links) > 0 {
+		if p := (tenant.Defaults{Theme: set.Theme, Themes: set.Themes, Mode: set.Mode, Links: set.Links}); p.Theme+p.Mode != "" || len(p.Links)+len(p.Themes) > 0 {
 			def.Portal = &p
 		}
 	}

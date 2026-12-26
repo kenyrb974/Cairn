@@ -185,30 +185,8 @@ func TestThemesAreReadable(t *testing.T) {
 		seen[th.ID] = true
 		for _, night := range []bool{true, false} {
 			for _, color := range []string{"", "#ffff00", "#000080", "#ffffff", "#000000", "#777777", "#e4572e"} {
-				tok := th.tokens(night, color)
-				check := func(fg, bg string, min float64) {
-					if c := contrast(parseHex(tok[fg]), parseHex(tok[bg])); c < min {
-						t.Errorf("%s night=%v %q: --%s %s on --%s %s: %.2f, want %.1f", th.ID, night, color, fg, tok[fg], bg, tok[bg], c, min)
-					}
-				}
-				for _, bg := range []string{"rail", "rail-active", "bg", "surface", "surface-2", "field"} {
-					check("text", bg, 4.5)
-					check("text-2", bg, 4.5)
-				}
-				for _, bg := range []string{"rail", "bg", "surface", "surface-2"} {
-					check("muted", bg, 4.5)
-				}
-				for _, bg := range []string{"bg", "surface"} {
-					for _, fg := range []string{"accent", "ok", "warn", "bad", "info"} {
-						check(fg, bg, 4.5)
-					}
-				}
-				check("accent-text", "accent", 4.5)
-				for _, bg := range []string{"ok-soft", "warn-soft", "bad-soft", "info-soft"} {
-					check("text", bg, 4.5)
-				}
-				if th.accent != "" { // Granit's fields came before this rule
-					check("border-strong", "field", 3)
+				for _, l := range th.unreadable(night, color) {
+					t.Errorf("%s night=%v %q: --%s on --%s: %.2f, want %.1f", th.ID, night, color, l.fg, l.bg, l.got, l.want)
 				}
 			}
 		}

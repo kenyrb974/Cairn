@@ -45,17 +45,22 @@ var Themes = []Theme{
 		light: surfaces("#d9d3ec #fcfbff #ebe7f6 #ffffff #fcfbff #e0daf0 #d8d1ea #8b80ab #d8d1ea #c8bfe0 #1a1430 #3b3357 #544b70", "2px", "2px")},
 }
 
+var tokenNames = strings.Fields("rail rail-active bg field surface surface-2 border border-strong track hover text text-2 muted")
+
 func surfaces(colors, radius, small string) map[string]string {
 	out := map[string]string{"radius": radius, "radius-sm": small}
-	names := strings.Fields("rail rail-active bg field surface surface-2 border border-strong track hover text text-2 muted")
 	for i, c := range strings.Fields(colors) {
-		out[names[i]] = c
+		out[tokenNames[i]] = c
 	}
 	return out
 }
 
-// ThemeOf finds a theme; Cairn's own when there is none of that name.
-func ThemeOf(id string) Theme {
+// ThemeOf finds a theme, also among those brought from outside; Cairn's own
+// when there is none of that name.
+func ThemeOf(id string, added ...ThemeFile) Theme {
+	if i := slices.IndexFunc(added, func(f ThemeFile) bool { return f.ID == id }); i >= 0 {
+		return added[i].Theme()
+	}
 	if i := slices.IndexFunc(Themes, func(t Theme) bool { return t.ID == id }); i >= 0 {
 		return Themes[i]
 	}

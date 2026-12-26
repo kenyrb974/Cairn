@@ -290,9 +290,11 @@ type Settings struct {
 	Support   string     `bson:"support,omitempty"` // where customers ask for help: an address or a link
 	Providers []Provider `bson:"providers,omitempty"`
 	Theme     string     `bson:"theme,omitempty"` // brand.Themes; "" for the first one
-	Mode      string     `bson:"mode,omitempty"`  // brand.Modes; customers may choose another
-	Panels    []Panel    `bson:"panels,omitempty"`
-	Mail      *Mail      `bson:"mail,omitempty"` // nil: no e-mail is sent
+	// Themes are those added to Cairn's own.
+	Themes []brand.ThemeFile `bson:"themes,omitempty"`
+	Mode   string            `bson:"mode,omitempty"` // brand.Modes; customers may choose another
+	Panels []Panel           `bson:"panels,omitempty"`
+	Mail   *Mail             `bson:"mail,omitempty"` // nil: no e-mail is sent
 	// Requests lets the owners ask for a server to be brought from another
 	// hoster: see Request.
 	Requests bool `bson:"requests,omitempty"`
@@ -438,7 +440,7 @@ func (s *Settings) Validate() error {
 			}
 		}
 	}
-	if s.Theme != "" && brand.ThemeOf(s.Theme).ID != s.Theme {
+	if s.Theme != "" && brand.ThemeOf(s.Theme, s.Themes...).ID != s.Theme {
 		return errors.New("Thème : choix inconnu")
 	}
 	if s.Mode != "" && !slices.Contains(brand.Modes, s.Mode) {

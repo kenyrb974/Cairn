@@ -1,3 +1,4 @@
+{{define "theme-swatch"}}<svg viewBox="0 0 120 60" aria-hidden="true">{{with .Day}}<rect width="60" height="60" fill="{{.Bg}}"/><rect width="14" height="60" fill="{{.Rail}}"/><rect x="20" y="10" width="34" height="40" fill="{{.Surface}}"/><rect x="25" y="17" width="22" height="4" fill="{{.Text}}"/><rect x="25" y="36" width="14" height="8" fill="{{.Accent}}"/>{{end}}{{with .Dark}}<rect x="60" width="60" height="60" fill="{{.Bg}}"/><rect x="60" width="14" height="60" fill="{{.Rail}}"/><rect x="80" y="10" width="34" height="40" fill="{{.Surface}}"/><rect x="85" y="17" width="22" height="4" fill="{{.Text}}"/><rect x="85" y="36" width="14" height="8" fill="{{.Accent}}"/>{{end}}</svg>{{end}}
 {{define "content"}}
 {{$d := .Data}}{{$write := .Viewer.CanWrite "users"}}
 <div class="grid grid-1-1">
@@ -20,8 +21,8 @@
       </div><p class="muted small">Des liens vers tes autres sites, dans le menu de tes clients : ta boutique, leurs factures, ton support. Vide une ligne pour la retirer.</p></fieldset>
       <fieldset class="checks"><legend class="field-label">Thème</legend>
       <div class="themes">{{range $d.Themes}}<label class="theme"><input type="radio" name="theme" value="{{.ID}}" {{if .Selected}}checked{{end}}>
-        <svg viewBox="0 0 120 60" aria-hidden="true">{{with .Day}}<rect width="60" height="60" fill="{{.Bg}}"/><rect width="14" height="60" fill="{{.Rail}}"/><rect x="20" y="10" width="34" height="40" fill="{{.Surface}}"/><rect x="25" y="17" width="22" height="4" fill="{{.Text}}"/><rect x="25" y="36" width="14" height="8" fill="{{.Accent}}"/>{{end}}{{with .Dark}}<rect x="60" width="60" height="60" fill="{{.Bg}}"/><rect x="60" width="14" height="60" fill="{{.Rail}}"/><rect x="80" y="10" width="34" height="40" fill="{{.Surface}}"/><rect x="85" y="17" width="22" height="4" fill="{{.Text}}"/><rect x="85" y="36" width="14" height="8" fill="{{.Accent}}"/>{{end}}</svg>
-        <span><strong>{{.Label}}</strong><span class="sub">{{.Desc}}</span></span></label>{{end}}</div></fieldset>
+        {{template "theme-swatch" .}}
+        <span>{{if .Added}}<strong>{{print .Label}}</strong><span class="sub">{{print .Desc}}</span>{{else}}<strong>{{.Label}}</strong><span class="sub">{{.Desc}}</span>{{end}}</span></label>{{end}}</div></fieldset>
       <label class="field"><span class="field-label">Clair ou sombre, au départ</span><select name="mode">{{template "options" $d.Modes}}</select></label>
       <p class="muted small">Le nom, le logo et la couleur se règlent dans <a href="/systeme/reglages/apparence">Apparence</a>. Chaque client peut choisir clair ou sombre dans son compte.</p>
       <label class="check"><input type="checkbox" name="requests" value="1" {{if $d.Set.Requests}}checked{{end}}><span>Laisser les clients demander l'import d'un serveur<span class="sub">Rien ne démarre tout seul : la demande arrive dans <a href="/infra/transferts">Transferts</a>, et quelqu'un de l'équipe la lance ou la refuse.</span></span></label>
@@ -50,6 +51,33 @@
     <p class="hint">{{icon "lock"}}Chaque client ne voit que ses propres services. Il peut inviter lui-même ses collaborateurs.</p>
   </section>
 </div>
+
+{{if $write}}
+<section class="card form-card" id="themes">
+  <header class="card-head"><h2>Thèmes ajoutés</h2></header>
+  {{with $d.ThemeError}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+  <p class="muted">Un thème est un fichier de couleurs. Cairn le refuse si un texte y serait difficile à lire.</p>
+  {{if or $d.Added $d.Offers}}<div class="themes">
+    {{range $d.Themes}}{{if .Added}}<div class="theme">{{template "theme-swatch" .}}
+      <span><strong>{{print .Label}}</strong>{{if .Shipped}}<span class="sub">Livré par ta distribution</span>{{end}}</span>
+      <div class="toolbar"><a class="btn btn-ghost btn-sm" href="/systeme/espace-client/themes/{{pathEsc .ID}}" download>Télécharger</a>
+      {{if not .Shipped}}<form method="post" action="/systeme/espace-client/themes/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}</div></div>{{end}}{{end}}
+    {{range $d.Offers}}<form class="theme" method="post" action="/systeme/espace-client/themes/extension">{{template "theme-swatch" .}}
+      <span><strong>{{print .Label}}</strong><span class="sub">Proposé par {{print .FromName}}</span></span>
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="extension" value="{{.From}}"><input type="hidden" name="theme" value="{{.ID}}">
+      <div class="toolbar"><button class="btn btn-sm" type="submit">{{if .Known}}Mettre à jour{{else}}Ajouter{{end}}</button></div></form>{{end}}
+  </div>{{end}}
+  <form class="form" method="post" action="/systeme/espace-client/themes" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
+    <label class="field"><span class="field-label">Fichier du thème (.json)</span><input type="file" name="file" accept=".json,application/json" required></label>
+    <p class="muted small">Pars de l'un de ceux de Cairn, change l'id, le nom et les couleurs, puis envoie-le ici. Un thème qui a déjà cet id est remplacé.</p>
+    <div class="toolbar"><button class="btn" type="submit">Ajouter le thème</button>
+      <a class="btn btn-ghost btn-sm" href="/systeme/espace-client/themes/clarte" download>Télécharger Clarté</a>
+      <a class="btn btn-ghost btn-sm" href="/systeme/espace-client/themes/foret" download>Télécharger Forêt</a>
+      <a class="btn btn-ghost btn-sm" href="/systeme/espace-client/themes/arcade" download>Télécharger Arcade</a></div>
+  </form>
+</section>
+{{end}}
 
 <section class="card flush">
   <header class="card-head"><h2>Connexion par un fournisseur externe</h2><span class="muted small">Ton site, ou OpenID Connect : Google, Microsoft, Keycloak, Authentik…</span></header>

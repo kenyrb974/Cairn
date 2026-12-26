@@ -47,14 +47,21 @@ func CleanShortcuts(list []Shortcut) ([]Shortcut, error) {
 // Defaults are what a distribution sets for the portal, where the console
 // has not chosen otherwise.
 type Defaults struct {
-	Theme string     `json:"theme,omitempty"` // brand.Themes
-	Mode  string     `json:"mode,omitempty"`  // brand.Modes
-	Links []Shortcut `json:"links,omitempty"`
+	Theme string `json:"theme,omitempty"` // brand.Themes
+	// Themes are added to Cairn's own.
+	Themes []brand.ThemeFile `json:"themes,omitempty"`
+	Mode   string            `json:"mode,omitempty"` // brand.Modes
+	Links  []Shortcut        `json:"links,omitempty"`
 }
 
 // Validate cleans and checks what a distribution says.
 func (d *Defaults) Validate() error {
-	if d.Theme != "" && brand.ThemeOf(d.Theme).ID != d.Theme {
+	themes, err := brand.CleanThemes(d.Themes)
+	if err != nil {
+		return err
+	}
+	d.Themes = themes
+	if d.Theme != "" && brand.ThemeOf(d.Theme, d.Themes...).ID != d.Theme {
 		return fmt.Errorf("theme %q inconnu", d.Theme)
 	}
 	if d.Mode != "" && !slices.Contains(brand.Modes, d.Mode) {
@@ -69,6 +76,12 @@ func (d *Defaults) Validate() error {
 func (s Settings) With(d Defaults) Settings {
 	if s.Theme == "" {
 		s.Theme = d.Theme
+	}
+	s.Themes = slices.Clone(s.Themes)
+	for _, t := range d.Themes {
+		if !slices.ContainsFunc(s.Themes, func(o brand.ThemeFile) bool { return o.ID == t.ID }) {
+			s.Themes = append(s.Themes, t)
+		}
 	}
 	if s.Mode == "" {
 		s.Mode = d.Mode
@@ -85,6 +98,7 @@ func (s Settings) Without(d Defaults) Settings {
 	if s.Theme == d.Theme {
 		s.Theme = ""
 	}
+	s.Themes = slices.DeleteFunc(slices.Clone(s.Themes), func(t brand.ThemeFile) bool { return slices.Contains(d.Themes, t) })
 	if s.Mode == d.Mode {
 		s.Mode = ""
 	}

@@ -465,6 +465,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
   Une version non stable que son auteur a oublié de marquer sur GitHub n'est plus proposée au canal stable. Écarté : un canal écrit dans le manifeste, qui pourrait contredire le numéro.
 - **D92. Commandes apportées par une extension** (26/12/2026) : `cairn extensions run` lance le programme une fois de plus, isolé comme les autres, au lieu de demander à `cairn web` : la commande marche même quand il est arrêté, et aucune porte ne s'ouvre entre les deux.
   Elle perd ce que seul `cairn web` tient (alertes, événements, travaux, propositions). Écarté : des commandes au premier niveau (`cairn boutique`), qu'une version de Cairn pourrait prendre un jour.
+- **D93. Thèmes ajoutés à l'espace client** (26/12/2026) : un thème est une liste de couleurs que Cairn vérifie et écrit lui-même, jamais du CSS : il ne peut ni cacher un texte, ni appeler un autre site. Le contraste est contrôlé à l'ajout, avec les mêmes règles que les thèmes de Cairn.
+  Il est copié dans les réglages de l'espace client, qu'il vienne d'un fichier ou d'une extension : l'espace client ne lit toujours rien des extensions, ses droits MongoDB ne changent pas, et ce que voient les clients ne change que si une personne le demande. Écarté : des feuilles de style libres, et des thèmes pour la console, dont les couleurs portent un sens.
 
 Notes techniques sur les adaptateurs :
 

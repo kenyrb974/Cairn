@@ -31,10 +31,10 @@ func (s *Server) look(r *http.Request, set tenant.Settings) look {
 	if c, err := r.Cookie(modeCookie); err == nil && slices.Contains(branding.Modes, c.Value) {
 		mode = c.Value
 	}
-	theme, l := branding.ThemeOf(set.Theme), look{Mode: mode}
+	theme, l := branding.ThemeOf(set.Theme, set.Themes...), look{Mode: mode}
 	if mode != branding.ModeAuto || theme.ID != branding.Themes[0].ID {
 		// The mark makes browsers take the new sheet after a change.
-		l.ThemeURL = themePrefix + theme.ID + "/" + mode + "?v=" + tenant.Hash(s.Version + s.Brand.Current().Color)[:12]
+		l.ThemeURL = themePrefix + theme.ID + "/" + mode + "?v=" + tenant.Hash(s.Version + theme.CSS(mode, s.Brand.Current().Color))[:12]
 	}
 	return l
 }
@@ -58,6 +58,16 @@ func (s *Server) setMode(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) themeCSS(w http.ResponseWriter, r *http.Request) {
 	theme, mode := branding.ThemeOf(r.PathValue("theme")), r.PathValue("mode")
+	if theme.ID != r.PathValue("theme") {
+		set, err := s.Store.PortalSettings(r.Context())
+		if err != nil {
+			w.Header().Set("Cache-Control", "no-store")
+			s.Logf("portal: theme: %v", err)
+			http.Error(w, "store unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		theme = branding.ThemeOf(r.PathValue("theme"), set.With(s.Defaults).Themes...)
+	}
 	if theme.ID != r.PathValue("theme") || !slices.Contains(branding.Modes, mode) {
 		w.Header().Set("Cache-Control", "no-store")
 		http.NotFound(w, r)
