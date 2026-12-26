@@ -1094,6 +1094,32 @@ func TestExtensionSubPages(t *testing.T) {
 	}
 }
 
+// The block of the home page, and the pages shown as tabs.
+func TestExtensionTabsAndHome(t *testing.T) {
+	b := newBench(t)
+	view := func(text string) map[string]protocol.View {
+		return map[string]protocol.View{"fr": {Blocks: []protocol.Block{{Type: "section", Text: "Partie"}, {Type: "text", Text: text}}}}
+	}
+	b.must(b.st.SavePortalPage(t.Context(), tenant.Page{Extension: "org.exemple.stats", Customer: ref("clientxcms", "1").String(), Label: "Visites", At: b.now(), Views: view("accueil"),
+		Home: &tenant.SubPage{Label: "En bref <b>", Views: view("bloc-alice")},
+		More: []tenant.SubPage{{Path: "orders", Label: "Commandes", Views: view("x")}, {Path: "detail", Under: "/", Label: "Le détail", Views: view("y")}}}))
+	alice, bob := b.as("alice"), b.as("bob")
+	const main = "/pages/org.exemple.stats"
+	_, body, _ := alice.get("/")
+	contains(t, "home", body, "bloc-alice", "En bref &lt;b&gt;", `<h3 class="sub-title">Partie</h3>`, `href="`+main+`">Ouvrir`)
+	if strings.Contains(body, main+"/detail") {
+		t.Error("a tab is in the menu")
+	}
+	_, body, _ = alice.get(main + "/detail")
+	contains(t, "tab", body, `<a href="`+main+`">Visites</a><a href="`+main+`/detail" aria-current="page">Le détail</a>`, `<h2>Partie</h2>`)
+	if _, body, _ = alice.get(main + "/orders"); strings.Contains(body, `class="tabs"`) {
+		t.Error("tabs on a page alone")
+	}
+	if _, body, _ = bob.get("/"); strings.Contains(body, "bloc-alice") {
+		t.Error("Bob sees the block of Alice")
+	}
+}
+
 // Someone who owns two customers only sees the pages of the chosen one.
 func TestExtensionPagesFollowTheSpace(t *testing.T) {
 	b := newBench(t)

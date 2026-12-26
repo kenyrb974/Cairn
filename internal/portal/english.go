@@ -6,6 +6,7 @@ import "github.com/kenyrb974/cairn/internal/tenant"
 var english = map[string]string{
 	// frame
 	"Aller au contenu":         "Skip to content",
+	"Ouvrir":                   "Open",
 	"Navigation principale":    "Main navigation",
 	"Mes services":             "My services",
 	"Mes statistiques":         "My statistics",

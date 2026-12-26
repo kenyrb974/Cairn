@@ -12,6 +12,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/drift"
+	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/store"
 )
@@ -171,7 +172,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		d.Dues = s.duesSummary(r.Context())
 	}
 
-	d.Widgets = s.widgets(r)
+	d.Widgets = s.widgets(r, extension.OnDashboard, "")
 	s.render(w, r, http.StatusOK, "dashboard", view{Title: "Tableau de bord", Nav: "dashboard", Snapshot: snap, Data: d})
 }
 
@@ -388,7 +389,7 @@ func (s *Server) customer(w http.ResponseWriter, r *http.Request) {
 	}
 	title := firstNonEmpty(c.Name, c.Email, c.Ref.String())
 	s.render(w, r, http.StatusOK, "customer", view{Title: title, Nav: "customers", Snapshot: snap,
-		Crumbs: []crumb{{"Clients", "/facturation/clients"}}, Data: d})
+		Crumbs: []crumb{{"Clients", "/facturation/clients"}}, Blocks: s.widgets(r, extension.OnCustomer, c.Ref.String()), Data: d})
 }
 
 const recentReceipts = 12
@@ -490,7 +491,7 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request) {
 		d.BookURL = "/facturation/livre?q=" + url.QueryEscape(firstNonEmpty(c.Name, c.Email))
 	}
 	crumbs := []crumb{{"Services", "/facturation/services"}}
-	s.render(w, r, http.StatusOK, "service", view{Title: firstNonEmpty(sv.Name, sv.Product, sv.Ref.ID), Nav: "services", Snapshot: snap, Crumbs: crumbs, Data: d})
+	s.render(w, r, http.StatusOK, "service", view{Title: firstNonEmpty(sv.Name, sv.Product, sv.Ref.ID), Nav: "services", Snapshot: snap, Crumbs: crumbs, Blocks: s.widgets(r, extension.OnService, sv.Ref.String()), Data: d})
 }
 
 func (s *Server) auditFor(r *http.Request, target string) []store.AuditEvent {
@@ -566,7 +567,7 @@ func (s *Server) server(w http.ResponseWriter, r *http.Request) {
 	d.Audit = s.auditFor(r, sv.Ref.String())
 	d.Hosts = s.hostsWhere(r, ix, func(h hostRow) bool { return h.Server != nil && *h.Server == sv.Ref })
 	s.render(w, r, http.StatusOK, "server", view{Title: firstNonEmpty(sv.Name, sv.Ref.ID), Nav: "servers", Snapshot: snap,
-		Crumbs: []crumb{{"Serveurs des clients", "/infra/serveurs"}}, Data: d})
+		Crumbs: []crumb{{"Serveurs des clients", "/infra/serveurs"}}, Blocks: s.widgets(r, extension.OnServer, sv.Ref.String()), Data: d})
 }
 
 // --- infrastructure -------------------------------------------------------

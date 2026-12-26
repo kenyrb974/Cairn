@@ -181,9 +181,17 @@ func (t Tryout) steps(ctx context.Context, sup *Supervisor, ses *session, inv *c
 			}
 		}
 	}
-	if ses.can(PermWidget) {
-		v, err := sup.Widget(ctx, id, protocol.PageParams{Lang: t.Lang, Query: map[string]string{}, Rights: rights})
-		add("widget", "", v, "", err)
+	if ses.can(PermWidget) && m.UI != nil {
+		widget := func(name, target string) {
+			v, err := sup.Widget(ctx, id, protocol.PageParams{Lang: t.Lang, Query: map[string]string{}, Rights: rights, Widget: name, Target: target})
+			add("widget", name, v, "", err)
+		}
+		if m.UI.Widget != "" || len(m.UI.Widgets) == 0 {
+			widget("", "")
+		}
+		for _, w := range m.UI.Widgets {
+			widget(w.Name, map[string]string{OnServer: inv.Servers[0].Ref.String(), OnService: inv.Services[0].Ref.String(), OnCustomer: inv.Customers[0].Ref.String()}[w.On])
+		}
 	}
 	if ses.can(PermPortal) {
 		customer := inv.Customers[0].Ref.String()
@@ -206,6 +214,10 @@ func (t Tryout) steps(ctx context.Context, sup *Supervisor, ses *session, inv *c
 			for _, p := range drawn[0].More {
 				v := p.Views[t.Lang]
 				add("portal", p.Path, &v, "", nil)
+			}
+			if h := drawn[0].Home; h != nil {
+				v := h.Views[t.Lang]
+				add("home", "", &v, "", nil)
 			}
 		}
 	}

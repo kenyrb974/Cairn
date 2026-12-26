@@ -26,6 +26,8 @@ type homeData struct {
 	Services []tenant.Service // those with a problem first
 	Rest     bool             // there are others
 
+	Blocks []extensionData
+
 	CanServices, CanBackups bool
 }
 
@@ -64,6 +66,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v *visit) {
 			d.Services, d.Rest = d.Services[:homeServices], true
 		}
 	}
+	d.Blocks = s.extensionBlocks(r.Context(), v, s.langOf(r))
 	s.render(w, r, http.StatusOK, "home", v, page{Title: "Accueil", Desc: "L'essentiel de vos services, d'un coup d'œil.", Nav: "home", Data: d})
 }
 

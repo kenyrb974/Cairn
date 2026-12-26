@@ -22,3 +22,41 @@
 
 {{define "backupNow"}}{{if .Busy}}<div class="banner banner-info inline" role="status">{{icon "clock"}}<div>{{if eq .Form "backup.create"}}{{t "Sauvegarde en cours."}}{{else if eq .Form "backup.restore"}}{{t "Restauration en cours : le serveur s'arrête, puis repart s'il tournait."}}{{else}}{{t "Téléchargement en préparation."}}{{end}} <a href="{{.Page}}">{{t "Actualiser"}}</a></div></div>
 {{else}}{{with .Last}}<div class="banner banner-{{.Tone}} inline" role="status">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>{{say .Text}}<span class="sub">{{datetime $.At}}</span>{{with $.Link}}<div class="toolbar"><a class="btn" href="{{.}}" rel="noopener noreferrer">{{icon "download"}}{{t "Télécharger le fichier"}}</a></div>{{end}}</div></div>{{end}}{{end}}{{end}}
+
+{{define "extBlocks"}}{{$data := .}}
+{{range .View.Blocks}}
+{{if and $data.Block (eq .Type "section")}}<h3 class="sub-title">{{.Text}}</h3>
+{{else if eq .Type "section"}}</section><section class="card"><header class="card-head"><h2>{{.Text}}</h2></header>
+{{else if eq .Type "chart"}}<figure class="ext-chart"><figcaption class="sub-title">{{.Chart.Title}}</figcaption>{{extChart .Chart}}
+<details class="small"><summary class="muted">{{t "Voir les chiffres"}}</summary><div class="table-wrap"><table class="table"><thead><tr><th></th>{{range .Chart.Series}}<th>{{.Name}}</th>{{end}}</tr></thead><tbody>{{range chartRows .Chart}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody></table></div></details></figure>
+{{else if eq .Type "progress"}}<div class="ext-progress"><p><span>{{.Text}}</span> <span class="muted small">{{.Done}} / {{.Total}}</span></p>{{$pct := percent .Done .Total}}<svg class="bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="{{$pct}} %"><rect class="bar-track" width="100" height="8"/><rect class="bar-fill bar-{{if .Tone}}{{extTone .Tone}}{{else}}accent{{end}}" width="{{$pct}}" height="8"/></svg></div>
+{{else if eq .Type "heading"}}<h2 class="sub-title">{{.Text}}</h2>
+{{else if eq .Type "text"}}<p class="prose">{{.Text}}</p>
+{{else if eq .Type "notice"}}<div class="banner banner-{{extTone .Tone}} inline">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>{{.Text}}</div></div>
+{{else if eq .Type "stats"}}<dl class="facts">{{range .Stats}}<div><dt>{{.Label}}</dt><dd class="big{{with .Tone}} tone-{{extTone .}}{{end}}">{{.Value}}</dd></div>{{end}}</dl>
+{{else if eq .Type "list"}}<ul class="list">{{range .Items}}<li><span class="list-main">{{.}}</span></li>{{end}}</ul>
+{{else if eq .Type "table"}}{{$tones := .Table}}<div class="table-wrap"><table class="table table-cards">{{$columns := .Columns}}
+  <thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
+  <tbody>{{range .Rows}}<tr>{{range $i, $cell := .}}<td{{if $i}} data-label="{{index $columns $i}}"{{end}} class="wrap">{{with cellTone $tones $cell}}<span class="badge badge-{{extTone .}}">{{$cell}}</span>{{else}}{{$cell}}{{end}}</td>{{end}}</tr>{{end}}</tbody>
+</table></div>
+{{else if eq .Type "links"}}<div class="toolbar">{{range .Links}}<a class="btn btn-ghost btn-sm" href="{{$data.URL .Path}}">{{.Label}}</a>{{end}}</div>
+{{else if eq .Type "tabs"}}<nav class="tabs">{{range .Links}}<a href="{{$data.URL .Path}}"{{if eq .Path $data.Path}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
+{{else if eq .Type "form"}}{{$f := .Form}}
+<form class="form form-grid" method="post" action="{{$data.URL $data.Path}}" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{$data.CSRF}}">
+  <input type="hidden" name="formulaire" value="{{$f.Name}}">
+  <input type="hidden" name="version" value="{{index $data.Versions $f.Name}}">
+  {{range $f.Fields}}{{$error := say (index $data.Errors (print $f.Name "." .Name))}}{{$name := print "champ." .Name}}
+  {{if eq .Type "hidden"}}{{else if eq .Type "checkbox"}}<label class="check field-full"><input type="checkbox" name="{{$name}}" value="true"{{if .Value}} checked{{end}}{{if .Required}} required{{end}}><span>{{.Label}}{{with .Help}}<span class="sub">{{.}}</span>{{end}}{{with $error}}<span class="sub tone-bad" role="alert">{{.}}</span>{{end}}</span></label>
+  {{else}}<label class="field{{if eq .Type "textarea"}} field-full{{end}}"><span class="field-label">{{.Label}}</span>
+    {{if eq .Type "textarea"}}<textarea name="{{$name}}" rows="4" maxlength="4000"{{if .Required}} required{{end}}{{if $error}} aria-invalid="true"{{end}}>{{.Value}}</textarea>
+    {{else if eq .Type "select"}}{{$value := .Value}}<select name="{{$name}}"{{if .Required}} required{{end}}{{if $error}} aria-invalid="true"{{end}}>{{range .Options}}<option value="{{.Value}}"{{if eq .Value $value}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    {{else}}<input type="{{if eq .Type "number"}}number{{else if eq .Type "date"}}date{{else}}text{{end}}"{{if eq .Type "number"}} step="any"{{end}} name="{{$name}}" value="{{.Value}}" maxlength="500"{{if .Required}} required{{end}}{{if $error}} aria-invalid="true"{{end}}>{{end}}
+    {{with .Help}}<span class="sub">{{.}}</span>{{end}}{{with $error}}<span class="sub tone-bad" role="alert">{{.}}</span>{{end}}</label>{{end}}
+  {{end}}
+  {{if $f.Confirm}}<label class="check field-full"><input type="checkbox" name="confirmation" value="oui" required><span>{{$f.Confirm}}{{with say (index $data.Errors (print $f.Name "."))}}<span class="sub tone-bad" role="alert">{{.}}</span>{{end}}</span></label>{{end}}
+  <div class="toolbar field-full"><button class="btn{{if $f.Danger}} btn-danger{{end}}" type="submit">{{$f.Button}}</button></div>
+</form>
+{{end}}
+{{end}}
+{{end}}

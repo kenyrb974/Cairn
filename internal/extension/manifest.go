@@ -136,13 +136,31 @@ type PageDecl struct {
 	Path  string `json:"path"` // what "page" receives
 	Label string `json:"label"`
 	Right string `json:"right,omitempty"` // in rights: who lacks it has neither the entry nor the pages below Path
+	Under string `json:"under,omitempty"` // "/" or the path of an entry: a tab of that page, not an entry of the menu
 }
 
 // PortalPageDecl is another page in the customer portal.
 type PortalPageDecl struct {
 	Path  string `json:"path"` // what "portal" receives
 	Label string `json:"label"`
+	Under string `json:"under,omitempty"` // as in PageDecl
 }
+
+// WidgetDecl is a block in a page of the console.
+type WidgetDecl struct {
+	Name  string `json:"name"` // what "widget" receives
+	Label string `json:"label"`
+	On    string `json:"on"` // dashboard, server, service or customer
+	Right string `json:"right,omitempty"`
+}
+
+// Where a block may be.
+const (
+	OnDashboard = "dashboard"
+	OnServer    = "server"
+	OnService   = "service"
+	OnCustomer  = "customer"
+)
 
 type UI struct {
 	Menu   string     `json:"menu,omitempty"`   // label of the page; needs ui:page
@@ -151,6 +169,11 @@ type UI struct {
 	Pages  []PageDecl `json:"pages,omitempty"`  // more entries of the menu, under the one of menu
 	// PortalPages are more pages for the customers, under the one of portal.
 	PortalPages []PortalPageDecl `json:"portal_pages,omitempty"`
+	// Widgets are more blocks, also in the page of a server, a service or a
+	// customer; they need ui:widget. PortalWidget is the title of a block on
+	// the home page of the customers; it needs portal.
+	Widgets      []WidgetDecl `json:"widgets,omitempty"`
+	PortalWidget string       `json:"portal_widget,omitempty"`
 }
 
 // maxRights keeps the settings of the roles readable.
@@ -158,6 +181,34 @@ const maxRights = 20
 
 // maxPages keeps the menu readable.
 const maxPages = 6
+
+const (
+	maxTabs    = 6 // of one page
+	maxWidgets = 6
+)
+
+// checkTabs checks the pages of one menu. under gives where each page is, by
+// path.
+func checkTabs(what string, paths, under []string) error {
+	tabs, entries := map[string]int{}, 0
+	for i, p := range paths {
+		u := under[i]
+		if u == "" {
+			entries++
+			continue
+		}
+		if tabs[u]++; tabs[u] > maxTabs {
+			return fmt.Errorf("%s : %d onglets au plus sous %q", what, maxTabs, cut(u, 60))
+		}
+		if j := slices.Index(paths, u); u != "/" && (j < 0 || under[j] != "") {
+			return fmt.Errorf("%s : %q est sous %q, qui n'est pas une entrée du menu", what, cut(p, 60), cut(u, 60))
+		}
+	}
+	if entries > maxPages {
+		return fmt.Errorf("%s : %d entrées au plus dans le menu, le reste en onglets (under)", what, maxPages)
+	}
+	return nil
+}
 
 var pageRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}(/[a-z0-9][a-z0-9-]{0,40}){0,3}$`)
 
@@ -506,15 +557,21 @@ func (m *Manifest) Validate() error {
 		if len(m.UI.PortalPages) > 0 && m.UI.Portal == "" {
 			bad("ui.portal_pages : ui.portal, le nom de la page principale, manque")
 		}
-		if len(m.UI.PortalPages) > maxPages {
-			bad("ui.portal_pages : %d pages au plus", maxPages)
+		if m.UI.PortalWidget != "" && m.UI.Portal == "" {
+			bad("ui.portal_widget : ui.portal, le nom de la page principale, manque")
 		}
+		text("ui.portal_widget", m.UI.PortalWidget, 60, false)
+		var paths, under []string
 		for _, p := range m.UI.PortalPages {
+			paths, under = append(paths, p.Path), append(under, p.Under)
 			if !pageRE.MatchString(p.Path) {
 				bad("page %q de l'espace client : chemin invalide", p.Path)
 			}
 			once("page de l'espace client", p.Path)
 			text("ui.portal_pages", p.Label, 30, true)
+		}
+		if err := checkTabs("ui.portal_pages", paths, under); err != nil {
+			bad("%w", err)
 		}
 		if m.UI.Menu != "" {
 			need(PermPage, "ui.menu")
@@ -522,10 +579,9 @@ func (m *Manifest) Validate() error {
 		if len(m.UI.Pages) > 0 && m.UI.Menu == "" {
 			bad("ui.pages : ui.menu, le nom de la page principale, manque")
 		}
-		if len(m.UI.Pages) > maxPages {
-			bad("ui.pages : %d pages au plus", maxPages)
-		}
+		paths, under = nil, nil
 		for _, p := range m.UI.Pages {
+			paths, under = append(paths, p.Path), append(under, p.Under)
 			if !pageRE.MatchString(p.Path) {
 				bad("page %q : chemin invalide", p.Path)
 			}
@@ -535,8 +591,34 @@ func (m *Manifest) Validate() error {
 				bad("page %q : le droit %q n'est pas dans rights", p.Path, p.Right)
 			}
 		}
+		if err := checkTabs("ui.pages", paths, under); err != nil {
+			bad("%w", err)
+		}
 		if m.UI.Widget != "" {
 			need(PermWidget, "ui.widget")
+		}
+		if len(m.UI.Widgets) > maxWidgets {
+			bad("ui.widgets : %d blocs au plus", maxWidgets)
+		}
+		for _, w := range m.UI.Widgets {
+			need(PermWidget, "ui.widgets")
+			if !keyRE.MatchString(w.Name) {
+				bad("bloc %q : nom invalide", w.Name)
+			}
+			once("bloc", w.Name)
+			text("ui.widgets", w.Label, 60, true)
+			switch w.On {
+			case OnDashboard:
+			case OnServer:
+				need(PermInfra, "ui.widgets sur un serveur")
+			case OnService, OnCustomer:
+				need(PermCustomers, "ui.widgets sur un service ou un client")
+			default:
+				bad("bloc %q : on vaut dashboard, server, service ou customer", w.Name)
+			}
+			if w.Right != "" && !m.hasRight(w.Right) {
+				bad("bloc %q : le droit %q n'est pas dans rights", w.Name, w.Right)
+			}
 		}
 	}
 	if len(errs) == 0 { // otherwise each language would repeat them

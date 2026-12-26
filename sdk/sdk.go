@@ -71,6 +71,9 @@ type Extension struct {
 	// runs in a process of its own for each customer, where only p, the
 	// settings and Fetch are available; Start and Stop do not run there.
 	Portal func(ctx context.Context, c *Cairn, p protocol.PortalParams) (*protocol.View, error)
+	// PortalWidget is the block of ui.portal_widget, on the home page of the
+	// customer portal. It is asked for like a page, and has no form.
+	PortalWidget func(ctx context.Context, c *Cairn, p protocol.PortalParams) (*protocol.View, error)
 	// API answers GET /api/v1/extensions/ID/data/... with any value that
 	// encoding/json accepts. ErrNotFound for an unknown path.
 	API func(ctx context.Context, c *Cairn, p protocol.APIParams) (any, error)
@@ -407,6 +410,12 @@ func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message,
 		var p protocol.PortalParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {
 			return nil, err
+		}
+		if p.Widget {
+			if e.PortalWidget == nil {
+				return nil, unknown
+			}
+			return e.PortalWidget(ctx, c, p)
 		}
 		if e.Portal == nil {
 			return nil, unknown

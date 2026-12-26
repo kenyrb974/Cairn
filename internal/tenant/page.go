@@ -3,6 +3,7 @@ package tenant
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kenyrb974/cairn/sdk/protocol"
@@ -20,11 +21,13 @@ type Page struct {
 	Views     map[string]protocol.View `bson:"views"`            // by language
 	At        time.Time                `bson:"at"`
 	More      []SubPage                `bson:"more,omitempty"` // drawn with it
+	Home      *SubPage                 `bson:"home,omitempty"` // block of the home page
 }
 
 // SubPage is another page of the same extension.
 type SubPage struct {
 	Path   string                   `bson:"path"`
+	Under  string                   `bson:"under,omitempty"` // "/" or a path: a tab of that page
 	Label  string                   `bson:"label"`
 	Labels map[string]string        `bson:"labels,omitempty"`
 	Views  map[string]protocol.View `bson:"views"`
@@ -72,4 +75,28 @@ func (v *View) Protocol(ref string) protocol.PortalCustomer {
 		out.Services = append(out.Services, p)
 	}
 	return out
+}
+
+// Tabs are the pages shown with the one at path, the entry of the menu
+// first. None without two.
+func (p Page) Tabs(path string) (entry string, tabs []SubPage) {
+	entry = path
+	tabs = []SubPage{{Label: p.Label, Labels: p.Labels}}
+	for _, m := range p.More {
+		if m.Path == path && m.Under != "" {
+			entry = strings.TrimPrefix(m.Under, "/")
+		}
+	}
+	for _, m := range p.More {
+		switch {
+		case m.Path == entry:
+			tabs[0] = m
+		case m.Under != "" && strings.TrimPrefix(m.Under, "/") == entry:
+			tabs = append(tabs, m)
+		}
+	}
+	if len(tabs) < 2 {
+		tabs = nil
+	}
+	return entry, tabs
 }

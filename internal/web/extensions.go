@@ -647,7 +647,7 @@ func (s *Server) extensionNav(v *viewer, lang string) []navItem {
 		out = append(out, navItem{Key: "ext:" + sc.ID, URL: "/extensions/" + sc.ID, Icon: "plug", Label: sc.Menu, Desc: sc.Name})
 		held := v.rightsIn(sc)
 		for _, p := range sc.Pages {
-			if !sc.Opens(p.Path, held) {
+			if p.Under != "" || !sc.Opens(p.Path, held) {
 				continue
 			}
 			out = append(out, navItem{Key: "ext:" + sc.ID + "/" + p.Path, URL: "/extensions/" + sc.ID + "/" + p.Path, Icon: "plug", Label: p.Label, Desc: sc.Name})
@@ -667,12 +667,18 @@ type extensionScreenData struct {
 	CSRF   string
 	Errors map[string]string // form.field
 
+	Tabs   []extensionTab
 	Path   string     // the page that is open
 	At     url.Values // the query of the address
 	Page   bool       // not a block of the dashboard
 	Jobs   map[string]*jobRow
 	Moving bool // one of them is not over
 	Typing bool // the page has something to type in
+}
+
+type extensionTab struct {
+	URL, Label string
+	Open       bool
 }
 
 type extensionFormData struct {
@@ -752,10 +758,18 @@ func (s *Server) showScreen(w http.ResponseWriter, r *http.Request, sc extension
 		}
 	}
 	nav, path := "ext:"+sc.ID, strings.Trim(r.PathValue("path"), "/")
-	for _, p := range sc.Pages {
-		if path == p.Path || strings.HasPrefix(path, p.Path+"/") {
-			nav = "ext:" + sc.ID + "/" + p.Path
+	entry, tabs := sc.Tabs(path, viewerOf(r).rightsIn(sc))
+	if entry != "" {
+		nav += "/" + entry
+	}
+	open := entry // the page at path, or the one it is below
+	for _, t := range tabs {
+		if t.Path != "" && len(t.Path) > len(open) && (path == t.Path || strings.HasPrefix(path, t.Path+"/")) || t.Path == path {
+			open = t.Path
 		}
+	}
+	for _, t := range tabs {
+		d.Tabs = append(d.Tabs, extensionTab{URL: strings.TrimSuffix("/extensions/"+sc.ID+"/"+t.Path, "/"), Label: t.Label, Open: t.Path == open})
 	}
 	_, snap, _ := s.loadInventory(r.Context())
 	s.render(w, r, status, "extension_screen", view{Title: title, Nav: nav, Snapshot: snap, Back: r.URL.Path, Data: d})
@@ -855,23 +869,35 @@ type extensionWidget struct {
 	Page  bool
 }
 
-// widgets asks every extension at once: one that is slow or broken only
-// leaves its own block empty.
-func (s *Server) widgets(r *http.Request) []extensionWidget {
+// widgets asks every extension at once for its blocks on a page: one that is
+// slow or broken only leaves its own block empty. target is the reference of
+// what the page is about.
+func (s *Server) widgets(r *http.Request, on, target string) []extensionWidget {
 	var out []extensionWidget
-	var held [][]string
+	var asked []protocol.PageParams
 	for _, sc := range s.screens(viewerOf(r), s.langOf(r)) {
+		held := viewerOf(r).rightsIn(sc)
+		all := sc.Widgets
 		if sc.Widget != "" {
-			out = append(out, extensionWidget{extensionScreenData: extensionScreenData{ID: sc.ID, Name: sc.Name}, Title: sc.Widget, Page: sc.Menu != ""})
-			held = append(held, viewerOf(r).rightsIn(sc))
+			all = append([]extension.WidgetDecl{{Label: sc.Widget, On: extension.OnDashboard}}, all...)
 		}
+		for _, x := range all {
+			if x.On != on || x.Right != "" && !slices.Contains(held, x.Right) {
+				continue
+			}
+			out = append(out, extensionWidget{extensionScreenData: extensionScreenData{ID: sc.ID, Name: sc.Name}, Title: x.Label, Page: sc.Menu != ""})
+			asked = append(asked, protocol.PageParams{Rights: held, Query: map[string]string{}, Lang: s.langOf(r), Widget: x.Name, Target: target})
+		}
+	}
+	if len(out) == 0 {
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	var wg sync.WaitGroup
 	for i := range out {
 		wg.Go(func() {
-			v, err := s.Running.Widget(ctx, out[i].ID, protocol.PageParams{Rights: held[i], Query: map[string]string{}, Lang: s.langOf(r)})
+			v, err := s.Running.Widget(ctx, out[i].ID, asked[i])
 			if err != nil {
 				s.Logf("web: extension %s: %v", out[i].ID, err)
 				out[i].Error = "Ce bloc n'a pas répondu à temps."

@@ -490,7 +490,7 @@
         "portal_pages": {
           "type": "array",
           "description": "More pages in the customer portal, under the one of portal.",
-          "maxItems": 6,
+          "maxItems": 48,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -503,6 +503,43 @@
               "label": {
                 "type": "string",
                 "maxLength": 30
+              },
+              "under": {
+                "type": "string",
+                "description": "Shows this page as a tab: / for a tab of the main page, or the path of an entry of the menu.",
+                "pattern": "^(/|[a-z0-9][a-z0-9-]{0,40}(/[a-z0-9][a-z0-9-]{0,40}){0,3})$"
+              }
+            }
+          }
+        },
+        "portal_widget": {
+          "type": "string",
+          "description": "Title of a block on the home page of the customer portal; needs portal.",
+          "maxLength": 60
+        },
+        "widgets": {
+          "type": "array",
+          "description": "Blocks of the console, also in the page of a server, a service or a customer; needs ui:widget.",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "label", "on"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,40}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "on": {
+                "enum": ["dashboard", "server", "service", "customer"]
+              },
+              "right": {
+                "type": "string",
+                "description": "Name of a right: who lacks it does not see the block."
               }
             }
           }
@@ -510,7 +547,7 @@
         "pages": {
           "type": "array",
           "description": "More entries of the menu, under the one of menu.",
-          "maxItems": 6,
+          "maxItems": 48,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -527,6 +564,11 @@
               "right": {
                 "type": "string",
                 "description": "Name of a right: who lacks it has neither the entry nor the pages below path."
+              },
+              "under": {
+                "type": "string",
+                "description": "Shows this page as a tab: / for a tab of the main page, or the path of an entry of the menu.",
+                "pattern": "^(/|[a-z0-9][a-z0-9-]{0,40}(/[a-z0-9][a-z0-9-]{0,40}){0,3})$"
               }
             }
           }

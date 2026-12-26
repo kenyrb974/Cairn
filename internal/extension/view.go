@@ -36,8 +36,9 @@ const (
 type Screen struct {
 	ID, Name     string
 	Menu, Widget string     // "" when it has none
-	Pages        []PageDecl // more entries of the menu
-	Needs        []string   // console permissions an account must hold to see it
+	Pages        []PageDecl // more entries of the menu, and tabs
+	Widgets      []WidgetDecl
+	Needs        []string // console permissions an account must hold to see it
 	Rights       []RightDecl
 	Roles        map[string][]string // who holds each right, by name; administrators hold all
 }
@@ -65,9 +66,9 @@ func (s *Supervisor) Screens(lang string) []Screen {
 			sc.Menu, sc.Pages = m.UI.Menu, m.UI.Pages
 		}
 		if ses.can(PermWidget) {
-			sc.Widget = m.UI.Widget
+			sc.Widget, sc.Widgets = m.UI.Widget, m.UI.Widgets
 		}
-		if sc.Menu != "" || sc.Widget != "" {
+		if sc.Menu != "" || sc.Widget != "" || len(sc.Widgets) > 0 {
 			out = append(out, sc)
 		}
 	}
@@ -85,7 +86,7 @@ func (s *Supervisor) Page(ctx context.Context, id string, p protocol.PageParams)
 	return s.view(ctx, id, PermPage, protocol.MethodPage, p)
 }
 
-// Widget asks an extension to describe its dashboard block.
+// Widget asks an extension to describe one of its blocks.
 func (s *Supervisor) Widget(ctx context.Context, id string, p protocol.PageParams) (*protocol.View, error) {
 	return s.view(ctx, id, PermWidget, protocol.MethodWidget, p)
 }

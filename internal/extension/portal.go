@@ -180,6 +180,9 @@ func (s *Supervisor) drawTime(e store.Extension) time.Duration {
 	n := 1
 	if m, err := ManifestOf(e, e.Version); err == nil {
 		n += len(portalPagesOf(m))
+		if m.UI != nil && m.UI.PortalWidget != "" {
+			n++
+		}
 	}
 	return time.Duration(n*len(portalLangs)) * s.Timing.Call
 }
@@ -244,7 +247,7 @@ func checkPortalView(v *protocol.View, forms bool, paths []string) error {
 				}
 			}
 		case b.Type == "form" && !forms:
-			return fmt.Errorf("formulaire refusé : il faut la permission %s", PermEntries)
+			return fmt.Errorf("formulaire refusé : seulement dans une page, avec la permission %s", PermEntries)
 		case b.Type == "form" && b.Form != nil && b.Form.Right != "":
 			return errors.New("formulaire refusé : les droits de l'équipe ne valent pas pour un client")
 		}
@@ -262,14 +265,14 @@ func (s *Supervisor) drawViews(ctx, c context.Context, ses *session, e store.Ext
 	for _, p := range pages {
 		paths = append(paths, p.Path)
 	}
-	draw := func(path string) (map[string]protocol.View, error) {
+	draw := func(path string, widget bool) (map[string]protocol.View, error) {
 		views := map[string]protocol.View{}
 		for _, lang := range portalLangs {
 			var v protocol.View
-			if err := ses.conn.call(c, protocol.MethodPortal, protocol.PortalParams{Path: path, Lang: lang, Customer: view.Protocol(customer)}, &v); err != nil {
+			if err := ses.conn.call(c, protocol.MethodPortal, protocol.PortalParams{Path: path, Lang: lang, Customer: view.Protocol(customer), Widget: widget}, &v); err != nil {
 				return nil, err
 			}
-			if err := checkPortalView(&v, ses.can(PermEntries), paths); err != nil {
+			if err := checkPortalView(&v, ses.can(PermEntries) && !widget, paths); err != nil {
 				return nil, err
 			}
 			raw, err := json.Marshal(v)
@@ -284,18 +287,27 @@ func (s *Supervisor) drawViews(ctx, c context.Context, ses *session, e store.Ext
 		return views, nil
 	}
 	var err error
-	if page.Views, err = draw(""); err != nil {
+	if page.Views, err = draw("", false); err != nil {
 		return err
 	}
 	for i, p := range pages {
-		sub := tenant.SubPage{Path: p.Path, Label: p.Label, Labels: map[string]string{}}
-		if sub.Views, err = draw(p.Path); err != nil {
+		sub := tenant.SubPage{Path: p.Path, Under: p.Under, Label: p.Label, Labels: map[string]string{}}
+		if sub.Views, err = draw(p.Path, false); err != nil {
 			return fmt.Errorf("page %q : %w", p.Path, err)
 		}
 		for _, lang := range portalLangs {
 			sub.Labels[lang] = portalPagesOf(ses.m.In(lang))[i].Label
 		}
 		page.More = append(page.More, sub)
+	}
+	if title := ses.m.UI.PortalWidget; title != "" {
+		page.Home = &tenant.SubPage{Label: title, Labels: map[string]string{}}
+		if page.Home.Views, err = draw("", true); err != nil {
+			return fmt.Errorf("bloc de l'accueil : %w", err)
+		}
+		for _, lang := range portalLangs {
+			page.Home.Labels[lang] = ses.m.In(lang).UI.PortalWidget
+		}
 	}
 	for _, lang := range portalLangs {
 		page.Labels[lang] = portalLabel(e, lang)

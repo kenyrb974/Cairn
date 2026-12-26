@@ -475,9 +475,10 @@ type view struct {
 	Year     int
 	Viewer   *viewer
 	Flash    *flash
-	Adds     []pageAdd // what can be added from this page
-	Back     string    // this page's path, for forms that come back to it
-	Path     string    // the address asked for
+	Adds     []pageAdd         // what can be added from this page
+	Back     string            // this page's path, for forms that come back to it
+	Path     string            // the address asked for
+	Blocks   []extensionWidget // of extensions, on the page of one thing
 	Data     any
 }
 
