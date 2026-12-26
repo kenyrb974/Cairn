@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/kenyrb974/cairn/internal/core"
@@ -15,7 +16,10 @@ func TestSetRecord(t *testing.T) {
 	rec := map[string]any{"id": "r", "type": "SRV", "name": "_minecraft._tcp.play.example.com", "ttl": 60, "comment": "kept",
 		"data": map[string]any{"priority": 5, "weight": 7, "port": 25565, "target": "old.example.com"}}
 	writes, code, cut := 0, 0, false
+	var mu sync.Mutex // a request that was cut ends on its own
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
 		if r.URL.Path != "/zones/z/dns_records/r" {
 			t.Errorf("path %s", r.URL.Path)
 		}
