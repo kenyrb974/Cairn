@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/config"
+	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/selfbackup"
 	"github.com/kenyrb974/cairn/internal/settings"
@@ -472,6 +473,13 @@ func finishRestore(ctx context.Context, opt mongostore.Options, box *secret.Box,
 			}
 			notes = append(notes, "la suspension des impayés était réelle : elle est remise en simulation, réactive-la dans la console quand tout est vérifié")
 		}
+	}
+	n, err := jobs.StopAll(ctx, st, who, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	if n > 0 {
+		notes = append(notes, fmt.Sprintf("opérations non terminées dans la sauvegarde : %d, arrêtées. Reprends dans la page Opérations celles qui servent encore", n))
 	}
 	if n := settings.Unreadable(list, box); n > 0 {
 		notes = append(notes, fmt.Sprintf("%d réglage(s) ont un secret illisible avec la clé restaurée : retape-les dans la console", n))

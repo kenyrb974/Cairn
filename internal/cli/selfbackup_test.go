@@ -129,6 +129,14 @@ func (m *machine) fill() {
 	if err != nil {
 		m.t.Fatal(err)
 	}
+	for _, id := range []string{"waiting", "under way"} {
+		if err := st.AddJob(ctx, store.Job{ID: id, Kind: "transfer.copy", Subject: id, State: store.JobQueued}); err != nil {
+			m.t.Fatal(err)
+		}
+	}
+	if _, err := st.StartJob(ctx, "under way", time.Now()); err != nil {
+		m.t.Fatal(err)
+	}
 	for _, v := range []store.Setting{
 		{Key: "source:main", Value: `{"type":"clientxcms"}`, Sealed: sealed},
 		{Key: settings.KeyTasks, Value: `{"inventory":{"schedule":"every 1h"},"overdue":{"schedule":"daily 09:00","mode":"apply","grace_days":7,"max_per_run":3,"abort_above":5}}`},
@@ -203,6 +211,16 @@ func TestRestoreOnTheSameMachine(t *testing.T) {
 	}
 	st := m.open(false)
 	defer st.Close(context.Background())
+	// Old operations do not start by themselves.
+	if j, err := st.JobByID(context.Background(), "waiting"); err != nil || j.State != store.JobCanceled {
+		t.Errorf("waiting job: %+v, %v", j, err)
+	}
+	if j, err := st.JobByID(context.Background(), "under way"); err != nil || j.CancelBy == "" {
+		t.Errorf("job under way: %+v, %v", j, err)
+	}
+	if !strings.Contains(m.out.String(), "non terminées dans la sauvegarde : 2") {
+		t.Error("the person is not told about the operations")
+	}
 	ev, _ := st.ListAudit(context.Background(), store.AuditFilter{})
 	if len(ev) == 0 || ev[0].Action != "selfbackup.restore" {
 		t.Errorf("audit: %+v", ev)

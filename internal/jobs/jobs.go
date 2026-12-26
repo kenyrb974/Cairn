@@ -27,6 +27,7 @@ const (
 	StepTimeout = 30 * time.Minute
 	pollEvery   = 5 * time.Second // jobs added by another console
 	saveEvery   = time.Second
+	saveAgain   = 5 * time.Second // the end of a job, when the store does not answer
 	watchEvery  = 2 * time.Second // someone canceled
 	maxCuts     = 3               // a job that crashes Cairn must not do it forever
 	maxNote     = 500
@@ -406,9 +407,49 @@ func (r *Runner) run(ctx context.Context, j store.Job) {
 	}
 	at := r.Now().UTC()
 	w.job.EndedAt = &at
-	if _, err := r.Store.SaveJob(end, w.job); err != nil && r.Logf != nil {
-		r.Logf("jobs: %s: %v", j.Kind, err) // found running, then settled, at the next start
+	r.saveEnd(ctx, w.job)
+}
+
+// saveEnd insists until the store answers: a job left running there could
+// not be canceled and would keep another one from starting. When Cairn stops
+// first, the job is found running, then settled, at the next start.
+func (r *Runner) saveEnd(ctx context.Context, j store.Job) {
+	for logged := false; ; logged = true {
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		_, err := r.Store.SaveJob(c, j)
+		cancel()
+		if err == nil {
+			return
+		}
+		if !logged && r.Logf != nil {
+			r.Logf("jobs: %s: %v", j.Kind, err)
+		}
+		if errors.Is(err, store.ErrConflict) { // no longer running there
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(saveAgain):
+		}
 	}
+}
+
+// StopAll stops every open job, for a person to resume: what a restored
+// database holds may be old, or already done since.
+func StopAll(ctx context.Context, st store.JobStore, by string, at time.Time) (n int, err error) {
+	open, err := st.OpenJobs(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, j := range open {
+		// One that was running is closed by recover, at the next start.
+		if err := st.CancelJob(ctx, j.ID, by, at); err != nil && !errors.Is(err, store.ErrConflict) {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
 }
 
 // steps runs what is not done yet. The error is one of the plan: those of
