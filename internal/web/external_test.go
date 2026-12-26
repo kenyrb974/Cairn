@@ -411,3 +411,52 @@ func TestSignInSettings(t *testing.T) {
 		t.Error("a stale form was accepted")
 	}
 }
+
+// The provider signs out what it opened, a pending second factor included,
+// and never a session opened with the password.
+func TestProviderLogout(t *testing.T) {
+	x := newTeam(t)
+	keny := oidctest.Person{Subject: "s-keny", Email: "keny@example.net", Name: "Keny", Verified: true}
+	x.link(x.boss, keny)
+	from := func(session string) *browser {
+		b := &browser{t: t, h: x.h}
+		keny.Session = session
+		x.signIn(b, keny)
+		return b
+	}
+	in := func(b *browser) bool {
+		res, _ := b.get("/compte")
+		return res.StatusCode == http.StatusOK
+	}
+	say := func(token string, want int) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "http://cairn.test/connexion/externe/sso/deconnexion", strings.NewReader(url.Values{"logout_token": {token}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		x.h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Errorf("answer %d, want %d", w.Code, want)
+		}
+	}
+	pc, phone := from("pc"), from("phone")
+	if !in(pc) || !in(phone) {
+		t.Fatal("not signed in")
+	}
+	say("garbage", 400)
+	say(x.idp.Logout("s-keny", "", func(_, c map[string]any) { c["iss"] = "https://evil.example" }), 400)
+	if !in(pc) {
+		t.Error("a refused token signed someone out")
+	}
+	say(x.idp.Logout("", "pc", nil), 200)
+	if in(pc) || !in(phone) {
+		t.Error("one session: not exactly that one")
+	}
+	id := x.s.challenges.create("keny", "stamp", "/", proof{x.idp.URL, "s-keny", "phone"}, x.s.Now())
+	say(x.idp.Logout("s-keny", "", nil), 200)
+	if _, ok := x.s.challenges.get(id, x.s.Now()); ok || in(phone) {
+		t.Error("something is left of the person")
+	}
+	if !in(x.boss) {
+		t.Error("the password session ended too")
+	}
+}

@@ -73,6 +73,7 @@ type Store interface {
 	ClientSession(ctx context.Context, hash string) (Session, error)
 	UpdateClientSession(ctx context.Context, s Session) error // never brings back a deleted one: store.ErrNotFound
 	DeleteClientSession(ctx context.Context, hash string) error
+	EndClientSessions(ctx context.Context, e SessionEnd) error
 }
 
 // Valid reports whether an access opens anything now. A collaborator's

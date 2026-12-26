@@ -2,6 +2,7 @@ package tenant
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -339,5 +340,12 @@ func (m *MemoryStore) DeleteClientSession(_ context.Context, hash string) error 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.sessions, hash)
+	return nil
+}
+
+func (m *MemoryStore) EndClientSessions(_ context.Context, e SessionEnd) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	maps.DeleteFunc(m.sessions, func(_ string, s Session) bool { return e.Ends(s) })
 	return nil
 }

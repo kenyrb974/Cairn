@@ -45,6 +45,7 @@ type Claims struct {
 	Email         string
 	EmailVerified bool
 	Name          string
+	SessionID     string // of the session at the provider, "" when it does not say
 }
 
 // IssuerError: a provider answers, but under another address.
@@ -237,7 +238,7 @@ func (c *Client) Exchange(ctx context.Context, cfg Config, code, nonce, verifier
 			raw.Name = info.Name
 		}
 	}
-	return Claims{Subject: raw.Subject, Email: strings.ToLower(strings.TrimSpace(raw.Email)), EmailVerified: bool(raw.EmailVerified), Name: raw.Name}, nil
+	return Claims{Subject: raw.Subject, Email: strings.ToLower(strings.TrimSpace(raw.Email)), EmailVerified: bool(raw.EmailVerified), Name: raw.Name, SessionID: raw.SessionID}, nil
 }
 
 type idClaims struct {
@@ -251,6 +252,7 @@ type idClaims struct {
 	Email         string   `json:"email"`
 	EmailVerified flexBool `json:"email_verified"`
 	Name          string   `json:"name"`
+	SessionID     string   `json:"sid"`
 }
 
 // audience is a string or a list.
@@ -277,26 +279,8 @@ func (f *flexBool) UnmarshalJSON(b []byte) error {
 }
 
 func (c *Client) verify(ctx context.Context, m metadata, cfg Config, token, nonce string) (idClaims, error) {
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		return idClaims{}, errors.New("missing or malformed")
-	}
-	var head struct {
-		Alg string `json:"alg"`
-		Kid string `json:"kid"`
-	}
 	var claims idClaims
-	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil {
-		return idClaims{}, errors.New("malformed signature")
-	}
-	if err := errors.Join(decodePart(parts[0], &head), decodePart(parts[1], &claims)); err != nil {
-		return idClaims{}, err
-	}
-	if head.Alg != "RS256" && head.Alg != "ES256" { // "none" and HMAC included
-		return idClaims{}, fmt.Errorf("signature algorithm %q not accepted", head.Alg)
-	}
-	if err := c.checkSignature(ctx, m, head.Alg, head.Kid, []byte(parts[0]+"."+parts[1]), sig); err != nil {
+	if err := c.open(ctx, m, token, &claims); err != nil {
 		return idClaims{}, err
 	}
 	now := c.now()
@@ -317,7 +301,33 @@ func (c *Client) verify(ctx context.Context, m metadata, cfg Config, token, nonc
 	case claims.Subject == "" || len(claims.Subject) > 255:
 		return idClaims{}, errors.New("no subject")
 	}
+	if len(claims.SessionID) > 255 { // never needed to sign in
+		claims.SessionID = ""
+	}
 	return claims, nil
+}
+
+// open reads the claims of a token once its signature is checked.
+func (c *Client) open(ctx context.Context, m metadata, token string, claims any) error {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return errors.New("missing or malformed")
+	}
+	var head struct {
+		Alg string `json:"alg"`
+		Kid string `json:"kid"`
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil {
+		return errors.New("malformed signature")
+	}
+	if err := errors.Join(decodePart(parts[0], &head), decodePart(parts[1], claims)); err != nil {
+		return err
+	}
+	if head.Alg != "RS256" && head.Alg != "ES256" { // "none" and HMAC included
+		return fmt.Errorf("signature algorithm %q not accepted", head.Alg)
+	}
+	return c.checkSignature(ctx, m, head.Alg, head.Kid, []byte(parts[0]+"."+parts[1]), sig)
 }
 
 func decodePart(s string, out any) error {

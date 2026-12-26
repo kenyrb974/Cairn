@@ -408,6 +408,26 @@ func (s *Store) UpdateClientSession(ctx context.Context, v tenant.Session) error
 	return sessionErr(err)
 }
 
+// EndClientSessions follows tenant.SessionEnd.Ends.
+func (s *Store) EndClientSessions(ctx context.Context, e tenant.SessionEnd) error {
+	var which bson.A
+	if e.ProviderSession != "" {
+		which = append(which, by("provider_session", e.ProviderSession))
+	}
+	if e.Account != "" {
+		f := by("account", e.Account)
+		if e.ProviderSession != "" {
+			f = append(f, bson.E{Key: "provider_session", Value: by("$exists", false)})
+		}
+		which = append(which, f)
+	}
+	if e.Provider == "" || len(which) == 0 {
+		return nil
+	}
+	_, err := s.sessions().DeleteMany(ctx, bson.D{{Key: "provider", Value: e.Provider}, {Key: "$or", Value: which}})
+	return sessionErr(err)
+}
+
 func (s *Store) DeleteClientSession(ctx context.Context, hash string) error {
 	_, err := s.sessions().DeleteOne(ctx, by("_id", hash))
 	return sessionErr(err)

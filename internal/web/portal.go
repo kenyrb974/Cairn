@@ -239,6 +239,7 @@ type themeChoice struct {
 type portalProvider struct {
 	tenant.Provider
 	Callback      string
+	Logout        string
 	Start, Ticket string // for a site
 	Site          bool
 }
@@ -259,7 +260,7 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 		d.Set.Title = cmp.Or(s.Brand.Current().Name, tenant.DefaultTitle)
 	}
 	for _, p := range set.Providers {
-		d.Providers = append(d.Providers, portalProvider{p, set.CallbackURL(p.ID), set.StartURL(p.ID), set.TicketURL(p.ID), p.Kind == tenant.KindSite})
+		d.Providers = append(d.Providers, portalProvider{p, set.CallbackURL(p.ID), set.LogoutURL(p.ID), set.StartURL(p.ID), set.TicketURL(p.ID), p.Kind == tenant.KindSite})
 	}
 	if set.Mail != nil {
 		d.Mail = *set.Mail

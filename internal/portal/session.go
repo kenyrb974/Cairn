@@ -18,6 +18,7 @@ type session struct {
 	stamp             string
 	access            string // the customer being looked at, when there are several
 	provider          string // Provider.Key of the external sign-in that opened it, "" for a password
+	providerSession   string // its id there, when the provider gives one
 	created, seen     time.Time
 }
 
@@ -45,12 +46,12 @@ func (s *session) expires() time.Time {
 func csrfOf(id string) string { return tenant.Hash("csrf|" + id) }
 
 func (s *session) record() tenant.Session {
-	return tenant.Session{Hash: tenant.Hash(s.id), Account: s.account, Stamp: s.stamp, Access: s.access, Provider: s.provider,
+	return tenant.Session{Hash: tenant.Hash(s.id), Account: s.account, Stamp: s.stamp, Access: s.access, Provider: s.provider, ProviderSession: s.providerSession,
 		Created: s.created.UTC(), Seen: s.seen.UTC(), Expires: s.expires().UTC()}
 }
 
 func opened(id string, r tenant.Session) *session {
-	return &session{id: id, account: r.Account, csrf: csrfOf(id), stamp: r.Stamp, access: r.Access, provider: r.Provider, created: r.Created, seen: r.Seen}
+	return &session{id: id, account: r.Account, csrf: csrfOf(id), stamp: r.Stamp, access: r.Access, provider: r.Provider, providerSession: r.ProviderSession, created: r.Created, seen: r.Seen}
 }
 
 // seenEvery: how often a visit is written down.
@@ -74,9 +75,9 @@ type lateFlash struct {
 }
 
 // create never fails: at worst the session is lost at the next restart.
-func (ss *sessions) create(ctx context.Context, a tenant.Account, provider string, now time.Time) *session {
+func (ss *sessions) create(ctx context.Context, a tenant.Account, provider, providerSession string, now time.Time) *session {
 	id := webkit.Token()
-	s := &session{id: id, account: a.ID, csrf: csrfOf(id), stamp: a.Stamp(), provider: provider, created: now, seen: now}
+	s := &session{id: id, account: a.ID, csrf: csrfOf(id), stamp: a.Stamp(), provider: provider, providerSession: providerSession, created: now, seen: now}
 	err := ss.store.CreateClientSession(ctx, s.record())
 	if err == nil {
 		return s
@@ -173,6 +174,22 @@ func (ss *sessions) drop(ctx context.Context, id string) error {
 		return nil
 	}
 	if err := ss.store.DeleteClientSession(ctx, tenant.Hash(id)); !errors.Is(err, tenant.ErrNoSessions) {
+		return err
+	}
+	return nil
+}
+
+// end closes the sessions a provider signs out.
+func (ss *sessions) end(ctx context.Context, e tenant.SessionEnd) error {
+	ss.mu.Lock()
+	for id, s := range ss.m {
+		if e.Ends(s.record()) {
+			delete(ss.m, id)
+			delete(ss.flashes, id)
+		}
+	}
+	ss.mu.Unlock()
+	if err := ss.store.EndClientSessions(ctx, e); !errors.Is(err, tenant.ErrNoSessions) {
 		return err
 	}
 	return nil

@@ -202,6 +202,23 @@ func TestPortalStore(t *testing.T) {
 		t.Errorf("ended session: %v", err)
 	}
 
+	for _, e := range []tenant.SessionEnd{{Provider: "p", ProviderSession: "1"}, {Provider: "p", Account: "a"}, {Provider: "p", ProviderSession: "1", Account: "a"}, {Provider: "p"}, {Account: "a"}} {
+		var all []tenant.Session
+		for i, x := range []tenant.Session{{Provider: "p", ProviderSession: "1", Account: "a"}, {Provider: "p", ProviderSession: "2", Account: "a"}, {Provider: "p", Account: "a"},
+			{Provider: "p", ProviderSession: "3", Account: "b"}, {Provider: "q", ProviderSession: "1", Account: "a"}, {Account: "a"}} {
+			x.Hash, x.Stamp, x.Created, x.Seen, x.Expires = fmt.Sprint("end", i), "s", now, now, until
+			check("session", s.CreateClientSession(ctx, x))
+			all = append(all, x)
+		}
+		check("end sessions", s.EndClientSessions(ctx, e))
+		for _, x := range all {
+			if _, err := s.ClientSession(ctx, x.Hash); errors.Is(err, store.ErrNotFound) != e.Ends(x) {
+				t.Errorf("%+v on %+v: %v", e, x, err)
+			}
+			check("end session", s.DeleteClientSession(ctx, x.Hash))
+		}
+	}
+
 	// What the page reads elsewhere, through the customer number.
 	check("inventory", console.SaveInventory(ctx, &core.Inventory{CollectedAt: now, Services: []core.Service{{Name: "s", CustomerID: "42"}}}))
 	if inv, err := s.LatestInventory(ctx); err != nil || inv.Services[0].CustomerID != "42" {

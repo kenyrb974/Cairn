@@ -43,7 +43,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | **P1. Supervision** | Mesures de Proxmox VE et des serveurs de Pterodactyl et Pelican : fait, à essayer sur de vrais systèmes | Un accès de test |
 | P1 | Agent léger, seulement pour ce qu'aucune API ne donne : températures, disques des machines sans Proxmox (matériel et disques des hôtes Proxmox : fait) | Une machine de test |
 | P1 | Espace client : lien vers le panel, sessions gardées au redémarrage, double authentification et e-mails : fait, à essayer avec un vrai serveur d'envoi | Un compte d'envoi |
-| P1 | Déconnexion demandée par le fournisseur d'identité (OpenID Connect) | |
+| P1 | Déconnexion demandée par le fournisseur d'identité (OpenID Connect), équipe et clients : fait, à essayer avec un vrai fournisseur | Un Keycloak ou équivalent de test |
 | **P2. Extensions et distributions** | Actions proposées par une extension et approuvées par une personne, exécutées par le noyau | P0 |
 | P2 | Plusieurs pages par extension, formulaires, webhooks entrants, traductions, permissions propres, événements entre extensions | |
 | P2 | Extension comme source de données (connecteur) | Actions approuvées |

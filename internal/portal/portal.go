@@ -133,6 +133,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /connexion/externe/{provider}", s.open(s.externalStart))
 	mux.HandleFunc("GET /connexion/externe/{provider}/retour", s.open(s.externalReturn))
 	mux.HandleFunc("POST /connexion/externe/{provider}/lien", s.siteTicket)
+	mux.HandleFunc("POST /connexion/externe/{provider}/deconnexion", s.externalLogout)
 
 	mux.HandleFunc("GET /{$}", s.member("", s.home))
 	mux.HandleFunc("GET /services", s.member(tenant.SecServices, s.services))

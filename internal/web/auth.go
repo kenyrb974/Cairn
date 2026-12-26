@@ -83,7 +83,7 @@ type session struct {
 	// pendingTOTP is the secret shown while the account turns on
 	// two-factor login, kept here until a first code confirms it.
 	pendingTOTP string
-	issuer      string // provider that opened the session, "" for a password
+	from        proof // provider that opened the session, zero for a password
 }
 
 type sessions struct {
@@ -437,7 +437,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if u.HasTOTP() {
 		// The session only opens once the code is right.
-		c := s.challenges.create(u.Name, u.SessionStamp(), next, "", s.Now())
+		c := s.challenges.create(u.Name, u.SessionStamp(), next, proof{}, s.Now())
 		s.renderBare(w, r, http.StatusOK, loginData{Next: next, Name: u.Name, Challenge: c})
 		return
 	}
@@ -482,7 +482,7 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
 		s.renderBare(w, r, http.StatusUnauthorized, loginData{Next: "/", Error: "Le compte a changé entre-temps : reprends depuis le mot de passe."})
 		return
 	}
-	if ch.issuer != "" && !s.knowsIssuer(ch.issuer) {
+	if ch.from.issuer != "" && !s.knowsIssuer(ch.from.issuer) {
 		s.challenges.drop(id)
 		s.renderBare(w, r, http.StatusUnauthorized, loginData{Next: ch.next, Error: externalInterrupted})
 		return
@@ -505,7 +505,7 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
 	s.challenges.drop(id)
 	s.auditEvent(r.Context(), u.Name, "login", "user:"+u.Name, store.StepDone, how+", ip "+ip)
 	sess := s.startSession(w, r, u)
-	s.sessions.setIssuer(sess.id, ch.issuer)
+	s.sessions.setProof(sess.id, ch.from)
 	if how == "code de secours" {
 		left := len(u.RecoveryCodes) - 1
 		s.sessions.setFlash(sess.id, &flash{Tone: "warn", Title: fmt.Sprintf("Connexion avec un code de secours : il t'en reste %d. Pense à en générer de nouveaux dans Mon compte.", left)})
@@ -545,7 +545,7 @@ type challenge struct {
 	user    string
 	stamp   string
 	next    string
-	issuer  string // provider that stood for the password
+	from    proof // provider that stood for the password
 	created time.Time
 	misses  int
 }
@@ -560,7 +560,7 @@ type challenges struct {
 	m  map[string]*challenge
 }
 
-func (cs *challenges) create(user, stamp, next, issuer string, now time.Time) string {
+func (cs *challenges) create(user, stamp, next string, from proof, now time.Time) string {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	if cs.m == nil {
@@ -572,7 +572,7 @@ func (cs *challenges) create(user, stamp, next, issuer string, now time.Time) st
 		}
 	}
 	id := randomToken()
-	cs.m[id] = &challenge{user: user, stamp: stamp, next: next, issuer: issuer, created: now}
+	cs.m[id] = &challenge{user: user, stamp: stamp, next: next, from: from, created: now}
 	return id
 }
 

@@ -355,6 +355,11 @@ func (s Settings) CallbackURL(provider string) string {
 	return s.PublicURL + "/connexion/externe/" + url.PathEscape(provider) + "/retour"
 }
 
+// LogoutURL is where its server tells that someone signed out there.
+func (s Settings) LogoutURL(provider string) string {
+	return s.PublicURL + "/connexion/externe/" + url.PathEscape(provider) + "/deconnexion"
+}
+
 var providerID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
 // Check cleans and checks a provider made in a form, but its secret.

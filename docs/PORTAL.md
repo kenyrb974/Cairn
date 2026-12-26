@@ -164,6 +164,10 @@ Une connexion externe s'ouvre par une invitation, ou se lie depuis « Mon compte
 ouvre aussi l'accès sans invitation, si le fournisseur certifie l'adresse et si un seul client l'a. Une adresse identique ne suffit
 jamais à entrer dans un compte qui existe déjà.
 
+**Déconnexion, facultative.** Si ton fournisseur sait prévenir les applications (« back-channel logout » : Keycloak, par exemple), donne-lui
+`https://clients.example.com/connexion/externe/NOM/deconnexion`. Quand un client se déconnecte chez lui, les sessions qu'il avait ouvertes ici
+se ferment. Son serveur doit pouvoir joindre l'espace client. Une session ouverte avec le mot de passe reste ouverte.
+
 ### Depuis ton propre site
 
 Pour un site où tes clients ont déjà un compte, comme ClientXCMS ou WHMCS, et qui n'est pas un fournisseur OpenID Connect. Le client

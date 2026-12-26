@@ -25,6 +25,7 @@ const (
 type Person struct {
 	Subject, Email, Name string
 	Verified             bool
+	Session              string // sid, "" to leave it out
 }
 
 type Provider struct {
@@ -114,6 +115,9 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	header := map[string]any{"alg": "RS256", "kid": "k1", "typ": "JWT"}
 	claims := map[string]any{"iss": p.URL, "aud": ClientID, "sub": g.who.Subject, "nonce": g.nonce, "iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
 		"email": g.who.Email, "email_verified": g.who.Verified, "name": g.who.Name}
+	if g.who.Session != "" {
+		claims["sid"] = g.who.Session
+	}
 	if p.Change != nil {
 		p.Change(header, claims)
 	}
@@ -122,6 +126,25 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 		token = p.Tamper(token)
 	}
 	answer(w, map[string]any{"id_token": token, "access_token": "unused", "token_type": "Bearer"})
+}
+
+// Logout is the token that signs out a person, a session, or both. change,
+// if any, edits it before signing.
+func (p *Provider) Logout(subject, session string, change func(header, claims map[string]any)) string {
+	now := p.Now()
+	header := map[string]any{"alg": "RS256", "kid": "k1", "typ": "logout+jwt"}
+	claims := map[string]any{"iss": p.URL, "aud": ClientID, "iat": now.Unix(), "exp": now.Add(2 * time.Minute).Unix(), "jti": rand.Text(),
+		"events": map[string]any{"http://schemas.openid.net/event/backchannel-logout": map[string]any{}}}
+	if subject != "" {
+		claims["sub"] = subject
+	}
+	if session != "" {
+		claims["sid"] = session
+	}
+	if change != nil {
+		change(header, claims)
+	}
+	return p.sign(header, claims)
 }
 
 func (p *Provider) sign(header, claims map[string]any) string {
