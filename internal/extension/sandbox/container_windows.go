@@ -228,8 +228,11 @@ func named(dir string, sids ...string) bool {
 }
 
 // openInterpreter: one installed for everybody is open to containers already;
-// one installed for this account only is opened, once.
+// one installed for this account only is opened, once. That takes many
+// seconds, for its thousands of files: one at a time, and before the start.
 func openInterpreter(dir string) (*windows.SID, error) {
+	opening.Lock()
+	defer opening.Unlock()
 	c, err := capability(interpreterCapability)
 	if err != nil {
 		return nil, err
@@ -242,6 +245,8 @@ func openInterpreter(dir string) (*windows.SID, error) {
 	}
 	return c, nil
 }
+
+var opening sync.Mutex
 
 type securityCapabilities struct { // SECURITY_CAPABILITIES
 	container *windows.SID

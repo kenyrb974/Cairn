@@ -182,7 +182,7 @@ func (p *Process) Usage() (Usage, error) {
 // Launch is only used on Linux.
 func Launch([]string) { os.Exit(126) }
 
-// Interpreter finds an interpreter. The usual Python of Windows is only
+// Interpreter finds an interpreter, and lets the containers read it. The usual Python of Windows is only
 // called "python".
 func Interpreter(name string) (string, []string, error) {
 	names := []string{name}
@@ -194,5 +194,11 @@ func Interpreter(name string) (string, []string, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	return path, []string{filepath.Dir(path)}, nil
+	dir := filepath.Dir(path)
+	if canContain() == nil {
+		if _, err := openInterpreter(dir); err != nil {
+			return "", nil, err
+		}
+	}
+	return path, []string{dir}, nil
 }
