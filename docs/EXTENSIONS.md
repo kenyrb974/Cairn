@@ -94,6 +94,7 @@ Une extension privée se livre plutôt avec une [distribution](DISTRIBUTION.md#e
 | `... logs <id>` | dernières lignes du journal |
 | `... events <id>` | événements en attente et mis de côté ; `-retry` les renvoie, `-drop` les oublie |
 | `... validate <chemin>` | vérifie un dossier, une archive ou un catalogue `.json`, sans rien installer |
+| `... new <dossier>`, `... try <chemin>` | pour les auteurs : première extension prête à modifier, essai avec des données inventées ([guide](EXTENSION-SDK.md)) |
 | `... keygen <fichier>`, `... pack <dossier>` | pour les auteurs : clé de signature, archive |
 
 Lance-les avec le même compte et le même environnement que `cairn web`. Chaque changement est écrit dans le journal d'audit.

@@ -61,6 +61,17 @@ jobs:
             /tmp/cairn extensions validate /tmp/$e.tar.gz
           done
           /tmp/cairn extensions validate examples/hello-python
+          /tmp/cairn extensions try /tmp/cairn-extension-example.tar.gz
+          /tmp/cairn extensions try examples/hello-python
+      - name: Create an extension, then build and try it, as its README says
+        run: |
+          set -euo pipefail
+          /tmp/cairn extensions new /tmp/new-go -id org.example.new -author CI -portal
+          (cd /tmp/new-go && go mod edit -replace "github.com/kenyrb974/cairn=$GITHUB_WORKSPACE" && go mod tidy \
+            && go vet . && go run github.com/kenyrb974/cairn/sdk/cairn-build)
+          /tmp/cairn extensions try /tmp/new-go/dist
+          /tmp/cairn extensions new /tmp/new-python -id org.example.new -author CI -portal -lang python
+          /tmp/cairn extensions try /tmp/new-python/extension
 
   windows:
     runs-on: windows-latest

@@ -459,6 +459,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, PORTAL.md, E
 - **D89. Plusieurs pages par extension dans l'espace client** (26/12/2026) : elles sont déclarées dans le manifeste, préparées par le même programme lancé pour un seul client, et gardées dans un seul document `portal_pages`.
   Les droits MongoDB de l'espace client ne changent donc pas, une page n'est jamais plus ancienne que les autres, et un espace client plus ancien montre encore la première.
   Un lien ne mène qu'à une page déclarée : l'espace client n'appelle pas l'extension, il ne peut pas en dessiner une à la demande. Écarté : des paramètres dans l'adresse.
+- **D90. Créer et essayer une extension** (26/12/2026) : `cairn extensions new` écrit une première extension, `cairn extensions try` la lance avec le vrai superviseur, un stockage en mémoire et un hébergeur inventé.
+  Les refus sont donc ceux de Cairn, dans tous les langages, et un auteur n'a besoin ni de MongoDB ni d'une installation. Écarté : un faux Cairn dans le SDK, dont les règles finiraient par différer.
 
 Notes techniques sur les adaptateurs :
 

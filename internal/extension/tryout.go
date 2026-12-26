@@ -1,0 +1,299 @@
+package extension
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"net/netip"
+	"net/url"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/jobs"
+	"github.com/kenyrb974/cairn/internal/secret"
+	"github.com/kenyrb974/cairn/internal/store/memory"
+	"github.com/kenyrb974/cairn/internal/tenant"
+	"github.com/kenyrb974/cairn/internal/turn"
+	"github.com/kenyrb974/cairn/sdk/protocol"
+)
+
+// Tryout runs an extension for its author, as Cairn does and with the same
+// refusals, on an invented inventory. Nothing is kept. Only its requests to
+// other systems are real.
+type Tryout struct {
+	Archive         []byte
+	Version         string            // of Cairn
+	Config          map[string]string // settings, secrets included
+	Lang            string            // fr or en
+	Page            string            // "path?query": this page only
+	AllowUnconfined bool
+}
+
+// TryStep is one thing that was asked.
+type TryStep struct {
+	Kind string         `json:"kind"` // page, widget, portal, collect, task
+	Name string         `json:"name,omitempty"`
+	View *protocol.View `json:"view,omitempty"`
+	Note string         `json:"note,omitempty"`
+	Err  string         `json:"error,omitempty"`
+}
+
+type TryResult struct {
+	Confinement string    `json:"confinement"`
+	Steps       []TryStep `json:"steps"`
+	Alerts      []string  `json:"alerts"` // it would have sent
+	Log         []string  `json:"log"`
+}
+
+// Failed counts the steps that went wrong.
+func (r *TryResult) Failed() (n int) {
+	for _, s := range r.Steps {
+		if s.Err != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// Run starts the extension, asks what its manifest announces, and stops it.
+// When it does not even start, the result still holds its journal.
+func (t Tryout) Run(ctx context.Context) (*TryResult, error) {
+	dir, err := os.MkdirTemp("", "cairn-try-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	st := memory.New()
+	inv := tryInventory(time.Now().UTC().Truncate(time.Second))
+	if err := st.SaveInventory(ctx, inv); err != nil {
+		return nil, err
+	}
+	alerts := &tryAlerts{}
+	timing := DefaultTiming
+	timing.Poll, timing.MaxFailures = 200*time.Millisecond, 1
+	box := &secret.Box{Env: rand.Text() + rand.Text()}
+	sup := &Supervisor{Store: st, Dir: dir, Version: t.Version, Secrets: box, Zone: "Europe/Paris", Demo: true, Portal: st, Timing: timing,
+		Alerts: &alert.Monitor{Notifiers: []alert.Notifier{alerts}}, AllowUnconfined: t.AllowUnconfined}
+	admin := &Admin{Store: st, Dir: dir, Version: t.Version, Secrets: box, Wake: sup.Wake, Cut: sup.Cut}
+
+	const who = "try"
+	in, err := admin.Install(ctx, who, Offer{Archive: bytes.NewReader(t.Archive), Source: "try", AllowUnsigned: true})
+	if err != nil {
+		return nil, err
+	}
+	id := in.Extension.ID
+	m, err := ManifestOf(in.Extension, in.Extension.Version)
+	if err != nil {
+		return nil, err
+	}
+	if len(t.Config) > 0 {
+		if err := admin.Configure(ctx, who, id, t.Config); err != nil {
+			return nil, err
+		}
+	}
+	if err := admin.Enable(ctx, who, id, m.Version, m.Permissions); err != nil {
+		return nil, err
+	}
+
+	run, stop := context.WithCancel(ctx)
+	var all sync.WaitGroup
+	queue := &jobs.Runner{Store: st, Keys: &turn.Keys{}, Limits: JobPools, Now: time.Now}
+	sup.RegisterJobs(queue)
+	all.Go(func() { queue.Loop(run) })
+	all.Go(func() { sup.Run(run) })
+	out := &TryResult{Steps: []TryStep{}}
+	ses, err := sup.started(ctx, id)
+	if err == nil {
+		out.Confinement = string(ses.proc.Level)
+		out.Steps = t.steps(ctx, sup, ses, inv)
+	}
+	stop()
+	all.Wait()
+	out.Alerts = append([]string{}, alerts.list...)
+	log, lerr := ReadLog(dir, id, 1000)
+	out.Log = append([]string{}, log...)
+	return out, errors.Join(err, lerr)
+}
+
+// started waits for the extension to run, or to have failed.
+func (s *Supervisor) started(ctx context.Context, id string) (*session, error) {
+	for {
+		all, err := s.Store.ExtensionStatuses(ctx)
+		if err != nil {
+			return nil, err
+		}
+		switch st := all[id]; st.State {
+		case StateRunning:
+			if ses := s.session(id); ses != nil {
+				return ses, nil
+			}
+		case StateFailed, StateIncompatible:
+			return nil, fmt.Errorf("elle ne démarre pas : %s", st.Detail)
+		}
+		if !pause(ctx, 20*time.Millisecond) {
+			return nil, ctx.Err()
+		}
+	}
+}
+
+func (t Tryout) steps(ctx context.Context, sup *Supervisor, ses *session, inv *core.Inventory) (out []TryStep) {
+	id, m := ses.r.ext.ID, ses.m
+	add := func(kind, name string, view *protocol.View, note string, err error) {
+		s := TryStep{Kind: kind, Name: name, View: view, Note: note}
+		if err != nil {
+			s.Err = err.Error()
+		}
+		out = append(out, s)
+	}
+	var rights []string // those of an administrator
+	for _, r := range m.Rights {
+		rights = append(rights, r.Name)
+	}
+	page := func(address string) {
+		path, raw, _ := strings.Cut(address, "?")
+		values, err := url.ParseQuery(raw)
+		var v *protocol.View
+		if err == nil {
+			query := map[string]string{}
+			for k := range values {
+				query[k] = values.Get(k)
+			}
+			v, err = sup.Page(ctx, id, protocol.PageParams{Path: path, Query: query, Lang: t.Lang, Rights: rights})
+		}
+		add("page", address, v, "", err)
+	}
+	if t.Page != "" {
+		page(t.Page)
+		return out
+	}
+	if ses.can(PermPage) {
+		page("")
+		if m.UI != nil {
+			for _, p := range m.UI.Pages {
+				page(p.Path)
+			}
+		}
+	}
+	if ses.can(PermWidget) {
+		v, err := sup.Widget(ctx, id, protocol.PageParams{Lang: t.Lang, Query: map[string]string{}, Rights: rights})
+		add("widget", "", v, "", err)
+	}
+	if ses.can(PermPortal) {
+		customer := inv.Customers[0].Ref.String()
+		view, err := tenant.NewIndex(inv, nil, nil).View(tenant.Access{Customer: customer, Rights: tenant.OwnerRights()}, sup.Now())
+		if err == nil {
+			err = sup.drawPage(ctx, ses.r, ses.r.ext, customer, view)
+		}
+		var drawn []tenant.Page
+		if err == nil {
+			drawn, err = sup.Portal.PortalPages(ctx, customer)
+		}
+		if err == nil && len(drawn) == 0 {
+			err = errors.New("aucune page")
+		}
+		if err != nil {
+			add("portal", "", nil, "", err)
+		} else {
+			v := drawn[0].Views[t.Lang]
+			add("portal", "", &v, "", nil)
+			for _, p := range drawn[0].More {
+				v := p.Views[t.Lang]
+				add("portal", p.Path, &v, "", nil)
+			}
+		}
+	}
+	if len(provides(ses.r.ext)) > 0 {
+		err := ses.collect(ctx)
+		note := ""
+		if err == nil {
+			note, err = collectedNote(ctx, sup, id)
+		}
+		add("collect", "", nil, note, err)
+	}
+	for _, task := range m.Tasks {
+		c, cancel := context.WithTimeout(ctx, taskTimeout)
+		add("task", task.Name, nil, "", ses.conn.call(c, protocol.MethodTask, protocol.TaskParams{Name: task.Name}, nil))
+		cancel()
+	}
+	return out
+}
+
+func collectedNote(ctx context.Context, s *Supervisor, id string) (string, error) {
+	var p core.Partial
+	for _, src := range Sources(ctx, s.Store) {
+		if src.Name() != id && !strings.HasPrefix(src.Name(), id+"/") {
+			continue
+		}
+		got, err := src.Collect(ctx)
+		if err != nil {
+			return "", err
+		}
+		p.Servers, p.Nodes = append(p.Servers, got.Servers...), append(p.Nodes, got.Nodes...)
+		p.Backups, p.Zones = append(p.Backups, got.Backups...), append(p.Zones, got.Zones...)
+	}
+	return fmt.Sprintf("%d serveur(s), %d machine(s), %d sauvegarde(s), %d domaine(s)", len(p.Servers), len(p.Nodes), len(p.Backups), len(p.Zones)), nil
+}
+
+// tryAlerts keeps the alerts instead of sending them.
+type tryAlerts struct {
+	mu   sync.Mutex
+	list []string
+}
+
+func (a *tryAlerts) Name() string            { return "try" }
+func (a *tryAlerts) Wants(k alert.Kind) bool { return k == alert.KindExtension }
+func (a *tryAlerts) Send(_ context.Context, e alert.Event) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.list = append(a.list, strings.Join(slices.Concat([]string{e.Title}, e.Lines), " | "))
+	return nil
+}
+
+// tryInventory is a small hoster that does not exist.
+func tryInventory(now time.Time) *core.Inventory {
+	panel := func(id string) core.SourceRef {
+		return core.SourceRef{System: "pterodactyl", Instance: "panel", ID: id}
+	}
+	bill := func(id string) core.SourceRef {
+		return core.SourceRef{System: "clientxcms", Instance: "facturation", ID: id}
+	}
+	dns := func(id string) core.SourceRef { return core.SourceRef{System: "cloudflare", Instance: "dns", ID: id} }
+	ip := func(s string) []netip.Addr { return []netip.Addr{netip.MustParseAddr(s)} }
+	const alice, bob = "alice@example.net", "bob@example.net"
+	inv := &core.Inventory{CollectedAt: now,
+		Sources: []core.SourceInfo{
+			{Name: "panel", System: "pterodactyl", Kind: core.KindPanel, OK: true},
+			{Name: "facturation", System: "clientxcms", Kind: core.KindBilling, OK: true},
+			{Name: "dns", System: "cloudflare", Kind: core.KindNetwork, OK: true}},
+		Nodes: []core.Node{
+			{Ref: panel("1"), Name: "node-1", FQDN: "node-1.example.net"},
+			{Ref: panel("2"), Name: "node-2", FQDN: "node-2.example.net", Maintenance: true}},
+		Servers: []core.Server{
+			{Ref: panel("11"), Name: "minecraft-alice", OwnerEmail: alice, NodeID: "1", IPs: ip("203.0.113.11")},
+			{Ref: panel("12"), Name: "rust-bob", OwnerEmail: bob, NodeID: "1", IPs: ip("203.0.113.12")},
+			{Ref: panel("13"), Name: "bot-bob", OwnerEmail: bob, NodeID: "2", Suspended: true, IPs: ip("203.0.113.13")}},
+		Customers: []core.Customer{{Ref: bill("1"), Name: "Alice", Email: alice}, {Ref: bill("2"), Name: "Bob", Email: bob}},
+		Services: []core.Service{
+			{Ref: bill("101"), CustomerEmail: alice, CustomerID: "1", Product: "Minecraft 4 Go", Name: "Minecraft", Status: core.StatusActive, DueDate: now.AddDate(0, 0, 20)},
+			{Ref: bill("102"), CustomerEmail: bob, CustomerID: "2", Product: "Rust 8 Go", Name: "Rust", Status: core.StatusActive, DueDate: now.AddDate(0, 0, 3)},
+			{Ref: bill("103"), CustomerEmail: bob, CustomerID: "2", Product: "Bot", Name: "Bot", Status: core.StatusSuspended, DueDate: now.AddDate(0, 0, -6)}},
+		Zones:   []core.Zone{{Ref: dns("z1"), Name: "example.net", Status: "active"}},
+		IPs:     []core.IPRecord{{Ref: dns("r1"), Addr: netip.MustParseAddr("203.0.113.11"), Assigned: true, Label: "play.example.net", Zone: "example.net"}},
+		Tunnels: []core.Tunnel{{Ref: dns("t1"), Name: "bureau", Status: "healthy"}},
+		Backups: []core.Backup{
+			{Ref: core.SourceRef{System: "pterodactyl", Instance: "panel", ID: "b1"}, Name: "nuit", Size: 1 << 30, CreatedAt: now.Add(-8 * time.Hour), Status: core.BackupOK, Hint: core.BackupHint{Kind: core.HintRef, ID: panel("11").String()}},
+			{Ref: core.SourceRef{System: "pterodactyl", Instance: "panel", ID: "b2"}, Name: "nuit", CreatedAt: now.Add(-8 * time.Hour), Status: core.BackupFailed, Hint: core.BackupHint{Kind: core.HintRef, ID: panel("12").String()}}},
+	}
+	for i, s := range inv.Services {
+		inv.Links = append(inv.Links, core.Link{Service: s.Ref, Server: inv.Servers[i].Ref, Method: core.LinkMapping})
+	}
+	core.LinkBackups(inv)
+	return inv
+}

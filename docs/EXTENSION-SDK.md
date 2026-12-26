@@ -3,9 +3,18 @@
 Il faut savoir écrire un petit programme, pas connaître Cairn. En Go, le paquet `sdk` fait le dialogue ;
 dans un autre langage, il suffit de lire et d'écrire des lignes JSON ([plus bas](#sans-le-sdk)).
 
+## Commencer en une commande
+
+```sh
+cairn extensions new compteur -id org.exemple.compteur -author "Moi"      # en Go ; -lang python pour Python
+```
+
+Le dossier contient une extension qui marche : le manifeste, une page avec un tableau, un réglage, et un `LISEZMOI.md` avec les commandes à taper.
+`-portal` ajoute une page pour les clients. Choisis bien l'`id` : il ne changera plus. Pour la voir tourner sans installer Cairn : [Essayer](#essayer).
+
 ## La première, en Go
 
-Un dossier, deux fichiers.
+Ou à la main : un dossier, deux fichiers.
 
 `cairn-extension.json`, ce qu'elle est et ce qu'elle demande :
 
@@ -471,7 +480,20 @@ N'écris pas un secret dans le journal, une page ou une erreur.
 
 ## Essayer
 
-`sdk.Serve` fait tourner l'extension sur deux flux au choix, pour un test Go. Pour la voir, `start.bat demo` ou
+```sh
+cairn extensions try dist                      # un dossier, ou une archive
+cairn extensions try dist -page "notes?tri=nom" -set limite=5 -lang en
+```
+
+`try` la lance dans la même isolation que Cairn, avec les permissions de son manifeste et un hébergeur inventé : trois serveurs, deux clients. Il demande chaque page, le bloc du
+tableau de bord, les pages du premier client, les données apportées et chaque tâche, montre le résultat en texte, puis le journal. Un essai en échec donne un code de sortie différent de 0 : utile dans une CI.
+Rien n'est gardé, aucune alerte ne part, `c.Info.Demo` est vrai. Seules les requêtes de `c.Fetch` sont réelles : donne-lui l'adresse d'un système de test.
+
+- Il ne demande ni `cairn.json` ni MongoDB. Un réglage secret se donne avec `-secret clé`, sur l'entrée standard.
+- Il n'essaie pas les formulaires, les événements, les webhooks, les travaux longs, l'API ni le connecteur.
+- Sous Linux, lance-le avec un compte ordinaire, pas en root. Là où Cairn ne sait pas isoler, `-allow-unconfined` lance quand même un programme qui est le tien.
+
+`sdk.Serve` fait tourner l'extension sur deux flux au choix, pour un test Go. Pour la voir dans une vraie page et essayer le reste, `start.bat demo` ou
 `CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0` ouvre une console aux données fictives, où tu peux installer ton archive.
 
 ## Publier

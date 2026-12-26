@@ -42,6 +42,8 @@ func init() {
 		cmd("logs", "<id>", "last lines of the journal", extLogs),
 		cmd("events", "<id>", "events it could not handle; -retry sends them again, -drop forgets them", extEvents),
 		cmd("validate", "<path>", "check a folder or an archive without installing it", extValidate),
+		cmd("new", "<folder>", "for authors: write a first extension that works, in Go or Python", extNew),
+		cmd("try", "<path>", "for authors: run a folder or an archive on invented data and show its pages", extTry),
 		cmd("keygen", "<file>", "for authors: create a signing key", extKeygen),
 		cmd("pack", "<folder>", "for authors: make the archive, and sign it with -key", extPack),
 	} {

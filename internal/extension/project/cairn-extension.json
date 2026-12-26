@@ -1,0 +1,31 @@
+{
+  "$schema": "https://raw.githubusercontent.com/kenyrb974/Cairn/main/docs/extension-manifest.schema.json",
+  "manifest_version": 1,
+  "id": {{json .ID}},
+  "name": {{json .Name}},
+  "description": {{json .Description}},
+  "version": "0.1.0",
+  "author": {{json .Author}},
+  "license": {{json .License}},
+  "compatibility": { "api_version": "v1" },
+  "runtime": {
+    "type": "process",
+    "protocol": "jsonrpc-stdio",
+{{- if .Python}}
+    "interpreter": "python3",
+    "commands": { "any": "main.py" }
+{{- else}}
+    "commands": {
+      "linux/amd64": "bin/linux-amd64/{{.Slug}}",
+      "linux/arm64": "bin/linux-arm64/{{.Slug}}",
+      "windows/amd64": "bin/windows-amd64/{{.Slug}}.exe"
+    }
+{{- end}}
+  },
+  "permissions": ["inventory:infra", "ui:page"{{if .Portal}}, "portal:page"{{end}}],
+  "config": [
+    { "key": "greeting", "label": "Phrase d'accueil", "type": "string", "default": "Bonjour" }
+  ],
+  "ui": { "menu": {{json .Menu}}{{if .Portal}}, "portal": {{json .Menu}}{{end}} },
+  "translations": { "en": { "Phrase d'accueil": "Greeting" } }
+}

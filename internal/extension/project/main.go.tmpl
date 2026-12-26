@@ -1,0 +1,67 @@
+package main
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/kenyrb974/cairn/sdk"
+	"github.com/kenyrb974/cairn/sdk/protocol"
+)
+
+func main() {
+	sdk.Run(sdk.Extension{
+		Page: page,
+{{- if .Portal}}
+		Portal: portal,
+{{- end}}
+	})
+}
+
+// say picks the language of the person who reads.
+func say(lang, fr, en string) string {
+	if lang == "en" {
+		return en
+	}
+	return fr
+}
+
+// page is what the team sees in the console.
+func page(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {
+	servers, err := c.Servers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	suspended, rows := 0, [][]string{}
+	for _, s := range servers {
+		state := say(p.Lang, "actif", "active")
+		if s.Suspended {
+			suspended++
+			state = say(p.Lang, "suspendu", "suspended")
+		}
+		rows = append(rows, []string{s.Name, state})
+	}
+	return &protocol.View{Title: {{json .Name}}, Blocks: []protocol.Block{
+		{Type: "text", Text: c.Config("greeting")},
+		{Type: "stats", Stats: []protocol.Stat{
+			{Label: say(p.Lang, "Serveurs", "Servers"), Value: fmt.Sprint(len(servers))},
+			{Label: say(p.Lang, "Suspendus", "Suspended"), Value: fmt.Sprint(suspended)},
+		}},
+		{Type: "table", Columns: []string{say(p.Lang, "Nom", "Name"), say(p.Lang, "État", "State")}, Rows: rows,
+			Table: &protocol.TableOptions{Name: "servers", Sort: true, Search: true}},
+	}}, nil
+}
+{{- if .Portal}}
+
+// portal is what one customer sees in the customer portal. It runs in a
+// process that knows this customer only.
+func portal(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*protocol.View, error) {
+	rows := [][]string{}
+	for _, s := range p.Customer.Services {
+		rows = append(rows, []string{s.Name, s.Product})
+	}
+	return &protocol.View{Title: {{json .Name}}, Blocks: []protocol.Block{
+		{Type: "text", Text: c.Config("greeting") + " " + p.Customer.Name},
+		{Type: "table", Columns: []string{say(p.Lang, "Service", "Service"), say(p.Lang, "Offre", "Plan")}, Rows: rows},
+	}}, nil
+}
+{{- end}}

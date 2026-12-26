@@ -1,0 +1,49 @@
+"""{{.Slug}}: a Cairn extension."""
+
+import cairn
+
+
+def say(lang, fr, en):
+    """Picks the language of the person who reads."""
+    return en if lang == "en" else fr
+
+
+def page(params):
+    """What the team sees in the console."""
+    lang = params["lang"]
+    servers = cairn.inventory("servers")
+    rows = [
+        [s["name"], say(lang, "suspendu", "suspended") if s["suspended"] else say(lang, "actif", "active")]
+        for s in servers
+    ]
+    return {
+        "title": {{json .Name}},
+        "blocks": [
+            {"type": "text", "text": cairn.config("greeting")},
+            {"type": "stats", "stats": [
+                {"label": say(lang, "Serveurs", "Servers"), "value": str(len(servers))},
+                {"label": say(lang, "Suspendus", "Suspended"), "value": str(sum(s["suspended"] for s in servers))},
+            ]},
+            {"type": "table", "columns": [say(lang, "Nom", "Name"), say(lang, "État", "State")], "rows": rows,
+             "table": {"name": "servers", "sort": True, "search": True}},
+        ],
+    }
+{{- if .Portal}}
+
+
+def portal(params):
+    """What one customer sees in the customer portal. It runs in a process
+    that knows this customer only."""
+    lang, customer = params["lang"], params["customer"]
+    return {
+        "title": {{json .Name}},
+        "blocks": [
+            {"type": "text", "text": cairn.config("greeting") + " " + customer["name"]},
+            {"type": "table", "columns": [say(lang, "Service", "Service"), say(lang, "Offre", "Plan")],
+             "rows": [[s["name"], s.get("product", "")] for s in customer["services"]]},
+        ],
+    }
+{{- end}}
+
+
+cairn.run({"page": page{{if .Portal}}, "portal": portal{{end}}})
