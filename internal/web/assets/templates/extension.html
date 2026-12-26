@@ -95,6 +95,21 @@
 </section>
 {{end}}
 
+{{if $d.Rights}}
+<section class="card form-card" id="droits">
+  <header class="card-head"><h2>Droits de l'équipe</h2></header>
+  <form class="form" method="post" action="/systeme/extensions/{{$d.ID}}/droits">{{template "csrf" $}}
+    {{range $x := $d.Rights}}
+    <fieldset class="checks checks-row"><legend class="field-label">{{print .Label}}{{with .Help}}<span class="sub">{{print .}}</span>{{end}}</legend>
+      {{range .Roles}}<label class="check"><input type="checkbox" name="droit" value="{{$x.Name}}:{{.ID}}"{{if .Checked}} checked{{end}}><span>{{.Label}}</span></label>{{end}}
+    </fieldset>
+    {{end}}
+    <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>
+  </form>
+  <p class="hint">{{icon "lock"}}<span>Les administrateurs ont toujours tous ces droits. Ils ne valent que dans cette extension et n'ouvrent rien d'autre dans Cairn. Un rôle doit aussi pouvoir lire ce que l'extension lit.</span></p>
+</section>
+{{end}}
+
 {{if $d.Settings}}
 <section class="card form-card" id="reglages">
   <header class="card-head"><h2>Réglages</h2></header>

@@ -3,9 +3,14 @@ package web
 // extensionsEN is the part of the English catalog for the extensions. What
 // an extension writes itself is never translated.
 var extensionsEN = map[string]string{
-	"Ajouter à l'inventaire les serveurs et les machines d'un autre système. Toi seul les relies à un client":               "Add the servers and machines of another system to the inventory. Only you link them to a customer",
-	"Recevoir des messages d'autres logiciels, à une adresse secrète que tu crées":                                          "Receive messages from other programs, at a secret address that you create",
-	"Prévenir d'autres extensions. Seules celles qui peuvent lire au moins les mêmes choses qu'elle reçoivent ses messages": "Tell other extensions. Only those that can read at least the same things as it does receive its messages",
+	"Droits de l'équipe":              "Rights of the team",
+	"Droits de l'équipe enregistrés.": "Rights of the team saved.",
+	"Les administrateurs ont toujours tous ces droits. Ils ne valent que dans cette extension et n'ouvrent rien d'autre dans Cairn. Un rôle doit aussi pouvoir lire ce que l'extension lit.": "Administrators always have all these rights. They only apply inside this extension and open nothing else in Cairn. A role must also be able to read what the extension reads.",
+	"Ajouter les sauvegardes d'un autre système. Cairn s'y fie pour dire si un serveur est bien sauvegardé, et les montre à son client":                                                      "Add the backups of another system. Cairn relies on them to tell whether a server is backed up, and shows them to its customer",
+	"Ajouter les noms de domaine d'un autre fournisseur. Cairn les relie aux services comme ceux de Cloudflare, et les montre à leur client":                                                 "Add the domain names of another provider. Cairn links them to services like those of Cloudflare, and shows them to their customer",
+	"Ajouter à l'inventaire les serveurs et les machines d'un autre système. Toi seul les relies à un client":                                                                                "Add the servers and machines of another system to the inventory. Only you link them to a customer",
+	"Recevoir des messages d'autres logiciels, à une adresse secrète que tu crées":                                                                                                           "Receive messages from other programs, at a secret address that you create",
+	"Prévenir d'autres extensions. Seules celles qui peuvent lire au moins les mêmes choses qu'elle reçoivent ses messages":                                                                  "Tell other extensions. Only those that can read at least the same things as it does receive its messages",
 	"Messages d'autres logiciels":          "Messages from other programs",
 	"Logiciel":                             "Program",
 	"Ouverte":                              "Open",

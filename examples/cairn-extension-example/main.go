@@ -213,7 +213,7 @@ func (x *example) notes(ctx context.Context, c *sdk.Cairn, p protocol.PageParams
 		}
 		rows = append(rows, []string{about, n.Text, n.Until})
 	}
-	return &protocol.View{Title: "Notes", Blocks: []protocol.Block{
+	v := &protocol.View{Title: "Notes", Blocks: []protocol.Block{
 		{Type: "form", Form: &protocol.Form{Name: "add", Button: text(p, "Ajouter la note", "Add the note"), Fields: []protocol.Field{
 			{Name: "about", Label: text(p, "À propos de", "About"), Type: protocol.FieldSelect, Required: true, Options: []protocol.Option{
 				{Value: "server", Label: server}, {Value: "other", Label: other}}},
@@ -222,13 +222,26 @@ func (x *example) notes(ctx context.Context, c *sdk.Cairn, p protocol.PageParams
 		}}},
 		{Type: "heading", Text: text(p, "Notes de l'équipe", "Notes of the team")},
 		{Type: "table", Columns: []string{text(p, "À propos de", "About"), text(p, "Note", "Note"), text(p, "Jusqu'au", "Until")}, Rows: rows},
-	}}, nil
+	}}
+	if len(list) > 0 { // Cairn removes this form for who does not hold the right
+		v.Blocks = append(v.Blocks, protocol.Block{Type: "form", Form: &protocol.Form{Name: "clear", Right: "clear_notes", Button: text(p, "Tout effacer", "Delete all"),
+			Fields: []protocol.Field{{Name: "sure", Label: text(p, "Oui, effacer toutes les notes", "Yes, delete all the notes"), Type: protocol.FieldCheckbox, Required: true}}}})
+	}
+	return v, nil
 }
 
 // form gets values that Cairn has checked against the fields above. What is
 // particular to the extension is checked here.
 func (x *example) form(ctx context.Context, c *sdk.Cairn, p protocol.FormParams) (*protocol.FormResult, error) {
 	lang := protocol.PageParams{Lang: p.Lang}
+	if p.Form == "clear" {
+		x.mu.Lock()
+		defer x.mu.Unlock()
+		if err := c.Set(ctx, "notes", []note{}); err != nil {
+			return nil, err
+		}
+		return &protocol.FormResult{Message: text(lang, "Notes effacées.", "Notes deleted.")}, nil
+	}
 	n := note{p.Values["about"], p.Values["text"], p.Values["until"]}
 	if len(n.Text) < 3 {
 		return &protocol.FormResult{Errors: map[string]string{"text": text(lang, "Écris au moins trois lettres.", "Write at least three letters.")}}, nil

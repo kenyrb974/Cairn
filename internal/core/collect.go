@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -72,12 +73,68 @@ func Collect(ctx context.Context, collectors []Collector, mapping Mapping, now f
 		inv.VMs = append(inv.VMs, r.p.VMs...)
 		inv.Backups = append(inv.Backups, r.p.Backups...)
 	}
+	yieldDomains(inv)
 	inv.Links = LinkServices(inv.Services, inv.Servers, mapping)
 	sort.Slice(inv.Links, func(a, b int) bool {
 		return inv.Links[a].Service.String() < inv.Links[b].Service.String()
 	})
 	LinkBackups(inv)
 	return inv
+}
+
+// yieldDomains drops what extensions say of names an adapter already reads:
+// an extension adds domains, it does not redirect those of another source.
+func yieldDomains(inv *Inventory) {
+	own := func(r SourceRef) bool { return r.System != SystemExtension }
+	hostOf := func(r DNSRecord) string {
+		if r.Type == "SRV" {
+			return afterService(CleanHost(r.Name))
+		}
+		return CleanHost(r.Name)
+	}
+	zones, names := map[string]string{}, map[string]string{} // whose it is
+	for _, z := range inv.Zones {
+		if n := CleanHost(z.Name); own(z.Ref) {
+			zones[n] = z.Ref.Instance
+		}
+	}
+	for _, r := range inv.IPs {
+		if own(r.Ref) {
+			names[CleanHost(r.Label)] = r.Ref.Instance
+		}
+	}
+	for _, r := range inv.Records {
+		if own(r.Ref) {
+			names[hostOf(r)] = r.Ref.Instance
+		}
+	}
+	for _, t := range inv.Tunnels {
+		for _, route := range t.Routes {
+			names[CleanHost(route.Hostname)] = t.Ref.Instance
+		}
+	}
+	// Between two extensions, the first of the list keeps a zone.
+	for _, z := range inv.Zones {
+		if n := CleanHost(z.Name); zones[n] == "" {
+			zones[n] = z.Ref.Instance
+		}
+	}
+	dropped := map[string]int{}
+	taken := func(ref SourceRef, zone, name string) bool {
+		if own(ref) || zones[CleanHost(zone)] == ref.Instance && names[name] == "" {
+			return false
+		}
+		dropped[ref.Instance]++
+		return true
+	}
+	inv.IPs = slices.DeleteFunc(inv.IPs, func(r IPRecord) bool { return taken(r.Ref, r.Zone, CleanHost(r.Label)) })
+	inv.Records = slices.DeleteFunc(inv.Records, func(r DNSRecord) bool { return taken(r.Ref, r.Zone, hostOf(r)) })
+	inv.Zones = slices.DeleteFunc(inv.Zones, func(z Zone) bool { return !own(z.Ref) && zones[CleanHost(z.Name)] != z.Ref.Instance })
+	for _, s := range inv.Sources {
+		if n := dropped[s.Name]; n > 0 {
+			inv.Warnings = append(inv.Warnings, CollectError{Source: s.Name, Err: fmt.Sprintf("%d enregistrement(s) DNS ignoré(s) : une autre source donne déjà ces noms", n)})
+		}
+	}
 }
 
 // collectOne turns a panic in an adapter into an error of its source.

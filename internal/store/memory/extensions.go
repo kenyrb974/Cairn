@@ -26,6 +26,10 @@ func cloneExtension(e store.Extension) store.Extension {
 	e.Packages = slices.Clone(e.Packages)
 	e.Granted, e.PreviousGranted = slices.Clone(e.Granted), slices.Clone(e.PreviousGranted)
 	e.Config, e.Hooks = maps.Clone(e.Config), maps.Clone(e.Hooks)
+	e.Rights = maps.Clone(e.Rights)
+	for k, v := range e.Rights {
+		e.Rights[k] = slices.Clone(v)
+	}
 	return e
 }
 

@@ -76,7 +76,8 @@ type Supervisor struct {
 	initOne sync.Once
 	mu      sync.Mutex
 	runners map[string]*runner
-	boxes   map[string]*mailbox // survive restarts of the extension
+	roles   map[string]map[string][]string // of the rights, by extension; replaced whole
+	boxes   map[string]*mailbox            // survive restarts of the extension
 	inv     inventoryCache
 	pages   portalPages
 }
@@ -194,6 +195,13 @@ func (s *Supervisor) reconcile(ctx context.Context) {
 		s.Logf("extensions : base illisible : %v", err)
 		return
 	}
+	roles := map[string]map[string][]string{} // changed without a new start
+	for _, e := range list {
+		roles[e.ID] = e.Rights
+	}
+	s.mu.Lock()
+	s.roles = roles
+	s.mu.Unlock()
 	known := map[string]bool{}
 	for _, e := range list {
 		known[e.ID] = true

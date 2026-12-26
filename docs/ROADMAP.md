@@ -45,8 +45,8 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P1 | Espace client : lien vers le panel, sessions gardées au redémarrage, double authentification et e-mails : fait, à essayer avec un vrai serveur d'envoi | Un compte d'envoi |
 | P1 | Déconnexion demandée par le fournisseur d'identité (OpenID Connect), équipe et clients : fait, à essayer avec un vrai fournisseur | Un Keycloak ou équivalent de test |
 | **P2. Extensions et distributions** | Actions proposées par une extension et approuvées par une personne : fait pour suspendre, réactiver et redémarrer | |
-| P2 | Plusieurs pages, formulaires, webhooks entrants, événements entre extensions et traductions du manifeste : fait. Reste : permissions propres | |
-| P2 | Extension comme source de données : fait pour les serveurs et les machines, essayé avec un faux système. Reste : sauvegardes, domaines | Un vrai système à relier |
+| P2 | Plusieurs pages, formulaires, webhooks entrants, événements entre extensions traductions du manifeste et droits donnés par rôle dans une extension : fait | |
+| P2 | Extension comme source de données : fait pour les serveurs, les machines, les sauvegardes et les domaines, essayé avec un faux système | Un vrai système à relier |
 | P2 | Distribution : pages visibles et raccourcis du menu : fait. Connexion externe : elle se règle sur chaque installation, car elle a besoin d'un secret | |
 | P2 | Tâches longues : file, progression, reprise, annulation, historique : fait, utilisé par l'import des paiements et les sauvegardes de Cairn lancées à la main | |
 | P2 | Budget de jetons et journal de consommation de l'assistant IA : fait, à essayer avec un vrai fournisseur | Une clé de test |

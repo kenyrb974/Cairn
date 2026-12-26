@@ -40,6 +40,11 @@ func (m *Manifest) translated(texts map[string]string) (*Manifest, []string) {
 	for i := range out.Webhooks {
 		tr(&out.Webhooks[i].Label)
 	}
+	out.Rights = slices.Clone(m.Rights)
+	for i := range out.Rights {
+		tr(&out.Rights[i].Label)
+		tr(&out.Rights[i].Help)
+	}
 	if m.UI != nil {
 		ui := *m.UI
 		tr(&ui.Menu)

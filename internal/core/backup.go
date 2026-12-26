@@ -44,6 +44,7 @@ func (b Backup) Failed() bool { return b.Status == BackupFailed || b.Verified ==
 const (
 	HintVMID       = "vmid"        // Proxmox VM or container id
 	HintServerUUID = "server-uuid" // panel server uuid
+	HintRef        = "ref"         // the whole reference of a VM or server
 )
 
 // BackupHint identifies the target of a backup. Instance, when set, is the
@@ -96,8 +97,13 @@ func LinkBackups(inv *Inventory) {
 	for _, v := range inv.VMs {
 		vms[v.Ref.ID] = append(vms[v.Ref.ID], v.Ref)
 	}
+	refs := map[string][]SourceRef{}
+	for _, v := range inv.VMs {
+		refs[v.Ref.String()] = []SourceRef{v.Ref}
+	}
 	uuids := map[string][]SourceRef{}
 	for _, s := range inv.Servers {
+		refs[s.Ref.String()] = []SourceRef{s.Ref}
 		if s.UUID != "" {
 			k := strings.ToLower(s.UUID)
 			uuids[k] = append(uuids[k], s.Ref)
@@ -111,6 +117,8 @@ func LinkBackups(inv *Inventory) {
 			cands = vms[b.Hint.ID]
 		case HintServerUUID:
 			cands = uuids[strings.ToLower(b.Hint.ID)]
+		case HintRef:
+			cands = refs[b.Hint.ID]
 		default:
 			continue
 		}

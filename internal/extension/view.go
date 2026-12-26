@@ -32,6 +32,8 @@ type Screen struct {
 	Menu, Widget string     // "" when it has none
 	Pages        []PageDecl // more entries of the menu
 	Needs        []string   // console permissions an account must hold to see it
+	Rights       []RightDecl
+	Roles        map[string][]string // who holds each right, by name; administrators hold all
 }
 
 // Screens lists the pages and blocks of the running extensions, by id, with
@@ -52,7 +54,7 @@ func (s *Supervisor) Screens(lang string) []Screen {
 			continue
 		}
 		m := ses.m.In(lang)
-		sc := Screen{ID: id, Name: m.Name, Needs: ConsolePerms(ses.granted)}
+		sc := Screen{ID: id, Name: m.Name, Needs: ConsolePerms(ses.granted), Rights: m.Rights, Roles: s.rolesOf(id)}
 		if ses.can(PermPage) {
 			sc.Menu, sc.Pages = m.UI.Menu, m.UI.Pages
 		}
@@ -64,6 +66,12 @@ func (s *Supervisor) Screens(lang string) []Screen {
 		}
 	}
 	return out
+}
+
+func (s *Supervisor) rolesOf(id string) map[string][]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.roles[id]
 }
 
 // Page asks an extension to describe its page.
@@ -114,6 +122,9 @@ func (s *Supervisor) view(ctx context.Context, id, perm, method string, p protoc
 	}
 	if slices.ContainsFunc(v.Blocks, func(b protocol.Block) bool { return b.Type == "form" }) && (perm != PermPage || !ses.can(PermForm)) {
 		return nil, fmt.Errorf("formulaire refusé : seulement dans une page, avec la permission %s", PermForm)
+	}
+	if err := ses.m.keepForms(&v, p.Rights); err != nil {
+		return nil, err
 	}
 	return &v, nil
 }
