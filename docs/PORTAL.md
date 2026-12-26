@@ -48,6 +48,7 @@ docker compose -f deploy/compose.yaml --profile portal up -d
 
 | Page | Contenu | Ce qui n'y est pas |
 | --- | --- | --- |
+| Accueil | Services actifs, prochaine échéance, dernière sauvegarde, ce qui est à regarder, puis six services au plus | Rien de plus que les autres pages que cet accès ouvre |
 | Mes services | État, échéance, formule, adresses publiques, noms de domaine | Machines, identifiants internes, adresses privées |
 | Mes statistiques | Services actifs, échéances, nombre et taille des sauvegardes | Processeur, mémoire, disque, réseau, joueurs : Cairn ne les mesure pas, la page le dit |
 | Mes sauvegardes | Liste, résultat, retard | Lieu de stockage ; ni restauration, ni téléchargement |
@@ -84,6 +85,11 @@ Dans **Réglages > Espace client**, donne l'adresse à laquelle tes clients ouvr
 - Cairn ne reprend pas l'adresse de `cairn.json` : elle peut être interne. Sans adresse remplie, il n'y a pas de bouton.
 - Le bouton n'apparaît que si le lien entre le service et le serveur est sûr. Il ne connecte pas le client : le panel lui demande son compte.
 - L'adresse contient le début de l'identifiant du serveur, que le client voit déjà dans son panel. Elle n'ouvre rien à elle seule.
+
+## Liens utiles
+
+Dans **Réglages > Espace client**, ajoute jusqu'à dix liens vers tes autres sites : ta boutique, les factures, ton support. Ils sont en bas du menu,
+pour tous les clients et leurs collaborateurs. Une adresse commence par `https://`. Un lien ne connecte pas le client : l'autre site lui demande son compte.
 
 ## Sessions
 
@@ -127,6 +133,7 @@ Dans **Réglages > Espace client**, choisis un thème (Granit, Clarté, Forêt o
 client, clair ou sombre. Chaque client peut en choisir un autre dans « Mon compte », pour son appareil.
 Le nom, le logo et la couleur viennent de **Réglages > Configuration > Apparence** ([DISTRIBUTION.md](DISTRIBUTION.md)). La couleur est
 ajustée aux fonds du thème pour rester lisible ; sans couleur choisie, chaque thème a la sienne.
+Une [distribution](DISTRIBUTION.md#lespace-client) peut apporter le thème, l'affichage et les liens utiles.
 
 ## Pages ajoutées par des extensions
 

@@ -19,7 +19,7 @@ Le reste de cette page sert à refaire la même installation ailleurs, ou à liv
 ## Créer une distribution
 
 - Depuis la console : **Apparence › Télécharger ma distribution**. Le fichier `.zip` contient l'apparence en cours, la langue, le fuseau,
-  le menu et les tâches automatiques. Il ne contient ni jeton, ni système, ni client, ni la suspension des impayés, ni les extensions.
+  le menu, le thème et les liens de l'espace client, et les tâches automatiques. Il ne contient ni jeton, ni système, ni client, ni la suspension des impayés, ni les extensions.
 - Ou en ligne de commande :
 
   ```sh
@@ -60,7 +60,7 @@ montrer tes choix. N'y mets jamais de secret : les jetons se saisissent dans la 
 | `version` | Version de ta distribution, par exemple `1.2.0` |
 | `cairn` | Versions de Cairn acceptées. Facultatif, conseillé |
 | `brand` | Couleur, et images du dossier. Tout est facultatif |
-| `defaults` | Langue (`fr` ou `en`), fuseau, tâches comme dans `tasks.example.json`, [menu](#le-menu), et `catalogues` : adresses de [catalogues d'extensions](EXTENSIONS.md#catalogues) |
+| `defaults` | Langue (`fr` ou `en`), fuseau, tâches comme dans `tasks.example.json`, [menu](#le-menu), [espace client](#lespace-client), et `catalogues` : adresses de [catalogues d'extensions](EXTENSIONS.md#catalogues) |
 | `extensions` | Archives livrées avec la distribution |
 
 Un champ inconnu, une image refusée, un fichier hors du dossier ou une version de Cairn non prévue arrêtent Cairn au démarrage, avec
@@ -78,6 +78,22 @@ Un administrateur peut les changer dans **Configuration › Menu** ; son choix r
 - Cacher n'interdit rien : la page répond toujours à qui en a le droit. Les droits se règlent dans **Équipe et rôles**.
 - Le tableau de bord et la configuration ne se cachent pas. Un nom inconnu arrête Cairn au démarrage et le message donne la liste.
 - Un Cairn plus ancien refuse le champ `menu` : indique la version voulue dans `cairn`.
+
+### L'espace client
+
+```json
+"portal": {
+  "theme": "arcade",
+  "mode": "dark",
+  "links": [{ "label": "Boutique", "url": "https://boutique.example.com" }]
+}
+```
+
+`theme` : `granit`, `clarte`, `foret` ou `arcade`. `mode` : `auto`, `light` ou `dark`. `links` : dix liens au plus, en `https://`, affichés dans le menu
+des clients. Chacun des trois est remplacé à part par ce qui est choisi dans **Réglages > Espace client**. Enregistrer cette page sans les changer
+garde ceux de la distribution. Un Cairn plus ancien refuse le champ `portal`.
+
+La console et l'espace client lisent tous les deux la distribution : donne `CAIRN_DISTRIBUTION` aux deux.
 
 ## Extensions livrées
 

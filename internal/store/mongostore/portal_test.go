@@ -64,7 +64,7 @@ func TestPortalStore(t *testing.T) {
 	if set, err := s.PortalSettings(ctx); err != nil || set.Open {
 		t.Fatalf("never saved: %+v, %v", set, err)
 	}
-	want := tenant.Settings{Open: true, Title: "T", PublicURL: "https://c.example", Providers: []tenant.Provider{{ID: "sso", Label: "SSO", Issuer: "https://i.example", ClientID: "c", SealedSecret: "v1:x", MatchEmail: true}}}
+	want := tenant.Settings{Open: true, Title: "T", PublicURL: "https://c.example", Links: []tenant.Shortcut{}, Providers: []tenant.Provider{{ID: "sso", Label: "SSO", Issuer: "https://i.example", ClientID: "c", SealedSecret: "v1:x", MatchEmail: true}}}
 	check("save settings", console.SavePortalSettings(ctx, want))
 	set, err := s.PortalSettings(ctx)
 	check("settings", err)

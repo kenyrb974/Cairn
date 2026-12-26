@@ -13,6 +13,9 @@
       {{range .Menu}}<a href="{{.URL}}" {{if eq $.Nav .Key}}aria-current="page"{{end}}>{{icon .Icon}}<span>{{if .Literal}}{{.Label}}{{else}}{{t .Label}}{{end}}</span>{{if and (eq .Key "notifications") $.Unread}}<span class="pill push"><span class="sr-only">{{t "Non lues :"}} </span>{{$.Unread}}</span>{{end}}</a>
       {{end}}
       <a class="nav-account" href="/compte" {{if eq .Nav "account"}}aria-current="page"{{end}}>{{icon "user"}}<span>{{t "Mon compte"}}</span></a>
+      {{with .Links}}<p class="nav-section">{{t "Liens utiles"}}</p>
+      {{range .}}<a href="{{.URL}}" rel="noopener noreferrer">{{icon "link"}}<span>{{.Label}}</span></a>
+      {{end}}{{end}}
     </nav>
     <div class="sidebar-foot">
       <span class="small"><strong>{{.Account.Name}}</strong><span class="sub">{{if .Owner}}{{t "Titulaire"}}{{else}}{{t "Collaborateur"}}{{end}}</span></span>

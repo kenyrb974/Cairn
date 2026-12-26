@@ -56,14 +56,14 @@ func (m *MemoryStore) PortalSettings(context.Context) (Settings, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s := m.settings
-	s.Providers, s.Panels = slices.Clone(s.Providers), slices.Clone(s.Panels)
+	s.Providers, s.Panels, s.Links = slices.Clone(s.Providers), slices.Clone(s.Panels), slices.Clone(s.Links)
 	return s, nil
 }
 
 func (m *MemoryStore) SavePortalSettings(_ context.Context, s Settings) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s.Providers, s.Panels = slices.Clone(s.Providers), slices.Clone(s.Panels)
+	s.Providers, s.Panels, s.Links = slices.Clone(s.Providers), slices.Clone(s.Panels), slices.Clone(s.Links)
 	m.settings = s
 	return nil
 }

@@ -14,7 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/distribution"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/settings"
@@ -345,13 +347,21 @@ func demoTyped(t *testing.T, s *Server) {
 //	CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0
 //
 // With CAIRN_PORTAL_DEMO=127.0.0.1:8098 as well, the customer portal is
-// served there with the same data.
+// served there with the same data. CAIRN_DISTRIBUTION dresses both, as it
+// does the real ones.
 func TestDemoServe(t *testing.T) {
 	addr := os.Getenv("CAIRN_WEB_DEMO")
 	if addr == "" {
 		t.Skip("set CAIRN_WEB_DEMO=127.0.0.1:8099 to browse the demo console")
 	}
 	s, st := demoServer(t)
+	if dir := os.Getenv(distribution.Env); dir != "" {
+		d, err := distribution.Load(dir, "dev")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Distribution, s.Brand = d, &brand.Live{Base: d.Look(), Store: st}
+	}
 	s.Now = time.Now                       // sessions expire on the real clock
 	fakeCloudflare(t, s, newFakeSources()) // actions work, on fake systems only
 	s.Logf = t.Logf

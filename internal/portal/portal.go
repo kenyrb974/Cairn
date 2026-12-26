@@ -63,6 +63,8 @@ type Server struct {
 	Logf func(format string, args ...any)
 	// Brand is how the portal looks (nil: Cairn as it comes).
 	Brand *branding.Live
+	// Defaults are those of the distribution, under the settings of the console.
+	Defaults tenant.Defaults
 
 	pages    map[string]*template.Template // "fr/services"
 	sessions sessions
@@ -249,6 +251,7 @@ func (s *Server) open(h openHandler) http.HandlerFunc {
 			s.fail(w, r, set, err)
 			return
 		}
+		set = set.With(s.Defaults)
 		if !set.Open {
 			s.message(w, r, set, http.StatusServiceUnavailable, "Espace client fermé", "Cet espace n'est pas ouvert pour le moment.")
 			return
@@ -422,6 +425,7 @@ type menuItem struct {
 }
 
 var menu = []menuItem{
+	{Key: "home", URL: "/", Icon: "dashboard", Label: "Accueil", Section: ""},
 	{Key: "services", URL: "/services", Icon: "server", Label: "Mes services", Section: tenant.SecServices},
 	{Key: "statistics", URL: "/statistiques", Icon: "chart", Label: "Mes statistiques", Section: tenant.SecStatistics},
 	{Key: "backups", URL: "/sauvegardes", Icon: "archive", Label: "Mes sauvegardes", Section: tenant.SecBackups},
@@ -452,6 +456,7 @@ type page struct {
 	Account                             tenant.Account
 	Owner                               bool
 	Menu                                []menuItem
+	Links                               []tenant.Shortcut
 	Spaces                              []space
 	Unread                              int
 	View                                *tenant.View
@@ -469,6 +474,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, code int, name s
 	p.Brand, p.Support, p.Version, p.CSRF, p.Path = s.brand(v.set), v.set.Support, s.Version, v.sess.csrf, r.URL.Path
 	p.Account, p.Owner, p.Spaces, p.View, p.look = v.acc, v.access.Owner, v.spaces, v.view, s.look(r, v.set)
 	p.Menu = append(v.menu(), s.extensionMenu(r.Context(), v, s.langOf(r))...)
+	p.Links = v.set.Links
 	list, err := s.notices(r.Context(), v)
 	if err != nil {
 		s.Logf("portal: notices: %v", err)

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -25,7 +26,9 @@ func demoPortal(t *testing.T, s *Server, st *memory.Store, addr string) {
 		}
 	}
 	s.PortalBox = &secret.Box{Env: strings.Repeat("demo", 10)}
-	must(st.SavePortalSettings(ctx, tenant.Settings{Open: true, Title: "Hébergeur démo", PublicURL: "http://" + addr, Support: "aide@example.net", Handovers: true}))
+	title := cmp.Or(s.Distribution.Look().Name, "Hébergeur démo")
+	must(st.SavePortalSettings(ctx, tenant.Settings{Open: true, Title: title, PublicURL: "http://" + addr, Support: "aide@example.net", Handovers: true,
+		Panels: []tenant.Panel{{Source: "pterodactyl:eu", URL: "https://panel.example.com"}}}))
 	hash, err := store.HashPassword("demo-cairn-2026")
 	must(err)
 	for _, a := range []struct {
@@ -39,7 +42,7 @@ func demoPortal(t *testing.T, s *Server, st *memory.Store, addr string) {
 		must(st.CreateClient(ctx, tenant.Account{ID: a.id, Email: a.id + "@example.net", Name: a.name, PasswordHash: hash, CreatedAt: now}))
 		must(st.CreateClientAccess(ctx, tenant.Access{ID: a.id, Account: a.id, Customer: a.customer, Parent: a.parent, Rights: a.rights, CreatedAt: now, CreatedBy: "demo"}))
 	}
-	p := &portal.Server{Store: st, Loc: s.Loc, Version: "demo", Box: s.PortalBox, Logf: t.Logf}
+	p := &portal.Server{Store: st, Loc: s.Loc, Version: "demo", Box: s.PortalBox, Logf: t.Logf, Brand: s.Brand, Defaults: s.Distribution.Portal()}
 	h, err := p.Handler()
 	must(err)
 	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}

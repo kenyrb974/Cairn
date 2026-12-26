@@ -38,7 +38,7 @@ func write(t *testing.T, dir string, files map[string]string) string {
 func TestLoad(t *testing.T) {
 	dir := write(t, t.TempDir(), map[string]string{"logo.svg": logo, File: `{"distribution_version":1,"id":"demo","name":"Démo Cloud","version":"1.2.0",
 		"cairn":">=0.3.0, <0.4.0","brand":{"color":"#E4572E","logo":"logo.svg"},
-		"defaults":{"lang":"en","time_zone":"Europe/Brussels","catalogues":[" https://example.net/a.json ","https://example.net/a.json"],"tasks":{"inventory":{"schedule":"every 10m"},"overdue":{"schedule":"daily 09:00"}}}}`})
+		"defaults":{"lang":"en","time_zone":"Europe/Brussels","portal":{"theme":"arcade","mode":"dark","links":[{"label":" Boutique ","url":"https://shop.example.com"}]},"catalogues":[" https://example.net/a.json ","https://example.net/a.json"],"tasks":{"inventory":{"schedule":"every 10m"},"overdue":{"schedule":"daily 09:00"}}}}`})
 	d, err := Load(dir, "v0.3.4")
 	if err != nil {
 		t.Fatal(err)
@@ -51,6 +51,9 @@ func TestLoad(t *testing.T) {
 	}
 	if got := d.Catalogues(); len(got) != 1 || got[0] != "https://example.net/a.json" {
 		t.Errorf("catalogues %q", got)
+	}
+	if p := d.Portal(); p.Theme != "arcade" || p.Mode != "dark" || len(p.Links) != 1 || p.Links[0].Label != "Boutique" {
+		t.Errorf("portal %+v", p)
 	}
 	c := d.Tasks()
 	if c == nil || c.Inventory == nil || c.Overdue.Mode != tasks.ModeSimulation || !c.NoFiles {
@@ -67,7 +70,7 @@ func TestLoad(t *testing.T) {
 		t.Errorf("0.4.0: %v", err)
 	}
 	var none *Distribution
-	if none.Look().Name != "" || none.Tasks() != nil || none.Lang("fr") != "fr" || none.TimeZone("x") != "x" {
+	if none.Look().Name != "" || none.Tasks() != nil || none.Lang("fr") != "fr" || none.TimeZone("x") != "x" || none.Portal().Links != nil {
 		t.Error("no distribution must change nothing")
 	}
 }
