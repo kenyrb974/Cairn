@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"time"
 )
 
@@ -24,6 +25,9 @@ const (
 // SystemExtension is the system of what an extension brings; the instance is
 // its id.
 const SystemExtension = "extension"
+
+// ExtensionBackups ends the instance of the backups an extension brings.
+const ExtensionBackups = "/backups"
 
 // SourceRef identifies an object in the system that owns it.
 // Cairn never invents identifiers: ID is always the native one.
@@ -83,6 +87,21 @@ type Server struct {
 	IPs        []netip.Addr `json:"ips,omitempty"`
 	// Endpoints are the allocations with their port, public alias included.
 	Endpoints []netip.AddrPort `json:"endpoints,omitempty"`
+	// Does is what the extension that brought this server was allowed to do on
+	// it. Empty for the others: ask Can.
+	Does []string `json:"does,omitempty"`
+}
+
+// What Cairn may do on a server.
+const (
+	DoesRestart = "restart"
+	DoesBackups = "backups"
+)
+
+// Can is false when an extension brought the server without a way to do this.
+// The other systems say it when they are asked.
+func (s Server) Can(what string) bool {
+	return s.Ref.System != SystemExtension || slices.Contains(s.Does, what)
 }
 
 type Node struct {

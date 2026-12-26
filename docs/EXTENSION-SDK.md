@@ -109,6 +109,9 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `inventory:provide` | `Collect` : ajouter les serveurs et les machines d'un autre système, voir [plus bas](#apporter-des-données) |
 | `inventory:provide-backups` | `Collect` : ajouter des sauvegardes |
 | `inventory:provide-domains` | `Collect` : ajouter des noms de domaine et leurs enregistrements |
+| `inventory:provide-usage` | `Connector.Usage` : mesurer les serveurs et les machines ajoutés, voir [plus bas](#agir-sur-les-serveurs-apportés) |
+| `servers:restart` | `Connector.Restart` : redémarrer un serveur ajouté, quand Cairn le demande |
+| `servers:backups` | `Connector.Backup`, `Restore`, `Link` : ses sauvegardes, quand Cairn le demande |
 | `sources:read` | `Sources` : état des systèmes connectés |
 | `issues:read` | `Issues` : anomalies |
 | `events:subscribe` | les événements des domaines qu'elle peut lire |
@@ -125,7 +128,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `api:serve` | répondre sous `/api/v1/extensions/<id>/data/` |
 | `network:api.exemple.org` | `Fetch` en HTTPS vers ce nom, s'il mène à une adresse publique |
 
-Il n'y en a pas d'autres. Rien ne donne accès à la comptabilité, aux comptes ni aux jetons, et aucune ne fait agir une extension sur tes systèmes : c'est toujours Cairn qui agit.
+Il n'y en a pas d'autres. Rien ne donne accès à la comptabilité, aux comptes ni aux jetons, et aucune ne fait agir une extension sur les systèmes que Cairn connaît. Elle n'agit que sur les serveurs qu'elle apporte elle-même, et seulement quand Cairn le lui demande.
 Une personne ne voit la page d'une extension que si son rôle permet déjà de lire les mêmes domaines.
 
 Un refus est une erreur ordinaire : `sdk.Code(err) == protocol.CodeForbidden`.
@@ -144,6 +147,10 @@ Toutes ces fonctions sont facultatives et peuvent être appelées en même temps
 | `Form` | quand une personne envoie un formulaire. Une seule fois, jamais rejoué. | 5 s |
 | `Webhook` | à chaque message d'un autre logiciel. Une erreur : ce logiciel est prié de réessayer. | 5 s |
 | `Collect` | toutes les 5 min, pour l'inventaire | 1 min |
+| `Connector.State` | avant et pendant une action | 30 s |
+| `Connector.Restart`, `Link` | à la demande d'une personne ou d'un client | 30 s |
+| `Connector.Backup`, `Restore` | à la demande d'un client. Réponds à la fin | 12 h |
+| `Connector.Usage` | toutes les 5 min | 1 min |
 | `Portal` | pour chaque client de l'espace client, dans un programme à part, en français puis en anglais | 10 s en tout |
 | `API` | à chaque question. Rends n'importe quelle valeur JSON, ou `sdk.ErrNotFound`. | 5 s |
 | `Health` | toutes les 15 s. Trois problèmes à la suite : redémarrage. | 5 s |
@@ -282,7 +289,7 @@ Collect: func(ctx context.Context, c *sdk.Cairn) (*protocol.Collected, error) {
 - Ce qui manque dans la liste a disparu. Si la lecture échoue, rends une erreur, pas une liste partielle : Cairn garde la dernière.
 - Une seule entrée fausse (identifiant en double, adresse IP ou machine inconnue) fait refuser toute la liste, avec la raison au journal.
 - 5 000 serveurs et 5 000 machines au plus, dans la limite de 1 Mo par message.
-- Un administrateur relie lui-même ces serveurs à un service. Cairn ne les suspend pas et ne les redémarre pas.
+- Un administrateur relie lui-même ces serveurs à un service. Cairn ne les suspend pas. Il ne les redémarre et ne les sauvegarde que par ton [connecteur](#agir-sur-les-serveurs-apportés).
 - Sans nouvelle liste depuis 30 min, la source passe en erreur.
 - Envoyer une partie sans sa permission fait refuser toute la liste. Chaque partie est une source à part : `<id>`, `<id>/backups`, `<id>/domains`.
 - Les clients, les services et les paiements ne passent pas par là : il faut un adaptateur dans Cairn.
@@ -301,6 +308,35 @@ Zones: []protocol.CollectedZone{{Name: "example.net", Records: []protocol.Collec
 - 20 000 sauvegardes, 1 000 domaines et 20 000 enregistrements au plus : `A`, `AAAA`, `CNAME` et `SRV`. Laisse les autres de côté.
 - Les noms sont reliés aux services comme ceux de Cloudflare. Un nom ou une zone que donne déjà un adaptateur lui reste : l'extension ajoute, elle ne remplace pas. Entre deux extensions, la première dans l'ordre des identifiants garde la zone.
 - Cairn ne cherche pas l'échéance de ces noms ni de leurs certificats, sauf si un administrateur les ajoute dans Expirations : une simple recherche DNS dirait au propriétaire du domaine ce que contient le nom.
+
+## Agir sur les serveurs apportés
+
+Avec un `Connector`, les serveurs de `Collect` se comportent dans Cairn comme ceux d'un panel : courbes, redémarrage par l'équipe ou par leur client, sauvegardes en libre-service.
+
+```go
+Connector: sdk.Connector{
+	State: func(ctx context.Context, c *sdk.Cairn, server string) (*protocol.ServerState, error) {
+		return &protocol.ServerState{Power: "running", UptimeSeconds: 3600, Backups: []string{"b1"}}, nil
+	},
+	Restart: func(ctx context.Context, c *sdk.Cairn, server string) error { /* donne l'ordre */ },
+	Backup:  func(ctx context.Context, c *sdk.Cairn, server, name string) (string, error) { /* attend la fin, rend son ID */ },
+	Restore: func(ctx context.Context, c *sdk.Cairn, server, backup string) error { /* attend la fin */ },
+	Link:    func(ctx context.Context, c *sdk.Cairn, server, backup string) (string, error) { /* adresse pour 5 min au moins */ },
+	Usage:   func(ctx context.Context, c *sdk.Cairn) ([]protocol.Usage, error) { /* tous les serveurs d'un coup */ },
+},
+```
+
+- `server` et `backup` sont les identifiants donnés par `Collect`. Toutes ces permissions demandent `inventory:provide`, et `servers:backups` demande aussi `inventory:provide-backups`.
+- Cairn décide et vérifie, ton extension transmet. Il réserve le serveur, écrit l'intention au journal d'audit, donne l'ordre une seule fois, puis relit `State`. Un redémarrage n'est annoncé réussi que si `UptimeSeconds` est reparti de plus bas et que le serveur reste allumé : ne rends jamais une valeur gardée en mémoire.
+- `sdk.Refused("raison")` veut dire que rien n'a été fait. Toute autre erreur laisse un doute, et Cairn le dit à la personne.
+- `State` : `Busy` empêche toute action (installation, restauration). `Backups` liste celles qu'on peut restaurer maintenant, `BackupsLeft` combien il en reste (absent : pas de limite).
+- Après une restauration, laisse le serveur arrêté ou allumé : Cairn le redémarre s'il tournait avant.
+- L'adresse de `Link` va au client : son hôte doit être une permission `network:...` ou un réglage `url` de l'extension, sinon Cairn la refuse. Elle doit marcher sans autre identification.
+- `Usage` : `CPU` de 0 à 1, `NetIn` et `NetOut` en octets depuis le démarrage. Laisse vide ce que ton système ne dit pas.
+- Côté client, rien ne s'ouvre tant que l'administrateur n'a pas coché ces actions dans l'[espace client](PORTAL.md#redémarrer-un-serveur).
+- Une suspension passe par la facturation : elle ne concerne pas ces serveurs. La copie d'un serveur vers un autre non plus.
+
+Modèle à copier : [`examples/cairn-extension-docker`](../examples/cairn-extension-docker/main.go), pour les conteneurs d'une machine Docker (mesures et redémarrage).
 
 ## Les droits de l'équipe
 

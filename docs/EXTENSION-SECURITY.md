@@ -6,7 +6,7 @@ Une extension est du code écrit par quelqu'un d'autre. Cairn part du principe q
 
 La base MongoDB, les jetons des systèmes connectés, `cairn.env`, `cairn.key`, la comptabilité, les comptes, les sessions, les jetons d'API,
 les réglages et les données d'une autre extension, le socket Docker, les droits root. Aucune permission ne les donne.
-Elle ne peut rien modifier dans tes systèmes par Cairn. Avec `actions:propose`, elle peut seulement demander à une personne de suspendre, réactiver ou redémarrer. Un administrateur peut permettre d'avance les redémarrages : c'est alors Cairn qui les fait, comme d'habitude.
+Elle ne peut rien modifier par Cairn dans les systèmes qu'il connaît déjà. Avec `servers:restart` et `servers:backups`, elle exécute les ordres de Cairn sur les seuls serveurs qu'elle apporte. Avec `actions:propose`, elle peut seulement demander à une personne de suspendre, réactiver ou redémarrer. Un administrateur peut permettre d'avance les redémarrages : c'est alors Cairn qui les fait, comme d'habitude.
 
 ## Les barrières
 
@@ -26,6 +26,7 @@ Elle ne peut rien modifier dans tes systèmes par Cairn. Avec `actions:propose`,
 11. **Pour les messages d'autres logiciels.** Une adresse n'existe que si un administrateur la crée. Son secret de 256 bits n'est gardé que sous forme d'empreinte ; adresse fausse, fermée ou inconnue donnent la même réponse. Taille et débit sont limités.
 12. **Entre extensions.** Un événement n'arrive qu'à une extension qui peut lire au moins les mêmes domaines que celle qui l'envoie, à la mise en file et encore à la livraison.
 13. **Pendant un travail long.** Il tourne dans le même programme isolé, sans permission de plus. Un à la fois par extension, trois en tout, 20 en attente, 2 heures au plus : les opérations de Cairn gardent leurs places. Une extension ne voit et n'arrête que les siens.
+14. **Avant un ordre sur un serveur qu'elle apporte.** Le chemin est celui d'un panel : droit de la personne ou du client relu, serveur réservé, intention écrite avant, ordre donné une fois. La permission est relue à chaque ordre. L'adresse de téléchargement donnée à un client doit être chez un hôte approuvé.
 
 Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suite puis arrête le programme. Depuis la ligne de commande, `cairn web` le voit en deux secondes.
 
@@ -34,6 +35,7 @@ Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suit
 - **Une demande peut mentir.** Le motif est écrit par l'extension : vérifie-le avant d'approuver. Le plan, lui, est relu par Cairn dans tes systèmes.
 - **Une extension approuvée peut mal se servir de ce que tu lui donnes.** Avec `inventory:customers` et un `network:...`, elle peut envoyer la liste des clients à ce nom. La console marque ces permissions « Sensible ».
 - **Le secret d'un webhook est dans son adresse** : un reverse proxy peut l'écrire dans son journal. Change l'adresse si elle a pu être lue, et préfère une extension qui vérifie la signature des messages.
+- **Pour ses propres serveurs, Cairn ne sait que ce qu'elle lui dit** : un état faux donne un redémarrage annoncé à tort. Le journal d'audit garde la demande, pas une preuve venue d'ailleurs.
 - **Une signature ne dit pas que le code est honnête**, seulement qu'il vient de la même clé.
 - **Une faille du noyau Linux** pourrait contourner l'isolation. Garde le système à jour.
 - **Sous Windows**, ou avec `allow_unconfined` là où Landlock manque, une extension peut lire tout ce que lit le compte de Cairn, réseau compris. Ne le fais qu'avec du code que tu as lu.

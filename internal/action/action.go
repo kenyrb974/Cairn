@@ -49,7 +49,8 @@ type Plan struct {
 	panel   Panel
 }
 
-// Resolver gives the adapter for a source instance name.
+// Resolver gives the adapter for a source instance name, or for
+// ExtensionName.
 type Resolver func(instance string) (any, bool)
 
 var (
@@ -100,9 +101,8 @@ func NewPlan(inv *core.Inventory, op Op, serviceRef string, resolve Resolver) (*
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrNotCapable, svc.Ref.Instance)
 	}
-	p := panelOf(srv.Ref, resolve)
-	panel, ok := p.(Panel)
-	if !ok {
+	panel, ok := panelOf(srv.Ref, resolve).(Panel)
+	if !ok || srv.Ref.System == core.SystemExtension { // it never suspends
 		return nil, fmt.Errorf("%w: %s", ErrNotCapable, srv.Ref.Instance)
 	}
 	if op == Suspend && svc.Status == core.StatusSuspended && srv.Suspended ||
@@ -112,15 +112,21 @@ func NewPlan(inv *core.Inventory, op Op, serviceRef string, resolve Resolver) (*
 	return &Plan{Op: op, Service: *svc, Server: *srv, Link: *link, billing: billing, panel: panel}, nil
 }
 
-// panelOf gives the adapter of a server. A server brought by an extension
-// has none, even if a source happens to bear the name of the extension.
+// panelOf gives the adapter of a server.
 func panelOf(ref core.SourceRef, resolve Resolver) any {
+	name := ref.Instance
 	if ref.System == core.SystemExtension {
-		return nil
+		name = ExtensionName(name)
 	}
-	a, _ := resolve(ref.Instance)
-	return a
+	if a, ok := resolve(name); ok {
+		return a
+	}
+	return nil
 }
+
+// ExtensionName is what the servers of an extension are resolved by. No
+// source can bear such a name.
+func ExtensionName(id string) string { return core.SystemExtension + ":" + id }
 
 // Describe prints the plan in French for the operator.
 func (p *Plan) Describe(w io.Writer) {
@@ -267,7 +273,8 @@ func followThrough(ctx context.Context) (context.Context, context.CancelFunc) {
 // a timeout, a cut connection or a 5xx, which prove nothing.
 func refused(err error) bool {
 	var se *httpx.StatusError
-	return errors.As(err, &se) && se.Code < 500
+	var no *core.Refusal
+	return errors.As(err, &se) && se.Code < 500 || errors.As(err, &no)
 }
 
 // write records the intent, runs fn, records the result. When the answer

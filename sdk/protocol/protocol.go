@@ -53,6 +53,7 @@ const (
 	CodeQuota          = -32004 // storage quota or value too large
 	CodeRateLimited    = -32005 // too many requests: wait and retry
 	CodeUnavailable    = -32006 // Cairn cannot answer now: retry later
+	CodeRefused        = -32007 // from the extension: the order was refused, and nothing was done
 )
 
 // Methods Cairn calls on the extension.
@@ -72,6 +73,15 @@ const (
 	MethodPortalForm = "portal.form" // PortalFormParams -> FormResult
 	MethodJob        = "job"         // JobParams; answers at the end of the work
 	MethodJobStop    = "job.stop"    // JobStopParams: end this one soon
+
+	// About the servers Collect brings. Cairn asks, on the order of a person,
+	// then checks with MethodState.
+	MethodUsage      = "usage"          // -> Usages; needs inventory:provide-usage
+	MethodState      = "server.state"   // ServerParams -> ServerState; needs one of the two below
+	MethodRestart    = "server.restart" // ServerParams; answers once the order is taken. Needs servers:restart
+	MethodBackupMake = "backup.make"    // BackupParams -> MadeBackup, at its end. This and the next ones need servers:backups
+	MethodBackupBack = "backup.restore" // BackupParams; answers at its end, the server may stay stopped
+	MethodBackupLink = "backup.link"    // BackupParams -> BackupLink
 )
 
 // Methods the extension calls on Cairn.
@@ -505,6 +515,60 @@ type Collected struct {
 	// BackupMaxAgeHours is how old the newest backup may be before Cairn
 	// reports it; 48 when it is 0.
 	BackupMaxAgeHours int `json:"backup_max_age_hours,omitempty"`
+}
+
+// ServerParams names a server by its CollectedServer.ID.
+type ServerParams struct {
+	Server string `json:"server"`
+}
+
+// BackupParams: Backup is a CollectedBackup.ID, Name is for MethodBackupMake.
+type BackupParams struct {
+	Server string `json:"server"`
+	Backup string `json:"backup,omitempty"`
+	Name   string `json:"name,omitempty"`
+}
+
+// ServerState is what the system says now, never a remembered answer: Cairn
+// tells from it whether a restart happened.
+type ServerState struct {
+	Power         string `json:"power"`          // running, starting, stopping, offline
+	UptimeSeconds int64  `json:"uptime_seconds"` // of the present process
+	Suspended     bool   `json:"suspended,omitempty"`
+	Busy          bool   `json:"busy,omitempty"` // being installed, moved or restored: Cairn does nothing on it
+	// Backups are those that can be restored now, by CollectedBackup.ID.
+	Backups     []string `json:"backups,omitempty"`
+	BackupsLeft *int     `json:"backups_left,omitempty"` // how many more it accepts; no limit when absent
+}
+
+type MadeBackup struct {
+	ID string `json:"id"`
+}
+
+// BackupLink is an address that downloads one backup, and nothing else, for
+// at least five minutes. Its host is one the extension may reach itself.
+type BackupLink struct {
+	URL string `json:"url"`
+}
+
+type Usages struct {
+	Usages []Usage `json:"usages"`
+}
+
+// Usage is what a server or a machine of Collect consumes. Leave out what the
+// system does not say.
+type Usage struct {
+	ServerID    string    `json:"server_id,omitempty"` // or NodeID
+	NodeID      string    `json:"node_id,omitempty"`
+	At          time.Time `json:"at,omitzero"`            // now when absent
+	CPU         *float64  `json:"cpu,omitempty"`          // share of what it may use, 0 to 1
+	MemoryUsed  int64     `json:"memory_used,omitempty"`  // bytes
+	MemoryTotal int64     `json:"memory_total,omitempty"` // 0: unknown
+	DiskUsed    int64     `json:"disk_used,omitempty"`
+	DiskTotal   int64     `json:"disk_total,omitempty"`
+	// NetIn and NetOut count the bytes since it started.
+	NetIn  *int64 `json:"net_in,omitempty"`
+	NetOut *int64 `json:"net_out,omitempty"`
 }
 
 // CollectedBackup says what it is a backup of with ServerID, Server or VMID,

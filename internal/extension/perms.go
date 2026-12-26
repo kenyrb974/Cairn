@@ -13,7 +13,8 @@ import (
 // Permissions an extension may ask for. The list is closed: administration,
 // accounting, accounts, tokens and secrets have no permission, so nothing
 // can grant them. None acts on the connected systems either: PermPropose
-// only asks a person to.
+// only asks a person to, and PermRestart and PermVault let Cairn act on the
+// servers the extension brings itself.
 const (
 	PermInfra     = "inventory:infra"
 	PermCustomers = "inventory:customers"
@@ -34,6 +35,9 @@ const (
 	PermProvide   = "inventory:provide"
 	PermBackups   = "inventory:provide-backups"
 	PermDomains   = "inventory:provide-domains"
+	PermUsage     = "inventory:provide-usage"
+	PermRestart   = "servers:restart"
+	PermVault     = "servers:backups"
 	PermPublish   = "events:publish"
 	PermJobs      = "jobs:run"
 
@@ -54,6 +58,9 @@ var permInfos = []PermInfo{
 	{PermProvide, "Ajouter à l'inventaire les serveurs et les machines d'un autre système. Toi seul les relies à un client", true},
 	{PermBackups, "Ajouter les sauvegardes d'un autre système. Cairn s'y fie pour dire si un serveur est bien sauvegardé, et les montre à son client", true},
 	{PermDomains, "Ajouter les noms de domaine d'un autre fournisseur. Cairn les relie aux services comme ceux de Cloudflare, et les montre à leur client", true},
+	{PermUsage, "Mesurer les serveurs et les machines qu'elle ajoute. Leurs clients peuvent voir ces mesures", false},
+	{PermRestart, "Redémarrer les serveurs qu'elle ajoute, quand ton équipe ou leur client le demande dans Cairn", true},
+	{PermVault, "Créer, restaurer et donner à télécharger les sauvegardes des serveurs qu'elle ajoute, quand leur client le demande dans Cairn", true},
 	{PermSources, "Voir l'état des systèmes connectés, sans leurs jetons", false},
 	{PermIssues, "Voir les anomalies", false},
 	{PermEvents, "Être prévenue de ce qui change, dans les domaines qu'elle peut voir", false},

@@ -102,6 +102,11 @@ func collected(id string, granted []string, c *protocol.Collected, now time.Time
 				out.IPs = append(out.IPs, ip)
 			}
 		}
+		for _, d := range []struct{ perm, does string }{{PermRestart, core.DoesRestart}, {PermVault, core.DoesBackups}} {
+			if slices.Contains(granted, d.perm) {
+				out.Does = append(out.Does, d.does)
+			}
+		}
 		p.Servers = append(p.Servers, out)
 	}
 	if c.BackupMaxAgeHours < 0 || c.BackupMaxAgeHours > maxAgeHours {
@@ -247,13 +252,7 @@ func (ses *session) collect(ctx context.Context) error {
 	if err := ses.conn.call(c, protocol.MethodCollect, struct{}{}, &got); err != nil {
 		return err
 	}
-	var granted []string
-	for _, p := range parts {
-		if ses.can(p.perm) {
-			granted = append(granted, p.perm)
-		}
-	}
-	if _, err := collected(ses.r.ext.ID, granted, &got, ses.r.s.Now()); err != nil {
+	if _, err := collected(ses.r.ext.ID, ses.granted, &got, ses.r.s.Now()); err != nil {
 		return err
 	}
 	raw, err := json.Marshal(got)
@@ -268,7 +267,7 @@ const collectTimeout = time.Minute
 // The name of a source is also the instance of what it brings, and a source
 // is of one kind: the three parts of an answer are three sources.
 const (
-	backupsSource = "/backups"
+	backupsSource = core.ExtensionBackups
 	domainsSource = "/domains"
 )
 

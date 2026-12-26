@@ -215,6 +215,7 @@ continuent. Guide : [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 Une extension ajoute à Cairn une page, un bloc du tableau de bord, une route d'API ou une réaction aux événements.
 C'est un programme à part, isolé, qui ne lit que ce que tu approuves et ne peut rien modifier dans tes systèmes par Cairn.
+Elle peut aussi relier un système que Cairn ne connaît pas : ses serveurs sont alors mesurés, redémarrés et sauvegardés comme les autres, à la demande de Cairn.
 Elle peut au plus te proposer une action, que tu approuves ou refuses. Un administrateur peut permettre d'avance les redémarrages, avec un nombre par heure.
 Installation depuis la console (Réglages, Extensions) ou avec `cairn extensions`.
 

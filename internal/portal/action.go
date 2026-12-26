@@ -43,7 +43,7 @@ func (s *Server) restartOf(ctx context.Context, set tenant.Settings, a tenant.Ac
 		return nil
 	}
 	st := s.lastOf(s.actionsOf(ctx, a.Customer), sv, a.Account, func(e tenant.Entry) bool { return e.Form == tenant.ActionRestart })
-	st.Offered = sv.CanAct()
+	st.Offered = sv.CanAct(tenant.ActionRestart)
 	return &st
 }
 
@@ -91,7 +91,7 @@ func actionResult(e tenant.Entry) *flash {
 // left; otherwise err is for the customer.
 func (s *Server) sendAction(r *http.Request, set tenant.Settings, a tenant.Access, action string, sv tenant.Service, backup, by string) (tenant.Entry, int, error) {
 	ctx, now := r.Context(), s.Now().UTC().Truncate(time.Millisecond)
-	if !tenant.Actions[action].Allowed(set) || !sv.CanAct() {
+	if !tenant.Actions[action].Allowed(set) || !sv.CanAct(action) {
 		return tenant.Entry{}, http.StatusConflict, errors.New(tenant.Actions[action].Refused)
 	}
 	e := tenant.Entry{ID: tenant.NewID(), Customer: a.Customer, Form: action, Lang: s.langOf(r), Account: a.Account, Access: a.ID, Service: sv.ID, Backup: backup,
@@ -175,11 +175,11 @@ func (s *Server) backups(w http.ResponseWriter, r *http.Request, v *visit) {
 		day = s.actionsOf(r.Context(), v.access.Customer)
 	}
 	for _, sv := range v.list() {
-		b := backupsOf{Service: sv, Make: make && sv.CanAct(), More: len(sv.Backups.List) > backupsShown}
+		b := backupsOf{Service: sv, Make: make && sv.CanAct(tenant.ActionBackup), More: len(sv.Backups.List) > backupsShown}
 		b.Now = s.lastOf(day, sv, v.acc.ID, func(e tenant.Entry) bool { return e.Form != tenant.ActionRestart && may(v.set, v.access, e.Form) })
 		b.Now.Page = "/sauvegardes?a=" + b.Now.At.Format("150405") + "#" + sv.ID
 		for _, x := range sv.Backups.List[:min(len(sv.Backups.List), backupsShown)] {
-			b.List = append(b.List, backupRow{x, open && x.ID != "" && sv.CanAct()})
+			b.List = append(b.List, backupRow{x, open && x.ID != "" && sv.CanAct(tenant.ActionRestore)})
 		}
 		out = append(out, b)
 	}
@@ -217,7 +217,7 @@ func aBackup(v *visit, r *http.Request) *backupData {
 	if !ok || !found {
 		return nil
 	}
-	return &backupData{Service: sv, Backup: b, Restore: may(v.set, v.access, tenant.ActionRestore) && sv.CanAct(), Download: may(v.set, v.access, tenant.ActionDownload) && sv.CanAct()}
+	return &backupData{Service: sv, Backup: b, Restore: may(v.set, v.access, tenant.ActionRestore) && sv.CanAct(tenant.ActionRestore), Download: may(v.set, v.access, tenant.ActionDownload) && sv.CanAct(tenant.ActionDownload)}
 }
 
 func (s *Server) backupPage(w http.ResponseWriter, r *http.Request, v *visit) {

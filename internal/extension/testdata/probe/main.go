@@ -132,6 +132,8 @@ func main() {
 				return &protocol.Collected{Servers: []protocol.CollectedServer{{ID: "1", Name: "a"}, {ID: "1", Name: "b"}}}, nil
 			case "collect-fail":
 				return nil, errors.New("system down")
+			case "connector":
+				return brought(), nil
 			case "collect-more":
 				return &protocol.Collected{BackupMaxAgeHours: 200,
 					Backups: []protocol.CollectedBackup{{ID: "b1", Name: "daily", Status: "ok", CreatedAt: time.Now().Add(-time.Hour), VMID: "100"}},
@@ -141,6 +143,7 @@ func main() {
 			return &protocol.Collected{Nodes: []protocol.CollectedNode{{ID: "n1", Name: "host", Status: "online"}},
 				Servers: []protocol.CollectedServer{{ID: "101", Name: "outside", NodeID: "n1", IPs: []string{"203.0.113.9"}}}}, nil
 		},
+		Connector: connector,
 		Webhook: func(ctx context.Context, c *sdk.Cairn, p protocol.WebhookParams) error {
 			if p.Body == "refuse" {
 				return errors.New("not today")

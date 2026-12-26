@@ -429,6 +429,11 @@ func (m *Manifest) Validate() error {
 	if len(m.Jobs) > 0 {
 		need(PermJobs, "jobs")
 	}
+	for _, x := range []struct{ perm, with string }{{PermUsage, PermProvide}, {PermRestart, PermProvide}, {PermVault, PermProvide}, {PermVault, PermBackups}} {
+		if slices.Contains(m.Permissions, x.perm) && !slices.Contains(m.Permissions, x.with) {
+			bad("%s demande aussi %s", x.perm, x.with)
+		}
+	}
 	if len(m.Rights) > maxRights {
 		bad("rights : %d au plus", maxRights)
 	}

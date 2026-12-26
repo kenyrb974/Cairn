@@ -27,7 +27,7 @@ var (
 type BackupRunner struct {
 	Runner
 	Server string // SourceRef string
-	Place  core.Place
+	Place  core.Vault
 }
 
 // Make waits for the end of a new backup and gives its number in the panel.

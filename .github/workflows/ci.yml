@@ -43,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           go build -o /tmp/cairn ./cmd/cairn
-          for e in cairn-extension-example cairn-extension-webhook; do
+          for e in cairn-extension-example cairn-extension-webhook cairn-extension-docker; do
             (cd examples/$e && go run ../../sdk/cairn-build)
             /tmp/cairn extensions pack examples/$e/dist -o /tmp/$e.tar.gz
             /tmp/cairn extensions validate /tmp/$e.tar.gz
