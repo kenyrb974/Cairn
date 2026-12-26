@@ -71,6 +71,30 @@
 </div>
 {{end}}
 
+{{if $d.Hooks}}
+<section class="card flush" id="adresses">
+  <header class="card-head"><h2>Messages d'autres logiciels</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Logiciel</th><th>Adresse</th><th></th></tr></thead>
+    <tbody>
+    {{range $d.Hooks}}
+    <tr>
+      <td class="wrap">{{print .Label}}</td>
+      <td>{{if .Open}}<span class="badge badge-ok">Ouverte</span>{{else}}<span class="badge">Aucune</span>{{end}}</td>
+      <td class="num"><div class="toolbar">
+        <form method="post" action="/systeme/extensions/{{$d.ID}}/adresse">{{template "csrf" $}}<input type="hidden" name="nom" value="{{.Name}}"><button class="btn btn-ghost btn-sm" type="submit"{{if .Open}} title="L'adresse actuelle ne marchera plus."{{end}}>{{if .Open}}Changer l'adresse{{else}}Créer l'adresse{{end}}</button></form>
+        {{if .Open}}<form method="post" action="/systeme/extensions/{{$d.ID}}/fermer-adresse">{{template "csrf" $}}<input type="hidden" name="nom" value="{{.Name}}"><button class="btn btn-ghost btn-sm" type="submit">Fermer</button></form>{{end}}
+      </div></td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  <p class="card-foot muted">Qui connaît l'adresse peut écrire à l'extension : ne la partage qu'avec le logiciel prévu. L'autre logiciel doit pouvoir joindre Cairn.</p>
+</section>
+{{end}}
+
 {{if $d.Settings}}
 <section class="card form-card" id="reglages">
   <header class="card-head"><h2>Réglages</h2></header>

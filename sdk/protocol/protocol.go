@@ -65,6 +65,7 @@ const (
 	MethodWidget     = "widget"   // -> View
 	MethodForm       = "form"     // FormParams -> FormResult; sent once, never again
 	MethodAPI        = "api"      // APIParams -> any JSON
+	MethodWebhook    = "webhook"  // WebhookParams; an error makes the sender try again
 	MethodPortal     = "portal"   // PortalParams -> View, without links
 )
 
@@ -80,6 +81,7 @@ const (
 	MethodAlertPublish  = "alerts.publish"
 	MethodPropose       = "actions.propose" // ProposeParams -> Proposal
 	MethodProposals     = "actions.list"    // -> Proposals, its own
+	MethodPublish       = "events.publish"  // PublishParams
 	MethodFetch         = "network.fetch"
 )
 
@@ -145,6 +147,23 @@ var EventTypes = []string{
 	EventServiceSuspended, EventServiceReactivated, EventBackupFailed, EventBackupCompleted,
 	EventDriftDetected, EventDriftResolved,
 	EventExtensionStarted, EventExtensionStopped, EventExtensionFailed,
+}
+
+// PublishParams is an event for other extensions. They receive it like any
+// other, with the type "ID:EVENT", ID being the one of the sender.
+type PublishParams struct {
+	Event string          `json:"event"` // one of publishes, in the manifest
+	Data  json.RawMessage `json:"data"`  // 64 KiB at most
+}
+
+// WebhookParams is a message another program sent. Cairn checked the secret
+// of the address, nothing else: Body is as received, so that a signature in
+// Headers can be verified.
+type WebhookParams struct {
+	Name    string            `json:"name"`    // in the manifest
+	Headers map[string]string `json:"headers"` // names in lower case; only those about the message
+	Query   map[string]string `json:"query"`
+	Body    string            `json:"body"` // 128 KiB at most
 }
 
 type TaskParams struct {

@@ -43,6 +43,10 @@ type Extension struct {
 	// Config holds the settings; those of type secret are sealed.
 	Config map[string]string `json:"-" bson:"config,omitempty"`
 
+	// Hooks holds, by name, the SHA-256 of the secret of each address where
+	// other programs send messages.
+	Hooks map[string]string `json:"-" bson:"hooks,omitempty"`
+
 	Rev int64 `json:"rev" bson:"rev"` // grows at each save, see SaveExtension
 }
 

@@ -20,15 +20,16 @@ import (
 func main() {
 	x := &example{}
 	sdk.Run(sdk.Extension{
-		Start:  x.start,
-		Event:  x.event,
-		Tasks:  map[string]func(context.Context, *sdk.Cairn) error{"check": x.check},
-		Page:   x.page,
-		Form:   x.form,
-		Widget: x.widget,
-		Portal: portal,
-		API:    x.api,
-		Stop:   func(_ context.Context, c *sdk.Cairn) { c.Logf("goodbye") },
+		Start:   x.start,
+		Event:   x.event,
+		Tasks:   map[string]func(context.Context, *sdk.Cairn) error{"check": x.check},
+		Page:    x.page,
+		Form:    x.form,
+		Webhook: x.webhook,
+		Widget:  x.widget,
+		Portal:  portal,
+		API:     x.api,
+		Stop:    func(_ context.Context, c *sdk.Cairn) { c.Logf("goodbye") },
 	})
 }
 
@@ -232,17 +233,40 @@ func (x *example) form(ctx context.Context, c *sdk.Cairn, p protocol.FormParams)
 	if len(n.Text) < 3 {
 		return &protocol.FormResult{Errors: map[string]string{"text": text(lang, "Écris au moins trois lettres.", "Write at least three letters.")}}, nil
 	}
+	if err := x.addNote(ctx, c, n); err != nil {
+		return nil, err
+	}
+	return &protocol.FormResult{Message: text(lang, "Note ajoutée.", "Note added.")}, nil
+}
+
+// addNote keeps a note, then tells the extensions that listen to
+// "org.cairn.example:note.added".
+func (x *example) addNote(ctx context.Context, c *sdk.Cairn, n note) error {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	var list []note
 	if _, err := c.Get(ctx, "notes", &list); err != nil {
-		return nil, err
+		return err
 	}
 	list = append([]note{n}, list...)
 	if err := c.Set(ctx, "notes", list[:min(len(list), keep)]); err != nil {
-		return nil, err
+		return err
 	}
-	return &protocol.FormResult{Message: text(lang, "Note ajoutée.", "Note added.")}, nil
+	if err := c.Publish(ctx, "note.added", map[string]string{"about": n.About}); err != nil {
+		c.Logf("note.added: %v", err) // the note is kept all the same
+	}
+	return nil
+}
+
+// webhook turns a message of another program, {"text": "..."}, into a note.
+// An error would make that program send it again: useless for a bad message.
+func (x *example) webhook(ctx context.Context, c *sdk.Cairn, p protocol.WebhookParams) error {
+	var m struct{ Text string }
+	if err := json.Unmarshal([]byte(p.Body), &m); err != nil || m.Text == "" {
+		c.Logf("message without a text, ignored")
+		return nil
+	}
+	return x.addNote(ctx, c, note{About: "other", Text: string([]rune(m.Text)[:min(len([]rune(m.Text)), 500)])})
 }
 
 func (x *example) history(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {

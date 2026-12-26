@@ -24,7 +24,7 @@ type extensions struct {
 func cloneExtension(e store.Extension) store.Extension {
 	e.Packages = slices.Clone(e.Packages)
 	e.Granted, e.PreviousGranted = slices.Clone(e.Granted), slices.Clone(e.PreviousGranted)
-	e.Config = maps.Clone(e.Config)
+	e.Config, e.Hooks = maps.Clone(e.Config), maps.Clone(e.Hooks)
 	return e
 }
 

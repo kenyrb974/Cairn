@@ -29,6 +29,7 @@ func asking(t *testing.T, s *Server, st *memory.Store) func(id, action, target s
 		t.Fatal(err)
 	}
 	m["id"], m["name"], m["version"] = "org.a.x", "Veilleur <b>", "1.0.0"
+	delete(m, "translations") // of the old name
 	raw, _ = json.Marshal(m)
 	if _, err := st.SaveExtension(t.Context(), store.Extension{ID: "org.a.x", Version: "1.0.0", Enabled: true, Granted: []string{extension.PermPropose},
 		Packages: []store.ExtensionPackage{{Version: "1.0.0", Manifest: string(raw)}}}); err != nil {

@@ -89,10 +89,13 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `runtime.resources` | `memory_mb` (128 par défaut, 1024 au plus), `cpu_percent` d'un cœur en moyenne sur une minute (50, 100 au plus) |
 | `permissions` | voir ci-dessous. Demande le moins possible : l'administrateur accepte tout ou rien. |
 | `events` | types à recevoir, voir [EVENTS.md](EVENTS.md) |
+| `publishes` | événements envoyés aux autres extensions, voir [plus bas](#parler-à-une-autre-extension) |
+| `webhooks` | cinq adresses au plus, où d'autres logiciels écrivent : `{"name": "shop", "label": "La boutique"}`, voir [plus bas](#recevoir-un-webhook) |
 | `tasks` | `{"name": "check", "every": "1h"}`, une minute au moins |
 | `dependencies` | `{"id": "org.exemple.autre", "version": "^1.2.0"}` : l'autre doit être installée et démarre avant |
 | `config` | réglages remplis par l'administrateur : `string`, `secret`, `number`, `bool`, `url` |
 | `ui` | `menu`, nom de la page ; `pages`, six autres entrées du menu au plus : `{"path": "notes", "label": "Notes"}` ; `widget`, titre du bloc du tableau de bord ; `portal`, nom de la page dans l'espace client |
+| `translations` | les textes du manifeste dans une autre langue : `{"en": {"Boutique": "Shop"}}`. Un texte sans traduction reste tel quel ; une traduction dont le texte n'existe pas est refusée. |
 
 ## Les permissions
 
@@ -104,6 +107,8 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `sources:read` | `Sources` : état des systèmes connectés |
 | `issues:read` | `Issues` : anomalies |
 | `events:subscribe` | les événements des domaines qu'elle peut lire |
+| `events:publish` | `Publish`, envoyer un événement aux autres extensions |
+| `webhooks:receive` | recevoir les messages d'autres logiciels |
 | `tasks:schedule` | les tâches du manifeste |
 | `alerts:publish` | `Alert`, dix par heure |
 | `actions:propose` | `Propose`, `Proposals` : demander une action à une personne, voir [plus bas](#proposer-une-action) |
@@ -129,6 +134,7 @@ Toutes ces fonctions sont facultatives et peuvent être appelées en même temps
 | `Tasks[nom]` | à l'intervalle prévu, une à la fois. Si Cairn était arrêté, au retour. | 5 min |
 | `Page`, `Widget` | quand quelqu'un regarde | 5 s |
 | `Form` | quand une personne envoie un formulaire. Une seule fois, jamais rejoué. | 5 s |
+| `Webhook` | à chaque message d'un autre logiciel. Une erreur : ce logiciel est prié de réessayer. | 5 s |
 | `Portal` | pour chaque client de l'espace client, dans un programme à part, en français puis en anglais | 10 s en tout |
 | `API` | à chaque question. Rends n'importe quelle valeur JSON, ou `sdk.ErrNotFound`. | 5 s |
 | `Health` | toutes les 15 s. Trois problèmes à la suite : redémarrage. | 5 s |
@@ -176,6 +182,37 @@ Form: func(ctx context.Context, c *sdk.Cairn, p protocol.FormParams) (*protocol.
 - Un formulaire ne change que ce que l'extension garde. Pour agir sur un système, il y a toujours [`actions:propose`](#proposer-une-action).
 - Dans une page, pas dans un bloc du tableau de bord ni dans l'espace client.
 - Un Cairn qui ne connaît pas encore `ui.pages` ou `ui:form` refuse d'installer l'extension : indique la version voulue dans `compatibility.cairn`.
+
+## Recevoir un webhook
+
+Le manifeste déclare l'adresse, un administrateur la crée sur la page de l'extension et la copie dans l'autre logiciel.
+Elle a la forme `https://ton-cairn/hooks/<id>/<name>/<secret>`, ne s'affiche qu'une fois, et peut être changée ou fermée.
+
+```go
+Webhook: func(ctx context.Context, c *sdk.Cairn, p protocol.WebhookParams) error {
+	if !signed(p.Body, p.Headers["x-shop-signature"], c.Config("secret")) {
+		c.Logf("signature refusée")
+		return nil // inutile qu'il réessaie
+	}
+	return c.Set(ctx, "last", p.Body)
+},
+```
+
+- Cairn vérifie le secret de l'adresse, rien d'autre. Si le logiciel signe ses messages, vérifie la signature : `Body` est exactement ce qui a été reçu.
+- `POST` seulement, texte UTF-8, 128 Kio au plus. `Headers` garde le type, l'agent et les en-têtes `x-…`, `webhook-…` et `…-signature`, en minuscules ; jamais `Authorization` ni les adresses des intermédiaires.
+- Réponse : `204` si ta fonction a réussi, `503` si elle a échoué ou si l'extension est arrêtée. Le message n'est pas gardé par Cairn : c'est à l'autre logiciel de le renvoyer. Il peut donc arriver deux fois.
+- Cinq messages par seconde en moyenne, cinquante d'un coup ; au-delà `429`.
+
+## Parler à une autre extension
+
+```go
+err := c.Publish(ctx, "order.paid", map[string]int{"total": 12})
+```
+
+`order.paid` est dans `publishes`. L'autre extension met `"org.exemple.boutique:order.paid"` dans ses `events` et le reçoit par `Event`, avec les mêmes règles que les autres événements ([EVENTS.md](EVENTS.md)).
+
+- Une extension qui peut lire moins de choses que l'expéditrice ne reçoit rien, et son journal le dit : un message ne doit pas porter ce qui lui a été refusé.
+- 64 Kio par message. L'expéditrice ne sait pas qui a reçu.
 
 ## La page d'un client
 

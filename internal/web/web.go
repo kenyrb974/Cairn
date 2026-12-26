@@ -322,6 +322,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	root := http.NewServeMux()
 	root.Handle("/api/", s.apiHandler()) // bearer tokens, not console sessions
 	root.Handle("GET "+brand.Prefix, s.Brand.Handler())
+	root.HandleFunc("POST /hooks/{id}/{name}/{token}", s.extensionHook) // the address is the secret
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("ok\n"))
@@ -534,7 +535,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	if v.Viewer == nil {
 		v.Viewer = &viewer{Anonymous: true}
 	}
-	v.Viewer.screens = s.extensionNav(v.Viewer)
+	v.Viewer.screens = s.extensionNav(v.Viewer, s.langOf(r))
 	if open, past, err := s.proposals(r.Context(), v.Viewer); err != nil {
 		s.Logf("web: demandes : %v", err)
 	} else {

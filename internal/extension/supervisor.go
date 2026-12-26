@@ -572,7 +572,7 @@ func (r *runner) launch(ctx context.Context, e store.Extension, portal bool) (*s
 	}
 	plain := base64.RawURLEncoding.EncodeToString(token)
 	ses := &session{r: r, m: m, proc: proc, portal: portal, granted: granted, config: config, tokenHash: sha256.Sum256([]byte(plain)),
-		alerts: newBucket(alertRate, alertBurst)}
+		alerts: newBucket(alertRate, alertBurst), events: newBucket(publishRate, publishBurst), hooks: newBucket(hookRate, hookBurst)}
 	if !portal {
 		r.mu.Lock()
 		r.ses = ses

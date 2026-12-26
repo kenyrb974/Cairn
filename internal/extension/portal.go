@@ -65,7 +65,7 @@ func (s *Supervisor) watchPortal(ctx context.Context) {
 
 // portalLabel is the name of the page an extension may show to customers,
 // "" when it may not.
-func portalLabel(e store.Extension) string {
+func portalLabel(e store.Extension, lang string) string {
 	if !e.Enabled || e.RevokedAt != nil || !slices.Contains(e.Granted, PermPortal) {
 		return ""
 	}
@@ -73,7 +73,7 @@ func portalLabel(e store.Extension) string {
 	if err != nil || m.UI == nil || !slices.Contains(m.Permissions, PermPortal) {
 		return ""
 	}
-	return m.UI.Portal
+	return m.In(lang).UI.Portal
 }
 
 func (s *Supervisor) drawPortal(ctx context.Context) error {
@@ -81,7 +81,7 @@ func (s *Supervisor) drawPortal(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	list = slices.DeleteFunc(list, func(e store.Extension) bool { return portalLabel(e) == "" })
+	list = slices.DeleteFunc(list, func(e store.Extension) bool { return portalLabel(e, "") == "" })
 	var keep []string
 	for _, e := range list {
 		keep = append(keep, e.ID)
@@ -183,7 +183,7 @@ func (s *Supervisor) drawPage(ctx context.Context, r *runner, e store.Extension,
 			}
 		}
 	}()
-	page := tenant.Page{Extension: e.ID, Customer: customer, Label: portalLabel(e), Views: map[string]protocol.View{}}
+	page := tenant.Page{Extension: e.ID, Customer: customer, Label: portalLabel(e, ""), Labels: map[string]string{}, Views: map[string]protocol.View{}}
 	for _, lang := range portalLangs {
 		var v protocol.View
 		if err := ses.conn.call(c, protocol.MethodPortal, protocol.PortalParams{Lang: lang, Customer: view.Protocol(customer)}, &v); err != nil {
@@ -198,14 +198,14 @@ func (s *Supervisor) drawPage(ctx context.Context, r *runner, e store.Extension,
 		if err := checkView(&v); err != nil {
 			return err
 		}
-		page.Views[lang] = v
+		page.Views[lang], page.Labels[lang] = v, portalLabel(e, lang)
 	}
 	// It may have been stopped while it was drawing.
 	now, err := s.Store.ExtensionByID(ctx, e.ID)
 	if err != nil {
 		return err
 	}
-	if portalLabel(now) == "" || runKey(now) != r.key {
+	if portalLabel(now, "") == "" || runKey(now) != r.key {
 		return errors.New("elle vient d'être arrêtée ou changée")
 	}
 	page.At = s.Now().UTC().Truncate(time.Millisecond)

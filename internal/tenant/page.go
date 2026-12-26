@@ -1,6 +1,7 @@
 package tenant
 
 import (
+	"cmp"
 	"time"
 
 	"github.com/kenyrb974/cairn/sdk/protocol"
@@ -12,11 +13,15 @@ import (
 // collaborator may be limited to some services and the page is not.
 type Page struct {
 	Extension string                   `bson:"extension"`
-	Customer  string                   `bson:"customer"` // SourceRef string
-	Label     string                   `bson:"label"`    // in the menu
-	Views     map[string]protocol.View `bson:"views"`    // by language
+	Customer  string                   `bson:"customer"`         // SourceRef string
+	Label     string                   `bson:"label"`            // in the menu
+	Labels    map[string]string        `bson:"labels,omitempty"` // by language
+	Views     map[string]protocol.View `bson:"views"`            // by language
 	At        time.Time                `bson:"at"`
 }
+
+// LabelIn is the label in a language. Pages kept from before have only one.
+func (p Page) LabelIn(lang string) string { return cmp.Or(p.Labels[lang], p.Label) }
 
 // Protocol is what an extension receives of the customer of a view.
 func (v *View) Protocol(ref string) protocol.PortalCustomer {

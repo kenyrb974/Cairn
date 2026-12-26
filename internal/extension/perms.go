@@ -29,6 +29,8 @@ const (
 	PermAPI       = "api:serve"
 	PermPortal    = "portal:page"
 	PermPropose   = "actions:propose"
+	PermWebhook   = "webhooks:receive"
+	PermPublish   = "events:publish"
 
 	netPrefix = "network:" // network:api.example.com
 )
@@ -47,6 +49,8 @@ var permInfos = []PermInfo{
 	{PermSources, "Voir l'état des systèmes connectés, sans leurs jetons", false},
 	{PermIssues, "Voir les anomalies", false},
 	{PermEvents, "Être prévenue de ce qui change, dans les domaines qu'elle peut voir", false},
+	{PermPublish, "Prévenir d'autres extensions. Seules celles qui peuvent lire au moins les mêmes choses qu'elle reçoivent ses messages", false},
+	{PermWebhook, "Recevoir des messages d'autres logiciels, à une adresse secrète que tu crées", true},
 	{PermAlerts, "Envoyer des alertes sur les canaux de Cairn", false},
 	{PermTasks, "Travailler à intervalle régulier", false},
 	{PermPage, "Afficher une page dans la console", false},

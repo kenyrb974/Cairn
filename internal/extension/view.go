@@ -34,8 +34,9 @@ type Screen struct {
 	Needs        []string   // console permissions an account must hold to see it
 }
 
-// Screens lists the pages and blocks of the running extensions, by name.
-func (s *Supervisor) Screens() []Screen {
+// Screens lists the pages and blocks of the running extensions, by id, with
+// their names in a language.
+func (s *Supervisor) Screens(lang string) []Screen {
 	s.init()
 	s.mu.Lock()
 	ids := make([]string, 0, len(s.runners))
@@ -50,12 +51,13 @@ func (s *Supervisor) Screens() []Screen {
 		if ses == nil || ses.m.UI == nil {
 			continue
 		}
-		sc := Screen{ID: id, Name: ses.m.Name, Needs: ConsolePerms(ses.granted)}
+		m := ses.m.In(lang)
+		sc := Screen{ID: id, Name: m.Name, Needs: ConsolePerms(ses.granted)}
 		if ses.can(PermPage) {
-			sc.Menu, sc.Pages = ses.m.UI.Menu, ses.m.UI.Pages
+			sc.Menu, sc.Pages = m.UI.Menu, m.UI.Pages
 		}
 		if ses.can(PermWidget) {
-			sc.Widget = ses.m.UI.Widget
+			sc.Widget = m.UI.Widget
 		}
 		if sc.Menu != "" || sc.Widget != "" {
 			out = append(out, sc)
