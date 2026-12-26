@@ -126,7 +126,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		if sess.settings == nil {
 			return errors.New("this store cannot hold the settings of the console")
 		}
-		busy := &sync.Mutex{} // one action or task on the sources at a time
+		busy := sharedTurn(st, logf) // one action or task on the sources at a time
 		// The monitor and the scheduler always exist: a channel or a task may
 		// be added from the console at any time.
 		alerts := &alert.Monitor{Now: time.Now, Logf: logf, App: sess.brand.Name}

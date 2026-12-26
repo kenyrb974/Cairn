@@ -8,6 +8,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/mongostore"
+	"github.com/kenyrb974/cairn/internal/turn"
 	"github.com/kenyrb974/cairn/internal/webkit"
 )
 
@@ -118,4 +119,10 @@ func (d *duty) release() {
 	if err := d.st.Release(ctx, d.who); err != nil {
 		d.logf("place non libérée : %v", err)
 	}
+}
+
+// sharedTurn is the lock of what touches the connected systems.
+func sharedTurn(st store.Store, logf func(string, ...any)) turn.Lock {
+	p, _ := st.(turn.Place)
+	return &turn.Shared{Place: p, Beat: mongostore.BeatEvery, Logf: logf}
 }

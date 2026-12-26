@@ -37,6 +37,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tasks"
+	"github.com/kenyrb974/cairn/internal/turn"
 	static "github.com/kenyrb974/cairn/internal/web/assets"
 )
 
@@ -64,7 +65,7 @@ type Server struct {
 	RefreshEvery time.Duration
 	// Busy, when set, is shared with the scheduled tasks so that a task and
 	// an action never touch the sources at the same time.
-	Busy *sync.Mutex
+	Busy turn.Lock
 	// BehindTLSProxy: a reverse proxy terminates TLS in front of Cairn, so
 	// cookies are marked Secure although the request arrives in plain HTTP,
 	// and the visitor's address is the last one of X-Forwarded-For.
@@ -144,7 +145,7 @@ type Server struct {
 }
 
 // actionLock is held while an action touches the sources.
-func (s *Server) actionLock() *sync.Mutex {
+func (s *Server) actionLock() turn.Lock {
 	if s.Busy != nil {
 		return s.Busy
 	}

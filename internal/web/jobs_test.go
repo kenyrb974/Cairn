@@ -27,7 +27,7 @@ func TestBackupInTheBackground(t *testing.T) {
 		t.Fatalf("%d %s", res.StatusCode, page)
 	}
 	// A backup touches no system: an action under way does not hold it back.
-	s.actionLock().Lock()
+	s.actionLock().TryLock()
 	defer s.actionLock().Unlock()
 	loop, stop := context.WithCancel(context.Background())
 	ended := make(chan struct{})
