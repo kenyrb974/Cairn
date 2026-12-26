@@ -40,7 +40,7 @@ type portalCard struct {
 
 type portalMember struct {
 	ID, Name, Email string
-	Owner           bool
+	Owner, TOTP     bool
 	Until           *time.Time
 }
 
@@ -60,7 +60,7 @@ func (s *Server) portalCard(ctx context.Context, c core.Customer) (*portalCard, 
 	d := &portalCard{Open: set.Open, Ready: set.PublicURL != "", Email: c.Email, Pending: pending}
 	for _, m := range members {
 		d.HasOwner = d.HasOwner || m.Access.Owner
-		d.Members = append(d.Members, portalMember{m.Access.ID, m.Account.Name, m.Account.Email, m.Access.Owner, m.Access.ExpiresAt})
+		d.Members = append(d.Members, portalMember{m.Access.ID, m.Account.Name, m.Account.Email, m.Access.Owner, m.Account.HasTOTP(), m.Access.ExpiresAt})
 	}
 	return d, nil
 }
@@ -162,6 +162,22 @@ func (s *Server) portalPassword(w http.ResponseWriter, r *http.Request) {
 		err = s.audited(ctx, actor, "portal.password", c.Ref.String(), "compte "+a.Account, func() error { return ts.SetClientPassword(ctx, a.Account, hash) })
 		return &flash{Tone: "ok", Title: "Nouveau mot de passe de l'espace client, affiché une seule fois :", Secret: password,
 			Lines: []string{"Vérifie que la demande vient bien du client avant de le lui donner. Ses sessions sont fermées."}}, err
+	})
+}
+
+// portalTOTPOff is for a customer who lost their phone and their codes.
+func (s *Server) portalTOTPOff(w http.ResponseWriter, r *http.Request) {
+	s.portalChange(w, r, func(ctx context.Context, ts tenant.Store, c core.Customer, actor string) (*flash, error) {
+		a, err := portalAccess(ctx, ts, c, r.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		if ok, err := tenant.Valid(ctx, ts, a, s.Now()); err != nil || !ok {
+			return nil, cmp.Or(err, error(store.ErrNotFound))
+		}
+		err = s.audited(ctx, actor, "portal.2fa.off", c.Ref.String(), "compte "+a.Account, func() error { return ts.SetClientTOTP(ctx, a.Account, "", nil, nil) })
+		return &flash{Tone: "ok", Title: "Double authentification retirée : son mot de passe suffit pour se connecter.",
+			Lines: []string{"Ses sessions sont fermées. Il peut la réactiver dans son compte."}}, err
 	})
 }
 

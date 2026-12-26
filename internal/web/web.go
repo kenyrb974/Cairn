@@ -215,6 +215,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /facturation/clients/{ref}/espace/inviter", s.writer(cust, s.portalInvite))
 	mux.HandleFunc("POST /facturation/clients/{ref}/espace/{id}/retirer", s.writer(cust, s.portalRevoke))
 	mux.HandleFunc("POST /facturation/clients/{ref}/espace/{id}/mot-de-passe", s.writer(cust, s.portalPassword))
+	mux.HandleFunc("POST /facturation/clients/{ref}/espace/{id}/2fa/retirer", s.writer(cust, s.portalTOTPOff))
 	mux.HandleFunc("POST /facturation/clients/{ref}/espace/{id}/annuler", s.writer(cust, s.portalUninvite))
 	mux.HandleFunc("GET /systeme/espace-client", s.space(store.PermUsers, s.portalPage))
 	mux.HandleFunc("POST /systeme/espace-client", s.writer(store.PermUsers, s.portalSave))

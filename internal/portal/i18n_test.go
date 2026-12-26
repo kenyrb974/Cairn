@@ -40,7 +40,7 @@ func TestEnglish(t *testing.T) {
 	}
 	collect("templates/*.html", `\bt "([^"]+)"`)
 	collect("*.go", `(?:Title|Desc|Text|Data): "([^"]+)"`, `[^\w.]m\("([^"]+)"`, `errors\.New\("([A-ZÉ0-9][^"]*)"`,
-		`Status\w+: "([A-ZÉ][^"]*)"`, `Sec\w+:\s+"([^"]+)"`, `refuse\(http\.\w+, "([^"]+)"`, `http\.Status\w+, "([A-ZÉ][^"]*)", "`, `http\.Status\w+, "[A-ZÉ][^"]*", "([^"]+)"`,
+		`Status\w+: "([A-ZÉ][^"]*)"`, `Sec\w+:\s+"([^"]+)"`, `(?:refuse|retry)\(http\.\w+, "([^"]+)"`, `restart\("([^"]+)"`, `, v, "([^"]+)"\)`, `return "([A-ZÉ][^"]+)"`, `http\.Status\w+, "([A-ZÉ][^"]*)", "`, `http\.Status\w+, "[A-ZÉ][^"]*", "([^"]+)"`,
 		`const title, text = "([^"]+)"`, `const title, text = "[^"]+", "([^"]+)"`)
 	collect("../tenant/store.go", `errors\.New\("([^"]+)"`)
 	for _, item := range menu {

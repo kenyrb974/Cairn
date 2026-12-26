@@ -100,6 +100,33 @@ func TestPortalStore(t *testing.T) {
 	if _, err := s.ClientByIdentity(ctx, "other", "s1"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("subject of another provider: %v", err)
 	}
+	check("2fa", s.SetClientTOTP(ctx, acc.ID, "v1:x", &now, []string{"r1", "r2"}))
+	for n, c := range []struct {
+		step int64
+		want bool
+	}{{10, true}, {10, false}, {9, false}, {11, true}} {
+		if ok, err := s.UseClientTOTPStep(ctx, acc.ID, c.step); err != nil || ok != c.want {
+			t.Errorf("step %d: %v, %v", n, ok, err)
+		}
+	}
+	for n, want := range []bool{true, false} {
+		if ok, err := s.UseClientRecoveryCode(ctx, acc.ID, "r1"); err != nil || ok != want {
+			t.Errorf("recovery code, time %d: %v, %v", n+1, ok, err)
+		}
+	}
+	secured := acc
+	secured.TOTPSecret, secured.TOTPSince, secured.TOTPLastStep, secured.RecoveryCodes = "v1:x", &now, 11, []string{"r3"}
+	check("new codes", s.SetClientRecoveryCodes(ctx, acc.ID, []string{"r3"}))
+	gotAcc, err := s.ClientByID(ctx, acc.ID)
+	check("2fa", err)
+	same("2fa", gotAcc, secured)
+	if gotAcc.Stamp() != secured.Stamp() || gotAcc.Stamp() == acc.Stamp() {
+		t.Error("stamp once read back")
+	}
+	check("2fa off", s.SetClientTOTP(ctx, acc.ID, "", nil, nil))
+	gotAcc, err = s.ClientByID(ctx, acc.ID)
+	check("2fa off", err)
+	same("2fa off", gotAcc, acc)
 	check("remove identity", s.RemoveClientIdentity(ctx, acc.ID, "sso"))
 	if _, err := s.ClientByIdentity(ctx, "sso", "s1"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("removed identity: %v", err)

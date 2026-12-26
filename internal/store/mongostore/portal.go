@@ -220,6 +220,34 @@ func (s *Store) SetClientPassword(ctx context.Context, id, hash string) error {
 	return update(ctx, s.accounts(), id, by("$set", by("password_hash", hash)))
 }
 
+func (s *Store) SetClientTOTP(ctx context.Context, id, secret string, since *time.Time, recovery []string) error {
+	if secret == "" {
+		return update(ctx, s.accounts(), id, by("$unset", bson.D{{Key: "totp_secret", Value: ""}, {Key: "totp_since", Value: ""}, {Key: "totp_last_step", Value: ""}, {Key: "recovery_codes", Value: ""}}))
+	}
+	return update(ctx, s.accounts(), id, bson.D{
+		{Key: "$set", Value: bson.D{{Key: "totp_secret", Value: secret}, {Key: "totp_since", Value: since}, {Key: "recovery_codes", Value: recovery}}},
+		{Key: "$unset", Value: by("totp_last_step", "")},
+	})
+}
+
+func (s *Store) SetClientRecoveryCodes(ctx context.Context, id string, recovery []string) error {
+	return update(ctx, s.accounts(), id, by("$set", by("recovery_codes", recovery)))
+}
+
+// UseClientTOTPStep only moves forward, in one atomic update: of two
+// sign-ins racing with the same code, one passes.
+func (s *Store) UseClientTOTPStep(ctx context.Context, id string, step int64) (bool, error) {
+	res, err := s.accounts().UpdateOne(ctx, bson.D{{Key: "id", Value: id}, {Key: "$or", Value: bson.A{
+		by("totp_last_step", by("$exists", false)), by("totp_last_step", by("$lt", step)),
+	}}}, by("$set", by("totp_last_step", step)))
+	return err == nil && res.MatchedCount == 1, err
+}
+
+func (s *Store) UseClientRecoveryCode(ctx context.Context, id, hash string) (bool, error) {
+	res, err := s.accounts().UpdateOne(ctx, bson.D{{Key: "id", Value: id}, {Key: "recovery_codes", Value: hash}}, by("$pull", by("recovery_codes", hash)))
+	return err == nil && res.MatchedCount == 1, err
+}
+
 func (s *Store) AddClientIdentity(ctx context.Context, id string, i tenant.Identity) error {
 	err := update(ctx, s.accounts(), id, by("$push", by("identities", i)))
 	if mongo.IsDuplicateKeyError(err) {

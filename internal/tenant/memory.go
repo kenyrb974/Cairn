@@ -116,6 +116,34 @@ func (m *MemoryStore) SetClientPassword(_ context.Context, id, hash string) erro
 	return m.changeAccount(id, func(a *Account) { a.PasswordHash = hash })
 }
 
+func (m *MemoryStore) SetClientTOTP(_ context.Context, id, secret string, since *time.Time, recovery []string) error {
+	return m.changeAccount(id, func(a *Account) {
+		a.TOTPSecret, a.TOTPSince, a.TOTPLastStep, a.RecoveryCodes = secret, since, 0, slices.Clone(recovery)
+	})
+}
+
+func (m *MemoryStore) SetClientRecoveryCodes(_ context.Context, id string, recovery []string) error {
+	return m.changeAccount(id, func(a *Account) { a.RecoveryCodes = slices.Clone(recovery) })
+}
+
+func (m *MemoryStore) UseClientTOTPStep(_ context.Context, id string, step int64) (ok bool, err error) {
+	err = m.changeAccount(id, func(a *Account) {
+		if ok = step > a.TOTPLastStep; ok {
+			a.TOTPLastStep = step
+		}
+	})
+	return ok, err
+}
+
+func (m *MemoryStore) UseClientRecoveryCode(_ context.Context, id, hash string) (ok bool, err error) {
+	err = m.changeAccount(id, func(a *Account) {
+		if ok = slices.Contains(a.RecoveryCodes, hash); ok {
+			a.RecoveryCodes = slices.DeleteFunc(slices.Clone(a.RecoveryCodes), func(h string) bool { return h == hash })
+		}
+	})
+	return ok, err
+}
+
 func (m *MemoryStore) AddClientIdentity(_ context.Context, id string, i Identity) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

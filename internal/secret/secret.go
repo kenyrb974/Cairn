@@ -62,6 +62,21 @@ func (b *Box) Seal(plain, context string) (string, error) {
 	return prefix + base64.StdEncoding.EncodeToString(aead.Seal(nonce, nonce, []byte(plain), []byte(context))), nil
 }
 
+// Ready reports why SealReady would refuse, nil when it would not.
+func (b *Box) Ready() error {
+	_, err := b.key(false)
+	return err
+}
+
+// SealReady is Seal without ever creating the key: for a program that
+// shares the key of another one, and must not start its own.
+func (b *Box) SealReady(plain, context string) (string, error) {
+	if err := b.Ready(); err != nil {
+		return "", err
+	}
+	return b.Seal(plain, context)
+}
+
 // Open decrypts a sealed value.
 func (b *Box) Open(sealed, context string) (string, error) {
 	aead, err := b.aead(false)

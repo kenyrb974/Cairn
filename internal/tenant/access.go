@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -42,7 +43,13 @@ type Account struct {
 	Identities   []Identity `bson:"identities,omitempty"`
 	CreatedAt    time.Time  `bson:"created_at"`
 	// ReadKeys are the notifications marked as read.
-	ReadKeys []string `bson:"read_keys,omitempty"`
+	// Second factor (TOTP) of a sign-in by password, as in the console. The
+	// secret is sealed with the key of the portal, context TOTPContext.
+	TOTPSecret    string     `bson:"totp_secret,omitempty"`
+	TOTPSince     *time.Time `bson:"totp_since,omitempty"`
+	TOTPLastStep  int64      `bson:"totp_last_step,omitempty"`
+	RecoveryCodes []string   `bson:"recovery_codes,omitempty"` // store.HashRecoveryCode
+	ReadKeys      []string   `bson:"read_keys,omitempty"`
 }
 
 // Identity is a sign-in at an external provider. Subject is the
@@ -54,9 +61,21 @@ type Identity struct {
 	Since    time.Time `bson:"since"`
 }
 
-// Stamp changes when the password does, which ends the other sessions. It
-// is kept with them, and says nothing of the password.
-func (a Account) Stamp() string { return Hash("stamp|" + a.PasswordHash) }
+// HasTOTP reports whether the password alone does not open the account.
+func (a Account) HasTOTP() bool { return a.TOTPSecret != "" }
+
+// TOTPContext ties the sealed secret to its account.
+func (a Account) TOTPContext() string { return "portal-totp:" + a.ID }
+
+// Stamp changes when the password or the second factor does, which ends
+// the other sessions. It is kept with them, and says nothing of either.
+func (a Account) Stamp() string {
+	st := "stamp|" + a.PasswordHash
+	if a.TOTPSince != nil {
+		st += "|" + strconv.FormatInt(a.TOTPSince.UnixMilli(), 10)
+	}
+	return Hash(st)
+}
 
 // Rights are what an access opens for one customer.
 type Rights struct {
