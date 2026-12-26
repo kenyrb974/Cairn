@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -137,6 +138,7 @@ type bench struct {
 	// stop ends the supervisor, like Cairn stopping, and waits.
 	stop     func()
 	patience time.Duration // of wait, when longer than usual
+	ahead    atomic.Int64  // of the clock of the supervisor
 }
 
 var fast = Timing{Poll: 20 * time.Millisecond, Start: 5 * time.Second, Stop: 500 * time.Millisecond, Health: 100 * time.Millisecond, HealthTimeout: 200 * time.Millisecond,
@@ -160,7 +162,8 @@ func newBench(t *testing.T, timing Timing) *bench {
 
 func (b *bench) boot(timing Timing) {
 	b.sup = &Supervisor{Store: b.st, Dir: b.a.Dir, Version: "0.3.0", Secrets: b.a.Secrets, Zone: "Europe/Paris", Timing: timing, Logf: b.t.Logf,
-		AllowUnconfined: runtime.GOOS == "windows", Portal: b.st}
+		AllowUnconfined: runtime.GOOS == "windows", Portal: b.st,
+		Now: func() time.Time { return time.Now().Add(time.Duration(b.ahead.Load())) }}
 	b.a.Wake, b.a.Cut = b.sup.Wake, b.sup.Cut
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

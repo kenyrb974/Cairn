@@ -164,7 +164,7 @@ func TestCustomersAct(t *testing.T) {
 	if e := b.send(id, alice, "order", order("restart")); !strings.HasPrefix(e.Message, fmt.Sprintf(",false,%d", protocol.CodeRateLimited)) {
 		t.Errorf("just after a person: %+v", e)
 	}
-	b.sup.Now = func() time.Time { return time.Now().Add(2 * time.Minute) }
+	b.ahead.Store(int64(2 * time.Minute))
 	if e := b.send(id, alice, "order", order("restart")); !strings.HasPrefix(e.Message, "running,true,0") {
 		t.Errorf("allowed: %+v", e)
 	}
