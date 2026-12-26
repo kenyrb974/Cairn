@@ -33,6 +33,7 @@
     <div><dt>Arrivée</dt><dd><strong>{{print $d.ToName}}</strong><span class="sub">{{powerLabel $d.Target.Power}} · {{size $d.Target.DiskUsed}}</span></dd></div>
   </dl>
   {{if ne $d.Source.Power "offline"}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Le serveur de départ tourne : ce qui change pendant sa sauvegarde peut manquer. Arrête-le d'abord sur son panel pour une copie exacte.</div></div>{{end}}
+  {{with $d.Source.Databases}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Bases de données du serveur de départ, à copier toi-même : {{.}}</div></div>{{end}}
   {{template "formError" $d.Refused}}
   <form class="form" method="post" action="/infra/transferts/nouveau">
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">

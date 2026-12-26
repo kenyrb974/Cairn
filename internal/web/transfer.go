@@ -211,7 +211,11 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 			if err != nil {
 				return err
 			}
-			p.Note(transfer.Size(src.DiskUsed))
+			if src.Databases > 0 {
+				p.Note(fmt.Sprintf("%s, et %d base(s) de données à copier toi-même", transfer.Size(src.DiskUsed), src.Databases))
+			} else {
+				p.Note(transfer.Size(src.DiskUsed))
+			}
 			return transfer.Check(src, dst, m.t.Copy != "", m.t.Before != "")
 		}),
 		m.step(j, "source", "Sauvegarder le serveur de départ", func(ctx context.Context, p *jobs.Progress) error {

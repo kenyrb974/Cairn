@@ -96,6 +96,13 @@ func (p *place) State(ctx context.Context) (core.PlaceState, error) {
 		return st, err
 	}
 	st.Snapshots = info.Attributes.Features.Backups - len(slices.DeleteFunc(list, func(b backup) bool { return b.CompletedAt != nil && !b.IsSuccessful }))
+	// Only a warning comes from it: a key without this right still copies.
+	var dbs struct {
+		Data []struct{} `json:"data"`
+	}
+	if p.a.power.GetJSON(ctx, p.url("/databases"), &dbs) == nil {
+		st.Databases = len(dbs.Data)
+	}
 	if p.a.http == nil {
 		return st, nil // a panel of someone else: only read
 	}

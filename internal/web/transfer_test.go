@@ -32,6 +32,7 @@ type movePanel struct {
 	damage string // a file that arrives different, hurt times
 	hurt   int
 	n      int
+	dbs    int
 }
 
 type moveOperator struct {
@@ -53,7 +54,7 @@ type movePlace struct {
 func (x *movePlace) State(context.Context) (core.PlaceState, error) {
 	x.p.mu.Lock()
 	defer x.p.mu.Unlock()
-	return core.PlaceState{Power: x.p.power[x.id], Snapshots: 5, DiskTotal: 1 << 30, MaxPiece: 1 << 20}, nil
+	return core.PlaceState{Power: x.p.power[x.id], Snapshots: 5, DiskTotal: 1 << 30, MaxPiece: 1 << 20, Databases: x.p.dbs}, nil
 }
 
 func (x *movePlace) Snapshot(context.Context, string) (string, error) {
@@ -250,13 +251,13 @@ func TestTransfer(t *testing.T) {
 
 func TestTransferFindsADamagedFile(t *testing.T) {
 	s, st, p, from, to, wait := moveServer(t)
-	p.damage, p.hurt = "world/a", 3
+	p.damage, p.hurt, p.dbs = "world/a", 3, 2
 	ops := loginAs(t, st, handler(t, s), "ops")
 	const form = transfersPath + "/nouveau"
 	res, _ := ops.post(form, form, url.Values{"source": {from.Ref.String()}, "target": {to.Ref.String()}, "confirm": {to.Ref.ID}})
 	page := res.Header.Get("Location")
 	wait(page)
-	if _, body := ops.get(page); !strings.Contains(body, "world/a") || strings.Contains(body, "À valider") {
+	if _, body := ops.get(page); !strings.Contains(body, "2 base(s) de données") || !strings.Contains(body, "world/a") || strings.Contains(body, "À valider") {
 		t.Error("a file damaged twice goes unseen")
 	}
 	// Resuming sends it again: damaged once more, then right.

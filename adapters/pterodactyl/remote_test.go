@@ -38,11 +38,14 @@ func TestOutside(t *testing.T) {
 	mux.HandleFunc("GET /api/client/servers/1a2b3c4d/backups", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"data":[],"meta":{"pagination":{"total_pages":1}}}`))
 	})
+	mux.HandleFunc("GET /api/client/servers/1a2b3c4d/databases", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[{"attributes":{"id":"a"}},{"attributes":{"id":"b"}}]}`))
+	})
 	mux.HandleFunc("/", func(_ http.ResponseWriter, r *http.Request) { t.Errorf("asked for %s", r.URL) })
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	st, err := Outside(srv.URL, "1a2b3c4d", "k", http.DefaultTransport).State(t.Context())
-	if err != nil || st.Power != "offline" || st.DiskUsed != 5 || st.Snapshots != 2 {
+	if err != nil || st.Power != "offline" || st.DiskUsed != 5 || st.Snapshots != 2 || st.Databases != 2 {
 		t.Errorf("%+v, %v", st, err)
 	}
 	if _, err := Outside(srv.URL, "1a2b3c4d", "wrong", http.DefaultTransport).State(t.Context()); err == nil {

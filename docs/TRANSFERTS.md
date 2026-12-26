@@ -24,7 +24,8 @@ Les sauvegardes de travail sont supprimées à la fin. Celle de la destination d
 
 ## Ce que Cairn ne fait pas
 
-- Copier les bases de données, les réglages de démarrage, les ports ou les tâches planifiées du panel.
+- Copier les bases de données : le panel ne donne pas leur contenu. Cairn dit combien il y en a ; exporte-les depuis phpMyAdmin ou avec `mysqldump`.
+- Copier les réglages de démarrage, les ports ou les tâches planifiées du panel.
 - Relier le service du client au nouveau serveur, changer un nom de domaine, supprimer l'ancien serveur : c'est à toi.
 - Envoyer un fichier qui, compressé, dépasse la limite d'envoi du node (« Upload Size ») : augmente-la.
 - Avancer deux transferts à la fois : ils attendent leur tour, avec les autres opérations longues.

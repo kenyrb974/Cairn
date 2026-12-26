@@ -41,5 +41,6 @@ type PlaceState struct {
 	DiskUsed  int64
 	DiskTotal int64 // 0: no limit
 	Snapshots int   // how many more it accepts
+	Databases int   // that a copy of the files leaves behind, as far as known
 	MaxPiece  int64 // the biggest tar.gz Unpack takes, 0 when any
 }

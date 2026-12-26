@@ -52,6 +52,8 @@ var transfersEN = map[string]string{
 	"Comparer chaque fichier":                                                            "Compare every file",
 	"Remettre le serveur de destination comme avant":                                     "Put the target server back as before",
 	"Rien n'avait été copié":                                                             "Nothing had been copied",
+	"%s, et %d base(s) de données à copier toi-même":                                     "%s, and %d database(s) to copy yourself",
+	"Bases de données du serveur de départ, à copier toi-même :":                         "Databases of the source server, to copy yourself:",
 	"%d fichier(s) envoyé(s), %d déjà identique(s)":                                      "%d file(s) sent, %d already identical",
 	"%d fichier(s) identique(s), %d autre(s) déjà là et gardé(s)":                        "%d identical file(s), %d other(s) already there and kept",
 	"Choisis deux serveurs différents.":                                                  "Choose two different servers.",
