@@ -55,7 +55,26 @@ docker compose -f deploy/compose.yaml --profile portal up -d
 | Mes collaborateurs | Inviter, limiter à des pages, des services ou une durée, retirer | Réservée au titulaire |
 | Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Réservées au titulaire ; rien si aucune extension n'en propose |
 | Mes demandes | Demander la copie d'un serveur qu'il a ailleurs ([TRANSFERTS.md](TRANSFERTS.md#quand-un-client-le-demande)) | Réservée au titulaire, et seulement si tu l'as permis |
+| Céder un service | Donner un de ses services à un autre client ([plus bas](#céder-un-service)) | Réservée au titulaire, et seulement si tu l'as permis |
 | Mes notifications | Suspension, échéance, sauvegarde en échec ou en retard, annonces publiques | Par e-mail seulement si le client le demande |
+
+## Céder un service
+
+Coche « Laisser les clients céder un service à un autre client » dans **Réglages > Espace client** (décoché au départ).
+
+1. Le titulaire choisit un service et reçoit un lien, affiché une seule fois. Il l'envoie lui-même.
+2. L'autre client ouvre le lien avec son propre compte et accepte. Il ne voit que le nom du service et celui de la personne qui cède.
+3. Le premier voit le nom et l'adresse e-mail de cette personne, et confirme : un lien peut tomber entre de mauvaises mains.
+4. La cession arrive dans **Clients > Cessions de services** et sur l'accueil (permission `customers`). Tu changes le titulaire dans la facturation
+   et le propriétaire dans le panel, puis tu la marques comme faite, ou tu la refuses avec une réponse que les deux lisent.
+
+- **Cairn ne change ni la facturation, ni le panel.** Le service reste au premier client tant que la facturation le dit. La page de l'équipe signale
+  si la dernière lecture le donne au nouveau.
+- Pense aux factures impayées, aux collaborateurs et aux utilisateurs invités dans le panel : Cairn ne les vérifie pas.
+- Les deux clients doivent déjà exister dans la facturation et avoir un accès à l'espace client.
+- Chacun peut annuler jusqu'à ce que l'équipe termine. Les clients ont 14 jours pour se mettre d'accord ; l'équipe n'a pas de limite.
+- Cinq cessions en cours par client, une par service, dix par jour.
+- Il n'y a pas de route d'API pour cela.
 
 ## Lien vers le panel
 
@@ -126,12 +145,13 @@ environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas 
 
 1. Mets à jour la console et démarre-la une fois : elle prépare `portal_index`, ce que l'espace client lit de l'inventaire.
 2. Mets à jour l'espace client.
-3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index` et de `portal_pages`, l'usage de `portal_sessions` et de `portal_requests`,
+3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index` et de `portal_pages`, l'usage de `portal_sessions`, de `portal_requests` et de `portal_handovers`,
    et perd la lecture des inventaires entiers.
 
 Sans l'étape 3, l'espace client marche encore, mais son compte lit toujours l'inventaire de tous les clients. Les pages d'extensions
 manquent alors si `portal_pages` n'était pas permis, et un redémarrage déconnecte les clients si `portal_sessions` ne l'était pas. Le journal
-de `cairn portal` le dit. La page « Mes demandes » donne une erreur : relance le script avant de permettre les demandes.
+de `cairn portal` le dit. Les demandes et les cessions donnent une erreur : relance le script avant
+de les permettre.
 
 **Revenir en arrière** : une version plus ancienne a besoin de lire les inventaires. Relance le `deploy/mongo-portal.js` de cette version
 avant de la démarrer. Aucune donnée n'est perdue.

@@ -16,7 +16,7 @@ import (
 )
 
 // demoPortal serves the customer portal next to the demo console, as Alice
-// (account holder) and her collaborator see it.
+// (account holder), her collaborator and another customer see it.
 func demoPortal(t *testing.T, s *Server, st *memory.Store, addr string) {
 	ctx, now := context.Background(), time.Now().UTC()
 	must := func(err error) {
@@ -25,18 +25,19 @@ func demoPortal(t *testing.T, s *Server, st *memory.Store, addr string) {
 		}
 	}
 	s.PortalBox = &secret.Box{Env: strings.Repeat("demo", 10)}
-	must(st.SavePortalSettings(ctx, tenant.Settings{Open: true, Title: "Hébergeur démo", PublicURL: "http://" + addr, Support: "aide@example.net"}))
+	must(st.SavePortalSettings(ctx, tenant.Settings{Open: true, Title: "Hébergeur démo", PublicURL: "http://" + addr, Support: "aide@example.net", Handovers: true}))
 	hash, err := store.HashPassword("demo-cairn-2026")
 	must(err)
 	for _, a := range []struct {
-		id, name, parent string
-		rights           tenant.Rights
+		id, name, customer, parent string
+		rights                     tenant.Rights
 	}{
-		{"alice", "Alice Martin", "", tenant.OwnerRights()},
-		{"lea", "Léa Martin", "alice", tenant.Rights{Sections: []string{tenant.SecServices, tenant.SecBackups}, Services: []string{"clientxcms:main:101"}}},
+		{"alice", "Alice Martin", "clientxcms:main:1", "", tenant.OwnerRights()},
+		{"lea", "Léa Martin", "clientxcms:main:1", "alice", tenant.Rights{Sections: []string{tenant.SecServices, tenant.SecBackups}, Services: []string{"clientxcms:main:101"}}},
+		{"bob", "Bob Leroy", "clientxcms:main:2", "", tenant.OwnerRights()}, // may receive a service of Alice
 	} {
 		must(st.CreateClient(ctx, tenant.Account{ID: a.id, Email: a.id + "@example.net", Name: a.name, PasswordHash: hash, CreatedAt: now}))
-		must(st.CreateClientAccess(ctx, tenant.Access{ID: a.id, Account: a.id, Customer: "clientxcms:main:1", Parent: a.parent, Rights: a.rights, CreatedAt: now, CreatedBy: "demo"}))
+		must(st.CreateClientAccess(ctx, tenant.Access{ID: a.id, Account: a.id, Customer: a.customer, Parent: a.parent, Rights: a.rights, CreatedAt: now, CreatedBy: "demo"}))
 	}
 	p := &portal.Server{Store: st, Loc: s.Loc, Version: "demo", Box: s.PortalBox, Logf: t.Logf}
 	h, err := p.Handler()
@@ -47,5 +48,5 @@ func demoPortal(t *testing.T, s *Server, st *memory.Store, addr string) {
 			t.Errorf("portal: %v", err)
 		}
 	}()
-	fmt.Printf("Espace client de démonstration : http://%s  (alice@example.net ou lea@example.net ; mot de passe demo-cairn-2026)\n", addr)
+	fmt.Printf("Espace client de démonstration : http://%s  (alice@example.net, lea@example.net ou bob@example.net ; mot de passe demo-cairn-2026)\n", addr)
 }

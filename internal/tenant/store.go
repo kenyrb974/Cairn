@@ -76,6 +76,15 @@ type Store interface {
 	ClientRequests(ctx context.Context, limit int) ([]Request, error)           // newest first
 	CloseClientRequest(ctx context.Context, r Request, from string) (bool, error)
 
+	// Handovers between customers. MoveHandover replaces the one still in the
+	// state from; false when it no longer is.
+	CreateHandover(ctx context.Context, h Handover) error
+	Handover(ctx context.Context, id string) (Handover, error)
+	HandoverByHash(ctx context.Context, hash string) (Handover, error)
+	HandoversOfCustomer(ctx context.Context, customer string) ([]Handover, error) // given or received, oldest first
+	Handovers(ctx context.Context, limit int) ([]Handover, error)                 // newest first
+	MoveHandover(ctx context.Context, h Handover, from string) (bool, error)
+
 	// Sessions, by hash. Each may answer ErrNoSessions.
 	CreateClientSession(ctx context.Context, s Session) error
 	ClientSession(ctx context.Context, hash string) (Session, error)

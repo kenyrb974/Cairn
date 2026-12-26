@@ -222,6 +222,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	s.jobRoutes(mux)
 	s.transferRoutes(mux)
 	s.runbookRoutes(mux)
+	s.handoverRoutes(mux)
 	mux.HandleFunc("GET "+proposalsPath, s.writer("", s.proposalsPage)) // filtered by role
 	mux.HandleFunc("POST "+proposalsPath+"/{id}/refuser", s.writer("", s.proposalRefuse))
 

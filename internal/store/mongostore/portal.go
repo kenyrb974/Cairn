@@ -46,13 +46,14 @@ func (s *Store) ensurePortalIndexes(ctx context.Context) error {
 	identity := unique("identities.provider", "identities.subject")
 	identity.Options.SetPartialFilterExpression(bson.D{{Key: "identities.subject", Value: bson.D{{Key: "$exists", Value: true}}}})
 	for coll, idx := range map[string][]mongo.IndexModel{
-		"portal_accounts": {unique("id"), unique("email"), identity},
-		"portal_accesses": {unique("id"), index("account", "created_at"), index("customer", "created_at")},
-		"portal_invites":  {unique("id"), unique("hash"), index("customer", "created_at")},
-		"portal_pages":    {unique("extension", "customer"), index("customer")},
-		"portal_requests": {unique("id"), index("customer", "created_at"), index("state", "created_at")},
-		"portal_sessions": {{Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
-		"portal_tokens":   {unique("id"), unique("hash"), index("access", "created_at")},
+		"portal_accounts":  {unique("id"), unique("email"), identity},
+		"portal_accesses":  {unique("id"), index("account", "created_at"), index("customer", "created_at")},
+		"portal_invites":   {unique("id"), unique("hash"), index("customer", "created_at")},
+		"portal_pages":     {unique("extension", "customer"), index("customer")},
+		"portal_handovers": {unique("id"), unique("hash"), index("from", "created_at"), index("to", "created_at"), index("created_at")},
+		"portal_requests":  {unique("id"), index("customer", "created_at"), index("state", "created_at")},
+		"portal_sessions":  {{Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
+		"portal_tokens":    {unique("id"), unique("hash"), index("access", "created_at")},
 	} {
 		if _, err := s.db.Collection(coll).Indexes().CreateMany(ctx, idx); err != nil {
 			return fmt.Errorf("mongo index %s: %w", coll, err)

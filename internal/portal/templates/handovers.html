@@ -1,0 +1,38 @@
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+{{range .List}}{{if .Confirm}}<section class="card form-card">
+  <div class="card-head"><h2>{{t "À confirmer"}}</h2></div>
+  <p>{{t "Le service"}} <strong>{{.Name}}</strong> {{t "ira à :"}}</p>
+  <dl class="facts"><div><dt>{{t "Personne"}}</dt><dd>{{.ToName}}</dd></div><div><dt>{{t "Adresse e-mail"}}</dt><dd>{{.ToEmail}}</dd></div><div><dt>{{t "Acceptée le"}}</dt><dd>{{with .AcceptedAt}}{{date .}}{{end}}</dd></div></dl>
+  <p class="hint">{{icon "alert"}}{{t "Vérifiez que c'est bien la bonne personne. Sinon, annulez : quelqu'un d'autre a pu ouvrir votre lien."}}</p>
+  <div class="toolbar">
+    <form method="post" action="/cessions/{{.ID}}/confirmer"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="to" value="{{.ToBy}}"><button class="btn" type="submit">{{t "Oui, céder à cette personne"}}</button></form>
+    <form method="post" action="/cessions/{{.ID}}/annuler"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-ghost" type="submit">{{t "Annuler la cession"}}</button></form>
+  </div>
+</section>{{end}}{{end}}
+{{if .List}}<section class="card flush"><div class="table-wrap"><table class="table">
+<thead><tr><th>{{t "Service"}}</th><th>{{t "Avec"}}</th><th>{{t "Commencée le"}}</th><th>{{t "État"}}</th><th></th></tr></thead><tbody>
+{{range .List}}<tr><td class="strong">{{.Name}}</td><td>{{if .Given}}{{with .ToName}}{{t "À"}} {{.}}{{else}}<span class="muted">{{t "Personne encore"}}</span>{{end}}{{else}}{{t "De"}} {{.FromName}}{{end}}</td><td>{{date .CreatedAt}}</td><td class="wrap">{{t .Label}}{{with .Answer}}<span class="sub prose">{{.}}</span>{{end}}</td>
+<td>{{if and .Cancel (not .Confirm)}}<form method="post" action="/cessions/{{.ID}}/annuler"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-ghost btn-sm" type="submit">{{t "Annuler la cession"}}</button></form>{{end}}</td></tr>{{end}}
+</tbody></table></div></section>{{end}}
+
+<section class="card form-card">
+  <div class="card-head"><h2>{{t "Nouvelle cession"}}</h2></div>
+  {{template "problem" .Error}}
+  {{if .Services}}{{$chosen := .Chosen}}
+  <ol class="muted">
+    <li>{{t "Vous créez un lien et l'envoyez à la personne. Elle doit déjà être cliente ici et avoir un compte sur cet espace."}}</li>
+    <li>{{t "Elle ouvre le lien et accepte."}}</li>
+    <li>{{t "Vous vérifiez que c'est la bonne personne et vous confirmez."}}</li>
+    <li>{{t "Notre équipe change le titulaire. Le service reste à vous jusque-là."}}</li>
+  </ol>
+  <form class="form" method="post" action="/cessions">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <label class="field"><span class="field-label">{{t "Service à céder"}}</span><select name="service" required>{{range .Services}}<option value="{{.ID}}" {{if eq .ID $chosen}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <p class="hint">{{icon "alert"}}{{t "La personne aura le serveur avec ses fichiers, ses bases de données et ses sauvegardes. Retirez avant ce qui ne doit pas la suivre."}}</p>
+    <label class="check"><input type="checkbox" name="agree" value="1" required><span>{{t "Je veux céder ce service, et j'accepte que la personne qui ouvre le lien voie mon nom."}}</span></label>
+    <div><button class="btn" type="submit">{{icon "plus"}}{{t "Créer le lien"}}</button></div>
+  </form>
+  <p class="muted small">{{t "Le lien sert une fois et expire après 14 jours."}}</p>
+  {{else}}<div class="empty">{{icon "server"}}<p>{{t "Vous n'avez aucun service à céder."}}</p></div>{{end}}
+</section>
+{{end}}{{end}}

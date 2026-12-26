@@ -151,6 +151,12 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /demandes", s.member(ownerOnly, s.requests))
 	mux.HandleFunc("POST /demandes", s.member(ownerOnly, s.requestSend))
 	mux.HandleFunc("POST /demandes/{id}/annuler", s.member(ownerOnly, s.requestCancel))
+	mux.HandleFunc("GET /cessions", s.member(ownerOnly, s.handovers))
+	mux.HandleFunc("POST /cessions", s.member(ownerOnly, s.handoverOffer))
+	mux.HandleFunc("POST /cessions/{id}/confirmer", s.member(ownerOnly, s.handoverConfirm))
+	mux.HandleFunc("POST /cessions/{id}/annuler", s.member(ownerOnly, s.handoverCancel))
+	mux.HandleFunc("GET /cession/{secret}", s.member("", s.handoverPage))
+	mux.HandleFunc("POST /cession/{secret}", s.member("", s.handoverAccept))
 	mux.HandleFunc("GET /compte", s.member("", s.account))
 	mux.HandleFunc("POST /compte/mot-de-passe", s.member("", s.changePassword))
 	mux.HandleFunc("POST /compte/mail", s.member("", s.mailChoice))
@@ -422,12 +428,13 @@ var menu = []menuItem{
 	{Key: "protections", URL: "/protections", Icon: "shield", Label: "Mes protections", Section: tenant.SecProtections},
 	{Key: "members", URL: "/collaborateurs", Icon: "users", Label: "Mes collaborateurs", Section: ownerOnly},
 	{Key: requestsKey, URL: "/demandes", Icon: "arrow", Label: "Mes demandes", Section: ownerOnly},
+	{Key: handoversKey, URL: "/cessions", Icon: "arrow", Label: "Céder un service", Section: ownerOnly},
 	{Key: "notifications", URL: "/notifications", Icon: "megaphone", Label: "Mes notifications", Section: ""},
 }
 
 func (v *visit) menu() []menuItem {
 	return slices.DeleteFunc(slices.Clone(menu), func(m menuItem) bool {
-		return m.Key == requestsKey && !v.set.Requests || m.Section == ownerOnly && !v.access.Owner || m.Section != "" && m.Section != ownerOnly && !v.access.Can(m.Section)
+		return m.Key == requestsKey && !v.set.Requests || m.Key == handoversKey && !v.set.Handovers || m.Section == ownerOnly && !v.access.Owner || m.Section != "" && m.Section != ownerOnly && !v.access.Can(m.Section)
 	})
 }
 

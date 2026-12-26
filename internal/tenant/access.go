@@ -278,6 +278,9 @@ type Settings struct {
 	// Requests lets the owners ask for a server to be brought from another
 	// hoster: see Request.
 	Requests bool `bson:"requests,omitempty"`
+	// Handovers lets the owners give a service to another customer: see
+	// Handover.
+	Handovers bool `bson:"handovers,omitempty"`
 }
 
 // Panel is where customers open a game panel. Cairn itself may reach it at

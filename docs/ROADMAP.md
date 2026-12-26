@@ -54,7 +54,8 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P3 | Procédures d'intervention, étape par étape, reliées aux anomalies, avec l'historique de chaque suivi ([PROCEDURES.md](PROCEDURES.md)) : fait | Aucune |
 | P3 | Automatisations dessinées en blocs, qui peuvent ouvrir une procédure ([AUTOMATIONS.md](AUTOMATIONS.md)) : fait. Aucune automatisation n'agit sur un serveur ou un client | Aucune |
 | P3 | Catalogues d'extensions, avec la clé attendue de chacune ([EXTENSIONS.md](EXTENSIONS.md#catalogues)) : fait, aucun catalogue public n'existe encore | Aucune |
-| P3 | Déploiement de services | Actions approuvées |
+| P3 | Cession d'un service à un autre client, avec l'accord des deux ([PORTAL.md](PORTAL.md#céder-un-service)) : fait. L'équipe change elle-même le titulaire dans la facturation et le panel | Aucune |
+| P3 | Déploiement de services : la facturation continue de créer les serveurs, Cairn signale un service payé sans serveur | Aucune |
 
 ## Ce que les extensions demandent au noyau
 
