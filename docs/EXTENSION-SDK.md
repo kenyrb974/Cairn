@@ -117,7 +117,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | Permission | Donne |
 |---|---|
 | `inventory:infra` | `Servers`, `Nodes`, `Backups`, sans adresse e-mail |
-| `inventory:customers` | `Customers`, `Services`, avec noms et adresses e-mail |
+| `inventory:customers` | `Customers`, `Services`, avec noms et adresses e-mail ; le serveur de chaque service (`Service.Server`) seulement avec `inventory:infra` en plus |
 | `inventory:network` | `Domains`, `Tunnels` |
 | `inventory:provide` | `Collect` : ajouter les serveurs et les machines d'un autre système, voir [plus bas](#apporter-des-données) |
 | `inventory:provide-backups` | `Collect` : ajouter des sauvegardes |
@@ -531,8 +531,11 @@ Portal: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*proto
 ```
 
 - `p.Customer` contient la référence et le nom du client, puis ses services : nom, formule, état, échéance, serveur, adresses publiques, noms de
-  domaine, dernière sauvegarde. C'est tout ce que tu reçois. La première adresse est la principale. `Names` dit comment chaque nom mène au
+  domaine, sauvegardes. C'est tout ce que tu reçois. La première adresse est la principale. `Names` dit comment chaque nom mène au
   service : `Direct`, `Web` (par un relais web : un jeu n'y passe pas) et le port de ses enregistrements SRV.
+- `Backups` donne les 50 sauvegardes les plus récentes de chaque service, moins pour un client qui a plus de 20 services : date, taille, en cours, en
+  échec, protégée. `LastBackup` est la dernière réussie. Réussie ne veut pas dire vérifiée : seul `Verified` à `ok` dit que son système l'a contrôlée, et peu
+  le font. Ne promets pas une restauration sur la seule foi de la liste.
 - Seuls marchent les réglages (`c.Config`) et `c.Fetch`, si une permission `network:...` est approuvée. Inventaire, stockage (sans `portal:form`), anomalies et alertes
   répondent « permission absente », même si ton extension les a ailleurs.
 - `Start` et `Stop` n'y sont pas appelées. Sans le kit, `initialize` porte alors `"portal": true`, puis vient la méthode `portal`.

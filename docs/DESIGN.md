@@ -497,6 +497,11 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   copie de plusieurs heures ne retient pas un redémarrage. Coupée en route, elle est « à vérifier », pas « échouée » : le panel a pu la finir. Le programme
   principal peut demander au nom d'un client, avec `portal:form` seul, pour ce que ce client a programmé ; Cairn refait les contrôles du formulaire.
   Supprimer une sauvegarde n'en fait pas partie : c'est définitif et demande sa propre décision.
+- **D125. Sauvegardes protégées, et vues par les extensions** (27/12/2026) : un client protège une sauvegarde depuis son espace, par le verrou du panel : c'est
+  lui qui refuse ensuite la suppression, d'où qu'elle vienne, Cairn compris. L'API du panel ne sait que basculer le verrou : Cairn réserve le serveur, lit
+  l'état avant et le relit après. Même droit que créer une sauvegarde, car c'est la même place qui est prise. Écarté : une action proposée par une
+  extension, car le client le fait déjà lui-même, sans approbation. La page d'une extension reçoit la liste des sauvegardes de son client, sans le lieu de
+  stockage ; le programme principal ne voit le serveur d'un service qu'avec les deux permissions, clients et infrastructure.
 
 Notes techniques sur les adaptateurs :
 

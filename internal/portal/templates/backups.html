@@ -18,5 +18,5 @@
   {{else}}<p class="card-foot muted">{{if .Backups.Known}}{{t "Aucune sauvegarde trouvée."}}{{else}}{{t "Nous ne savons pas dire si ce service est sauvegardé. Posez-nous la question avant de compter dessus."}}{{end}}</p>{{end}}
 </section>
 {{else}}{{template "noServices"}}{{end}}
-{{if .Data}}<p class="hint">{{icon "archive"}}{{if $can}}{{t "Ouvrez une sauvegarde par sa date pour la télécharger ou la restaurer."}}{{else}}{{t "Pour restaurer ou télécharger une sauvegarde, passez par le panneau de votre serveur ou contactez-nous."}}{{end}}</p>{{end}}
+{{if .Data}}<p class="hint">{{icon "archive"}}{{if $can}}{{t "Ouvrez une sauvegarde par sa date pour voir ce que vous pouvez en faire."}}{{else}}{{t "Pour restaurer ou télécharger une sauvegarde, passez par le panneau de votre serveur ou contactez-nous."}}{{end}}</p>{{end}}
 {{end}}

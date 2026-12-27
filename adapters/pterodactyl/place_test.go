@@ -64,6 +64,35 @@ func fakePlace(base string) *place {
 	return &place{a: &Adapter{baseURL: base, power: c}, srv: core.Server{UUID: "u"}, slow: c, raw: http.DefaultClient, wait: time.Millisecond}
 }
 
+// The panel only toggles.
+func TestSetSnapshotLock(t *testing.T) {
+	for name, c := range map[string]struct {
+		is, want bool
+		meddled  bool // someone else toggles in between
+		posts    int
+		err      error
+	}{
+		"protect":          {false, true, false, 1, nil},
+		"already":          {true, true, false, 0, nil},
+		"open":             {true, false, false, 1, nil},
+		"already open":     {false, false, false, 0, nil},
+		"at the same time": {false, true, true, 1, core.ErrFailedThere},
+	} {
+		locked, posts := c.is, 0
+		show := func(w http.ResponseWriter) {
+			_, _ = fmt.Fprintf(w, `{"attributes":{"uuid":"b","is_locked":%v}}`, locked)
+		}
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /api/client/servers/u/backups/b", func(w http.ResponseWriter, _ *http.Request) { show(w); locked = locked != c.meddled })
+		mux.HandleFunc("POST /api/client/servers/u/backups/b/lock", func(w http.ResponseWriter, _ *http.Request) { posts++; locked = !locked; show(w) })
+		srv := httptest.NewServer(mux)
+		if err := fakePlace(srv.URL).SetSnapshotLock(t.Context(), "b", c.want); !errors.Is(err, c.err) || posts != c.posts || err == nil && locked != c.want {
+			t.Errorf("%s: %v, %d orders, locked %v", name, err, posts, locked)
+		}
+		srv.Close()
+	}
+}
+
 func TestSnapshotURL(t *testing.T) {
 	for given, ok := range map[string]bool{
 		"https://node.example.net:8080/download/backup?token=x": true,

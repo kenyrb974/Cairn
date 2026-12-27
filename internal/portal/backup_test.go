@@ -87,6 +87,21 @@ func TestBackups(t *testing.T) {
 	}
 	contains(t, "nobody took it", body, "suivie jusqu&#39;au bout")
 
+	// Protected: the page says so before the next inventory does.
+	alice = b.as("alice")
+	_, body, _ = alice.post(service+"/"+his+"/proteger", nil)
+	lacks(t, "protect, of Bob", body, "Protégée")
+	_, body, _ = alice.get(service + "/" + mine)
+	contains(t, "to protect", body, "Protéger cette sauvegarde")
+	alice.post(service+"/"+mine+"/proteger", nil)
+	if e := b.console(tenant.EntryDone, tenant.BackupLocked); e.Form != tenant.ActionLock || e.Backup != mine {
+		t.Errorf("%+v", e)
+	}
+	_, body, _ = alice.get(service + "/" + mine)
+	contains(t, "protected", body, "Protégée", "Retirer la protection")
+	_, body, _ = alice.get("/sauvegardes")
+	contains(t, "protected, list", body, "Protégée")
+
 	// A link is for who asked, and for a while.
 	allow(true, true, true)
 	b.must(b.st.CreateClient(ctx, tenant.Account{ID: "carl", Email: "carl@example.net", Name: "carl", PasswordHash: passwordHash(t), CreatedAt: b.now()}))

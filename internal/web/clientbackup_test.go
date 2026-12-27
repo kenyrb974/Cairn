@@ -29,6 +29,16 @@ func (x *movePlace) SnapshotURL(_ context.Context, id string) (string, error) {
 	return "https://node.example.net/download?token=secret-" + id, nil
 }
 
+func (x *movePlace) SetSnapshotLock(_ context.Context, id string, locked bool) error {
+	x.p.mu.Lock()
+	defer x.p.mu.Unlock()
+	if x.p.locked == nil {
+		x.p.locked = map[string]bool{}
+	}
+	x.p.locked[id] = locked
+	return nil
+}
+
 // TestClientBackups: what a customer asks of the backups of their server.
 func TestClientBackups(t *testing.T) {
 	s, st, p, _, _, _ := moveServer(t)
@@ -94,6 +104,8 @@ func TestClientBackups(t *testing.T) {
 		"without the right to make":    ask("reader", tenant.ActionBackup, core.SourceRef{}),
 		"backup of someone else":       ask("alice", tenant.ActionRestore, other),
 		"no backup named":              ask("alice", tenant.ActionRestore, core.SourceRef{}),
+		"to protect, of another":       ask("alice", tenant.ActionLock, other),
+		"without the right to protect": ask("reader", tenant.ActionLock, mine),
 		"link of someone else":         ask("alice", tenant.ActionDownload, other),
 	} {
 		if e.State != tenant.EntryFailed || e.Message != tenant.BackupRefused || e.Link != "" {
@@ -110,7 +122,7 @@ func TestClientBackups(t *testing.T) {
 		t.Errorf("server in use: %+v", e)
 	}
 	release()
-	if files() != "now" || len(f.calls) != 0 || !maps.EqualFunc(before, p.snaps, maps.Equal) {
+	if files() != "now" || len(p.locked) != 0 || len(f.calls) != 0 || !maps.EqualFunc(before, p.snaps, maps.Equal) {
 		t.Fatalf("something was done: %v, %v", p.files, f.calls)
 	}
 
@@ -123,6 +135,12 @@ func TestClientBackups(t *testing.T) {
 	e := ask("reader", tenant.ActionDownload, mine)
 	if e.State != tenant.EntryDone || e.Message != tenant.BackupLink || !strings.HasSuffix(e.Link, "secret-mine") || e.LinkUntil == nil || e.LinkUntil.Sub(s.Now()) > 5*time.Minute {
 		t.Errorf("link: %+v", e)
+	}
+	if e := ask("alice", tenant.ActionLock, mine); e.State != tenant.EntryDone || e.Message != tenant.BackupLocked || !p.locked["mine"] {
+		t.Errorf("protected: %+v", e)
+	}
+	if e := ask("alice", tenant.ActionUnlock, mine); e.State != tenant.EntryDone || e.Message != tenant.BackupOpen || p.locked["mine"] {
+		t.Errorf("not protected any more: %+v", e)
 	}
 	// It was running: it runs again.
 	if e := ask("alice", tenant.ActionRestore, mine); e.State != tenant.EntryDone || e.Message != tenant.RestoreDone || files() != "before" || len(f.calls) != 1 {
@@ -137,6 +155,7 @@ func TestClientBackups(t *testing.T) {
 		}
 	}
 	want := map[string]int{"backup.create intent": 1, "backup.create done": 1, "backup.download intent": 1, "backup.download done": 1,
+		"backup.lock intent": 1, "backup.lock done": 1, "backup.unlock intent": 1, "backup.unlock done": 1,
 		"backup.restore intent": 1, "backup.restore done": 1, "restart intent": 1, "restart done": 1}
 	if !maps.Equal(steps, want) {
 		t.Errorf("audit: %v", steps)

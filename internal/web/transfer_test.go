@@ -39,6 +39,7 @@ type movePanel struct {
 	dbs    int
 	full   bool // no room for another backup
 	busy   bool
+	locked map[string]bool // backups
 	setups map[string]core.Setup
 	meet   *sync.WaitGroup // when set, Unpack waits for the other copies there
 }

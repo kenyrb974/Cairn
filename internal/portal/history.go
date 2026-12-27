@@ -46,6 +46,8 @@ var eventLabels = map[string]string{
 	tenant.ActionBackup:       "Sauvegarde demandée",
 	tenant.ActionRestore:      "Restauration d'une sauvegarde",
 	tenant.ActionDownload:     "Téléchargement d'une sauvegarde",
+	tenant.ActionLock:         "Sauvegarde protégée",
+	tenant.ActionUnlock:       "Protection d'une sauvegarde retirée",
 	tenant.EventInvite:        "Collaborateur invité",
 	tenant.EventUninvite:      "Invitation annulée",
 	tenant.EventJoin:          "Invitation acceptée",

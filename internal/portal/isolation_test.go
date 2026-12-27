@@ -141,11 +141,11 @@ func TestIsolationSweep(t *testing.T) {
 	}
 	service := "/api/v1/services/" + serviceID("100")
 	for _, a := range []string{"GET " + service, "GET " + service + "/usage", "POST " + service + "/restart", "POST " + service + "/backups",
-		"POST " + service + "/backups/" + backup + "/restore", "POST " + service + "/backups/" + backup + "/download",
+		"POST " + service + "/backups/" + backup + "/restore", "POST " + service + "/backups/" + backup + "/download", "POST " + service + "/backups/" + backup + "/protect", "POST " + service + "/backups/" + backup + "/unprotect",
 		"GET /api/v1/actions/" + list[0].ID, "GET /api/v1/pages/org.exemple.stats", "POST /api/v1/pages/org.exemple.stats/forms/order"} {
 		owned[a] = true
 	}
-	for _, p := range []string{"/restaurer", "/telecharger"} {
+	for _, p := range []string{"/restaurer", "/telecharger", "/proteger", "/deproteger"} {
 		owned["POST /sauvegardes/"+serviceID("100")+"/"+backup+p] = true
 	}
 	owned["POST /cessions/"+handoverOf(t, b)+"/confirmer"] = true

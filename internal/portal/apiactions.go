@@ -21,7 +21,7 @@ import (
 
 type apiAction struct {
 	ID        string            `json:"id"`
-	Kind      string            `json:"kind"`  // restart, backup, restore, download, or form
+	Kind      string            `json:"kind"`  // restart, backup, restore, download, protect, unprotect, or form
 	State     string            `json:"state"` // waiting, running, done, failed
 	Service   string            `json:"service,omitempty"`
 	Backup    string            `json:"backup,omitempty"`
@@ -69,6 +69,12 @@ func (s *Server) apiActions(mux *http.ServeMux) {
 	}))
 	mux.Handle("POST /api/v1/services/{id}/backups/{backup}/download", s.token(tenant.SecBackupDownload, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
 		s.apiBackupAct(w, r, c, tenant.ActionDownload)
+	}))
+	mux.Handle("POST /api/v1/services/{id}/backups/{backup}/protect", s.token(tenant.SecBackupMake, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
+		s.apiBackupAct(w, r, c, tenant.ActionLock)
+	}))
+	mux.Handle("POST /api/v1/services/{id}/backups/{backup}/unprotect", s.token(tenant.SecBackupMake, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
+		s.apiBackupAct(w, r, c, tenant.ActionUnlock)
 	}))
 	mux.Handle("GET /api/v1/actions/{id}", s.token("", s.apiActionGet))
 	mux.Handle("GET /api/v1/pages", s.token(tenant.SecPages, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
@@ -183,7 +189,8 @@ func (c *apiCall) follows(e tenant.Entry) bool {
 	return ok && c.access.Can(tenant.Actions[e.Form].Section)
 }
 
-var apiKinds = map[string]string{tenant.ActionRestart: "restart", tenant.ActionBackup: "backup", tenant.ActionRestore: "restore", tenant.ActionDownload: "download"}
+var apiKinds = map[string]string{tenant.ActionRestart: "restart", tenant.ActionBackup: "backup", tenant.ActionRestore: "restore", tenant.ActionDownload: "download",
+	tenant.ActionLock: "protect", tenant.ActionUnlock: "unprotect"}
 
 func (s *Server) toAction(r *http.Request, c *apiCall, e tenant.Entry) apiAction {
 	out := apiAction{ID: e.ID, Kind: apiKinds[e.Form], State: e.State, Service: e.Service, Backup: e.Backup, CreatedAt: e.CreatedAt, EndedAt: e.EndedAt}

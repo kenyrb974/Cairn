@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
@@ -53,6 +54,12 @@ func (s SubPage) LabelIn(lang string) string { return cmp.Or(s.Labels[lang], s.L
 // LabelIn is the label in a language. Pages kept from before have only one.
 func (p Page) LabelIn(lang string) string { return cmp.Or(p.Labels[lang], p.Label) }
 
+// The backups an extension receives with a page: a message holds 1 MiB.
+const (
+	pageBackups    = 50 // of each service
+	pageBackupsAll = 1000
+)
+
 // Protocol is what an extension receives of the customer of a view.
 func (v *View) Protocol(ref string) protocol.PortalCustomer {
 	out := protocol.PortalCustomer{Ref: ref, Name: v.Name, Services: []protocol.PortalService{}}
@@ -71,6 +78,10 @@ func (v *View) Protocol(ref string) protocol.PortalCustomer {
 		}
 		if s.Backups.LastOK != nil {
 			p.LastBackup = *s.Backups.LastOK
+		}
+		for _, b := range s.Backups.List[:min(len(s.Backups.List), pageBackups, pageBackupsAll/len(v.Services))] {
+			p.Backups = append(p.Backups, protocol.PortalBackup{ID: b.ID, Name: b.Name, Time: b.At, Bytes: b.Size,
+				Running: b.Status == core.BackupRunning, Failed: b.Failed(), Verified: b.Verified, Protected: b.Protected})
 		}
 		out.Services = append(out.Services, p)
 	}

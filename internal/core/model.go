@@ -102,6 +102,7 @@ type Server struct {
 const (
 	DoesRestart = "restart"
 	DoesBackups = "backups"
+	DoesLocks   = "locks" // protects a backup from deletion
 )
 
 // Can is false when an extension brought the server without a way to do this.

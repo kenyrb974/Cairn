@@ -26,7 +26,7 @@ type Entry struct {
 	Account string `bson:"account,omitempty"`
 	Access  string `bson:"access,omitempty"`
 	Service string `bson:"service,omitempty"` // Service.ID
-	Backup  string `bson:"backup,omitempty"`  // Backup.ID, to restore or download
+	Backup  string `bson:"backup,omitempty"`  // Backup.ID, unless a new one is made
 	// Link opens the files to whoever holds it, until LinkUntil: it is shown
 	// to Account only.
 	Link      string     `bson:"link,omitempty"`
@@ -71,6 +71,8 @@ const (
 	ActionBackup   = "backup.create"
 	ActionRestore  = "backup.restore"
 	ActionDownload = "backup.download"
+	ActionLock     = "backup.lock" // against deletion
+	ActionUnlock   = "backup.unlock"
 )
 
 type Action struct {
@@ -89,6 +91,9 @@ var Actions = map[string]Action{
 	ActionBackup:   {SecBackupMake, func(s Settings) bool { return s.BackupMake }, 10 * time.Minute, 5, LongAction, BackupRefused, ErrBackupSoon, ErrBackupOften},
 	ActionRestore:  {SecBackupRestore, func(s Settings) bool { return s.BackupRestore }, 5 * time.Minute, 5, LongAction, BackupRefused, ErrBackupSoon, ErrBackupOften},
 	ActionDownload: {SecBackupDownload, func(s Settings) bool { return s.BackupDownload }, 0, 20, 0, BackupRefused, ErrBackupSoon, ErrBackupOften},
+	// Who makes backups also says which to keep: it is the same room.
+	ActionLock:   {SecBackupMake, func(s Settings) bool { return s.BackupMake }, 0, 20, 0, BackupRefused, ErrBackupSoon, ErrBackupOften},
+	ActionUnlock: {SecBackupMake, func(s Settings) bool { return s.BackupMake }, 0, 20, 0, BackupRefused, ErrBackupSoon, ErrBackupOften},
 }
 
 // LongAction: hundreds of gigabytes take hours.
@@ -118,6 +123,9 @@ const (
 	BackupGone    = "Cette sauvegarde n'existe plus."
 	BackupLink    = "Votre téléchargement est prêt. Le lien ne marche que quelques minutes."
 	BackupNoLink  = "Le téléchargement n'a pas pu être préparé. Contactez-nous si cela continue."
+	BackupLocked  = "Sauvegarde protégée : personne ne peut la supprimer tant que vous ne retirez pas la protection."
+	BackupOpen    = "Protection retirée : cette sauvegarde peut de nouveau être supprimée."
+	BackupLockNo  = "La protection n'a pas pu être changée. Contactez-nous si cela continue."
 	RestoreDone   = "Sauvegarde restaurée : les fichiers du serveur sont ceux de ce jour-là."
 	RestoreOff    = "Sauvegarde restaurée. Le serveur était arrêté, et l'est toujours : démarrez-le depuis son panneau."
 	RestoreNotUp  = "Sauvegarde restaurée, mais le serveur n'est pas reparti, ou pas encore. Regardez-le dans son panneau, ou contactez-nous."
@@ -130,10 +138,26 @@ const (
 // server can be acted on.
 func (s Service) CanAct(action string) bool {
 	need := core.DoesBackups
-	if action == ActionRestart {
+	switch action {
+	case ActionRestart:
 		need = core.DoesRestart
+	case ActionLock, ActionUnlock:
+		need = core.DoesLocks
 	}
 	return s.Status == core.StatusActive && s.Server != nil && !s.Server.Suspended && !slices.Contains(s.Server.Cannot, need)
+}
+
+// ShowLocks corrects a list read before the last changes of protection, given
+// newest first.
+func (b *Backups) ShowLocks(at time.Time, last []Entry) {
+	for i, x := range b.List {
+		k := slices.IndexFunc(last, func(e Entry) bool {
+			return x.ID != "" && e.Backup == x.ID && (e.Form == ActionLock || e.Form == ActionUnlock) && e.State == EntryDone && e.Message != BackupUnsure
+		})
+		if k >= 0 && last[k].EndedAt != nil && last[k].EndedAt.After(at) {
+			b.List[i].Protected = last[k].Form == ActionLock
+		}
+	}
 }
 
 // untried: the panel was asked for nothing.

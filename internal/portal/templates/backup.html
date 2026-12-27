@@ -16,6 +16,13 @@
     <p class="muted">{{t "Le fichier contient tout votre serveur, mots de passe compris : ne le donnez à personne."}}</p>
     <div class="toolbar"><button class="btn btn-ghost" type="submit"{{if $d.Now.Busy}} disabled{{end}}>{{icon "download"}}{{t "Préparer le téléchargement"}}</button></div></form>
 </section>{{end}}
+{{if $d.Lock}}
+<section class="card">
+  <div class="card-head"><h2>{{t "Protéger"}}</h2></div>
+  <form class="form" method="post" action="/sauvegardes/{{$d.Service.ID}}/{{$d.Backup.ID}}/{{if $d.Backup.Protected}}deproteger{{else}}proteger{{end}}"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <p class="muted">{{if $d.Backup.Protected}}{{t "Personne ne peut supprimer cette sauvegarde, même pour faire de la place à une nouvelle."}}{{else}}{{t "Une sauvegarde protégée ne peut plus être supprimée, même pour faire de la place à une nouvelle. Elle compte toujours dans la limite de votre serveur."}}{{end}}</p>
+    <div class="toolbar"><button class="btn btn-ghost" type="submit"{{if $d.Now.Busy}} disabled{{end}}>{{icon "shield"}}{{if $d.Backup.Protected}}{{t "Retirer la protection"}}{{else}}{{t "Protéger cette sauvegarde"}}{{end}}</button></div></form>
+</section>{{end}}
 {{if $d.Restore}}
 <section class="card">
   <div class="card-head"><h2>{{t "Restaurer"}}</h2></div>
@@ -36,5 +43,5 @@
     <div class="toolbar"><button class="btn" type="submit">{{icon "arrow"}}{{t "Envoyer la demande"}}</button></div>
   </form>
 </section>{{end}}
-{{if not (or $d.Download $d.Restore $d.Ask)}}<p class="hint">{{icon "archive"}}{{t "Pour restaurer ou télécharger une sauvegarde, passez par le panneau de votre serveur ou contactez-nous."}}</p>{{end}}
+{{if not (or $d.Download $d.Restore $d.Lock $d.Ask)}}<p class="hint">{{icon "archive"}}{{t "Pour restaurer ou télécharger une sauvegarde, passez par le panneau de votre serveur ou contactez-nous."}}</p>{{end}}
 {{end}}

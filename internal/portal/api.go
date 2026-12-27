@@ -57,6 +57,7 @@ type apiBackup struct {
 	Size      int64     `json:"size"`
 	Status    string    `json:"status"`
 	Verified  string    `json:"verified,omitempty"`
+	Protected bool      `json:"protected,omitempty"`
 }
 
 type apiProtection struct {
@@ -138,7 +139,7 @@ func (s *Server) api() http.Handler {
 		out := []apiBackup{}
 		for _, sv := range c.view.Services {
 			for _, b := range sv.Backups.List {
-				out = append(out, apiBackup{b.ID, sv.ID, b.Name, b.At, b.Size, string(b.Status), b.Verified})
+				out = append(out, apiBackup{b.ID, sv.ID, b.Name, b.At, b.Size, string(b.Status), b.Verified, b.Protected})
 			}
 		}
 		reply(w, c, out)
