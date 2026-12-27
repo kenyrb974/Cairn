@@ -83,7 +83,7 @@ func TestWindowsService(t *testing.T) {
 	wait()
 
 	folder := filepath.Join(os.Getenv("ProgramFiles"), "Cairn Agent")
-	rights := shell("-Command", "(Get-Acl '"+filepath.Join(folder, "token")+"').Access | ForEach-Object { \"$($_.IdentityReference)=$($_.FileSystemRights)\" }")
+	rights := shell("-Command", "[IO.File]::GetAccessControl('"+filepath.Join(folder, "token")+"').Access | ForEach-Object { \"$($_.IdentityReference)=$($_.FileSystemRights)\" }")
 	t.Log(rights)
 	if strings.Contains(rights, "Users") || strings.Contains(rights, "Everyone") || strings.Contains(rights, "LOCAL SERVICE") || !strings.Contains(rights, `NT SERVICE\CairnAgent=Read`) {
 		t.Errorf("who reads the token: %s", rights)
