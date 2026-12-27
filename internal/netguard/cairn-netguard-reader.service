@@ -8,9 +8,9 @@ After=docker.service
 Wants=docker.service
 
 [Service]
-# The folder of the list exists once this is started: the guard waits for it.
-Type=exec
-DynamicUser=yes
+Type=simple
+User=cairn-netguard-reader
+PrivateTmp=yes
 # The socket of Docker is worth root. This half holds it, so it has no network
 # and listens to nobody.
 SupplementaryGroups=docker

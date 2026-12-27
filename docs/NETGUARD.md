@@ -38,6 +38,7 @@ modprobe br_netfilter && sysctl --system
 install -d /etc/cairn-netguard
 printf 'CAIRN_NETGUARD_NETWORKS=pterodactyl_nw\nCAIRN_NETGUARD_OPTIONS=-protect 22,8080\n' > /etc/cairn-netguard/netguard.env
 echo '{"links": []}' > /etc/cairn-netguard/plan.json
+cairn netguard -users | systemd-sysusers -
 cairn netguard -read-unit > /etc/systemd/system/cairn-netguard-reader.service
 cairn netguard -unit > /etc/systemd/system/cairn-netguard.service
 systemctl daemon-reload && systemctl enable --now cairn-netguard-reader cairn-netguard
@@ -68,7 +69,8 @@ rien. Il agit sur tous les ponts de la machine : sur un hôte Proxmox VE, qui a 
 ```sh
 systemctl disable --now cairn-netguard cairn-netguard-reader
 cairn netguard -remove                   # sa table, et rien d'autre
-rm -r /etc/cairn-netguard /etc/systemd/system/cairn-netguard*.service /etc/modules-load.d/cairn-netguard.conf /etc/sysctl.d/90-cairn-netguard.conf
+userdel cairn-netguard; userdel cairn-netguard-reader
+rm -r /var/lib/cairn-netguard-reader /etc/cairn-netguard /etc/systemd/system/cairn-netguard*.service /etc/modules-load.d/cairn-netguard.conf /etc/sysctl.d/90-cairn-netguard.conf
 ```
 
 ## Quand quelque chose s'arrête

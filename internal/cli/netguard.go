@@ -30,6 +30,7 @@ func netguardCmd(fs *flag.FlagSet) func(Env) error {
 	show := fs.Bool("print", false, "show the rules that would be written, and write nothing")
 	refused := fs.Bool("refused", false, "list what was blocked, or would have been, for one day")
 	remove := fs.Bool("remove", false, "remove every rule of the guard, and nothing else")
+	users := fs.Bool("users", false, "print the accounts the services need, for systemd-sysusers, and do nothing else")
 	unit := fs.Bool("unit", false, "print the systemd service of the guard, and do nothing else")
 	readUnit := fs.Bool("read-unit", false, "print the systemd service that runs -read, and do nothing else")
 	return func(env Env) error {
@@ -37,6 +38,9 @@ func netguardCmd(fs *flag.FlagSet) func(Env) error {
 		defer stop()
 		logf := log.New(env.Err, "", 0).Printf // systemd adds the time
 		switch {
+		case *users:
+			_, err := fmt.Fprint(env.Out, netguard.Users)
+			return err
 		case *unit:
 			_, err := fmt.Fprint(env.Out, netguard.Unit)
 			return err
