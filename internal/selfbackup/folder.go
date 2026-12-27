@@ -56,12 +56,14 @@ func (f *Folder) now() time.Time {
 // Create writes a backup, reads it back whole, then gives it its name: a
 // file with the name of a backup is always a complete one.
 func (f *Folder) Create(ctx context.Context, to Recipient, c Content) (Info, *Summary, error) {
-	return f.create(ctx, to, c, "")
+	b, sum, _, err := f.create(ctx, to, c, "")
+	return b, sum, err
 }
 
-func (f *Folder) create(ctx context.Context, to Recipient, c Content, tag string) (Info, *Summary, error) {
+// create also returns the key of this file, which nothing keeps.
+func (f *Folder) create(ctx context.Context, to Recipient, c Content, tag string) (Info, *Summary, []byte, error) {
 	if !f.mu.TryLock() {
-		return Info{}, nil, ErrBusy
+		return Info{}, nil, nil, ErrBusy
 	}
 	defer f.mu.Unlock()
 	_, missing := os.Stat(f.Dir)
@@ -70,7 +72,7 @@ func (f *Folder) create(ctx context.Context, to Recipient, c Content, tag string
 		err = ownLike(f.Dir, filepath.Dir(f.Dir))
 	}
 	if err != nil {
-		return Info{}, nil, fmt.Errorf("%w : %w", ErrFolder, err)
+		return Info{}, nil, nil, fmt.Errorf("%w : %w", ErrFolder, err)
 	}
 	now := f.now()
 	f.sweep(now)
@@ -83,25 +85,25 @@ func (f *Folder) create(ctx context.Context, to Recipient, c Content, tag string
 		}
 		// One was made in this very second, and names go by the second.
 		if try == 3 {
-			return Info{}, nil, ErrBusy
+			return Info{}, nil, nil, ErrBusy
 		}
 		select {
 		case <-ctx.Done():
-			return Info{}, nil, ctx.Err()
+			return Info{}, nil, nil, ctx.Err()
 		case <-time.After(now.Truncate(time.Second).Add(time.Second).Sub(now)):
 		}
 		now = f.now()
 	}
 	tmp, err := os.OpenFile(final+partial, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return Info{}, nil, fmt.Errorf("%w : %w", ErrFolder, err)
+		return Info{}, nil, nil, fmt.Errorf("%w : %w", ErrFolder, err)
 	}
 	defer os.Remove(tmp.Name()) // renamed by then, unless something failed
 	defer tmp.Close()
 	bw := bufio.NewWriterSize(tmp, 1<<20)
 	sw, key, err := seal(bw, to, now)
 	if err != nil {
-		return Info{}, nil, err
+		return Info{}, nil, nil, err
 	}
 	wrote, err := write(ctx, sw, c, now)
 	if err == nil {
@@ -114,39 +116,39 @@ func (f *Folder) create(ctx context.Context, to Recipient, c Content, tag string
 		err = tmp.Sync()
 	}
 	if err != nil {
-		return Info{}, nil, err
+		return Info{}, nil, nil, err
 	}
 	n := len(wrote.Manifest.Collections)
 	c.progress(n, n)
 	size, err := tmp.Seek(0, 1)
 	if err != nil {
-		return Info{}, nil, err
+		return Info{}, nil, nil, err
 	}
 	if _, err := tmp.Seek(0, 0); err != nil {
-		return Info{}, nil, err
+		return Info{}, nil, nil, err
 	}
 	clear, err := unseal(tmp, "", key)
 	if err != nil {
-		return Info{}, nil, fmt.Errorf("relecture : %w", err)
+		return Info{}, nil, nil, fmt.Errorf("relecture : %w", err)
 	}
 	sum, err := read(ctx, clear, visitor{})
 	if err == nil && sum.Total() != wrote.Total() {
 		err = ErrDamaged
 	}
 	if err != nil {
-		return Info{}, nil, fmt.Errorf("relecture : %w", err)
+		return Info{}, nil, nil, fmt.Errorf("relecture : %w", err)
 	}
 	if err := tmp.Close(); err != nil {
-		return Info{}, nil, err
+		return Info{}, nil, nil, err
 	}
 	// Made by root, it must still be readable by the account of Cairn.
 	if err := ownLike(tmp.Name(), f.Dir); err != nil {
-		return Info{}, nil, err
+		return Info{}, nil, nil, err
 	}
 	if err := os.Rename(tmp.Name(), final); err != nil {
-		return Info{}, nil, fmt.Errorf("%w : %w", ErrFolder, err)
+		return Info{}, nil, nil, fmt.Errorf("%w : %w", ErrFolder, err)
 	}
-	return Info{Name: name, At: now.Truncate(time.Second), Size: size, Before: tag != ""}, sum, nil
+	return Info{Name: name, At: now.Truncate(time.Second), Size: size, Before: tag != ""}, sum, key, nil
 }
 
 // sweep removes what a brutal stop left half-written.

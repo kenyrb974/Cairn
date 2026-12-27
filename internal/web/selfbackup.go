@@ -30,6 +30,8 @@ func (s *Server) selfBackupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+selfBackupPath, s.space(p, s.withSettings(s.selfBackupPage)))
 	mux.HandleFunc("POST "+selfBackupPath, s.writer(p, s.withSettings(s.selfBackupSave)))
 	mux.HandleFunc("POST "+selfBackupPath+"/lancer", s.writer(p, s.withSettings(s.selfBackupRun)))
+	mux.HandleFunc("POST "+selfBackupPath+"/essayer", s.writer(p, s.withSettings(s.restoreTestRun)))
+	mux.HandleFunc("POST "+selfBackupPath+"/objectifs", s.writer(p, s.withSettings(s.selfBackupGoals)))
 	mux.HandleFunc("POST "+selfBackupPath+"/verifier", s.writer(p, s.withSettings(s.selfBackupVerify)))
 	mux.HandleFunc("GET "+selfBackupPath+"/{name}", s.writer(p, s.withSettings(s.selfBackupDownload)))
 }
@@ -46,7 +48,13 @@ type selfBackupData struct {
 	Auto     bool
 	Next     time.Time
 	Last     *store.TaskRun
-	Late     bool // no backup for two days although they are automatic
+	Late     bool // the last backup is older than the goal although they are automatic
+	RPO, RTO time.Duration
+	RPOHours int
+	Age      time.Duration // of the last backup
+	CanTest  bool
+	AutoTest bool
+	Tests    []store.RestoreTest // newest first
 	NeedCode bool
 	Error    string
 }
@@ -59,6 +67,7 @@ func (s *Server) selfBackupData(r *http.Request, problem string) selfBackupData 
 	}
 	if d.Set != nil {
 		d.Keep = d.Set.Keep
+		d.RPO, d.RTO, d.RPOHours = d.Set.RPO(), d.Set.RTO(), int(d.Set.RPO()/time.Hour)
 	}
 	if sp := st.Tasks.SelfBackup; sp != nil && !sp.Disabled {
 		d.Auto = true
@@ -90,7 +99,19 @@ func (s *Server) selfBackupData(r *http.Request, problem string) selfBackupData 
 			}
 		}
 	}
-	d.Late = d.Auto && d.Set != nil && s.Now().Sub(d.Set.Since) > 48*time.Hour && (len(d.List) == 0 || s.Now().Sub(d.List[0].At) > 48*time.Hour)
+	if len(d.List) > 0 {
+		d.Age = max(s.Now().Sub(d.List[0].At), 0)
+	}
+	d.Late = d.Auto && d.Set != nil && s.Now().Sub(d.Set.Since) > d.RPO && (len(d.List) == 0 || d.Age > d.RPO)
+	d.CanTest = s.Jobs != nil && s.SelfBackup.Trial != nil
+	if sp := st.Tasks.RestoreTest; sp != nil && !sp.Disabled {
+		d.AutoTest = true
+	}
+	if ts, ok := s.Store.(store.RestoreTestStore); ok {
+		if d.Tests, err = ts.RestoreTests(r.Context(), 12); err != nil {
+			s.Logf("web: essais de restauration : %v", err)
+		}
+	}
 	return d
 }
 
@@ -133,6 +154,9 @@ func (s *Server) selfBackupSave(w http.ResponseWriter, r *http.Request) {
 	v := viewerOf(r)
 	password := r.PostFormValue("new_password")
 	next := selfbackup.Setting{Keep: keep}
+	if st.SelfBackup != nil {
+		next.RPOHours, next.RTOMinutes = st.SelfBackup.RPOHours, st.SelfBackup.RTOMinutes
+	}
 	detail := fmt.Sprintf("garder %d", keep)
 	switch {
 	case password != "":
@@ -253,6 +277,47 @@ func (s *Server) selfBackupRun(w http.ResponseWriter, r *http.Request) {
 	})
 	s.notify(r, &flash{Tone: "ok", Title: "Sauvegarde lancée. Recharge la page dans un instant pour la voir dans la liste."})
 	http.Redirect(w, r, selfBackupPath, http.StatusSeeOther)
+}
+
+func (s *Server) restoreTestRun(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case s.SelfBackup == nil || s.SelfBackup.Trial == nil || s.Jobs == nil:
+		s.notFound(w, r)
+	case s.Settings.State().SelfBackup == nil:
+		s.settingsRefused(w, r, "Choisis d'abord un mot de passe pour les sauvegardes.", selfBackupPath)
+	default:
+		s.startJob(w, r, jobRestoreTest)
+	}
+}
+
+// selfBackupGoals sets how much may be lost, and how long a restore may take.
+func (s *Server) selfBackupGoals(w http.ResponseWriter, r *http.Request) {
+	st := s.Settings.State()
+	if s.SelfBackup == nil {
+		s.notFound(w, r)
+		return
+	}
+	if st.SelfBackup == nil {
+		s.settingsRefused(w, r, "Choisis d'abord un mot de passe pour les sauvegardes.", selfBackupPath)
+		return
+	}
+	next := *st.SelfBackup
+	var err1, err2 error
+	next.RPOHours, err1 = strconv.Atoi(strings.TrimSpace(r.PostFormValue("rpo")))
+	if v := strings.TrimSpace(r.PostFormValue("rto")); v == "" {
+		next.RTOMinutes = 0
+	} else {
+		next.RTOMinutes, err2 = strconv.Atoi(v)
+	}
+	if err1 != nil || err2 != nil || next.RPOHours < 1 || next.RPOHours > selfbackup.MaxRPOHours || next.RTOMinutes < 0 || next.RTOMinutes > selfbackup.MaxRTOMinutes {
+		s.renderSelfBackup(w, r, http.StatusUnprocessableEntity, settings.ErrGoals.Error())
+		return
+	}
+	detail := fmt.Sprintf("perte acceptée %d h, retour en %d min", next.RPOHours, next.RTOMinutes)
+	s.changeSetting(w, r, "selfbackup.settings", "setting:"+settings.KeySelfBackup, detail, "Objectifs enregistrés.", selfBackupPath, false,
+		func(ctx context.Context, actor string) error {
+			return s.Settings.SaveSelfBackup(ctx, next, formVersion(r), actor)
+		})
 }
 
 // selfBackupNow is remembered like a run of the task, so that the page

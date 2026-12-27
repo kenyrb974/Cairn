@@ -181,8 +181,15 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 		return nil, fmt.Errorf("servers: %w", err)
 	}
 	unlimited := map[int]int{} // node -> servers without a limit
+	used := map[int]int{}      // node -> allocations held by a server
+	complete := true           // every server came with its allocations
 	for _, s := range servers {
 		p.Servers = append(p.Servers, a.toServer(s))
+		if al := s.Relationships.Allocations; al != nil {
+			used[s.Node] += len(al.Data)
+		} else {
+			complete = false
+		}
 		if s.Limits != nil && (s.Limits.Memory == 0 || s.Limits.Disk == 0) {
 			unlimited[s.Node]++
 		}
@@ -192,32 +199,60 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 	if err != nil {
 		return nil, fmt.Errorf("nodes: %w", err)
 	}
-	allocations, err := httpx.Each(ctx, len(nodes), func(ctx context.Context, i int) ([]allocation, error) {
+	allocations, err := httpx.Each(ctx, len(nodes), func(ctx context.Context, i int) (ports, error) {
 		id := nodes[i].ID
-		allocs, err := fetchAll[allocation](ctx, a, "/api/application/nodes/"+strconv.Itoa(id)+"/allocations", nil)
+		p, err := a.ports(ctx, id, used[id], complete)
 		if err != nil {
-			return nil, fmt.Errorf("node %d allocations: %w", id, err)
+			return p, fmt.Errorf("node %d allocations: %w", id, err)
 		}
-		return allocs, nil
+		return p, nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	for i, n := range nodes {
-		allocs := allocations[i]
-		cn := core.Node{Ref: a.ref(n.ID), Name: n.Name, FQDN: n.FQDN, AllocationsTotal: len(allocs),
+		cn := core.Node{Ref: a.ref(n.ID), Name: n.Name, FQDN: n.FQDN, AllocationsTotal: allocations[i].total, AllocationsUsed: allocations[i].used,
 			Maintenance: n.Maintenance, Resources: n.resources(unlimited[n.ID])}
 		if n.Scheme == "https" {
 			cn.TLSPort = cmp.Or(n.DaemonConnect, n.DaemonListen)
 		}
-		for _, al := range allocs {
-			if al.Assigned {
-				cn.AllocationsUsed++
-			}
-		}
 		p.Nodes = append(p.Nodes, cn)
 	}
 	return p, nil
+}
+
+type ports struct{ total, used int }
+
+// ports counts the allocations of a node. The first page tells how many
+// there are, and the servers already told which ones they hold: a node
+// with thousands of ports costs one request.
+func (a *Adapter) ports(ctx context.Context, node, used int, complete bool) (ports, error) {
+	path := "/api/application/nodes/" + strconv.Itoa(node) + "/allocations"
+	if complete {
+		var l list[allocation]
+		if err := a.http.GetJSON(ctx, a.baseURL+path+"?page=1&per_page="+strconv.Itoa(perPage), &l); err != nil {
+			return ports{}, err
+		}
+		if pg := l.Meta.Pagination; pg.TotalPages > 1 && pg.Total >= used {
+			return ports{total: pg.Total, used: used}, nil
+		} else if pg.TotalPages <= 1 {
+			out := ports{total: len(l.Data)}
+			for _, d := range l.Data {
+				if d.Attributes.Assigned {
+					out.used++
+				}
+			}
+			return out, nil
+		}
+	}
+	all, err := fetchAll[allocation](ctx, a, path, nil)
+	out := ports{total: len(all)}
+	for _, al := range all {
+		if al.Assigned {
+			out.used++
+		}
+	}
+	return out, err
 }
 
 func (a *Adapter) ref(id int) core.SourceRef {

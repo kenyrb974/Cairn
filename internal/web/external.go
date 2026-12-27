@@ -132,8 +132,7 @@ func (s *Server) externalLogout(w http.ResponseWriter, r *http.Request) {
 	err := s.external.client.ServeLogout(w, r, oidc.Config{Issuer: p.Issuer, ClientID: p.ClientID}, func(l oidc.Logout) error {
 		// Challenges first: one of them may be turning into a session.
 		s.challenges.end(p.Issuer, l)
-		s.sessions.end(p.Issuer, l)
-		return nil
+		return s.sessions.end(r.Context(), p.Issuer, l)
 	})
 	if err != nil {
 		s.Logf("web: déconnexion demandée par %s: %v", p.ID, err)
@@ -318,8 +317,9 @@ func (s *Server) externalReturn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditEvent(r.Context(), u.Name, "login", "user:"+u.Name, store.StepDone, "connexion externe "+p.ID+", ip "+ip)
-	sess := s.startSession(w, r, u)
-	s.sessions.setProof(sess.id, proof{p.Issuer, who.Subject, who.SessionID})
+	if s.startSession(w, r, u, proof{p.Issuer, who.Subject, who.SessionID}) == nil {
+		return
+	}
 	s.goOn(w, r, d.next)
 }
 
@@ -336,15 +336,19 @@ func (s *Server) finishLink(w http.ResponseWriter, r *http.Request, us store.Use
 	expired := func() {
 		s.renderBare(w, r, http.StatusForbidden, loginData{Next: "/compte", Error: "Ta session est fermée : rien n'a été lié. Reconnecte-toi, puis recommence."})
 	}
-	sess, ok := s.sessions.get(d.link, s.Now())
-	if !ok {
+	sess, err := s.sessions.get(r.Context(), d.link, s.Now())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if sess == nil {
 		expired()
 		return
 	}
 	ctx, cancel := s.detached(r)
 	defer cancel()
 	u, err := us.UserByName(ctx, sess.user)
-	if err != nil || u.DisabledAt != nil || subtle.ConstantTimeCompare([]byte(u.SessionStamp()), []byte(sess.stamp)) != 1 {
+	if err != nil || u.DisabledAt != nil || subtle.ConstantTimeCompare([]byte(stampOf(u)), []byte(sess.stamp)) != 1 {
 		expired()
 		return
 	}
@@ -418,7 +422,7 @@ func (s *Server) userExternalOff(w http.ResponseWriter, r *http.Request) {
 			err = s.removeIdentity(ctx, us, viewerOf(r).Name(), name, i.Issuer)
 		}
 	}
-	s.sessions.dropUser(name)
+	err = errors.Join(err, s.sessions.dropUser(ctx, name))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -429,32 +433,6 @@ func (s *Server) userExternalOff(w http.ResponseWriter, r *http.Request) {
 
 // proof is who a provider said the visitor is.
 type proof struct{ issuer, subject, session string }
-
-func (ss *sessions) setProof(id string, p proof) {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	if s, ok := ss.m[id]; ok {
-		s.from = p
-	}
-}
-
-// dropIssuer ends the sessions a provider opened.
-func (ss *sessions) dropIssuer(issuer string) {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	for id, s := range ss.m {
-		if s.from.issuer == issuer {
-			delete(ss.m, id)
-		}
-	}
-}
-
-// end closes the sessions a provider signs out.
-func (ss *sessions) end(issuer string, l oidc.Logout) {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	maps.DeleteFunc(ss.m, func(_ string, s *session) bool { return s.from.ended(issuer, l) })
-}
 
 func (cs *challenges) end(issuer string, l oidc.Logout) {
 	cs.mu.Lock()

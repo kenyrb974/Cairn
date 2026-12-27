@@ -23,7 +23,7 @@ var collections = []string{
 	"extension_data", "extension_objects", "extension_proposals", "extension_status", "extensions", "growth_marks", "host_links", "incident_files", "inventories", "jobs", "ledger",
 	"metrics_hours", "metrics_now", "metrics_recent",
 	"portal_accesses", "portal_accounts", "portal_events", "portal_handovers", "portal_index", "portal_invites", "portal_pages", "portal_requests", "portal_settings", "portal_tokens",
-	"receivables", "runbook_uses", "runbooks", "settings", "sla_commitments", "sla_exclusions", "status_components", "status_notices", "status_page", "status_periods",
+	"receivables", "restore_tests", "runbook_uses", "runbooks", "settings", "sla_commitments", "sla_exclusions", "status_components", "status_notices", "status_page", "status_periods",
 	"task_reports", "task_runs", "transfers", "users",
 }
 
@@ -31,7 +31,7 @@ var collections = []string{
 // in again nor announce old news, nor handle a form twice.
 // portal_usage is made again at the next measure, portal_tickets at the
 // next reading.
-var notSaved = []string{"extension_events", "portal_entries", "portal_sessions", "portal_tickets", "portal_usage"}
+var notSaved = []string{"console_sessions", "extension_events", "portal_entries", "portal_sessions", "portal_tickets", "portal_usage"}
 
 const stagePrefix = "restauration_"
 
@@ -146,7 +146,14 @@ func (s *Store) Beat(ctx context.Context, on bool) error { return s.setMark(ctx,
 // little while.
 func (s *Store) Running(ctx context.Context) (bool, time.Time, error) {
 	at, ok, err := s.mark(ctx, "running")
-	return ok && time.Since(at) < 4*BeatEvery, at, err
+	if err != nil || ok && time.Since(at) < 4*BeatEvery {
+		return err == nil, at, err
+	}
+	list, err := s.Instances(ctx)
+	if err != nil || len(list) == 0 {
+		return false, at, err
+	}
+	return true, list[0].Seen, nil
 }
 
 func (s *Store) SetRestoring(ctx context.Context, on bool) error {
