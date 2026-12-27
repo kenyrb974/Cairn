@@ -79,6 +79,7 @@ type BillStore interface {
 	DeleteSkip(ctx context.Context, key string) error
 	Skips(ctx context.Context) ([]Skip, error)
 	SaveReceivables(ctx context.Context, r Receivables) error // replaces the source's
+	DeleteReceivables(ctx context.Context, source string) error
 	Receivables(ctx context.Context) ([]Receivables, error)
 }
 
@@ -142,7 +143,12 @@ const duesHorizon = 60
 // BuildDues lists every deadline up to the horizon (and at least the next
 // one of each repeating bill), oldest first. s may be nil.
 func BuildDues(bills []Bill, skips []Skip, s *Settings, entries []Entry, today Date) []Due {
-	horizon := today.AddDate(0, 0, duesHorizon)
+	return buildDues(bills, skips, s, entries, today, today.AddDate(0, 0, duesHorizon), today)
+}
+
+// buildDues unrolls the bills up to horizon, and the official periods up to
+// the one of the day official.
+func buildDues(bills []Bill, skips []Skip, s *Settings, entries []Entry, today Date, horizon time.Time, official Date) []Due {
 	var out []Due
 	for _, b := range bills {
 		d := Due{BillID: b.ID, Kind: b.Kind, Party: b.Party, Label: b.Label, Repeat: b.Repeat, Amount: b.Amount, Method: b.Method, Account: b.Account,
@@ -166,7 +172,7 @@ func BuildDues(bills []Bill, skips []Skip, s *Settings, entries []Entry, today D
 		}
 	}
 	if s != nil && s.Dues != nil {
-		out = append(out, officialDues(s, entries, today)...)
+		out = append(out, officialDues(s, entries, today, official)...)
 	}
 
 	byBill := map[string][]Entry{}
@@ -225,12 +231,12 @@ func BuildDues(bills []Bill, skips []Skip, s *Settings, entries []Entry, today D
 // officialDues computes the URSSAF deadlines (last day of the month after
 // the period) and the CFE one (15 December). A deadline on a weekend is not
 // moved: sources disagree on whether URSSAF accepts the next working day.
-func officialDues(s *Settings, entries []Entry, today Date) []Due {
+func officialDues(s *Settings, entries []Entry, today, until Date) []Due {
 	c := s.Dues
 	var out []Due
 	since := monthOf(maxTime(c.Since.Time, s.CreationDate.Time))
 	if step := repeatMonths[c.Contributions]; step > 0 {
-		for _, p := range contributionPeriods(s.CreationDate, step, today) {
+		for _, p := range contributionPeriods(s.CreationDate, step, until) {
 			if !p.last.After(since) && !p.last.Equal(since) {
 				continue
 			}
@@ -258,7 +264,7 @@ func officialDues(s *Settings, entries []Entry, today Date) []Due {
 	}
 	if c.CFE {
 		yearly := yearlyTurnover(entries)
-		for y := since.Year(); y <= today.Year(); y++ {
+		for y := since.Year(); y <= until.Year(); y++ {
 			on := Date{time.Date(y, 12, 15, 0, 0, 0, 0, time.UTC)}
 			if on.Before(since) {
 				continue

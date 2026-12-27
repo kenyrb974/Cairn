@@ -11,8 +11,8 @@ import (
 )
 
 // Permissions an extension may ask for. The list is closed: administration,
-// accounting, accounts, tokens and secrets have no permission, so nothing
-// can grant them. None acts on the connected systems either: PermPropose
+// accounts, tokens and secrets have no permission, so nothing can grant
+// them. Nor does reading the accounting: PermInvoices only adds to it. None acts on the connected systems either: PermPropose
 // only asks a person to; PermRestart, PermVault, PermRecords and PermSuspend let
 // Cairn act on what the extension brings itself.
 const (
@@ -43,6 +43,7 @@ const (
 	PermFiles     = "servers:files"
 	PermRecords   = "domains:write"
 	PermSuspend   = "services:suspend"
+	PermInvoices  = "payments:provide"
 	PermPublish   = "events:publish"
 	PermJobs      = "jobs:run"
 	PermCommand   = "cli:command"
@@ -68,6 +69,7 @@ var permInfos = []PermInfo{
 	{PermBilling, "Ajouter les clients et les services d'un autre logiciel de facturation, et les relier aux serveurs qu'elle ajoute elle-même", true},
 	{PermLink, "Relier elle-même ses services aux serveurs de tes panels. Le client d'un service voit alors le serveur et peut s'en servir dans l'espace client", true},
 	{PermSuspend, "Suspendre et réactiver les services qu'elle ajoute, quand ton équipe le demande dans Cairn. Le serveur relié est suspendu aussi", true},
+	{PermInvoices, "Donner les factures et les paiements de ce logiciel. Chaque paiement s'inscrit dans ton livre des recettes, d'où rien ne s'efface. Elle ne lit pas ta comptabilité", true},
 	{PermUsage, "Mesurer les serveurs et les machines qu'elle ajoute. Leurs clients peuvent voir ces mesures", false},
 	{PermRestart, "Redémarrer les serveurs qu'elle ajoute, quand ton équipe ou leur client le demande dans Cairn", true},
 	{PermVault, "Créer, restaurer et donner à télécharger les sauvegardes des serveurs qu'elle ajoute, quand leur client le demande dans Cairn", true},

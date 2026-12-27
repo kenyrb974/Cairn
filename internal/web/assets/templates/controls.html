@@ -1,0 +1,53 @@
+{{define "content"}}
+{{$d := .Data}}{{$set := and .Viewer (.Viewer.CanWrite "settings")}}
+{{if $d.Problem}}
+<section class="card empty-state">
+  {{icon "search"}}
+  <h2>{{$d.Problem}}</h2>
+  {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
+  {{if and $d.Setup $set}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/controles">Régler les finances</a></p>{{end}}
+</section>
+{{else}}
+{{if and $d.CanRead (.Viewer.CanWrite "finance")}}
+<div class="toolbar">
+  <form method="post" action="/facturation/import">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="back" value="/facturation/controles">
+    <button class="btn" type="submit">{{icon "refresh"}}Relire la facturation</button>
+  </form>
+</div>
+{{end}}
+{{if $d.Unread}}<div class="banner banner-warn">{{icon "alert"}}<div><strong>Contrôle incomplet.</strong> <span>Les services ou les factures à payer n'ont pas pu être lus pour :</span> {{range $i, $s := $d.Unread}}{{if $i}}, {{end}}{{source $s}}{{end}}</div></div>{{end}}
+<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>
+{{range $g := $d.Groups}}
+<section class="card flush">
+  <header class="card-head"><h2><span class="badge badge-{{$g.Tone}}">{{num (len $g.Rows)}}</span> {{$g.Info.Title}}</h2><span class="muted small">{{$g.Info.Todo}}</span></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Service</th><th>Client</th><th>{{$g.Info.DateLabel}}</th><th>Facture</th>{{if $g.Price}}<th class="num">Payé par mois</th><th class="num">Prix de l'offre</th>{{else}}<th class="num">Montant</th>{{end}}</tr></thead>
+    <tbody>
+    {{range $g.Rows}}
+    <tr>
+      <td><a class="strong" href="/facturation/services/{{pathEsc .Service}}">{{dash (print .Name)}}</a><span class="sub">{{print .Service}}</span></td>
+      <td class="wrap">{{dash (print .Customer)}}</td>
+      <td class="nowrap">{{if .Date.IsZero}}<span class="muted">inconnue</span>{{else}}{{day .Date}}{{end}}</td>
+      <td class="wrap">{{dash (print .Reference)}}</td>
+      {{if $g.Price}}<td class="num strong">{{money .Amount}}</td><td class="num">{{money .Expected}}<span class="sub">{{print .Offer}}</span></td>{{else}}<td class="num strong">{{if .Amount}}{{money .Amount}}{{else}}—{{end}}</td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{else}}
+<section class="card"><div class="empty">{{icon "check"}}<p>Rien à signaler dans ce qui a pu être lu.</p></div></section>
+{{end}}
+{{if and $d.Groups $d.Quiet}}
+<section class="card">
+  <header class="card-head"><h2>Rien trouvé pour</h2></header>
+  <ul class="list">{{range $d.Quiet}}<li>{{icon "check"}} {{.Title}}</li>{{end}}</ul>
+</section>
+{{end}}
+<p class="hint">{{icon "receipt"}}<span>Cairn compare et signale, sans rien modifier : la facturation reste la référence. Corrige là-bas, puis relis la facturation.</span></p>
+{{end}}
+{{end}}

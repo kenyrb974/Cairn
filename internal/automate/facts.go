@@ -14,7 +14,7 @@ import (
 type Sample struct {
 	Ref    string // stable
 	Name   string
-	Metric string // memory_percent, cpu_percent, disk_percent, temperature_c, disk_temperature_c
+	Metric string // memory_percent, cpu_percent, disk_percent, temperature_c, disk_temperature_c, power_w
 	Value  float64
 	At     time.Time
 	// Storage: a place to keep files, which never goes silent like a machine.

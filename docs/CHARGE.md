@@ -15,6 +15,24 @@ Tout tournait sur la même machine de 4 cœurs : Cairn, la base, les faux systè
 
 La mémoire du processus de test, faux systèmes compris, est montée à 1,5 Go dans les deux cas.
 
+## Ce qui est relu à chaque passage
+
+Mesuré avec 10 000 services, 5 000 clients et 100 nodes de 500 ports, chaque système répondant en 200 ms :
+
+| Lecture des sources | Demandes | Durée |
+| --- | --- | --- |
+| Avant | 751 | 15,7 s |
+| Lecture complète | 351 | 10,6 s |
+| Lecture de routine (tâche `inventory`) | 302 | 10,6 s |
+
+- **Ports d'un node** : un node de plusieurs pages de ports ne coûte plus qu'une demande. Le panel donne leur nombre, et les serveurs disent lesquels sont pris.
+- **Clients (ClientXCMS, WHMCS)** : une lecture de routine demande leur nombre et ne relit la liste que s'il a changé, si un service cite un client inconnu, ou après une heure.
+  Un nom ou une adresse modifié peut donc mettre une heure à apparaître. Avec ClientXCMS, c'est immédiat pour un client qui a un service.
+- **Services et serveurs** : toujours relus en entier. Rien dans ce que Cairn lit de ces systèmes ne dit lesquels ont changé, et en rater un cacherait une suspension.
+- **Factures** : relues en entier par `finance_sync`, une fois par jour. S'arrêter aux plus récentes raterait une vieille facture payée en retard.
+
+Le bouton d'actualisation, les commandes et les actions lisent toujours tout.
+
 ## Refaire la mesure
 
 Sur une base jetable seulement :

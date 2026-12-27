@@ -37,6 +37,8 @@ type movePanel struct {
 	hurt     int
 	n        int
 	dbs      int
+	full     bool // no room for another backup
+	busy     bool
 	setups   map[string]core.Setup
 	removed  []string        // folders
 	unpacked []string        // files received
@@ -63,7 +65,11 @@ type movePlace struct {
 func (x *movePlace) State(context.Context) (core.PlaceState, error) {
 	x.p.mu.Lock()
 	defer x.p.mu.Unlock()
-	return core.PlaceState{Power: x.p.power[x.id], Snapshots: 5, DiskTotal: 1 << 30, MaxPiece: 1 << 20, Databases: x.p.dbs, DatabaseRoom: x.p.room}, nil
+	left := 5
+	if x.p.full {
+		left = 0
+	}
+	return core.PlaceState{Power: x.p.power[x.id], Busy: x.p.busy, Snapshots: left, DiskTotal: 1 << 30, MaxPiece: 1 << 20, Databases: x.p.dbs, DatabaseRoom: x.p.room}, nil
 }
 
 func (x *movePlace) Snapshot(context.Context, string) (string, error) {

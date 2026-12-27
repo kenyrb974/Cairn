@@ -25,6 +25,7 @@ type Config struct {
 	DuesReminder *Spec        `json:"dues_reminder,omitempty"` // bills to pay; schedule it daily
 	Expiry       *ExpirySpec  `json:"expiry,omitempty"`        // domain names and certificates; schedule it daily
 	SelfBackup   *Spec        `json:"self_backup,omitempty"`   // Cairn itself
+	RestoreTest  *Spec        `json:"restore_test,omitempty"`  // of a backup of Cairn, next to the real data
 	Overdue      *OverdueSpec `json:"overdue,omitempty"`
 
 	Loc *time.Location `json:"-"`
@@ -68,6 +69,7 @@ const (
 	NameDuesReminder = "dues_reminder"
 	NameExpiry       = "expiry"
 	NameSelfBackup   = "self_backup"
+	NameRestoreTest  = "restore_test"
 	NameOverdue      = "overdue"
 )
 
@@ -170,6 +172,7 @@ func (c *Config) specs() map[string]Spec {
 		add(NameExpiry, &c.Expiry.Spec)
 	}
 	add(NameSelfBackup, c.SelfBackup)
+	add(NameRestoreTest, c.RestoreTest)
 	if c.Overdue != nil {
 		add(NameOverdue, &c.Overdue.Spec)
 	}

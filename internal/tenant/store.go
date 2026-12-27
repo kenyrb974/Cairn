@@ -54,6 +54,11 @@ type Store interface {
 	// address. MaxDevices are kept.
 	SaveClientDevice(ctx context.Context, id string, d PushDevice) error
 	RemoveClientDevice(ctx context.Context, id, device string) error
+	// AddClientPasskey keeps MaxPasskeys. UpdateClientPasskey gives
+	// store.ErrNotFound for one that was removed.
+	AddClientPasskey(ctx context.Context, id string, p Passkey) error
+	UpdateClientPasskey(ctx context.Context, id string, p Passkey) error
+	RemoveClientPasskey(ctx context.Context, id, passkey string) error
 	SetClientPushOff(ctx context.Context, id string, kinds []string) error
 	SetClientPushed(ctx context.Context, id string, keys []string) error
 	ClientsToPush(ctx context.Context) ([]Account, error) // those with Devices

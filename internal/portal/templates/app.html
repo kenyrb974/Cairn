@@ -33,6 +33,29 @@
   </form>
   {{end}}
 </section>
+{{with .Lock}}<section class="card">
+  <div class="card-head"><h2>{{t "3. Ouvrir sans mot de passe"}}</h2>{{if .Here}}<span class="badge badge-ok">{{t "Activé ici"}}</span>{{end}}</div>
+  <p class="muted app-why">{{t "Après 2 heures sans l'ouvrir, l'application demande qui vous êtes. Face ID, votre empreinte ou le code du téléphone suffisent alors."}} {{t "Votre visage et votre empreinte ne quittent jamais le téléphone."}}</p>
+  {{if .Here}}
+  {{else if not .Offered}}<p class="hint">{{icon "lock"}}{{t "Pas disponible avec votre façon de vous connecter : elle doit être redemandée régulièrement."}}</p>
+  {{else}}
+  <p class="hint" id="app-lock-first">{{icon "phone"}}{{t "Cela s'active depuis l'application installée sur votre téléphone, pas depuis le navigateur."}}</p>
+  <div class="banner banner-warn inline" id="app-lock-unsupported" hidden>{{icon "alert"}}<div>{{t "Ce téléphone n'a ni Face ID, ni empreinte, ni code de verrouillage. Réglez-en un dans les réglages du téléphone, puis revenez ici."}}</div></div>
+  <div class="banner banner-bad inline" id="app-lock-failed" role="alert" hidden>{{icon "alert"}}<div>{{t "Votre téléphone n'a pas confirmé. Rien n'a été activé, vous pouvez réessayer."}}</div></div>
+  <div id="app-lock-on" hidden>{{with .Again}}
+    <p>{{t "Confirmez d'abord que c'est vous, en vous connectant de nouveau."}}</p>
+    <div class="toolbar"><a class="btn" href="/connexion/externe/{{.ID}}?next=/application">{{icon "key"}}{{t "Continuer avec %s" .Label}}</a></div>{{else}}
+    <form class="form external" id="app-lock" method="post" action="/application/deverrouillage" data-user="{{.User}}" data-name="{{$.Account.Email}}" data-site="{{$.Brand}}">
+      <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="challenge" value="{{.Challenge}}"><input type="hidden" name="client"><input type="hidden" name="data">
+      {{if .Password}}<label class="field"><span class="field-label">{{t "Mot de passe"}}</span><input type="password" name="password" autocomplete="current-password" required></label>{{end}}
+      <div><button class="btn" type="submit">{{icon "lock"}}{{t "Activer sur ce téléphone"}}</button></div>
+    </form>{{end}}
+  </div>
+  {{end}}
+  {{if .Devices}}<ul class="list">{{range .Devices}}<li><span class="list-main"><strong>{{.Name}}</strong><span class="sub">{{if .Closed}}{{t "En pause : connectez-vous normalement dessus"}}{{else}}{{t "Depuis le"}} {{date .Since}}{{end}}</span></span>{{if .Here}}<span class="badge badge-muted">{{t "Cet appareil"}}</span>{{end}}
+  <form method="post" action="/application/deverrouillage/retirer"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="passkey" value="{{.ID}}"><button class="btn btn-ghost btn-sm" type="submit">{{t "Retirer"}}<span class="sr-only"> {{.Name}}</span></button></form></li>{{end}}</ul>
+  <p class="muted small">{{t "Téléphone perdu ? Retirez-le ici, depuis un autre appareil."}}</p>{{end}}
+</section>{{end}}
 {{if .Devices}}<div class="grid grid-1-1">
 <section class="card">
   <div class="card-head"><h2>{{t "Me prévenir pour"}}</h2></div>

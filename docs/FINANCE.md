@@ -32,6 +32,10 @@ Dans la console, l'import se fait en arrière-plan : la page **Opérations** mon
 L'import depuis la facturation est idempotent : une facture déjà inscrite (même source, même
 numéro) n'est jamais réinscrite.
 
+Une [extension](EXTENSION-SDK.md#donner-les-factures-et-les-paiements) peut aussi apporter les factures d'un autre logiciel, si tu lui donnes
+`payments:provide`. Elles suivent le même chemin : livre, impayés, prévisions, contrôles. Seul `cairn web` les lit, pas `cairn finance sync`.
+Quand une facturation est retirée, ses factures à payer quittent la liste à la lecture suivante ; ce qui est dans le livre y reste.
+
 ## 3. Calculs
 
 Tous les taux sont dans `finance.json`, avec des valeurs par défaut 2026 tirées de
@@ -158,7 +162,7 @@ trois derniers mois terminés.
 ## 8. Factures et remboursements
 
 **Comptabilité › Factures** réunit les factures payées (livre des recettes) et celles à payer (dernière lecture de la facturation).
-Cairn n'en crée pas : ClientXCMS et WHMCS le font déjà, à la main aussi, avec une seule numérotation.
+Cairn n'en crée pas : ta facturation le fait déjà, à la main aussi, avec une seule numérotation.
 API : `GET /api/v1/finance/invoices`.
 
 **Rembourser**, à côté d'une recette ou d'une facture payée, note un remboursement partiel ou total déjà fait ailleurs. C'est une recette
@@ -176,7 +180,86 @@ part sur un relevé : note-le depuis la facture.
 
 Un avoir laissé sur le solde du client dans la boutique ne rend pas d'argent : il ne s'inscrit pas.
 
-## 9. Limites connues
+## 9. Trésorerie
+
+**Comptabilité › Rentabilité et prix › Trésorerie** estime le solde de tes comptes à la fin de chaque mois, sur 3, 6 ou 12 mois, et le
+jour où il sera au plus bas. Rien n'est écrit. API : `GET /api/v1/finance/forecast`.
+
+```json
+"cash": {"balance": "1250,40", "on": "2026-12-20", "floor": "300"}
+```
+
+Le point de départ est ce solde, mené à aujourd'hui avec les écritures du livre datées d'après ce jour. Les charges des réglages qui ne
+sont pas dans le livre sont comptées comme payées le 1er de chaque mois. Sans solde, seule la pente de la courbe a un sens.
+
+| Mouvement | D'où il vient |
+|---|---|
+| Renouvellements | services actifs, au montant de leur dernier paiement et à leur rythme (mois entre ce paiement et l'échéance) ; jamais payé : le prix de l'offre liée au produit |
+| Factures attendues | factures ouvertes à leur date limite ; en retard : dans 30 jours ; plus de 60 jours de retard : pas comptées |
+| Charges | machines et charges récurrentes, le 1er du mois ; une échéance répétée « déjà prévue » donne sa vraie date |
+| Factures à payer | échéances saisies dans « À payer » |
+| Achats habituels | moyenne des trois derniers mois terminés, sans les achats prévus ni ceux d'une échéance |
+| Cotisations, CFE | mêmes règles que « À payer », avec les recettes prévues en plus |
+
+**Version prudente** : une part des services s'arrête chaque mois, mesurée sur les six derniers mois par la page Croissance (5 % tant
+qu'il n'y a pas deux mois à comparer), et les factures en retard ne rentrent pas. Aucun nouveau client n'est supposé.
+
+## 10. Contrôles de facturation
+
+**Comptabilité › Factures clients › Contrôles** compare les services, les factures ouvertes et le livre. Cairn signale, il ne corrige
+rien : la facturation reste la référence. API : `GET /api/v1/finance/checks`.
+
+| Code | Ce qui est signalé |
+|---|---|
+| F01 | service suspendu, alors qu'il a été payé et que son échéance est à venir |
+| F02 | service actif, échéance passée de plus de 7 jours, sans facture ouverte ni paiement depuis |
+| F03 | service actif, facture en retard de plus de 15 jours |
+| F04 | service actif depuis plus de 35 jours, jamais payé ni facturé |
+| F05 | deux paiements égaux du même service à 3 jours d'écart au plus, sans que l'échéance ait avancé des deux |
+| F06 | deux factures ouvertes de même montant pour la même échéance |
+| F07 | facture ouverte pour un service arrêté |
+| F08 | prix payé par mois à plus de 10 % de celui de l'offre liée au produit |
+
+Une source dont les services n'ont pas pu être lus n'est pas contrôlée ; sans ses impayés, seuls F01, F05 et F08 le sont. La page le dit.
+F04 se tait si le livre a commencé après le service, ou si le client a des paiements sans service indiqué.
+
+## 11. Résiliations et simulation
+
+**Clients › Résiliations** montre les services qui se sont arrêtés sur 6, 12 ou 24 mois : comment (résilié, non renouvelé, effacé), au bout
+de combien de temps, dans quelles offres, et ce qu'il reste des services commencés chaque mois. La page lit les relevés mensuels de
+Croissance. Un arrêt est donc connu au mois près, et les arrêts d'avant le premier relevé ne le sont pas. Le revenu perdu vient du dernier
+paiement connu ; il est réservé à la permission `finance`. La raison du client n'est pas connue.
+
+**Rentabilité et prix › Simulation** essaie un prix ou une promotion sur une offre, sans rien enregistrer. « Te laisse » : le prix moins les
+cotisations, les frais de paiement et le coût propre à l'offre, sans la machine ni les charges, qui ne changent pas avec un client de plus.
+
+| Résultat | Calcul |
+|---|---|
+| Clients que tu peux perdre, ou à gagner | nombre de clients pour lequel le nouveau prix laisse autant qu'aujourd'hui |
+| Coût de la remise | ce qu'un nouveau client laisse en moins pendant la promotion |
+| Nouveaux clients à gagner en plus | part à ajouter pour rembourser la remise, sur la durée moyenne d'un client (100 / perte par mois, 60 mois au plus) |
+| Mois par mois | clients actuels et nouveaux, moins la perte mensuelle, sur 12 mois |
+
+La perte mensuelle vient des relevés, les arrivées des trois derniers mois terminés. La réaction des clients au prix n'est jamais devinée :
+elle se saisit.
+
+## 12. Rentabilité par machine
+
+**Rentabilité et prix › Par machine** met en face ce que paient les services actifs d'une machine et ce qu'elle coûte, par mois. API :
+`GET /api/v1/finance/machines`.
+
+- Un service compte pour son dernier paiement, ramené au mois ; jamais payé, pour le prix de son offre.
+- Sa machine est celle de son serveur, par le node choisi dans les finances. Sans serveur relié (hébergement web), c'est celle de son offre.
+- Il te reste : ce revenu, moins les cotisations, les frais de paiement, le coût propre aux offres, la machine et sa part des charges
+  générales, partagées selon le coût de chaque machine. La CFE n'est pas comptée.
+- Clients à ajouter : combien de clients semblables à ceux déjà là il faut pour payer la machine.
+- « Même pleine, elle perd de l'argent » : aux prix d'aujourd'hui, toute sa mémoire vendue ne suffirait pas. Cairn ne le dit qu'à partir de
+  20 % de mémoire vendue, sans serveur illimité ni montant inconnu.
+- En ouvrant une machine : ses services, et ses douze derniers mois d'après le livre, où un paiement annuel compte dans son mois.
+
+**Besoins à venir**, dans Machines et place, dit quand il faudra une machine de plus : voir [PERFORMANCES.md](PERFORMANCES.md).
+
+## 13. Limites connues
 
 - Un remboursement partiel n'arrive pas tout seul : l'API de ClientXCMS ne donne pas les avoirs (vérifié dans le code de la version 2.17.2).
   Inscris-le avec « Rembourser », section 8.
@@ -189,7 +272,7 @@ Un avoir laissé sur le solde du client dans la boutique ne rend pas d'argent : 
 - Plafond micro (services) 83 600 € et franchise TVA services 37 500 € (seuil majoré 41 250 €),
   d'après economie.gouv.fr : valeurs à garder à jour dans `finance.json`.
 
-## 9. Hors périmètre
+## 14. Hors périmètre
 
 Émission de factures, TVA collectée et déclarations : ce sont les rôles de la facturation et
 de l'URSSAF. Les statuts au réel (EI, SASU, EURL) demandent un autre modèle de calcul et

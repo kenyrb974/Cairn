@@ -116,7 +116,7 @@ func (s *Server) readBoard(ctx context.Context, now time.Time) (*statusBoard, er
 	if err != nil {
 		return nil, err
 	}
-	b.States = status.Evaluate(b.Components, b.Notices, b.Inventory, now, s.statusMaxAge())
+	b.States = status.Evaluate(b.Components, b.Notices, b.Inventory, s.checkStates(), now, s.statusMaxAge())
 	for _, c := range b.Components {
 		b.Days[c.ID] = status.Days(periods, c.ID, statusDays, now, s.Loc)
 	}
@@ -186,7 +186,7 @@ func (s *Server) recordStatus(ctx context.Context) error {
 		return err
 	}
 	now := s.Now()
-	if err := status.Record(ctx, st, status.Evaluate(components, notices, inv, now, s.statusMaxAge()), now); err != nil {
+	if err := status.Record(ctx, st, status.Evaluate(components, notices, inv, s.checkStates(), now, s.statusMaxAge()), now); err != nil {
 		return err
 	}
 	return s.watchOutages(ctx, st, components, notices, now)

@@ -35,10 +35,22 @@ import (
 
 type Store struct {
 	client *mongo.Client
-	db     *mongo.Database
+	db     database
+	clear  bool // see leavesClear
 
 	inventory inventoryCache
 	ledger    ledgerCache
+}
+
+// database gives the collections of Cairn. With a prefix, it is a second,
+// complete Cairn in the same database: see trial.go.
+type database struct {
+	*mongo.Database
+	prefix string
+}
+
+func (d database) Collection(name string) *mongo.Collection {
+	return d.Database.Collection(d.prefix + name)
 }
 
 // Options for Open.
@@ -54,6 +66,9 @@ type Options struct {
 	// Restoring opens a database whose restore is not finished.
 	Restoring bool
 }
+
+// ErrAccountRights: the MongoDB account was made for an older version.
+var ErrAccountRights = errors.New("le compte MongoDB n'a pas tous les droits de cette version : relance deploy/mongo-console.js, voir docs/MONGODB.md")
 
 // firstTry is short: asking again costs nothing.
 const firstTry = 2 * time.Second
@@ -98,11 +113,12 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	if o.ConnectTimeout == 0 {
 		o.ConnectTimeout = 10 * time.Second
 	}
-	client, err := mongo.Connect(clientOptions(o))
+	co := clientOptions(o)
+	client, err := mongo.Connect(co)
 	if err != nil {
 		return nil, fmt.Errorf("mongo connect: %w", err)
 	}
-	s := &Store{client: client, db: client.Database(o.Database)}
+	s := &Store{client: client, db: database{Database: client.Database(o.Database)}, clear: leavesClear(co.Hosts, co.TLSConfig != nil)}
 	if err := firstPing(ctx, client, o.ConnectTimeout); err != nil {
 		_ = client.Disconnect(ctx)
 		return nil, fmt.Errorf("mongo ping: %w", err)
@@ -120,9 +136,21 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 		}
 		return s, nil
 	}
-	err = s.migrate(ctx)
+	if err := s.prepare(ctx, o.InventoryTTL); err != nil {
+		_ = client.Disconnect(ctx)
+		if hasCode(err, codeUnauthorized) {
+			return nil, fmt.Errorf("%w: %w", ErrAccountRights, err)
+		}
+		return nil, err
+	}
+	return s, nil
+}
+
+// prepare brings the database to this version: migrations, then indexes.
+func (s *Store) prepare(ctx context.Context, ttl time.Duration) error {
+	err := s.migrate(ctx)
 	if err == nil {
-		err = s.ensureIndexes(ctx, o.InventoryTTL)
+		err = s.ensureIndexes(ctx, ttl)
 	}
 	if err == nil {
 		err = s.ensureLedgerIndexes(ctx)
@@ -170,6 +198,9 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 		err = s.ensureGrowthIndexes(ctx)
 	}
 	if err == nil {
+		err = s.ensureRoomIndexes(ctx)
+	}
+	if err == nil {
 		err = s.ensureMetricsIndexes(ctx)
 	}
 	if err == nil {
@@ -187,11 +218,13 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	if err == nil {
 		err = s.ensureRunbookIndexes(ctx)
 	}
-	if err != nil {
-		_ = client.Disconnect(ctx)
-		return nil, err
+	if err == nil {
+		err = s.ensureRestoreTestIndexes(ctx)
 	}
-	return s, nil
+	if err == nil {
+		err = s.ensureSessionIndexes(ctx)
+	}
+	return err
 }
 
 func (s *Store) ensureIndexes(ctx context.Context, ttl time.Duration) error {
@@ -210,7 +243,7 @@ func (s *Store) ensureIndexes(ctx context.Context, ttl time.Duration) error {
 	if err != nil {
 		return fmt.Errorf("mongo index inventories: %w", err)
 	}
-	if _, err := s.db.Collection("audit").Indexes().CreateMany(ctx, []mongo.IndexModel{
+	if err := s.ensureKept(ctx, "audit", []mongo.IndexModel{
 		{Keys: bson.D{{Key: "time", Value: -1}, {Key: "_id", Value: -1}}},
 		{Keys: bson.D{{Key: "target", Value: 1}, {Key: "time", Value: -1}, {Key: "_id", Value: -1}}},
 	}); err != nil {

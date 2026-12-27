@@ -219,7 +219,7 @@ func (p *Plan) Apply(ctx context.Context, step func(string)) (*Result, error) {
 		if err != nil {
 			return nil, err
 		}
-		b, _, err := pl.Before.create(ctx, to, c, beforeTag)
+		b, _, _, err := pl.Before.create(ctx, to, c, beforeTag)
 		if err != nil {
 			return nil, fmt.Errorf("copie de sécurité impossible, rien n'a été restauré : %w", err)
 		}
@@ -279,32 +279,13 @@ func (p *Plan) Apply(ctx context.Context, step func(string)) (*Result, error) {
 	if err := pl.DB.DropStaged(ctx); err != nil {
 		return fail(err)
 	}
-	var batch [][]byte
-	var size int
-	var coll string
-	flush := func() error {
-		if len(batch) == 0 {
-			return nil
-		}
-		err := pl.DB.Stage(ctx, coll, batch)
-		batch, size = nil, 0
-		return err
-	}
+	b := batches{load: func(coll string, docs [][]byte) error { return pl.DB.Stage(ctx, coll, docs) }}
 	sum, err := walk(ctx, f, p.password, visitor{
-		doc: func(c string, doc []byte) error {
-			if c != coll || size+len(doc) > segmentSize || len(batch) == 1000 {
-				if err := flush(); err != nil {
-					return err
-				}
-				coll = c
-			}
-			batch, size = append(batch, doc), size+len(doc)
-			return nil
-		},
+		doc: b.add,
 		ext: func(name string, mode fs.FileMode, r io.Reader) error { return writeExt(extStage, name, mode, r) },
 	})
 	if err == nil {
-		err = flush()
+		err = b.flush()
 	}
 	if err != nil {
 		return fail(err)

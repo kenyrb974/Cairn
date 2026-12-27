@@ -256,3 +256,18 @@ func TestFailedReadingKeepsTheInvoices(t *testing.T) {
 		t.Errorf("after a failure: %+v, %v", got, errs)
 	}
 }
+
+func TestForgetGone(t *testing.T) {
+	ctx, st := context.Background(), &MemoryBills{}
+	for _, src := range []string{"x:y", "gone"} {
+		if err := st.SaveReceivables(ctx, Receivables{Source: src, Invoices: []OpenInvoice{{ExternalID: "1", Amount: 100}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := ForgetGone(ctx, st, []PaymentSource{unpaidFake{fail: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.Receivables(ctx); len(got) != 1 || got[0].Source != "x:y" {
+		t.Errorf("%+v", got)
+	}
+}

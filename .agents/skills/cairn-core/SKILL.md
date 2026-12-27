@@ -37,7 +37,7 @@ Compile avec `go build -o cairn ./cmd/cairn`, ou remplace `cairn` par `go run ./
 | Lit les vrais systèmes | `stats`, `inventory`, `drift`, `backups` |
 | Lit la base Cairn | `audit`, `finance ledger`, `finance report`, `finance dues`, `finance verify`, `token list`, `user list`, `extensions list`, `extensions info`, `extensions permissions`, `extensions logs` |
 | Écrit dans la base Cairn | `inventory -save`, `finance sync`, `finance add-receipt`, `finance add-purchase`, `finance cancel`, `user add`, `user roles`, `user passwd`, `user disable`, `user 2fa-off`, `token create`, `token revoke`, `tasks run` (selon la tâche), `web` (toutes les 15 min, sauf `-refresh 0`) |
-| Sauvegarde Cairn | `selfbackup create`, `list`, `verify` ; `extract` écrit les clés en clair |
+| Sauvegarde Cairn | `selfbackup create`, `list`, `verify` ; `test` écrit une copie provisoire dans la base, puis l'efface ; `extract` écrit les clés en clair |
 | **Remplace toute la base** | `selfbackup restore` : jamais sans accord explicite, jamais en tapant la confirmation à la place de la personne |
 | Interroge GitHub | `extensions updates`, `extensions update`, `extensions install github:…` |
 | **Change ou lance le code d'un tiers** | `extensions install`, `enable`, `restart`, `config`, `update`, `rollback`, `disable`, `revoke`, `uninstall` ; `web` lance celles qui sont approuvées |
@@ -71,7 +71,7 @@ Base `/api/v1`, en-tête `Authorization: Bearer cairn_…`. Contrat complet : `G
 - Il ne paie rien et ne se connecte à aucune banque : il enregistre les paiements et importe des relevés exportés à la main.
 - Il ne crée ni tunnel ni enregistrement DNS : la page Réseau et les comptes Cloudflare liés servent à lire. Seule la destination d'un enregistrement existant change, après un transfert confirmé.
 - La collecte ne touche à aucune sauvegarde de client : en créer une ou la remettre est une action, demandée par une personne.
-- La page de statut ne sonde pas les machines : son état vient de l'inventaire et des incidents déclarés (`docs/STATUS.md`).
+- La page de statut ne sonde pas les machines : son état vient de l'inventaire, des adresses surveillées (`internal/probe`) et des incidents déclarés (`docs/STATUS.md`).
 
 Pas encore codés : règle `D06`, commande `cairn check`, adaptateur IPAM externe, pare-feu, métriques Prometheus. Vérifie avec `grep` et
 `docs/ROADMAP.md` : cette liste peut avoir vieilli.

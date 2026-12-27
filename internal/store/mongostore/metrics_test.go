@@ -68,7 +68,7 @@ func TestMetrics(t *testing.T) {
 	// Measures of today: every one is kept.
 	for i := range 3 {
 		v := float64(i)
-		if err := s.SaveUsage(ctx, []metrics.Sample{{Ref: other, At: now.Add(time.Duration(i-3) * metrics.Every), CPU: &v}}); err != nil {
+		if err := s.SaveUsage(ctx, []metrics.Sample{{Ref: other, At: now.Add(time.Duration(i-3) * metrics.Every), CPU: &v, Power: &v, Checked: true, Faults: []core.Fault{{Kind: core.FaultFan, Part: "Fan 1"}}}}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
 	"time"
 
@@ -26,7 +27,7 @@ func agentCmd(fs *flag.FlagSet) func(Env) error {
 	tokenFile := fs.String("token-file", "", "file that holds the token of this machine (default: the variable CAIRN_AGENT_TOKEN)")
 	caFile := fs.String("ca-file", "", "certificate authority of the console, when it is a private one (default: CAIRN_AGENT_CA_FILE)")
 	show := fs.Bool("print", false, "show what would be sent, and send nothing")
-	unit := fs.Bool("unit", false, "print the systemd service of the agent, and do nothing else")
+	unit := fs.Bool("unit", false, "print the systemd service of the agent (on Windows, the script that installs it), and do nothing else")
 	smart := fs.Bool("smart", false, "ask the disks about their health with smartctl, as root, and leave the answer to the agent")
 	smartUnit := fs.Bool("smart-unit", false, "print the systemd service that runs -smart, and do nothing else")
 	smartTimer := fs.Bool("smart-timer", false, "print the systemd timer that starts it every hour, and do nothing else")
@@ -48,7 +49,11 @@ func agentCmd(fs *flag.FlagSet) func(Env) error {
 			return err
 		}
 		if *unit {
-			_, err := fmt.Fprint(env.Out, agent.Unit)
+			def := agent.Unit
+			if runtime.GOOS == "windows" {
+				def = agent.WindowsSetup
+			}
+			_, err := fmt.Fprint(env.Out, def)
 			return err
 		}
 		r, err := agent.NewReader(Version)
@@ -83,11 +88,16 @@ func agentCmd(fs *flag.FlagSet) func(Env) error {
 		if err != nil {
 			return err
 		}
+		run := func(ctx context.Context, logf func(string, ...any)) {
+			logf("cairn agent %s: reports to %s every minute", Version, strings.TrimRight(*console, "/"))
+			agent.Run(ctx, r, s, logf)
+		}
+		if done, err := asService(run); done {
+			return err
+		}
 		ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 		defer stop()
-		logger := log.New(env.Err, "", 0) // systemd adds the time
-		logger.Printf("cairn agent %s: reports to %s every minute", Version, strings.TrimRight(*console, "/"))
-		agent.Run(ctx, r, s, logger.Printf)
+		run(ctx, log.New(env.Err, "", 0).Printf) // systemd adds the time
 		return nil
 	}
 }

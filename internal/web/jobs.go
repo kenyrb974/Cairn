@@ -15,6 +15,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/jobs"
+	"github.com/kenyrb974/cairn/internal/selfbackup"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 )
@@ -27,6 +28,8 @@ const (
 	jobsShown = 100
 	jobImport = "finance.import"
 	jobBackup = "selfbackup"
+
+	jobRestoreTest = "selfbackup.test"
 
 	poolCopy = "copy" // whole servers, on the disks and the network of the panels
 )
@@ -63,6 +66,7 @@ func (s *Server) RegisterJobs() {
 	}
 	if s.SelfBackup != nil {
 		s.Jobs.Register(jobs.Kind{Name: jobBackup, Label: "Sauvegarde de Cairn", Perm: store.PermSettings, Pool: jobBackup, Plan: s.planBackup})
+		s.Jobs.Register(jobs.Kind{Name: jobRestoreTest, Label: "Essai de restauration de Cairn", Perm: store.PermSettings, Pool: jobBackup, Plan: s.planRestoreTest})
 	}
 }
 
@@ -74,9 +78,9 @@ func (s *Server) planImport(ctx context.Context, j store.Job) ([]jobs.Step, erro
 	if s.Operator == nil {
 		return nil, errNoOperator
 	}
-	sources := s.Operator.PaymentSources()
+	sources := s.paymentSources(ctx)
 	if len(sources) == 0 {
-		return nil, errors.New("aucune source de facturation (ClientXCMS, WHMCS) dans la configuration")
+		return nil, errors.New("aucune source de facturation : relie ClientXCMS ou WHMCS, ou une extension qui apporte ses factures")
 	}
 	set, err := s.settings()
 	if err != nil {
@@ -115,6 +119,24 @@ func (s *Server) planBackup(_ context.Context, j store.Job) ([]jobs.Step, error)
 	}}}, nil
 }
 
+func (s *Server) planRestoreTest(_ context.Context, j store.Job) ([]jobs.Step, error) {
+	return []jobs.Step{{Key: "test", Label: "Sauvegarde, restauration à l'essai, puis effacement", Alone: true, Run: func(ctx context.Context, p *jobs.Progress) error {
+		var done string
+		err := s.audited(ctx, j.By, "selfbackup.test", "cairn", "", func() error {
+			var err error
+			done, err = s.SelfBackup.Test(ctx, p.Set)
+			return err
+		})
+		if done != "" {
+			p.Note(done)
+		}
+		if err != nil && !errors.Is(err, selfbackup.ErrBusy) && !errors.Is(ctx.Err(), context.Canceled) {
+			s.Alerts.ActionFailed(context.WithoutCancel(ctx), j.By, "selfbackup.test", "cairn", err.Error())
+		}
+		return err
+	}}}, nil
+}
+
 // --- pages ------------------------------------------------------------------------------
 
 type jobRow struct {
@@ -143,7 +165,7 @@ func (s *Server) jobRow(j store.Job, v *viewer, lang string) (jobRow, bool) {
 		if v == nil || s.Running == nil || slices.ContainsFunc(j.Needs, func(p string) bool { return !v.CanRead(p) }) {
 			return jobRow{}, false
 		}
-		if j.Kind != extension.JobKindAction {
+		if j.Kind != extension.JobKindAction && j.Kind != extension.JobKindBackup {
 			row.Label = s.Running.JobTitle(j, lang)
 		}
 		row.CanAct = maySend(v, extension.Screen{Needs: j.Needs})
@@ -214,7 +236,7 @@ func (s *Server) JobLimits() map[string]int {
 		n = s.Settings.State().JobLimits.Copies
 	}
 	limits := extension.JobPools()
-	limits[poolCopy], limits[jobClientBackup] = n, n
+	limits[poolCopy], limits[jobClientBackup], limits[extension.JobKindBackup] = n, n, n
 	return limits
 }
 

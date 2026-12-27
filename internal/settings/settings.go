@@ -13,6 +13,7 @@ package settings
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -85,6 +86,8 @@ var (
 	ErrBucket      = UserError("Il manque le nom du bucket.")
 	ErrDir         = UserError("Ce dossier n'est pas dans la liste autorisée sur la machine de Cairn (variable CAIRN_BACKUP_DIRS).")
 	ErrFolder      = UserError("Il manque l'identifiant du dossier Google Drive.")
+	ErrDevices     = UserError("Liste d'appareils invalide : une adresse par ligne, sans https://, puis le nom de la machine si besoin. 60 lignes au plus.")
+	ErrSNMPShort   = UserError("En SNMP v3, chaque mot de passe a au moins 8 caractères.")
 	ErrDiscord     = UserError("Identifiants Discord invalides : colle les numéros du serveur et des catégories ou salons de tickets, pas leurs noms.")
 	ErrEvents      = UserError("Choisis au moins un type d'alerte.")
 	ErrChat        = UserError("Il manque l'identifiant de la conversation Telegram.")
@@ -114,6 +117,8 @@ type Channel struct {
 
 // State is the effective configuration. It is never changed once built.
 type State struct {
+	mark string // of what was read, see markOf
+
 	Sources  []Source
 	Channels []Channel
 
@@ -148,6 +153,7 @@ type State struct {
 	UsageLimits     metrics.Limits // when a machine is to be watched
 	UsageLimitsMeta store.Setting
 	OwnLimits       map[string]OwnLimits // of some machines, by reference
+	Checks          []Check              // addresses to look at, by name
 	JobLimits       JobLimits            // operations at once
 	JobLimitsMeta   store.Setting
 	Players         Players // counted on the game servers
@@ -247,6 +253,46 @@ func (m *Manager) reload(ctx context.Context) error {
 	return nil
 }
 
+// markOf changes with any setting, whoever wrote it.
+func markOf(list []store.Setting) string {
+	h := sha256.New()
+	for _, v := range list {
+		fmt.Fprintf(h, "%q %d %d %q %q\n", v.Key, v.Version, v.UpdatedAt.UnixNano(), v.Value, v.Sealed)
+	}
+	return string(h.Sum(nil))
+}
+
+// Follow applies what another Cairn, or a command, wrote in the database,
+// and tells each change and failure.
+func (m *Manager) Follow(ctx context.Context, every time.Duration, tell func(error)) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if changed, err := m.CatchUp(ctx); ctx.Err() == nil && (changed || err != nil) {
+			tell(err)
+		}
+	}
+}
+
+// CatchUp reads the settings again if they changed.
+func (m *Manager) CatchUp(ctx context.Context) (changed bool, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	list, err := m.Store.Settings(ctx)
+	if err != nil {
+		return false, err
+	}
+	if st := m.state.Load(); st != nil && st.mark == markOf(list) {
+		return false, nil
+	}
+	return true, m.reload(ctx)
+}
+
 type secrets map[string]string
 
 func (s secrets) get(k string) string { return s[k] }
@@ -275,7 +321,7 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 	for _, v := range list {
 		set[v.Key] = v
 	}
-	st := &State{RepeatOrigin: Default, RepeatEvery: 6 * time.Hour, Repeat: "6h"}
+	st := &State{mark: markOf(list), RepeatOrigin: Default, RepeatEvery: 6 * time.Hour, Repeat: "6h"}
 	bad := func(what string, err error) {
 		st.Problems = append(st.Problems, what+" : "+err.Error())
 	}
@@ -394,6 +440,7 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 	st.manual(list, bad)
 	st.selfBackup(set, bad)
 	st.usageLimits(list, set, bad)
+	st.checks(list, bad)
 	st.jobLimits(set, bad)
 	st.players(set, bad)
 	st.menu(set, bad)

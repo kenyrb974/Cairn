@@ -33,6 +33,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/oidc"
+	"github.com/kenyrb974/cairn/internal/probe"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/selfbackup"
 	"github.com/kenyrb974/cairn/internal/settings"
@@ -53,6 +54,8 @@ type Server struct {
 	Loc          *time.Location
 	Now          func() time.Time
 	Version      string
+	Account      *store.AccountRights // nil: unknown
+	Active       func() bool          // the background work is done here, see /activez
 	// Operator reaches the live sources. Nil: the console only reads what
 	// is stored, and the actions that need the sources are unavailable.
 	Operator Operator
@@ -132,6 +135,11 @@ type Server struct {
 	// is being stopped. Nil: never.
 	Base context.Context
 
+	// Prober looks at the addresses to watch. Nil: over the network.
+	Prober     probe.Prober
+	checksOnce sync.Once
+	checker    *probe.Runner
+
 	watchOnce sync.Once
 	watcher   *metrics.Watcher
 	listening time.Time // when AlertUsage first looked at the agents
@@ -173,6 +181,7 @@ func (s *Server) take() func(context.Context, ...string) (func(), error) {
 
 // Handler builds the HTTP handler. It fails if a template does not parse.
 func (s *Server) Handler() (http.Handler, error) {
+	s.sessions.store, _ = s.Store.(store.ConsoleSessionStore)
 	if s.Loc == nil {
 		s.Loc = time.UTC
 	}
@@ -284,6 +293,9 @@ func (s *Server) Handler() (http.Handler, error) {
 	s.billRoutes(mux) // à payer, impayés, règlements
 	s.bankRoutes(mux)
 	s.pricingRoutes(mux) // offres et prix, cotisations
+	s.cashRoutes(mux)    // trésorerie, contrôles
+	s.churnRoutes(mux)   // résiliations, simulation
+	s.needsRoutes(mux)   // rentabilité par machine, besoins en matériel
 	mux.HandleFunc("POST /facturation/import", s.writer(fin, s.syncPayments))
 
 	// Infra.
@@ -317,6 +329,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /reseau/cloudflare/{name}/retirer", s.writer(netw, s.cloudflareUnlink))
 
 	s.addressRoutes(mux)
+	s.checkRoutes(mux)
 
 	// Système.
 	mux.HandleFunc("GET /systeme/journal", s.space(store.PermAudit, s.audit))
@@ -377,6 +390,16 @@ func (s *Server) Handler() (http.Handler, error) {
 				http.Error(w, "store unavailable", http.StatusServiceUnavailable)
 				return
 			}
+		}
+		w.Write([]byte("ok\n"))
+	})
+	// /activez: this Cairn does the background work. A load balancer sends
+	// visitors here first, because extensions only run on this one.
+	root.HandleFunc("GET /activez", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		if s.Active != nil && !s.Active() {
+			http.Error(w, "standby", http.StatusServiceUnavailable)
+			return
 		}
 		w.Write([]byte("ok\n"))
 	})

@@ -28,6 +28,8 @@ type Adapter struct {
 	name    string
 	baseURL string
 	http    *httpx.Client
+
+	customers httpx.Kept[customer]
 }
 
 func New(name, baseURL, token string) *Adapter {
@@ -96,23 +98,52 @@ type service struct {
 func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 	p := &core.Partial{}
 
-	customers, err := fetchAll[customer](ctx, a, "/api/application/customers", nil)
+	customers, kept, err := a.allCustomers(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("customers: %w", err)
 	}
+
+	services, err := fetchAll[service](ctx, a, "/api/application/services", url.Values{"include": {"customer"}})
+	if err != nil {
+		return nil, fmt.Errorf("services: %w", err)
+	}
+	known := make(map[int]customer, len(customers))
+	for _, c := range customers {
+		known[c.ID] = c
+	}
+	if kept {
+		for _, s := range services {
+			// One gone and one new leave the same number.
+			if _, ok := known[s.CustomerID]; !ok && s.CustomerID > 0 {
+				a.customers.Forget()
+				if customers, _, err = a.allCustomers(ctx); err != nil {
+					return nil, fmt.Errorf("customers: %w", err)
+				}
+				clear(known)
+				for _, c := range customers {
+					known[c.ID] = c
+				}
+				break
+			}
+		}
+	}
+	for _, s := range services {
+		// A service comes with its customer as it is now.
+		if c := s.Customer; c != nil && c.ID == s.CustomerID && c.Email != "" {
+			if _, ok := known[c.ID]; ok {
+				known[c.ID] = *c
+			}
+		}
+	}
 	emails := make(map[int]string, len(customers))
 	for _, c := range customers {
+		c = known[c.ID]
 		emails[c.ID] = c.Email
 		p.Customers = append(p.Customers, core.Customer{
 			Ref:   a.ref(c.ID),
 			Email: c.Email,
 			Name:  strings.TrimSpace(c.Firstname + " " + c.Lastname),
 		})
-	}
-
-	services, err := fetchAll[service](ctx, a, "/api/application/services", url.Values{"include": {"customer"}})
-	if err != nil {
-		return nil, fmt.Errorf("services: %w", err)
 	}
 	for _, s := range services {
 		cs, err := a.toService(s, emails)
@@ -122,6 +153,15 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 		p.Services = append(p.Services, cs)
 	}
 	return p, nil
+}
+
+func (a *Adapter) allCustomers(ctx context.Context) ([]customer, bool, error) {
+	const path = "/api/application/customers"
+	return a.customers.Get(ctx, func(ctx context.Context) (int, error) {
+		var pg page[customer]
+		err := a.http.GetJSON(ctx, a.baseURL+path+"?per_page=1&page=1", &pg)
+		return pg.Meta.Total, err
+	}, func(ctx context.Context) ([]customer, error) { return fetchAll[customer](ctx, a, path, nil) })
 }
 
 func (a *Adapter) ref(id int) core.SourceRef {

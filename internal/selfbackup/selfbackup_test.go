@@ -167,7 +167,7 @@ func TestFolder(t *testing.T) {
 	stranger := filepath.Join(f.Dir, "cairn-perso.cairnbak")
 	_ = os.WriteFile(stranger, nil, 0o600)
 	now = now.Add(time.Hour)
-	if _, _, err := f.create(ctx, recipient, c, beforeTag); err != nil {
+	if _, _, _, err := f.create(ctx, recipient, c, beforeTag); err != nil {
 		t.Fatal(err)
 	}
 	for range 4 {

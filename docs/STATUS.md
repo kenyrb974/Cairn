@@ -19,13 +19,31 @@ dans Communication › Page de statut. Publiée, elle se lit sans compte ; le re
 | Node de panel | sa VM Proxmox est en marche | sa VM est arrêtée | aucune VM à son nom (même règle que D10) |
 | VM ou conteneur | en marche | arrêté ou en pause | absent de l'inventaire |
 | Tunnel Cloudflare | `healthy` | `down` (`degraded` : perturbé) | `inactive` |
+| Adresse surveillée | elle répond comme attendu (plus lente que ta limite : perturbé) | deux échecs de suite | Cairn est arrêté, ou n'a plus Internet |
 | Rien | par défaut | selon les incidents déclarés | |
 
 Dans le doute, l'état est « non mesuré », jamais « en panne » ni « opérationnel ». C'est aussi le cas quand
 l'inventaire est trop vieux : plus de 3 fois l'intervalle de `-refresh` (10 minutes au moins), ou plus d'une heure sans `-refresh`.
 
 Cairn n'interroge pas les nodes directement : une VM en marche dont Wings est planté reste « opérationnelle ».
-Déclare alors un incident. Pour une sonde externe, voir Uptime Kuma ou Blackbox Exporter dans le README.
+Déclare alors un incident, ou fais vérifier au composant une adresse surveillée, qui est contactée pour de vrai.
+
+## Adresses surveillées
+
+Réseau › Domaines, onglet « Surveillance » : Cairn contacte chaque minute les adresses que tu choisis (200 au plus) et prévient quand elles ne répondent plus.
+
+| Type | Ce qui est vérifié |
+|---|---|
+| Page web (HTTP) | la page finit sur un code de réussite, ou sur le code que tu écris ; le certificat est valable ; le texte attendu y est (dans le premier Mio) |
+| Port (TCP) | la connexion s'ouvre. Rien n'est envoyé |
+| Nom (DNS) | A, AAAA, MX, TXT ou NS : il y a une réponse, et la tienne en fait partie si tu l'écris. Tu peux choisir le serveur DNS |
+
+- **Deux échecs de suite** font une panne : l'alerte « Adresse surveillée en panne » part une à deux minutes après la coupure. Un canal créé avant cette version doit cocher cet événement.
+  Rien ne part pendant une maintenance d'un composant qui vérifie cette adresse. Une adresse seulement lente est « perturbée », sans alerte.
+- **D'où** : de la machine de Cairn. Installé chez toi, il ne voit pas une coupure entre Internet et chez toi : garde un service extérieur pour ça.
+- **Cairn coupé d'Internet** : quand plus aucune adresse d'Internet ne répond, Cairn essaie d'ouvrir une connexion vers trois serveurs publics (1.1.1.1, 8.8.8.8 et 9.9.9.9, port 443). Si aucun ne répond, l'état est « non mesuré », pas « en panne ».
+- **Qui** : seul un compte qui peut changer les réglages choisit les adresses, car une vérification dit si un port de ton réseau est ouvert. Tout compte qui voit le réseau lit les résultats.
+- Pas de port UDP (Minecraft Bedrock, certains jeux) : sans parler la langue du jeu, un silence ne dit rien.
 
 ## Disponibilité
 

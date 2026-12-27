@@ -37,6 +37,27 @@ func shop() *protocol.Collected {
 	return c
 }
 
+// invoices has two pages of paid ones. Bob left, the list no longer has him.
+func invoices(_ context.Context, _ *sdk.Cairn, p protocol.InvoicesParams) (*protocol.Invoices, error) {
+	at := time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)
+	inv := func(id, status string) protocol.Invoice {
+		return protocol.Invoice{ID: id, Reference: "F-" + id, CustomerID: "c1", Services: []string{"1"}, AmountCents: 1250, Currency: "EUR", Status: status, Method: "card"}
+	}
+	switch {
+	case p.Status == protocol.InvoicesOpen:
+		i := inv("13", "open")
+		i.DueAt = at.AddDate(0, 1, 0)
+		return &protocol.Invoices{Invoices: []protocol.Invoice{i}}, nil
+	case p.Page == 1:
+		i := inv("11", "paid")
+		i.PaidAt = at
+		return &protocol.Invoices{Invoices: []protocol.Invoice{i}, More: true}, nil
+	}
+	i := inv("12", "refunded")
+	i.PaidAt, i.RefundedAt, i.CustomerID, i.Customer, i.Services = at, at.AddDate(0, 0, 2), "c0", "Bob\nOld", nil
+	return &protocol.Invoices{Invoices: []protocol.Invoice{i}}, nil
+}
+
 func setStatus(to string) func(context.Context, *sdk.Cairn, string) error {
 	return func(_ context.Context, _ *sdk.Cairn, service string) error {
 		if service == "3" {
@@ -50,6 +71,7 @@ func setStatus(to string) func(context.Context, *sdk.Cairn, string) error {
 }
 
 func init() {
+	connector.Invoices = invoices
 	connector.Suspend, connector.Unsuspend = setStatus("suspended"), setStatus("active")
 	connector.Service = func(_ context.Context, _ *sdk.Cairn, service string) (string, error) {
 		books.Lock()

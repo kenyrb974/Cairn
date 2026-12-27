@@ -19,17 +19,22 @@ import (
 	"github.com/kenyrb974/cairn/internal/drift"
 	"github.com/kenyrb974/cairn/internal/expiry"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/httpx"
 	"github.com/kenyrb974/cairn/internal/overdue"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
 // Deps is what the built-in tasks need from the rest of Cairn.
 type Deps struct {
-	Store          store.Store
-	Collect        func(ctx context.Context) *core.Inventory // reads every source
-	Resolve        action.Resolver
-	PaymentSources []finance.PaymentSource
-	FinancePath    string // finance.json
+	Store   store.Store
+	Collect func(ctx context.Context) *core.Inventory // reads every source
+	Resolve action.Resolver
+	// PaymentSources is asked at each run: an extension may come or go.
+	PaymentSources func() []finance.PaymentSource
+	// AllSources: PaymentSources knows the extensions too, so a source it
+	// leaves out is gone.
+	AllSources  bool
+	FinancePath string // finance.json
 	// Finance replaces FinancePath (settings of the console). Its error is
 	// os.ErrNotExist when there are none.
 	Finance   func() (*finance.Settings, error)
@@ -43,10 +48,12 @@ type Deps struct {
 	OneShot bool
 	// SelfBackup saves Cairn itself (nil: this process cannot).
 	SelfBackup func(ctx context.Context) (string, error)
-	Expiry     expiry.Prober                                                          // reads the expiry dates; nil: the real registries and servers
-	Settle     time.Duration                                                          // wait before checking that a panel followed
-	Take       func(ctx context.Context, names ...string) (release func(), err error) // reserves a server, see action.Runner
-	Now        func() time.Time
+	// RestoreTest saves Cairn, then restores it for a try (nil: it cannot).
+	RestoreTest func(ctx context.Context) (string, error)
+	Expiry      expiry.Prober                                                          // reads the expiry dates; nil: the real registries and servers
+	Settle      time.Duration                                                          // wait before checking that a panel followed
+	Take        func(ctx context.Context, names ...string) (release func(), err error) // reserves a server, see action.Runner
+	Now         func() time.Time
 }
 
 func (d Deps) finance() (*finance.Settings, error) {
@@ -144,6 +151,7 @@ func Build(c *Config, d Deps) ([]Task, error) {
 		NameWeeklyReport: b.weeklyReport,
 		NameDuesReminder: b.duesReminder,
 		NameSelfBackup:   b.selfBackup,
+		NameRestoreTest:  b.restoreTest,
 	}
 	if c.Expiry != nil {
 		opts := c.Expiry.Options
@@ -184,7 +192,7 @@ func (b builder) collectAndSave(ctx context.Context) (*core.Inventory, error) {
 }
 
 func (b builder) inventory(ctx context.Context) (string, error) {
-	inv, err := b.collectAndSave(ctx)
+	inv, err := b.collectAndSave(httpx.Routine(ctx))
 	if err != nil {
 		return "", err
 	}
@@ -200,21 +208,31 @@ func (b builder) financeSync(ctx context.Context) (string, error) {
 	if !ok {
 		return "", errors.New("this store cannot hold the ledger")
 	}
-	if len(b.d.PaymentSources) == 0 {
-		return "", errors.New("no billing source (clientxcms, whmcs) in the configuration")
+	var sources []finance.PaymentSource
+	if b.d.PaymentSources != nil {
+		sources = b.d.PaymentSources()
+	}
+	bs, hasBills := b.d.Store.(finance.BillStore)
+	if hasBills && b.d.AllSources {
+		if err := finance.ForgetGone(ctx, bs, sources); err != nil {
+			return "", err
+		}
+	}
+	if len(sources) == 0 {
+		return "", errors.New("no billing source (clientxcms, whmcs, or an extension that gives its invoices)")
 	}
 	l := &finance.Ledger{Store: ls, Now: b.d.Now, Actor: Actor}
 	inv := b.d.Collect(ctx)
 	var parts []string
 	var errs []error
-	for _, r := range finance.Sync(ctx, l, b.d.PaymentSources, inv, settings, time.Time{}, b.loc) {
+	for _, r := range finance.Sync(ctx, l, sources, inv, settings, time.Time{}, b.loc) {
 		parts = append(parts, fmt.Sprintf("%s %d ajoutée(s), %d déjà inscrite(s), %d à 0 € ignorée(s)", r.Source, r.Added, r.Skipped, r.Zero))
 		if r.Err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", r.Source, r.Err))
 		}
 	}
-	if bs, ok := b.d.Store.(finance.BillStore); ok {
-		for src, err := range finance.SyncUnpaid(ctx, bs, b.d.PaymentSources, b.d.Now(), b.loc) {
+	if hasBills {
+		for src, err := range finance.SyncUnpaid(ctx, bs, sources, b.d.Now(), b.loc) {
 			errs = append(errs, fmt.Errorf("%s, impayés : %w", src, err))
 		}
 	}
@@ -334,6 +352,13 @@ func (b builder) selfBackup(ctx context.Context) (string, error) {
 		return "", errors.New("la base de ce Cairn ne sait pas être sauvegardée ainsi")
 	}
 	return b.d.SelfBackup(ctx)
+}
+
+func (b builder) restoreTest(ctx context.Context) (string, error) {
+	if b.d.RestoreTest == nil {
+		return "", errors.New("la base de ce Cairn ne permet pas d'essayer une restauration")
+	}
+	return b.d.RestoreTest(ctx)
 }
 
 func (b builder) driftReport(ctx context.Context) (string, error) {

@@ -45,6 +45,7 @@ func (s *Server) funcs() template.FuncMap {
 		"rate":        rateLabel,
 		"rates":       ratesLabel,
 		"missing":     missingLabel,
+		"move":        moveLabel,
 		"sizeGB":      func(f float64) string { return percentText(f) + " Go" },
 		"icon":        icon,
 		"asset":       static.URL,
@@ -53,6 +54,8 @@ func (s *Server) funcs() template.FuncMap {
 		"pathEsc":     url.PathEscape,
 		"machineType": machineTypeLabel,
 		"celsius":     celsius,
+		"watts":       func(v *float64) string { return wattsText(*v) },
+		"fault":       faultLabel,
 		"count": func(v *float64) string {
 			if v == nil {
 				return "—"
@@ -163,7 +166,7 @@ func (s *Server) funcsFor(lang string) template.FuncMap {
 		return m
 	}
 	m["tr"] = c.value
-	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "byteRate", "stateLabel", "lasting", "verdict", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "powerLabel", "machineType", "hostMethod", "problemLabel", "lineText", "stay", "missing", "rates", "sizeGB"} {
+	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "byteRate", "stateLabel", "lasting", "verdict", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "powerLabel", "machineType", "fault", "hostMethod", "problemLabel", "lineText", "stay", "missing", "rates", "sizeGB", "move"} {
 		if fn, ok := m[name]; ok {
 			m[name] = translated(fn, c)
 		}
@@ -273,6 +276,10 @@ var systemNames = map[string]string{
 	"ovh":                 "OVHcloud",
 	"powerdns":            "PowerDNS",
 	"loki":                "Loki",
+	"prometheus":          "Prometheus",
+	"redfish":             "Redfish",
+	"ipmi":                "IPMI",
+	"snmp":                "SNMP",
 	"plesk":               "Plesk",
 	"cpanel":              "cPanel",
 	"directadmin":         "DirectAdmin",
@@ -309,6 +316,8 @@ func kindLabel(k core.Kind) string {
 		return "Support"
 	case core.KindLogs:
 		return "Logs"
+	case core.KindMetrics:
+		return "Mesures"
 	case core.KindManual:
 		return "Saisie dans Cairn"
 	}

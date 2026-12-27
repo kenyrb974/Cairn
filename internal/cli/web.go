@@ -135,6 +135,13 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		runs, _ := st.(store.TaskRunStore)
 		sched := &tasks.Scheduler{Store: st, Lock: busy, Timeout: 10 * time.Minute, Logf: logf, Alerts: alerts, Runs: runs}
 		saver := sess.selfBackupService(env, st, selfBackupFlags{config: f.config, finance: *financePath, tasks: cmp.Or(*tasksFile, defaultTasks)})
+		var ext *extension.Supervisor // set below, before anything reads a source
+		sess.books = func() []finance.PaymentSource {
+			if ext == nil {
+				return nil
+			}
+			return ext.Books()
+		}
 		apply := func(_ context.Context, state *settings.State) error {
 			sess.apply(state)
 			c := state.AlertConfig()
@@ -145,6 +152,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			deps := sessionDeps(sess, st, alerts, *financePath, 3*time.Second)
 			if saver != nil {
 				deps.SelfBackup = saver.Run
+				deps.RestoreTest = func(ctx context.Context) (string, error) { return saver.Test(ctx, nil) }
 			}
 			list, err := tasks.Build(state.Tasks, deps)
 			if err != nil {
@@ -172,7 +180,6 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			logf("secrets de double authentification laissés en clair dans MongoDB : %v", err)
 		}
 		cancelSeal()
-		var ext *extension.Supervisor
 		if es, ok := st.(extension.Store); ok {
 			srv.Extensions = sess.extensionAdmin(es, env)
 			ext = &extension.Supervisor{Store: es, Dir: srv.Extensions.Dir, Version: Version, Secrets: srv.Extensions.Secrets,
@@ -208,22 +215,40 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		if err := checkListen(*listen, useTLS || *tlsProxy, hasAccounts); err != nil {
 			return err
 		}
+		srv.Account = accountRights(st, logf)
+		turn := newDuty(st, logf)
+		srv.Active = turn.Active
 		h, err := srv.Handler()
 		if err != nil {
 			return err
 		}
 
-		defer keepBeat(st, logf)()
-		turn := newDuty(st, logf)
+		defer keepBeat(st, turn, logf)()
 		defer turn.release() // the loops below have ended
 		ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 		defer stop()
 		var loops sync.WaitGroup
 		loops.Go(func() {
+			sess.settings.Follow(ctx, followEvery, func(err error) {
+				if err != nil {
+					logf("réglages : changements non lus : %v", err)
+					return
+				}
+				logf("réglages : changement fait ailleurs, appliqué ici")
+			})
+		})
+		loops.Go(func() {
 			if !turn.take(ctx) {
 				return
 			}
 			loops.Go(func() { turn.keep(ctx) })
+			// What was set on the other one a moment ago counts here too.
+			if _, err := sess.settings.CatchUp(ctx); err != nil && ctx.Err() == nil {
+				logf("réglages : changements non lus : %v", err)
+			}
+			if turn.after != "" && turn.after != turn.host {
+				srv.Alerts.Takeover(ctx, turn.after, turn.host)
+			}
 			reportInterrupted(st, srv.Alerts, logf)
 			if ps, ok := st.(interface{ PublishPortal(context.Context) error }); ok { // an update may change what the portal reads
 				if err := ps.PublishPortal(ctx); err != nil && ctx.Err() == nil {
@@ -231,6 +256,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 				}
 			}
 			loops.Go(func() { srv.WatchStatus(ctx) }) // availability shown on the status page
+			loops.Go(func() { srv.WatchChecks(ctx) })
 			loops.Go(func() { srv.WatchGrowth(ctx) })
 			if ms, ok := st.(metrics.Store); ok {
 				players := srv.PlayerMeter()
@@ -242,6 +268,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 					if m := srv.AgentMeter(); m != nil {
 						all["agents (machines)"] = m
 					}
+					maps.Copy(all, srv.PlaceMeters(all))
 					all["joueurs (serveurs de jeux)"] = players
 					return all
 				}, Now: time.Now, Logf: logf, After: func(ctx context.Context) {
@@ -339,6 +366,37 @@ const (
 	stopMax   = 60 * time.Second
 )
 
+// accountRights says what is weak in the MongoDB account. Nothing stops
+// Cairn: an installation that worked goes on.
+func accountRights(st store.Store, logf func(string, ...any)) *store.AccountRights {
+	m, ok := st.(interface {
+		AccountRights(context.Context) (store.AccountRights, error)
+	})
+	if !ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	r, err := m.AccountRights(ctx)
+	if err != nil { // some hosted databases do not answer
+		logf("droits du compte MongoDB non lus : %v", err)
+		return nil
+	}
+	if r.Open {
+		logf("MongoDB ne contrôle pas les mots de passe : voir docs/MONGODB.md")
+	}
+	if r.Clear {
+		logf("la connexion à MongoDB part vers une autre machine sans chiffrement : voir docs/MONGODB.md")
+	}
+	if n := len(r.Missing); n > 0 {
+		logf("il manque %d droit(s) au compte MongoDB (%s) : relance deploy/mongo-console.js", n, strings.Join(r.Missing[:min(3, n)], ", "))
+	}
+	return &r
+}
+
+// followEvery is how long a setting changed on another Cairn may wait.
+const followEvery = 15 * time.Second
+
 // reportInterrupted tells which actions a brutal stop left without a result.
 func reportInterrupted(st store.Store, alerts *alert.Monitor, logf func(string, ...any)) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -433,6 +491,8 @@ func (o liveOperator) TicketReaders() []core.TicketReader {
 	return out
 }
 
+// PaymentSources are the billing systems, then the extensions that give
+// invoices.
 func (o liveOperator) PaymentSources() []finance.PaymentSource {
 	var out []finance.PaymentSource
 	live := o.s.sources()
@@ -441,6 +501,9 @@ func (o liveOperator) PaymentSources() []finance.PaymentSource {
 		if ps, ok := c.(finance.PaymentSource); ok {
 			out = append(out, ps)
 		}
+	}
+	if o.s.books != nil {
+		out = append(out, o.s.books()...)
 	}
 	return out
 }

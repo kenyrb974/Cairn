@@ -86,6 +86,7 @@ func (f *tasksFlags) scheduler(ctx context.Context, env Env, cfg *tasks.Config, 
 	deps.OneShot = oneShot
 	if saver := s.selfBackupService(env, st, selfBackupFlags{config: f.config, finance: f.settings, tasks: f.tasks}); saver != nil {
 		deps.SelfBackup = saver.Run
+		deps.RestoreTest = func(ctx context.Context) (string, error) { return saver.Test(ctx, nil) }
 	}
 	list, err := tasks.Build(cfg, deps)
 	if err != nil {
@@ -118,7 +119,7 @@ const defaultTasks = "tasks.json"
 func sessionDeps(s *session, st store.Store, alerts *alert.Monitor, financePath string, settle time.Duration) tasks.Deps {
 	op := liveOperator{s}
 	d := tasks.Deps{
-		Store: st, Collect: op.Collect, Resolve: op.Adapter, PaymentSources: op.PaymentSources(),
+		Store: st, Collect: op.Collect, Resolve: op.Adapter, PaymentSources: op.PaymentSources, AllSources: s.books != nil,
 		FinancePath: financePath, Settle: settle, Take: sharedKeys(st, log.Printf).Take, Alerts: alerts,
 	}
 	if s.settings != nil {
@@ -181,7 +182,7 @@ func tasksList(fs *flag.FlagSet) func(Env) error {
 func tasksRun(fs *flag.FlagSet) func(Env) error {
 	var f tasksFlags
 	f.bind(fs)
-	name := fs.String("name", "", "task to run: inventory, finance_sync, drift_report, weekly_report, dues_reminder, expiry, self_backup, overdue (required)")
+	name := fs.String("name", "", "task to run: inventory, finance_sync, drift_report, weekly_report, dues_reminder, expiry, self_backup, restore_test, overdue (required)")
 	simulate := fs.Bool("simulate", false, "overdue: report what would be suspended, whatever the mode in tasks.json")
 	return func(env Env) error {
 		if *name == "" {
@@ -207,7 +208,7 @@ func tasksRun(fs *flag.FlagSet) func(Env) error {
 		if err != nil {
 			return err
 		}
-		if *name != tasks.NameInventory && *name != tasks.NameFinanceSync && *name != tasks.NameSelfBackup {
+		if *name != tasks.NameInventory && *name != tasks.NameFinanceSync && *name != tasks.NameSelfBackup && *name != tasks.NameRestoreTest {
 			if cfg != nil {
 				fmt.Fprintf(env.Out, "Rapport écrit dans %s\n", cfg.ReportsDir)
 			} else {
@@ -240,8 +241,8 @@ func tasksServe(fs *flag.FlagSet) func(Env) error {
 		if len(s.Tasks) == 0 {
 			return fmt.Errorf("no enabled task in %s", f.tasks)
 		}
-		defer keepBeat(st, s.Logf)()
 		turn := newDuty(st, s.Logf)
+		defer keepBeat(st, turn, s.Logf)()
 		defer turn.release()
 		if !turn.take(ctx) {
 			return nil
