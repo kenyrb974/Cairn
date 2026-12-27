@@ -364,7 +364,7 @@ de `cairn portal` le dit. Les demandes, les cessions et les formulaires d'extens
 de les permettre.
 
 **Revenir en arrière** : relance le `deploy/mongo-portal.js` de la version que tu remets, avant de la démarrer. Restaurer une sauvegarde ne
-change pas ces droits, et une version publiée après la v0.1.0, ouverte au réseau, refuse de démarrer si le compte en a plus qu'elle n'en connaît. Aucune donnée n'est perdue.
+change pas ces droits, et une version publiée après la v0.1.0, ouverte au réseau, refuse de démarrer si le compte en a plus qu'elle n'en connaît. Depuis la v0.2.0, une collection `portal_…` ajoutée par une version plus récente ne la bloque plus. Aucune donnée n'est perdue.
 
 ## Isolation
 
