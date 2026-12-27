@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"reflect"
@@ -777,7 +778,11 @@ func TestPortalReach(t *testing.T) {
 		t.Errorf("no account: %+v, %v", r, err)
 	}
 	narrow := bson.A{}
-	for coll, actions := range portalRights {
+	for _, coll := range append([]string{"portal_usage"}, slices.Sorted(maps.Keys(portalRights))...) {
+		if len(narrow) > 0 && coll == "portal_usage" {
+			continue
+		}
+		actions := portalRights[coll]
 		narrow = append(narrow, bson.D{{Key: "resource", Value: bson.D{{Key: "db", Value: name}, {Key: "collection", Value: coll}}}, {Key: "actions", Value: actions}})
 	}
 	on := func(coll, action string) bson.D {
@@ -785,6 +790,7 @@ func TestPortalReach(t *testing.T) {
 	}
 	for i, tc := range []struct {
 		what  string
+		less  bool // without portal_usage, the first
 		more  bson.A
 		roles bson.A
 		want  Reach
@@ -792,13 +798,18 @@ func TestPortalReach(t *testing.T) {
 		{what: "as the script makes it"},
 		{what: "as an older script", more: bson.A{on("inventories", "find")}, want: Reach{Inventories: true}},
 		{what: "one more collection", more: bson.A{on("ledger", "find")}, want: Reach{Extra: []string{"find on ledger"}}},
+		{what: "before a right was added", less: true, want: Reach{Missing: []string{"find on portal_usage"}}},
+		{what: "a newer script", more: bson.A{on("portal_of_later", "find")}},
 		{what: "one more action", more: bson.A{on("audit", "find")}, want: Reach{Extra: []string{"find on audit"}}},
 		{what: "another database", roles: bson.A{bson.D{{Key: "role", Value: "read"}, {Key: "db", Value: "other"}}}},
 		{what: "read and write", roles: bson.A{"readWrite"}},
 		{what: "administrator", roles: bson.A{bson.D{{Key: "role", Value: "root"}, {Key: "db", Value: "admin"}}}},
 	} {
-		id := fmt.Sprint("u", i)
-		if err := s.db.RunCommand(ctx, bson.D{{Key: "createRole", Value: id}, {Key: "privileges", Value: append(slices.Clone(narrow), tc.more...)}, {Key: "roles", Value: bson.A{}}}).Err(); err != nil {
+		id, rights := fmt.Sprint("u", i), narrow
+		if tc.less {
+			rights = rights[1:]
+		}
+		if err := s.db.RunCommand(ctx, bson.D{{Key: "createRole", Value: id}, {Key: "privileges", Value: append(slices.Clone(rights), tc.more...)}, {Key: "roles", Value: bson.A{}}}).Err(); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.db.RunCommand(ctx, bson.D{{Key: "createUser", Value: id}, {Key: "pwd", Value: "p"}, {Key: "roles", Value: append(bson.A{id}, tc.roles...)}}).Err(); err != nil {

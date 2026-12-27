@@ -21,6 +21,9 @@ const (
 	maxOther   = 1 << 20
 )
 
+// unpacked is the folder, in deploy, of an archive whose version is not known yet.
+const unpacked = "next"
+
 // Unpack writes the program of a release and its deploy folder in dir,
 // once the whole archive has the expected sum. An empty sum is not checked:
 // the caller says so.
@@ -49,7 +52,7 @@ func Unpack(r io.Reader, sum, dir string) (program string, err error) {
 	if err != nil {
 		return "", fmt.Errorf("archive illisible : %w", err)
 	}
-	deploy := filepath.Join(dir, "deploy")
+	deploy := filepath.Join(dir, "deploy", unpacked)
 	if err := os.RemoveAll(deploy); err != nil {
 		return "", err
 	}
@@ -72,7 +75,7 @@ func Unpack(r io.Reader, sum, dir string) (program string, err error) {
 			program = filepath.Join(dir, "next")
 			err = write(t, program, 0o755, maxProgram)
 		case strings.HasPrefix(name, "deploy/"):
-			to := filepath.Join(dir, filepath.FromSlash(name))
+			to := filepath.Join(deploy, filepath.FromSlash(strings.TrimPrefix(name, "deploy/")))
 			if err = os.MkdirAll(filepath.Dir(to), 0o755); err == nil {
 				err = write(t, to, 0o644, maxOther)
 			}

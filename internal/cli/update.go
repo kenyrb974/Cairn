@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"syscall"
@@ -43,7 +44,13 @@ func updateCheck(fs *flag.FlagSet) func(Env) error {
 		}
 		fmt.Fprintln(env.Out, "Version de ce programme :", Version)
 		fmt.Fprintln(env.Out, "Dernière version publiée :", rel.Tag)
-		if order, ok := compareVersions(rel.Tag, Version); ok && order <= 0 {
+		order, ok := compareVersions(rel.Tag, Version)
+		if !ok {
+			fmt.Fprintln(env.Out, "Ce programme n'est pas une version publiée : elle peut être plus ancienne que lui.")
+			fmt.Fprintln(env.Out, "Pour l'installer quand même : sudo cairn update apply -version", rel.Tag)
+			return nil
+		}
+		if order <= 0 {
 			fmt.Fprintln(env.Out, "Rien à faire.")
 			return nil
 		}
@@ -53,12 +60,21 @@ func updateCheck(fs *flag.FlagSet) func(Env) error {
 	}
 }
 
+// between is what "git describe" says of a build made after a version: it
+// would read as one made before.
+var between = regexp.MustCompile(`-\d+-g[0-9a-f]{7,}(-dirty)?$`)
+
 // compareVersions is false when one is not a published version.
 func compareVersions(a, b string) (int, bool) {
+	if between.MatchString(a) || between.MatchString(b) {
+		return 0, false
+	}
 	x, errX := extension.ParseSemver(strings.TrimPrefix(a, "v"))
 	y, errY := extension.ParseSemver(strings.TrimPrefix(b, "v"))
 	return x.Compare(y), errX == nil && errY == nil
 }
+
+const updateDir = "/var/lib/cairn-update"
 
 type updateFlags struct {
 	console, portal, dir, restoreEnv string
@@ -68,7 +84,7 @@ type updateFlags struct {
 func (f *updateFlags) bind(fs *flag.FlagSet) {
 	fs.StringVar(&f.console, "service", "cairn", "systemd service of the console")
 	fs.StringVar(&f.portal, "portal-service", "cairn-portal", "systemd service of the customer portal, if any")
-	fs.StringVar(&f.dir, "dir", "/var/lib/cairn-update", "where the previous version is kept, for root only")
+	fs.StringVar(&f.dir, "dir", updateDir, "where the previous version is kept, for root only")
 	fs.StringVar(&f.restoreEnv, "restore-env", "", "file with the CAIRN_MONGO_URI of an account that may restore (docs/MONGODB.md)")
 	fs.DurationVar(&f.wait, "wait", 5*time.Minute, "how long the console may take to answer")
 }
@@ -89,8 +105,19 @@ func (f *updateFlags) open(env Env) (*update.Updater, error) {
 	if err := update.RootOnly(f.dir); err != nil {
 		return nil, err
 	}
-	return &update.Updater{Machine: update.Systemd{}, Console: f.console, Portal: f.portal, Dir: f.dir, Wait: f.wait, Pause: 2 * time.Second, Now: time.Now,
-		Say: func(format string, a ...any) { fmt.Fprintf(env.Err, "- "+format+"\n", a...) }}, nil
+	u := &update.Updater{Machine: update.Systemd{}, Console: f.console, Portal: f.portal, Dir: f.dir, Wait: f.wait, Pause: 2 * time.Second, Now: time.Now,
+		Say: func(format string, a ...any) { fmt.Fprintf(env.Err, "- "+format+"\n", a...) }}
+	tool, err := u.Tool()
+	if err != nil {
+		return nil, err
+	}
+	u.Again = "sudo " + tool + " update rollback"
+	for name, v := range map[string][2]string{"service": {f.console, "cairn"}, "portal-service": {f.portal, "cairn-portal"}, "dir": {f.dir, updateDir}} {
+		if v[0] != v[1] {
+			u.Again += " -" + name + " " + v[0]
+		}
+	}
+	return u, nil
 }
 
 // back: with a terminal the restore asks there; otherwise it reads what
@@ -161,6 +188,10 @@ func updateApply(fs *flag.FlagSet) func(Env) error {
 			return err
 		}
 		defer os.Remove(staged)
+		deploy, err := u.KeepDeploy(to)
+		if err != nil {
+			return err
+		}
 		if tag != "" && to != tag {
 			return fmt.Errorf("l'archive de %s contient la version %s : rien n'a été modifié", tag, to)
 		}
@@ -171,7 +202,11 @@ func updateApply(fs *flag.FlagSet) func(Env) error {
 		if page != "" {
 			fmt.Fprintln(env.Out, "Ce qui change :", page)
 		}
-		fmt.Fprintf(env.Out, "Fichiers de déploiement de cette version, à comparer aux tiens : %s\n\n", filepath.Join(f.dir, "deploy"))
+		fmt.Fprintf(env.Out, "Fichiers de déploiement de cette version, à comparer aux tiens : %s\n", deploy)
+		if js := u.DeployFile(to, consoleRights); js != "" && !u.SameDeploy(consoleRights, from, to) {
+			fmt.Fprintf(env.Out, "Si le compte MongoDB de la console est étroit (docs/MONGODB.md), relance ce script MAINTENANT, avant de confirmer : %s\n", js)
+		}
+		fmt.Fprintln(env.Out)
 		fmt.Fprintln(env.Out, "Cairn et l'espace client s'arrêtent le temps d'une sauvegarde et du démarrage. Si la nouvelle version ne répond pas, l'ancienne revient.")
 		a := newAsker(env, false)
 		if err := confirm(a, fmt.Sprintf("Pour mettre à jour, tape la nouvelle version (%s) : ", to), to); err != nil {
@@ -179,12 +214,23 @@ func updateApply(fs *flag.FlagSet) func(Env) error {
 		}
 		r, err := u.Apply(ctx, unit, staged, from, to, who, f.back(env, a))
 		if err != nil {
-			return updateHelp(err)
+			return updateHelp(err, u.Again)
 		}
-		fmt.Fprintf(env.Out, "Cairn %s est en service.\nSauvegarde d'avant : %s\nPour revenir à %s : sudo cairn update rollback\n", to, r.Backup, from)
+		fmt.Fprintf(env.Out, "Cairn %s est en service.\nSauvegarde d'avant : %s\nPour revenir à %s : %s\n", to, r.Backup, from, u.Again)
+		if js := u.DeployFile(to, portalRights); r.Portal && js != "" && !u.SameDeploy(portalRights, from, to) {
+			fmt.Fprintf(env.Out, "Reste à faire : les droits MongoDB de l'espace client. Relance ce script : %s\n", js)
+		}
 		return nil
 	}
 }
+
+// The scripts that give the MongoDB accounts their rights. Those of the
+// console go first and those of the portal last: a portal refuses to start
+// with rights it does not know.
+const (
+	consoleRights = "mongo-console.js"
+	portalRights  = "mongo-portal.js"
+)
 
 func newerOnly(to, from string) error {
 	order, ok := compareVersions(to, from)
@@ -197,9 +243,9 @@ func newerOnly(to, from string) error {
 	return nil
 }
 
-func updateHelp(err error) error {
+func updateHelp(err error, again string) error {
 	if errors.Is(err, update.ErrNeedsData) {
-		return fmt.Errorf("%w\nCairn est arrêté. Lance : sudo cairn update rollback", err)
+		return fmt.Errorf("%w\nCairn est arrêté. Lance : %s", err, again)
 	}
 	return err
 }
@@ -221,6 +267,9 @@ func fetchUpdate(ctx context.Context, dir, repo, version, archive, sum, from str
 		rel, err := g.Release(ctx, repo, version)
 		if err != nil {
 			return "", "", "", err
+		}
+		if _, ok := compareVersions(rel.Tag, from); !ok && version == "" {
+			return "", "", "", fmt.Errorf("%s n'est pas une version publiée : la dernière, %s, peut être plus ancienne. Pour l'installer quand même : -version %s", from, rel.Tag, rel.Tag)
 		}
 		if err := newerOnly(rel.Tag, from); err != nil {
 			return "", "", "", err
@@ -265,6 +314,14 @@ func updateRollback(fs *flag.FlagSet) func(Env) error {
 			fmt.Fprintln(env.Out, "Avec -data, ce qui a été fait dans Cairn depuis la mise à jour est perdu, sauf dans la copie que la restauration fait d'abord.")
 		} else {
 			fmt.Fprintln(env.Out, "Les données restent, si l'ancienne version sait encore les lire. Sinon la sauvegarde d'avant est restaurée, avec son mot de passe.")
+		}
+		if r.Portal && !u.SameDeploy(portalRights, r.From, r.To) {
+			fmt.Fprintf(env.Out, "Si %s a été relancé depuis cette mise à jour, relance MAINTENANT celui de %s, avant de confirmer : sinon son espace client peut refuser de démarrer.\n", portalRights, r.From)
+			where := u.DeployFile(r.From, portalRights)
+			if where == "" {
+				where = "dossier deploy de l'archive de " + r.From
+			}
+			fmt.Fprintln(env.Out, "Il est ici :", where)
 		}
 		a := newAsker(env, false)
 		if err := confirm(a, fmt.Sprintf("Pour revenir en arrière, tape l'ancienne version (%s) : ", r.From), r.From); err != nil {

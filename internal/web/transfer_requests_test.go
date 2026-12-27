@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kenyrb974/cairn/internal/core"
@@ -19,9 +20,9 @@ func TestCustomerRequests(t *testing.T) {
 	s, st, p, _, to, wait := moveServer(t)
 	p.files["away"], p.power["away"] = map[string]string{"a": "theirs"}, "offline"
 	s.AccountBox, s.PortalBox = &secret.Box{Env: strings.Repeat("k", 40)}, &secret.Box{Env: strings.Repeat("p", 40)}
-	var opened transfer.Outside
+	var opened atomic.Pointer[transfer.Outside] // the copy opens it too, while the test reads
 	s.Outside = func(o transfer.Outside) (core.Source, string, error) {
-		opened = o
+		opened.Store(&o)
 		return &movePlace{p, "away"}, "panel.example.net · away", nil
 	}
 	ctx := t.Context()
@@ -75,8 +76,8 @@ func TestCustomerRequests(t *testing.T) {
 		return res.Header.Get("Location")
 	}
 	page := start("one")
-	if q, _ := st.ClientRequest(ctx, "one"); q.State != tenant.RequestAccepted || q.Access != "" || opened.Key != "k3y" || !strings.Contains(opened.Address, "panel.example.net") {
-		t.Errorf("%+v, %+v", q, opened)
+	if q, _ := st.ClientRequest(ctx, "one"); q.State != tenant.RequestAccepted || q.Access != "" || opened.Load().Key != "k3y" || !strings.Contains(opened.Load().Address, "panel.example.net") {
+		t.Errorf("%+v, %+v", q, *opened.Load())
 	}
 	told, err := s.tellTransfers(ctx)
 	if err != nil || len(told.Transfers) != 1 || len(told.Requests) != 1 {
@@ -142,8 +143,8 @@ func TestCustomerRequests(t *testing.T) {
 			}
 			continue
 		}
-		if res.StatusCode != http.StatusSeeOther || opened.SSHKey != "pr1v" || opened.Folder != "srv/mc" {
-			t.Fatalf("%s: %d, %+v", id, res.StatusCode, opened)
+		if o := opened.Load(); res.StatusCode != http.StatusSeeOther || o.SSHKey != "pr1v" || o.Folder != "srv/mc" {
+			t.Fatalf("%s: %d, %+v", id, res.StatusCode, *o)
 		}
 		page = res.Header.Get("Location")
 		wait(page)

@@ -91,7 +91,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `id` | nom inversé d'un domaine à toi, en minuscules, trois parties au moins. Il ne change jamais. |
 | `version` | `MAJEUR.MINEUR.CORRECTIF`. Une mise à jour doit être plus grande. |
 | `compatibility.api_version` | `v1` |
-| `compatibility.cairn` | versions de Cairn acceptées, par exemple `>=0.3.0` (facultatif) |
+| `compatibility.cairn` | versions de Cairn acceptées, par exemple `>=0.3.0` (facultatif). Une bêta vient avant sa version : pour l'accepter, écris `>=0.3.0-beta.1` |
 | `repository` | `proprietaire/depot` sur GitHub, où chercher les mises à jour |
 | `runtime.commands` | un programme par plateforme, ou `any` |
 | `runtime.interpreter` | `python3` ou `node`, si le programme est un script ; il doit être installé sur la machine de Cairn. Sous Windows, le raccourci « python3 » du Microsoft Store ne compte pas |

@@ -58,7 +58,7 @@ montrer tes choix. N'y mets jamais de secret : les jetons se saisissent dans la 
 | `id` | Nom court : minuscules, chiffres et tirets |
 | `name` | Nom affiché à la place de « Cairn » |
 | `version` | Version de ta distribution, par exemple `1.2.0` |
-| `cairn` | Versions de Cairn acceptées. Facultatif, conseillé |
+| `cairn` | Versions de Cairn acceptées. Facultatif, conseillé. `>=0.3.0` refuse la bêta de la 0.3.0 : pour l'accepter, écris `>=0.3.0-beta.1` |
 | `brand` | Couleur, images et [polices](#les-polices) du dossier. Tout est facultatif |
 | `defaults` | Langue (`fr` ou `en`), fuseau, tâches comme dans `tasks.example.json`, [menu](#le-menu), [espace client](#lespace-client), et `catalogues` : adresses de [catalogues d'extensions](EXTENSIONS.md#catalogues) |
 | `extensions` | Archives livrées avec la distribution |
