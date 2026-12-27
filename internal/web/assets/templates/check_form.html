@@ -21,7 +21,7 @@
     <label class="field"><span class="field-label">Serveur DNS à interroger (vide : celui de la machine de Cairn)</span><input name="resolver" value="{{print $d.Resolver}}" placeholder="1.1.1.1"></label>
     {{end}}
     <label class="field"><span class="field-label">Compter comme perturbé au-delà de (millisecondes, facultatif)</span><input type="number" name="slow" min="1" max="9000"{{if gt $d.SlowMS 0}} value="{{$d.SlowMS}}"{{end}}></label>
-    <div class="toolbar"><button class="btn" type="submit">Enregistrer</button><a class="btn btn-ghost" href="/reseau/surveillance">Annuler</a></div>
+    <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button><a class="btn btn-ghost" href="/reseau/surveillance">{{icon "x"}}Annuler</a></div>
   </form>
   <p class="hint">Une panne est annoncée après deux échecs de suite.</p>
 </section>

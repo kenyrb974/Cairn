@@ -11,7 +11,7 @@
   {{if not $d.Components}}<span>Ajoute un premier composant ci-dessous.</span>
   {{else}}<span>Tes composants sont tous masqués. Choisis ce que tes visiteurs doivent voir :</span>
   {{if and $write (le (len $d.Components) 4)}}<div class="row-actions">{{range $d.Components}}
-    <form method="post" action="/infra/statut/composants/{{.ID}}/visibilite"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="public" value="1"><button class="btn btn-sm" type="submit">Afficher <span>{{print .Name}}</span></button></form>{{end}}
+    <form method="post" action="/infra/statut/composants/{{.ID}}/visibilite"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="public" value="1"><button class="btn btn-sm" type="submit">{{icon "eye"}}Afficher <span>{{print .Name}}</span></button></form>{{end}}
   </div>{{else}}<span>clique sur « Afficher » dans le tableau.</span>{{end}}{{end}}
 </div></div>
 {{end}}
@@ -34,13 +34,13 @@
       <td><span class="badge badge-{{stateTone .State}}">{{stateLabel .State}}</span></td>
       <td>{{dash .Uptime}}</td>
       <td><div class="row-actions center">{{if .Public}}<span class="badge badge-ok">Visible</span>{{else}}<span class="badge badge-muted">Masqué</span>{{end}}
-        {{if $write}}<form method="post" action="/infra/statut/composants/{{.ID}}/visibilite"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="public" value="{{if .Public}}0{{else}}1{{end}}"><button class="btn{{if .Public}} btn-ghost{{end}} btn-sm" type="submit">{{if .Public}}Masquer{{else}}Afficher{{end}}</button></form>{{end}}</div></td>
+        {{if $write}}<form method="post" action="/infra/statut/composants/{{.ID}}/visibilite"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="public" value="{{if .Public}}0{{else}}1{{end}}"><button class="btn{{if .Public}} btn-ghost{{end}} btn-sm" type="submit">{{if .Public}}{{icon "lock"}}{{else}}{{icon "eye"}}{{end}}{{if .Public}}Masquer{{else}}Afficher{{end}}</button></form>{{end}}</div></td>
       <td>{{if $write}}<div class="row-actions">
         {{if gt $last 1}}<form method="post" action="/infra/statut/composants/{{.ID}}/deplacer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
           <button class="btn btn-ghost btn-sm" type="submit" name="sens" value="haut" title="Monter" aria-label="Monter"{{if not $i}} disabled{{end}}>{{icon "up"}}</button>
           <button class="btn btn-ghost btn-sm" type="submit" name="sens" value="bas" title="Descendre" aria-label="Descendre"{{if eq (len (slice $d.Components $i)) 1}} disabled{{end}}>{{icon "down"}}</button></form>{{end}}
-        <a class="btn btn-ghost btn-sm" href="/infra/statut/composants/{{.ID}}">Modifier</a>
-        <form method="post" action="/infra/statut/composants/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>
+        <a class="btn btn-ghost btn-sm" href="/infra/statut/composants/{{.ID}}">{{icon "pencil"}}Modifier</a>
+        <form method="post" action="/infra/statut/composants/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer</button></form>
       </div>{{end}}</td>
     </tr>
     {{end}}
@@ -73,7 +73,7 @@
       <label class="field"><span class="field-label">Titre</span><input name="title" value="{{print $d.Page.Title}}" maxlength="120" required></label>
       <label class="field"><span class="field-label">Introduction (facultatif)</span><textarea name="intro" rows="3" maxlength="4000">{{print $d.Page.Intro}}</textarea></label>
       <label class="check"><input type="checkbox" name="public" value="1"{{if $d.Page.Public}} checked{{end}}><span>Page publique<span class="sub">Lisible sans compte sur /statut. Le reste de la console demande toujours un compte.</span></span></label>
-      <div class="toolbar"><button class="btn" type="submit">Enregistrer</button></div>
+      <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>
     </form>
     <p class="hint">{{icon "lock"}}La page ne montre que les noms écrits ici et les publications publiques. Cairn refuse les adresses IP, les noms de nodes et les e-mails de clients.</p>
   </section>

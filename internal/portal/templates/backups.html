@@ -1,7 +1,7 @@
 {{define "content"}}{{$can := false}}
 {{range .Data}}{{$s := .}}
 <section class="card flush" id="{{.ID}}">
-  <div class="card-head"><h2>{{.Name}}</h2>
+  <div class="card-head"><h2>{{icon "archive"}}{{.Name}}</h2>
   {{if not .Backups.Known}}<span class="badge badge-muted">{{t "Non suivies"}}</span>
   {{else if not .Backups.LastOK}}<span class="badge badge-bad">{{t "Aucune sauvegarde réussie"}}</span>
   {{else if .Backups.Late}}<span class="badge badge-warn">{{t "Dernière réussie trop ancienne"}}</span>
@@ -20,5 +20,5 @@
   {{else}}<p class="card-foot muted">{{if .Backups.Known}}{{t "Aucune sauvegarde trouvée."}}{{else}}{{t "Nous ne savons pas dire si ce service est sauvegardé. Posez-nous la question avant de compter dessus."}}{{end}}</p>{{end}}
 </section>
 {{else}}{{template "noServices"}}{{end}}
-{{if .Data}}<p class="hint">{{icon "archive"}}{{if $can}}{{t "Ouvrez une sauvegarde par sa date pour la télécharger ou la restaurer."}}{{else}}{{t "Pour restaurer ou télécharger une sauvegarde, passez par le panneau de votre serveur ou contactez-nous."}}{{end}}</p>{{end}}
+{{if .Data}}<p class="hint">{{icon "archive"}}{{if $can}}{{t "Ouvrez une sauvegarde par sa date pour voir ce que vous pouvez en faire."}}{{else}}{{t "Pour restaurer ou télécharger une sauvegarde, passez par le panneau de votre serveur ou contactez-nous."}}{{end}}</p>{{end}}
 {{end}}

@@ -3,9 +3,9 @@
 <nav class="pager" aria-label="Pagination">
   <span class="muted">{{num .From}}–{{num .To}} sur {{num .Total}}</span>
   <span class="pager-links">
-    {{if .Prev}}<a class="btn btn-ghost" href="{{.Prev}}" rel="prev">Précédent</a>{{else}}<span class="btn btn-ghost" aria-disabled="true">Précédent</span>{{end}}
+    {{if .Prev}}<a class="btn btn-ghost" href="{{.Prev}}" rel="prev">{{icon "left"}}Précédent</a>{{else}}<span class="btn btn-ghost" aria-disabled="true">{{icon "left"}}Précédent</span>{{end}}
     <span class="pager-pos">{{.Page}} / {{.Pages}}</span>
-    {{if .Next}}<a class="btn btn-ghost" href="{{.Next}}" rel="next">Suivant</a>{{else}}<span class="btn btn-ghost" aria-disabled="true">Suivant</span>{{end}}
+    {{if .Next}}<a class="btn btn-ghost" href="{{.Next}}" rel="next">Suivant{{icon "arrow"}}</a>{{else}}<span class="btn btn-ghost" aria-disabled="true">Suivant{{icon "arrow"}}</span>{{end}}
   </span>
 </nav>
 {{else}}

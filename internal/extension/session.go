@@ -24,6 +24,7 @@ type session struct {
 	customer  string                      // the only one it knows, when it draws their page
 	view      atomic.Pointer[tenant.View] // what this customer has
 	acting    atomic.Bool                 // it handles a form of theirs
+	sender    tenant.Rights               // of who sent this form, set before acting
 	granted   []string
 	config    map[string]string
 	tokenHash [sha256.Size]byte
@@ -34,6 +35,7 @@ type session struct {
 	events    *bucket // sent to other extensions
 	hooks     *bucket // received from other programs
 	starts    *bucket // long works
+	notices   *bucket // to the customers
 }
 
 // explain adds what is known about the end of the program.

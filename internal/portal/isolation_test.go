@@ -83,14 +83,17 @@ func TestIsolationSweep(t *testing.T) {
 	b.must(b.st.SaveClientUsage(ctx, tenant.Usage{Customer: hers, Service: serviceID("100"), At: b.now(), CPU: &cpu, ExpiresAt: b.now().Add(tenant.UsageTTL),
 		Curves: []tenant.UsageCurve{{Period: "24h", Start: b.now(), Points: []metrics.Point{{At: b.now(), CPU: &metrics.Value{Avg: cpu, Max: cpu}}}}}}))
 	view := protocol.View{Blocks: []protocol.Block{{Type: "form", Form: &protocol.Form{Name: "order", Button: "secret-alice", Fields: []protocol.Field{{Name: "size", Label: "Taille", Type: "number"}}}}}}
-	b.must(b.st.SavePortalPage(ctx, tenant.Page{Extension: "org.exemple.stats", Customer: hers, Label: "Page alice", Views: map[string]protocol.View{"fr": view, "en": view}, At: b.now(),
+	b.must(b.st.SavePortalPage(ctx, tenant.Page{Extension: "org.exemple.stats", Customer: hers, Label: "Page alice", Shared: true, Forms: true, Views: map[string]protocol.View{"fr": view, "en": view}, At: b.now(),
 		More: []tenant.SubPage{{Path: "orders", Label: "Commandes alice", Views: map[string]protocol.View{"fr": view, "en": view}}}}))
 
 	// Carol works for Alice, and was given the other service only.
 	sections := append([]string{tenant.SecPages}, tenant.Sections...)
+	// The pages of the extension too, which mean nothing without all the services.
+	given := append([]string{tenant.SeePage("org.exemple.stats"), tenant.SendPage("org.exemple.stats")}, sections...)
+	b.tell("alone", "secret-alice", func(n *tenant.Notice) { n.Extension = "org.exemple.stats" })
 	b.must(b.st.CreateClient(ctx, tenant.Account{ID: "carol", Email: "carol@example.net", Name: "carol", PasswordHash: passwordHash(t)}))
 	b.must(b.st.CreateClientAccess(ctx, tenant.Access{ID: "access-carol", Account: "carol", Customer: hers, Parent: "access-alice",
-		Rights: tenant.Rights{Sections: sections, Services: []string{ref("clientxcms", "101").String()}}, CreatedAt: b.now()}))
+		Rights: tenant.Rights{Sections: given, Services: []string{ref("clientxcms", "101").String()}}, CreatedAt: b.now()}))
 
 	alice := b.as("alice")
 	send := func(path string, f url.Values) string {
@@ -141,11 +144,11 @@ func TestIsolationSweep(t *testing.T) {
 	}
 	service := "/api/v1/services/" + serviceID("100")
 	for _, a := range []string{"GET " + service, "GET " + service + "/usage", "POST " + service + "/restart", "POST " + service + "/backups",
-		"POST " + service + "/backups/" + backup + "/restore", "POST " + service + "/backups/" + backup + "/download",
+		"POST " + service + "/backups/" + backup + "/restore", "POST " + service + "/backups/" + backup + "/download", "POST " + service + "/backups/" + backup + "/protect", "POST " + service + "/backups/" + backup + "/unprotect",
 		"GET /api/v1/actions/" + list[0].ID, "GET /api/v1/pages/org.exemple.stats", "POST /api/v1/pages/org.exemple.stats/forms/order"} {
 		owned[a] = true
 	}
-	for _, p := range []string{"/restaurer", "/telecharger"} {
+	for _, p := range []string{"/restaurer", "/telecharger", "/proteger", "/deproteger"} {
 		owned["POST /sauvegardes/"+serviceID("100")+"/"+backup+p] = true
 	}
 	for _, a := range []string{"GET ", "POST "} {

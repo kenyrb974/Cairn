@@ -12,7 +12,7 @@
   {{if $d.CanEdit}}
   <div class="toolbar">
     {{with $d.Next}}<a class="btn" href="/reseau/adresses/reserver?ip={{.}}">{{icon "plus"}}Réserver la prochaine libre</a>{{end}}
-    <a class="btn btn-ghost" href="/reseau/adresses/plages/{{$r.ID}}/modifier">Modifier la plage</a>
+    <a class="btn btn-ghost" href="/reseau/adresses/plages/{{$r.ID}}/modifier">{{icon "pencil"}}Modifier la plage</a>
   </div>
   {{end}}
 </section>
@@ -20,8 +20,8 @@
 <form class="filters" method="get" action="/reseau/adresses/plages/{{$r.ID}}" role="search">
   <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{print $d.Q}}" placeholder="Adresse, serveur, client ou raison"></label>
   <label class="field"><span class="sr-only">État</span><select name="etat">{{template "options" $d.States}}</select></label>
-  <button class="btn" type="submit">Filtrer</button>
-  <a class="btn btn-ghost" href="/reseau/adresses/plages/{{$r.ID}}">Réinitialiser</a>
+  <button class="btn" type="submit">{{icon "filter"}}Filtrer</button>
+  <a class="btn btn-ghost" href="/reseau/adresses/plages/{{$r.ID}}">{{icon "refresh"}}Réinitialiser</a>
 </form>
 <section class="card flush">
   {{if $d.Rows}}{{template "addressTable" $d.Rows}}{{else}}<div class="empty"><p>Aucune adresse ne correspond.</p></div>{{end}}

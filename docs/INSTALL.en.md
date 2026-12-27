@@ -47,7 +47,7 @@ The published image is `ghcr.io/kenyrb974/cairn` (tags `latest` and per version,
 Without a registry, `docker compose -f deploy/compose.yaml build` builds it from source.
 The image holds only the static binary, on a distroless base, and runs as non-root, read-only, with no Linux capability.
 
-Upgrade: `docker compose -f deploy/compose.yaml pull && docker compose -f deploy/compose.yaml up -d`.
+Upgrade: `docker compose -f deploy/compose.yaml pull && docker compose -f deploy/compose.yaml up -d`, after a backup. To pin a version and go back, set `CAIRN_TAG` in `deploy/.env`.
 Back up: the database lives in the `cairn_mongo-data` volume; for example
 `docker compose -f deploy/compose.yaml exec mongo mongodump --archive -u root -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --db cairn > cairn-$(date +%F).archive`.
 
@@ -113,7 +113,8 @@ journalctl -u cairn -f
 The unit limits the service to what it needs: read-only file system, no access to `/home`,
 no capability, restricted system calls, IP networking only. `systemd-analyze security cairn` shows the details.
 
-Upgrade: replace `/usr/local/bin/cairn` with the new binary, then `sudo systemctl restart cairn`.
+Upgrade: `sudo cairn update apply` backs up, replaces the program, checks it, and puts the old one back if it fails; `sudo cairn update rollback` goes back. See [MISE-A-JOUR.md](MISE-A-JOUR.md) (in French).
+By hand: replace `/usr/local/bin/cairn` with the new binary, then `sudo systemctl restart cairn`.
 Back up the database first (`mongodump`): it is upgraded at startup, and future versions of Cairn will refuse a database newer than themselves.
 Going back: restore the old binary **and** the backup. A version from before the first database upgrade opens it without a warning,
 but cannot read a large compressed inventory (over 8 MB) and does not know actions with an “unknown result”.

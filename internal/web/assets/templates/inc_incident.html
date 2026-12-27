@@ -31,7 +31,7 @@
     <form class="form" method="post" action="{{$base}}/notes">
       <input type="hidden" name="csrf" value="{{$v.CSRF}}">
       <label class="field"><span class="field-label">Note (jamais publiée)</span><textarea name="note" rows="3" maxlength="4000" required></textarea></label>
-      <div class="toolbar"><button class="btn btn-ghost" type="submit">Ajouter la note</button></div>
+      <div class="toolbar"><button class="btn btn-ghost" type="submit">{{icon "plus"}}Ajouter la note</button></div>
     </form>
   </details>
   {{end}}
@@ -43,14 +43,14 @@
   <header class="card-head"><h2>Machines touchées</h2><span class="muted small">{{if .At.IsZero}}Aucun inventaire{{else}}Inventaire du {{datetime .At}}{{end}}</span></header>
   {{if .Late}}<div class="banner banner-warn inline">{{icon "alert"}}<div>L'inventaire de l'époque n'est plus gardé : cette liste vient d'un inventaire pris après l'incident.</div></div>{{end}}
   {{if .Machines}}<ul class="list">{{range .Machines}}<li><span class="list-main"><a href="/infra/nodes/{{pathEsc .Ref}}">{{print .Name}}</a></span>
-    {{if .Manual}}{{if $w}}<form method="post" action="{{$base}}/machines"><input type="hidden" name="csrf" value="{{$v.CSRF}}"><input type="hidden" name="machine" value="{{.Ref}}"><input type="hidden" name="retirer" value="1"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}{{end}}</li>{{end}}</ul>
+    {{if .Manual}}{{if $w}}<form method="post" action="{{$base}}/machines"><input type="hidden" name="csrf" value="{{$v.CSRF}}"><input type="hidden" name="machine" value="{{.Ref}}"><input type="hidden" name="retirer" value="1"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer</button></form>{{end}}{{end}}</li>{{end}}</ul>
   {{else}}<p class="muted">Aucune machine reconnue.</p>{{end}}
   {{if .Unknown}}<p class="muted small">Cairn ne sait pas quelles machines sont derrière : {{names .Unknown}}. Ajoute-les si des serveurs sont arrêtés.</p>{{end}}
   {{if and $w .Options}}
   <form class="filters" method="post" action="{{$base}}/machines">
     <input type="hidden" name="csrf" value="{{$v.CSRF}}">
     <label class="field"><span class="field-label">Ajouter une machine</span><select name="machine">{{range .Options}}<option value="{{.Value}}">{{print .Label}}</option>{{end}}</select></label>
-    <button class="btn btn-ghost" type="submit">Ajouter</button>
+    <button class="btn btn-ghost" type="submit">{{icon "plus"}}Ajouter</button>
   </form>
   {{end}}
 </section>
@@ -94,7 +94,7 @@
     <label class="field"><span class="field-label">Ce qui a réglé le problème</span><textarea name="fix" rows="3" maxlength="4000">{{print $r.Fix}}</textarea></label>
     <label class="field"><span class="field-label">Ce qu'on change</span><textarea name="lessons" rows="3" maxlength="4000">{{print $r.Lessons}}</textarea></label>
     <label class="check field-full"><input type="checkbox" name="done" value="1"{{if $r.DoneAt}} checked{{end}}><span>Bilan terminé</span></label>
-    <div class="toolbar field-full"><button class="btn" type="submit">Enregistrer le bilan</button><span class="muted small">Interne : il n'est jamais publié.</span></div>
+    <div class="toolbar field-full"><button class="btn" type="submit">{{icon "chart"}}Enregistrer le bilan</button><span class="muted small">Interne : il n'est jamais publié.</span></div>
   </form>
   {{else if $r.Started}}
   <dl class="facts">
@@ -106,12 +106,12 @@
   {{end}}
   {{if or $w $f.File.Actions}}<h3 class="sub-title">Suites à donner</h3>{{end}}
   {{if $f.File.Actions}}<ul class="list">{{range $f.File.Actions}}<li><span class="badge badge-{{if .DoneAt}}ok{{else}}warn{{end}}">{{if .DoneAt}}Fait{{else}}À faire{{end}}</span><span class="list-main wrap">{{print .Text}}</span>
-    {{if $w}}<form method="post" action="{{$base}}/actions/{{.ID}}"><input type="hidden" name="csrf" value="{{$v.CSRF}}">{{if not .DoneAt}}<input type="hidden" name="done" value="1">{{end}}<button class="btn btn-ghost btn-sm" type="submit">{{if .DoneAt}}Rouvrir{{else}}C'est fait{{end}}</button></form>{{end}}</li>{{end}}</ul>{{end}}
+    {{if $w}}<form method="post" action="{{$base}}/actions/{{.ID}}"><input type="hidden" name="csrf" value="{{$v.CSRF}}">{{if not .DoneAt}}<input type="hidden" name="done" value="1">{{end}}<button class="btn btn-ghost btn-sm" type="submit">{{if .DoneAt}}{{icon "refresh"}}{{else}}{{icon "check"}}{{end}}{{if .DoneAt}}Rouvrir{{else}}C'est fait{{end}}</button></form>{{end}}</li>{{end}}</ul>{{end}}
   {{if $w}}
   <form class="filters" method="post" action="{{$base}}/actions">
     <input type="hidden" name="csrf" value="{{$v.CSRF}}">
     <label class="field field-wide"><span class="field-label">Nouvelle action</span><input name="text" maxlength="120" placeholder="Changer le disque de la machine" required></label>
-    <button class="btn btn-ghost" type="submit">Ajouter</button>
+    <button class="btn btn-ghost" type="submit">{{icon "plus"}}Ajouter</button>
   </form>
   {{end}}
 </section>

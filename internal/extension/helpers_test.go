@@ -162,8 +162,9 @@ func newBench(t *testing.T, timing Timing) *bench {
 
 func (b *bench) boot(timing Timing) {
 	b.sup = &Supervisor{Store: b.st, Dir: b.a.Dir, Version: "0.3.0", Secrets: b.a.Secrets, Zone: "Europe/Paris", Timing: timing, Logf: b.t.Logf,
-		Portal: b.st,
-		Now:    func() time.Time { return time.Now().Add(time.Duration(b.ahead.Load())) }}
+		Portal:    b.st,
+		Transfers: func(context.Context) (protocol.Transfers, error) { return tryTransfers(tryInventory(time.Now())), nil },
+		Now:       func() time.Time { return time.Now().Add(time.Duration(b.ahead.Load())) }}
 	b.a.Wake, b.a.Cut = b.sup.Wake, b.sup.Cut
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

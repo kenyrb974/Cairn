@@ -23,10 +23,10 @@
     <p class="muted">La console est ouverte en lecture seule sur cette machine. Pour agir (suspendre, saisir une recette, gérer les jetons), crée ton compte administrateur :</p>
     <pre class="code-block">cairn user add -name ton-nom -roles admin</pre>
     <p class="muted small">Sous Windows : <code>start.bat compte</code>. Le mot de passe initial s'affiche une seule fois.</p>
-    <p><a class="btn" href="/">Ouvrir la console</a></p>
+    <p><a class="btn" href="/">{{icon "external"}}Ouvrir la console</a></p>
     {{else if $d.Continue}}
     <h1>Connexion réussie</h1>
-    <p><a class="btn" href="{{print $d.Continue}}">Continuer</a></p>
+    <p><a class="btn" href="{{print $d.Continue}}">Continuer{{icon "arrow"}}</a></p>
     {{else if $d.Challenge}}
     <h1>Code de vérification</h1>
     <p class="muted">Ouvre ton application d'authentification et tape le code à 6 chiffres de {{brandName}} pour <strong>{{$d.Name}}</strong>. Sans ton téléphone, un code de secours fonctionne aussi.</p>
@@ -34,7 +34,7 @@
     <form class="form" method="post" action="/connexion/code">
       <input type="hidden" name="challenge" value="{{$d.Challenge}}">
       <label class="field"><span class="field-label">Code</span><input name="code" autocomplete="one-time-code" inputmode="text" autocapitalize="none" spellcheck="false" maxlength="32" required autofocus></label>
-      <button class="btn" type="submit">Vérifier</button>
+      <button class="btn" type="submit">{{icon "search"}}Vérifier</button>
     </form>
     <p class="muted small"><a href="/connexion">Recommencer</a></p>
     {{else}}
@@ -44,12 +44,12 @@
       <input type="hidden" name="next" value="{{$d.Next}}">
       <label class="field"><span class="field-label">Compte</span><input name="name" value="{{$d.Name}}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
       <label class="field"><span class="field-label">Mot de passe</span><input type="password" name="password" autocomplete="current-password" required></label>
-      <button class="btn" type="submit">Se connecter</button>
+      <button class="btn" type="submit">{{icon "login"}}Se connecter</button>
     </form>
     {{if $d.External}}
     <div class="login-external">
       <p class="muted small">Si ta connexion externe est liée à ton compte Cairn :</p>
-      {{range $d.External}}<a class="btn btn-ghost" href="{{print .URL}}">Se connecter avec {{print .Label}}</a>{{end}}
+      {{range $d.External}}<a class="btn btn-ghost" href="{{print .URL}}">{{icon "login"}}Se connecter avec {{print .Label}}</a>{{end}}
     </div>
     {{end}}
     {{end}}

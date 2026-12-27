@@ -13,6 +13,8 @@ const (
 	MakeBackup     Op = "backup.create"
 	RestoreBackup  Op = "backup.restore"
 	DownloadBackup Op = "backup.download"
+	LockBackup     Op = "backup.lock"
+	UnlockBackup   Op = "backup.unlock"
 )
 
 var (
@@ -52,6 +54,20 @@ func (r *BackupRunner) Restore(ctx context.Context, id string) (up bool, err err
 		return r.has(ctx, id)
 	}, func(ctx context.Context) error { return r.Place.RestoreSnapshot(ctx, id) })
 	return up, err
+}
+
+// Lock has the panel refuse to delete a backup, or accept it again.
+func (r *BackupRunner) Lock(ctx context.Context, id string, locked bool) error {
+	l, ok := r.Place.(core.Locker)
+	if !ok {
+		return ErrNotCapable
+	}
+	op := UnlockBackup
+	if locked {
+		op = LockBackup
+	}
+	return r.run(ctx, op, id, func(core.PlaceState) error { return r.has(ctx, id) },
+		func(ctx context.Context) error { return l.SetSnapshotLock(ctx, id, locked) })
 }
 
 // Link gives an address to download a backup from. It is a secret for as

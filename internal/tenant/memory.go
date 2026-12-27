@@ -20,6 +20,7 @@ type MemoryStore struct {
 	invites   []Invite
 	tokens    []Token
 	pages     []Page
+	notices   []Notice
 	usage     []Usage
 	tickets   []Tickets
 	entries   []Entry
@@ -176,6 +177,21 @@ func (m *MemoryStore) FollowClientIdentity(_ context.Context, id, name, email st
 			}
 		}
 	})
+}
+
+func (m *MemoryStore) CountLinked(_ context.Context, provider string) (linked, only int, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, a := range m.accounts {
+		if !slices.ContainsFunc(a.Identities, func(i Identity) bool { return i.Provider == provider }) {
+			continue
+		}
+		linked++
+		if a.PasswordHash == "" && len(a.Identities) == 1 {
+			only++
+		}
+	}
+	return linked, only, nil
 }
 
 func (m *MemoryStore) RemoveClientIdentity(_ context.Context, id, provider string) error {
@@ -414,6 +430,31 @@ func (m *MemoryStore) PortalPages(_ context.Context, customer string) ([]Page, e
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return filter(m.pages, func(p Page) bool { return p.Customer == customer }), nil
+}
+
+func (m *MemoryStore) AddPortalNotice(_ context.Context, n Notice) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if slices.ContainsFunc(m.notices, func(x Notice) bool { return x.ID == n.ID }) {
+		return false, nil
+	}
+	m.notices = append(m.notices, n)
+	return true, nil
+}
+
+func (m *MemoryStore) PortalNotices(_ context.Context, customer string) ([]Notice, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := filter(m.notices, func(n Notice) bool { return n.Customer == customer })
+	slices.SortStableFunc(out, func(a, b Notice) int { return b.At.Compare(a.At) })
+	return out[:min(len(out), MaxNotices)], nil
+}
+
+func (m *MemoryStore) PrunePortalNotices(_ context.Context, keep []string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.notices = filter(m.notices, func(n Notice) bool { return slices.Contains(keep, n.Extension) })
+	return nil
 }
 
 func (m *MemoryStore) SaveClientUsage(_ context.Context, u Usage) error {

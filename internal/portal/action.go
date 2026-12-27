@@ -124,6 +124,8 @@ var auditNames = map[string]string{
 	tenant.ActionRestore:  "client.restore",
 	tenant.ActionDownload: "client.download",
 	tenant.ActionExport:   "client.export",
+	tenant.ActionLock:     "client.protect",
+	tenant.ActionUnlock:   "client.unprotect",
 }
 
 const noService = "Ce service n'existe pas, ou n'est pas compris dans votre accès."
@@ -178,7 +180,7 @@ type backupsOf struct {
 
 func (s *Server) backups(w http.ResponseWriter, r *http.Request, v *visit) {
 	var out []backupsOf
-	make, open := may(v.set, v.access, tenant.ActionBackup), may(v.set, v.access, tenant.ActionRestore) || may(v.set, v.access, tenant.ActionDownload)
+	make, open := may(v.set, v.access, tenant.ActionBackup), may(v.set, v.access, tenant.ActionBackup) || may(v.set, v.access, tenant.ActionRestore) || may(v.set, v.access, tenant.ActionDownload)
 	ask := v.set.BackupRequests && v.access.Owner
 	var day []tenant.Entry
 	if make || open {
@@ -186,6 +188,7 @@ func (s *Server) backups(w http.ResponseWriter, r *http.Request, v *visit) {
 	}
 	for _, sv := range v.list() {
 		b := backupsOf{Service: sv, Make: make && sv.CanAct(tenant.ActionBackup), More: len(sv.Backups.List) > backupsShown}
+		sv.Backups.ShowLocks(v.view.At, day)
 		b.Now = s.lastOf(day, sv, v.acc.ID, func(e tenant.Entry) bool { return e.Form != tenant.ActionRestart && may(v.set, v.access, e.Form) })
 		b.Export = may(v.set, v.access, tenant.ActionExport) && sv.CanAct(tenant.ActionExport)
 		b.Now.Page = "/sauvegardes?a=" + b.Now.At.Format("150405") + "#" + sv.ID
@@ -215,6 +218,7 @@ type backupData struct {
 	Service           tenant.Service
 	Backup            tenant.Backup
 	Restore, Download bool
+	Lock              bool // protect it, or not any more
 	Ask               bool // kept elsewhere: the staff puts it back
 	Now               actionState
 }
@@ -234,7 +238,8 @@ func aBackup(v *visit, r *http.Request) *backupData {
 	if !ok || !found {
 		return nil
 	}
-	return &backupData{Service: sv, Backup: b, Restore: may(v.set, v.access, tenant.ActionRestore) && sv.CanAct(tenant.ActionRestore), Download: may(v.set, v.access, tenant.ActionDownload) && sv.CanAct(tenant.ActionDownload)}
+	return &backupData{Service: sv, Backup: b, Restore: may(v.set, v.access, tenant.ActionRestore) && sv.CanAct(tenant.ActionRestore), Download: may(v.set, v.access, tenant.ActionDownload) && sv.CanAct(tenant.ActionDownload),
+		Lock: may(v.set, v.access, tenant.ActionLock) && sv.CanAct(tenant.ActionLock)}
 }
 
 func (s *Server) backupPage(w http.ResponseWriter, r *http.Request, v *visit) {
@@ -243,8 +248,11 @@ func (s *Server) backupPage(w http.ResponseWriter, r *http.Request, v *visit) {
 		s.noBackup(w, r, v)
 		return
 	}
-	if d.Restore || d.Download {
-		d.Now = s.lastOf(s.actionsOf(r.Context(), v.access.Customer), d.Service, v.acc.ID, func(e tenant.Entry) bool {
+	if d.Restore || d.Download || d.Lock {
+		day := s.actionsOf(r.Context(), v.access.Customer)
+		d.Service.Backups.ShowLocks(v.view.At, day)
+		d.Backup, _ = d.Service.Backup(d.Backup.ID)
+		d.Now = s.lastOf(day, d.Service, v.acc.ID, func(e tenant.Entry) bool {
 			return e.Backup == d.Backup.ID && may(v.set, v.access, e.Form)
 		})
 	}

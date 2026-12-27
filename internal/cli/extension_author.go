@@ -271,7 +271,7 @@ func printView(out io.Writer, v *protocol.View) {
 			}
 		case "links", "tabs":
 			for _, l := range b.Links {
-				line("→ "+l.Label, "/"+l.Path)
+				line("→ "+l.Label, linkOf(l))
 			}
 		case "form":
 			line("[formulaire " + b.Form.Name + "]")
@@ -279,6 +279,13 @@ func printView(out io.Writer, v *protocol.View) {
 				line("  "+f.Label, f.Type, f.Value)
 			}
 			line("  [" + b.Form.Button + "]")
+		case "code":
+			if b.Title != "" {
+				line("--- " + b.Title)
+			}
+			for l := range strings.Lines(b.Text) { // to copy: not in columns
+				line(strings.TrimRight(l, "\r\n"))
+			}
 		case "chart":
 			line(fmt.Sprintf("[graphique] %s, %d points", b.Chart.Title, len(b.Chart.Labels)))
 		case "progress":
@@ -288,4 +295,11 @@ func printView(out io.Writer, v *protocol.View) {
 		}
 		w.Flush()
 	}
+}
+
+func linkOf(l protocol.Link) string {
+	if l.Portal != "" {
+		return "espace client : " + strings.TrimSpace(l.Portal+" "+l.Service)
+	}
+	return "/" + l.Path
 }

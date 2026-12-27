@@ -155,3 +155,14 @@ func TestAllowed(t *testing.T) {
 		t.Errorf("asked its own machine: %v", err)
 	}
 }
+
+func TestOpen(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if err := Open(t.Context(), netip.MustParseAddrPort(l.Addr().String())); err == nil || !strings.Contains(err.Error(), "not allowed") {
+		t.Errorf("the machine of Cairn: %v", err)
+	}
+}

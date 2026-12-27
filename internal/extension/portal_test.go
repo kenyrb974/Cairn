@@ -128,13 +128,15 @@ func TestPortalPagesAreApart(t *testing.T) {
 				refused++
 			}
 		}
-		if refused != 11 {
+		if refused != 13 {
 			t.Errorf("%s: %d refusals", tc.customer, refused)
 		}
 	}
 	// The program that runs all the time keeps its permissions.
 	if got := b.ask(id, "call", `inventory.list {"kind":"services"}`); !strings.Contains(got, "svc-carol") {
 		t.Errorf("main process: %s", got)
+	} else if !strings.Contains(strings.ReplaceAll(got, `\`, ""), `"server":"pterodactyl:eu:2"`) {
+		t.Errorf("without the server of the service: %s", got)
 	}
 	// Switched off: nothing stays for customers.
 	if err := b.a.Disable(t.Context(), "keny", id); err != nil {
@@ -256,7 +258,7 @@ func TestPortalForms(t *testing.T) {
 		v, _ := b.st.ExtensionData(t.Context(), id, "event:portal.form")
 		return strings.Contains(string(v), bob) && strings.Contains(string(v), "order") && !strings.Contains(string(v), "bob-thing")
 	})
-	if e := b.send(id, alice, "order", order("others")); e.Message != "false,0 false,0 false,0 [],0 -32002 -32002 -32002 -32002 -32002" {
+	if e := b.send(id, alice, "order", order("others")); e.Message != "false,0 false,0 false,0 [],0 -32002 -32002 -32002 -32002 -32002 -32002" {
 		t.Errorf("reached: %+v", e)
 	}
 	if mine(alice) != "mine=" {

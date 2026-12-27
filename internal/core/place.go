@@ -45,6 +45,13 @@ type Linker interface {
 	SnapshotURL(ctx context.Context, id string) (string, error)
 }
 
+// Locker is a Vault whose system refuses to delete the snapshots that are
+// locked.
+type Locker interface {
+	// SetSnapshotLock changes nothing when it is already so.
+	SetSnapshotLock(ctx context.Context, id string, locked bool) error
+}
+
 // Vault is the snapshots a system keeps of one server.
 type Vault interface {
 	State(ctx context.Context) (PlaceState, error)

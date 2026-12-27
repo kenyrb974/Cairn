@@ -21,6 +21,7 @@ const (
 	PermNetwork   = "inventory:network"
 	PermSources   = "sources:read"
 	PermIssues    = "issues:read"
+	PermTransfers = "transfers:read"
 	PermEvents    = "events:subscribe"
 	PermAlerts    = "alerts:publish"
 	PermTasks     = "tasks:schedule"
@@ -30,7 +31,10 @@ const (
 	PermAPI       = "api:serve"
 	PermPortal    = "portal:page"
 	PermEntries   = "portal:form"
+	PermNotify    = "portal:notify"
 	PermPropose   = "actions:propose"
+	PermProbe     = "servers:probe"
+	PermPrivate   = "portal:private-addresses"
 	PermWebhook   = "webhooks:receive"
 	PermProvide   = "inventory:provide"
 	PermBackups   = "inventory:provide-backups"
@@ -76,6 +80,7 @@ var permInfos = []PermInfo{
 	{PermFiles, "Lire les fichiers des serveurs qu'elle ajoute, et y écrire ceux d'un autre serveur, quand ton équipe lance une copie, un import ou un export", true},
 	{PermSources, "Voir l'état des systèmes connectés, sans leurs jetons", false},
 	{PermIssues, "Voir les anomalies", false},
+	{PermTransfers, "Voir où en sont les transferts de serveurs et les demandes des clients, sans adresse, clé ni message d'erreur", false},
 	{PermEvents, "Être prévenue de ce qui change, dans les domaines qu'elle peut voir", false},
 	{PermPublish, "Prévenir d'autres extensions. Seules celles qui peuvent lire au moins les mêmes choses qu'elle reçoivent ses messages", false},
 	{PermWebhook, "Recevoir des messages d'autres logiciels, à une adresse secrète que tu crées", true},
@@ -89,6 +94,9 @@ var permInfos = []PermInfo{
 	{PermAPI, "Répondre à d'autres logiciels par l'API de Cairn, avec un jeton qui a les mêmes droits de lecture", false},
 	{PermPortal, "Afficher une page à tes clients, dans l'espace client. Elle est préparée à part pour chacun, avec ses seuls services", true},
 	{PermEntries, "Recevoir ce que tes clients envoient depuis cette page, et le garder", true},
+	{PermNotify, "Écrire à tes clients dans « Mes notifications ». Ils le reçoivent aussi par e-mail ou sur leur téléphone, selon leurs choix", true},
+	{PermPrivate, "Voir les adresses privées du serveur d'un client pour les montrer sur sa page, dans les seules plages que tu choisis ensuite", true},
+	{PermProbe, "Demander à Cairn si un serveur de tes panels répond aux joueurs, sur un de ses ports. Un client ne peut tester que le sien", false},
 	{PermPropose, "Te proposer de suspendre ou réactiver un service, ou de redémarrer un serveur, parmi ce qu'elle peut voir. Rien ne se fait sans l'accord d'une personne", true},
 }
 
@@ -96,7 +104,7 @@ var permInfos = []PermInfo{
 // extension that reads an area. Without it, the page would leak the area.
 var consolePerms = map[string]string{
 	PermInfra: store.PermInfra, PermCustomers: store.PermCustomers, PermNetwork: store.PermNetwork,
-	PermSources: store.PermSources, PermIssues: store.PermIssues,
+	PermSources: store.PermSources, PermIssues: store.PermIssues, PermTransfers: store.PermInfra,
 }
 
 // ConsolePerms lists the console permissions needed to see what an

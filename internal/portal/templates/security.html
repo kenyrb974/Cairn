@@ -1,19 +1,19 @@
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
 {{if and .Password (not .Factor)}}<p class="hint">{{icon "shield"}}<span>{{t "La double authentification n'est pas activée."}} <a href="/compte">{{t "La régler dans Mon compte"}}</a></span></p>{{end}}
 <section class="card">
-  <div class="card-head"><h2>{{t "Sessions ouvertes"}}</h2></div>
+  <div class="card-head"><h2>{{icon "login"}}{{t "Sessions ouvertes"}}</h2></div>
   <div class="table-wrap"><table class="table table-cards"><thead><tr><th>{{t "Appareil"}}</th><th>{{t "Moyen"}}</th><th>{{t "Adresse IP"}}</th><th>{{t "Ouverte le"}}</th><th>{{t "Dernière visite"}}</th><th></th></tr></thead>
-  <tbody>{{range .Sessions}}<tr><td class="strong">{{or .Device (t "Appareil inconnu")}}{{if .Current}} <span class="badge badge-ok">{{t "Cet appareil"}}</span>{{end}}</td><td data-label="{{t "Moyen"}}">{{.How}}</td><td data-label="{{t "Adresse IP"}}">{{or .IP "-"}}</td><td data-label="{{t "Ouverte le"}}">{{datetime .Created}}</td><td data-label="{{t "Dernière visite"}}">{{datetime .Seen}}</td><td>{{if not .Current}}<form method="post" action="/securite/sessions"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="session" value="{{.ID}}"><button class="btn btn-ghost btn-sm" type="submit">{{t "Fermer"}}<span class="sr-only"> {{or .Device (t "Appareil inconnu")}}</span></button></form>{{end}}</td></tr>{{end}}</tbody></table></div>
-  {{if gt (len .Sessions) 1}}<form class="toolbar" method="post" action="/securite/sessions"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-danger" type="submit" name="others" value="1">{{t "Fermer toutes les autres"}}</button></form>{{end}}
+  <tbody>{{range .Sessions}}<tr><td class="strong">{{or .Device (t "Appareil inconnu")}}{{if .Current}} <span class="badge badge-ok">{{t "Cet appareil"}}</span>{{end}}</td><td data-label="{{t "Moyen"}}">{{.How}}</td><td data-label="{{t "Adresse IP"}}">{{or .IP "-"}}</td><td data-label="{{t "Ouverte le"}}">{{datetime .Created}}</td><td data-label="{{t "Dernière visite"}}">{{datetime .Seen}}</td><td>{{if not .Current}}<form method="post" action="/securite/sessions"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="session" value="{{.ID}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}{{t "Fermer"}}<span class="sr-only"> {{or .Device (t "Appareil inconnu")}}</span></button></form>{{end}}</td></tr>{{end}}</tbody></table></div>
+  {{if gt (len .Sessions) 1}}<form class="toolbar" method="post" action="/securite/sessions"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-danger" type="submit" name="others" value="1">{{icon "x"}}{{t "Fermer toutes les autres"}}</button></form>{{end}}
   {{if .Passkeys}}<p class="muted small">{{t "Un téléphone qui s'ouvre avec Face ID ou l'empreinte peut rouvrir sa session."}} <a href="/application">{{t "Le retirer dans Application mobile"}}</a></p>{{end}}
   <p class="muted small">{{t "Vous ne reconnaissez pas un appareil ? Fermez sa session, puis changez votre mot de passe dans Mon compte."}}</p>
 </section>
 <section class="card">
-  <div class="card-head"><h2>{{t "Dernières connexions"}}</h2></div>
+  <div class="card-head"><h2>{{icon "history"}}{{t "Dernières connexions"}}</h2></div>
   {{if .Logins}}{{template "logins" .Logins}}{{else}}<p class="muted">{{t "Aucune connexion enregistrée pour le moment."}}</p>{{end}}
 </section>
 <section class="card">
-  <div class="card-head"><h2>{{t "Tentatives refusées"}}</h2></div>
+  <div class="card-head"><h2>{{icon "shield"}}{{t "Tentatives refusées"}}</h2></div>
   {{if .Refused}}{{template "logins" .Refused}}<p class="muted small">{{t "« Mot de passe et code » veut dire que le mot de passe était juste, mais pas le code : changez-le si ce n'était pas vous."}}</p>{{else}}<p class="muted">{{t "Aucune tentative refusée."}}</p>{{end}}
 </section>
 <p class="hint">{{icon "lock"}}{{t "Gardées 90 jours au plus. Le nom de l'appareil est celui que le navigateur donne."}}</p>

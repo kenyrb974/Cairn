@@ -6,13 +6,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
 // Page is what an extension shows to one customer. The console has it
 // drawn, by a process that knows this customer only, and saves it: the
-// portal never talks to an extension. Only owners read it, because a
-// collaborator may be limited to some services and the page is not.
+// portal never talks to an extension. A collaborator may be limited to some
+// services and the page is not: they read it through For.
 type Page struct {
 	Extension string                   `bson:"extension"`
 	Customer  string                   `bson:"customer"`         // SourceRef string
@@ -22,6 +23,9 @@ type Page struct {
 	At        time.Time                `bson:"at"`
 	More      []SubPage                `bson:"more,omitempty"` // drawn with it
 	Home      *SubPage                 `bson:"home,omitempty"` // block of the home page
+	// Shared: the extension accepts collaborators. Forms: it may have some.
+	Shared bool `bson:"shared,omitempty"`
+	Forms  bool `bson:"forms,omitempty"`
 }
 
 // SubPage is another page of the same extension.
@@ -31,6 +35,41 @@ type SubPage struct {
 	Label  string                   `bson:"label"`
 	Labels map[string]string        `bson:"labels,omitempty"`
 	Views  map[string]protocol.View `bson:"views"`
+
+	OwnerOnly bool `bson:"owner_only,omitempty"`
+}
+
+// For is what these rights let see of the page; false for nothing at all.
+// The forms are left out for who may not send them.
+func (p Page) For(r Rights) (Page, bool) {
+	if r.Owner {
+		return p, true
+	}
+	if !p.Shared || !r.Sees(p.Extension) {
+		return Page{}, false
+	}
+	hidden := map[string]bool{}
+	for _, s := range p.More {
+		hidden[s.Path] = s.OwnerOnly
+	}
+	p.More = filter(p.More, func(s SubPage) bool { return !s.OwnerOnly && !hidden[strings.TrimPrefix(s.Under, "/")] })
+	if r.Sends(p.Extension) {
+		return p, true
+	}
+	p.Views = withoutForms(p.Views)
+	for i := range p.More {
+		p.More[i].Views = withoutForms(p.More[i].Views)
+	}
+	return p, true
+}
+
+func withoutForms(views map[string]protocol.View) map[string]protocol.View {
+	out := map[string]protocol.View{}
+	for lang, v := range views {
+		v.Blocks = filter(v.Blocks, func(b protocol.Block) bool { return b.Type != "form" })
+		out[lang] = v
+	}
+	return out
 }
 
 // Open is the page at path, "" being the main one.
@@ -53,6 +92,12 @@ func (s SubPage) LabelIn(lang string) string { return cmp.Or(s.Labels[lang], s.L
 // LabelIn is the label in a language. Pages kept from before have only one.
 func (p Page) LabelIn(lang string) string { return cmp.Or(p.Labels[lang], p.Label) }
 
+// The backups an extension receives with a page: a message holds 1 MiB.
+const (
+	pageBackups    = 50 // of each service
+	pageBackupsAll = 1000
+)
+
 // Protocol is what an extension receives of the customer of a view.
 func (v *View) Protocol(ref string) protocol.PortalCustomer {
 	out := protocol.PortalCustomer{Ref: ref, Name: v.Name, Services: []protocol.PortalService{}}
@@ -71,6 +116,10 @@ func (v *View) Protocol(ref string) protocol.PortalCustomer {
 		}
 		if s.Backups.LastOK != nil {
 			p.LastBackup = *s.Backups.LastOK
+		}
+		for _, b := range s.Backups.List[:min(len(s.Backups.List), pageBackups, pageBackupsAll/len(v.Services))] {
+			p.Backups = append(p.Backups, protocol.PortalBackup{ID: b.ID, Name: b.Name, Time: b.At, Bytes: b.Size,
+				Running: b.Status == core.BackupRunning, Failed: b.Failed(), Verified: b.Verified, Protected: b.Protected})
 		}
 		out.Services = append(out.Services, p)
 	}

@@ -18,7 +18,7 @@
     {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
     {{if not $d.Can}}
     <p>Seule une recette ni annulée ni déjà remboursée en entier peut être remboursée.</p>
-    <div class="toolbar"><a class="btn btn-ghost" href="/facturation/livre">Retour au livre</a></div>
+    <div class="toolbar"><a class="btn btn-ghost" href="/facturation/livre">{{icon "left"}}Retour au livre</a></div>
     {{else}}
     <form class="form form-grid" method="post" action="/facturation/livre/{{$e.Seq}}/rembourser">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
@@ -34,8 +34,8 @@
       <label class="field field-full"><span class="field-label">Motif (écrit dans le livre)</span><input name="reason" value="{{print $in.Reason}}" maxlength="500" required></label>
       {{template "accountList" $d.Accounts}}
       <div class="toolbar field-full">
-        <button class="btn" type="submit">Inscrire le remboursement</button>
-        <a class="btn btn-ghost" href="/facturation/livre">Retour au livre</a>
+        <button class="btn" type="submit">{{icon "receipt"}}Inscrire le remboursement</button>
+        <a class="btn btn-ghost" href="/facturation/livre">{{icon "left"}}Retour au livre</a>
       </div>
     </form>
     <p class="hint">{{icon "lock"}}<span>Cairn n'envoie pas d'argent : il note un remboursement déjà fait. Le chiffre d'affaires et les cotisations baissent d'autant. Un avoir laissé sur le solde du client dans la boutique n'est pas un remboursement : ne l'inscris pas ici.</span></p>

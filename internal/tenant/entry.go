@@ -22,11 +22,13 @@ type Entry struct {
 	Values    map[string]string `bson:"values,omitempty"`
 	State     string            `bson:"state"`
 
-	// Of an action: who asks, by which access, and for which service.
+	// Who asks, and by which access. A form without them comes from a portal of
+	// before, which only let owners send one.
 	Account string `bson:"account,omitempty"`
 	Access  string `bson:"access,omitempty"`
+	// Of an action.
 	Service string `bson:"service,omitempty"` // Service.ID
-	Backup  string `bson:"backup,omitempty"`  // Backup.ID, to restore or download, or the ID of the entry that made an export
+	Backup  string `bson:"backup,omitempty"`  // Backup.ID, unless a new one is made, or the ID of the entry that made an export
 	// Link opens the files to whoever holds it, until LinkUntil: it is shown
 	// to Account only.
 	Link      string     `bson:"link,omitempty"`
@@ -72,6 +74,8 @@ const (
 	ActionRestore  = "backup.restore"
 	ActionDownload = "backup.download"
 	ActionExport   = "server.export"
+	ActionLock     = "backup.lock" // against deletion
+	ActionUnlock   = "backup.unlock"
 )
 
 type Action struct {
@@ -99,6 +103,9 @@ var Actions = map[string]Action{
 	ActionDownload: {SecBackupDownload, func(s Settings) bool { return s.BackupDownload }, 0, 20, 0, BackupRefused, ErrBackupSoon, ErrBackupOften, false},
 	// What it makes is downloaded like a backup.
 	ActionExport: {SecBackupDownload, func(s Settings) bool { return s.Export && s.BackupDownload }, 10 * time.Minute, 3, LongAction, BackupRefused, ErrBackupSoon, ErrBackupOften, true},
+	// Who makes backups also says which to keep: it is the same room.
+	ActionLock:   {SecBackupMake, func(s Settings) bool { return s.BackupMake }, 0, 20, 0, BackupRefused, ErrBackupSoon, ErrBackupOften, false},
+	ActionUnlock: {SecBackupMake, func(s Settings) bool { return s.BackupMake }, 0, 20, 0, BackupRefused, ErrBackupSoon, ErrBackupOften, false},
 }
 
 // LongAction: hundreds of gigabytes take hours.
@@ -133,7 +140,9 @@ const (
 	ExportPartly  = "Votre export est prêt, avec tous les fichiers, mais il manque des bases de données que nous n'avons pas pu lire. Exportez-les depuis le panneau, ou contactez-nous."
 	ExportThere   = "Un export de ce serveur existe déjà. Téléchargez-le dans vos sauvegardes, ou contactez-nous pour le supprimer."
 	ExportFailed  = "L'export n'a pas pu être fait. Votre serveur n'a pas changé. Contactez-nous si cela continue."
-
+	BackupLocked  = "Sauvegarde protégée : personne ne peut la supprimer tant que vous ne retirez pas la protection."
+	BackupOpen    = "Protection retirée : cette sauvegarde peut de nouveau être supprimée."
+	BackupLockNo  = "La protection n'a pas pu être changée. Contactez-nous si cela continue."
 	RestoreDone   = "Sauvegarde restaurée : les fichiers du serveur sont ceux de ce jour-là."
 	RestoreOff    = "Sauvegarde restaurée. Le serveur était arrêté, et l'est toujours : démarrez-le depuis son panneau."
 	RestoreNotUp  = "Sauvegarde restaurée, mais le serveur n'est pas reparti, ou pas encore. Regardez-le dans son panneau, ou contactez-nous."
@@ -154,10 +163,26 @@ func (e Entry) Exported() bool {
 // server can be acted on.
 func (s Service) CanAct(action string) bool {
 	need := core.DoesBackups
-	if action == ActionRestart {
+	switch action {
+	case ActionRestart:
 		need = core.DoesRestart
+	case ActionLock, ActionUnlock:
+		need = core.DoesLocks
 	}
 	return s.Status == core.StatusActive && s.Server != nil && !s.Server.Suspended && !slices.Contains(s.Server.Cannot, need)
+}
+
+// ShowLocks corrects a list read before the last changes of protection, given
+// newest first.
+func (b *Backups) ShowLocks(at time.Time, last []Entry) {
+	for i, x := range b.List {
+		k := slices.IndexFunc(last, func(e Entry) bool {
+			return x.ID != "" && e.Backup == x.ID && (e.Form == ActionLock || e.Form == ActionUnlock) && e.State == EntryDone && e.Message != BackupUnsure
+		})
+		if k >= 0 && last[k].EndedAt != nil && last[k].EndedAt.After(at) {
+			b.List[i].Protected = last[k].Form == ActionLock
+		}
+	}
 }
 
 // untried: the panel was asked for nothing.

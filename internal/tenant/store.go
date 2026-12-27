@@ -38,6 +38,9 @@ type Store interface {
 	// the address its identity now has. ErrEmailTaken.
 	FollowClientIdentity(ctx context.Context, id, name, email string, i Identity) error
 	RemoveClientIdentity(ctx context.Context, id, provider string) error
+	// CountLinked counts the accounts linked to a provider, by Provider.Key,
+	// and those of them that have no other way in.
+	CountLinked(ctx context.Context, provider string) (linked, only int, err error)
 	SetClientReadKeys(ctx context.Context, id string, keys []string) error
 	SetClientMail(ctx context.Context, id string, kinds []string, lang string, mailed []string) error
 	SetClientMailed(ctx context.Context, id string, mailed []string) error
@@ -81,6 +84,13 @@ type Store interface {
 	// PrunePortalPages deletes the pages of the extensions not in keep, and
 	// those drawn before a date.
 	PrunePortalPages(ctx context.Context, keep []string, before time.Time) error
+
+	// Notices of extensions, written by the console only. AddPortalNotice is
+	// false when one with this ID is there.
+	AddPortalNotice(ctx context.Context, n Notice) (bool, error)
+	PortalNotices(ctx context.Context, customer string) ([]Notice, error) // newest first, MaxNotices
+	// PrunePortalNotices deletes those of the extensions not in keep.
+	PrunePortalNotices(ctx context.Context, keep []string) error
 
 	// SaveClientUsage replaces the measures of a service, for its customer.
 	SaveClientUsage(ctx context.Context, u Usage) error
@@ -151,16 +161,20 @@ type Store interface {
 	EndClientSessions(ctx context.Context, e SessionEnd) error
 }
 
+type accessReader interface {
+	ClientAccess(ctx context.Context, id string) (Access, error)
+}
+
 // Valid reports whether an access opens anything now. A collaborator's
 // access also needs that of the owner who gave it, for the same customer.
-func Valid(ctx context.Context, st Store, a Access, now time.Time) (bool, error) {
+func Valid(ctx context.Context, st accessReader, a Access, now time.Time) (bool, error) {
 	if !a.active(now) {
 		return false, nil
 	}
 	return parentValid(ctx, st, a.Parent, a.Customer, now)
 }
 
-func parentValid(ctx context.Context, st Store, parent, customer string, now time.Time) (bool, error) {
+func parentValid(ctx context.Context, st accessReader, parent, customer string, now time.Time) (bool, error) {
 	if parent == "" {
 		return true, nil
 	}

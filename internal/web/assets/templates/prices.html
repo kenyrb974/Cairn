@@ -5,7 +5,7 @@
   {{icon "receipt"}}
   <h2>{{$d.Problem}}</h2>
   {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
-  {{if and $d.Setup $set}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/prix">Régler les finances</a></p>{{end}}
+  {{if and $d.Setup $set}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/prix">{{icon "sliders"}}Régler les finances</a></p>{{end}}
 </section>
 {{else}}
 {{template "formError" $d.Error}}
@@ -17,7 +17,7 @@
 <form class="filters" method="get" action="/facturation/prix">
   <label class="field"><span class="field-label">Essayer une marge (%)</span><input name="marge" value="{{print $d.Margin}}" inputmode="decimal" placeholder="30" maxlength="10"></label>
   <label class="field"><span class="field-label">Essayer un taux de cotisations (%)</span><input name="taux" value="{{print $d.Rate}}" inputmode="decimal" placeholder="21,2" maxlength="10"></label>
-  <button class="btn" type="submit">Essayer</button>
+  <button class="btn" type="submit">{{icon "send"}}Essayer</button>
 </form>
 
 <section class="card flush">

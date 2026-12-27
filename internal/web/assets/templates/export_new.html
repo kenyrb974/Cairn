@@ -7,7 +7,7 @@
     <form class="form" method="get" action="/infra/transferts/exporter">
       <label class="field"><span class="field-label">Exporter les fichiers de</span>
         <select name="source" required><option value="">Choisir</option>{{range $d.From}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
-      <div class="toolbar"><button class="btn{{if $d.Plan}} btn-ghost{{end}}" type="submit">Vérifier</button></div>
+      <div class="toolbar"><button class="btn{{if $d.Plan}} btn-ghost{{end}}" type="submit">{{icon "search"}}Vérifier</button></div>
     </form>
   </section>
   <section class="card">
@@ -33,7 +33,7 @@
       <select name="keep"><option value="">Jusqu'à ce que je la supprime</option>{{range $d.Keeps}}<option value="{{.}}"{{if eq . $d.Keep}} selected{{end}}>{{.}} jour(s)</option>{{end}}</select>
       <span class="sub">Compté à partir du moment où elle est prête. Elle occupe la place d'une sauvegarde de ce serveur.</span></label>
     {{if $d.CanBases}}<label class="check"><input type="checkbox" name="databases" value="1"{{if $d.Bases}} checked{{end}}><span>Ajouter les bases de données ({{$d.State.Databases}})<span class="sub">Cairn les écrit en SQL dans un dossier du serveur, le temps de faire l'archive, puis retire ce dossier. Une base qu'il ne peut pas lire est signalée, et n'arrête pas l'export.</span></span></label>{{end}}
-    <div class="toolbar"><button class="btn" type="submit">{{icon "archive"}}Faire l'archive</button><a class="btn btn-ghost" href="/infra/transferts">Annuler</a></div>
+    <div class="toolbar"><button class="btn" type="submit">{{icon "archive"}}Faire l'archive</button><a class="btn btn-ghost" href="/infra/transferts">{{icon "x"}}Annuler</a></div>
   </form>
 </section>
 {{end}}

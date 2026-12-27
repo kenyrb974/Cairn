@@ -17,11 +17,13 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
+	"github.com/kenyrb974/cairn/internal/action"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/selfbackup"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/mongostore"
+	"github.com/kenyrb974/cairn/internal/web"
 )
 
 const backupPassword = "cheval pile agrafe correct"
@@ -480,5 +482,46 @@ func TestRestoreSafeguards(t *testing.T) {
 	}
 	if got := m.users(); got != "keny" {
 		t.Errorf("users = %s", got)
+	}
+}
+
+// A backup is copied while it is being made: restored, it must not ask
+// anyone to check or resume its own making.
+func TestRestoreClosesItsOwnBackup(t *testing.T) {
+	m := newMachine(t, "own")
+	m.fill()
+	st, ctx := m.open(false), t.Context()
+	for kind, act := range map[string]string{web.JobBackup: "selfbackup.create", web.JobRestoreTest: "selfbackup.test"} {
+		if err := st.AddJob(ctx, store.Job{ID: kind, Kind: kind, State: store.JobQueued, QueuedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.StartJob(ctx, kind, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if act == "selfbackup.create" {
+			continue // "cairn selfbackup create", below, writes its own
+		}
+		if err := st.AppendAudit(ctx, store.AuditEvent{Time: time.Now().Add(-2 * time.Hour).UTC(), Actor: "keny", Action: act, Target: "cairn", Step: store.StepIntent, OpID: "old"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st.Close(ctx)
+	if err := m.restore(m.backup()); err != nil {
+		t.Fatalf("%v\n%s%s", err, m.out.String(), m.err.String())
+	}
+	if !strings.Contains(m.out.String(), "non terminées dans la sauvegarde : 2") { // those of fill
+		t.Errorf("operations announced: %s", m.out.String())
+	}
+	st = m.open(false)
+	defer st.Close(context.Background())
+	for kind, want := range map[string]string{web.JobBackup: store.JobDone, web.JobRestoreTest: store.JobInterrupted} {
+		if j, err := st.JobByID(ctx, kind); err != nil || j.State != want || j.EndedAt == nil {
+			t.Errorf("%s: %+v, %v", kind, j, err)
+		}
+	}
+	// What was cut long before stays to be checked.
+	open, err := action.CloseInterrupted(ctx, st, time.Now())
+	if err != nil || len(open) != 1 || open[0].OpID != "old" {
+		t.Errorf("to check by hand: %+v, %v", open, err)
 	}
 }

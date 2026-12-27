@@ -69,6 +69,20 @@ func Ask(ctx context.Context, p Protocol, addr netip.AddrPort) (Answer, error) {
 	return ask(ctx, p, addr)
 }
 
+// Open reports whether a TCP connection opens, and closes it at once.
+func Open(ctx context.Context, addr netip.AddrPort) error {
+	if !Allowed(addr) {
+		return fmt.Errorf("address not allowed: %s", addr)
+	}
+	ctx, cancel := context.WithTimeout(ctx, Timeout)
+	defer cancel()
+	c, err := dial(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	return c.Close()
+}
+
 func ask(ctx context.Context, p Protocol, addr netip.AddrPort) (a Answer, err error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()

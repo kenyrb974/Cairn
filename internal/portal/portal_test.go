@@ -937,7 +937,7 @@ func TestExtensionPages(t *testing.T) {
 	carl := b.as("carl")
 	code, body, _ = carl.get(url)
 	lacks(t, "collaborator", body, "pour-alice", "Mes visites")
-	if code != 403 {
+	if code != 404 {
 		t.Errorf("collaborator: %d", code)
 	}
 	if _, body, at := b.visitor().get(url); at != "/connexion" || strings.Contains(body, "pour-alice") {

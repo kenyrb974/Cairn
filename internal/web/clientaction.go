@@ -112,6 +112,8 @@ var clientActionLabels = map[string]string{
 	tenant.ActionRestore:  "Restaurer une sauvegarde",
 	tenant.ActionDownload: "Préparer un téléchargement",
 	tenant.ActionExport:   "Exporter le serveur et ses bases de données",
+	tenant.ActionLock:     "Protéger une sauvegarde",
+	tenant.ActionUnlock:   "Retirer la protection d'une sauvegarde",
 }
 
 func (s *Server) planClientAction(ctx context.Context, j store.Job) ([]jobs.Step, error) {
@@ -206,6 +208,12 @@ func (s *Server) clientBackup(ctx context.Context, ts tenant.Store, e tenant.Ent
 			until := s.Now().UTC().Add(linkLife).Truncate(time.Millisecond)
 			e.Link, e.LinkUntil = link, &until
 		}
+	case tenant.ActionLock:
+		done, failed, lost = tenant.BackupLocked, tenant.BackupLockNo, tenant.BackupLockNo
+		err = run.Lock(ctx, backup, true)
+	case tenant.ActionUnlock:
+		done, failed, lost = tenant.BackupOpen, tenant.BackupLockNo, tenant.BackupLockNo
+		err = run.Lock(ctx, backup, false)
 	}
 	switch {
 	case err == nil && up:
@@ -317,7 +325,7 @@ func (s *Server) clientServer(ctx context.Context, ts tenant.Store, e tenant.Ent
 	if err != nil {
 		return nil, "", "", err
 	}
-	if exported == nil && (e.Form == tenant.ActionRestore || e.Form == tenant.ActionDownload) {
+	if exported == nil && e.Form != tenant.ActionRestart && e.Form != tenant.ActionBackup && e.Form != tenant.ActionExport {
 		_, ok := sv.Backup(e.Backup)
 		i := slices.IndexFunc(inv.Backups, func(b core.Backup) bool { return tenant.BackupID(b.Ref) == e.Backup })
 		if !ok || i < 0 {

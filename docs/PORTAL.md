@@ -17,7 +17,9 @@ lui seul est exposé à internet, la console reste privée.
 2. Crée le compte MongoDB réduit, en administrateur de la base :
 
    ```sh
-   CAIRN_PORTAL_MONGO_PASSWORD=... mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-portal.js
+   read -rsp 'Nouveau mot de passe de cairn_portal : ' CAIRN_PORTAL_MONGO_PASSWORD; export CAIRN_PORTAL_MONGO_PASSWORD
+   mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-portal.js
+   unset CAIRN_PORTAL_MONGO_PASSWORD
    ```
 
 3. Lance l'espace client avec ce compte. Il lit seulement la section `store` de `cairn.json` :
@@ -69,7 +71,7 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | Incidents | Incidents et maintenances publics qui touchent ses services, avec leur suivi ([plus bas](#incidents-qui-touchent-un-service)) | Le nom des machines ; seulement si tu l'as permis |
 | Mes tickets | Titre, état et date de ses tickets, avec un lien pour répondre ([TICKETS.md](TICKETS.md#montrer-ses-tickets-à-un-client)) | Les messages. Réservée au titulaire, et seulement si tu l'as permis |
 | Mes collaborateurs | Inviter, limiter à des pages, des services ou une durée, changer ces droits, retirer | Réservée au titulaire. Décoche « Laisser les clients inviter des collaborateurs » pour fermer les invitations et les changements : ceux déjà invités restent |
-| Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Réservées au titulaire ; rien si aucune extension n'en propose |
+| Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Titulaire, et collaborateurs à qui il en donne le droit si l'extension le permet ; rien si aucune extension n'en propose |
 | Mes demandes | Demander la copie d'un serveur qu'il a ailleurs ([TRANSFERTS.md](TRANSFERTS.md#quand-un-client-le-demande)) | Réservée au titulaire, et seulement si tu l'as permis |
 | Céder un service | Donner un de ses services à un autre client ([plus bas](#céder-un-service)) | Réservée au titulaire, et seulement si tu l'as permis |
 | Mes notifications | Suspension, échéance, sauvegarde en échec ou en retard, annonces publiques | Par e-mail ou sur son téléphone seulement si le client le demande |
@@ -136,13 +138,15 @@ sauvegardes, les **restaurer**. Il faut la clé client du panel, comme pour un r
   client. Elle rejoint la liste au prochain inventaire.
 - **Télécharger** : le panel donne un lien signé, pour ce fichier seulement. L'espace client ne le montre qu'à la personne qui l'a demandé,
   pendant quatre minutes. Il mène à la machine du serveur ou au stockage S3 : le client doit pouvoir les joindre, et il en voit le nom.
+- **Protéger** : avec la première case, celui qui peut créer une sauvegarde peut aussi la verrouiller dans le panel, ou retirer ce verrou. Le panel refuse alors
+  de la supprimer. Elle compte toujours dans la limite du serveur. Pas pour un serveur apporté par une extension.
 - **Restaurer** : après une case à cocher. Tous les fichiers sont remplacés, le serveur s'arrête, puis Cairn le redémarre s'il tournait.
   Cairn lit dans l'activité du panel si la restauration a réussi ; quand il ne peut pas le savoir, il le dit.
 - Seules les sauvegardes du panel, réussies, peuvent être téléchargées ou restaurées. Celles d'un stockage à part restent en lecture.
 - **Demander la restauration d'une sauvegarde gardée ailleurs**, avec une quatrième case, décochée au départ. Le titulaire ouvre la sauvegarde et
   envoie sa demande. Elle arrive dans **Transferts** comme une demande d'import : quelqu'un de l'équipe la lance ou la refuse, et le client voit
   la réponse dans « Mes demandes ». Seulement pour un stockage S3 ou un dossier ([BACKUPS.md](BACKUPS.md#remettre-une-sauvegarde-gardée-ailleurs)).
-- Trois droits séparés pour un collaborateur ou un jeton : créer, restaurer, télécharger. Télécharger donne tous les fichiers du serveur,
+- Trois droits séparés pour un collaborateur ou un jeton : créer et protéger, restaurer, télécharger. Télécharger donne tous les fichiers du serveur,
   mots de passe compris.
 
 ## Exporter tout un serveur
@@ -222,7 +226,7 @@ d'essai n'est pas parti. L'espace client écrit alors dans trois cas :
 | --- | --- |
 | Invitation | Créée par l'équipe ou par un titulaire. Le lien reste affiché, au cas où le message n'arrive pas |
 | Mot de passe oublié | Demandé depuis la page de connexion. Le lien sert une fois, dans l'heure. La double authentification reste demandée |
-| Du nouveau | Seulement ce que le client a coché dans « Mon compte » : services, sauvegardes, annonces, incidents qui touchent ses services et alertes de consommation si tu les permets. Vérifié toutes les 5 minutes |
+| Du nouveau | Seulement ce que le client a coché dans « Mon compte » : services, sauvegardes, annonces, incidents qui touchent ses services et alertes de consommation si tu les permets, messages des extensions s'il en a. Vérifié toutes les 5 minutes |
 
 - Rien n'est coché au départ : ta facturation écrit souvent déjà aux clients pour leurs échéances.
 - Le serveur doit accepter TLS (port 465, ou STARTTLS), sauf s'il est sur la même machine.
@@ -326,7 +330,7 @@ change `id`, `label` et les couleurs, puis envoie le fichier. Il apparaît ensui
 
 ## Pages ajoutées par des extensions
 
-Une extension qui demande la permission `portal:page` ajoute une page au menu des titulaires, et six autres en dessous au plus. La console les prépare toutes les 15 minutes
+Une extension qui demande la permission `portal:page` ajoute une page au menu, et six autres en dessous au plus. La console les prépare toutes les 15 minutes
 environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas de la page.
 
 - Pour chaque client, la console lance le programme une fois de plus, à part. Il ne reçoit que ce que ce client voit déjà et n'a accès ni à
@@ -336,8 +340,10 @@ environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas 
   console le donne à l'extension en une seconde environ. Ce qui a été écrit est effacé dès la réponse ; la réponse disparaît après 24 heures.
   Une extension peut y proposer le redémarrage du serveur de ce client : l'équipe l'approuve, ou un administrateur l'a permis d'avance.
   Chaque envoi est dans le journal d'audit (`client.form`), sans son contenu. Si la console est arrêtée, l'envoi attend 10 minutes puis est abandonné.
-- Seuls les clients qui ont un accès ont une page. Un collaborateur n'en voit aucune : son accès peut être limité à certains services, la
-  page ne l'est pas.
+- Seuls les clients qui ont un accès ont une page. Un collaborateur n'en voit aucune au départ. Si l'extension le permet, le titulaire peut lui donner, dans
+  « Mes collaborateurs », le droit de voir ses pages et celui d'envoyer ses formulaires. Il faut qu'il ait accès à tous les services : la page parle du client entier.
+- Avec la permission `portal:notify`, une extension ajoute des lignes à « Mes notifications ». Elles partent par e-mail ou sur le téléphone selon ce que
+  chaque personne a choisi, et restent 30 jours. L'éteindre les retire.
 - Éteindre, révoquer ou désinstaller l'extension retire ses pages en quelques secondes. Une page qui n'a pas pu être refaite depuis 24 heures
   disparaît aussi. Les échecs sont dans le journal de l'extension.
 
@@ -345,8 +351,9 @@ environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas 
 
 1. Mets à jour la console et démarre-la une fois : elle prépare `portal_index`, ce que l'espace client lit de l'inventaire.
 2. Mets à jour l'espace client.
-3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index`, de `portal_pages` et de `portal_usage`, l'usage de `portal_sessions`, de `portal_entries`, de `portal_events`, de `portal_requests` et de `portal_handovers`,
+3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index`, de `portal_pages`, de `portal_notices` et de `portal_usage`, l'usage de `portal_sessions`, de `portal_entries`, de `portal_events`, de `portal_requests` et de `portal_handovers`,
    et perd la lecture des inventaires entiers.
+   Si tu as aussi lancé `deploy/mongo-console.js` ([MONGODB.md](MONGODB.md)), relance-le avant de mettre à jour la console : elle écrit dans `portal_notices`.
 
 **Depuis la v0.1.0** : l'espace client refuse maintenant de démarrer avec des réglages dangereux ([la liste](#ce-que-cairn-refuse-en-production)).
 Vérifie-les avant de le mettre à jour. La console enregistre aussi un document par client. Relance le script de l'étape 3 : il permet aussi les formulaires, les redémarrages et les mesures des serveurs.
@@ -451,11 +458,21 @@ Navigateur                    Espace client                       Ton site
 - Le client est reconnu par son **numéro** dans la facturation, jamais par son adresse. Un client tout neuf attend la prochaine lecture de
   l'inventaire (15 minutes par défaut).
 - Si un compte de l'espace client a déjà son adresse, il se connecte une fois avec son mot de passe et lie le site dans « Mon compte ».
+  S'il n'a pas de mot de passe, il te contacte : donne-lui-en un depuis sa fiche.
 - Un accès que tu as retiré ne revient pas par ce chemin.
 - Un lien ouvert dans un autre navigateur ne marche pas.
-- Qui a la clé peut entrer comme n'importe quel client : garde-la sur le serveur, en https. Pour la changer, retire le site puis ajoute-le avec
-  les mêmes réponses. Les sessions ouvertes par lui se ferment, les comptes liés le restent.
+- Qui a la clé peut entrer comme n'importe quel client : garde-la sur le serveur, en https. Pour la changer, coche **Créer une nouvelle clé** dans
+  « Régler un fournisseur » : l'ancienne cesse de marcher aussitôt, les comptes liés et les sessions le restent.
 - Se déconnecter du site ne ferme pas l'espace client.
+
+**Ton site change d'adresse.** Ne le retire pas : un compte est lié à l'adresse du site, et ses clients n'ont souvent pas de mot de passe ici.
+Dans **Régler un fournisseur**, donne la nouvelle adresse et confirme que c'est le même site, avec les mêmes numéros de client. Les comptes liés, les
+sessions et la clé restent. Cairn ne le devine jamais : un autre site qui numérote autrement ouvrirait les comptes de tes clients à d'autres.
+Si quelqu'un d'autre garde l'ancien serveur, crée aussi une nouvelle clé.
+
+Site déjà retiré ? Ajoute-le avec le même nom court, la même facturation et son **ancienne adresse** (la première, si elle a changé plusieurs fois).
+Cairn la donne au moment du retrait et la garde dans l'historique. Les comptes créés ou liés entre-temps à la nouvelle adresse sont alors à relier à la main.
+L'adresse d'un fournisseur OpenID Connect ne se change pas ainsi. Mets à jour la console et l'espace client ensemble : une version plus ancienne ignore ce réglage.
 
 Les secrets sont chiffrés avec une clé propre à l'espace client : `portal.key` à côté de `cairn.json`, ou `CAIRN_PORTAL_KEY`
 (`openssl rand -base64 32`). La console et l'espace client doivent avoir la même. `cairn.key` ne doit pas être donnée à l'espace client.
@@ -482,8 +499,9 @@ curl -H "Authorization: Bearer cairnc_..." https://clients.example.com/api/v1/se
 | `POST /api/v1/services/{id}/restart` | Redémarrer les serveurs, si tu l'as permis |
 | `POST /api/v1/services/{id}/backups` | Créer des sauvegardes, si tu l'as permis |
 | `POST /api/v1/services/{id}/backups/{sauvegarde}/download` | Télécharger des sauvegardes, si tu l'as permis. L'action donne ensuite `url` et `url_until` |
+| `POST /api/v1/services/{id}/backups/{sauvegarde}/protect`, `…/unprotect` | Créer des sauvegardes, si tu l'as permis. La liste donne `protected` |
 | `POST /api/v1/services/{id}/backups/{sauvegarde}/restore` | Restaurer des sauvegardes, si tu l'as permis. Envoie `{"confirm": true}` |
-| `GET /api/v1/pages`, `GET /api/v1/pages/{extension}` | Pages supplémentaires, jeton du titulaire seulement. `pages` liste les autres pages d'une extension : ajoute `?path=` pour en lire une ou envoyer son formulaire |
+| `GET /api/v1/pages`, `GET /api/v1/pages/{extension}` | Pages supplémentaires, jeton du titulaire seulement, même si un collaborateur voit ces pages. `pages` liste les autres pages d'une extension : ajoute `?path=` pour en lire une ou envoyer son formulaire |
 | `POST /api/v1/pages/{extension}/forms/{formulaire}` | Pages supplémentaires, jeton du titulaire seulement |
 | `GET /api/v1/actions/{id}` | Celui de l'action demandée. Gardée 24 heures |
 

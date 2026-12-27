@@ -31,7 +31,7 @@
     {{template "accountList" $d.Accounts}}
     <div class="toolbar field-full">
       <button class="btn" type="submit">{{icon "plus"}}Inscrire l'écriture</button>
-      <a class="btn btn-ghost" href="/facturation/livre{{if ne $in.Kind "receipt"}}?kind={{$in.Kind}}{{end}}">Annuler</a>
+      <a class="btn btn-ghost" href="/facturation/livre{{if ne $in.Kind "receipt"}}?kind={{$in.Kind}}{{end}}">{{icon "x"}}Annuler</a>
     </div>
   </form>
   <p class="hint">{{icon "lock"}}Une écriture inscrite ne se modifie plus : elle est chaînée aux précédentes. Une erreur se corrige par une écriture d'annulation.</p>

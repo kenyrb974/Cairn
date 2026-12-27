@@ -27,6 +27,6 @@
     </div>
     <p class="hint">Vide une ligne pour la retirer.</p>
   </section>
-  {{if $write}}<div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button>{{if $d.Own}}<button class="btn btn-ghost" type="submit" formaction="/systeme/reglages/menu/origine" formnovalidate>{{if $d.Dist}}Reprendre le menu de la distribution{{else}}Remettre le menu d'origine{{end}}</button>{{end}}</div>{{end}}
+  {{if $write}}<div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button>{{if $d.Own}}<button class="btn btn-ghost" type="submit" formaction="/systeme/reglages/menu/origine" formnovalidate>{{icon "refresh"}}{{if $d.Dist}}Reprendre le menu de la distribution{{else}}Remettre le menu d'origine{{end}}</button>{{end}}</div>{{end}}
 </form>
 {{end}}

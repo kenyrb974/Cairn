@@ -194,6 +194,26 @@ func (p *place) HasSnapshot(ctx context.Context, id string) (bool, error) {
 	return err == nil && b.Attributes.CompletedAt != nil && b.Attributes.IsSuccessful, err
 }
 
+// SetSnapshotLock: the panel only knows how to change to the other state, so
+// what it is now is read first, and what it became after.
+func (p *place) SetSnapshotLock(ctx context.Context, id string, locked bool) error {
+	at := "/backups/" + url.PathEscape(id)
+	var b oneBackup
+	if err := p.a.power.GetJSON(ctx, p.url(at), &b); err != nil {
+		return &core.Refusal{Reason: err.Error()} // nothing was sent
+	}
+	if b.Attributes.IsLocked == locked {
+		return nil
+	}
+	if err := p.a.power.Post(ctx, p.url(at+"/lock"), map[string]any{}, &b); err != nil {
+		return err
+	}
+	if b.Attributes.IsLocked != locked {
+		return fmt.Errorf("quelqu'un d'autre a changé cette protection au même moment (%w)", core.ErrFailedThere)
+	}
+	return nil
+}
+
 type signed struct {
 	Attributes struct {
 		URL string `json:"url"`

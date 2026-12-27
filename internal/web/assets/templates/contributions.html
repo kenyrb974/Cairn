@@ -19,7 +19,7 @@
       <td class="num">{{rates .Rates}}</td>
       <td class="num">{{money .Amount}}</td>
       <td class="num">{{money .Paid}}</td>
-      {{if $w}}<td>{{if .Running}}<span class="muted small">pas encore</span>{{else if .Open}}<a class="btn btn-ghost btn-sm" href="{{dueURL .Key}}">Noter le paiement</a>{{else}}<a class="small" href="{{dueURL .Key}}">Détails</a>{{end}}</td>{{end}}
+      {{if $w}}<td>{{if .Running}}<span class="muted small">pas encore</span>{{else if .Open}}<a class="btn btn-ghost btn-sm" href="{{dueURL .Key}}">{{icon "receipt"}}Noter le paiement</a>{{else}}<a class="small" href="{{dueURL .Key}}">Détails</a>{{end}}</td>{{end}}
     </tr>
     {{end}}
     </tbody>

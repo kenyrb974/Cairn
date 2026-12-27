@@ -21,7 +21,7 @@ import (
 
 type apiAction struct {
 	ID        string            `json:"id"`
-	Kind      string            `json:"kind"`  // restart, backup, restore, download, export, or form
+	Kind      string            `json:"kind"`  // restart, backup, restore, download, protect, unprotect, export, or form
 	State     string            `json:"state"` // waiting, running, done, failed
 	Service   string            `json:"service,omitempty"`
 	Backup    string            `json:"backup,omitempty"`
@@ -70,6 +70,12 @@ func (s *Server) apiActions(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/services/{id}/backups/{backup}/download", s.token(tenant.SecBackupDownload, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
 		s.apiBackupAct(w, r, c, tenant.ActionDownload)
 	}))
+	mux.Handle("POST /api/v1/services/{id}/backups/{backup}/protect", s.token(tenant.SecBackupMake, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
+		s.apiBackupAct(w, r, c, tenant.ActionLock)
+	}))
+	mux.Handle("POST /api/v1/services/{id}/backups/{backup}/unprotect", s.token(tenant.SecBackupMake, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
+		s.apiBackupAct(w, r, c, tenant.ActionUnlock)
+	}))
 	mux.Handle("GET /api/v1/actions/{id}", s.token("", s.apiActionGet))
 	mux.Handle("GET /api/v1/pages", s.token(tenant.SecPages, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
 		out := []apiPage{}
@@ -96,8 +102,8 @@ func (s *Server) apiActions(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/pages/{extension}/forms/{form}", s.token(tenant.SecPages, s.apiForm))
 }
 
-// visit is this call as a page of the portal sees one. Pages of extensions
-// ask for an owner: the token must also have been given SecPages.
+// visit is this call as a page of the portal sees one: the pages of extensions
+// are those of the access itself, once the token was given SecPages.
 func (c *apiCall) visit() *visit { return &visit{access: c.full, view: c.view, set: c.set} }
 
 func (c *apiCall) by() string { return ", jeton d'API " + c.token }
@@ -177,13 +183,14 @@ func (c *apiCall) follows(e tenant.Entry) bool {
 		return false
 	}
 	if e.Extension != "" {
-		return c.full.Owner && c.access.Can(tenant.SecPages)
+		return c.full.Sees(e.Extension) && (c.full.Owner || e.Account == c.full.Account) && c.access.Can(tenant.SecPages)
 	}
 	_, ok := c.view.Service(e.Service)
 	return ok && c.access.Can(tenant.Actions[e.Form].Section) && (c.full.Owner || !tenant.Actions[e.Form].Owner)
 }
 
-var apiKinds = map[string]string{tenant.ActionRestart: "restart", tenant.ActionBackup: "backup", tenant.ActionRestore: "restore", tenant.ActionDownload: "download", tenant.ActionExport: "export"}
+var apiKinds = map[string]string{tenant.ActionRestart: "restart", tenant.ActionBackup: "backup", tenant.ActionRestore: "restore", tenant.ActionDownload: "download",
+	tenant.ActionLock: "protect", tenant.ActionUnlock: "unprotect", tenant.ActionExport: "export"}
 
 func (s *Server) toAction(r *http.Request, c *apiCall, e tenant.Entry) apiAction {
 	out := apiAction{ID: e.ID, Kind: apiKinds[e.Form], State: e.State, Service: e.Service, Backup: e.Backup, CreatedAt: e.CreatedAt, EndedAt: e.EndedAt}
