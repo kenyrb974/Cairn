@@ -81,6 +81,8 @@ var menu = []navGroup{
 		{"Statut et annonces", "megaphone", []navItem{
 			{"status", "/infra/statut", "pulse", "Page de statut", "Ce que tes clients voient sur l'état de tes services.", store.PermStatus},
 			{"notices", "/infra/annonces", "megaphone", "Annonces et incidents", "Prévenir tes clients d'une panne, d'une maintenance ou d'une nouveauté.", store.PermStatus},
+			{"incidents", incidentsPath, "alert", "Centre d'incidents", "Suivre chaque panne du début au bilan : chronologie, clients touchés, suites à donner.", store.PermStatus},
+			{"sla", slaPath, "shield", "Disponibilité promise", "Ce que tu as promis à tes clients (SLA), comparé à ce qui a été mesuré.", store.PermSLA},
 		}},
 		single(navItem{"portal", "/systeme/espace-client", "globe", "Espace client", "Le site où tes clients consultent leurs services, séparé de Cairn.", store.PermUsers}),
 	}},
@@ -255,7 +257,8 @@ var areas = []struct{ Label, Perm string }{
 	{"Serveurs, machines, sauvegardes", store.PermInfra},
 	{"Logs des machines", store.PermLogs},
 	{"Domaines et réseau", store.PermNetwork},
-	{"Page de statut et annonces", store.PermStatus},
+	{"Page de statut, annonces et incidents", store.PermStatus},
+	{"Disponibilité promise (SLA)", store.PermSLA},
 	{"Historique des actions", store.PermAudit},
 	{"Systèmes connectés", store.PermSources},
 	{"Équipe et rôles", store.PermUsers},

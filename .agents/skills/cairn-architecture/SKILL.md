@@ -34,7 +34,8 @@ cairn.json (facultatif) + variables d'environnement
 | `internal/finance` | livre, achats, cotisations, rentabilité, échéances, impayés, relevés bancaires |
 | `internal/metrics` | mesures des machines toutes les 5 minutes (`core.Meter`) et leur historique |
 | `internal/growth` | relevés mensuels des clients et services, arrivées, départs, ancienneté, revenu récurrent |
-| `internal/status` | page de statut, mesures, annonces, incidents |
+| `internal/status` | page de statut, mesures, annonces, incidents et leur dossier interne |
+| `internal/sla` | disponibilité promise, comptée sur les mesures de `internal/status` |
 | `internal/settings` | sources, tâches, alertes, finances et fiches saisies dans la console |
 | `internal/cflink`, `internal/secret` | comptes Cloudflare liés dans la console, jetons chiffrés |
 | `internal/automate` | automatisations : règles, essai sans effet, historique ; envoie des messages, n'agit jamais |

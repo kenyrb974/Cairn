@@ -1,0 +1,20 @@
+{{define "slaRows"}}{{/* rows of one month */}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Composant</th><th>Engagement</th><th class="num">Disponibilité mesurée</th><th>Panne</th><th>Panne permise</th><th>Non mesuré</th><th>Exclu</th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td class="wrap strong">{{print .Component.Name}}{{if .Manual}}<span class="sub">Rien ne le mesure : seules les pannes déclarées sont connues.</span>{{end}}{{if .Component.RemovedAt}}<span class="sub">Retiré le {{date .Component.RemovedAt}}</span>{{end}}</td>
+    <td><span class="badge badge-{{verdictTone .Verdict}}">{{verdict .Verdict .Ongoing}}</span></td>
+    <td class="num">{{if .Availability}}{{.Availability}}{{else}}—{{end}}{{if .Worst}}<span class="sub">au pire {{.Worst}}</span>{{end}}</td>
+    <td class="small">{{if .Down}}{{lasting .Down}}{{else}}aucune{{end}}{{if .Declared}}<span class="sub">dont {{lasting .Declared}} déclarées sans mesure</span>{{end}}</td>
+    <td class="small">{{lasting .Allowed}}{{if .Over}}<span class="sub">dépassée de {{lasting .Over}}</span>{{else}}<span class="sub">reste {{lasting .Left}}</span>{{end}}</td>
+    <td class="small">{{if .Unmeasured}}{{lasting .Unmeasured}}{{if .Coverage}}<span class="sub">{{.Coverage}} du temps mesuré</span>{{end}}{{else}}rien{{end}}</td>
+    <td class="small">{{if or .Maintenance .Excluded}}{{if .Maintenance}}{{lasting .Maintenance}} de maintenance{{end}}{{if .Excluded}}<span class="sub">{{lasting .Excluded}} d'exclusions</span>{{end}}{{else}}rien{{end}}</td>
+  </tr>
+  {{else}}<tr><td colspan="7" class="muted">Aucun composant.</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

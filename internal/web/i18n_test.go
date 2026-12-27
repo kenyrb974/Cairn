@@ -67,10 +67,15 @@ func TestCatalogPatterns(t *testing.T) {
 var tagRe = regexp.MustCompile(`(?s)<[^>]*>`)
 
 func TestEnglishConsole(t *testing.T) {
-	s, _ := demoServer(t)
+	s, st := demoServer(t)
 	s.Lang = "en"
+	demoSLAEnglish(t, st, demoNow)
 	h := handler(t, s)
 	pages := map[string][]string{
+		incidentsPath:          {"Incident centre", "To write", "Past incidents"},
+		noticesPath + "/one":   {"Timeline", "Customers to notify", "Affected machines"},
+		slaPath:                {"Promised availability", "Missed"},
+		slaPath + "/en":        {"What is promised", "Month by month", "Customers covered"},
 		"/":                    {"Dashboard", "Issues to handle", "Node capacity", `lang="en"`},
 		"/facturation/clients": {"Customers", "Alice Martin"},
 		"/facturation/clients/" + url.PathEscape("clientxcms:main:1"): {"Payments"},

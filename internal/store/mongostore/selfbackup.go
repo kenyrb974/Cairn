@@ -20,10 +20,10 @@ import (
 var collections = []string{
 	"agents", "ai_usage", "alerts_open", "api_tokens", "audit", "automation_memory", "automation_rules", "automation_runs", "bank_txs", "bill_skips", "bills",
 	"cloudflare_accounts", "expiries", "exports",
-	"extension_data", "extension_objects", "extension_proposals", "extension_status", "extensions", "growth_marks", "host_links", "inventories", "jobs", "ledger",
+	"extension_data", "extension_objects", "extension_proposals", "extension_status", "extensions", "growth_marks", "host_links", "incident_files", "inventories", "jobs", "ledger",
 	"metrics_hours", "metrics_now", "metrics_recent",
 	"portal_accesses", "portal_accounts", "portal_events", "portal_handovers", "portal_index", "portal_invites", "portal_pages", "portal_requests", "portal_settings", "portal_tokens",
-	"receivables", "runbook_uses", "runbooks", "settings", "status_components", "status_notices", "status_page", "status_periods",
+	"receivables", "runbook_uses", "runbooks", "settings", "sla_commitments", "sla_exclusions", "status_components", "status_notices", "status_page", "status_periods",
 	"task_reports", "task_runs", "transfers", "users",
 }
 

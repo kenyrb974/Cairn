@@ -137,6 +137,9 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 		err = s.ensureStatusIndexes(ctx)
 	}
 	if err == nil {
+		err = s.ensureSLAIndexes(ctx)
+	}
+	if err == nil {
 		err = s.ensureBillIndexes(ctx)
 	}
 	if err == nil {

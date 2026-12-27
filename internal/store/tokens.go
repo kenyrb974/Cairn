@@ -27,15 +27,15 @@ const (
 
 // The finer permissions (perms.go) are scopes too.
 var Scopes = []string{ScopeBilling, ScopeBillingWrite, PermCustomers, PermCustomers + writeSuffix, PermFinance, PermFinance + writeSuffix,
-	ScopeInfra, ScopeInfraWrite, ScopeNetwork, PermStatus, PermIssues, ScopeAudit, PermExtensions}
+	ScopeInfra, ScopeInfraWrite, ScopeNetwork, PermStatus, PermSLA, PermIssues, ScopeAudit, PermExtensions}
 
 // scopePerms: the scopes that open more than their own name, as they did
 // before the finer ones existed.
 var scopePerms = map[string][]string{
 	ScopeBilling:      {PermCustomers, PermFinance, PermIssues},
 	ScopeBillingWrite: {PermCustomers + writeSuffix, PermFinance + writeSuffix, PermIssues},
-	ScopeInfra:        {PermInfra, PermStatus, PermIssues},
-	ScopeInfraWrite:   {PermInfra + writeSuffix, PermStatus, PermIssues},
+	ScopeInfra:        {PermInfra, PermStatus, PermSLA, PermIssues},
+	ScopeInfraWrite:   {PermInfra + writeSuffix, PermStatus, PermSLA, PermIssues},
 	ScopeNetwork:      {PermNetwork, PermIssues},
 	ScopeAudit:        {PermAudit, PermIssues},
 }

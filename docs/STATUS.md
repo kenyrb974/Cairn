@@ -38,6 +38,7 @@ le temps sans panne divisé par le temps mesuré :
 - le chiffre est arrondi vers le bas : une panne ne s'affiche jamais « 100 % ».
 
 Un incident déclaré après coup ne change pas les mesures passées. Les mesures sont gardées 400 jours.
+Pour comparer à ce que tu as promis, avec des exclusions : [SLA.md](SLA.md).
 
 ## Annonces, maintenances, incidents
 
@@ -55,6 +56,20 @@ Tout se passe dans Communication › Annonces et incidents, avec le rôle CEO, s
 L'option « bandeau » l'affiche en haut de la console pour tous les comptes. Sur la page publique, seules les annonces
 vont en bandeau : les incidents et maintenances en cours y sont déjà en tête.
 Un texte publié ne se modifie pas, la suite s'écrit dans le suivi. Chaque changement est inscrit au journal.
+
+## Centre d'incidents
+
+Clients › Statut et annonces, onglet « Centre d'incidents », suit chaque panne jusqu'à son bilan. On y déclare les mêmes incidents que dans « Annonces et incidents » : il n'y a qu'un endroit où annoncer une panne.
+
+- **Pannes mesurées sans incident** : celles des 7 derniers jours, de 5 minutes au moins. En cours, « Déclarer » ouvre le formulaire rempli. Finie, « Ouvrir un dossier interne » crée un incident interne avec le début et la fin mesurés ; rien n'est publié.
+- **Chronologie** : déclaration, suivis, états mesurés, notes internes et, pour qui lit l'historique, les actions faites depuis Cairn.
+- **Clients à prévenir** : clients des machines touchées, d'après l'inventaire du début de l'incident s'il est encore gardé. Cairn trouve les machines d'un node ou d'une VM ;
+  pour un panel, une facturation ou un tunnel, ajoute-les à la main. Celles choisies à la déclaration sont déjà là. Les adresses et le dernier texte sont à coller dans ton logiciel d'e-mail : **Cairn n'envoie rien à cette liste**.
+  Une machine ajoutée là vaut aussi pour l'espace client : si l'incident est public et si tu l'as permis, ses clients le voient ([PORTAL.md](PORTAL.md#incidents-qui-touchent-un-service)).
+- **Bilan** : cause, détection, solution, leçons et suites à donner. Il se télécharge en Markdown, sans nom de client, et n'est jamais publié.
+
+Avec un canal d'alerte réglé pour « Incident, ou panne sans incident déclaré », l'équipe est prévenue quand un composant est en panne
+depuis 5 minutes sans incident, puis à la fin, et à chaque incident si « Prévenir l'équipe » est coché. Un canal créé avant cette version doit cocher cet événement.
 
 ## Ce que la page publique ne montre pas
 

@@ -199,6 +199,9 @@ sur 90 jours, les incidents, les maintenances et les annonces. Elle est privée 
 et ne contient que les noms et textes marqués publics. Réglages dans Clients › Statut et annonces, onglets Page de statut et Annonces et incidents.
 Ce qui est mesuré, calcul de la disponibilité et reverse proxy : [docs/STATUS.md](docs/STATUS.md).
 
+Le **centre d'incidents** suit chaque panne, même non déclarée : chronologie, clients à prévenir, bilan. La **disponibilité promise** (SLA) compare
+tes engagements à ce qui a été mesuré, avec tes exclusions, et montre le temps non mesuré : [docs/SLA.md](docs/SLA.md).
+
 ## Espace client
 
 `cairn portal` sert un site à part, pour tes clients : leurs services, sauvegardes, protections, statistiques, notifications et collaborateurs,
@@ -262,7 +265,8 @@ Chaque compte a un rôle, et ne voit dans le menu que ce qui le concerne. Le men
 | Comptabilité et chiffres | voir, écritures, import | voir, écritures, import | | |
 | Serveurs, machines, sauvegardes | voir | | voir | voir, actualiser, agir sur le panel |
 | Domaines et réseau | voir | | voir | voir et agir |
-| Page de statut et annonces | voir, publier | | voir, publier | voir, publier |
+| Page de statut, annonces et incidents | voir, publier | | voir, publier | voir, publier |
+| Disponibilité promise (SLA) | voir, modifier | | voir | voir |
 | Historique des actions | voir | | | |
 | Systèmes connectés | voir | | | voir |
 | Équipe et rôles | voir | | | |
@@ -430,6 +434,7 @@ Cairn prévient sur Discord, Telegram, par e-mail ou sur n'importe quel webhook 
 | Anomalie grave | `drift` | un écart de gravité haute apparaît (D01, D02, D09, D10), puis quand il est résolu |
 | Source injoignable | `source` | une source ne répond plus à l'actualisation, puis quand elle répond de nouveau |
 | Action échouée | `action` | une suspension ou réactivation échoue ou reste à moitié faite, un import de paiements ou une actualisation échoue, une tâche planifiée échoue, ou la suspension des impayés s'arrête d'elle-même (trop de candidats) |
+| Incident | `incident` | un incident déclaré ou suivi avec « Prévenir l'équipe » ; une panne mesurée depuis 5 minutes sans incident, puis sa fin |
 | Échéance à payer | `due` | 7, 3 et 1 jours avant la date limite, le jour même, puis chaque semaine de retard (tâche planifiée `dues_reminder`) |
 | Expiration | `expiry` | un domaine finit dans 30 jours ou un certificat dans 14 (réglable), puis à 14, 7, 3 et 1 jours, le dernier jour, et chaque semaine ensuite ; une fois quand une date attendue reste illisible trois passages de suite ; quand c'est renouvelé (tâche planifiée `expiry`) |
 | Copie à valider | `transfer` | la copie d'un serveur est finie et attend que tu la gardes ou que tu reviennes en arrière |

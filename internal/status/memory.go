@@ -14,6 +14,7 @@ type MemoryStatus struct {
 	components []Component
 	notices    []Notice
 	periods    []Period
+	files      []IncidentFile
 }
 
 func (m *MemoryStatus) StatusPage(context.Context) (Page, error) {
@@ -117,4 +118,52 @@ func (m *MemoryStatus) Periods(_ context.Context, since time.Time) ([]Period, er
 		}
 	}
 	return out, nil
+}
+
+func (m *MemoryStatus) IncidentFiles(context.Context) ([]IncidentFile, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.files), nil
+}
+
+func (m *MemoryStatus) IncidentFile(_ context.Context, id string) (IncidentFile, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, f := range m.files {
+		if f.ID == id {
+			return f, nil
+		}
+	}
+	return IncidentFile{ID: id}, nil
+}
+
+func (m *MemoryStatus) SaveIncidentFile(_ context.Context, f IncidentFile) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := slices.IndexFunc(m.files, func(x IncidentFile) bool { return x.ID == f.ID })
+	if i < 0 && f.Version != 0 || i >= 0 && m.files[i].Version != f.Version {
+		return ErrFileChanged
+	}
+	f.Version++
+	if i < 0 {
+		m.files = append(m.files, f)
+	} else {
+		m.files[i] = f
+	}
+	return nil
+}
+
+func (m *MemoryStatus) SetNoticeMachine(_ context.Context, id, ref string, hit bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.notices {
+		if n := &m.notices[i]; n.ID == id {
+			n.Machines = slices.DeleteFunc(slices.Clone(n.Machines), func(x string) bool { return x == ref })
+			if hit {
+				n.Machines = append(n.Machines, ref)
+			}
+			return nil
+		}
+	}
+	return ErrNoNotice
 }

@@ -18,6 +18,7 @@ const (
 	PermInfra     = "infra"     // servers, nodes, VMs, backups; write: refresh, direct panel action
 	PermNetwork   = "network"   // DNS, tunnels; write: linking accounts
 	PermStatus    = "status"    // status page and notices; write: publish
+	PermSLA       = "sla"       // promised availability and its reports; write: commitments, exclusions
 	PermAudit     = "audit"     // audit log
 	PermSources   = "sources"   // state of the connected systems
 	PermUsers     = "users"     // console accounts; write: create, change roles, disable
@@ -74,13 +75,13 @@ var Roles = slices.Concat(JobRoles, AreaRoles)
 // permission, those added later included.
 var rolePerms = map[string][]string{
 	RoleCEO: {PermIssues, PermCustomers + writeSuffix, PermTickets + writeSuffix, PermFinance + writeSuffix, PermInfra, PermNetwork,
-		PermStatus + writeSuffix, PermAudit, PermSources, PermUsers, PermExtensions, PermAutomations + writeSuffix, PermAssistant + writeSuffix, PermRunbooks + writeSuffix},
+		PermStatus + writeSuffix, PermSLA + writeSuffix, PermAudit, PermSources, PermUsers, PermExtensions, PermAutomations + writeSuffix, PermAssistant + writeSuffix, PermRunbooks + writeSuffix},
 	RoleAccountant: {PermCustomers, PermFinance + writeSuffix},
-	RoleStaff:      {PermIssues, PermCustomers + writeSuffix, PermTickets + writeSuffix, PermInfra, PermNetwork, PermStatus + writeSuffix, PermAssistant + writeSuffix, PermRunbooks + writeSuffix},
-	RoleTech:       {PermIssues, PermInfra + writeSuffix, PermNetwork + writeSuffix, PermStatus + writeSuffix, PermSources, PermAutomations + writeSuffix, PermAssistant + writeSuffix, PermRunbooks + writeSuffix, PermLogs},
+	RoleStaff:      {PermIssues, PermCustomers + writeSuffix, PermTickets + writeSuffix, PermInfra, PermNetwork, PermStatus + writeSuffix, PermSLA, PermAssistant + writeSuffix, PermRunbooks + writeSuffix},
+	RoleTech:       {PermIssues, PermInfra + writeSuffix, PermNetwork + writeSuffix, PermStatus + writeSuffix, PermSLA, PermSources, PermAutomations + writeSuffix, PermAssistant + writeSuffix, PermRunbooks + writeSuffix, PermLogs},
 
 	RoleBilling: {PermIssues, PermCustomers + writeSuffix, PermFinance + writeSuffix, PermRunbooks},
-	RoleInfra:   {PermIssues, PermInfra + writeSuffix, PermStatus + writeSuffix, PermAutomations + writeSuffix, PermRunbooks + writeSuffix},
+	RoleInfra:   {PermIssues, PermInfra + writeSuffix, PermStatus + writeSuffix, PermSLA, PermAutomations + writeSuffix, PermRunbooks + writeSuffix},
 	RoleNetwork: {PermIssues, PermNetwork + writeSuffix, PermRunbooks},
 }
 

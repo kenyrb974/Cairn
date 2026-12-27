@@ -688,6 +688,12 @@ details.card-foot .table-wrap { margin: 0 -20px -12px; border-top: 1px solid var
 .hops .field-label { display: block; }
 .hop-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; overflow-wrap: anywhere; }
 .host-form { margin-top: 16px; }
+
+/* Incidents and SLA */
+.table tr.current td .badge-lead { margin-left: 0; }
+.field-wide { flex: 1 1 260px; }
+.list + .filters, .sub-title + .filters { margin-top: 12px; }
+.checks-scroll { max-height: 260px; overflow-y: auto; }
 .table td.host-target { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .filter-check { align-items: center; height: 32px; }
 .filter-check input { margin-top: 0; }

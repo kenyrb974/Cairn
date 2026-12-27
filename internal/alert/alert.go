@@ -39,13 +39,16 @@ const (
 	KindCapacity Kind = "capacity"
 	// KindTransfer: the copy of a server waits for a decision.
 	KindTransfer Kind = "transfer"
+	// KindIncident: an incident declared or updated, or a measured outage
+	// nobody declared.
+	KindIncident Kind = "incident"
 	// KindRule: written by an automation, which chooses its channels itself.
 	// Not in Kinds: no channel subscribes to it.
 	KindRule Kind = "rule"
 	KindTest Kind = "test" // `cairn alert test`, sent to every channel
 )
 
-var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindCapacity, KindTransfer, KindExtension}
+var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindCapacity, KindTransfer, KindExtension, KindIncident}
 
 // Event is one message.
 type Event struct {
@@ -464,6 +467,20 @@ func (m *Monitor) SendTo(ctx context.Context, channel string, e Event) error {
 		}
 	}
 	return ErrNoChannel
+}
+
+// Incident tells the team about an incident. The text may be internal:
+// it only goes to the team's channels.
+func (m *Monitor) Incident(ctx context.Context, title string, lines []string, resolved bool) {
+	if !m.Enabled() {
+		return
+	}
+	m.send(ctx, Event{Kind: KindIncident, Title: title, Lines: lines, Resolved: resolved, Time: m.now()})
+}
+
+// Listening reports whether a channel wants a kind.
+func (m *Monitor) Listening(k Kind) bool {
+	return m != nil && slices.ContainsFunc(m.channels(), func(n Notifier) bool { return n.Wants(k) })
 }
 
 // send delivers to every channel that wants the kind. A channel that

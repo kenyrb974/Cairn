@@ -339,6 +339,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	s.appearanceRoutes(mux)
 	s.selfBackupRoutes(mux)
 	s.statusRoutes(mux) // Communication
+	s.incidentRoutes(mux)
+	s.slaRoutes(mux)
 	s.extensionRoutes(mux)
 	s.automationRoutes(mux)
 	s.assistantRoutes(mux)

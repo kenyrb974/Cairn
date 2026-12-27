@@ -51,9 +51,15 @@ func handler(t *testing.T, s *Server) http.Handler {
 }
 
 func TestEveryPageRenders(t *testing.T) {
-	s, _ := demoServer(t)
+	s, st := demoServer(t)
+	demoStatus(t, st, demoNow, false)
+	demoSLA(t, st, demoNow)
 	h := handler(t, s)
 	pages := map[string][]string{
+		incidentsPath:          {"Pannes mesurées sans incident", "Lenteurs à Lille", "Incidents passés", "À écrire"},
+		noticesPath + "/inc":   {"Chronologie", "Clients à prévenir", "Un disque est en cause", "Note interne"},
+		slaPath:                {"Serveurs de jeux", "99,90", "Serveurs Paris"},
+		slaPath + "/games":     {"Ce qui est promis", "Mois par mois", "Clients concernés"},
 		"/":                    {"Tableau de bord", "Anomalies à traiter", "Capacité des nodes", "Finances du mois", "eu1"},
 		"/facturation/clients": {"Alice Martin", "Bob Leroy"},
 		"/facturation/clients/" + url.PathEscape("clientxcms:main:1"): {"alice@example.net", "survie-alice", "Paiements"},
@@ -146,7 +152,7 @@ func TestSecurityHeadersAndReadOnly(t *testing.T) {
 func TestEmptyStore(t *testing.T) {
 	s := &Server{Store: memory.New(), Version: "test"}
 	h := handler(t, s)
-	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", performancePath, "/reseau", "/reseau/adresses", "/anomalies", "/facturation/rentabilite", "/facturation/prix", "/facturation/cotisations", "/facturation/livre", "/systeme/journal", "/systeme/sources", ticketsPath, "/assistant"} {
+	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", performancePath, "/reseau", "/reseau/adresses", "/anomalies", "/facturation/rentabilite", "/facturation/prix", "/facturation/cotisations", "/facturation/livre", "/systeme/journal", "/systeme/sources", ticketsPath, "/assistant", incidentsPath, slaPath} {
 		res, body := get(t, h, p)
 		if res.StatusCode != http.StatusOK {
 			t.Errorf("%s: status %d\n%s", p, res.StatusCode, body)
@@ -377,7 +383,9 @@ func TestDemoServe(t *testing.T) {
 	demoGrowth(t, st, time.Now())
 	demoUsage(t, st, time.Now())
 	demoAddresses(t, s)
-	demoStatus(t, st, time.Now().UTC(), true) // the status page is on /statut
+	now := time.Now().UTC().Truncate(time.Second)
+	demoStatus(t, st, now, true) // the status page is on /statut
+	demoSLA(t, st, now)
 	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {
 		for name, role := range map[string]string{"demo": store.RoleAdmin, "ceo": store.RoleCEO, "comptable": store.RoleAccountant,

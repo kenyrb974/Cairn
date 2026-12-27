@@ -16,6 +16,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/drift"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/icons"
+	"github.com/kenyrb974/cairn/internal/sla"
 	"github.com/kenyrb974/cairn/internal/status"
 	static "github.com/kenyrb974/cairn/internal/web/assets"
 	"github.com/kenyrb974/cairn/internal/webkit"
@@ -84,9 +85,13 @@ func (s *Server) funcs() template.FuncMap {
 		"noticeKind":   func(k status.Kind) string { return kindLabels[k] },
 		"banners":      s.consoleBanners,
 		// "chloe-smp : text of an anomaly": the name is printed, the text translated
-		"lineName": func(l string) string { return l[:lineText(l)] },
-		"lineText": func(l string) string { return l[lineText(l):] },
-		"names":    func(list []string) string { return strings.Join(list, ", ") }, // written by operators: never translated
+		"lineName":    func(l string) string { return l[:lineText(l)] },
+		"lineText":    func(l string) string { return l[lineText(l):] },
+		"names":       func(list []string) string { return strings.Join(list, ", ") }, // written by operators: never translated
+		"lasting":     lastingLabel,
+		"verdict":     verdictLabel,
+		"verdictTone": func(v sla.Verdict) string { return verdictTones[v] },
+		"promised":    sla.Percent,
 		// extensions: what they wrote is printed, never translated
 		"extForm": func(d extensionScreenData, f *protocol.Form) extensionFormData {
 			if f.Right == "" && !d.Acts { // a form with a right only shows to who holds it
@@ -152,7 +157,7 @@ func (s *Server) funcsFor(lang string) template.FuncMap {
 		return m
 	}
 	m["tr"] = c.value
-	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "byteRate", "stateLabel", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "powerLabel", "machineType", "hostMethod", "problemLabel", "lineText", "stay", "missing", "rates", "sizeGB"} {
+	for _, name := range []string{"status", "sev", "system", "kind", "linkLabel", "rule", "method", "source", "vmStatus", "dash", "plural", "truncate", "age", "size", "byteRate", "stateLabel", "lasting", "verdict", "overallLabel", "stageLabel", "noticeKind", "daysLabel", "lateLabel", "repeat", "viaLabel", "powerLabel", "machineType", "hostMethod", "problemLabel", "lineText", "stay", "missing", "rates", "sizeGB"} {
 		if fn, ok := m[name]; ok {
 			m[name] = translated(fn, c)
 		}
