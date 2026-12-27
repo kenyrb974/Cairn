@@ -53,6 +53,7 @@ func (s *Server) RegisterJobs() {
 	}
 	if s.Running != nil {
 		s.Running.Act = s.actFor
+		s.Running.Transfers = s.tellTransfers
 		s.Running.RegisterJobs(s.Jobs)
 	}
 	if _, ok := s.portalStore(); ok {

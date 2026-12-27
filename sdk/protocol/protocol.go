@@ -118,10 +118,11 @@ const (
 	MethodProposals     = "actions.list"    // -> Proposals, its own
 	MethodPublish       = "events.publish"  // PublishParams
 	MethodFetch         = "network.fetch"
-	MethodJobStart      = "jobs.start"    // JobStartParams -> Job
-	MethodJobList       = "jobs.list"     // -> Jobs, its own, newest first
-	MethodJobCancel     = "jobs.cancel"   // JobStopParams, one of its own
-	MethodJobProgress   = "jobs.progress" // JobProgressParams, one under way
+	MethodTransfers     = "transfers.list" // -> Transfers, newest first; needs transfers:read
+	MethodJobStart      = "jobs.start"     // JobStartParams -> Job
+	MethodJobList       = "jobs.list"      // -> Jobs, its own, newest first
+	MethodJobCancel     = "jobs.cancel"    // JobStopParams, one of its own
+	MethodJobProgress   = "jobs.progress"  // JobProgressParams, one under way
 )
 
 // JobStartParams asks for a job of the manifest. While one with the same name
@@ -170,6 +171,70 @@ type Job struct {
 
 type Jobs struct {
 	Jobs []Job `json:"jobs"`
+}
+
+// Transfer is the copy of a server Cairn makes, as an extension may know it:
+// no address of the other host, no error of a panel, nobody of the team.
+type Transfer struct {
+	ID        string    `json:"id"`
+	Request   string    `json:"request,omitempty"`  // the TransferRequest.ID it answers
+	Server    string    `json:"server,omitempty"`   // Server.Ref that receives the copy; needs inventory:infra
+	Service   string    `json:"service,omitempty"`  // Service.Ref this server is surely linked to; needs inventory:customers
+	External  bool      `json:"external,omitempty"` // it comes from another host
+	State     string    `json:"state"`
+	CreatedAt time.Time `json:"created_at"`
+	// StartAt: a person chose to start it later.
+	StartAt *time.Time `json:"start_at,omitempty"`
+	// Step is what is being done, or what it stopped at: install, check,
+	// source, before, copy, setup, databases, postgres, verify, or one of a
+	// return. Others may be added. Done and Total count megabytes in copy, rows
+	// in databases and postgres; Total is 0 when unknown.
+	Step    string `json:"step,omitempty"`
+	StepAt  int    `json:"step_at,omitempty"` // from 1
+	StepsOf int    `json:"steps_of,omitempty"`
+	Done    int    `json:"done,omitempty"`
+	Total   int    `json:"total,omitempty"`
+	// Remaining is an estimate for this step, in seconds, 0 without one.
+	Remaining int             `json:"remaining,omitempty"`
+	Report    *TransferReport `json:"report,omitempty"`
+}
+
+// States of a transfer. A person keeps a ready one, or puts the server back.
+const (
+	TransferWaiting   = "waiting" // for its turn, or its date
+	TransferCopying   = "copying"
+	TransferStopped   = "stopped" // a person has to look, and may resume it
+	TransferReady     = "ready"   // copied and checked
+	TransferReturning = "returning"
+	TransferKept      = "kept"
+	TransferReturned  = "returned" // put back as it was
+)
+
+// TransferReport is what the copy did so far. Checked: every file was the same.
+type TransferReport struct {
+	Checked   bool  `json:"checked,omitempty"`
+	Files     int   `json:"files"`
+	Bytes     int64 `json:"bytes"`
+	Skipped   int   `json:"skipped,omitempty"`   // files left out on purpose
+	Databases int   `json:"databases,omitempty"` // of the source
+	Copied    int   `json:"copied,omitempty"`    // among them
+}
+
+// TransferRequest is what a customer asked for in the portal: waiting,
+// accepted, done, failed, refused, cancelled or expired. Its customer and
+// service need inventory:customers.
+type TransferRequest struct {
+	ID        string    `json:"id"`
+	Customer  string    `json:"customer,omitempty"` // Customer.Ref
+	Service   string    `json:"service,omitempty"`  // Service.Ref
+	Backup    bool      `json:"backup,omitempty"`   // of a backup of theirs, to put back
+	State     string    `json:"state"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type Transfers struct {
+	Transfers []Transfer        `json:"transfers"`
+	Requests  []TransferRequest `json:"requests"`
 }
 
 type InitializeParams struct {

@@ -132,6 +132,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `servers:backups` | `Connector.Backup`, `Restore`, `Link` : ses sauvegardes, quand Cairn le demande |
 | `sources:read` | `Sources` : état des systèmes connectés |
 | `issues:read` | `Issues` : anomalies |
+| `transfers:read` | `Transfers` : avancement des transferts de serveurs, voir [plus bas](#suivre-les-transferts) |
 | `events:subscribe` | les événements des domaines qu'elle peut lire |
 | `events:publish` | `Publish`, envoyer un événement aux autres extensions |
 | `webhooks:receive` | recevoir les messages d'autres logiciels |
@@ -596,6 +597,29 @@ Dans `PortalForm`, `Propose` marche aussi, avec `portal:form` et `actions:propos
 Dans `Portal`, `c.Proposals` donne ce que ce client a demandé ; la page est refaite quand le résultat arrive. Dessiner une page ne peut rien demander.
 L'extension d'exemple montre un bouton de redémarrage complet.
 
+## Suivre les transferts
+
+Avec `transfers:read`, `c.Transfers(ctx)` donne les 200 derniers [transferts de serveurs](TRANSFERTS.md) et les 200 dernières demandes des clients, les plus récents d'abord :
+
+```go
+all, err := c.Transfers(ctx)
+for _, t := range all.Transfers {
+	if t.State == protocol.TransferCopying && t.Total > 0 {
+		c.Logf("%s : %d sur %d, encore %d s", t.Step, t.Done, t.Total, t.Remaining)
+	}
+}
+```
+
+- `State` : `waiting`, `copying`, `stopped`, `ready`, `returning`, `kept` ou `returned`. `ready` veut dire copié et vérifié : une personne doit encore garder la copie ou revenir en arrière. `stopped` : une personne doit regarder.
+- `Step` est l'étape en cours, ou celle qui a échoué. `Done` et `Total` ne valent que pour elle : des mégaoctets pour `copy`, des lignes pour `databases` et `postgres`. D'autres étapes peuvent apparaître. `Remaining` est une estimation, 0 quand Cairn ne sait pas.
+- `Request` relie un transfert à la demande du client, dans `Requests`.
+- `Server` n'est rempli qu'avec `inventory:infra`. `Service` et `Customer` ne le sont qu'avec `inventory:customers`. `Service` reste vide si le lien avec le serveur n'est pas sûr.
+- Jamais donnés : l'adresse de l'ancien hébergeur, une clé, le nom d'une base, un message d'erreur, ou qui a lancé la copie.
+- Aucun événement ne prévient d'un changement : relis la liste dans une tâche, une fois par minute au plus.
+- Le programme lancé pour un client ne peut pas l'appeler. Ton programme principal choisit ce que ce client peut voir, puis l'écrit dans ses données.
+
+Rien ne permet de lancer, garder ou annuler un transfert : cela reste dans la page Transferts de Cairn.
+
 ## Garder des données
 
 `c.Set(ctx, "clé", valeur)`, `c.Get`, `c.Delete`, `c.Keys(ctx, "préfixe")`. En JSON, 64 Kio par valeur, 10 Mio en tout, visibles de cette extension seule.
@@ -668,7 +692,7 @@ extension  {"jsonrpc":"2.0","id":2,"result":{"title":"Compteur","blocks":[{"type
 
 - Chaque côté numérote ses propres questions. Chaque question de l'extension porte le `token` reçu dans `initialize`.
 - À traiter : `initialize`, `health` (réponds `{"ok":true}`), `shutdown` (réponds puis quitte), et ce que le manifeste annonce : `event`, `task`, `job` (réponds à la fin du travail) et `job.stop`, `command`, `page`, `widget`, `api`, `portal`.
-- À appeler : `inventory.list`, `sources.list`, `issues.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `jobs.start`, `jobs.progress`, `jobs.list`, `jobs.cancel`, `actions.propose`, `actions.list`, `network.fetch`.
+- À appeler : `inventory.list`, `sources.list`, `issues.list`, `transfers.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `jobs.start`, `jobs.progress`, `jobs.list`, `jobs.cancel`, `actions.propose`, `actions.list`, `network.fetch`.
 - Pour le reste, réponds l'erreur `-32601`.
 
 | Code | Sens |

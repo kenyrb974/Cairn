@@ -770,6 +770,13 @@ func (c *Cairn) Proposals(ctx context.Context) ([]protocol.Proposal, error) {
 	return out.Proposals, err
 }
 
+// Transfers lists the last copies of servers and what customers asked for in
+// the portal, newest first. Read it from a task: nothing tells when one moves.
+func (c *Cairn) Transfers(ctx context.Context) (out protocol.Transfers, err error) {
+	err = c.Call(ctx, protocol.MethodTransfers, struct{}{}, &out)
+	return out, err
+}
+
 // StartJob starts a long work of the manifest, in the background. While one
 // with the same name and key waits or runs, it gives that one back.
 func (c *Cairn) StartJob(ctx context.Context, name, key string, args any) (out protocol.Job, err error) {

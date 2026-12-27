@@ -79,6 +79,9 @@ type Supervisor struct {
 	// its ordinary way, and returns what to note (nil: a person does them all).
 	Act func(ctx context.Context, p store.Proposal) (state, note string, err error)
 
+	// Transfers tells where the copies of servers stand (nil: none are made).
+	Transfers func(ctx context.Context) (protocol.Transfers, error)
+
 	jobs    *jobs.Runner // see RegisterJobs
 	entries turn.Keys    // customers whose form is being handled
 	stale   sync.Map     // pages of customers to draw again: [extension, customer]
