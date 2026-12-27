@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -209,6 +210,7 @@ type databasePanel struct {
 	closed map[string]error // cannot be entered
 	broken map[string]error // cannot be copied
 	filled map[string]string
+	mu     sync.Mutex         // the form tries several at once
 	last   core.Database      // tried
 	taken  string             // was there without the panel knowing
 	shut   error              // the target cannot be entered
@@ -236,6 +238,8 @@ func (x *movePlace) DeleteDatabase(_ context.Context, id string) error {
 }
 
 func (d *databasePanel) Try(_ context.Context, x core.Database) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	d.last = x
 	return d.closed[x.Name]
 }

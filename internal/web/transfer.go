@@ -32,8 +32,6 @@ const (
 	jobReturn      = "transfer.return"
 	// transferStep is for one step: hundreds of gigabytes take hours.
 	transferStep = 24 * time.Hour
-	// maxPiece when the target has no limit: it is written on this machine.
-	maxPiece = 512 << 20
 )
 
 func transferURL(id string) string { return transfersPath + "/" + url.PathEscape(id) }
@@ -399,15 +397,25 @@ func (m *moving) copy(ctx context.Context, p *jobs.Progress) error {
 	if err := transfer.Room(m.want, have, dst); err != nil {
 		return err
 	}
+	var early transfer.Copied
 	if m.t.Writing {
-		have = nil // cut halfway: what is there is not known
+		// What an earlier run sent is counted with the rest.
+		now := m.halfway(ctx)
+		for name, f := range m.want {
+			if now[name] == f && have[name] != f {
+				early.Sent++
+				early.Bytes += f.Size
+			}
+		}
+		have = now
 	}
 	m.t.Writing = true
 	if err := m.save(ctx); err != nil {
 		return err
 	}
 	total := int((m.want.Bytes() + mega - 1) / mega)
-	did, err := transfer.Copy(ctx, m.slowSrc, m.t.Copy, m.slowDst, m.want, have, m.skip(), pieceOf(dst), os.TempDir(), func(n int64) { p.Set(int(n/mega), total) })
+	did, err := transfer.Copy(ctx, m.slowSrc, m.t.Copy, m.slowDst, m.want, have, m.skip(), dst.MaxPiece, os.TempDir(), func(n int64) { p.Set(int(n/mega), total) })
+	did.Sent, did.Bytes, did.Same = did.Sent+early.Sent, did.Bytes+early.Bytes, max(did.Same-early.Sent, 0)
 	rep := m.report()
 	rep.Sent, rep.SentBytes, rep.Special = did.Sent, did.Bytes, did.Skipped
 	if err == nil {
@@ -415,6 +423,24 @@ func (m *moving) copy(ctx context.Context, p *jobs.Progress) error {
 	}
 	p.Note(fmt.Sprintf("%d fichier(s) envoyé(s), %d déjà identique(s)", did.Sent, did.Same))
 	return err
+}
+
+// bigCopy: above it, reading what a copy cut halfway already wrote costs less
+// than sending everything again.
+var bigCopy int64 = 5 << 30
+
+// halfway is what the target holds after a copy that was cut. Nil when it is
+// not known: everything is sent again.
+func (m *moving) halfway(ctx context.Context) transfer.Contents {
+	if m.want.Bytes() < bigCopy {
+		return nil // a panel makes few backups in ten minutes, the check needs one
+	}
+	got, err := m.arrived(ctx)
+	if err != nil {
+		m.s.Logf("web: transfert %s : tout est renvoyé : %v", m.t.ID, err)
+		return nil
+	}
+	return got
 }
 
 // verify compares, and sends once more what arrived different.
@@ -447,7 +473,7 @@ func (m *moving) verify(ctx context.Context, p *jobs.Progress) error {
 			return err
 		}
 		m.report().Again = len(wrong)
-		if _, err := transfer.Copy(ctx, m.slowSrc, m.t.Copy, m.slowDst, m.want, got, m.skip(), pieceOf(dst), os.TempDir(), nil); err != nil {
+		if _, err := transfer.Copy(ctx, m.slowSrc, m.t.Copy, m.slowDst, m.want, got, m.skip(), dst.MaxPiece, os.TempDir(), nil); err != nil {
 			return err
 		}
 	}
@@ -479,12 +505,12 @@ func (m *moving) dropCheck(ctx context.Context) {
 	}
 }
 
-// pieceOf is the biggest archive to send at once.
+// pieceOf is the archive sent at once, but for a file that is bigger alone.
 func pieceOf(dst core.PlaceState) int64 {
 	if dst.MaxPiece == 0 {
-		return maxPiece
+		return transfer.UsualPiece
 	}
-	return min(dst.MaxPiece, maxPiece)
+	return min(dst.MaxPiece, transfer.UsualPiece)
 }
 
 func (s *Server) planReturn(ctx context.Context, j store.Job) ([]jobs.Step, error) {

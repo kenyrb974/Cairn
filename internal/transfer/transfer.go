@@ -11,13 +11,24 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/httpx"
 )
+
+// UsualPiece is what is sent at once, when the node takes more: a cut costs one
+// piece. Only a file that is bigger goes in one of its own size.
+const UsualPiece = 512 << 20
+
+// retryWait is the pause before a piece is sent again.
+var retryWait = 5 * time.Second
 
 // maxFiles bounds what is kept in memory: one line per file.
 const maxFiles = 2_000_000
@@ -187,10 +198,11 @@ type Copied struct {
 
 // Copy sends the files of the snapshot id of src, whose contents are want,
 // that dst does not already have. A file goes whole: running it again is
-// harmless. skip is what want was taken without.
+// harmless. skip is what want was taken without. maxPiece: the most the node
+// takes at once, 0 for no limit.
 func Copy(ctx context.Context, src core.Source, id string, dst core.Place, want, have Contents, skip Skip, maxPiece int64, tmp string, progress func(bytes int64)) (Copied, error) {
 	var done Copied
-	p := &packer{dst: dst, max: maxPiece, dir: tmp}
+	p := newPacker(dst, maxPiece, tmp)
 	defer p.drop()
 	var read int64
 	err := walk(ctx, src, id, func(name string, h *tar.Header, r io.Reader) error {
@@ -227,7 +239,8 @@ func Copy(ctx context.Context, src core.Source, id string, dst core.Place, want,
 // packer fills pieces small enough for the target.
 type packer struct {
 	dst   core.Place
-	max   int64
+	max   int64 // of a piece
+	limit int64 // of a file alone in its piece, 0 for none
 	dir   string
 	f     *os.File
 	gz    *gzip.Writer
@@ -236,24 +249,61 @@ type packer struct {
 	plain int64 // bytes put in, not compressed
 }
 
+func newPacker(dst core.Place, limit int64, dir string) *packer {
+	p := &packer{dst: dst, max: UsualPiece, limit: limit, dir: dir}
+	if limit > 0 {
+		p.max = min(limit, UsualPiece)
+	}
+	return p
+}
+
+var errTooBig = errors.New("too big for the node")
+
+// pieceWriter stops a piece once the node cannot take it, instead of filling the
+// disk of this machine first.
+type pieceWriter struct {
+	w    io.Writer
+	left int64
+}
+
+func (c *pieceWriter) Write(b []byte) (int, error) {
+	if c.left -= int64(len(b)); c.left < 0 {
+		return 0, errTooBig
+	}
+	return c.w.Write(b)
+}
+
 // overhead: what tar and gzip may add to a file, at most.
 func overhead(n int64) int64 { return 64<<10 + n>>10 }
 
 func (p *packer) add(ctx context.Context, name string, h *tar.Header, r io.Reader, n int64) error {
 	// Compression only helps: what goes in is counted as it is, unless the
 	// file is alone in its piece.
-	if p.max > 0 && p.files > 0 && p.plain+n+overhead(p.plain+n) > p.max {
+	if p.files > 0 && p.plain+n+overhead(p.plain+n) > p.max {
 		if err := p.flush(ctx); err != nil {
 			return err
 		}
 	}
 	if p.f == nil {
+		if n > p.max {
+			need := n
+			if p.limit > 0 {
+				need = min(n, p.limit)
+			}
+			if err := Workspace(p.dir, need); err != nil {
+				return fmt.Errorf("%s : %w", name, err)
+			}
+		}
 		f, err := os.CreateTemp(p.dir, "cairn-piece-*")
 		if err != nil {
 			return err
 		}
 		_ = os.Remove(f.Name()) // where the system allows it, so that a crash leaves nothing
-		p.f, p.gz = f, gzip.NewWriter(f)
+		var to io.Writer = f
+		if p.limit > 0 {
+			to = &pieceWriter{f, p.limit}
+		}
+		p.f, p.gz = f, gzip.NewWriter(to)
 		p.tw = tar.NewWriter(p.gz)
 	}
 	out := tar.Header{Typeflag: h.Typeflag, Name: name, Linkname: h.Linkname, Mode: h.Mode & 0o777, Size: n, ModTime: h.ModTime, Format: tar.FormatPAX}
@@ -263,28 +313,23 @@ func (p *packer) add(ctx context.Context, name string, h *tar.Header, r io.Reade
 	if err := p.tw.WriteHeader(&out); err != nil {
 		return err
 	}
-	if r != nil {
-		if _, err := io.Copy(p.tw, r); err != nil {
-			return err
-		}
-	}
-	p.files++
-	p.plain += n + 1024 // its header and its padding
-	if p.max > 0 && p.plain+overhead(p.plain) > p.max {
-		if p.files == 1 {
-			// Alone and big: only its real size counts.
-			if err := p.close(); err != nil {
+	err := func() error {
+		if r != nil {
+			if _, err := io.Copy(p.tw, r); err != nil {
 				return err
 			}
-			if st, err := p.f.Stat(); err != nil {
-				return err
-			} else if st.Size() > p.max {
-				return fmt.Errorf("fichier trop gros pour le node de destination : %s (%s, limite d'envoi %s). Augmente la limite d'envoi du node", name, Size(n), Size(p.max))
-			}
 		}
-		return p.flush(ctx)
+		p.files++
+		p.plain += n + 1024 // its header and its padding
+		if p.plain+overhead(p.plain) > p.max {
+			return p.flush(ctx)
+		}
+		return nil
+	}()
+	if errors.Is(err, errTooBig) { // alone and big: only its real size counts
+		return fmt.Errorf("fichier trop gros pour le node de destination : %s (%s, limite d'envoi %s). Augmente la limite d'envoi du node", name, Size(n), Size(p.limit))
 	}
-	return nil
+	return err
 }
 
 func (p *packer) close() error {
@@ -308,10 +353,29 @@ func (p *packer) flush(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if _, err := p.f.Seek(0, io.SeekStart); err != nil {
-		return err
+	// A copy of hours meets a cut sooner or later: the piece is still here.
+	for try := 1; ; try++ {
+		err := p.dst.Unpack(ctx, n, io.NewSectionReader(p.f, 0, n))
+		if err == nil || try == 3 || ctx.Err() != nil || !passing(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Duration(try) * retryWait):
+		}
 	}
-	return p.dst.Unpack(ctx, n, p.f)
+}
+
+// passing: a network that fell, or a node that was away for a moment. What a
+// panel refuses, it refuses again.
+func passing(err error) bool {
+	var se *httpx.StatusError
+	if errors.As(err, &se) {
+		return se.Code >= 502 && se.Code <= 504
+	}
+	var ne net.Error
+	return errors.As(err, &ne) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
 }
 
 func (p *packer) drop() {
@@ -319,7 +383,7 @@ func (p *packer) drop() {
 		p.f.Close()
 		os.Remove(p.f.Name())
 	}
-	*p = packer{dst: p.dst, max: p.max, dir: p.dir}
+	*p = packer{dst: p.dst, max: p.max, limit: p.limit, dir: p.dir}
 }
 
 // Diff compares what should be there with what is. extra files were there
