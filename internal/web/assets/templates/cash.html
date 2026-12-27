@@ -1,0 +1,95 @@
+{{define "content"}}
+{{$d := .Data}}{{$f := $d.F}}{{$set := and .Viewer (.Viewer.CanWrite "settings")}}
+{{if $d.Problem}}
+<section class="card empty-state">
+  {{icon "clock"}}
+  <h2>{{$d.Problem}}</h2>
+  {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
+  {{if and $d.Setup $set}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/tresorerie">Régler les finances</a></p>{{end}}
+</section>
+{{else}}
+{{template "formError" $d.Error}}
+{{if $d.NoBalance}}<div class="banner banner-info">{{icon "alert"}}<div><strong>Combien y a-t-il sur tes comptes ?</strong> Sans ce solde, la courbe part de zéro : seule sa pente compte. Essaie un solde ci-dessous. {{if $set}}<a href="/systeme/reglages/finances?retour=/facturation/tresorerie#tresorerie">Enregistrer mon solde</a>{{end}}</div></div>{{end}}
+{{if $d.Trial}}<div class="banner banner-warn">{{icon "alert"}}<div><strong>Ceci est un essai :</strong> rien n'est enregistré. <a href="/facturation/tresorerie">Revenir à ta vraie prévision</a></div></div>{{end}}
+{{if $d.Stale}}<div class="banner banner-warn">{{icon "clock"}}<div><strong>Ton solde date de {{$d.Stale}} jours.</strong> Plus il est ancien, moins la prévision est juste. {{if $set}}<a href="/systeme/reglages/finances?retour=/facturation/tresorerie#tresorerie">Le mettre à jour</a>{{end}}</div></div>{{end}}
+<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>
+
+<form class="filters" method="get" action="/facturation/tresorerie">
+  <label class="field"><span class="field-label">Période</span><select name="months">{{template "options" $d.Periods}}</select></label>
+  <label class="field"><span class="field-label">Essayer un solde (€)</span><input name="solde" value="{{print $d.Balance}}" inputmode="decimal" placeholder="1250,40" maxlength="20"></label>
+  <label class="field"><span class="field-label">Services perdus par mois (%)</span><input name="perte" value="{{print $d.Loss}}" inputmode="decimal" placeholder="5" maxlength="10"></label>
+  <button class="btn" type="submit">Afficher</button>
+</form>
+
+<section class="card">
+  <header class="card-head">
+    <h2>Solde attendu en fin de mois</h2>
+    <ul class="legend">
+      <li><span class="swatch swatch-turnover"></span>Si tout est renouvelé</li>
+      <li><span class="swatch swatch-first"></span>Version prudente</li>
+    </ul>
+  </header>
+  {{$c := $d.Chart}}
+  <div class="chart-scroll"><svg class="chart chart-wide" viewBox="0 0 {{$c.W}} {{$c.H}}" role="img" aria-label="Solde attendu en fin de mois">
+    {{range $c.Ticks}}<line class="grid-line" x1="{{$c.Left}}" x2="{{$c.W}}" y1="{{.Y}}" y2="{{.Y}}"/><text class="axis" x="{{$c.Left}}" dx="-8" y="{{.Y}}" dy="4" text-anchor="end">{{.Label}}</text>{{end}}
+    <line class="zero-line" x1="{{$c.Left}}" x2="{{$c.W}}" y1="{{$c.ZeroY}}" y2="{{$c.ZeroY}}"/>
+    {{range $c.Lines}}<polyline class="line line-{{.Class}}" points="{{.Points}}"/>{{end}}
+    {{range $s := $c.Slots}}<g class="month"><title>{{$s.Title}}</title><rect class="hit" x="{{$s.X}}" y="{{$c.Top}}" width="{{$s.W}}" height="{{$c.PlotH}}"/>{{range $s.Dots}}<circle class="dot-{{.Class}}" cx="{{$s.Mid}}" cy="{{.Y}}" r="3"/>{{end}}<text class="axis" x="{{$s.Mid}}" y="{{$c.LabelY}}" text-anchor="middle">{{$s.Label}}</text></g>{{end}}
+  </svg></div>
+</section>
+
+<section class="card flush">
+  <header class="card-head"><h2>Mois par mois</h2><span class="muted small">Si tout est renouvelé, sans compter de nouveau client</span></header>
+  <div class="table-wrap">
+  <table class="table table-num">
+    <thead><tr><th>Mois</th><th class="num">Renouvellements</th><th class="num">Factures attendues</th><th class="num">Charges et frais</th><th class="num">Factures et achats</th><th class="num">Cotisations</th><th class="num">Solde de fin</th><th class="num">Version prudente</th></tr></thead>
+    <tbody>
+    {{range $i, $m := $f.Months}}
+    <tr{{if eq $i 0}} class="current"{{end}}>
+      <td class="nowrap">{{month $m.Month}}{{if eq $i 0}}<span class="sub">ce qu'il en reste</span>{{end}}</td>
+      <td class="num">{{money $m.Renewals}}</td><td class="num">{{money $m.Invoices}}</td><td class="num">{{money (negate $m.Fixed)}}</td><td class="num">{{money (negate $m.Bought)}}</td><td class="num">{{money (negate $m.Levies)}}</td>
+      <td class="num strong{{if neg $m.End}} neg{{end}}">{{money $m.End}}</td><td class="num{{if neg $m.Cautious}} neg{{end}}">{{money $m.Cautious}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="card flush">
+  <header class="card-head"><h2>Prochains mouvements</h2><span class="muted small">Si tout est renouvelé</span></header>
+  {{if $d.Moves}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Date</th><th>Quoi</th><th>De qui, pour quoi</th><th class="num">Montant</th></tr></thead>
+    <tbody>
+    {{range $d.Moves}}
+    <tr>
+      <td class="nowrap">{{day .Date}}</td>
+      <td>{{move .Kind}}{{if .Late}} <span class="badge badge-warn">en retard</span>{{end}}</td>
+      <td class="wrap">{{dash (print .Label)}}</td>
+      <td class="num {{if neg .Amount}}neg{{else}}pos{{end}}">{{money .Amount}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{if $d.More}}<p class="hint growth-note">Autres mouvements sur la période : {{num $d.More}}</p>{{end}}
+  {{else}}<div class="empty">{{icon "clock"}}<p>Aucun mouvement prévu sur cette période.</p></div>{{end}}
+</section>
+
+<section class="card">
+  <header class="card-head"><h2>D'où viennent ces chiffres</h2></header>
+  <dl class="facts">
+    <div><dt>Ce qui rentre</dt><dd>Chaque service actif renouvelle au montant de son dernier paiement, à son échéance. Les factures ouvertes comptent à leur date limite.</dd></div>
+    <div><dt>Ce qui sort</dt><dd>Tes charges le 1er du mois, tes factures à payer à leur date, tes achats habituels d'après les trois derniers mois, tes cotisations d'après les recettes prévues.</dd></div>
+    <div><dt>Version prudente</dt><dd><span>Des services s'arrêtent chaque mois, et les factures en retard ne sont jamais payées. Part perdue par mois :</span> {{rate $d.LossRate}}{{if not $d.Measured}}<span class="sub">Une supposition : il faut deux mois comparés pour la mesurer.</span>{{end}}</dd></div>
+    <div><dt>Ce qui n'y est pas</dt><dd>Les nouveaux clients, les investissements que tu n'as pas inscrits, l'impôt sur le revenu hors versement libératoire.</dd></div>
+  </dl>
+</section>
+{{if $f.Unpriced}}<p class="hint">{{icon "alert"}}<span>Services actifs au prix inconnu, donc non comptés : {{num $f.Unpriced}}</span></p>{{end}}
+{{if $f.Doubtful}}<p class="hint">{{icon "alert"}}<span>Factures en retard de plus de deux mois, non comptées : {{money $f.Doubtful}}</span></p>{{end}}
+{{if not $f.LevyScheduled}}<p class="hint">{{icon "shield"}}<span>Tes échéances URSSAF ne sont pas réglées : Cairn suppose une déclaration chaque mois, et ne compte pas ce que tu devrais déjà.</span></p>{{end}}
+{{if $f.LevyUnknown}}<p class="hint">{{icon "shield"}}<span>Une CFE tombe sur la période, mais son montant est inconnu : elle n'est pas comptée.</span></p>{{end}}
+{{end}}
+{{end}}

@@ -176,7 +176,50 @@ part sur un relevé : note-le depuis la facture.
 
 Un avoir laissé sur le solde du client dans la boutique ne rend pas d'argent : il ne s'inscrit pas.
 
-## 9. Limites connues
+## 9. Trésorerie
+
+**Comptabilité › Rentabilité et prix › Trésorerie** estime le solde de tes comptes à la fin de chaque mois, sur 3, 6 ou 12 mois, et le
+jour où il sera au plus bas. Rien n'est écrit. API : `GET /api/v1/finance/forecast`.
+
+```json
+"cash": {"balance": "1250,40", "on": "2026-12-20", "floor": "300"}
+```
+
+Le point de départ est ce solde, mené à aujourd'hui avec les écritures du livre datées d'après ce jour. Les charges des réglages qui ne
+sont pas dans le livre sont comptées comme payées le 1er de chaque mois. Sans solde, seule la pente de la courbe a un sens.
+
+| Mouvement | D'où il vient |
+|---|---|
+| Renouvellements | services actifs, au montant de leur dernier paiement et à leur rythme (mois entre ce paiement et l'échéance) ; jamais payé : le prix de l'offre liée au produit |
+| Factures attendues | factures ouvertes à leur date limite ; en retard : dans 30 jours ; plus de 60 jours de retard : pas comptées |
+| Charges | machines et charges récurrentes, le 1er du mois ; une échéance répétée « déjà prévue » donne sa vraie date |
+| Factures à payer | échéances saisies dans « À payer » |
+| Achats habituels | moyenne des trois derniers mois terminés, sans les achats prévus ni ceux d'une échéance |
+| Cotisations, CFE | mêmes règles que « À payer », avec les recettes prévues en plus |
+
+**Version prudente** : une part des services s'arrête chaque mois, mesurée sur les six derniers mois par la page Croissance (5 % tant
+qu'il n'y a pas deux mois à comparer), et les factures en retard ne rentrent pas. Aucun nouveau client n'est supposé.
+
+## 10. Contrôles de facturation
+
+**Comptabilité › Factures clients › Contrôles** compare les services, les factures ouvertes et le livre. Cairn signale, il ne corrige
+rien : la facturation reste la référence. API : `GET /api/v1/finance/checks`.
+
+| Code | Ce qui est signalé |
+|---|---|
+| F01 | service suspendu, alors qu'il a été payé et que son échéance est à venir |
+| F02 | service actif, échéance passée de plus de 7 jours, sans facture ouverte ni paiement depuis |
+| F03 | service actif, facture en retard de plus de 15 jours |
+| F04 | service actif depuis plus de 35 jours, jamais payé ni facturé |
+| F05 | deux paiements égaux du même service à 3 jours d'écart au plus, sans que l'échéance ait avancé des deux |
+| F06 | deux factures ouvertes de même montant pour la même échéance |
+| F07 | facture ouverte pour un service arrêté |
+| F08 | prix payé par mois à plus de 10 % de celui de l'offre liée au produit |
+
+Une source dont les services n'ont pas pu être lus n'est pas contrôlée ; sans ses impayés, seuls F01, F05 et F08 le sont. La page le dit.
+F04 se tait si le livre a commencé après le service, ou si le client a des paiements sans service indiqué.
+
+## 11. Limites connues
 
 - Un remboursement partiel n'arrive pas tout seul : l'API de ClientXCMS ne donne pas les avoirs (vérifié dans le code de la version 2.17.2).
   Inscris-le avec « Rembourser », section 8.
@@ -189,7 +232,7 @@ Un avoir laissé sur le solde du client dans la boutique ne rend pas d'argent : 
 - Plafond micro (services) 83 600 € et franchise TVA services 37 500 € (seuil majoré 41 250 €),
   d'après economie.gouv.fr : valeurs à garder à jour dans `finance.json`.
 
-## 9. Hors périmètre
+## 12. Hors périmètre
 
 Émission de factures, TVA collectée et déclarations : ce sont les rôles de la facturation et
 de l'URSSAF. Les statuts au réel (EI, SASU, EURL) demandent un autre modèle de calcul et

@@ -284,6 +284,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	s.billRoutes(mux) // à payer, impayés, règlements
 	s.bankRoutes(mux)
 	s.pricingRoutes(mux) // offres et prix, cotisations
+	s.cashRoutes(mux)    // trésorerie, contrôles
 	mux.HandleFunc("POST /facturation/import", s.writer(fin, s.syncPayments))
 
 	// Infra.

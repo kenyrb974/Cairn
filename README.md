@@ -157,13 +157,15 @@ Deux pages aident à fixer tes prix et à déclarer :
 - **Offres et prix** : coût de chaque offre selon sa taille, prix calculé avec ta marge, les frais et les cotisations, ou prix forcé, et ce qu'il te reste.
 - **Cotisations** : chiffre d'affaires à déclarer à l'URSSAF, taux, estimation et date limite de chaque période.
 
-Dans la console, quatre pages suivent qui paye, quand et avec quoi :
+Dans la console, six pages suivent qui paye, quand et avec quoi :
 
 - **À payer** : échéances URSSAF et CFE calculées depuis `finance.json` (section `dues`), factures fournisseurs, une fois ou répétées.
   « Noter le paiement » garde le moyen (CB, virement…), la carte ou le compte utilisé, et inscrit l'écriture dans le livre.
 - **Impayés clients** : factures en attente de ClientXCMS et WHMCS et paiements attendus saisis à la main, du plus gros retard au plus récent.
 - **Règlements** : tout ce qui est entré et sorti, par moyen de paiement et par compte.
 - **Banque** : import des relevés Shine (OFX) et Vivid Business (CAMT.053), comparés au livre ; ce qui manque s'inscrit en deux clics.
+- **Trésorerie** : solde attendu en fin de mois sur 3, 6 ou 12 mois, si tout est renouvelé et en version prudente.
+- **Contrôles** : services jamais facturés, payés deux fois, suspendus alors qu'ils sont payés, vendus à un autre prix que l'offre.
 
 Cairn **note** les paiements, il n'envoie jamais d'argent. Les montants URSSAF et CFE sont des estimations.
 

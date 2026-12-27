@@ -80,6 +80,8 @@ func TestEveryPageRenders(t *testing.T) {
 		"/facturation/rentabilite?from=2026-03&to=2026-05": {"mars 2026", "mai 2026"},
 		"/facturation/prix":                {"Minecraft 6 Go", "calculé", "Après l'ACRE", "Machine à choisir"},
 		"/facturation/prix?marge=50":       {"Ceci est un essai"},
+		cashPath:                           {"Combien y a-t-il sur tes comptes", "Version prudente", "survie-alice", "Cotisations T4 2026"},
+		checksPath:                         {"Contrôle incomplet"},
 		invoicesPath:                       {"FAC-2026-", "Payée", "Remboursé cette année"},
 		invoicesPath + "?q=fac-2026-001":   {"FAC-2026-001"},
 		"/facturation/cotisations":         {"Tes déclarations", "Cotisations T3 2026", "15,9 %"},
@@ -152,7 +154,7 @@ func TestSecurityHeadersAndReadOnly(t *testing.T) {
 func TestEmptyStore(t *testing.T) {
 	s := &Server{Store: memory.New(), Version: "test"}
 	h := handler(t, s)
-	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", performancePath, "/reseau", "/reseau/adresses", "/anomalies", "/facturation/rentabilite", "/facturation/prix", "/facturation/cotisations", "/facturation/livre", "/systeme/journal", "/systeme/sources", ticketsPath, "/assistant", incidentsPath, slaPath} {
+	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", performancePath, "/reseau", "/reseau/adresses", "/anomalies", "/facturation/rentabilite", "/facturation/prix", cashPath, checksPath, "/facturation/cotisations", "/facturation/livre", "/systeme/journal", "/systeme/sources", ticketsPath, "/assistant", incidentsPath, slaPath} {
 		res, body := get(t, h, p)
 		if res.StatusCode != http.StatusOK {
 			t.Errorf("%s: status %d\n%s", p, res.StatusCode, body)
@@ -375,6 +377,7 @@ func TestDemoServe(t *testing.T) {
 	inv.CollectedAt = time.Now().Add(-time.Minute)
 	st.SaveInventory(context.Background(), inv)
 	demoBills(t, s, st, time.Now())
+	demoMismatches(t, st, time.Now())
 	demoConfiguration(t, s, st)
 	s.Operator = withLogs{s.Operator, demoLogs{s.Now}}
 	demoTyped(t, s)

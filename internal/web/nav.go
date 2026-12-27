@@ -90,10 +90,12 @@ var menu = []navGroup{
 		{"Rentabilité et prix", "chart", []navItem{
 			{"finance", "/facturation/rentabilite", "chart", "Rentabilité", "Ce que tu gagnes et ce que tu dépenses, mois par mois.", store.PermFinance},
 			{"prices", "/facturation/prix", "receipt", "Offres et prix", "Ce que chaque offre te coûte, à quel prix la vendre et ce qu'il te reste.", store.PermFinance},
+			{"cash", cashPath, "clock", "Trésorerie", "Ce qu'il devrait y avoir sur tes comptes dans les mois qui viennent.", store.PermFinance},
 		}},
 		{"Factures clients", "receipt", []navItem{
 			{"invoices", invoicesPath, "receipt", "Factures", "Toutes les factures de tes clients : payées, à payer, remboursées.", store.PermFinance},
 			{"debtors", "/facturation/impayes", "alert", "Impayés clients", "Les clients qui te doivent de l'argent, les plus en retard d'abord.", store.PermFinance},
+			{"checks", checksPath, "search", "Contrôles", "Ce qui ne colle pas entre tes services, tes factures et les paiements reçus.", store.PermFinance},
 		}},
 		{"À payer", "clock", []navItem{
 			{"payables", "/facturation/a-payer", "clock", "À payer", "Ce que tu dois payer, et pour quand.", store.PermFinance},
