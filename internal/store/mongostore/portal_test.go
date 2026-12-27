@@ -169,6 +169,7 @@ func TestPortalStore(t *testing.T) {
 	if l, err := s.ClientsToPush(ctx); err != nil || len(l) != 0 {
 		t.Errorf("to push, after: %+v, %v", l, err)
 	}
+	acc.Devices = []tenant.PushDevice{} // $pull leaves an empty list behind
 	check("2fa", s.SetClientTOTP(ctx, acc.ID, "v1:x", &now, []string{"r1", "r2"}))
 	for n, c := range []struct {
 		step int64
