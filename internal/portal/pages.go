@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -137,7 +138,7 @@ type notice struct {
 	Kind string
 	Tone string // ok, info, warn, bad
 	Text msg
-	Body string    // written by the hoster: shown as it is
+	Body msg       // written by the hoster or an extension
 	At   time.Time // zero: nobody knows since when
 	URL  string
 	Read bool
@@ -157,6 +158,7 @@ func (s *Server) notices(ctx context.Context, v *visit) ([]notice, error) {
 	out := serviceNotices(v.list(), v.access.Rights, s.Now())
 	out = append(out, alarmNotices(v)...)
 	out = append(out, s.ticketNotices(ctx, v)...)
+	out = append(out, s.extensionNotices(ctx, v)...)
 	published, err := s.published(ctx, v)
 	out = append(out, published...)
 	if err == nil {
@@ -234,12 +236,12 @@ func (s *Server) published(ctx context.Context, v *visit) ([]notice, error) {
 		if !n.Public || phase == status.Cancelled || phase == status.Finished && now.Sub(*n.End()) > noticeKeep {
 			continue
 		}
-		o := notice{Kind: "notice." + string(n.Kind), Text: raw(n.Title), Body: n.Body, At: n.CreatedAt}
+		o := notice{Kind: "notice." + string(n.Kind), Text: raw(n.Title), Body: raw(n.Body), At: n.CreatedAt}
 		if o.At.IsZero() {
 			o.At = n.StartsAt
 		}
 		if k := len(n.Updates); k > 0 {
-			o.At, o.Body = n.Updates[k-1].At, n.Updates[k-1].Body
+			o.At, o.Body = n.Updates[k-1].At, raw(n.Updates[k-1].Body)
 		}
 		switch {
 		case phase == status.Finished:
@@ -330,6 +332,7 @@ type membersData struct {
 	Sections [][2]string // key, label
 	Error    msg
 	Email    string
+	Pages    bool // some of extensions can be given
 	Closed   bool // the hoster stopped the invitations
 }
 
@@ -355,6 +358,17 @@ func (s *Server) showMembers(w http.ResponseWriter, r *http.Request, code int, v
 		s.fail(w, r, v.set, err)
 		return
 	}
+	var held []string
+	for _, x := range list {
+		held = append(held, x.Access.Sections...)
+	}
+	for _, i := range pending {
+		held = append(held, i.Sections...)
+	}
+	pages, given := map[string]string{}, s.pageChoices(r, v, nil)
+	for _, c := range s.pageChoices(r, v, held) {
+		pages[c[0]] = c[1]
+	}
 	names := map[string]string{}
 	for _, sv := range v.list() {
 		refs, _ := v.view.ServiceRefs([]string{sv.ID})
@@ -363,7 +377,7 @@ func (s *Server) showMembers(w http.ResponseWriter, r *http.Request, code int, v
 	row := func(id, name, email string, rights tenant.Rights) memberRow {
 		m := memberRow{ID: id, Name: name, Email: email, Owner: rights.Owner, AllServices: rights.AllServices}
 		for _, k := range rights.Sections {
-			m.Sections = append(m.Sections, sectionLabels[k])
+			m.Sections = append(m.Sections, cmp.Or(sectionLabels[k], pages[k]))
 		}
 		for _, ref := range rights.Services {
 			if n, ok := names[ref]; ok {
@@ -372,7 +386,7 @@ func (s *Server) showMembers(w http.ResponseWriter, r *http.Request, code int, v
 		}
 		return m
 	}
-	d := membersData{Services: v.list(), Sections: sectionChoices(v.set, v.access.Rights), Email: r.PostFormValue("email"), Closed: v.set.NoMembers}
+	d := membersData{Services: v.list(), Sections: append(sectionChoices(v.set, v.access.Rights), given...), Email: r.PostFormValue("email"), Pages: len(given) > 0, Closed: v.set.NoMembers}
 	if problem != nil {
 		d.Error = m(problem.Error())
 	}
@@ -399,7 +413,7 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request, v *visit) {
 		return
 	}
 	now := s.Now()
-	rights, err := rightsForm(r, v)
+	rights, err := s.rightsForm(r, v, nil)
 	if err != nil {
 		s.showMembers(w, r, http.StatusUnprocessableEntity, v, err)
 		return
@@ -449,9 +463,51 @@ func accessUntil(days string, now time.Time) (*time.Time, error) {
 	return &t, nil
 }
 
-// rightsForm reads what is given to a collaborator.
-func rightsForm(r *http.Request, v *visit) (tenant.Rights, error) {
-	rights := tenant.Rights{AllServices: r.PostFormValue("scope") == "all", Sections: r.PostForm["section"]}
+// pageChoices are the rights an owner may give on the pages of extensions,
+// and those already held whose page is not there now.
+func (s *Server) pageChoices(r *http.Request, v *visit, held []string) [][2]string {
+	lang := s.langOf(r)
+	var out [][2]string
+	add := func(key, text, name string) {
+		if !slices.ContainsFunc(out, func(c [2]string) bool { return c[0] == key }) {
+			out = append(out, [2]string{key, s.say(lang, m(text, name))})
+		}
+	}
+	see, send := "Page « %s »", "Page « %s » : envoyer ses formulaires"
+	for _, p := range s.extensionPages(r.Context(), v) {
+		if p.Shared {
+			add(tenant.SeePage(p.Extension), see, p.LabelIn(lang))
+			if p.Forms {
+				add(tenant.SendPage(p.Extension), send, p.LabelIn(lang))
+			}
+		}
+	}
+	for _, k := range held {
+		if id, ok := tenant.PageOf(k); ok && k == tenant.SendPage(id) {
+			add(k, send, id)
+		} else if ok {
+			add(k, see, id)
+		}
+	}
+	return out
+}
+
+// rightsForm reads what is given to a collaborator, who had held.
+func (s *Server) rightsForm(r *http.Request, v *visit, held []string) (tenant.Rights, error) {
+	rights := tenant.Rights{AllServices: r.PostFormValue("scope") == "all", Sections: slices.Clone(r.PostForm["section"])}
+	choices := s.pageChoices(r, v, held)
+	for _, k := range r.PostForm["section"] {
+		id, ok := tenant.PageOf(k)
+		if !ok {
+			continue
+		}
+		if !slices.ContainsFunc(choices, func(c [2]string) bool { return c[0] == k }) {
+			return rights, errors.New("Pages : choix inconnu")
+		}
+		if !slices.Contains(rights.Sections, tenant.SeePage(id)) { // nobody sends the forms of a page they do not see
+			rights.Sections = append(rights.Sections, tenant.SeePage(id))
+		}
+	}
 	if !rights.AllServices {
 		var ok bool
 		if rights.Services, ok = v.view.ServiceRefs(r.PostForm["service"]); !ok {
@@ -536,6 +592,7 @@ var mailLabels = map[string]string{
 	tenant.MailNews:      "Annonces et incidents",
 	tenant.MailUsage:     "Consommation au-dessus de mes seuils",
 	tenant.MailSecurity:  "Connexion depuis un nouvel appareil",
+	tenant.MailPages:     "Nouvelles des pages supplémentaires",
 }
 
 type providerRow struct {
@@ -559,7 +616,7 @@ func (s *Server) showAccount(w http.ResponseWriter, r *http.Request, code int, v
 	}
 	if s.mails(v.set) {
 		for _, k := range tenant.MailKinds {
-			if !v.set.Offered(k) {
+			if !s.offers(r.Context(), v, k) {
 				continue
 			}
 			d.Mails = append(d.Mails, mailRow{k, mailLabels[k], slices.Contains(v.acc.MailKinds, k)})

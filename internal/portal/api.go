@@ -162,9 +162,12 @@ func (s *Server) api() http.Handler {
 			refuse(w, http.StatusServiceUnavailable, "unavailable", "try again later")
 			return
 		}
+		if !c.access.Owner && c.access.Can(tenant.SecPages) { // those of the pages this token opens
+			list = append(list, s.extensionNotices(r.Context(), c.visit())...)
+		}
 		out := []apiNotice{}
 		for _, n := range list {
-			out = append(out, apiNotice{n.Kind, n.Tone, s.say(s.langOf(r), n.Text), n.Body, n.At, serviceIDs(n.Services)})
+			out = append(out, apiNotice{n.Kind, n.Tone, s.say(s.langOf(r), n.Text), s.say(s.langOf(r), n.Body), n.At, serviceIDs(n.Services)})
 		}
 		reply(w, c, out)
 	}))

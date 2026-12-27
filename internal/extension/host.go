@@ -42,6 +42,8 @@ var methodPerm = map[string]string{
 	protocol.MethodAlertPublish:  PermAlerts,
 	protocol.MethodPropose:       PermPropose,
 	protocol.MethodPublish:       PermPublish,
+	protocol.MethodNotify:        PermNotify,
+	protocol.MethodProbe:         PermProbe,
 	protocol.MethodProposals:     PermPropose,
 	protocol.MethodJobStart:      PermJobs,
 	protocol.MethodJobList:       PermJobs,
@@ -124,6 +126,18 @@ func (ses *session) handle(ctx context.Context, m *protocol.Message) (any, *prot
 			return nil, err
 		}
 		return struct{}{}, nil
+	case protocol.MethodNotify:
+		var p protocol.CustomerNotice
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return ses.notify(ctx, p)
+	case protocol.MethodProbe:
+		var p protocol.ProbeParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return ses.probe(ctx, p)
 	case protocol.MethodPropose:
 		var p protocol.ProposeParams
 		if err := decode(&p); err != nil {
@@ -235,7 +249,7 @@ func (ses *session) customerMay(method string) bool {
 	switch method {
 	case protocol.MethodFetch:
 		return true
-	case protocol.MethodPropose:
+	case protocol.MethodPropose, protocol.MethodProbe:
 		return ses.can(PermEntries) && ses.acting.Load()
 	case protocol.MethodProposals:
 		return ses.can(PermEntries)
@@ -404,6 +418,9 @@ func serverOf(s core.Server) protocol.Server {
 	out := protocol.Server{Ref: s.Ref.String(), Name: s.Name, NodeID: s.NodeID, Suspended: s.Suspended}
 	for _, ip := range s.IPs {
 		out.IPs = append(out.IPs, ip.String())
+	}
+	for _, ep := range s.Endpoints {
+		out.Endpoints = append(out.Endpoints, ep.String())
 	}
 	return out
 }

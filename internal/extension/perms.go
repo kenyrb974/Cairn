@@ -30,7 +30,10 @@ const (
 	PermAPI       = "api:serve"
 	PermPortal    = "portal:page"
 	PermEntries   = "portal:form"
+	PermNotify    = "portal:notify"
 	PermPropose   = "actions:propose"
+	PermProbe     = "servers:probe"
+	PermPrivate   = "portal:private-addresses"
 	PermWebhook   = "webhooks:receive"
 	PermProvide   = "inventory:provide"
 	PermBackups   = "inventory:provide-backups"
@@ -89,6 +92,9 @@ var permInfos = []PermInfo{
 	{PermAPI, "Répondre à d'autres logiciels par l'API de Cairn, avec un jeton qui a les mêmes droits de lecture", false},
 	{PermPortal, "Afficher une page à tes clients, dans l'espace client. Elle est préparée à part pour chacun, avec ses seuls services", true},
 	{PermEntries, "Recevoir ce que tes clients envoient depuis cette page, et le garder", true},
+	{PermNotify, "Écrire à tes clients dans « Mes notifications ». Ils le reçoivent aussi par e-mail ou sur leur téléphone, selon leurs choix", true},
+	{PermPrivate, "Voir les adresses privées du serveur d'un client pour les montrer sur sa page, dans les seules plages que tu choisis ensuite", true},
+	{PermProbe, "Demander à Cairn si un serveur de tes panels répond aux joueurs, sur un de ses ports. Un client ne peut tester que le sien", false},
 	{PermPropose, "Te proposer de suspendre ou réactiver un service, ou de redémarrer un serveur, parmi ce qu'elle peut voir. Rien ne se fait sans l'accord d'une personne", true},
 }
 

@@ -198,6 +198,8 @@ func main() {
 				protocol.MethodInventoryList: `{"kind":"servers"}`, protocol.MethodSourcesList: `{}`, protocol.MethodIssuesList: `{}`,
 				protocol.MethodStorageGet: `{"key":"k"}`, protocol.MethodStorageSet: `{"key":"k","value":1}`, protocol.MethodStorageList: `{}`,
 				protocol.MethodStorageDelete: `{"key":"k"}`, protocol.MethodAlertPublish: `{"title":"x"}`, protocol.MethodPublish: `{"event":"x"}`, protocol.MethodProposals: `{}`,
+				protocol.MethodProbe:   `{"target":"pterodactyl:eu:1","protocol":"tcp"}`,
+				protocol.MethodNotify:  `{"customer":"clientxcms:main:7","key":"k","title":{"fr":"x"}}`,
 				protocol.MethodPropose: `{"action":"server.restart","target":"pterodactyl:eu:1","reason":"x"}`, protocol.MethodFetch: `{"url":"https://example.org/"}`,
 			} {
 				var v any
@@ -208,7 +210,7 @@ func main() {
 		},
 		// What is typed is a command.
 		PortalForm: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalFormParams) (*protocol.FormResult, error) {
-			switch what := p.Values["what"]; what {
+			switch what, more, _ := strings.Cut(p.Values["what"], "|"); what {
 			case "restart", "suspend", "backup", "work":
 				ask := protocol.ProposeParams{Action: map[string]string{"restart": protocol.ActionRestart, "suspend": protocol.ActionSuspend, "backup": protocol.ActionBackup, "work": protocol.ActionJob}[what], Reason: "asked by the customer"}
 				var out []string
@@ -220,6 +222,15 @@ func main() {
 					out = append(out, fmt.Sprintf("%s,%v,%d", got.State, got.Target == ask.Target, sdk.Code(err)))
 				}
 				return &protocol.FormResult{Message: strings.Join(out, " ")}, nil
+			case "probe": // each of theirs, then a server and a service of Bob
+				var out []string
+				for _, s := range append(p.Customer.Services, protocol.PortalService{ID: "pterodactyl:eu:2"}, protocol.PortalService{ID: more}) {
+					got, err := c.Probe(ctx, protocol.ProbeParams{Target: s.ID, Protocol: protocol.ProbeMinecraft})
+					out = append(out, fmt.Sprintf("%v,%d,%d", got.Up, got.Players, sdk.Code(err)))
+				}
+				return &protocol.FormResult{Message: strings.Join(out, " ")}, nil
+			case "who":
+				return &protocol.FormResult{Message: fmt.Sprintf("%v %v", p.Collaborator, p.Sections)}, nil
 			case "wrong":
 				return &protocol.FormResult{Errors: map[string]string{"what": "not this one"}}, nil
 			case "crash":
@@ -234,7 +245,7 @@ func main() {
 				}
 				keys, err := c.Keys(ctx, "")
 				out = append(out, fmt.Sprintf("%v,%d", keys, sdk.Code(err)))
-				for _, m := range []string{protocol.MethodInventoryList, protocol.MethodAlertPublish, protocol.MethodPropose, protocol.MethodPublish, protocol.MethodJobStart} {
+				for _, m := range []string{protocol.MethodInventoryList, protocol.MethodAlertPublish, protocol.MethodPropose, protocol.MethodPublish, protocol.MethodJobStart, protocol.MethodNotify} {
 					out = append(out, strconv.Itoa(sdk.Code(c.Call(ctx, m, map[string]any{}, nil))))
 				}
 				return &protocol.FormResult{Message: strings.Join(out, " ")}, nil

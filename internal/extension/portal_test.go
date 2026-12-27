@@ -128,7 +128,7 @@ func TestPortalPagesAreApart(t *testing.T) {
 				refused++
 			}
 		}
-		if refused != 11 {
+		if refused != 13 {
 			t.Errorf("%s: %d refusals", tc.customer, refused)
 		}
 	}
@@ -256,7 +256,7 @@ func TestPortalForms(t *testing.T) {
 		v, _ := b.st.ExtensionData(t.Context(), id, "event:portal.form")
 		return strings.Contains(string(v), bob) && strings.Contains(string(v), "order") && !strings.Contains(string(v), "bob-thing")
 	})
-	if e := b.send(id, alice, "order", order("others")); e.Message != "false,0 false,0 false,0 [],0 -32002 -32002 -32002 -32002 -32002" {
+	if e := b.send(id, alice, "order", order("others")); e.Message != "false,0 false,0 false,0 [],0 -32002 -32002 -32002 -32002 -32002 -32002" {
 		t.Errorf("reached: %+v", e)
 	}
 	if mine(alice) != "mine=" {

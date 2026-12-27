@@ -20,8 +20,8 @@ import (
 // console only), portal_accounts, portal_accesses, portal_invites and
 // portal_tokens (hashes only). Nothing in them is ever deleted.
 // portal_sessions holds who is signed in, until they leave. portal_pages
-// holds the pages of extensions, drawn by the console and replaced each time. The rights
-// the portal needs on each collection are in deploy/mongo-portal.js.
+// holds the pages of extensions, drawn by the console and replaced each time,
+// portal_notices what extensions tell the customers. The rights the portal needs on each collection are in deploy/mongo-portal.js.
 
 // checkPortalSchema only reads. Without a schema version, no console of
 // this version has prepared the database yet.
@@ -47,11 +47,13 @@ func (s *Store) ensurePortalIndexes(ctx context.Context) error {
 	identity := unique("identities.provider", "identities.subject")
 	identity.Options.SetPartialFilterExpression(bson.D{{Key: "identities.subject", Value: bson.D{{Key: "$exists", Value: true}}}})
 	for coll, idx := range map[string][]mongo.IndexModel{
-		"portal_accounts":  {unique("id"), unique("email"), identity},
-		"portal_accesses":  {unique("id"), index("account", "created_at"), index("customer", "created_at")},
-		"portal_index":     {index("email")},
-		"portal_invites":   {unique("id"), unique("hash"), index("customer", "created_at")},
-		"portal_pages":     {unique("extension", "customer"), index("customer")},
+		"portal_accounts": {unique("id"), unique("email"), identity},
+		"portal_accesses": {unique("id"), index("account", "created_at"), index("customer", "created_at")},
+		"portal_index":    {index("email")},
+		"portal_invites":  {unique("id"), unique("hash"), index("customer", "created_at")},
+		"portal_pages":    {unique("extension", "customer"), index("customer")},
+		"portal_notices": {unique("id"), index("customer", "at"),
+			{Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
 		"portal_handovers": {unique("id"), unique("hash"), index("from", "created_at"), index("to", "created_at"), index("created_at")},
 		"portal_entries": {unique("id"), index("state", "created_at"), index("customer", "state"),
 			{Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
@@ -611,6 +613,31 @@ func (s *Store) PortalPages(ctx context.Context, customer string) ([]tenant.Page
 	}
 	var out []tenant.Page
 	return out, cur.All(ctx, &out)
+}
+
+func (s *Store) AddPortalNotice(ctx context.Context, n tenant.Notice) (bool, error) {
+	_, err := s.db.Collection("portal_notices").InsertOne(ctx, n)
+	if mongo.IsDuplicateKeyError(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (s *Store) PortalNotices(ctx context.Context, customer string) ([]tenant.Notice, error) {
+	cur, err := s.db.Collection("portal_notices").Find(ctx, by("customer", customer), options.Find().SetSort(by("at", -1)).SetLimit(tenant.MaxNotices))
+	if err != nil {
+		return nil, err
+	}
+	var out []tenant.Notice
+	return out, cur.All(ctx, &out)
+}
+
+func (s *Store) PrunePortalNotices(ctx context.Context, keep []string) error {
+	if keep == nil {
+		keep = []string{} // null is refused
+	}
+	_, err := s.db.Collection("portal_notices").DeleteMany(ctx, by("extension", by("$nin", keep)))
+	return err
 }
 
 func (s *Store) SaveClientUsage(ctx context.Context, u tenant.Usage) error {

@@ -14,6 +14,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
@@ -183,6 +184,11 @@ func (ses *session) target(ctx context.Context, n *store.Proposal, p protocol.Pr
 		}
 		if view == nil {
 			return "", gone
+		}
+		// The main program asks for the customer; a form, for who sent it.
+		need := map[string]string{store.ProposeRestart: tenant.SecRestart, store.ProposeBackup: tenant.SecBackupMake}[p.Action]
+		if ses.customer != "" && !ses.sender.Can(need) {
+			return "", fail(protocol.CodeForbidden, "this collaborator was not given this right: "+need)
 		}
 		n.Service = p.Target
 		if n.Target = view.ServerOf(inv, p.Target); n.Target == "" {
