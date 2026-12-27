@@ -206,3 +206,85 @@ func TestAgentsAfterAStop(t *testing.T) {
 		now = now.Add(metrics.Every)
 	}
 }
+
+func TestAgentHealth(t *testing.T) {
+	s, st := demoServer(t)
+	now := demoNow
+	s.Now = func() time.Time { return now }
+	c := &usageChannel{}
+	s.Alerts = &alert.Monitor{Notifiers: []alert.Notifier{c}, Now: s.Now}
+	_, a, err := store.NewAgent(core.SourceRef{System: "manual", Instance: "saisie", ID: "nas"}, core.UsageNode, "nas", "t", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateAgent(t.Context(), a); err != nil {
+		t.Fatal(err)
+	}
+	// round gives what is said after this report, nil for none.
+	round := func(r *agent.Report) string {
+		t.Helper()
+		now = now.Add(metrics.Every)
+		if r != nil {
+			if err := st.SaveReport(t.Context(), a.ID, *r, now); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.got = nil
+		s.AlertUsage(t.Context())
+		var said []string
+		for _, e := range c.got {
+			for _, l := range e.Lines {
+				if e.Resolved {
+					l = "ok " + l
+				}
+				said = append(said, l)
+			}
+		}
+		return strings.Join(said, " | ")
+	}
+	pool := func(state string) *agent.Report {
+		return &agent.Report{Pools: []agent.Pool{{Kind: agent.PoolZFS, Name: "tank", State: state}, {Kind: agent.PoolRAID, Name: "md0", State: agent.PoolOnline}}}
+	}
+	drive := func(failing bool, wear int) *agent.Report {
+		return &agent.Report{Drives: []agent.Drive{{Name: "sda", Model: "X1", Failing: failing, Wear: &wear}}}
+	}
+	const degraded = "nas : ZFS tank dégradé, un disque manque ou est en panne (DEGRADED)"
+	for i, step := range []struct {
+		report *agent.Report
+		want   string
+	}{
+		{pool(agent.PoolOnline), ""}, {pool(agent.PoolDegraded), degraded}, {pool(agent.PoolDegraded), ""},
+		{nil, ""}, // nothing is known: neither over nor told again
+		{pool(agent.PoolMoving), ""}, {pool(agent.PoolOnline), "ok " + degraded},
+		{pool(agent.PoolDegraded), degraded}, {pool("SUSPENDED"), "nas : ZFS tank hors service (SUSPENDED)"},
+		{&agent.Report{}, ""}, {pool(agent.PoolOnline), ""}, // removed
+		{drive(false, 12), ""}, {drive(false, 90), "nas : disque sda X1 usé, à remplacer bientôt"}, {drive(false, 91), ""},
+		{drive(true, 91), "nas : disque sda X1 s'annonce en panne"}, {drive(false, 0), "ok nas : disque sda X1 s'annonce en panne"},
+	} {
+		if got := round(step.report); got != step.want {
+			t.Errorf("step %d: %q, want %q", i, got, step.want)
+		}
+	}
+	// Cairn reads the disks of a Proxmox host by itself.
+	host := store.Agent{Kind: core.UsageNode, Machine: core.SourceRef{System: "proxmox"}, Report: *drive(true, 0)}
+	if x := healthOf(host); len(x) != 1 || x[0].Alert != "" || x[0].Tone != "bad" {
+		t.Errorf("proxmox host: %+v", x)
+	}
+
+	r := pool(agent.PoolDegraded)
+	r.Drives = drive(true, 0).Drives
+	round(r)
+	if _, page := loginAs(t, st, handler(t, s), "tech", store.RoleTech).get(agentsPath); !strings.Contains(page, `badge-warn">dégradé`) || !strings.Contains(page, `RAID md0 : <span class="badge badge-ok">en bon état`) || !strings.Contains(page, `Disque sda X1 : <span class="badge badge-bad">`) {
+		t.Error("page: health not shown")
+	}
+	s.Lang = "en"
+	_, body := loginAs(t, st, handler(t, s), "tech").get(agentsPath)
+	if !strings.Contains(body, "degraded, a disk is missing or failing") {
+		t.Error("page: not translated")
+	}
+	for _, line := range strings.Split(tagRe.ReplaceAllString(body, "\n"), "\n") {
+		if isFrench(line) {
+			t.Errorf("French left: %q", strings.TrimSpace(line))
+		}
+	}
+}

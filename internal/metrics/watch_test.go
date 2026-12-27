@@ -123,7 +123,7 @@ func TestWatchLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	limits := metrics.DefaultLimits
-	w := &metrics.Watcher{Store: st, Now: func() time.Time { return now }, Limits: func() metrics.Limits { return limits }}
+	w := &metrics.Watcher{Store: st, Now: func() time.Time { return now }, Limits: func() metrics.LimitSet { return metrics.LimitSet{All: limits} }}
 	for _, c := range []struct {
 		limits metrics.Limits
 		want   string
@@ -221,5 +221,73 @@ func TestExtraCompletes(t *testing.T) {
 	}
 	if a.Name != "agent" || *a.CPU != 90 || *a.CPUTemp != 61 {
 		t.Errorf("alone: %+v", a)
+	}
+}
+
+func TestWatchOwnLimits(t *testing.T) {
+	st := memory.New()
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	a, b := core.SourceRef{ID: "a"}, core.SourceRef{ID: "b"}
+	if err := st.SaveUsage(t.Context(), []metrics.Sample{{Ref: a, Kind: core.UsageStorage, At: now, Disk: ptr(92.0)}, {Ref: b, Kind: core.UsageStorage, At: now, Disk: ptr(92.0)}}); err != nil {
+		t.Fatal(err)
+	}
+	set := metrics.LimitSet{All: metrics.DefaultLimits}
+	w := &metrics.Watcher{Store: st, Now: func() time.Time { return now }, Limits: func() metrics.LimitSet { return set }}
+	if got, _ := whats(t, w); got != "disk:"+a.String()+" disk:"+b.String() {
+		t.Errorf("shared: %q", got)
+	}
+	set.Own = map[string]metrics.Limits{a.String(): {Disk: 100}}
+	if list, err := w.Warnings(t.Context()); err != nil || len(list) != 1 || list[0].Ref != b {
+		t.Errorf("own: %v %v", list, err)
+	}
+}
+
+func TestForecastLoad(t *testing.T) {
+	now := time.Date(2026, 3, 29, 12, 0, 0, 0, time.UTC)
+	week := func(ago float64) float64 { return map[bool]float64{true: 8, false: 0}[int(ago)%7 < 2] } // busier on some days
+	for name, c := range map[string]struct {
+		days   int
+		kind   string
+		load   func(ago float64) float64
+		limits metrics.Limits
+		want   string
+		left   float64
+	}{
+		"steady":           {28, core.UsageNode, func(float64) float64 { return 60 }, metrics.DefaultLimits, "", 0},
+		"sways":            {28, core.UsageNode, func(ago float64) float64 { return 55 + 2*week(ago) }, metrics.DefaultLimits, "", 0},
+		"growing":          {28, core.UsageNode, func(ago float64) float64 { return 80 - ago + week(ago) }, metrics.DefaultLimits, "cpu_full memory_full", 11},
+		"growing slowly":   {28, core.UsageNode, func(ago float64) float64 { return 70 - ago/4 }, metrics.DefaultLimits, "", 0}, // 80 days
+		"looked at sooner": {28, core.UsageNode, func(ago float64) float64 { return 70 - ago/4 }, metrics.Limits{CPU: 90, LoadDays: 90}, "cpu_full memory_full", 83},
+		"lower limit":      {28, core.UsageNode, func(ago float64) float64 { return 60 - ago/2 }, metrics.Limits{CPU: 70, Memory: 95, LoadDays: 30}, "cpu_full", 23},
+		"too short":        {10, core.UsageNode, func(ago float64) float64 { return 80 - ago }, metrics.DefaultLimits, "", 0},
+		"far from full":    {28, core.UsageNode, func(ago float64) float64 { return 35 - ago }, metrics.DefaultLimits, "", 0},
+		"not watched":      {28, core.UsageNode, func(ago float64) float64 { return 80 - ago }, metrics.Limits{CPU: 90}, "", 0},
+		"virtual machine":  {28, core.UsageVM, func(ago float64) float64 { return 80 - ago }, metrics.DefaultLimits, "cpu_full", 13},
+		"customer":         {28, core.UsageServer, func(ago float64) float64 { return 80 - ago }, metrics.DefaultLimits, "", 0},
+	} {
+		st := memory.New()
+		ref := core.SourceRef{ID: "s"}
+		var list []metrics.Sample
+		for h := c.days * 24; h >= 0; h-- {
+			v := max(c.load(float64(h)/24), 0)
+			list = append(list, metrics.Sample{Ref: ref, Kind: c.kind, At: now.Add(-time.Duration(h) * time.Hour), CPU: &v, Memory: &v})
+		}
+		if err := st.SaveUsage(t.Context(), list); err != nil {
+			t.Fatal(err)
+		}
+		w := &metrics.Watcher{Store: st, Now: func() time.Time { return now }, Limits: func() metrics.LimitSet { return metrics.LimitSet{All: c.limits} }}
+		got, warnings := whats(t, w)
+		if got = strings.ReplaceAll(got, ":"+ref.String(), ""); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+			continue
+		}
+		if c.left > 0 {
+			if left := warnings[0].FullAt.Sub(now).Hours() / 24; left < c.left-3 || left > c.left+3 {
+				t.Errorf("%s: %.1f days, want %v", name, left, c.left)
+			}
+		}
+		if name == "growing slowly" && len(w.Forecasts(ref.String())) != 2 {
+			t.Errorf("a far limit is not forecast: %v", w.Forecasts(ref.String()))
+		}
 	}
 }

@@ -519,7 +519,7 @@ func (s *Server) renderAutomation(w http.ResponseWriter, r *http.Request, status
 	d.Own = d.Trigger.ID == "source_down" || d.Trigger.Severity
 	d.Measured = d.Trigger.Metric != ""
 	if what := usageTriggers[d.Trigger.ID]; what != "" {
-		d.OwnUsage = s.usageLimits().Of(what) > 0
+		d.OwnUsage = s.usageLimits().All.Of(what) > 0
 	}
 	if p := d.Preview; p != nil && p.Message != nil {
 		if t := books[x.Runbook]; t != "" {

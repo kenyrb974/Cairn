@@ -202,6 +202,14 @@ type usageDetail struct {
 	KPIs    []kpi
 	Charts  []usageChart
 	Began   time.Time // first measure, when the period starts before it
+	Soon    []metrics.Forecast
+	Limits  *machineLimits // nil when the viewer cannot change them
+}
+
+type machineLimits struct {
+	Fields  []limitField
+	Own     bool
+	Version int
 }
 
 type usageChart struct {
@@ -216,18 +224,30 @@ func (s *Server) usageOf(r *http.Request, p usagePeriod) (m metrics.Sample, poin
 	if !ok {
 		return m, nil, false, nil
 	}
-	list, err := ms.UsageNow(r.Context(), s.Now().Add(-metrics.KeepRecent))
-	if err != nil {
-		return m, nil, false, err
-	}
 	ref := r.PathValue("ref")
-	i := slices.IndexFunc(list, func(x metrics.Sample) bool { return x.Ref.String() == ref })
-	if i < 0 {
-		return m, nil, false, nil
+	if m, found, err = s.lastUsage(r, ref); err != nil || !found {
+		return m, nil, false, err
 	}
 	start := usageStart(s.Now(), p)
 	points, err = ms.UsageHistory(r.Context(), ref, start, p.Hourly)
-	return list[i], metrics.Reduce(points, start, p.Slice), true, err
+	return m, metrics.Reduce(points, start, p.Slice), true, err
+}
+
+// lastUsage gives the last measure of a machine.
+func (s *Server) lastUsage(r *http.Request, ref string) (m metrics.Sample, found bool, err error) {
+	ms, ok := s.Store.(metrics.Store)
+	if !ok {
+		return m, false, nil
+	}
+	list, err := ms.UsageNow(r.Context(), s.Now().Add(-metrics.KeepRecent))
+	if err != nil {
+		return m, false, err
+	}
+	i := slices.IndexFunc(list, func(x metrics.Sample) bool { return x.Ref.String() == ref })
+	if i < 0 {
+		return m, false, nil
+	}
+	return list[i], true, nil
 }
 
 // usageStart begins on a whole slice, so that a reload moves nothing.
@@ -251,6 +271,17 @@ func (s *Server) performanceOf(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := usageDetail{Machine: s.usageRow(m), Watch: warningsOf(s.usageWarnings(r), m)}
+	if w := s.usageWatcher(); w != nil && m.Kind != core.UsageServer {
+		warned := map[string]bool{} // those are in a banner already
+		for _, x := range d.Watch {
+			warned[x.What] = true
+		}
+		d.Soon = slices.DeleteFunc(w.Forecasts(m.Ref.String()), func(f metrics.Forecast) bool { return warned[f.What] })
+	}
+	if s.Settings != nil && viewerOf(r).CanWrite(store.PermSettings) {
+		own, ok := s.Settings.State().OwnLimits[m.Ref.String()]
+		d.Limits = &machineLimits{Fields: limitFieldsOf(m.Kind, s.usageLimits().For(m.Ref.String())), Own: ok, Version: own.Meta.Version}
+	}
 	for _, x := range usagePeriods {
 		d.Periods = append(d.Periods, option{Value: x.Key, Label: x.Label, Selected: x.Key == p.Key})
 	}

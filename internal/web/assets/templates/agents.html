@@ -11,7 +11,8 @@
     {{range $d.Agents}}
     <tr>
       <td>{{if .Waiting}}<span class="strong">{{print .Name}}</span>{{else}}<a class="strong" href="/infra/performances/{{refURL .Machine}}">{{print .Name}}</a>{{end}}<span class="sub">{{with .Report.OS}}{{print .}}{{else}}{{system .Machine.System}} · {{print .Machine.Instance}}{{end}}</span>
-        {{if .Report.Sensors}}<details class="small"><summary>Toutes les températures</summary>{{range .Report.Sensors}}<span class="sub">{{print .Name}} : {{celsius .Celsius}}</span>{{end}}</details>{{end}}</td>
+        {{if .Report.Sensors}}<details class="small"><summary>Toutes les températures</summary>{{range .Report.Sensors}}<span class="sub">{{print .Name}} : {{celsius .Celsius}}</span>{{end}}</details>{{end}}
+        {{range .Health}}<span class="sub">{{.Label}} {{print .Name}} : <span class="badge badge-{{.Tone}}">{{.State}}</span></span>{{end}}</td>
       <td><span class="badge badge-{{.Tone}}">{{.State}}</span></td>
       <td class="nowrap">{{if .CPUTemp}}{{celsius .CPUTemp}}{{else}}—{{end}}</td>
       <td class="nowrap">{{if .DiskTemp}}{{celsius .DiskTemp}}{{else}}—{{end}}</td>
@@ -56,6 +57,14 @@ install -m 0600 /dev/null /etc/cairn-agent/token &amp;&amp; cat &gt; /etc/cairn-
 <pre class="code-block" tabindex="0">systemctl daemon-reload &amp;&amp; systemctl enable --now cairn-agent
 journalctl -u cairn-agent -n 5</pre></li>
   </ol>
+  <details class="small"><summary>Lire aussi la santé des disques (SMART)</summary>
+    <p>Il faut être root pour la demander : un service à part, sans réseau, la lit toutes les heures avec <code>smartctl</code> et la laisse à l'agent. Inutile sur un hôte Proxmox, que Cairn lit déjà.</p>
+<pre class="code-block" tabindex="0">apt install smartmontools
+cairn agent -smart-unit &gt; /etc/systemd/system/cairn-agent-smart.service
+cairn agent -smart-timer &gt; /etc/systemd/system/cairn-agent-smart.timer
+systemctl daemon-reload &amp;&amp; systemctl enable --now cairn-agent-smart.timer
+systemctl start cairn-agent-smart &amp;&amp; journalctl -u cairn-agent-smart -n 5</pre>
+  </details>
   <p class="muted small">Pour voir ce qui serait envoyé, sans rien envoyer : <code>cairn agent -print</code>. Guide complet : <code>docs/AGENT.md</code>.</p>
 </section>
 {{end}}
