@@ -1,6 +1,8 @@
 # Push a tag like v0.2.0 to publish Linux (and Windows) binaries on the GitHub
 # release, with their lists of components (SBOM), SHA-256 checksums and
-# signatures, and the image on ghcr.io.
+# signatures, and the image on ghcr.io. A tag like v0.2.0-beta.1 publishes a
+# pre-release: neither GitHub nor the image then calls it "latest".
+# The notes come from docs/versions/TAG.md, or from the pull requests without it.
 name: Release
 
 on:
@@ -36,7 +38,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ github.ref_name }}
         run: |
-          gh release create "$VERSION" --verify-tag --title "Cairn $VERSION" --generate-notes \
+          notes=(--generate-notes)
+          if [ -f "docs/versions/$VERSION.md" ]; then notes=(--notes-file "docs/versions/$VERSION.md"); fi
+          kind=()
+          case "$VERSION" in *-*) kind=(--prerelease --latest=false) ;; esac
+          gh release create "$VERSION" --verify-tag --title "Cairn $VERSION" "${notes[@]}" "${kind[@]}" \
             dist/*.tar.gz dist/*.zip dist/*.cdx.json dist/SHA256SUMS
 
   image:
@@ -62,7 +68,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
       - id: push
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:

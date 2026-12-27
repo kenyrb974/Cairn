@@ -59,7 +59,8 @@ Si la restauration échoue (mauvais mot de passe, par exemple), Cairn reste arr�
 
 ## Avec Docker Compose
 
-Fixe la version dans `deploy/.env` au lieu de suivre `latest`, pour savoir à laquelle revenir : `CAIRN_TAG=0.2.0`. Puis :
+Fixe la version **en service** dans `deploy/.env` au lieu de suivre `latest`, pour savoir à laquelle revenir : `CAIRN_TAG=0.1.0`, par exemple.
+Le `compose.yaml` de la v0.1.0 ne lit pas `CAIRN_TAG` : reprends d'abord le dossier `deploy` de la nouvelle version, sans toucher à `.env`, `cairn.env` ni `cairn.json`. Puis :
 
 ```sh
 docker compose -f deploy/compose.yaml stop cairn        # et portal, si tu as l'espace client
@@ -84,4 +85,6 @@ redémarrer dessus : ne laisse pas passer de temps entre les deux.
 - Le service n'a pas le droit de changer son programme : c'est voulu, un défaut de Cairn ne peut donc pas en installer un autre.
 - Sous Windows, il n'y a pas de commande : sauvegarde, remplace le programme, relance.
 - Essayé sur une machine jetable (Ubuntu 24.04, MongoDB 8) : depuis la v0.1.0 publiée, avec une version qui s'arrête au démarrage, une autre qui transforme la base puis s'arrête,
-  un mauvais mot de passe, et avec l'espace client. La partie Docker Compose n'a pas été essayée de bout en bout.
+  un mauvais mot de passe, et avec l'espace client.
+- Docker Compose : essayé de la v0.1.0 à la v0.2.0-beta.1 puis retour, sauvegarde comprise, sur une petite base inventée et avec des images fabriquées sur place.
+  Le téléchargement par `pull` et la restauration d'une sauvegarde dans ce cas n'ont pas été essayés.
