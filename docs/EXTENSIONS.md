@@ -35,6 +35,7 @@ Avec la commande :
 cairn extensions install exemple-1.0.0.tar.gz          # prend exemple-1.0.0.tar.gz.sig s'il existe
 cairn extensions install github:proprietaire/depot      # dernière version publiée
 cairn extensions install github:proprietaire/depot@v1.2.0
+cairn extensions install github:proprietaire/depot@transfert/   # dépôt de plusieurs extensions : la dernière de celle-ci
 ```
 
 Installer ne lance rien. Cairn vérifie l'archive, sa somme de contrôle, sa signature et sa compatibilité, puis montre ce que l'extension demande.
@@ -69,6 +70,9 @@ Pour publier le tien, mets ce fichier à une adresse https :
   ]
 }
 ```
+
+Si le dépôt contient plusieurs extensions, ajoute `"tag_prefix": "transfert/"` à chacune : Cairn ne regarde alors que les versions étiquetées `transfert/v1.2.0`,
+à l'installation comme pour les mises à jour. Un Cairn plus ancien ignore ce champ et prend la dernière version du dépôt, refusée si ce n'est pas la bonne extension.
 
 `cairn extensions validate catalogue.json` le vérifie. Limites : 500 extensions, 512 Ko, dépôts GitHub seulement.
 Le catalogue lui-même n'est pas signé : qui contrôle son adresse choisit les clés. N'ajoute que ceux en qui tu as confiance.

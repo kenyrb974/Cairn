@@ -82,3 +82,51 @@ func TestChannels(t *testing.T) {
 		t.Errorf("channel %q", e.Channel)
 	}
 }
+
+// One repository, several extensions: each follows its own tags.
+func TestTagPrefix(t *testing.T) {
+	doc := func(tag string, pre bool) string {
+		return fmt.Sprintf(`{"tag_name":%q,"prerelease":%t,"assets":[{"name":"probe.tar.gz"}]}`, tag, pre)
+	}
+	first := make([]string, releasesPerPage) // one page of the neighbour only
+	for i := range first {
+		first[i] = doc(fmt.Sprintf("other/v2.0.%d", i), false)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/repos/a/b/releases/latest":
+			io.WriteString(w, doc("other/v2.0.99", false))
+		case r.URL.EscapedPath() == "/repos/a/b/releases/tags/probe%2Fv1.0.0":
+			io.WriteString(w, doc("probe/v1.0.0", false))
+		case r.URL.Path == "/repos/a/b/releases" && r.URL.Query().Get("page") == "1":
+			io.WriteString(w, "["+strings.Join(first, ",")+"]")
+		case r.URL.Path == "/repos/a/b/releases" && r.URL.Query().Get("page") == "2":
+			io.WriteString(w, "["+strings.Join([]string{doc("probe/v1.3.0", true), doc("v9.0.0", false), doc("probe/v1.0.0", false),
+				doc("probe/v1.2.0", false), doc("probe/v1.4.0-beta.1", true), doc("more/probe/v8.0.0", false), doc("probe/x/v7.0.0", false)}, ",")+"]")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	g := &GitHub{API: srv.URL, Client: srv.Client()}
+	for tag, want := range map[string]string{"probe/": "1.2.0", "probe/v1.0.0": "1.0.0", "other/": "2.0.99", "more/probe/": "8.0.0", "": ""} {
+		if rel, err := g.Release(t.Context(), "a/b", tag); err != nil || rel.Version != want {
+			t.Errorf("%q: %+v %v", tag, rel, err)
+		}
+	}
+	if _, err := g.Release(t.Context(), "a/b", "none/"); err == nil || !strings.Contains(err.Error(), "none/") {
+		t.Errorf("nothing published: %v", err)
+	}
+	for _, c := range []struct{ tag, version, channel, want string }{
+		{"probe/v1.0.0", "1.0.0", "", "1.2.0"}, {"probe/v1.2.0", "1.2.0", "", ""}, {"probe/v1.2.0", "1.2.0", "beta", "1.4.0-beta.1"},
+	} {
+		e := store.Extension{ID: probeID, Version: c.version, Channel: c.channel, Packages: []store.ExtensionPackage{{Version: c.version, Source: "github:a/b@" + c.tag}}}
+		rel, err := g.Newer(t.Context(), e)
+		if err != nil || (rel == nil) != (c.want == "") || rel != nil && rel.Version != c.want {
+			t.Errorf("%+v: %+v %v", c, rel, err)
+		}
+	}
+	if repo, tag, ok := ParseGitHub("a/b@probe/"); !ok || repo != "a/b" || tag != "probe/" {
+		t.Errorf("%q %q %v", repo, tag, ok)
+	}
+}

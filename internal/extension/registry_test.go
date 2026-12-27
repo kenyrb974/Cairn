@@ -38,6 +38,8 @@ func TestParseCatalogue(t *testing.T) {
 		"short key":  func(c *Catalogue) { c.Extensions[0].Key = "AAAA" },
 		"repo":       func(c *Catalogue) { c.Extensions[0].Repository = "https://github.com/someone/tool" },
 		"repo + tag": func(c *Catalogue) { c.Extensions[0].Repository = "someone/tool@v1" },
+		"prefix":     func(c *Catalogue) { c.Extensions[0].TagPrefix = "tool-" },
+		"prefix up":  func(c *Catalogue) { c.Extensions[0].TagPrefix = "/tool/" },
 		"too many":   func(c *Catalogue) { c.Extensions = make([]Entry, 501) },
 	} {
 		if _, err := ParseCatalogue(file(edit)); err == nil {

@@ -14,6 +14,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
@@ -191,6 +192,13 @@ func (ses *session) target(ctx context.Context, n *store.Proposal, p protocol.Pr
 		}
 		if view == nil {
 			return "", gone
+		}
+		section, denied := tenant.SecRestart, "this collaborator may not restart the servers of the customer"
+		if p.Action == store.ProposeBackup {
+			section, denied = tenant.SecBackupMake, "this collaborator may not back up the servers of the customer"
+		}
+		if ses.customer != "" && !ses.sender.Can(section) { // the main program sends no form
+			return "", fail(protocol.CodeForbidden, denied)
 		}
 		n.Service = p.Target
 		if n.Target = view.ServerOf(inv, p.Target); n.Target == "" {

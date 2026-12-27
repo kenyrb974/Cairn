@@ -122,6 +122,9 @@ const (
 	MethodJobList       = "jobs.list"     // -> Jobs, its own, newest first
 	MethodJobCancel     = "jobs.cancel"   // JobStopParams, one of its own
 	MethodJobProgress   = "jobs.progress" // JobProgressParams, one under way
+
+	MethodNotify = "customers.notify" // CustomerNotice -> NotifyResult
+	MethodProbe  = "servers.probe"    // ProbeParams -> ProbeResult
 )
 
 // JobStartParams asks for a job of the manifest. While one with the same name
@@ -301,14 +304,21 @@ type PortalParams struct {
 	Widget bool `json:"widget,omitempty"`
 }
 
-// PortalFormParams is a form of the page of a customer, sent by its owner.
-// As for the page, the program that receives it knows this customer only.
+// PortalFormParams is a form of the page of a customer, sent by its owner or,
+// with ui.portal_shared, by someone they work with. As for the page, the
+// program that receives it knows this customer only.
 type PortalFormParams struct {
 	Path     string            `json:"path,omitempty"` // of the page it is on
 	Lang     string            `json:"lang"`
 	Customer PortalCustomer    `json:"customer"`
 	Form     string            `json:"form"`
 	Values   map[string]string `json:"values"` // every field, checked
+	// Collaborator: the owner of the account gave this person the right to
+	// send the forms of this extension. Sections are their other rights in the
+	// portal, such as "restart" or "backups.restore": check them before doing
+	// what the portal itself would refuse them.
+	Collaborator bool     `json:"collaborator,omitempty"`
+	Sections     []string `json:"sections,omitempty"`
 }
 
 // PortalFormEvent tells the program that runs all the time that a customer
@@ -317,6 +327,60 @@ type PortalFormEvent struct {
 	Customer string `json:"customer"` // PortalCustomer.Ref
 	Path     string `json:"path,omitempty"`
 	Form     string `json:"form"`
+
+	Collaborator bool `json:"collaborator,omitempty"` // as in PortalFormParams
+}
+
+// CustomerNotice is a line of the notifications of one customer, for thirty
+// days. Cairn also sends it by e-mail and to their phones, as they chose.
+type CustomerNotice struct {
+	Customer string `json:"customer"` // PortalCustomer.Ref
+	// Key names what happened, 100 bytes at most: the same one is told once.
+	Key   string            `json:"key"`
+	Title map[string]string `json:"title"`          // by language, "fr" and "en"; 120 characters at most
+	Body  map[string]string `json:"body,omitempty"` // 500 characters at most
+	Tone  string            `json:"tone,omitempty"` // ok, warn, error, info (default)
+	// Service it is about: PortalService.ID. The notice goes away with it.
+	Service string `json:"service,omitempty"`
+	// Link is where it leads, without a label: by default the service, or the
+	// main page of the extension. Those of its collaborators who cannot open
+	// this page of the extension are not told.
+	Link *Link `json:"link,omitempty"`
+}
+
+// ProbeParams asks whether a server answers its players. Cairn does it, on
+// a port the panel gave this server: never on an address of your own.
+type ProbeParams struct {
+	// Target is a Server.Ref or, in the form of a customer, the
+	// PortalService.ID of one of their services.
+	Target   string `json:"target"`
+	Port     uint16 `json:"port,omitempty"` // 0: the main one
+	Protocol string `json:"protocol"`       // one of the Probe constants
+}
+
+// Ways to ask. ProbeTCP only opens a connection.
+const (
+	ProbeMinecraft = "minecraft" // Java Edition, and proxies such as Velocity
+	ProbeBedrock   = "bedrock"
+	ProbeSource    = "source" // Steam query
+	ProbeFiveM     = "fivem"
+	ProbeTCP       = "tcp"
+)
+
+// ProbeResult is what Cairn saw from its own machine: a player elsewhere may
+// see something else.
+type ProbeResult struct {
+	Up           bool   `json:"up"`
+	Why          string `json:"why,omitempty"` // when not Up: refused, timeout, unreachable, answer (not this protocol)
+	Port         uint16 `json:"port"`
+	Milliseconds int64  `json:"milliseconds,omitempty"`
+	Players      int    `json:"players,omitempty"`
+	MaxPlayers   int    `json:"max_players,omitempty"` // 0: not said
+}
+
+// NotifyResult: New is false when this key was already told.
+type NotifyResult struct {
+	New bool `json:"new"`
 }
 
 // CustomerPrefix starts, in the storage of the extension, the keys written
@@ -346,6 +410,12 @@ type PortalService struct {
 	// Backups are the 50 newest, those that failed or go on included, fewer for a
 	// customer with more than 20 services.
 	Backups []PortalBackup `json:"backups,omitempty"`
+	// Ports are all those of its server, the main one first, when nobody else
+	// has a service on it.
+	Ports []uint16 `json:"ports,omitempty"`
+	// Private are its private addresses with their port, in the ranges an
+	// administrator chose for this extension. With portal:private-addresses.
+	Private []string `json:"private,omitempty"`
 	// Names says how each of Hosts leads to the service.
 	Names []PortalName `json:"names,omitempty"`
 }
@@ -395,8 +465,8 @@ type View struct {
 
 // Block is one element, chosen by Type.
 type Block struct {
-	Type string `json:"type"`           // heading, text, notice, stats, table, list, links, form, section, tabs, chart, progress, job
-	Text string `json:"text,omitempty"` // heading, text, notice, section, progress
+	Type string `json:"type"`           // heading, text, notice, stats, table, list, links, form, section, tabs, chart, progress, job, code
+	Text string `json:"text,omitempty"` // heading, text, notice, section, progress, code
 	Tone string `json:"tone,omitempty"` // notice, stats, progress: ok, warn, error, info
 
 	Stats   []Stat     `json:"stats,omitempty"`
@@ -414,6 +484,10 @@ type Block struct {
 	Done  int    `json:"done,omitempty"`  // progress
 	Total int    `json:"total,omitempty"` // progress
 	Job   string `json:"job,omitempty"`   // job: the id of a long work of this extension, not in the customer portal
+
+	// Title of a code, such as the name of the file. Its Text, 16 KiB at most,
+	// is shown as it is, and one click selects it all. No secret in it.
+	Title string `json:"title,omitempty"`
 }
 
 // TableOptions makes a table one can work with.
@@ -529,7 +603,34 @@ type FormResult struct {
 type Link struct {
 	Label string `json:"label"`
 	Path  string `json:"path"`
+
+	// Portal, one of PortalPlaces, leads to a page of the customer portal
+	// instead: only there, in "links", and without Path. Cairn hides the link
+	// from who cannot open that page. Service, a PortalService.ID, is for
+	// PlaceServices: the page of this one.
+	Portal  string `json:"portal,omitempty"`
+	Service string `json:"service,omitempty"`
 }
+
+// Pages of the customer portal a Link may lead to.
+const (
+	PlaceHome          = "home"
+	PlaceServices      = "services"
+	PlaceStatistics    = "statistics"
+	PlaceBackups       = "backups"
+	PlaceProtections   = "protections"
+	PlaceIncidents     = "incidents"
+	PlaceTickets       = "tickets"
+	PlaceMembers       = "members"
+	PlaceRequests      = "requests"
+	PlaceHandovers     = "handovers"
+	PlaceHistory       = "history"
+	PlaceNotifications = "notifications"
+	PlaceAccount       = "account"
+)
+
+var PortalPlaces = []string{PlaceHome, PlaceServices, PlaceStatistics, PlaceBackups, PlaceProtections, PlaceIncidents, PlaceTickets,
+	PlaceMembers, PlaceRequests, PlaceHandovers, PlaceHistory, PlaceNotifications, PlaceAccount}
 
 type Stat struct {
 	Label string `json:"label"`
@@ -754,6 +855,7 @@ type Server struct {
 	NodeID    string   `json:"node_id,omitempty"`
 	Suspended bool     `json:"suspended"`
 	IPs       []string `json:"ips,omitempty"`
+	Endpoints []string `json:"endpoints,omitempty"` // address:port, the main one first
 }
 
 type Node struct {

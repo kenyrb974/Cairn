@@ -57,7 +57,7 @@ const PushTickets = "tickets"
 
 // PushKinds are what a device may be told, all of it unless declined: whoever
 // turns notifications on wants some.
-var PushKinds = []string{MailServices, MailBackups, MailIncidents, MailNews, PushTickets, MailUsage, MailSecurity}
+var PushKinds = []string{MailServices, MailBackups, MailIncidents, MailNews, PushTickets, MailPages, MailUsage, MailSecurity}
 
 // Offered reports whether the settings give a sense to a kind of
 // notification.

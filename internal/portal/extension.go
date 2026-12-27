@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,18 +22,154 @@ import (
 // customer of the current access, never runs an extension nor talks to one. A
 // form is left in the database (tenant.Entry), where the console takes it.
 
-// extensionPages: only an owner sees them, and only while the customer can be
-// read. A failure hides them, not the portal: the MongoDB account may date
-// from before they existed.
+// extensionPages are those this visitor may open, without what they may not
+// see or send, and only while the customer can be read. A failure hides them,
+// not the portal: the MongoDB account may date from before they existed.
 func (s *Server) extensionPages(ctx context.Context, v *visit) []tenant.Page {
-	if !v.access.Owner || v.view == nil {
+	if v.view == nil {
 		return nil
 	}
 	list, err := s.Store.PortalPages(ctx, v.access.Customer)
 	if err != nil {
 		s.Logf("portal: pages of extensions (are the rights of deploy/mongo-portal.js up to date?): %v", err)
 	}
-	return list
+	var out []tenant.Page
+	for _, p := range list {
+		if p, ok := p.For(v.access.Rights); ok {
+			out = append(out, v.reachable(p))
+		}
+	}
+	return out
+}
+
+// reachable leaves out the links that would open nothing for this visitor.
+func (v *visit) reachable(p tenant.Page) tenant.Page {
+	views := func(in map[string]protocol.View) map[string]protocol.View {
+		out := map[string]protocol.View{}
+		for lang, view := range in {
+			var blocks []protocol.Block
+			for _, b := range view.Blocks {
+				if len(b.Links) > 0 {
+					b.Links = slices.DeleteFunc(slices.Clone(b.Links), func(l protocol.Link) bool { return v.linkURL(p, l) == "" })
+					if len(b.Links) == 0 {
+						continue
+					}
+				}
+				blocks = append(blocks, b)
+			}
+			view.Blocks = blocks
+			out[lang] = view
+		}
+		return out
+	}
+	p.Views, p.More = views(p.Views), slices.Clone(p.More)
+	for i := range p.More {
+		p.More[i].Views = views(p.More[i].Views)
+	}
+	if p.Home != nil {
+		home := *p.Home
+		home.Views = views(home.Views)
+		p.Home = &home
+	}
+	return p
+}
+
+// linkURL is where a link of a page leads, "" when this visitor cannot open
+// it. Cairn only saves the paths of the manifest and the places of the
+// contract.
+func (v *visit) linkURL(p tenant.Page, l protocol.Link) string {
+	if l.Portal == "" {
+		if _, ok := p.Open(l.Path); !ok {
+			return ""
+		}
+		return pageURL(p.Extension, l.Path)
+	}
+	if l.Portal == protocol.PlaceAccount {
+		return "/compte"
+	}
+	if !slices.Contains(protocol.PortalPlaces, l.Portal) {
+		return ""
+	}
+	i := slices.IndexFunc(v.menu(), func(m menuItem) bool { return m.Key == l.Portal })
+	if i < 0 {
+		return ""
+	}
+	if l.Service == "" {
+		return v.menu()[i].URL
+	}
+	if v.view == nil || l.Portal != protocol.PlaceServices {
+		return ""
+	}
+	sv, ok := v.view.Service(l.Service)
+	if !ok {
+		return ""
+	}
+	return "/services/" + sv.ID
+}
+
+func pageURL(extension, path string) string {
+	return strings.TrimSuffix("/pages/"+extension+"/"+path, "/")
+}
+
+const extensionNotice = "extension"
+
+// extensionNotices are what extensions told this customer. A collaborator
+// gets those of the pages they open.
+func (s *Server) extensionNotices(ctx context.Context, v *visit) []notice {
+	if v.view == nil || !v.access.Owner && !slices.ContainsFunc(v.access.Sections, func(k string) bool { _, ok := tenant.PageOf(k); return ok }) {
+		return nil
+	}
+	list, err := s.Store.PortalNotices(ctx, v.access.Customer)
+	if err != nil {
+		s.Logf("portal: notices of extensions (are the rights of deploy/mongo-portal.js up to date?): %v", err)
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	pages := s.extensionPages(ctx, v)
+	var out []notice
+	for _, n := range list {
+		if n.Service != "" {
+			if _, ok := v.view.Service(n.Service); !ok {
+				continue
+			}
+		}
+		link := protocol.Link{}
+		if n.Link != nil {
+			link = *n.Link
+		} else if n.Service != "" {
+			link = protocol.Link{Portal: protocol.PlaceServices, Service: n.Service}
+		}
+		i := slices.IndexFunc(pages, func(p tenant.Page) bool { return p.Extension == n.Extension })
+		o := notice{Key: "ext:" + n.ID, Kind: extensionNotice, Tone: n.Tone, Text: msg{By: n.Title}, Body: msg{By: n.Body}, At: n.At}
+		if i >= 0 {
+			o.URL = v.linkURL(pages[i], link)
+		} else if link.Portal != "" {
+			o.URL = v.linkURL(tenant.Page{}, link)
+		}
+		if !v.access.Owner && (i < 0 || o.URL == "") {
+			continue
+		}
+		out = append(out, o)
+	}
+	return out
+}
+
+// offers reports whether a kind of notification makes sense for this visitor.
+func (s *Server) offers(ctx context.Context, v *visit, kind string) bool {
+	if kind != tenant.MailPages {
+		return v.set.Offered(kind)
+	}
+	for _, a := range v.accesses {
+		pages, err := s.Store.PortalPages(ctx, a.Customer)
+		if err == nil && slices.ContainsFunc(pages, func(p tenant.Page) bool { _, ok := p.For(a.Rights); return ok }) {
+			return true
+		}
+		if told, err := s.Store.PortalNotices(ctx, a.Customer); err == nil && a.Owner && len(told) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) extensionMenu(ctx context.Context, v *visit, lang string) []menuItem {
@@ -56,6 +193,7 @@ const (
 
 type extensionData struct {
 	tenant.Page
+	visit    *visit
 	CSRF     string
 	Block    bool   // on the home page
 	Title    string // of the block
@@ -83,7 +221,7 @@ func (s *Server) extensionBlocks(ctx context.Context, v *visit, lang string) []e
 			continue
 		}
 		if view, ok := p.Home.Views[lang]; ok && len(view.Blocks) > 0 {
-			d := extensionData{Page: p, Block: true, View: view, Title: view.Title}
+			d := extensionData{Page: p, visit: v, Block: true, View: view, Title: view.Title}
 			if d.Title == "" {
 				d.Title = p.Home.LabelIn(lang)
 			}
@@ -95,15 +233,17 @@ func (s *Server) extensionBlocks(ctx context.Context, v *visit, lang string) []e
 
 // URL of a page of the same extension. Both parts were checked: Cairn only
 // saves the paths of the manifest.
-func (d extensionData) URL(path string) string {
-	return strings.TrimSuffix("/pages/"+d.Extension+"/"+path, "/")
-}
+func (d extensionData) URL(path string) string { return pageURL(d.Extension, path) }
+
+// Place is the address of a link to a page of the portal.
+func (d extensionData) Place(l protocol.Link) string { return d.visit.linkURL(d.Page, l) }
 
 func (s *Server) extensionPage(w http.ResponseWriter, r *http.Request, v *visit) {
 	d := s.extensionData(r, v, r.PathValue("path"))
 	if id := r.URL.Query().Get("envoi"); d != nil && id != "" {
 		// Theirs, or it does not exist.
-		if e, err := s.Store.EntryByID(r.Context(), id); err == nil && e.Customer == v.access.Customer && e.Extension == d.Extension && e.Path == d.Path {
+		if e, err := s.Store.EntryByID(r.Context(), id); err == nil && e.Customer == v.access.Customer && e.Extension == d.Extension && e.Path == d.Path &&
+			(v.access.Owner || e.Account == v.access.Account) {
 			s.showEntry(d, e)
 		}
 	}
@@ -122,7 +262,7 @@ func (s *Server) extensionData(r *http.Request, v *visit, path string) *extensio
 			return nil
 		}
 		if view, ok := p.Views[s.langOf(r)]; ok {
-			d := &extensionData{Page: p, Path: path, View: webkit.CopyForms(view), Versions: map[string]string{}, Errors: map[string]msg{}}
+			d := &extensionData{Page: p, visit: v, Path: path, View: webkit.CopyForms(view), Versions: map[string]string{}, Errors: map[string]msg{}}
 			d.Entry = entry
 			for _, t := range tabs {
 				d.Tabs = append(d.Tabs, extensionTab{URL: d.URL(t.Path), Label: t.LabelIn(s.langOf(r)), Open: t.Path == path})
@@ -252,7 +392,7 @@ func (s *Server) sendForm(r *http.Request, v *visit, d *extensionData, in sentFo
 		return refuse(http.StatusTooManyRequests, m("Trop d'envois à la suite. Attendez un peu, puis recommencez."))
 	}
 	e := tenant.Entry{ID: tenant.NewID(), Extension: d.Extension, Customer: v.access.Customer, Path: d.Path, Form: f.Name, Lang: s.langOf(r), Values: values,
-		State: tenant.EntryWaiting, CreatedAt: now, ExpiresAt: now.Add(tenant.EntryTTL)}
+		Account: v.access.Account, Access: v.access.ID, State: tenant.EntryWaiting, CreatedAt: now, ExpiresAt: now.Add(tenant.EntryTTL)}
 	err = s.audited(r, v.access.Account, "client.form", v.access.Customer, "extension "+strings.TrimSuffix(e.Extension+"/"+e.Path, "/")+", formulaire "+e.Form+in.by, func(ctx context.Context) error {
 		return s.Store.SendEntry(ctx, e)
 	})

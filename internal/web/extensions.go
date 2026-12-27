@@ -341,6 +341,7 @@ type extensionData struct {
 	Rights      []rightRow
 	Automatic   []autoRow // actions that can do without a person
 	AutoPerHour int
+	Private     bool // it may show private addresses
 	AutoMax     int
 	Repo        string // where its updates are published
 	DataCopy    bool   // a rollback can restore the data
@@ -386,6 +387,7 @@ func (s *Server) extensionData(ctx context.Context, id, lang string) (*extension
 		d.Automatic = append(d.Automatic, autoRow{x[0], x[1], slices.Contains(d.Extension.Auto, x[0])})
 	}
 	d.AutoPerHour, d.AutoMax = cmp.Or(d.Extension.AutoPerHour, extension.DefaultAutoPerHour), extension.MaxAutoPerHour
+	d.Private = extension.MayShowPrivate(d.Extension)
 	settings := m
 	if d.Pending != "" {
 		if settings, err = extension.ManifestOf(d.Extension, d.Pending); err != nil {
@@ -589,6 +591,8 @@ func (s *Server) extensionAct(w http.ResponseWriter, r *http.Request) {
 			n = 0
 		}
 		err, done = a.SetAuto(ctx, actor, id, r.PostForm["action"], n), "Actions sans approbation enregistrées."
+	case "plages":
+		err, done, to = a.SetNetworks(ctx, actor, id, strings.Fields(strings.ReplaceAll(r.PostFormValue("plages"), ",", " "))), "Plages d'adresses enregistrées.", to+"#plages"
 	case "adresse":
 		name := r.PostFormValue("nom")
 		token, herr := a.NewHook(ctx, actor, id, name)

@@ -569,6 +569,8 @@ input:hover, select:hover { border-color: var(--muted); }
 .swatch-s3 { background: var(--chart-breakeven); }
 .swatch-s4 { background: var(--muted); }
 .ext-chart { margin: 14px 0; }
+.ext-code { margin: 14px 0; }
+.ext-code .code-block { max-height: 420px; overflow-y: auto; -webkit-user-select: all; user-select: all; cursor: text; }
 .ext-chart details { margin-top: 6px; }
 .ext-chart summary { cursor: pointer; }
 .ext-progress { margin: 12px 0; }

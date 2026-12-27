@@ -147,6 +147,8 @@ type PortalPageDecl struct {
 	Path  string `json:"path"` // what "portal" receives
 	Label string `json:"label"`
 	Under string `json:"under,omitempty"` // as in PageDecl
+	// OwnerOnly, with portal_shared: not for the collaborators.
+	OwnerOnly bool `json:"owner_only,omitempty"`
 }
 
 // WidgetDecl is a block in a page of the console.
@@ -177,6 +179,9 @@ type UI struct {
 	// the home page of the customers; it needs portal.
 	Widgets      []WidgetDecl `json:"widgets,omitempty"`
 	PortalWidget string       `json:"portal_widget,omitempty"`
+	// PortalShared lets the owner of a customer account give the pages and the
+	// block of the customers to a collaborator who has all the services.
+	PortalShared bool `json:"portal_shared,omitempty"`
 }
 
 // maxRights keeps the settings of the roles readable.
@@ -578,6 +583,9 @@ func (m *Manifest) Validate() error {
 			bad("ui.portal_widget : ui.portal, le nom de la page principale, manque")
 		}
 		text("ui.portal_widget", m.UI.PortalWidget, 60, false)
+		if m.UI.PortalShared && m.UI.Portal == "" {
+			bad("ui.portal_shared : ui.portal, le nom de la page principale, manque")
+		}
 		var paths, under []string
 		for _, p := range m.UI.PortalPages {
 			paths, under = append(paths, p.Path), append(under, p.Under)
@@ -585,6 +593,9 @@ func (m *Manifest) Validate() error {
 				bad("page %q de l'espace client : chemin invalide", p.Path)
 			}
 			once("page de l'espace client", p.Path)
+			if p.OwnerOnly && !m.UI.PortalShared {
+				bad("page %q de l'espace client : owner_only n'a de sens qu'avec ui.portal_shared", p.Path)
+			}
 			text("ui.portal_pages", p.Label, 30, true)
 		}
 		if err := checkTabs("ui.portal_pages", paths, under); err != nil {

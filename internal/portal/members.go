@@ -21,7 +21,7 @@ type choice struct {
 type memberData struct {
 	ID, Email          string
 	Sections, Services []choice
-	All                bool
+	All, Pages         bool
 	Until, Today       string // 2026-12-31
 	Error              msg
 }
@@ -63,6 +63,10 @@ func (s *Server) showMember(w http.ResponseWriter, r *http.Request, code int, v 
 	for _, x := range sectionChoices(v.set, v.access.Rights) {
 		d.Sections = append(d.Sections, choice{x[0], x[1], slices.Contains(a.Sections, x[0])})
 	}
+	for _, x := range s.pageChoices(r, v, a.Sections) {
+		d.Sections = append(d.Sections, choice{x[0], x[1], slices.Contains(a.Sections, x[0])})
+		d.Pages = true
+	}
 	for _, sv := range v.list() {
 		refs, _ := v.view.ServiceRefs([]string{sv.ID})
 		d.Services = append(d.Services, choice{sv.ID, sv.Name, slices.Contains(a.Services, refs[0])})
@@ -83,7 +87,7 @@ func (s *Server) memberSave(w http.ResponseWriter, r *http.Request, v *visit) {
 		s.showMember(w, r, http.StatusConflict, v, a, acc, errors.New("Vos services ne sont pas lisibles en ce moment : réessayez plus tard"))
 		return
 	}
-	rights, err := rightsForm(r, v)
+	rights, err := s.rightsForm(r, v, a.Sections)
 	if err == nil {
 		err = rights.Check()
 	}

@@ -521,6 +521,10 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   permission à part, décochée au départ, relue au moment d'agir. La liste est relue sur le panel dans la même réservation ; une sauvegarde protégée et la
   dernière réussie ne partent jamais. La nouvelle est faite avant, sauf si le panel est plein. Chaque suppression est dans le journal. Écartée : l'option du
   panel qui remplace la plus ancienne quand il est plein, car elle prend aussi celles du client.
+- **D135. Extensions et clients** (27/12/2026) : complète D25. Une extension prévient un client en ajoutant une ligne à ses notifications (`portal_notices`), jamais en écrivant à une adresse : l'espace client garde les canaux et les choix de chacun, et l'extension n'apprend pas qui a lu.
+  Ses pages s'ouvrent à un collaborateur par deux droits à part, voir et envoyer, et seulement avec l'accès à tous les services, car la page est préparée pour le client entier : une page par collaborateur aurait multiplié les lancements et les occasions de fuite.
+  Un lien vers l'espace client nomme une page d'une liste fermée, pas une adresse. Dans un dépôt de plusieurs extensions, le préfixe d'étiquette finit par `/` et se lit dans la version installée : rien de plus à régler, et les dépôts d'une seule extension ne changent pas.
+  Pour tester un serveur, l'extension nomme un serveur et un de ses ports, et Cairn pose la question : lui donner le réseau aurait permis de sonder tout le réseau interne. Les adresses privées passent par des plages écrites par un administrateur, vides au départ.
 
 Notes techniques sur les adaptateurs :
 

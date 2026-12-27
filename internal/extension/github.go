@@ -23,9 +23,12 @@ import (
 const githubPrefix = "github:"
 
 // ParseGitHub reads github:OWNER/REPO, OWNER/REPO or the address of a
-// repository or of one of its releases, with an optional @TAG.
+// repository or of one of its releases, with an optional @TAG. A tag that ends
+// with a slash, which Git refuses, stands for the last version it begins.
 func ParseGitHub(s string) (repo, tag string, ok bool) {
-	s = strings.TrimSuffix(strings.TrimSpace(s), "/")
+	if s = strings.TrimSpace(s); !strings.Contains(s, "@") {
+		s = strings.TrimSuffix(s, "/")
+	}
 	s = strings.TrimPrefix(s, githubPrefix)
 	if rest, isURL := strings.CutPrefix(s, "https://github.com/"); isURL {
 		rest = strings.TrimSuffix(rest, "/releases/latest")
@@ -49,6 +52,21 @@ func ParseGitHub(s string) (repo, tag string, ok bool) {
 
 var tagRE = regexp.MustCompile(`^[A-Za-z0-9._+/-]{0,100}$`)
 
+// A repository that publishes several extensions begins the tags of each with
+// its own prefix: transfer/v1.0.0.
+var prefixRE = regexp.MustCompile(`^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/$`)
+
+func checkPrefix(p string) bool { return p == "" || len(p) <= 60 && prefixRE.MatchString(p) }
+
+// prefixOf: "" when what follows the last slash is not a version.
+func prefixOf(tag string) string {
+	i := strings.LastIndexByte(tag, '/') + 1
+	if _, err := ParseSemver(strings.TrimPrefix(tag[i:], "v")); err != nil {
+		return ""
+	}
+	return tag[:i]
+}
+
 // GitHub reads releases. The zero value talks to api.github.com.
 type GitHub struct {
 	API    string       // tests replace it
@@ -61,7 +79,7 @@ type Release struct {
 	Repo    string
 	Tag     string
 	Page    string
-	Version string // of the tag, without v; "" when it is not a version
+	Version string // of the tag, without prefix nor v; "" when it is not a version
 
 	archive, signature, sums asset
 }
@@ -156,6 +174,7 @@ type release struct {
 	Tag    string  `json:"tag_name"`
 	Page   string  `json:"html_url"`
 	Draft  bool    `json:"draft"`
+	Pre    bool    `json:"prerelease"`
 	Assets []asset `json:"assets"`
 }
 
@@ -170,10 +189,18 @@ func (g *GitHub) ask(ctx context.Context, repo, path string, out any) error {
 	return nil
 }
 
-// Release finds a version, the latest one when tag is empty.
+// Release finds a version, the latest one when tag is empty, or the latest
+// stable one of a prefix.
 func (g *GitHub) Release(ctx context.Context, repo, tag string) (*Release, error) {
 	if r, t, ok := ParseGitHub(repo + "@" + tag); !ok || r != repo || t != tag {
 		return nil, fmt.Errorf("dépôt %q invalide : attendu propriétaire/dépôt", repo)
+	}
+	if strings.HasSuffix(tag, "/") {
+		rel, err := g.latest(ctx, repo, tag, ChannelStable)
+		if rel == nil && err == nil {
+			err = fmt.Errorf("%s n'a publié aucune version stable dont l'étiquette commence par %s", repo, tag)
+		}
+		return rel, err
 	}
 	path := "/releases/latest"
 	if tag != "" {
@@ -183,27 +210,48 @@ func (g *GitHub) Release(ctx context.Context, repo, tag string) (*Release, error
 	if err := g.ask(ctx, repo, path, &doc); err != nil {
 		return nil, err
 	}
-	return doc.forHere(repo)
+	return doc.forHere(repo, prefixOf(tag))
 }
 
+const (
+	releasesPerPage = 100
+	maxReleasePages = 5
+)
+
 // latest finds the highest version a channel takes, among the last
-// releases. Nil when there is none.
-func (g *GitHub) latest(ctx context.Context, repo, channel string) (*Release, error) {
-	if channel == ChannelStable {
+// releases whose tag has the prefix. Nil when there is none.
+func (g *GitHub) latest(ctx context.Context, repo, prefix, channel string) (*Release, error) {
+	if channel == ChannelStable && prefix == "" {
 		return g.Release(ctx, repo, "")
 	}
 	if r, t, ok := ParseGitHub(repo); !ok || r != repo || t != "" {
 		return nil, fmt.Errorf("dépôt %q invalide : attendu propriétaire/dépôt", repo)
 	}
+	if !checkPrefix(prefix) {
+		return nil, fmt.Errorf("préfixe d'étiquette %q invalide", prefix)
+	}
 	var list []release
-	if err := g.ask(ctx, repo, "/releases?per_page=30", &list); err != nil {
-		return nil, err
+	if prefix == "" {
+		if err := g.ask(ctx, repo, "/releases?per_page=30", &list); err != nil {
+			return nil, err
+		}
+	} else { // the last releases may all be those of the others
+		for page := 1; page <= maxReleasePages; page++ {
+			var more []release
+			if err := g.ask(ctx, repo, fmt.Sprintf("/releases?per_page=%d&page=%d", releasesPerPage, page), &more); err != nil {
+				return nil, err
+			}
+			if list = append(list, more...); len(more) < releasesPerPage {
+				break
+			}
+		}
 	}
 	var best *release
 	var high Semver
 	for i, r := range list {
-		v, err := ParseSemver(strings.TrimPrefix(r.Tag, "v"))
-		if err != nil || r.Draft || !follows(channel, v) || best != nil && v.Compare(high) <= 0 {
+		name, ours := strings.CutPrefix(r.Tag, prefix)
+		v, err := ParseSemver(strings.TrimPrefix(name, "v"))
+		if !ours || err != nil || r.Draft || r.Pre && channel == ChannelStable || !follows(channel, v) || best != nil && v.Compare(high) <= 0 {
 			continue
 		}
 		best, high = &list[i], v
@@ -211,13 +259,13 @@ func (g *GitHub) latest(ctx context.Context, repo, channel string) (*Release, er
 	if best == nil {
 		return nil, nil
 	}
-	return best.forHere(repo)
+	return best.forHere(repo, prefix)
 }
 
-func (doc release) forHere(repo string) (*Release, error) {
+func (doc release) forHere(repo, prefix string) (*Release, error) {
 	var err error
 	rel := &Release{Repo: repo, Tag: doc.Tag, Page: doc.Page}
-	if v, err := ParseSemver(strings.TrimPrefix(doc.Tag, "v")); err == nil {
+	if v, err := ParseSemver(strings.TrimPrefix(strings.TrimPrefix(doc.Tag, prefix), "v")); err == nil {
 		rel.Version = v.String()
 	}
 	if rel.archive, err = pickArchive(doc.Assets, runtime.GOOS, runtime.GOARCH); err != nil {
@@ -312,19 +360,25 @@ func (a *Admin) InstallGitHub(ctx context.Context, g *GitHub, actor, repo, tag, 
 // RepoOf is where the updates of an extension are published, "" when
 // nobody said: the repository it was installed from, or its manifest's.
 func RepoOf(e store.Extension) string {
+	repo, _ := originOf(e)
+	return repo
+}
+
+// originOf adds the prefix of its tags.
+func originOf(e store.Extension) (repo, prefix string) {
 	i := slices.IndexFunc(e.Packages, func(p store.ExtensionPackage) bool { return p.Version == e.Version })
 	if i < 0 {
-		return ""
+		return "", ""
 	}
 	if strings.HasPrefix(e.Packages[i].Source, githubPrefix) {
-		if repo, _, ok := ParseGitHub(e.Packages[i].Source); ok {
-			return repo
+		if repo, tag, ok := ParseGitHub(e.Packages[i].Source); ok {
+			return repo, prefixOf(tag)
 		}
 	}
 	if m, err := ManifestOf(e, e.Version); err == nil {
-		return m.Repository
+		return m.Repository, ""
 	}
-	return ""
+	return "", ""
 }
 
 // ErrNoRepo: no repository to ask for updates.
@@ -333,11 +387,11 @@ var ErrNoRepo = errors.New("elle n'indique aucun dépôt GitHub : installe la no
 // Newer returns the latest release of its channel when it is newer than what is
 // installed, waiting versions included. Nil: up to date.
 func (g *GitHub) Newer(ctx context.Context, e store.Extension) (*Release, error) {
-	repo := RepoOf(e)
+	repo, prefix := originOf(e)
 	if repo == "" {
 		return nil, ErrNoRepo
 	}
-	rel, err := g.latest(ctx, repo, e.Channel)
+	rel, err := g.latest(ctx, repo, prefix, e.Channel)
 	if rel == nil || err != nil {
 		return nil, err
 	}

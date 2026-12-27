@@ -26,8 +26,9 @@ var languages = []string{"fr", "en"}
 // msg is a text to translate when it is shown, with its values.
 type msg struct {
 	Text string
-	Args []any // strings and times
-	Raw  bool  // written by someone: shown as it is
+	Args []any             // strings and times
+	Raw  bool              // written by someone: shown as it is
+	By   map[string]string // the same, in every language
 }
 
 func m(text string, args ...any) msg { return msg{Text: text, Args: args} }
@@ -44,6 +45,9 @@ func translate(lang, text string) string {
 }
 
 func (s *Server) say(lang string, x msg) string {
+	if x.By != nil {
+		return x.By[lang]
+	}
 	if x.Raw || x.Text == "" {
 		return x.Text
 	}
