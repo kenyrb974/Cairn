@@ -36,6 +36,7 @@ import (
 type Store struct {
 	client *mongo.Client
 	db     database
+	clear  bool // see leavesClear
 
 	inventory inventoryCache
 	ledger    ledgerCache
@@ -65,6 +66,9 @@ type Options struct {
 	// Restoring opens a database whose restore is not finished.
 	Restoring bool
 }
+
+// ErrAccountRights: the MongoDB account was made for an older version.
+var ErrAccountRights = errors.New("le compte MongoDB n'a pas tous les droits de cette version : relance deploy/mongo-console.js, voir docs/MONGODB.md")
 
 // firstTry is short: asking again costs nothing.
 const firstTry = 2 * time.Second
@@ -109,11 +113,12 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	if o.ConnectTimeout == 0 {
 		o.ConnectTimeout = 10 * time.Second
 	}
-	client, err := mongo.Connect(clientOptions(o))
+	co := clientOptions(o)
+	client, err := mongo.Connect(co)
 	if err != nil {
 		return nil, fmt.Errorf("mongo connect: %w", err)
 	}
-	s := &Store{client: client, db: database{Database: client.Database(o.Database)}}
+	s := &Store{client: client, db: database{Database: client.Database(o.Database)}, clear: leavesClear(co.Hosts, co.TLSConfig != nil)}
 	if err := firstPing(ctx, client, o.ConnectTimeout); err != nil {
 		_ = client.Disconnect(ctx)
 		return nil, fmt.Errorf("mongo ping: %w", err)
@@ -133,6 +138,9 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	}
 	if err := s.prepare(ctx, o.InventoryTTL); err != nil {
 		_ = client.Disconnect(ctx)
+		if hasCode(err, codeUnauthorized) {
+			return nil, fmt.Errorf("%w: %w", ErrAccountRights, err)
+		}
 		return nil, err
 	}
 	return s, nil
@@ -232,7 +240,7 @@ func (s *Store) ensureIndexes(ctx context.Context, ttl time.Duration) error {
 	if err != nil {
 		return fmt.Errorf("mongo index inventories: %w", err)
 	}
-	if _, err := s.db.Collection("audit").Indexes().CreateMany(ctx, []mongo.IndexModel{
+	if err := s.ensureKept(ctx, "audit", []mongo.IndexModel{
 		{Keys: bson.D{{Key: "time", Value: -1}, {Key: "_id", Value: -1}}},
 		{Keys: bson.D{{Key: "target", Value: 1}, {Key: "time", Value: -1}, {Key: "_id", Value: -1}}},
 	}); err != nil {

@@ -283,7 +283,7 @@ type Store interface {
 - Un inventaire de plus de 8 Mo est enregistré compressé (`gz` au lieu de `json`) : MongoDB refuse les documents de plus de 16 Mo.
 - `meta` : version du schéma. Les migrations (`internal/store/mongostore/schema.go`) s'exécutent à l'ouverture, dans l'ordre, chacune pouvant être rejouée sans risque. Un Cairn plus ancien que la base refuse de l'ouvrir, sauf les versions d'avant ce numéro (jusqu'à la 4132d8d) : elles ne le lisent pas et ouvrent la base sans avertir.
 - Pilote officiel `go.mongodb.org/mongo-driver/v2` : isolé dans `internal/store/mongo`.
-- Utilisateur MongoDB dédié avec le rôle `readWrite` sur la seule base `cairn`.
+- Utilisateur MongoDB dédié avec le rôle `readWrite` sur la seule base `cairn`, ou plus étroit (D119, [MONGODB.md](MONGODB.md)).
 - Une implémentation en mémoire (`internal/store/memory`) sert aux tests, pour qu'aucun test n'ait besoin d'une vraie base.
 
 ## 8. Configuration et secrets
@@ -503,6 +503,9 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
 - **D118. Deux Cairn sur une base** (27/12/2026) : un actif et un en secours, plutôt que deux qui se partagent le travail : les extensions sont des programmes attachés à un seul Cairn, et le verrou existait déjà.
   Les sessions de la console passent dans `console_sessions`, sous l'empreinte du cookie, et sont relues à chaque page : une session fermée sur l'un l'est sur l'autre. Les réglages sont comparés
   toutes les 15 secondes et juste avant un relais, sans « change stream », qui demanderait un replica set à tout le monde. Mode d'emploi : [HAUTE-DISPONIBILITE.md](HAUTE-DISPONIBILITE.md).
+- **D119. Un compte MongoDB qui ne réécrit pas l'historique** (27/12/2026) : `deploy/mongo-console.js` retire au compte de la console le droit de changer `audit` et `ledger`, index compris, car un index peut faire
+  expirer des lignes. Restaurer demande un second compte, gardé ailleurs. C'est un choix de l'installateur : `readWrite` reste accepté, et Cairn ne refuse pas de démarrer, il dit ce qui est faible.
+  Écartés : une base par sujet, qui casserait les sauvegardes et les installations existantes, et un compte par client (D68). Mode d'emploi : [MONGODB.md](MONGODB.md).
 
 Notes techniques sur les adaptateurs :
 

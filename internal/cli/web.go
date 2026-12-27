@@ -209,6 +209,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		if err := checkListen(*listen, useTLS || *tlsProxy, hasAccounts); err != nil {
 			return err
 		}
+		srv.Account = accountRights(st, logf)
 		turn := newDuty(st, logf)
 		srv.Active = turn.Active
 		h, err := srv.Handler()
@@ -356,6 +357,34 @@ const (
 	stopGrace = 10 * time.Second
 	stopMax   = 60 * time.Second
 )
+
+// accountRights says what is weak in the MongoDB account. Nothing stops
+// Cairn: an installation that worked goes on.
+func accountRights(st store.Store, logf func(string, ...any)) *store.AccountRights {
+	m, ok := st.(interface {
+		AccountRights(context.Context) (store.AccountRights, error)
+	})
+	if !ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	r, err := m.AccountRights(ctx)
+	if err != nil { // some hosted databases do not answer
+		logf("droits du compte MongoDB non lus : %v", err)
+		return nil
+	}
+	if r.Open {
+		logf("MongoDB ne contrôle pas les mots de passe : voir docs/MONGODB.md")
+	}
+	if r.Clear {
+		logf("la connexion à MongoDB part vers une autre machine sans chiffrement : voir docs/MONGODB.md")
+	}
+	if n := len(r.Missing); n > 0 {
+		logf("il manque %d droit(s) au compte MongoDB (%s) : relance deploy/mongo-console.js", n, strings.Join(r.Missing[:min(3, n)], ", "))
+	}
+	return &r
+}
 
 // followEvery is how long a setting changed on another Cairn may wait.
 const followEvery = 15 * time.Second

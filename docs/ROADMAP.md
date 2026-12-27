@@ -30,6 +30,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 10 | F2. Adaptateurs | Autres panels, facturations, IPAM, sur de vraies réponses de test | | À faire |
 | 11 | F3. Continuité | RPO, RTO, tests de restauration | Pour Cairn lui-même (D114). Pour les serveurs des clients : âge maximal seulement, aucun essai de restauration | Testé |
 | 11 bis | F3. Haute disponibilité | Deux Cairn sur une base : relais, sessions partagées, réglages suivis | L'actif et la base principale tués : personne n'est déconnecté, relais en 2 minutes | Testé |
+| 11 ter | F3. Isolation de la base | Compte MongoDB qui ne change ni l'historique ni le livre, contrôle des droits au démarrage ([MONGODB.md](MONGODB.md)) | MongoDB refuse la modification ; sauvegarde, essai et restauration marchent | Testé |
 
 SBOM, signature et licences des dépendances : publiés avec la v0.1.0. La vérification par `gh attestation verify` n'a pas encore été essayée.
 

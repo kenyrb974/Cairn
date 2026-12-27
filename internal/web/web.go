@@ -53,7 +53,8 @@ type Server struct {
 	Loc          *time.Location
 	Now          func() time.Time
 	Version      string
-	Active       func() bool // the background work is done here, see /activez
+	Account      *store.AccountRights // nil: unknown
+	Active       func() bool          // the background work is done here, see /activez
 	// Operator reaches the live sources. Nil: the console only reads what
 	// is stored, and the actions that need the sources are unavailable.
 	Operator Operator

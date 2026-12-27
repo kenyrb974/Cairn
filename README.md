@@ -119,7 +119,7 @@ Droits minimaux des clés :
 | Cloudflare | `Zone Read`, `DNS Read` et `Cloudflare Tunnel Read` ; `account` est facultatif, le compte se déduit des zones | `DNS Edit`, facultatif, pour changer les domaines d'un serveur transféré |
 | Loki | Aucun droit s'il est sur la même machine ; sinon le mot de passe du reverse proxy, en lecture. Voir [docs/LOGS.md](docs/LOGS.md) | — (lecture seule) |
 | Proxmox VE | jeton API avec séparation des privilèges, rôle `PVEAuditor` sur `/` ; variable au format `user@realm!tokenid=secret` | — (aucune action en v1) |
-| MongoDB | — | utilisateur dédié, rôle `readWrite` sur la base `cairn` seulement |
+| MongoDB | — | utilisateur dédié, rôle `readWrite` sur la base `cairn` seulement ; plus étroit avec [docs/MONGODB.md](docs/MONGODB.md) |
 
 Proxmox utilise souvent un certificat auto-signé : copie `/etc/pve/pve-root-ca.pem` du serveur et indique-le dans `ca_file`. `ca_file` fonctionne aussi pour Pterodactyl et Pelican (et leurs sauvegardes) quand le panel a un certificat auto-signé ou signé par ta propre autorité ; le certificat doit couvrir l'adresse utilisée dans `url` (nom ou IP). La vérification TLS n'est jamais désactivée.
 

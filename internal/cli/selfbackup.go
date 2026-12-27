@@ -429,6 +429,8 @@ func selfBackupExtract(fs *flag.FlagSet) func(Env) error {
 	}
 }
 
+var errRestoreRights = errors.New("ce compte MongoDB ne peut pas remplacer la base, rien n'a été modifié : relance avec CAIRN_MONGO_URI vers le compte cairn_restore (docs/MONGODB.md)")
+
 func selfBackupRestore(fs *flag.FlagSet) func(Env) error {
 	var f selfBackupFlags
 	f.bind(fs)
@@ -467,6 +469,10 @@ func selfBackupRestore(fs *flag.FlagSet) func(Env) error {
 			return err
 		}
 		defer st.Close(context.Background())
+		// Halfway is the worst place to learn it.
+		if r, err := st.AccountRights(ctx); err == nil && !r.Restore {
+			return errRestoreRights
+		}
 		box := &secret.Box{Env: env.Getenv(secret.KeyEnv), Path: cfg.KeyFile}
 		portal := portalBox(env, f.config)
 		content, _ := selfBackupContent(env, st, cfg, f)

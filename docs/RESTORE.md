@@ -84,6 +84,7 @@ cairn selfbackup restore cairn-20270101-033000.cairnbak    # montre ce qui va ch
   extensions restent à côté, en `.avant-<date>` : supprime-les quand tout marche.
 - Le dossier d'une distribution personnalisée (`CAIRN_DISTRIBUTION`) n'est pas dans la sauvegarde : recopie-le sur une machine neuve.
 - L'historique des actions fait depuis la sauvegarde n'est plus que dans la copie d'avant restauration.
+- Si tu as lancé `deploy/mongo-console.js`, restaure avec le compte `cairn_restore` : voir [MONGODB.md](MONGODB.md).
 
 ## Essayer une restauration, sans rien changer
 

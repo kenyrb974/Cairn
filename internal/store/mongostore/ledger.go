@@ -16,7 +16,7 @@ import (
 // The ledger collection is insert-only from Cairn's side. Unique indexes
 // enforce the sequence and the import idempotency.
 func (s *Store) ensureLedgerIndexes(ctx context.Context) error {
-	_, err := s.db.Collection("ledger").Indexes().CreateMany(ctx, []mongo.IndexModel{
+	err := s.ensureKept(ctx, "ledger", []mongo.IndexModel{
 		{Keys: bson.D{{Key: "seq", Value: 1}}, Options: options.Index().SetUnique(true).SetName("seq_unique")},
 		{
 			Keys: bson.D{{Key: "kind", Value: 1}, {Key: "source", Value: 1}, {Key: "external_id", Value: 1}},
