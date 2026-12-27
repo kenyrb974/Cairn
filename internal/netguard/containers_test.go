@@ -189,6 +189,7 @@ func TestContainers(t *testing.T) {
 	// The address of a server goes to the one of somebody else.
 	old := addresses("cng-a2")
 	docker("rm", "-f", "cng-a2")
+	round(Result{4, 2 * len(gateways), 1}) // the reader is told of each one that stops
 	start("cng-b2", 31253)
 	start("cng-a2", 31251)
 	round(Result{6, pairs, 0})
@@ -197,6 +198,11 @@ func TestContainers(t *testing.T) {
 	}
 	all("cng-a1", "cng-a2", 25565, true)
 	all("cng-a1", "cng-b2", 25565, false)
+	// What was refused before is still told of the one it was refused to.
+	list, err = g.Refusals(ctx)
+	if err != nil || !slices.Contains(list, Refusal{"cng-b1", "cng-a2", 25565, "tcp"}) || slices.ContainsFunc(list, func(x Refusal) bool { return x.From == "cng-b1" && x.To == "cng-b2" }) {
+		t.Errorf("after the address changed hands: %+v %v", list, err)
+	}
 
 	// A plan nobody can read changes nothing. One without the link closes it.
 	os.WriteFile(g.PlanFile, []byte(`{"links":`), 0o600)
