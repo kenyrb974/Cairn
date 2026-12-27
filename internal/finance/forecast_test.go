@@ -179,7 +179,7 @@ func TestCheckBilling(t *testing.T) {
 	open := func(id, service, due string) OpenInvoice {
 		return OpenInvoice{Source: "cx:main", ExternalID: id, Party: "Alice", Reference: id, Amount: 1000, Due: on(due), Services: []string{"cx:main:" + service}}
 	}
-	recv := []Receivables{{Source: "cx:main", ReadAt: today.Time, Invoices: []OpenInvoice{open("A", "3", "2026-11-15"), open("B", "6", "2026-10-01"), open("C", "7", "2027-01-02"), open("D", "7", "2027-01-02"), open("E", "10", "2026-12-01")}}}
+	recv := []Receivables{{Source: "main", ReadAt: today.Time, Invoices: []OpenInvoice{open("A", "3", "2026-11-15"), open("B", "6", "2026-10-01"), open("C", "7", "2027-01-02"), open("D", "7", "2027-01-02"), open("E", "10", "2026-12-01")}}}
 	s := plain()
 	check := func(inv *core.Inventory, recv []Receivables) (string, CheckReport) {
 		r := CheckBilling(inv, Subscriptions(inv, entries, s, today, time.UTC), entries, recv, s, today, time.UTC)

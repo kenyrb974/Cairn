@@ -74,7 +74,11 @@ func CheckBilling(inv *core.Inventory, subs []Subscription, entries []Entry, rec
 	}
 	invoices := map[string]bool{} // sources whose unpaid invoices are known
 	for _, r := range recv {
-		invoices[r.Source] = r.Error == "" && !r.ReadAt.IsZero()
+		for _, src := range inv.Sources {
+			if r.Of(src.System, src.Name) {
+				invoices[src.System+":"+src.Name] = r.Error == "" && !r.ReadAt.IsZero()
+			}
+		}
 	}
 	for src, ok := range services {
 		if !ok || !invoices[src] {

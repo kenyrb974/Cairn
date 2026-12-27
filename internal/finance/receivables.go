@@ -32,6 +32,12 @@ type Receivables struct {
 	Error    string        `json:"error,omitempty" bson:"error,omitempty"`
 }
 
+// Of tells if this is the reading of a source: it is kept under the name of
+// its adapter, "main", while references say "clientxcms:main".
+func (r Receivables) Of(system, name string) bool {
+	return r.Source == name || r.Source == system+":"+name
+}
+
 // SyncUnpaid reads the unpaid invoices of each source that has them, and
 // returns the errors by source name.
 func SyncUnpaid(ctx context.Context, st BillStore, sources []PaymentSource, now time.Time, loc *time.Location) map[string]error {
