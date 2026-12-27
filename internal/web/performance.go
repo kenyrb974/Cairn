@@ -6,11 +6,13 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/metrics"
+	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
@@ -84,6 +86,7 @@ type usageGroup struct {
 	Total   int // before the cut
 	Storage bool
 	Heat    bool // one of them gives a temperature
+	Players bool // one of them counts its players
 	Rows    []usageRow
 }
 
@@ -92,9 +95,11 @@ type usageGroup struct {
 const usageRows = 100
 
 type performanceData struct {
-	KPIs   []kpi
-	Watch  []metrics.Warning
-	Groups []usageGroup
+	KPIs          []kpi
+	Watch         []metrics.Warning
+	Groups        []usageGroup
+	Online        *settings.Players // nil: this account may not change it
+	OnlineVersion int
 }
 
 func (s *Server) performance(w http.ResponseWriter, r *http.Request) {
@@ -111,6 +116,10 @@ func (s *Server) performance(w http.ResponseWriter, r *http.Request) {
 		}
 		d = s.performanceData(list)
 		d.Watch = slices.DeleteFunc(s.usageWarnings(r), func(x metrics.Warning) bool { return x.Kind == core.UsageServer })
+	}
+	if s.Settings != nil && viewerOf(r).CanWrite(store.PermSettings) {
+		st := s.Settings.State()
+		d.Online, d.OnlineVersion = &st.Players, st.PlayersMeta.Version
 	}
 	s.render(w, r, http.StatusOK, "performance", view{Title: "Performances", Nav: "performance", Snapshot: snap, Data: d})
 }
@@ -132,6 +141,7 @@ func (s *Server) performanceData(list []metrics.Sample) performanceData {
 			i = 3
 		}
 		groups[i].Heat = groups[i].Heat || x.CPUTemp != nil || x.DiskTemp != nil
+		groups[i].Players = groups[i].Players || x.Players != nil
 		groups[i].Rows = append(groups[i].Rows, row)
 		if x.At.After(newest) {
 			newest = x.At
@@ -297,6 +307,9 @@ func (s *Server) performanceOf(w http.ResponseWriter, r *http.Request) {
 				d.KPIs = append(d.KPIs, kpi{Label: v.label, Value: celsiusText(v.v.Avg), Sub: "en moyenne, " + celsiusText(v.v.Max) + " au plus haut", Icon: "pulse"})
 			}
 		}
+		if v := all[0].Players; v != nil {
+			d.KPIs = append(d.KPIs, kpi{Label: "Joueurs", Value: decimalText(v.Avg), Sub: "en moyenne, " + countText(v.Max) + " au plus haut", Icon: "users"})
+		}
 		if in, out := all[0].NetIn, all[0].NetOut; in != nil && out != nil {
 			d.KPIs = append(d.KPIs, kpi{Label: "Réseau", Value: rateText(in.Avg + out.Avg), Sub: "reçu et envoyé, en moyenne", Icon: "globe"})
 		}
@@ -330,6 +343,8 @@ func (s *Server) performanceOf(w http.ResponseWriter, r *http.Request) {
 			{Name: "Envoyé", Class: "c", value: avg(func(p metrics.Point) *metrics.Value { return p.NetOut })}}},
 		{"Températures", inCelsius, []lineSeries{{Name: "Processeur", Class: "a", value: avg(func(p metrics.Point) *metrics.Value { return p.CPUTemp })},
 			{Name: "Disque le plus chaud", Class: "c", value: avg(func(p metrics.Point) *metrics.Value { return p.DiskTemp })}}},
+		{"Joueurs", inCount, []lineSeries{{Name: "Pic", Class: "peak", value: peak(func(p metrics.Point) *metrics.Value { return p.Players })},
+			{Name: "Moyenne", Class: "a", value: avg(func(p metrics.Point) *metrics.Value { return p.Players })}}},
 	} {
 		list := slices.DeleteFunc(c.list, func(l lineSeries) bool {
 			return !slices.ContainsFunc(points, func(p metrics.Point) bool { return l.value(p) != nil })
@@ -350,6 +365,16 @@ func kpiTone(v float64) string {
 }
 
 func pctText(v float64) string { return num(int(math.Round(v))) + " %" }
+
+func countText(v float64) string { return num(int(math.Round(v))) }
+
+// decimalText keeps one decimal of an average.
+func decimalText(v float64) string {
+	if r := math.Round(v*10) / 10; r != math.Trunc(r) {
+		return strings.Replace(strconv.FormatFloat(r, 'f', 1, 64), ".", ",", 1)
+	}
+	return countText(v)
+}
 
 func rateText(v float64) string { return sizeLabel(int64(v)) + "/s" }
 
@@ -373,6 +398,7 @@ const (
 	inPercent lineUnit = iota
 	inBytes            // per second
 	inCelsius
+	inCount
 )
 
 type lineSeries struct {
@@ -413,7 +439,7 @@ func (s *Server) drawLines(points []metrics.Point, list []lineSeries, start time
 		top = 120
 		label, text = func(v int64) string { return celsiusText(float64(v)) }, celsiusText
 	}
-	if unit == inBytes {
+	if unit == inBytes || unit == inCount {
 		var hi float64
 		for _, pt := range points {
 			for _, l := range list {
@@ -422,9 +448,14 @@ func (s *Server) drawLines(points []metrics.Point, list []lineSeries, start time
 				}
 			}
 		}
-		step = byteStep(int64(math.Ceil(hi)))
+		if unit == inCount {
+			step = countStep(int64(math.Ceil(hi)))
+			label, text = func(v int64) string { return num(int(v)) }, decimalText
+		} else {
+			step = byteStep(int64(math.Ceil(hi)))
+			label, text = func(v int64) string { return rateText(float64(v)) }, rateText
+		}
 		top = max(ceilTo(int64(math.Ceil(hi)), step), step)
-		label, text = func(v int64) string { return rateText(float64(v)) }, rateText
 	}
 	slots := int(p.Length / p.Slice)
 	width := float64(c.W - c.Left)
@@ -518,6 +549,17 @@ func byteStep(hi int64) int64 {
 		step *= 2
 	}
 	return step
+}
+
+// countStep gives at most five lines, on round numbers.
+func countStep(hi int64) int64 {
+	for step := int64(1); ; step *= 10 {
+		for _, k := range []int64{1, 2, 5} {
+			if step*k*5 >= hi {
+				return step * k
+			}
+		}
+	}
 }
 
 // --- API ----------------------------------------------------------------------

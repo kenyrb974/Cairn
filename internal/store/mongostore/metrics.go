@@ -38,7 +38,7 @@ func (s *Store) ensureMetricsIndexes(ctx context.Context) error {
 }
 
 // metricFields are in the order of metrics.Sample.Values.
-var metricFields = [metrics.Fields]string{"c", "m", "d", "i", "o", "k", "e"}
+var metricFields = [metrics.Fields]string{"c", "m", "d", "i", "o", "k", "e", "j"}
 
 type metricSum struct {
 	Sum float64 `bson:"s"`
@@ -133,6 +133,7 @@ func (s *Store) UsageHistory(ctx context.Context, ref string, since time.Time, h
 			O *float64  `bson:"o"`
 			K *float64  `bson:"k"`
 			E *float64  `bson:"e"`
+			J *float64  `bson:"j"`
 		} `bson:"p"`
 	}
 	if err := cur.All(ctx, &docs); err != nil {
@@ -142,7 +143,7 @@ func (s *Store) UsageHistory(ctx context.Context, ref string, since time.Time, h
 	for _, d := range docs {
 		for _, p := range d.P {
 			if !p.T.Before(since) {
-				out = append(out, metrics.Sample{At: p.T.UTC(), CPU: p.C, Memory: p.M, Disk: p.D, NetIn: p.I, NetOut: p.O, CPUTemp: p.K, DiskTemp: p.E}.Point())
+				out = append(out, metrics.Sample{At: p.T.UTC(), CPU: p.C, Memory: p.M, Disk: p.D, NetIn: p.I, NetOut: p.O, CPUTemp: p.K, DiskTemp: p.E, Players: p.J}.Point())
 			}
 		}
 	}

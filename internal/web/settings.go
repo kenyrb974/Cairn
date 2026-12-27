@@ -69,6 +69,7 @@ func (s *Server) settingsRoutes(mux *http.ServeMux) {
 	post(limitsPath, s.usageLimitsSave)
 	post(limitsPath+"/{ref}", s.ownLimitsSave)
 	post(limitsPath+"/{ref}/retirer", s.ownLimitsRemove)
+	post(playersPath, s.playersSave)
 
 	read(financePath, s.financeSettings)
 	post(financePath, s.financeSettingsSave)

@@ -151,6 +151,8 @@ type State struct {
 	Checks          []Check              // addresses to look at, by name
 	JobLimits       JobLimits            // operations at once
 	JobLimitsMeta   store.Setting
+	Players         Players // counted on the game servers
+	PlayersMeta     store.Setting
 
 	// Catalogues are the addresses of the lists of extensions to read.
 	Catalogues     []string
@@ -395,6 +397,7 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 	st.usageLimits(list, set, bad)
 	st.checks(list, bad)
 	st.jobLimits(set, bad)
+	st.players(set, bad)
 	st.menu(set, bad)
 	st.catalogues(set, bad)
 	st.addresses(list, bad)

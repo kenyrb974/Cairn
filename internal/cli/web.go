@@ -233,6 +233,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			loops.Go(func() { srv.WatchChecks(ctx) })
 			loops.Go(func() { srv.WatchGrowth(ctx) })
 			if ms, ok := st.(metrics.Store); ok {
+				players := srv.PlayerMeter()
 				rec := &metrics.Recorder{Store: ms, Meters: func() map[string]core.Meter {
 					all := sess.meters()
 					if ext != nil {
@@ -241,6 +242,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 					if m := srv.AgentMeter(); m != nil {
 						all["agents (machines)"] = m
 					}
+					all["joueurs (serveurs de jeux)"] = players
 					return all
 				}, Now: time.Now, Logf: logf, After: func(ctx context.Context) {
 					srv.AlertUsage(ctx)
