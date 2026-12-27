@@ -24,6 +24,7 @@ La signature a tourné pour la v0.1.0. Sa vérification par `gh attestation veri
 ## Danger
 
 Pousser un tag `v*` **publie tout de suite** les binaires et l'image, étiquette `latest` comprise, sans étape d'approbation.
+Un tag avec un tiret, comme `v0.2.0-beta.1`, publie une pré-version : même effet, mais `latest` et `cairn update apply` restent sur la version stable.
 Ne crée et ne pousse un tag qu'après un accord explicite qui nomme le numéro de version.
 
 ## Préparer une version
@@ -34,7 +35,7 @@ Ne crée et ne pousse un tag qu'après un accord explicite qui nomme le numéro 
 3. Image locale : `docker build --build-arg VERSION=test -t cairn:test .` puis `docker run --rm cairn:test version`.
 4. Mise à niveau : `internal/cli/upgrade_test.go` ouvre une sauvegarde faite par la v0.1.0. Après chaque version publiée, ajoute une sauvegarde faite par elle, sans changer les anciennes. Compatibilité : anciens `cairn.json`, `tasks.json` et `finance.json` acceptés, anciennes données migrées sans perte (retour arrière : un Cairn qui connaît les versions de schéma refuse une base plus récente, mais un Cairn
    d'avant ce mécanisme l'ouvre sans avertir ; prévois une sauvegarde avant la mise à jour), anciennes adresses redirigées.
-5. Rédige les notes : nouveautés, changements qui demandent une action, droits d'API en plus, limites connues.
+5. Rédige les notes dans `docs/versions/<tag>.md`, que `release.yml` publie telles quelles : nouveautés, changements qui demandent une action, droits d'API en plus, limites connues.
 6. Présente le numéro SemVer proposé, les notes et les vrais résultats, puis **attends l'accord**.
 
 ## Modifier un workflow
