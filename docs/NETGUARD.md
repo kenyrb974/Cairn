@@ -56,6 +56,7 @@ rien. Il agit sur tous les ponts de la machine : sur un hôte Proxmox VE, qui a 
 
 1. Laisse-le observer au moins une journée, puis lis `cairn netguard -refused` : chaque ligne serait fermée. Les noms sont ceux du moment du refus, même si
    l'adresse a changé de conteneur depuis. Une adresse sans nom veut dire que rien ne prouve à qui elle était : n'en fais pas un lien.
+   Si le même conteneur est ensuite refusé vers le nouveau, à la même adresse et au même port, seule cette dernière ligne reste.
 2. Un lien voulu, par exemple un proxy et son serveur, va dans le plan. Le nom est celui du conteneur ; chez Pterodactyl et Pelican, l'UUID du serveur.
 
    ```json
@@ -139,5 +140,6 @@ Les liens ont une durée de vie exprès : sans personne pour suivre les adresses
 - Un lien retiré dans la console se ferme sur le node en une minute au plus, mais une connexion déjà ouverte n'est refusée qu'à son prochain paquet.
 
 Essayé avec de vrais conteneurs (Docker 29) et les deux services sous systemd 255 dans un conteneur Ubuntu 24.04. La CI refait l'essai à chaque changement
-(`TestContainers`). Essayé aussi le 27/12/2026 sur un vrai node Wings (Debian 13, Docker 26.1, nftables 1.1.3), en observation seulement, puis retiré. Pas
-essayé : `-enforce` sur un vrai node, une machine qui redémarre, un node chargé, un vrai jeu avec des joueurs.
+(`TestContainers`). Essayé aussi le 27/12/2026 sur un vrai node Wings (Debian 13, Docker 26.1, nftables 1.1.3), en observation, puis en blocage
+pendant deux minutes, avec un autre pare-feu à côté, et retiré. Pas essayé : un blocage de longue durée, une machine qui redémarre, un node chargé, une connexion
+SFTP, un vrai jeu avec des joueurs.
