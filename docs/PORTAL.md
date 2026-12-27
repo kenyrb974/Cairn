@@ -63,7 +63,7 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | Accueil | Services actifs, prochaine échéance, dernière sauvegarde, ce qui est à regarder, puis six services au plus | Rien de plus que les autres pages que cet accès ouvre |
 | Mes services | État, échéance, formule, adresses publiques, noms de domaine | Machines, identifiants internes, adresses privées |
 | Redémarrer un serveur | Sur la page du service, avec le résultat ([plus bas](#redémarrer-un-serveur)) | Titulaire, et collaborateurs à qui il en donne le droit ; seulement si tu l'as permis |
-| Mes statistiques | Services actifs, échéances, sauvegardes ; processeur, mémoire, disque et réseau de ses serveurs, sur 24 heures ou 7 jours ([plus bas](#mesures-des-serveurs)) | Joueurs : Cairn ne les mesure pas, la page le dit |
+| Mes statistiques | Services actifs, échéances, sauvegardes ; processeur, mémoire, disque et réseau de ses serveurs, sur 24 heures, 7 jours, 30 jours ou un an ([plus bas](#mesures-des-serveurs)) | Joueurs : Cairn ne les mesure pas, la page le dit |
 | Mes sauvegardes | Liste, résultat, retard ; créer, télécharger et restaurer si tu l'as permis ([plus bas](#sauvegardes-en-libre-service)) | Lieu de stockage |
 | Mes protections | Nom masqué derrière Cloudflare ou adresse visible, sauvegardes à jour | Attaques : Cairn ne les mesure pas, la page le dit |
 | Mes collaborateurs | Inviter, limiter à des pages, des services ou une durée, retirer | Réservée au titulaire |
@@ -81,6 +81,20 @@ sur le panel, la page dit que rien n'est mesuré.
   accès. L'espace client ne lit pas les mesures elles-mêmes, qui citent toutes les machines.
 - Un serveur partagé avec un autre client, ou relié sans certitude, n'est pas montré.
 - Un collaborateur a besoin du droit « Statistiques » et ne voit que ses services. Sans mesure depuis 24 heures, la courbe disparaît.
+- Les courbes sur 30 jours (un point par demi-journée) et un an (un point par semaine) sont refaites une fois par heure. Elles ne remontent
+  jamais avant la création du service, quand la facturation donne cette date : le serveur a pu être celui d'un autre client.
+
+### Alertes choisies par le client
+
+Désactivées au départ : coche « Laisser les clients choisir des alertes de consommation » dans **Réglages > Espace client**. Sur la page
+d'un serveur mesuré, chaque personne choisit alors un pourcentage de processeur, de mémoire ou de disque.
+
+- Vérifié par `cairn portal` toutes les 5 minutes. Le processeur et la mémoire doivent rester au-dessus pendant deux tranches d'une
+  demi-heure de suite ; le disque est comparé à la dernière mesure. L'alerte finit cinq points sous le seuil.
+- Elle s'affiche dans « Mes notifications », et part par e-mail si la personne a coché « Consommation au-dessus de mes seuils » dans
+  « Mon compte ». Un seul message par dépassement.
+- Sans mesure récente, rien ne change : Cairn n'annonce ni dépassement ni retour au calme.
+- L'équipe ne reçoit pas ces alertes, elle a les siennes ([PERFORMANCES.md](PERFORMANCES.md)).
 
 ## Redémarrer un serveur
 
@@ -167,7 +181,7 @@ d'essai n'est pas parti. L'espace client écrit alors dans trois cas :
 | --- | --- |
 | Invitation | Créée par l'équipe ou par un titulaire. Le lien reste affiché, au cas où le message n'arrive pas |
 | Mot de passe oublié | Demandé depuis la page de connexion. Le lien sert une fois, dans l'heure. La double authentification reste demandée |
-| Du nouveau | Seulement ce que le client a coché dans « Mon compte » : services, sauvegardes, annonces. Vérifié toutes les 5 minutes |
+| Du nouveau | Seulement ce que le client a coché dans « Mon compte » : services, sauvegardes, annonces, alertes de consommation si tu les permets. Vérifié toutes les 5 minutes |
 
 - Rien n'est coché au départ : ta facturation écrit souvent déjà aux clients pour leurs échéances.
 - Le serveur doit accepter TLS (port 465, ou STARTTLS), sauf s'il est sur la même machine.
@@ -355,7 +369,7 @@ curl -H "Authorization: Bearer cairnc_..." https://clients.example.com/api/v1/se
 | --- | --- |
 | `GET /api/v1/services`, `GET /api/v1/services/{id}` | Services |
 | `GET /api/v1/statistics` | Statistiques |
-| `GET /api/v1/services/{id}/usage?period=24h` ou `7d` | Statistiques |
+| `GET /api/v1/services/{id}/usage?period=24h`, `7d`, `30d` ou `1y` | Statistiques |
 | `GET /api/v1/backups` | Sauvegardes. `id` est absent quand le client ne peut rien faire de la sauvegarde |
 | `GET /api/v1/protections` | Protections |
 | `GET /api/v1/notifications` | Tous, limité à ce que le jeton ouvre. Sans `at` quand la date est inconnue |

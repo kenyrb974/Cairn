@@ -59,6 +59,24 @@ var english = map[string]string{
 	"Connexion depuis un nouvel appareil": "Sign-in from a new device",
 	"Dernier usage":                       "Last use",
 
+	// warnings about consumption
+	"Me prévenir": "Warn me",
+	"Quand ce serveur dépasse un de ces pourcentages, vous le voyez dans Mes notifications. Le processeur et la mémoire doivent y rester une demi-heure.": "When this server goes over one of these percentages, you see it in My notifications. The processor and the memory must stay there for half an hour.",
+	"Pas d'alerte":                                     "No warning",
+	"Pour les recevoir aussi par e-mail :":             "To get them by e-mail too:",
+	"Alertes enregistrées.":                            "Warnings saved.",
+	"Seuil : un nombre entre 10 et 100, ou rien":       "Limit: a number from 10 to 100, or nothing",
+	"Alertes : trop de services suivis, retirez-en un": "Warnings: too many services, remove one",
+	"Consommation au-dessus de mes seuils":             "Consumption above my limits",
+	"%s : le processeur dépasse %s.":                   "%s: the processor is above %s.",
+	"%s : la mémoire dépasse %s.":                      "%s: the memory is above %s.",
+	"%s : le disque dépasse %s.":                       "%s: the disk is above %s.",
+	"%s : le processeur a dépassé %s, jusqu'au %s.":    "%s: the processor was above %s, until %s.",
+	"%s : la mémoire a dépassé %s, jusqu'au %s.":       "%s: the memory was above %s, until %s.",
+	"%s : le disque a dépassé %s, jusqu'au %s.":        "%s: the disk was above %s, until %s.",
+	"30 jours": "30 days",
+	"Un an":    "One year",
+
 	// measures
 	"Vos serveurs en ce moment": "Your servers right now",
 	"Processeur":                "Processor",

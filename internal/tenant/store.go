@@ -42,6 +42,10 @@ type Store interface {
 	AddClientLogin(ctx context.Context, id string, l Login) error
 	// ForgetClientLogins erases those before a date, for everyone.
 	ForgetClientLogins(ctx context.Context, before time.Time) error
+	SetClientAlerts(ctx context.Context, id string, list []UsageAlert) error
+	SetClientAlarms(ctx context.Context, id string, list []UsageAlarm) error
+	// ClientsToAlert are those with UsageAlerts, or an alarm to close.
+	ClientsToAlert(ctx context.Context) ([]Account, error)
 	ClientsToMail(ctx context.Context) ([]Account, error) // those with MailKinds
 
 	CreateClientAccess(ctx context.Context, a Access) error

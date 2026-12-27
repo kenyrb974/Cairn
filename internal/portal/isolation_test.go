@@ -70,7 +70,7 @@ func TestIsolationSweep(t *testing.T) {
 
 	set, err := b.st.PortalSettings(ctx)
 	b.must(err)
-	set.Requests, set.Handovers, set.Restart = true, true, true
+	set.Requests, set.Handovers, set.Restart, set.UsageAlerts = true, true, true, true
 	set.BackupMake, set.BackupRestore, set.BackupDownload = true, true, true
 	b.must(b.st.SavePortalSettings(ctx, set))
 	inv := inventory(b.now())

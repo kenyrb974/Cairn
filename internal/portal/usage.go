@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/metrics"
@@ -40,7 +41,15 @@ type usageData struct {
 	Period  string
 	Periods []string
 	Charts  []*protocol.Chart
+	Alerts  []alertField // empty when the hoster does not offer them
+	Mailed  bool         // warnings go by e-mail too
+	CanMail bool
 }
+
+// alertField is a limit in the form; "" when there is none.
+type alertField struct{ Kind, Label, Value string }
+
+var alertLabels = map[string]string{tenant.AlertCPU: "Processeur", tenant.AlertMemory: "Mémoire", tenant.AlertDisk: "Disque"}
 
 func (s *Server) serviceUsage(w http.ResponseWriter, r *http.Request, v *visit) {
 	if v.view != nil {
@@ -54,6 +63,17 @@ func (s *Server) serviceUsage(w http.ResponseWriter, r *http.Request, v *visit) 
 			}
 			if d.Usage, ok = s.usageOf(r.Context(), v.access.Customer, v.view)[sv.ID]; ok {
 				d.Charts = s.usageCharts(d.Usage, d.Period, s.langOf(r))
+			}
+			if v.set.UsageAlerts {
+				limits := v.acc.AlertOf(sv.ID)
+				for _, k := range tenant.AlertKinds {
+					f := alertField{Kind: k, Label: alertLabels[k]}
+					if n, ok := limits[k]; ok {
+						f.Value = strconv.Itoa(n)
+					}
+					d.Alerts = append(d.Alerts, f)
+				}
+				d.CanMail, d.Mailed = s.mails(v.set), slices.Contains(v.acc.MailKinds, tenant.MailUsage)
 			}
 			s.render(w, r, http.StatusOK, "usage", v, page{Title: sv.Name, Literal: true, Nav: "statistics", Data: d})
 			return
@@ -73,6 +93,9 @@ func (s *Server) usageCharts(u tenant.Usage, period, lang string) []*protocol.Ch
 	format := "15:04"
 	if p.Length > 24*time.Hour {
 		format = "02/01 15:04"
+	}
+	if p.Slice > 24*time.Hour {
+		format = "02/01/06"
 	}
 	labels, at := make([]string, slots), make([]*metrics.Point, slots)
 	for i := range labels {
@@ -149,7 +172,7 @@ func (s *Server) apiServiceUsage(w http.ResponseWriter, r *http.Request, c *apiC
 	}
 	i := slices.IndexFunc(tenant.UsagePeriods, func(p tenant.UsagePeriod) bool { return p.Key == key })
 	if i < 0 {
-		refuse(w, http.StatusBadRequest, "bad_request", "period: 24h or 7d")
+		refuse(w, http.StatusBadRequest, "bad_request", "period: 24h, 7d, 30d or 1y")
 		return
 	}
 	u, ok := s.usageOf(r.Context(), c.access.Customer, c.view)[r.PathValue("id")]

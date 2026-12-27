@@ -74,6 +74,9 @@ type Account struct {
 	MailLang   string   `bson:"mail_lang,omitempty"`
 	MailedKeys []string `bson:"mailed_keys,omitempty"`
 	ReadKeys   []string `bson:"read_keys,omitempty"`
+	// UsageAlerts are the limits chosen, UsageAlarms those passed lately.
+	UsageAlerts []UsageAlert `bson:"usage_alerts,omitempty"`
+	UsageAlarms []UsageAlarm `bson:"usage_alarms,omitempty"`
 	// Logins are the last sign-ins, RefusedLogins the last ones refused.
 	Logins        []Login `bson:"logins,omitempty"`
 	RefusedLogins []Login `bson:"refused_logins,omitempty"`
@@ -318,6 +321,9 @@ type Settings struct {
 	// Security shows customers their open sessions and last sign-ins, with
 	// the address and the device. Off, none of it is written down.
 	Security bool `bson:"security,omitempty"`
+	// UsageAlerts lets customers choose limits for their servers and be
+	// warned when they are passed: see UsageAlert.
+	UsageAlerts bool `bson:"usage_alerts,omitempty"`
 	// Links lead to the other sites of the hoster. nil: never chosen, a
 	// distribution may have its own; empty: none is wanted.
 	Links []Shortcut `bson:"links"`

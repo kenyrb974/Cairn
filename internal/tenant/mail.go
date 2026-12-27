@@ -131,10 +131,11 @@ const (
 	MailServices = "services"
 	MailBackups  = "backups"
 	MailNews     = "news"
+	MailUsage    = "usage"    // only offered with Settings.UsageAlerts
 	MailSecurity = "security" // only offered with Settings.Security
 )
 
-var MailKinds = []string{MailServices, MailBackups, MailNews, MailSecurity}
+var MailKinds = []string{MailServices, MailBackups, MailNews, MailUsage, MailSecurity}
 
 // CleanMailKinds keeps the known ones, once each.
 func CleanMailKinds(kinds []string) []string {

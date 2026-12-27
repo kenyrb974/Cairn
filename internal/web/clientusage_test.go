@@ -41,9 +41,22 @@ func TestPublishUsage(t *testing.T) {
 	}
 	for _, p := range tenant.UsagePeriods {
 		c := list[0].Curve(p.Key)
-		if c == nil || len(c.Points) < 10 || len(c.Points) > int(p.Length/p.Slice) || c.Points[0].CPU == nil {
+		if c == nil || len(c.Points) < 5 || len(c.Points) > int(p.Length/p.Slice) || c.Points[0].CPU == nil {
 			t.Errorf("%s: %+v", p.Key, c)
 		}
+	}
+	// Long curves are made again once an hour only, and for the same server.
+	u, now := list[0], s.Now()
+	month := tenant.UsagePeriods[2]
+	if lastCurve(list, u, month, month.Start(now), now) == nil {
+		t.Error("made again at once")
+	}
+	if lastCurve(list, u, month, month.Start(now), now.Add(time.Hour)) != nil || lastCurve(list, u, tenant.UsagePeriods[0], tenant.UsagePeriods[0].Start(now), now) != nil {
+		t.Error("an old curve is kept")
+	}
+	u.Server = "another"
+	if lastCurve(list, u, month, month.Start(now), now) != nil {
+		t.Error("the curve of another server")
 	}
 	if n, _ := st.ClientUsage(ctx, "clientxcms:main:2"); len(n) != 0 {
 		t.Error("a customer without an account")

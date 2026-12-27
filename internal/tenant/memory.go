@@ -200,6 +200,20 @@ func (m *MemoryStore) ForgetClientLogins(_ context.Context, before time.Time) er
 	return nil
 }
 
+func (m *MemoryStore) SetClientAlerts(_ context.Context, id string, list []UsageAlert) error {
+	return m.changeAccount(id, func(a *Account) { a.UsageAlerts = slices.Clone(list) })
+}
+
+func (m *MemoryStore) SetClientAlarms(_ context.Context, id string, list []UsageAlarm) error {
+	return m.changeAccount(id, func(a *Account) { a.UsageAlarms = slices.Clone(list) })
+}
+
+func (m *MemoryStore) ClientsToAlert(context.Context) ([]Account, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return filter(m.accounts, func(a Account) bool { return len(a.UsageAlerts)+len(a.UsageAlarms) > 0 }), nil
+}
+
 func (m *MemoryStore) ClientsToMail(context.Context) ([]Account, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

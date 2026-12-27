@@ -76,6 +76,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 - Fait : onglets, et blocs d'une extension sur le tableau de bord, les fiches (serveur, service, client) et l'accueil de l'espace client (D96). Pages essayées avec une extension de démonstration.
 - Fait : fournisseurs de connexion des clients décrits par une extension, OAuth 2 compris (D98). Tests automatiques seulement et faux fournisseur OAuth 2, aucun vrai essayé.
 - Fait : page Sécurité des clients, sessions, dernières connexions et alerte pour un nouvel appareil (D99). Page essayée avec deux navigateurs ; l'e-mail, par les tests automatiques seulement.
+- Fait : alertes de consommation choisies par les clients, et courbes sur 30 jours et un an (D100). Alerte de disque essayée sur un vrai Pterodactyl jetable ; processeur, mémoire et e-mail, par les tests automatiques ; courbes longues, avec des mesures fabriquées.
 - Fait avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), contrat v1.
 
 ## Extensions : prévu plus tard
