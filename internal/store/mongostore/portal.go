@@ -405,6 +405,19 @@ func (s *Store) FollowClientIdentity(ctx context.Context, id, name, email string
 	return err
 }
 
+func (s *Store) CountLinked(ctx context.Context, provider string) (linked, only int, err error) {
+	all, err := s.accounts().CountDocuments(ctx, by("identities.provider", provider))
+	if err != nil {
+		return 0, 0, err
+	}
+	alone, err := s.accounts().CountDocuments(ctx, bson.D{
+		{Key: "identities.provider", Value: provider},
+		{Key: "identities.1", Value: by("$exists", false)},
+		{Key: "password_hash", Value: by("$in", bson.A{nil, ""})}, // nil: no such field
+	})
+	return int(all), int(alone), err
+}
+
 func (s *Store) RemoveClientIdentity(ctx context.Context, id, provider string) error {
 	return update(ctx, s.accounts(), id, by("$pull", by("identities", by("provider", provider))))
 }

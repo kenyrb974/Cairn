@@ -506,6 +506,9 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
 - **D119. Un compte MongoDB qui ne réécrit pas l'historique** (27/12/2026) : `deploy/mongo-console.js` retire au compte de la console le droit de changer `audit` et `ledger`, index compris, car un index peut faire
   expirer des lignes. Restaurer demande un second compte, gardé ailleurs. C'est un choix de l'installateur : `readWrite` reste accepté, et Cairn ne refuse pas de démarrer, il dit ce qui est faible.
   Écartés : une base par sujet, qui casserait les sauvegardes et les installations existantes, et un compte par client (D68). Mode d'emploi : [MONGODB.md](MONGODB.md).
+- **D125. Un site qui change d'adresse garde ses comptes liés** (27/12/2026) : le lien d'un client porte l'adresse du site, pour qu'un autre site ajouté plus tard sous le même nom n'ouvre pas ses comptes.
+  Un administrateur peut dire que c'est le même site : Cairn garde alors la première adresse dans le réglage (`Provider.Origin`), sans toucher aux comptes, donc en une seule écriture. La facturation reste dans le lien.
+  Écartés : retirer l'adresse du lien, qui donnerait les comptes à un autre site, et relier par l'adresse e-mail, qui peut être celle d'un collaborateur.
 
 Notes techniques sur les adaptateurs :
 
