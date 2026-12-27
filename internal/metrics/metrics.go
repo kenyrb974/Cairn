@@ -39,6 +39,9 @@ type Sample struct {
 	CPUTemp  *float64 `json:"cpu_celsius,omitempty" bson:"cpu_temp,omitempty"`
 	DiskTemp *float64 `json:"disk_celsius,omitempty" bson:"disk_temp,omitempty"`
 
+	Players    *float64 `json:"players,omitempty" bson:"players,omitempty"`
+	PlayersMax int      `json:"players_max,omitempty" bson:"players_max,omitempty"` // 0: not said
+
 	MemoryUsed  int64 `json:"memory_used_bytes,omitempty" bson:"memory_used,omitempty"`
 	MemoryTotal int64 `json:"memory_total_bytes,omitempty" bson:"memory_total,omitempty"`
 	DiskUsed    int64 `json:"disk_used_bytes,omitempty" bson:"disk_used,omitempty"`
@@ -62,19 +65,21 @@ type Point struct {
 
 	CPUTemp  *Value `json:"cpu_celsius,omitempty"`
 	DiskTemp *Value `json:"disk_celsius,omitempty"`
+
+	Players *Value `json:"players,omitempty"`
 }
 
 // Fields is how many values a measure may hold.
-const Fields = 7
+const Fields = 8
 
 // Values gives the fields in a fixed order, to treat them alike.
 func (p *Point) Values() [Fields]**Value {
-	return [Fields]**Value{&p.CPU, &p.Memory, &p.Disk, &p.NetIn, &p.NetOut, &p.CPUTemp, &p.DiskTemp}
+	return [Fields]**Value{&p.CPU, &p.Memory, &p.Disk, &p.NetIn, &p.NetOut, &p.CPUTemp, &p.DiskTemp, &p.Players}
 }
 
 // Values are in the order of Point.Values.
 func (s Sample) Values() [Fields]*float64 {
-	return [Fields]*float64{s.CPU, s.Memory, s.Disk, s.NetIn, s.NetOut, s.CPUTemp, s.DiskTemp}
+	return [Fields]*float64{s.CPU, s.Memory, s.Disk, s.NetIn, s.NetOut, s.CPUTemp, s.DiskTemp, s.Players}
 }
 
 // Point is the measure alone.

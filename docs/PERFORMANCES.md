@@ -30,6 +30,20 @@ Pour les températures, tous les disques, ou une machine sans Proxmox VE, instal
   au plus 100 par minute, et mesure 180 serveurs à chaque passage. Au-delà, il les prend à tour de rôle : jusqu'à 360 serveurs, chacun est mesuré
   toutes les 10 minutes ; avec plus, des courbes auront des trous. Un node qui ne répond pas est laissé de côté jusqu'au passage suivant.
 
+## Joueurs connectés
+
+Désactivé au départ : coche « Compter les joueurs des serveurs de jeux » en bas de la page Performances. Une seconde case montre ce nombre aux
+clients, pour leurs propres serveurs.
+
+- Toutes les 5 minutes, Cairn pose aux serveurs de tes panels la question d'une liste de serveurs publique. Rien à installer, aucun compte.
+- Reconnus : Minecraft Java (1.7 et plus) et Bedrock, FiveM, RedM, et les jeux Steam qui répondent à la requête « A2S » (Counter-Strike,
+  Garry's Mod, Rust…). Cairn trouve seul lequel, sur les quatre premiers ports du serveur.
+- Un serveur éteint, un autre jeu ou un nombre caché par son propriétaire : aucune mesure, jamais un zéro. Cairn réessaie après 5 minutes, puis de
+  moins en moins souvent, jusqu'à une fois par heure : un serveur rallumé peut donc apparaître avec une heure de retard.
+- La machine de Cairn doit pouvoir joindre les ports de jeu (TCP et UDP). Une adresse `127.0.0.1` n'est jamais interrogée.
+- Le nombre est celui que le serveur annonce : son propriétaire peut le fausser. Cairn ne garde aucun nom de joueur. Sur les jeux Steam, les bots sont retirés.
+- Les serveurs apportés par une extension ne sont pas interrogés.
+
 ## Combien de temps
 
 Chaque mesure est gardée 8 jours. La moyenne et le pic de chaque heure le sont 400 jours. MongoDB efface le reste seul.
@@ -73,7 +87,7 @@ un SSD usé à 90 % ou plus donne `D17`.
 
 ## API
 
-Droit `infra` : `GET /api/v1/usage` (dernière mesure de chaque machine, avec `warnings` pour celles à surveiller) et `GET /api/v1/usage/{ref}?period=24h|7d|30d|1y`.
+Droit `infra` : `GET /api/v1/usage` (dernière mesure de chaque machine, avec `warnings` pour celles à surveiller) et `GET /api/v1/usage/{ref}?period=24h|7d|30d|1y`. Les joueurs sont dans `players` et `players_max`.
 
 ## Pour les clients
 
@@ -81,6 +95,6 @@ Un client voit les mesures de ses propres serveurs dans son espace : [PORTAL.md]
 
 ## Limites
 
-- Essayé avec de faux serveurs Proxmox et Pterodactyl, qui répondent comme la documentation et le code de ces outils. Pas encore avec de vrais.
+- Essayé avec un vrai Pterodactyl jetable. Proxmox : seulement avec un faux serveur, qui répond comme sa documentation.
 - Les seuils sont les mêmes pour toutes les machines.
 - Températures : Proxmox ne les donne pas, il faut l'agent.
