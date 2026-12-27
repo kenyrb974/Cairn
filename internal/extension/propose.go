@@ -203,7 +203,8 @@ func (s *Supervisor) startAuto(ctx context.Context, p store.Proposal, name strin
 // StartProposed starts the long work of a proposal, for the person who
 // approved it.
 func (s *Supervisor) StartProposed(ctx context.Context, p store.Proposal, by string) error {
-	e, err := s.Store.ExtensionByID(ctx, p.Extension)
+	id, name := p.Job()
+	e, err := s.Store.ExtensionByID(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -211,16 +212,21 @@ func (s *Supervisor) StartProposed(ctx context.Context, p store.Proposal, by str
 	if err != nil {
 		return err
 	}
-	d, ok := m.job(p.Target)
-	if !ok || !MayPropose(e) || !slices.Contains(e.Granted, PermJobs) || s.jobs == nil {
+	d, ok := m.job(name)
+	if p.Rule == "" && !MayPropose(e) || !ok || !MayWork(e) || s.jobs == nil {
 		return errors.New("l'extension ne propose plus ce travail")
 	}
 	args := p.Args
 	if args == "" {
 		args = "null"
 	}
-	_, _, err = s.jobs.Put(ctx, newJob(e.ID, d, protocol.JobStartParams{Name: p.Target, Key: p.Key, Args: json.RawMessage(args)}, ConsolePerms(e.Granted), by))
+	_, _, err = s.jobs.Put(ctx, newJob(e.ID, d, protocol.JobStartParams{Name: name, Key: p.Key, Args: json.RawMessage(args)}, ConsolePerms(e.Granted), by))
 	return err
+}
+
+// MayWork reports whether an extension runs and may do long works.
+func MayWork(e store.Extension) bool {
+	return e.Enabled && e.RevokedAt == nil && slices.Contains(e.Granted, PermJobs)
 }
 
 func (s *Supervisor) decide(ctx context.Context, p *store.Proposal, state string) {

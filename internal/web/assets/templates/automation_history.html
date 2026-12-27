@@ -1,6 +1,12 @@
 {{define "content"}}
 {{$d := .Data}}
 {{with $d.Filter}}<p class="muted">Seulement « {{print .}} ». <a href="/systeme/automatisations/historique">Tout voir</a></p>{{end}}
+{{if $d.Flows}}
+<section class="card flush">
+  <header class="card-head"><h2>Suites d'étapes</h2></header>
+  {{template "automationFlows" .}}
+</section>
+{{end}}
 <section class="card flush">
   {{template "automationRuns" $d.Runs}}
 </section>
