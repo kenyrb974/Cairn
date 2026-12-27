@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -20,7 +21,7 @@ func TestPortsOfABigNode(t *testing.T) {
 		"no total":              {`{"allocations":{"data":[{"attributes":{"id":1,"ip":"203.0.113.1","port":1}}]}}`, "0", 4, 3},
 	} {
 		t.Run(name, func(t *testing.T) {
-			calls := 0
+			var calls atomic.Int32 // pages are read together
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch {
 				case strings.HasSuffix(r.URL.Path, "/servers"):
@@ -28,7 +29,7 @@ func TestPortsOfABigNode(t *testing.T) {
 				case strings.HasSuffix(r.URL.Path, "/nodes"):
 					fmt.Fprint(w, `{"data":[{"attributes":{"id":1,"name":"n"}}]}`)
 				default:
-					calls++
+					calls.Add(1)
 					fmt.Fprintf(w, `{"data":[{"attributes":{"id":%s,"assigned":true}}],"meta":{"pagination":{"total":%s,"total_pages":3}}}`, r.URL.Query().Get("page"), c.total)
 				}
 			}))
@@ -37,8 +38,8 @@ func TestPortsOfABigNode(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if n := p.Nodes[0]; n.AllocationsTotal != 3 || n.AllocationsUsed != c.used || calls != c.calls {
-				t.Errorf("%d of %d ports, %d calls", n.AllocationsUsed, n.AllocationsTotal, calls)
+			if n := p.Nodes[0]; n.AllocationsTotal != 3 || n.AllocationsUsed != c.used || int(calls.Load()) != c.calls {
+				t.Errorf("%d of %d ports, %d calls", n.AllocationsUsed, n.AllocationsTotal, calls.Load())
 			}
 		})
 	}
