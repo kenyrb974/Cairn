@@ -30,7 +30,11 @@ func (s *Server) remember(r *http.Request, set tenant.Settings, a tenant.Account
 	if err := s.Store.AddClientLogin(ctx, a.ID, l); err != nil {
 		s.Logf("portal: sign-in not kept: %v", err)
 	}
-	if l.Refused || !s.mails(set) || !slices.Contains(a.MailKinds, tenant.MailSecurity) || !a.NewDevice(l) {
+	if l.Refused || !a.NewDevice(l) {
+		return
+	}
+	s.pushSignIn(set, a, l)
+	if !s.mails(set) || !slices.Contains(a.MailKinds, tenant.MailSecurity) {
 		return
 	}
 	device := cmp.Or(l.Device, s.say(a.MailLang, m("Appareil inconnu")))

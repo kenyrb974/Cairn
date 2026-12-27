@@ -15,6 +15,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/oidc"
+	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/internal/webkit"
@@ -230,6 +231,7 @@ type portalData struct {
 	MailError  string   // e-mail form
 	Billings   []option // the billing systems a site can speak for
 	CanSeal    bool
+	IconReady  bool // the logo can become the icon of the application
 	Themes     []themeChoice
 	Added      int // of Themes, those that are not Cairn's
 	Offers     []themeOffer
@@ -270,7 +272,7 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 		return
 	}
 	dist := s.Distribution.Portal()
-	d := portalData{Set: set.With(dist), CanSeal: s.PortalBox != nil}
+	d := portalData{Set: set.With(dist), CanSeal: s.PortalBox != nil, IconReady: s.Brand.Current().AppIconReady()}
 	if d.Set.Title == "" {
 		d.Set.Title = cmp.Or(s.Brand.Current().Name, tenant.DefaultTitle)
 	}
@@ -371,6 +373,7 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	set.Security = r.PostFormValue("security") != ""
 	set.BackupMake, set.BackupDownload, set.BackupRestore = r.PostFormValue("backup_make") != "", r.PostFormValue("backup_download") != "", r.PostFormValue("backup_restore") != ""
 	set.Export = r.PostFormValue("export") != ""
+	set.App = r.PostFormValue("app") != ""
 	set.SecondFactor = r.PostFormValue("second_factor") != ""
 	inv, _, err := s.loadInventory(ctx)
 	if err != nil {
@@ -409,6 +412,9 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && set.BackupRequests && !s.canAnswer() {
 		err = errors.New("Demandes de restauration : elles ne sont pas disponibles sur cette installation")
+	}
+	if err == nil && set.App {
+		err = s.readyPush(&set)
 	}
 	if err == nil && set.SecondFactor {
 		if s.PortalBox == nil {
@@ -453,6 +459,28 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.notify(r, f)
 	http.Redirect(w, r, "/systeme/espace-client", http.StatusSeeOther)
+}
+
+// readyPush makes the key of the notifications, once. One that can no longer
+// be opened is replaced: customers then turn theirs on again.
+func (s *Server) readyPush(set *tenant.Settings) error {
+	if set.PublicURL == "" {
+		return errors.New("Application mobile : remplis d'abord l'adresse publique")
+	}
+	if s.PortalBox == nil {
+		return errors.New("Application mobile : elle n'est pas disponible sur cette installation")
+	}
+	if set.PushKey != nil {
+		_, err := set.PushKey.Open(s.PortalBox)
+		if err == nil || !errors.Is(err, secret.ErrOpen) && !errors.Is(err, secret.ErrNoKey) {
+			return err
+		}
+	}
+	key, err := tenant.NewPushKey(s.PortalBox)
+	if err == nil {
+		set.PushKey = key
+	}
+	return err
 }
 
 func (s *Server) portalAddProvider(w http.ResponseWriter, r *http.Request) {

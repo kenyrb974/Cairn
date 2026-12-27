@@ -207,7 +207,7 @@ tes engagements à ce qui a été mesuré, avec tes exclusions, et montre le tem
 ## Espace client
 
 `cairn portal` sert un site à part, pour tes clients : leurs services, sauvegardes, protections, statistiques, notifications et collaborateurs,
-plus une API. Si tu le permets, un client redémarre aussi ses serveurs, et crée, télécharge ou restaure leurs sauvegardes. Chacun ne voit que ce qui est à lui, et la console n'a pas besoin d'être publique.
+plus une API. Il peut s'installer comme une application sur iPhone et Android, avec des notifications. Si tu le permets, un client redémarre aussi ses serveurs, et crée, télécharge ou restaure leurs sauvegardes. Chacun ne voit que ce qui est à lui, et la console n'a pas besoin d'être publique.
 Connexion par mot de passe, par un fournisseur OpenID Connect ou depuis ton propre site. Mise en route : [docs/PORTAL.md](docs/PORTAL.md).
 
 ## Ta propre version

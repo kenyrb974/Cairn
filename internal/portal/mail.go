@@ -315,7 +315,7 @@ func (s *Server) mailNewsTo(ctx context.Context, set tenant.Settings, acc tenant
 func (s *Server) Run(ctx context.Context) {
 	tick := time.NewTicker(mailEvery)
 	defer tick.Stop()
-	last, forgot := "", time.Time{}
+	last, lastPush, forgot := "", "", time.Time{}
 	for {
 		select {
 		case <-ctx.Done():
@@ -339,5 +339,13 @@ func (s *Server) Run(ctx context.Context) {
 			s.Logf("portal: e-mails: %s", text)
 		}
 		last = text
+		text = ""
+		if err := s.PushNews(ctx); err != nil && ctx.Err() == nil {
+			text = err.Error()
+		}
+		if text != "" && text != lastPush {
+			s.Logf("portal: notifications: %s", text)
+		}
+		lastPush = text
 	}
 }

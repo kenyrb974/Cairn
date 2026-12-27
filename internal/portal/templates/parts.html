@@ -4,7 +4,13 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="/static/cairn.css?v={{.Version}}">
 {{brandHead}}{{with .ThemeURL}}
-<link rel="stylesheet" href="{{.}}">{{end}}{{end}}
+<link rel="stylesheet" href="{{.}}">{{end}}{{$name := .Brand}}{{with .App}}
+<link rel="manifest" href="/app.webmanifest">
+<link rel="apple-touch-icon" href="{{.Icon}}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="{{$name}}">{{range .Colors}}
+<meta name="theme-color" content="{{.Color}}"{{with .Media}} media="{{.}}"{{end}}>{{end}}{{end}}{{end}}
 
 {{define "langSwitch"}}{{if eq lang "en"}}<a href="/langue/fr?next={{.}}" hreflang="fr" lang="fr">Français</a>{{else}}<a href="/langue/en?next={{.}}" hreflang="en" lang="en">English</a>{{end}}{{end}}
 

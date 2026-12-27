@@ -81,6 +81,11 @@ type Account struct {
 	MailLang   string   `bson:"mail_lang,omitempty"`
 	MailedKeys []string `bson:"mailed_keys,omitempty"`
 	ReadKeys   []string `bson:"read_keys,omitempty"`
+	// Devices receive notifications, but those of the kinds in PushOff.
+	// PushedKeys are those already sent.
+	Devices    []PushDevice `bson:"devices,omitempty"`
+	PushOff    []string     `bson:"push_off,omitempty"`
+	PushedKeys []string     `bson:"pushed_keys,omitempty"`
 	// UsageAlerts are the limits chosen, UsageAlarms those passed lately.
 	UsageAlerts []UsageAlert `bson:"usage_alerts,omitempty"`
 	UsageAlarms []UsageAlarm `bson:"usage_alarms,omitempty"`
@@ -362,6 +367,10 @@ type Settings struct {
 	// Tickets are the systems whose tickets are listed to the owners, with the
 	// address of the page where customers write there.
 	Tickets []Panel `bson:"tickets,omitempty"`
+	// App offers the portal as an application to install on a phone, with
+	// notifications signed by PushKey. The key stays when App is off.
+	App     bool     `bson:"app,omitempty"`
+	PushKey *PushKey `bson:"push_key,omitempty"`
 	// Links lead to the other sites of the hoster. nil: never chosen, a
 	// distribution may have its own; empty: none is wanted.
 	Links []Shortcut `bson:"links"`

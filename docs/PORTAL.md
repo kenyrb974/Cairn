@@ -72,7 +72,8 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Réservées au titulaire ; rien si aucune extension n'en propose |
 | Mes demandes | Demander la copie d'un serveur qu'il a ailleurs ([TRANSFERTS.md](TRANSFERTS.md#quand-un-client-le-demande)) | Réservée au titulaire, et seulement si tu l'as permis |
 | Céder un service | Donner un de ses services à un autre client ([plus bas](#céder-un-service)) | Réservée au titulaire, et seulement si tu l'as permis |
-| Mes notifications | Suspension, échéance, sauvegarde en échec ou en retard, annonces publiques | Par e-mail seulement si le client le demande |
+| Mes notifications | Suspension, échéance, sauvegarde en échec ou en retard, annonces publiques | Par e-mail ou sur son téléphone seulement si le client le demande |
+| Application mobile | Installer cet espace sur un téléphone, y activer les notifications ([plus bas](#application-mobile-et-notifications)) | Seulement si tu l'as permis |
 
 ## Mesures des serveurs
 
@@ -234,6 +235,34 @@ d'essai n'est pas parti. L'espace client écrit alors dans trois cas :
 accolades sont remplacés à l'envoi, comme `{nom}` ou `{lien}` ; la page en donne la liste. Cairn refuse un mot inconnu, et un texte où il manque
 un mot obligatoire : un message « mot de passe oublié » sans son lien ne servirait à rien. Texte simple seulement, sans HTML ni image.
 Une [distribution](DISTRIBUTION.md#lespace-client) peut donner ses propres textes de départ.
+
+## Application mobile et notifications
+
+Coche « Proposer une application mobile avec notifications » dans **Réglages > Espace client**. Tes clients installent alors l'espace client sur
+leur téléphone depuis la page « Application mobile », avec ton nom, ton icône et ton thème. Il n'y a rien à publier sur l'App Store ou Google Play.
+
+| | Installer | Notifications |
+| --- | --- | --- |
+| iPhone, iPad | Safari, Partager, « Sur l'écran d'accueil » | iOS 16.4 ou plus récent, et seulement dans l'application installée |
+| Android | Chrome, « Installer » | Dans l'application ou dans le navigateur |
+| Ordinateur | Chrome ou Edge | Chrome, Edge, Firefox, Safari |
+
+- **Ce qui prévient** : services, sauvegardes, annonces et incidents, réponses aux tickets, consommation et connexion depuis un nouvel appareil, selon ce que
+  tu permets. Tout est coché au départ, puisque le client vient de demander des notifications ; il décoche ce qu'il ne veut pas.
+- **Quand** : `cairn portal` vérifie toutes les 5 minutes, comme pour les e-mails. Au-delà de trois nouveautés d'un coup, une seule notification les résume.
+- **Où** : dix appareils par compte, que le client voit et retire. Se déconnecter arrête les notifications sur cet appareil ; une session qui finit toute
+  seule, non. Quand le client change son mot de passe, ses autres appareils sont retirés. Quand c'est toi qui le changes, tous se taisent jusqu'à ce
+  qu'il se reconnecte dessus.
+- **Vie privée** : le message passe par le service d'Apple, de Google, de Mozilla ou de Microsoft, chiffré pour l'appareil : ce service ne peut pas le lire. Il
+  s'affiche en revanche sur l'écran verrouillé, avec le nom du service concerné. Cairn garde le nom de l'appareil et l'adresse que son navigateur a donnée.
+- **Réseau** : `cairn portal` doit pouvoir joindre en HTTPS `fcm.googleapis.com`, `*.push.apple.com`, `updates.push.services.mozilla.com` et
+  `*.notify.windows.com`. Il n'écrit à aucune autre adresse. L'espace client doit être en HTTPS, avec un certificat que les téléphones reconnaissent.
+- **Clé** : la console en crée une quand tu coches la case, chiffrée avec la clé partagée par la console et l'espace client. Si cette clé partagée est perdue,
+  enregistre de nouveau ces réglages : chaque client devra réactiver ses notifications.
+- **Icône** : tirée de ton icône ou de ton logo en PNG, 512 pixels de côté si possible, posé sur le fond du thème. Un SVG ne suffit pas : sans PNG, c'est
+  l'icône de Cairn.
+- Un fournisseur de connexion à redemander toutes les quelques heures ne l'est pas pour les notifications. Pour couper quelqu'un tout de suite, retire son accès.
+- Rien ne marche hors connexion : l'application montre toujours les données du moment, et n'en garde aucune sur le téléphone.
 
 ## Double authentification
 
