@@ -86,6 +86,7 @@ type Account struct {
 	Devices    []PushDevice `bson:"devices,omitempty"`
 	PushOff    []string     `bson:"push_off,omitempty"`
 	PushedKeys []string     `bson:"pushed_keys,omitempty"`
+	Passkeys   []Passkey    `bson:"passkeys,omitempty"` // phones that open the application by themselves
 	// UsageAlerts are the limits chosen, UsageAlarms those passed lately.
 	UsageAlerts []UsageAlert `bson:"usage_alerts,omitempty"`
 	UsageAlarms []UsageAlarm `bson:"usage_alarms,omitempty"`
