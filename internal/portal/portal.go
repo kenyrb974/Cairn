@@ -176,6 +176,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /sauvegardes/{id}/export", s.member(tenant.SecBackupDownload, s.exportAct))
 	mux.HandleFunc("POST /sauvegardes/{id}/export/telecharger", s.member(tenant.SecBackupDownload, s.exportFetch))
 	mux.HandleFunc("POST /sauvegardes/{id}/{backup}/telecharger", s.member(tenant.SecBackupDownload, s.backupAct(tenant.ActionDownload)))
+	mux.HandleFunc("POST /sauvegardes/{id}/{backup}/proteger", s.member(tenant.SecBackupMake, s.backupAct(tenant.ActionLock)))
+	mux.HandleFunc("POST /sauvegardes/{id}/{backup}/deproteger", s.member(tenant.SecBackupMake, s.backupAct(tenant.ActionUnlock)))
 	mux.HandleFunc("POST /sauvegardes/{id}/{backup}/demander", s.member(ownerOnly, s.backupAsk))
 	mux.HandleFunc("GET /protections", s.member(tenant.SecProtections, s.protections))
 	mux.HandleFunc("GET /notifications", s.member("", s.notifications))

@@ -414,8 +414,25 @@ type PortalService struct {
 	// Private are its private addresses with their port, in the ranges an
 	// administrator chose for this extension. With portal:private-addresses.
 	Private []string `json:"private,omitempty"`
+	// Backups are the 50 newest, those that failed or go on included, fewer for a
+	// customer with more than 20 services.
+	Backups []PortalBackup `json:"backups,omitempty"`
 	// Names says how each of Hosts leads to the service.
 	Names []PortalName `json:"names,omitempty"`
+}
+
+// PortalBackup is one of the backups a customer sees. Being there does not
+// mean that it can be restored: only Verified "ok" says that its system
+// checked it.
+type PortalBackup struct {
+	ID        string    `json:"id,omitempty"` // as in the client API; "" when the customer can do nothing of it
+	Name      string    `json:"name"`
+	Time      time.Time `json:"time"`
+	Bytes     int64     `json:"bytes"`
+	Running   bool      `json:"running,omitempty"`
+	Failed    bool      `json:"failed,omitempty"`
+	Verified  string    `json:"verified,omitempty"`  // "ok", "failed", "" when nothing checks it
+	Protected bool      `json:"protected,omitempty"` // its system refuses to delete it
 }
 
 // PortalName is a hostname. When neither Web nor Direct is set, Cairn does
@@ -887,11 +904,15 @@ type Node struct {
 }
 
 type Backup struct {
-	Ref    string    `json:"ref"`
-	Target string    `json:"target,omitempty"`
-	Time   time.Time `json:"time"`
-	Bytes  int64     `json:"bytes"`
-	Failed bool      `json:"failed,omitempty"`
+	Ref       string    `json:"ref"`
+	Target    string    `json:"target,omitempty"`
+	Time      time.Time `json:"time"`
+	Bytes     int64     `json:"bytes"`
+	Failed    bool      `json:"failed,omitempty"`
+	Name      string    `json:"name,omitempty"`
+	Running   bool      `json:"running,omitempty"`
+	Verified  string    `json:"verified,omitempty"`  // "ok", "failed", "" when nothing checks it
+	Protected bool      `json:"protected,omitempty"` // its system refuses to delete it
 }
 
 type Customer struct {
@@ -907,6 +928,8 @@ type Service struct {
 	Name          string    `json:"name"`
 	Status        string    `json:"status"`
 	DueDate       time.Time `json:"due_date,omitzero"`
+	// Server is the Server.Ref it surely runs on, with inventory:infra too.
+	Server string `json:"server,omitempty"`
 }
 
 type Domain struct {

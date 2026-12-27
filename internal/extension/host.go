@@ -388,7 +388,19 @@ func (ses *session) inventoryList(ctx context.Context, p protocol.InventoryListP
 			return protocol.Customer{Ref: c.Ref.String(), Name: c.Name, Email: c.Email}
 		})
 	case protocol.KindServices:
-		items, total = page(inv.Services, p, serviceOf)
+		on := map[string]string{}
+		if ses.can(PermInfra) {
+			for _, l := range inv.Links {
+				if l.Safe() {
+					on[l.Service.String()] = l.Server.String()
+				}
+			}
+		}
+		items, total = page(inv.Services, p, func(s core.Service) protocol.Service {
+			out := serviceOf(s)
+			out.Server = on[out.Ref]
+			return out
+		})
 	case protocol.KindDomains:
 		items, total = page(domainsOf(inv), p, func(d protocol.Domain) protocol.Domain { return d })
 	case protocol.KindTunnels:
@@ -430,7 +442,8 @@ func nodeOf(n core.Node) protocol.Node {
 }
 
 func backupOf(b core.Backup) protocol.Backup {
-	out := protocol.Backup{Ref: b.Ref.String(), Time: b.CreatedAt, Bytes: b.Size, Failed: b.Failed()}
+	out := protocol.Backup{Ref: b.Ref.String(), Time: b.CreatedAt, Bytes: b.Size, Failed: b.Failed(),
+		Name: b.Name, Running: b.Status == core.BackupRunning, Verified: b.Verified, Protected: b.Protected}
 	if b.Target != nil {
 		out.Target = b.Target.String()
 	}

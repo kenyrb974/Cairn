@@ -135,6 +135,8 @@ func TestPortalPagesAreApart(t *testing.T) {
 	// The program that runs all the time keeps its permissions.
 	if got := b.ask(id, "call", `inventory.list {"kind":"services"}`); !strings.Contains(got, "svc-carol") {
 		t.Errorf("main process: %s", got)
+	} else if !strings.Contains(strings.ReplaceAll(got, `\`, ""), `"server":"pterodactyl:eu:2"`) {
+		t.Errorf("without the server of the service: %s", got)
 	}
 	// Switched off: nothing stays for customers.
 	if err := b.a.Disable(t.Context(), "keny", id); err != nil {

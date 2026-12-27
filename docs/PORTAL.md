@@ -136,13 +136,15 @@ sauvegardes, les **restaurer**. Il faut la clé client du panel, comme pour un r
   client. Elle rejoint la liste au prochain inventaire.
 - **Télécharger** : le panel donne un lien signé, pour ce fichier seulement. L'espace client ne le montre qu'à la personne qui l'a demandé,
   pendant quatre minutes. Il mène à la machine du serveur ou au stockage S3 : le client doit pouvoir les joindre, et il en voit le nom.
+- **Protéger** : avec la première case, celui qui peut créer une sauvegarde peut aussi la verrouiller dans le panel, ou retirer ce verrou. Le panel refuse alors
+  de la supprimer. Elle compte toujours dans la limite du serveur. Pas pour un serveur apporté par une extension.
 - **Restaurer** : après une case à cocher. Tous les fichiers sont remplacés, le serveur s'arrête, puis Cairn le redémarre s'il tournait.
   Cairn lit dans l'activité du panel si la restauration a réussi ; quand il ne peut pas le savoir, il le dit.
 - Seules les sauvegardes du panel, réussies, peuvent être téléchargées ou restaurées. Celles d'un stockage à part restent en lecture.
 - **Demander la restauration d'une sauvegarde gardée ailleurs**, avec une quatrième case, décochée au départ. Le titulaire ouvre la sauvegarde et
   envoie sa demande. Elle arrive dans **Transferts** comme une demande d'import : quelqu'un de l'équipe la lance ou la refuse, et le client voit
   la réponse dans « Mes demandes ». Seulement pour un stockage S3 ou un dossier ([BACKUPS.md](BACKUPS.md#remettre-une-sauvegarde-gardée-ailleurs)).
-- Trois droits séparés pour un collaborateur ou un jeton : créer, restaurer, télécharger. Télécharger donne tous les fichiers du serveur,
+- Trois droits séparés pour un collaborateur ou un jeton : créer et protéger, restaurer, télécharger. Télécharger donne tous les fichiers du serveur,
   mots de passe compris.
 
 ## Exporter tout un serveur
@@ -485,6 +487,7 @@ curl -H "Authorization: Bearer cairnc_..." https://clients.example.com/api/v1/se
 | `POST /api/v1/services/{id}/restart` | Redémarrer les serveurs, si tu l'as permis |
 | `POST /api/v1/services/{id}/backups` | Créer des sauvegardes, si tu l'as permis |
 | `POST /api/v1/services/{id}/backups/{sauvegarde}/download` | Télécharger des sauvegardes, si tu l'as permis. L'action donne ensuite `url` et `url_until` |
+| `POST /api/v1/services/{id}/backups/{sauvegarde}/protect`, `…/unprotect` | Créer des sauvegardes, si tu l'as permis. La liste donne `protected` |
 | `POST /api/v1/services/{id}/backups/{sauvegarde}/restore` | Restaurer des sauvegardes, si tu l'as permis. Envoie `{"confirm": true}` |
 | `GET /api/v1/pages`, `GET /api/v1/pages/{extension}` | Pages supplémentaires, jeton du titulaire seulement, même si un collaborateur voit ces pages. `pages` liste les autres pages d'une extension : ajoute `?path=` pour en lire une ou envoyer son formulaire |
 | `POST /api/v1/pages/{extension}/forms/{formulaire}` | Pages supplémentaires, jeton du titulaire seulement |

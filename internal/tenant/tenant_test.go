@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"reflect"
 	"strings"
@@ -121,12 +122,39 @@ func TestServerOfAnExtension(t *testing.T) {
 		if s.CanAct(tenant.ActionRestart) != (len(does) > 0) || s.CanAct(tenant.ActionBackup) != (len(does) > 1) || s.CanAct(tenant.ActionRestore) != (len(does) > 1) {
 			t.Errorf("%v: %+v", does, s.Server)
 		}
+		if s.CanAct(tenant.ActionLock) {
+			t.Error("an extension has no way to protect a backup")
+		}
 		if _, ok := s.Backup(tenant.BackupID(own)); !ok {
 			t.Error("its own backup cannot be named")
 		}
 		if _, ok := s.Backup(tenant.BackupID(other)); ok {
 			t.Error("the backup of another extension can be restored")
 		}
+	}
+}
+
+// The page of an extension shows the backups, not where they are kept.
+func TestBackupsForExtensions(t *testing.T) {
+	inv := inventory()
+	inv.Backups = inv.Backups[:0]
+	target := ref("pterodactyl", "10")
+	for i := range 60 {
+		inv.Backups = append(inv.Backups, core.Backup{Ref: ref("pterodactyl-backups", fmt.Sprint("native-", i)), Name: fmt.Sprint("n", i), Location: "secret-store",
+			CreatedAt: now.Add(-time.Duration(i) * time.Hour), Size: 7, Status: core.BackupOK, Protected: i == 1, Target: &target})
+	}
+	inv.Backups[0].Status = core.BackupRunning
+	inv.Backups[2].Verified = "failed"
+	v, err := tenant.NewIndex(inv, nil, nil).View(owner("1"), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := v.Protocol("x").Services[0]
+	if b := p.Backups; len(b) != 50 || !b[0].Running || b[0].ID != "" || !b[1].Protected || b[1].ID != tenant.BackupID(inv.Backups[1].Ref) || b[1].Bytes != 7 || !b[2].Failed || b[2].Verified != "failed" || b[3].Failed || b[3].Protected {
+		t.Errorf("%+v", b)
+	}
+	if out := dump(t, p); strings.Contains(out, "native-") || strings.Contains(out, "secret-store") {
+		t.Errorf("a place shows: %s", out)
 	}
 }
 

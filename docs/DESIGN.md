@@ -536,6 +536,11 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   Ses pages s'ouvrent à un collaborateur par deux droits à part, voir et envoyer, et seulement avec l'accès à tous les services, car la page est préparée pour le client entier : une page par collaborateur aurait multiplié les lancements et les occasions de fuite.
   Un lien vers l'espace client nomme une page d'une liste fermée, pas une adresse. Dans un dépôt de plusieurs extensions, le préfixe d'étiquette finit par `/` et se lit dans la version installée : rien de plus à régler, et les dépôts d'une seule extension ne changent pas.
   Pour tester un serveur, l'extension nomme un serveur et un de ses ports, et Cairn pose la question : lui donner le réseau aurait permis de sonder tout le réseau interne. Les adresses privées passent par des plages écrites par un administrateur, vides au départ.
+- **D136. Sauvegardes protégées, et vues par les extensions** (27/12/2026) : un client protège une sauvegarde depuis son espace, par le verrou du panel : c'est
+  lui qui refuse ensuite la suppression, d'où qu'elle vienne, Cairn compris. L'API du panel ne sait que basculer le verrou : Cairn réserve le serveur, lit
+  l'état avant et le relit après. Même droit que créer une sauvegarde, car c'est la même place qui est prise. Écarté : une action proposée par une
+  extension, car le client le fait déjà lui-même, sans approbation. La page d'une extension reçoit la liste des sauvegardes de son client, sans le lieu de
+  stockage ; le programme principal ne voit le serveur d'un service qu'avec les deux permissions, clients et infrastructure.
 
 Notes techniques sur les adaptateurs :
 
