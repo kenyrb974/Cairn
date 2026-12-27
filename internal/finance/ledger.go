@@ -78,6 +78,17 @@ type LedgerStore interface {
 	Entries(ctx context.Context, f EntryFilter) ([]Entry, error) // ordered by seq
 }
 
+// StoredEntries reads the whole ledger to verify it. A store that keeps
+// entries in memory reads them from the database again.
+func StoredEntries(ctx context.Context, st LedgerStore) ([]Entry, error) {
+	if r, ok := st.(interface {
+		StoredEntries(context.Context) ([]Entry, error)
+	}); ok {
+		return r.StoredEntries(ctx)
+	}
+	return st.Entries(ctx, EntryFilter{})
+}
+
 type Ledger struct {
 	Store LedgerStore
 	Now   func() time.Time

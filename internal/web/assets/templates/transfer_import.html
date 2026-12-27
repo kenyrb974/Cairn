@@ -32,9 +32,16 @@
         <input type="url" name="address" value="{{print $d.Address}}" maxlength="4000" pattern="(https|sftp)://.*" placeholder="https://panel.example.net/server/1a2b3c4d" autocomplete="off" spellcheck="false" required></label>
       <label class="field"><span class="field-label">Clé API du panel, ou mot de passe SFTP (inutile pour une archive)</span>
         <input type="password" name="key" maxlength="500" autocomplete="new-password"></label>
+      <label class="field"><span class="field-label">Clé SSH privée du compte SFTP (facultatif)</span>
+        <textarea name="ssh_key" rows="4" maxlength="20000" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" autocomplete="off" spellcheck="false"></textarea>
+        <span class="sub">Seulement pour une adresse sftp://. Si la clé a une phrase secrète, écris-la à la place du mot de passe.</span></label>
       <label class="field"><span class="field-label">Empreinte du serveur SFTP</span>
         <input name="host_key" value="{{print $d.HostKey}}" maxlength="100" placeholder="SHA256:…" autocomplete="off" spellcheck="false">
-        <span class="sub">Seulement pour une adresse sftp://. Laisse vide si tu ne la connais pas : Cairn la montre avant d'envoyer le mot de passe.</span></label>
+        <span class="sub">Seulement pour une adresse sftp://. Laisse vide si tu ne la connais pas : Cairn la montre avant d'envoyer quoi que ce soit de secret.</span></label>
+      {{else if $d.Compare}}
+      <label class="field"><span class="field-label">Empreinte du serveur SFTP</span>
+        <input name="host_key" value="{{print $d.HostKey}}" maxlength="100" placeholder="SHA256:…" autocomplete="off" spellcheck="false">
+        <span class="sub">Le client ne l'a pas donnée. Laisse vide : Cairn la montre avant d'envoyer quoi que ce soit de secret, et tu la compares avec celle de l'autre hébergeur.</span></label>
       {{end}}{{end}}
       <label class="field"><span class="field-label">Dossier à prendre, dans l'archive ou par SFTP (vide : tout)</span>
         <input name="folder" value="{{print $d.Folder}}" maxlength="500" autocomplete="off" spellcheck="false"></label>
@@ -59,7 +66,7 @@
     <header class="card-head"><h2>Trois façons de faire</h2></header>
     <p><strong>Son panel est Pterodactyl ou Pelican.</strong> Ouvre le serveur chez l'autre hébergeur et copie l'adresse de la page, puis crée une clé API dans ton compte. Il faut pouvoir y faire une sauvegarde.</p>
     <p><strong>Un autre panel.</strong> Donne un lien https direct vers une archive .zip ou .tar.gz de ses fichiers.</p>
-    <p><strong>Seulement un accès SFTP.</strong> Donne une adresse sftp://compte@serveur:port et le mot de passe. Arrête d'abord le serveur chez l'autre hébergeur : un fichier qui change pendant la lecture fait échouer la vérification.</p>
+    <p><strong>Seulement un accès SFTP.</strong> Donne une adresse sftp://compte@serveur:port, et le mot de passe ou la clé SSH du compte. Arrête d'abord le serveur chez l'autre hébergeur : un fichier qui change pendant la lecture fait échouer la vérification.</p>
     {{end}}
     <p class="hint">{{icon "pulse"}}Pour une copie exacte, arrête le serveur de départ avant.</p>
     <p class="hint">{{icon "lock"}}La clé et l'adresse sont chiffrées, puis effacées à la fin du transfert. Supprime ensuite la clé chez l'autre hébergeur.</p>
