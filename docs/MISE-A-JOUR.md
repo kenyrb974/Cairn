@@ -7,6 +7,7 @@ Avec Docker Compose, il y a quatre lignes à lancer.
 
 Choisis le mot de passe des sauvegardes dans la console, page **Sauvegarde de Cairn**, et garde-le hors du serveur : sans lui, une sauvegarde ne s'ouvre pas.
 Sans mot de passe choisi, la mise à jour s'arrête avant de changer quoi que ce soit.
+La console en service doit aussi répondre : sinon, la commande ne pourrait pas vérifier la nouvelle version, et refuse avant de rien arrêter.
 
 ## Avec systemd
 
@@ -36,18 +37,28 @@ sudo ./cairn_v0.2.0_linux_amd64/cairn update apply -archive cairn_v0.2.0_linux_a
 
 `-archive` sert aussi à un serveur sans accès à GitHub.
 
-**Compare aussi les fichiers de déploiement.** La commande ne touche ni à tes unités systemd, ni à tes réglages, ni aux comptes MongoDB. Ceux de la nouvelle version sont dans
-`/var/lib/cairn-update/deploy`. Avec l'espace client, relance `mongo-portal.js` s'il a changé ; avec un compte étroit, `mongo-console.js` ([MONGODB.md](MONGODB.md)).
+**Compare aussi les fichiers de déploiement.** La commande ne touche ni à tes unités systemd, ni à tes réglages, ni aux comptes MongoDB. Ceux de chaque version installée sont dans
+`/var/lib/cairn-update/deploy/<version>`.
+
+**Les droits MongoDB se donnent dans cet ordre.** La commande dit quel script relancer, et où il est, sauf s'il n'a pas changé :
+
+1. `mongo-console.js` **avant** de confirmer, si le compte de la console est étroit ([MONGODB.md](MONGODB.md)) ;
+2. la mise à jour ;
+3. `mongo-portal.js` **après**, avec l'espace client. Relancé trop tôt, il donne des droits que l'ancien espace client peut refuser : il ne redémarrerait pas si la mise à jour échouait.
+   Tant qu'il n'est pas relancé, l'espace client marche, et son journal dit quels droits lui manquent.
 
 D'autres noms de services : `-service` et `-portal-service`.
 
 ### Revenir en arrière
 
 ```sh
-sudo cairn update rollback          # l'ancien programme, avec les données d'aujourd'hui
-sudo cairn update rollback -data    # l'ancien programme et la sauvegarde d'avant la mise à jour
+sudo /var/lib/cairn-update/cairn update rollback          # l'ancien programme, avec les données d'aujourd'hui
+sudo /var/lib/cairn-update/cairn update rollback -data    # l'ancien programme et la sauvegarde d'avant la mise à jour
 ```
 
+`/var/lib/cairn-update/cairn` est une copie du programme qui a fait la mise à jour : celui en service peut être trop ancien pour connaître cette commande.
+
+- Si tu as relancé `mongo-portal.js` depuis la mise à jour, relance d'abord celui de la version que tu remets. La commande dit où il est, ou de le prendre dans l'archive de cette version.
 - Sans `-data`, rien de ce qui a été fait depuis n'est perdu. Si la nouvelle version a transformé la base au point que l'ancienne ne sait plus la lire, la sauvegarde
   d'avant est restaurée, et son mot de passe demandé.
 - Avec `-data`, ce qui a été fait depuis la mise à jour est perdu, sauf dans la copie que la restauration fait d'abord ([RESTORE.md](RESTORE.md)).
@@ -79,9 +90,10 @@ redémarrer dessus : ne laisse pas passer de temps entre les deux.
 
 ## Limites
 
+- Sur un programme qui n'est pas une version publiée (fabriqué depuis le code), `update check` ne sait pas dire si la dernière version est plus récente, et `apply` demande `-version`.
 - L'empreinte dit que l'archive est celle que GitHub publie. Pour vérifier qui l'a fabriquée, lance `gh attestation verify` ([INSTALL.md](INSTALL.md)).
 - Cairn ne se met jamais à jour seul et n'interroge pas GitHub de lui-même : la commande est lancée par une personne.
 - Le service n'a pas le droit de changer son programme : c'est voulu, un défaut de Cairn ne peut donc pas en installer un autre.
 - Sous Windows, il n'y a pas de commande : sauvegarde, remplace le programme, relance.
 - Essayé sur une machine jetable (Ubuntu 24.04, MongoDB 8) : depuis la v0.1.0 publiée, avec une version qui s'arrête au démarrage, une autre qui transforme la base puis s'arrête,
-  un mauvais mot de passe, et avec l'espace client. La partie Docker Compose n'a pas été essayée de bout en bout.
+  un mauvais mot de passe, avec l'espace client, un compte MongoDB étroit et une adresse d'écoute prise dans une variable. La partie Docker Compose n'a pas été essayée de bout en bout.

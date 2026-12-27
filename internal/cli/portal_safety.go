@@ -36,6 +36,9 @@ func portalSafety(env Env, configPath string, st any, strict bool, logf func(str
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		r, err := m.PortalReach(ctx)
+		if n := len(r.Missing); n > 0 {
+			logf("il manque %d droit(s) au compte MongoDB de l'espace client (%s) : relance deploy/mongo-portal.js de cette version", n, strings.Join(r.Missing[:min(3, n)], ", "))
+		}
 		const fix = "run deploy/mongo-portal.js and put the address of that account in " + config.PortalURIEnv
 		switch {
 		case err != nil:

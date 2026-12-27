@@ -54,6 +54,7 @@ type Updater struct {
 	Console string // its unit
 	Portal  string // the unit of the customer portal, which may not exist
 	Dir     string // where the old program and the record are kept; root only
+	Again   string // the command that goes back, with a program that knows it
 	Say     func(format string, a ...any)
 	Wait    time.Duration // for the new version to answer
 	Pause   time.Duration // between two looks
@@ -241,6 +242,11 @@ func (u *Updater) Apply(ctx context.Context, unit *Unit, staged, from, to, actor
 	if r.Portal, _, err = u.Machine.Active(ctx, u.Portal); err != nil {
 		return r, err
 	}
+	// What cannot be reached now would look broken once updated, and once
+	// put back too.
+	if err := u.Machine.Ready(ctx, unit); err != nil {
+		return r, fmt.Errorf("rien n'a été changé : la console en service ne répond pas, donc impossible de vérifier ensuite que la nouvelle version marche : %w", err)
+	}
 	list := u.services(r.Portal)
 	if err := u.stop(ctx, list); err != nil {
 		return r, errors.Join(err, u.start(ctx, unit, list))
@@ -319,7 +325,7 @@ func (u *Updater) back(ctx context.Context, unit *Unit, list []string, r *Record
 		}
 		c := Command{Program: unit.Program, Args: append(args, r.Backup), In: b.In, Out: b.Out, Err: b.Err, EnvFile: b.EnvFile, Terminal: b.Terminal}
 		if err := u.Machine.Run(ctx, unit, c); err != nil {
-			return fmt.Errorf("restauration non faite (%w). Cairn reste arrêté. Corrige, puis lance : sudo cairn update rollback", err)
+			return fmt.Errorf("restauration non faite (%w). Cairn reste arrêté. Corrige, puis lance : %s", err, u.Again)
 		}
 	}
 	if err := u.start(ctx, unit, list); err != nil {
@@ -327,6 +333,53 @@ func (u *Updater) back(ctx context.Context, unit *Unit, list []string, r *Record
 	}
 	r.Undone = true
 	return u.save(*r)
+}
+
+// Tool keeps the program that runs now, and tells where: the one in service
+// may be too old to know how to go back.
+func (u *Updater) Tool() (string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	to := filepath.Join(u.Dir, "cairn")
+	return to, copyTo(self, to, 0o755)
+}
+
+func (u *Updater) deploy(version string) string { return filepath.Join(u.Dir, "deploy", version) }
+
+// KeepDeploy files the deployment files that Unpack just wrote under their
+// version, and tells where.
+func (u *Updater) KeepDeploy(version string) (string, error) {
+	if version == unpacked || version == "." || version != filepath.Base(version) || !filepath.IsLocal(version) {
+		return "", fmt.Errorf("version %q inattendue", version)
+	}
+	to := u.deploy(version)
+	if err := os.RemoveAll(to); err != nil {
+		return "", err
+	}
+	err := os.Rename(u.deploy(unpacked), to)
+	if errors.Is(err, os.ErrNotExist) { // an archive without any
+		err = nil
+	}
+	return to, err
+}
+
+// DeployFile is the path of a deployment file of a version, empty when it
+// was not kept.
+func (u *Updater) DeployFile(version, name string) string {
+	p := filepath.Join(u.deploy(version), name)
+	if _, err := os.Stat(p); err != nil {
+		return ""
+	}
+	return p
+}
+
+// SameDeploy tells whether a file is known to be the same in two versions.
+func (u *Updater) SameDeploy(name, from, to string) bool {
+	a, errA := os.ReadFile(filepath.Join(u.deploy(from), name))
+	b, errB := os.ReadFile(filepath.Join(u.deploy(to), name))
+	return from != to && errA == nil && errB == nil && bytes.Equal(a, b)
 }
 
 func copyTo(from, to string, mode os.FileMode) error {

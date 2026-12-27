@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -43,6 +44,7 @@ type Reach struct {
 	// Inventories: only the inventories, as the accounts made before
 	// portal_index existed.
 	Inventories bool
+	Missing     []string // "find on portal_usage": the account is older than this version
 }
 
 const reachShown = 3
@@ -71,13 +73,7 @@ func (s *Store) accountReach(ctx context.Context) (Reach, error) {
 			Users []struct {
 				User string `bson:"user"`
 			} `bson:"authenticatedUsers"`
-			Privileges []struct {
-				Resource struct {
-					DB         *string `bson:"db"`
-					Collection *string `bson:"collection"`
-				} `bson:"resource"`
-				Actions []string `bson:"actions"`
-			} `bson:"authenticatedUserPrivileges"`
+			Privileges privileges `bson:"authenticatedUserPrivileges"`
 		} `bson:"authInfo"`
 	}
 	cmd := bson.D{{Key: "connectionStatus", Value: 1}, {Key: "showPrivileges", Value: true}}
@@ -88,6 +84,14 @@ func (s *Store) accountReach(ctx context.Context) (Reach, error) {
 		return Reach{Open: true}, nil
 	}
 	var r Reach
+	for coll, actions := range portalRights {
+		for _, a := range actions {
+			if !st.Auth.Privileges.can(s.db.Name(), coll, a) {
+				r.Missing = append(r.Missing, a+" on "+coll)
+			}
+		}
+	}
+	slices.Sort(r.Missing)
 	rank := map[string]int{} // by place, the widest first
 	for _, p := range st.Auth.Privileges {
 		where, needed, wide := "the whole server", []string(nil), 0
@@ -103,6 +107,10 @@ func (s *Store) accountReach(ctx context.Context) (Reach, error) {
 				where, wide = "every database", 0
 			case coll == "":
 				where, wide = fmt.Sprintf("every collection of %q", db), wide-1
+			case ours && strings.HasPrefix(coll, "portal_") && !slices.Contains(collections, coll) && !slices.Contains(notSaved, coll):
+				// Of a newer version of the portal, before a rollback: this
+				// one keeps nothing there.
+				continue
 			case ours:
 				where, needed = coll, portalRights[coll]
 			default:

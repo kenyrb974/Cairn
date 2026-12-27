@@ -241,6 +241,44 @@ func TestNewVersionFailsAfterMigration(t *testing.T) {
 	}
 }
 
+// A console that cannot be checked before cannot be checked after.
+func TestUnreachableConsoleStopsNothing(t *testing.T) {
+	b, u, dir := setup(t)
+	b.broken = map[string]bool{"v1": true}
+	if _, err := apply(t, b, u, filepath.Join(dir, "v2"), "v2", Back{}); err == nil || errors.Is(err, ErrUndone) {
+		t.Fatal(err)
+	}
+	b.expect("v1")
+}
+
+func TestDeployFiles(t *testing.T) {
+	_, u, _ := setup(t)
+	put := func(version, text string) {
+		t.Helper()
+		if err := errors.Join(os.MkdirAll(u.deploy(unpacked), 0o755), os.WriteFile(filepath.Join(u.deploy(unpacked), "x.js"), []byte(text), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := u.KeepDeploy(version); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("v1", "a")
+	put("v2", "a")
+	put("v3", "b")
+	put("v3", "c") // tried again
+	if !u.SameDeploy("x.js", "v1", "v2") || u.SameDeploy("x.js", "v2", "v3") || u.SameDeploy("x.js", "v0", "v1") {
+		t.Error("compared wrong")
+	}
+	if u.DeployFile("v1", "x.js") == "" || u.DeployFile("v0", "x.js") != "" {
+		t.Error("found wrong")
+	}
+	for _, v := range []string{"", ".", "..", "../v1", "a/b", unpacked} {
+		if _, err := u.KeepDeploy(v); err == nil {
+			t.Errorf("version %q accepted", v)
+		}
+	}
+}
+
 func TestStageRefusesAnotherProgram(t *testing.T) {
 	b, u, dir := setup(t)
 	if _, _, err := u.Stage(t.Context(), b.unit, filepath.Join(dir, "missing")); err == nil {
@@ -318,7 +356,7 @@ func TestUnpack(t *testing.T) {
 		}
 		return nil
 	})
-	if !slices.Equal(got, []string{"deploy/systemd/cairn.service", "next"}) {
+	if !slices.Equal(got, []string{"deploy/next/systemd/cairn.service", "next"}) {
 		t.Errorf("written: %q", got)
 	}
 
