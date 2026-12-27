@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -41,6 +42,8 @@ type requestsData struct {
 	Services []tenant.Service // those with a server
 	Chosen   string
 	Note     string
+	Folder   string
+	HostKey  string
 	Error    msg
 }
 
@@ -58,7 +61,7 @@ func (s *Server) showRequests(w http.ResponseWriter, r *http.Request, code int, 
 		s.fail(w, r, v.set, err)
 		return
 	}
-	d := requestsData{Import: v.set.Requests, Chosen: r.FormValue("service"), Note: r.PostFormValue("note")}
+	d := requestsData{Import: v.set.Requests, Chosen: r.FormValue("service"), Note: r.PostFormValue("note"), Folder: r.PostFormValue("folder"), HostKey: r.PostFormValue("host_key")}
 	if problem != nil {
 		d.Error = m(problem.Error())
 	}
@@ -96,9 +99,9 @@ func (s *Server) newRequest(r *http.Request, v *visit) error {
 		return store.ErrNotFound
 	}
 	o := transfer.Outside{Address: strings.TrimSpace(r.PostFormValue("address")), Key: strings.TrimSpace(r.PostFormValue("key"))}
-	u, err := url.Parse(o.Address)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || len(o.Address) > 4000 || len(o.Key) > 500 {
-		return errors.New("Donnez une adresse complète, qui commence par https://")
+	from, err := elsewhere(r, &o)
+	if err != nil {
+		return err
 	}
 	var sv tenant.Service
 	if v.view != nil {
@@ -115,7 +118,7 @@ func (s *Server) newRequest(r *http.Request, v *visit) error {
 		return err
 	}
 	refs, _ := v.view.ServiceRefs([]string{sv.ID})
-	q := tenant.Request{ID: tenant.NewID(), Customer: v.access.Customer, Service: refs[0], Name: sv.Name, Account: v.acc.ID, From: u.Host, Note: note}
+	q := tenant.Request{ID: tenant.NewID(), Customer: v.access.Customer, Service: refs[0], Name: sv.Name, Account: v.acc.ID, From: from, Note: note}
 	access, err := json.Marshal(o)
 	if err != nil {
 		return err
@@ -130,6 +133,53 @@ func (s *Server) newRequest(r *http.Request, v *visit) error {
 	s.did(r, v, err, tenant.EventRequest, q.Name)
 	return err
 }
+
+// elsewhere completes and checks where the server is, and names it without a
+// secret. Nothing is reached from here: the staff sees what answers.
+func elsewhere(r *http.Request, o *transfer.Outside) (string, error) {
+	if len(o.Address) > 4000 || len(o.Key) > 500 {
+		return "", errWhere
+	}
+	if !transfer.IsSFTP(o.Address) {
+		u, err := url.Parse(o.Address)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+			return "", errWhere
+		}
+		return u.Host, nil
+	}
+	host := transfer.SFTPHost(o.Address)
+	if host == "" {
+		return "", errors.New("Donnez l'adresse SFTP sous la forme sftp://compte@serveur:port, sans mot de passe")
+	}
+	o.SSHKey, o.Folder, o.HostKey = strings.TrimSpace(r.PostFormValue("ssh_key")), strings.TrimSpace(r.PostFormValue("folder")), strings.TrimSpace(r.PostFormValue("host_key"))
+	switch {
+	case o.Key == "" && o.SSHKey == "":
+		return "", errors.New("Donnez le mot de passe du compte SFTP, ou sa clé SSH")
+	case len(o.Folder) > 500:
+		return "", errors.New("Dossier : 500 caractères au plus")
+	case o.HostKey != "" && !hostKeyForm.MatchString(o.HostKey):
+		return "", errors.New("L'empreinte du serveur SFTP commence par SHA256: suivi de 43 caractères. Laissez vide si vous ne l'avez pas")
+	case len(o.SSHKey) > transfer.MaxSSHKey:
+		return "", errSSHKey
+	}
+	if o.SSHKey != "" {
+		switch err := transfer.CheckSSHKey(o.SSHKey, o.Key); {
+		case errors.Is(err, transfer.ErrKeyPuTTY):
+			return "", errors.New("Cette clé SSH est au format PuTTY : exportez-la au format OpenSSH, dans le menu Conversions de PuTTYgen")
+		case errors.Is(err, transfer.ErrKeyLocked):
+			return "", errors.New("Cette clé SSH est protégée : écrivez sa phrase secrète dans le champ du mot de passe")
+		case err != nil:
+			return "", errSSHKey
+		}
+	}
+	return transfer.SFTPLabel + host, nil
+}
+
+var (
+	errWhere    = errors.New("Donnez une adresse complète, qui commence par https:// ou sftp://")
+	errSSHKey   = errors.New("Cette clé SSH n'est pas lisible : donnez la clé privée entière, au format OpenSSH ou PEM")
+	hostKeyForm = regexp.MustCompile(`^SHA256:[A-Za-z0-9+/]{43}$`)
+)
 
 // backupAsk asks for a backup kept elsewhere to be put back: the staff
 // starts it, or refuses.

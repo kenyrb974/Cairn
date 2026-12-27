@@ -210,7 +210,7 @@ func (e *Engine) look(parent context.Context) error {
 			errs, measured = append(errs, err), false
 		}
 	}
-	name := Names(e.inv)
+	name, w := Names(e.inv), world{e.inv, samples, now}
 	for i := range rules {
 		r := &rules[i]
 		t, ok := TriggerByID(r.Trigger)
@@ -218,7 +218,7 @@ func (e *Engine) look(parent context.Context) error {
 			continue
 		}
 		if t.Event {
-			errs = append(errs, e.onEvents(ctx, r, events, name, now))
+			errs = append(errs, e.onEvents(ctx, r, events, name, w))
 			continue
 		}
 		if t.Metric == anyMetric && now.Sub(e.started) < silentAfter {
@@ -227,12 +227,13 @@ func (e *Engine) look(parent context.Context) error {
 		if t.Metric == "" && e.inv == nil {
 			continue
 		}
-		errs = append(errs, e.onState(ctx, r, t, samples, now))
+		errs = append(errs, e.onState(ctx, r, t, w))
 	}
 	return errors.Join(errs...)
 }
 
-func (e *Engine) onEvents(ctx context.Context, r *Rule, events []protocol.Event, name func(string) string, now time.Time) error {
+func (e *Engine) onEvents(ctx context.Context, r *Rule, events []protocol.Event, name func(string) string, w world) error {
+	now := w.now
 	if !r.allowed(now.In(e.Loc)) {
 		return nil
 	}
@@ -242,14 +243,18 @@ func (e *Engine) onEvents(ctx context.Context, r *Rule, events []protocol.Event,
 			lines = append(lines, l)
 		}
 	}
+	n := len(lines)
+	lines = slices.DeleteFunc(lines, func(l string) bool { return !r.holds(w, "", l, n) })
 	if len(lines) == 0 {
 		return nil
 	}
 	return e.record(ctx, r, Run{Lines: lines}, now)
 }
 
-func (e *Engine) onState(ctx context.Context, r *Rule, t Trigger, samples []Sample, now time.Time) error {
-	list, lost := facts(r, t, e.inv, samples, now)
+func (e *Engine) onState(ctx context.Context, r *Rule, t Trigger, at world) error {
+	now := at.now
+	list, lost := facts(r, t, at.inv, at.samples, now)
+	many := concerned(list)
 	key := r.watchKey()
 	old := map[string]Watch{}
 	if m := e.memory[r.ID]; m.Key == key {
@@ -292,7 +297,7 @@ func (e *Engine) onState(ctx context.Context, r *Rule, t Trigger, samples []Samp
 				line += ", depuis " + since(held)
 			}
 			switch {
-			case !allowed:
+			case !allowed || !r.holds(at, f.ref, f.name, many): // looked at again at the next pass
 			case w.Told.IsZero() && held >= lasting:
 				w.Told = now
 				fresh = append(fresh, line)

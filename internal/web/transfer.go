@@ -328,7 +328,7 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 			return transfer.Check(src, dst, m.t.Copy != "", m.t.Before != "")
 		}),
 		m.step(j, "source", "Sauvegarder le serveur de départ", func(ctx context.Context, p *jobs.Progress) error {
-			if transfer.ReadAsIs(m.src) {
+			if o, ok := m.src.(outsideSource); ok && transfer.ReadAsIs(o.Source) {
 				p.Note("Lu tel quel : aucune sauvegarde n'est possible là-bas")
 			}
 			return m.snapshot(ctx, m.src, &m.t.Copy, "Cairn : copie")

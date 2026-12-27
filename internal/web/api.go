@@ -685,7 +685,7 @@ func (s *Server) apiVerify(w http.ResponseWriter, r *http.Request, _ *apiCall) {
 		apiFail(w, r, http.StatusServiceUnavailable, "unavailable", "ce stockage ne gère pas le livre de recettes")
 		return
 	}
-	all, err := ls.Entries(r.Context(), finance.EntryFilter{})
+	all, err := finance.StoredEntries(r.Context(), ls)
 	if err != nil {
 		s.Logf("api: ledger: %v", err)
 		apiFail(w, r, http.StatusServiceUnavailable, "unavailable", "livre de recettes indisponible")

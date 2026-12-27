@@ -24,7 +24,8 @@ import (
 // Outside says where a server that is not in the inventory is.
 type Outside struct {
 	Address string `json:"address"`            // of its page on a panel, of an archive, or sftp://
-	Key     string `json:"key,omitempty"`      // client key of the panel, or password
+	Key     string `json:"key,omitempty"`      // client key of the panel, password, or what opens SSHKey
+	SSHKey  string `json:"ssh_key,omitempty"`  // private key of the SFTP account
 	Folder  string `json:"folder,omitempty"`   // of the archive, or by SFTP: only what it holds
 	HostKey string `json:"host_key,omitempty"` // of the SFTP server: SHA256:…
 	// Backup is a file that one of our own sources lists, instead of Address.

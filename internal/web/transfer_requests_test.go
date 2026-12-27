@@ -92,6 +92,53 @@ func TestCustomerRequests(t *testing.T) {
 		t.Errorf("%+v", x[0])
 	}
 
+	// By SFTP: the fingerprint a customer did not give is compared here.
+	var show string
+	open := s.Outside
+	s.Outside = func(o transfer.Outside) (core.Source, string, error) {
+		if o.HostKey != "SHA256:good" {
+			return nil, "", &transfer.HostKeyError{Shown: "SHA256:good", Expected: o.HostKey}
+		}
+		return open(o)
+	}
+	for id, given := range map[string]string{"sftp": "", "sftp-bad": "SHA256:bad", "sftp-good": "SHA256:good"} {
+		q := tenant.Request{ID: id, Customer: "clientxcms:main:" + id, Service: "clientxcms:main:1", Name: "mc", From: "SFTP · files.example.net"}
+		var err error
+		if q.Access, err = s.PortalBox.Seal(`{"address":"sftp://me@files.example.net","key":"k3y","ssh_key":"pr1v","folder":"srv/mc","host_key":"`+given+`"}`, q.AccessContext()); err != nil {
+			t.Fatal(err)
+		}
+		if err := tenant.SendRequest(ctx, st, q, s.Now()); err != nil {
+			t.Fatal(err)
+		}
+		_, show = ops.get(importPath + "?demande=" + id)
+		if strings.Contains(show, `name="host_key"`) != (given == "") || !strings.Contains(show, `value="srv/mc"`) || strings.Contains(show, "k3y") || strings.Contains(show, "pr1v") {
+			t.Errorf("%s: the page of a request by SFTP", id)
+		}
+		f := url.Values{"demande": {id}, "folder": {"srv/mc"}, "host_key": {"SHA256:good"}, "target": {to.Ref.String()}, "confirm": {to.Ref.ID}}
+		if given == "" {
+			f.Del("host_key")
+			res, body := ops.post(importPath+"?demande="+id, importPath, f)
+			if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, `name="host_key" value="SHA256:good"`) || strings.Contains(body, "me@files") {
+				t.Errorf("the fingerprint to compare: %d", res.StatusCode)
+			}
+			f.Set("host_key", "SHA256:good")
+		}
+		res, body := ops.post(importPath+"?demande="+id, importPath, f)
+		if given == "SHA256:bad" { // what we type never replaces what they gave
+			if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, "autre empreinte") {
+				t.Errorf("a wrong fingerprint: %d", res.StatusCode)
+			}
+			continue
+		}
+		if res.StatusCode != http.StatusSeeOther || opened.SSHKey != "pr1v" || opened.Folder != "srv/mc" {
+			t.Fatalf("%s: %d, %+v", id, res.StatusCode, opened)
+		}
+		page = res.Header.Get("Location")
+		wait(page)
+		ops.post(page, page+"/garder", url.Values{})
+	}
+	s.Outside = open
+
 	ask("three")
 	ops.post(importPath+"?demande=three", transfersPath+"/demandes/three/refuser", url.Values{"answer": {"Trop gros."}})
 	if q, _ := st.ClientRequest(ctx, "three"); q.State != tenant.RequestRefused || q.Answer != "Trop gros." || q.Access != "" {
