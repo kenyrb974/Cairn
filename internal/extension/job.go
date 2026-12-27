@@ -23,6 +23,7 @@ const (
 	JobKind       = "extension"        // run again only when a person asks
 	JobKindResume = "extension.resume" // run again by itself
 	JobKindAction = "extension.action" // never run again, see runAction
+	JobKindBackup = "extension.backup" // the same, for hours: it keeps no restart waiting
 
 	poolJobs    = "extension"
 	jobTimeout  = 2 * time.Hour
@@ -60,7 +61,9 @@ func (s *Supervisor) RegisterJobs(r *jobs.Runner) {
 	r.Register(k)
 	k.Name, k.AutoResume = JobKindResume, true
 	r.Register(k)
-	r.Register(jobs.Kind{Name: JobKindAction, Label: "Action demandée par une extension", Pool: JobKindAction, Plan: s.planAction})
+	for _, name := range []string{JobKindAction, JobKindBackup} {
+		r.Register(jobs.Kind{Name: name, Label: "Action demandée par une extension", Pool: name, Plan: s.planAction})
+	}
 }
 
 // jobParts reads the subject: the extension, the name and the key.

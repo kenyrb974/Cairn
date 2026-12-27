@@ -5,13 +5,17 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/dbcopy"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
@@ -154,5 +158,87 @@ func TestExportFile(t *testing.T) {
 		if got := exportFile(store.Export{Name: name}); got != want {
 			t.Errorf("%q: %s", name, got)
 		}
+	}
+}
+
+// The databases are in the archive, and nothing of them stays on the server.
+func TestExportDatabases(t *testing.T) {
+	s, st, p, from, _, wait := moveServer(t)
+	base := func(name string) core.Database { return core.Database{ID: name, Name: name, Password: "x"} }
+	p.data = &databasePanel{broken: map[string]error{"s1_bad": errors.New("table a : gone")}, list: map[string][]core.Database{from.Ref.ID: {base("s1_shop"), base("s1_bad"), base("s2_shop")}}}
+	p.dbs, s.Copier = 3, p.data
+	h := handler(t, s)
+	ops := loginAs(t, st, h, "ops")
+	ref := from.Ref.String()
+	form := transfersPath + "/exporter?source=" + url.QueryEscape(ref)
+	if _, body := ops.get(form); !strings.Contains(body, `name="databases" value="1" checked`) {
+		t.Error("the databases are not offered")
+	}
+	start := func() (string, store.Export) {
+		t.Helper()
+		res, _ := ops.post(form, transfersPath+"/exporter", url.Values{"source": {ref}, "databases": {"1"}})
+		page := res.Header.Get("Location")
+		id := strings.TrimPrefix(page, exportsPath+"/")
+		wait(transfersPath + "/" + id)
+		e, err := st.Export(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page, e
+	}
+	page, e := start()
+	if e.State != store.ExportReady || e.Databases != 1 || len(e.Dumps) != 3 || e.Dumps[0].Rows != 1234 || !strings.Contains(e.Dumps[1].Problem, "gone") || e.Folder != "" {
+		t.Fatalf("%+v", e)
+	}
+	folder := baseFolder(e)
+	held := func(id string) (out []string) {
+		for f := range p.snaps[id] {
+			if name, ok := strings.CutPrefix(f, folder+"/"); ok {
+				out = append(out, name)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := held(e.Snapshot); !slices.Equal(got, []string{"LISEZMOI.txt", "shop-2/001.sql.gz", "shop/001.sql.gz"}) {
+		t.Errorf("in the archive: %v", got)
+	}
+	gz, err := gzip.NewReader(strings.NewReader(p.snaps[e.Snapshot][folder+"/shop/001.sql.gz"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, err := io.ReadAll(gz); err != nil || !strings.HasPrefix(string(text), dbcopy.DumpHead) || !strings.HasSuffix(string(text), "INSERT s1_shop;\n") {
+		t.Errorf("%s, %v", text, err)
+	}
+	if len(p.files[from.Ref.ID]) != 2 || !slices.Equal(p.removed, []string{folder + "/bad", folder}) {
+		t.Errorf("left on the server: %v, removed %v", p.files[from.Ref.ID], p.removed)
+	}
+	if _, body := ops.get(page); !strings.Contains(body, "table a : gone") || !strings.Contains(body, "s1_shop") {
+		t.Error("the page does not say what is in the archive")
+	}
+	ops.post(page, page+"/supprimer", url.Values{})
+
+	// An archive that leaves them out is told.
+	p.ignore = "cairn-bases-"
+	page, e = start()
+	if e.State != store.ExportReady || e.Databases != 3 || !strings.Contains(e.Dumps[0].Problem, "absente de l'archive") {
+		t.Errorf("%+v", e)
+	}
+	ops.post(page, page+"/supprimer", url.Values{})
+	p.ignore = ""
+
+	// The node stops while it receives them: nothing stays once it is closed.
+	p.fail = errors.New("node down")
+	page, e = start()
+	if e.State != store.ExportMaking || e.Folder == "" || e.Snapshot != "" {
+		t.Errorf("%+v", e)
+	}
+	if _, body := ops.get(page); !strings.Contains(body, e.Folder) {
+		t.Error("the page does not tell what stays on the server")
+	}
+	p.removed = nil
+	ops.post(page, page+"/supprimer", url.Values{})
+	if e, _ = st.Export(t.Context(), e.ID); e.State != store.ExportDeleted || !slices.Equal(p.removed, []string{e.Folder}) {
+		t.Errorf("%+v, %v", e, p.removed)
 	}
 }

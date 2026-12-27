@@ -597,13 +597,25 @@ type syncOut struct {
 	UnpaidError string `json:"unpaid_error,omitempty"`
 }
 
+// paymentSources are the billing systems of today. What was left to pay in one
+// that is gone is forgotten.
+func (s *Server) paymentSources(ctx context.Context) []finance.PaymentSource {
+	sources := s.Operator.PaymentSources()
+	if bs, ok := s.billStore(); ok {
+		if err := finance.ForgetGone(ctx, bs, sources); err != nil {
+			s.Logf("impayés d'une facturation retirée : %v", err)
+		}
+	}
+	return sources
+}
+
 func (s *Server) importPayments(ctx context.Context, actor string) ([]syncOut, error) {
 	if s.Operator == nil {
 		return nil, errNoOperator
 	}
-	sources := s.Operator.PaymentSources()
+	sources := s.paymentSources(ctx)
 	if len(sources) == 0 {
-		return nil, errors.New("aucune source de facturation (ClientXCMS, WHMCS) dans la configuration")
+		return nil, errors.New("aucune source de facturation : relie ClientXCMS ou WHMCS, ou une extension qui apporte ses factures")
 	}
 	settings, err := s.settings()
 	if err != nil {

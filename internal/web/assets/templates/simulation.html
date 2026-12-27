@@ -1,0 +1,85 @@
+{{define "content"}}
+{{$d := .Data}}{{$o := $d.O}}{{$set := and .Viewer (.Viewer.CanWrite "settings")}}
+{{if or $d.Problem $d.NoOffer}}
+<section class="card empty-state">
+  {{icon "receipt"}}
+  <h2>{{if $d.Problem}}{{$d.Problem}}{{else}}Aucune offre à simuler.{{end}}</h2>
+  {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
+  {{if and (or $d.Setup $d.NoOffer) $set}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/simulation#offres">Régler les finances</a></p>{{end}}
+</section>
+{{else}}
+{{template "formError" $d.Error}}
+<section class="card">
+  <header class="card-head"><h2>Que veux-tu essayer ?</h2><span class="muted small">Rien n'est enregistré, rien n'est envoyé à ta boutique</span></header>
+  <form class="form" method="get" action="/facturation/simulation" autocomplete="off">
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Offre</span><select name="offre">{{template "options" $d.Offers}}</select></label>
+      <label class="field"><span class="field-label">Nouveau prix par mois (€)</span><input name="prix" value="{{print (index $d.V "prix")}}" inputmode="decimal" placeholder="{{print $d.Facts.Price.Decimal}}" maxlength="20"></label>
+      <label class="field"><span class="field-label">Clients actuels de l'offre</span><input name="clients" value="{{print (index $d.V "clients")}}" inputmode="numeric" placeholder="{{index $d.Hints "clients"}}" maxlength="6"></label>
+      <label class="field"><span class="field-label">Clients qui partiraient à cause du prix (%)</span><input name="departs" value="{{print (index $d.V "departs")}}" inputmode="decimal" placeholder="0" maxlength="10"></label>
+      <label class="check"><input type="checkbox" name="actuels" value="1" {{if $d.Existing}}checked{{end}}><span>Le nouveau prix vaut aussi pour les clients actuels</span></label>
+      <label class="field"><span class="field-label">Remise pour les nouveaux clients (%)</span><input name="remise" value="{{print (index $d.V "remise")}}" inputmode="decimal" placeholder="0" maxlength="10"></label>
+      <label class="field"><span class="field-label">Pendant combien de mois</span><input name="duree" value="{{print (index $d.V "duree")}}" inputmode="numeric" placeholder="1" maxlength="4"></label>
+      <label class="field"><span class="field-label">Nouveaux clients par mois, aujourd'hui</span><input name="arrivees" value="{{print (index $d.V "arrivees")}}" inputmode="decimal" placeholder="{{index $d.Hints "arrivees"}}" maxlength="10"></label>
+      <label class="field"><span class="field-label">Nouveaux clients par mois, avec le changement</span><input name="arrivees_apres" value="{{print (index $d.V "arrivees_apres")}}" inputmode="decimal" placeholder="autant" maxlength="10"></label>
+      <label class="field"><span class="field-label">Clients perdus chaque mois (%)</span><input name="perte" value="{{print (index $d.V "perte")}}" inputmode="decimal" placeholder="{{index $d.Hints "perte"}}" maxlength="10"></label>
+    </div>
+    <p class="muted small">Une case vide garde la valeur en gris, mesurée quand Cairn a pu le faire.</p>
+    <div class="toolbar"><button class="btn" type="submit">Essayer</button>{{if $d.Asked}}<a class="btn btn-ghost" href="/facturation/simulation">Recommencer</a>{{end}}</div>
+  </form>
+</section>
+
+<section class="card">
+  <header class="card-head"><h2>{{print $d.Facts.Offer}}</h2><span class="muted small">Aujourd'hui</span></header>
+  <dl class="facts">
+    <div><dt>Services actifs</dt><dd>{{num $d.Counted}}</dd></div>
+    <div><dt>Prix de l'offre</dt><dd>{{if $d.Facts.Price}}{{money $d.Facts.Price}}{{else}}—{{end}}</dd></div>
+    <div><dt>Payé en moyenne</dt><dd>{{if $d.Counted}}{{money $d.Facts.Paid}}{{else}}—{{end}}</dd></div>
+    <div><dt>Coût calculé</dt><dd>{{if $d.Facts.Quote.Missing}}{{missing $d.Facts.Quote.Missing}}{{else}}{{money $d.Facts.Quote.Cost}}{{end}}</dd></div>
+  </dl>
+  {{if not $d.Counted}}<p class="hint">{{icon "link"}}<span>Aucun service actif et payé relié à cette offre. Si elle a des clients, indique les références de ses produits dans Configuration, Finances, ou écris leur nombre au-dessus.</span></p>{{end}}
+</section>
+
+{{if $d.Asked}}
+<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>
+<section class="card">
+  <header class="card-head"><h2>À partir de quand ça vaut le coup</h2></header>
+  <dl class="facts">
+    {{if $o.Hopeless}}<div><dt>Nouveau prix</dt><dd>Ce prix ne laisse rien : aucun nombre de clients ne compense.</dd></div>
+    {{else if not $d.Facts.Customers}}{{else if $d.Raise}}<div><dt>Clients que tu peux perdre</dt><dd><strong>{{num $o.CanLeave}}</strong><span class="sub">au-delà, tu gagnes moins qu'aujourd'hui</span></dd></div>
+    {{else if $d.Cut}}<div><dt>Clients à gagner</dt><dd><strong>{{num $o.MustCome}}</strong><span class="sub">en plus des actuels, pour gagner autant qu'aujourd'hui</span></dd></div>{{end}}
+    {{if $d.Promo}}
+    <div><dt>Coût de la remise</dt><dd><strong>{{money $o.PromoCost}}</strong><span class="sub">par nouveau client</span></dd></div>
+    <div><dt>Un client en promotion te laisse</dt><dd><strong class="{{if neg $o.KeepPromo}}neg{{end}}">{{money $o.KeepPromo}}</strong><span class="sub">par mois, pendant la remise</span></dd></div>
+    {{if $d.Stay}}<div><dt>Nouveaux clients à gagner en plus</dt><dd>{{if $o.PromoNever}}Un client part avant d'avoir remboursé sa remise.{{else}}<strong>{{rate $o.MoreNeeded}}</strong><span class="sub">pour compenser la remise</span>{{end}}<span class="sub">Durée moyenne d'un client, en mois : {{$d.Stay}}</span></dd></div>{{end}}
+    {{end}}
+  </dl>
+</section>
+
+{{if not $d.Nobody}}
+<section class="card">
+  <header class="card-head">
+    <h2>Ce que l'offre te laisse, mois après mois</h2>
+    <ul class="legend">
+      <li><span class="swatch swatch-turnover"></span>Sans rien changer</li>
+      <li><span class="swatch swatch-first"></span>Avec le changement</li>
+    </ul>
+  </header>
+  {{template "trend" (dict "C" $d.Chart "Label" "Ce que l'offre te laisse, mois après mois")}}
+</section>
+<section class="card flush">
+  <div class="table-wrap">
+  <table class="table table-num">
+    <thead><tr><th>Mois</th><th class="num">Clients, sans rien changer</th><th class="num">Clients, avec le changement</th><th class="num">Te laisse, sans rien changer</th><th class="num">Te laisse, avec le changement</th></tr></thead>
+    <tbody>
+    {{range $o.Rows}}<tr><td>{{.Month}}</td><td class="num">{{printf "%.0f" .CustomersNow}}</td><td class="num">{{printf "%.0f" .CustomersNew}}</td><td class="num">{{money .Now}}</td><td class="num strong">{{money .New}}</td></tr>{{end}}
+    <tr><td class="strong">Total</td><td></td><td></td><td class="num">{{money $o.TotalNow}}</td><td class="num strong">{{money $o.TotalNew}}</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+{{end}}
+<p class="hint">{{icon "receipt"}}<span>« Te laisse » : le prix, moins les cotisations, les frais de paiement et le coût propre à l'offre. La machine et les charges générales n'y sont pas, car elles ne changent pas avec un client de plus ou de moins. Cairn ne devine pas la réaction des clients : c'est à toi de l'indiquer.</span></p>
+{{end}}
+{{end}}

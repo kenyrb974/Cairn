@@ -33,6 +33,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/oidc"
+	"github.com/kenyrb974/cairn/internal/probe"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/selfbackup"
 	"github.com/kenyrb974/cairn/internal/settings"
@@ -133,6 +134,11 @@ type Server struct {
 	// Base, when it ends, makes the actions stop at their next step: Cairn
 	// is being stopped. Nil: never.
 	Base context.Context
+
+	// Prober looks at the addresses to watch. Nil: over the network.
+	Prober     probe.Prober
+	checksOnce sync.Once
+	checker    *probe.Runner
 
 	watchOnce sync.Once
 	watcher   *metrics.Watcher
@@ -287,6 +293,9 @@ func (s *Server) Handler() (http.Handler, error) {
 	s.billRoutes(mux) // à payer, impayés, règlements
 	s.bankRoutes(mux)
 	s.pricingRoutes(mux) // offres et prix, cotisations
+	s.cashRoutes(mux)    // trésorerie, contrôles
+	s.churnRoutes(mux)   // résiliations, simulation
+	s.needsRoutes(mux)   // rentabilité par machine, besoins en matériel
 	mux.HandleFunc("POST /facturation/import", s.writer(fin, s.syncPayments))
 
 	// Infra.
@@ -320,6 +329,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /reseau/cloudflare/{name}/retirer", s.writer(netw, s.cloudflareUnlink))
 
 	s.addressRoutes(mux)
+	s.checkRoutes(mux)
 
 	// Système.
 	mux.HandleFunc("GET /systeme/journal", s.space(store.PermAudit, s.audit))

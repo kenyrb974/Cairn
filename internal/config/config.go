@@ -20,6 +20,7 @@ import (
 	"unicode"
 
 	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/gear"
 )
 
 type Source struct {
@@ -30,6 +31,7 @@ type Source struct {
 	// ClientTokenEnv names the variable with a client key (ptlc_, pacc_) of
 	// a panel administrator: Pterodactyl and Pelican only restart servers
 	// through their Client API. Optional; without it Cairn cannot restart.
+	// For ovh, the consumer key (identifier_env: the application key).
 	ClientTokenEnv string `json:"client_token_env,omitempty"`
 	// Account is the Cloudflare account id, needed to list tunnels.
 	Account string `json:"account,omitempty"`
@@ -50,6 +52,12 @@ type Source struct {
 	Tenant       string `json:"tenant,omitempty"`
 	HostLabel    string `json:"host_label,omitempty"`
 	ServiceLabel string `json:"service_label,omitempty"`
+
+	// Hosts lists the devices of redfish, ipmi and snmp sources, which have
+	// no url: see gear.Parse for a line. With SNMP v3, identifier_env holds
+	// the user, token_env the password that signs and client_token_env the
+	// one that encrypts.
+	Hosts []string `json:"hosts,omitempty"`
 
 	// Backup sources (see docs/BACKUPS.md).
 	Bucket     string `json:"bucket,omitempty"`     // s3
@@ -337,13 +345,17 @@ func (s *Source) Resolve(getenv func(string) string) error {
 			errs = append(errs, fmt.Errorf("source %q: guild and channels must be the numeric ids of the Discord server and of its ticket categories or channels", s.Name))
 		}
 	}
-	if err := checkURL(s.URL); err != nil {
+	if s.HasDevices() {
+		if _, err := gear.Parse(s.HostList()); err != nil {
+			errs = append(errs, fmt.Errorf("source %q: hosts: %w", s.Name, err))
+		}
+	} else if err := checkURL(s.URL); err != nil {
 		errs = append(errs, fmt.Errorf("source %q: %w", s.Name, err))
 	}
-	if s.Type == "loki" {
+	if s.OptionalSignIn() {
 		errs = append(errs, s.CheckLabels())
 		if s.TokenEnv == "" && s.IdentifierEnv == "" {
-			return errors.Join(errs...) // Loki itself has no sign-in
+			return errors.Join(errs...) // it has no sign-in of its own
 		}
 	}
 	if s.TokenEnv == "" {
@@ -354,13 +366,16 @@ func (s *Source) Resolve(getenv func(string) string) error {
 		errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.TokenEnv))
 	}
 	if s.ClientTokenEnv != "" {
-		if !s.CanRestart() {
-			errs = append(errs, fmt.Errorf("source %q: client_token_env is only for pterodactyl and pelican", s.Name))
+		if !s.TakesClientToken() && (s.Type != "snmp" || s.IdentifierEnv == "") {
+			errs = append(errs, fmt.Errorf("source %q: client_token_env is only for pterodactyl, pelican, ovh and SNMP v3", s.Name))
 		} else if s.ClientToken = getenv(s.ClientTokenEnv); s.ClientToken == "" {
 			errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.ClientTokenEnv))
 		}
 	}
-	if s.NeedsIdentifier() || s.Type == "loki" && s.IdentifierEnv != "" {
+	if s.NeedsClientToken() && s.ClientTokenEnv == "" {
+		errs = append(errs, fmt.Errorf("source %q: %s needs client_token_env", s.Name, s.Type))
+	}
+	if s.NeedsIdentifier() || (s.OptionalSignIn() || s.Type == "snmp") && s.IdentifierEnv != "" {
 		if s.IdentifierEnv == "" {
 			errs = append(errs, fmt.Errorf("source %q: %s needs identifier_env", s.Name, s.Type))
 		} else if s.Identifier = getenv(s.IdentifierEnv); s.Identifier == "" {
@@ -371,7 +386,27 @@ func (s *Source) Resolve(getenv func(string) string) error {
 }
 
 // NeedsIdentifier: this type signs in with two values, not one token.
-func (s *Source) NeedsIdentifier() bool { return s.Type == "whmcs" || s.Type == "s3" }
+func (s *Source) NeedsIdentifier() bool {
+	return slices.Contains([]string{"whmcs", "s3", "ovh", "redfish", "ipmi"}, s.Type)
+}
+
+// NeedsClientToken: this type signs in with a third value, the consumer key.
+func (s *Source) NeedsClientToken() bool { return s.Type == "ovh" }
+
+// TakesClientToken: ClientToken has a use for this type.
+func (s *Source) TakesClientToken() bool { return s.CanRestart() || s.NeedsClientToken() }
+
+// HasDevices: this type reads a list of devices instead of one address.
+func (s *Source) HasDevices() bool {
+	return s.Type == "redfish" || s.Type == "ipmi" || s.Type == "snmp"
+}
+
+// HostList is Hosts as gear.Parse reads it.
+func (s *Source) HostList() string { return strings.Join(s.Hosts, "\n") }
+
+// OptionalSignIn: this type has no sign-in of its own; a proxy in front of it
+// may ask for one.
+func (s *Source) OptionalSignIn() bool { return s.Type == "loki" || s.Type == "prometheus" }
 
 // ChannelIDs splits Channels.
 func (s *Source) ChannelIDs() []string {
@@ -391,7 +426,7 @@ func isSnowflake(id string) bool {
 
 var labelRe = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,99}$`)
 
-// CheckLabels validates what only a Loki source has.
+// CheckLabels validates what only Loki and Prometheus sources have.
 func (s *Source) CheckLabels() error {
 	var errs []error
 	for _, l := range []string{s.HostLabel, s.ServiceLabel} {

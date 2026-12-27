@@ -3,6 +3,7 @@
 <head>
 <title>{{t .Title}} · {{.Brand}}</title>
 {{template "head" .}}
+{{if .Unlock}}<script src="{{.App.Script}}" defer></script>{{end}}
 </head>
 <body class="login-body">
 <main class="login">

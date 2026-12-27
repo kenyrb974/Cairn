@@ -118,3 +118,31 @@
 </form>
 {{end}}
 {{end}}
+
+{{define "bars"}}
+<div class="chart-scroll"><svg class="chart chart-wide" viewBox="0 0 {{.C.W}} {{.C.H}}" role="img" aria-label="{{.Label}}">
+  {{$c := .C}}
+  {{range $c.Ticks}}<line class="grid-line" x1="{{$c.Left}}" x2="{{$c.W}}" y1="{{.Y}}" y2="{{.Y}}"/><text class="axis" x="{{$c.Left}}" dx="-8" y="{{.Y}}" dy="4" text-anchor="end">{{.Label}}</text>{{end}}
+  {{range $c.Slots}}
+  <g class="month">
+    <title>{{.Title}}</title>
+    <rect class="hit" x="{{.X}}" y="{{$c.Top}}" width="{{.W}}" height="{{$c.PlotH}}"/>
+    {{range .Bars}}<rect class="{{.Class}}" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="2"/>{{end}}
+    <text class="axis" x="{{.Mid}}" y="{{$c.LabelY}}" text-anchor="middle">{{.Label}}</text>
+  </g>
+  {{end}}
+  <line class="zero-line" x1="{{$c.Left}}" x2="{{$c.W}}" y1="{{$c.ZeroY}}" y2="{{$c.ZeroY}}"/>
+</svg></div>
+{{end}}
+
+{{define "trend"}}{{/* C: a trendChart; Label */}}
+{{$c := .C}}
+  <div class="chart-scroll"><svg class="chart chart-wide" viewBox="0 0 {{$c.W}} {{$c.H}}" role="img" aria-label="{{.Label}}">
+    {{range $c.Ticks}}<line class="grid-line" x1="{{$c.Left}}" x2="{{$c.W}}" y1="{{.Y}}" y2="{{.Y}}"/><text class="axis" x="{{$c.Left}}" dx="-8" y="{{.Y}}" dy="4" text-anchor="end">{{.Label}}</text>{{end}}
+    <line class="zero-line" x1="{{$c.Left}}" x2="{{$c.W}}" y1="{{$c.ZeroY}}" y2="{{$c.ZeroY}}"/>
+    {{range $c.Lines}}<polyline class="line line-{{.Class}}" points="{{.Points}}"/>{{end}}
+    {{range $s := $c.Slots}}<g class="month"><title>{{$s.Title}}</title><rect class="hit" x="{{$s.X}}" y="{{$c.Top}}" width="{{$s.W}}" height="{{$c.PlotH}}"/>{{range $s.Dots}}<circle class="dot-{{.Class}}" cx="{{$s.Mid}}" cy="{{.Y}}" r="3"/>{{end}}<text class="axis" x="{{$s.Mid}}" y="{{$c.LabelY}}" text-anchor="middle">{{$s.Label}}</text></g>{{end}}
+  </svg></div>
+{{end}}
+
+{{define "gauge"}}<span class="cap-head"><span class="small nowrap">{{.Label}}</span><span class="cap-pct tone-{{.Bar.Tone}}">{{.Pct}} %</span></span>{{template "bar" .Bar}}{{end}}

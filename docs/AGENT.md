@@ -6,11 +6,11 @@ rien d'autre à télécharger.
 
 ## Ce qu'il fait, et ne fait pas
 
-- Il lit `/proc`, `/sys` et la place des disques, puis envoie ses chiffres à la console chaque minute.
+- Il lit `/proc`, `/sys` et la place des disques, ou leurs équivalents de Windows, puis envoie ses chiffres à la console chaque minute.
 - Il n'ouvre aucun port et ne reçoit aucun ordre : la console ne lui répond rien.
 - Il n'a pas besoin d'être root, ni de `cairn.json`, ni de la base. Il ne connaît que l'adresse de la console et le jeton de sa machine.
 - Il refuse le HTTP simple, sauf vers sa propre machine, et vérifie toujours le certificat.
-- Linux seulement. Il occupe environ 25 Mo de mémoire.
+- Linux et Windows. Il occupe environ 25 Mo de mémoire.
 
 `cairn agent -print` montre exactement ce qui serait envoyé, sans rien envoyer.
 
@@ -35,6 +35,26 @@ Le service demande systemd 247 ou plus récent (Debian 11, Ubuntu 22.04). Il tou
 - **Console sous un chemin** : l'adresse le contient, par exemple `https://exemple.fr/admin`.
 - **Mise à jour** : remplace le programme, puis `systemctl restart cairn-agent`. Un agent d'une autre version continue de marcher ; la page le signale.
 - **Désinstallation** : révoque-le dans la console, puis `systemctl disable --now cairn-agent` et supprime `/etc/cairn-agent` et le service.
+
+## Sous Windows
+
+Copie `cairn.exe` sur la machine, ouvre PowerShell **en administrateur** dans son dossier, puis :
+
+```powershell
+.\cairn.exe agent -unit > agent.ps1
+powershell -ExecutionPolicy Bypass -File agent.ps1 -Url https://cairn.example.com   # demande le jeton
+Get-EventLog Application -Source CairnAgent -Newest 5                              # « first report sent »
+```
+
+Le script, que tu peux lire avant, copie le programme dans `C:\Program Files\Cairn Agent` et crée le service `CairnAgent`. Il tourne sous `LocalService`, un compte
+sans droits, privé des privilèges dont il n'a pas besoin. Seuls les administrateurs, le système et ce service lisent le jeton.
+
+- **Mesuré** : processeur, mémoire, réseau des vraies cartes, disques qui ont une lettre. Ni les disques amovibles ou réseau, ni ceux verrouillés par BitLocker.
+- **Pas mesuré** : températures, santé SMART, RAID et espaces de stockage. Windows les réserve aux administrateurs, ou ne les donne pas.
+- **Certificat d'une autorité privée** : ajoute `-CaFile ca.pem`.
+- **Mise à jour, ou nouvelle adresse** : relance le script avec le nouveau `cairn.exe`. Le jeton est gardé.
+- **Désinstallation** : révoque-le dans la console, puis relance le script avec `-Remove`.
+- La console doit être de la même version ou plus récente : une plus ancienne ignore les disques autres que celui du système.
 
 ## Ce qui est mesuré
 
@@ -91,6 +111,7 @@ Elles partent sur les canaux qui reçoivent « Machine saturée ou disque bient�
 
 - La santé des disques n'a été essayée qu'avec de fausses réponses de `smartctl`, et son service systemd vérifié par `systemd-analyze` sans être lancé.
 - Sous ZFS, seul l'état du pool est vu, pas les erreurs de lecture qu'il a déjà réparées. Derrière une carte RAID, `smartctl` ne trouve pas toujours les disques.
-- Pas de Windows, de consommation électrique, d'iLO, d'IPMI ni de SNMP.
+- Windows : installation, relevé, mise à jour et retrait essayés à chaque version sur un Windows Server jetable de GitHub. Pas sur Windows 10 ou 11.
+- Pas de consommation électrique, d'iLO, d'IPMI ni de SNMP.
 - Essayé pour de vrai : agent et console en HTTPS avec MongoDB, compte sans droits, service systemd 255 dans un conteneur Ubuntu 24.04.
   Les températures et ZFS n'ont été essayés qu'avec de fausses valeurs, faute de machine physique.

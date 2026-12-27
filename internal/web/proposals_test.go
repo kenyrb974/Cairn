@@ -15,6 +15,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
+	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
 // asking installs, without running it, an extension allowed to propose.
@@ -208,15 +209,15 @@ func TestActionsInAdvance(t *testing.T) {
 	if _, body := admin.get(page); !strings.Contains(body, `value="server.restart" checked`) {
 		t.Error("the choice is not shown")
 	}
-	if _, _, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeSuspend, Target: "clientxcms:main:101"}); err == nil || len(f.calls) != 0 {
+	if _, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeSuspend, Target: "clientxcms:main:101"}); err == nil || len(f.calls) != 0 {
 		t.Errorf("a suspension: %v", f.calls)
 	}
-	if _, _, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeRestart, Target: "pterodactyl:eu:11"}); err != nil || len(f.calls) != 1 {
+	if _, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeRestart, Target: "pterodactyl:eu:11"}); err != nil || len(f.calls) != 1 {
 		t.Errorf("restart: %v %v", err, f.calls)
 	} // Sent, but the server never comes back: not told as done.
 	f.stuck, f.started = true, map[string]time.Time{}
-	if state, note, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeRestart, Target: "pterodactyl:eu:11"}); err != nil || state != store.ProposalUnknown || note == "" {
-		t.Errorf("not seen: %s %q %v", state, note, err)
+	if out, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeRestart, Target: "pterodactyl:eu:11"}); err != nil || out.State != store.ProposalUnknown || out.Note == "" {
+		t.Errorf("not seen: %+v %v", out, err)
 	}
 
 	audit, _ := st.ListAudit(t.Context(), store.AuditFilter{Target: "pterodactyl:eu:11"})
@@ -257,5 +258,81 @@ func TestApprovedWork(t *testing.T) {
 	list, _ := st.Jobs(t.Context(), 10)
 	if len(list) != 1 || list[0].By != "ops" || list[0].Subject != "org.a.x/report/" || list[0].Args != `"<i>all"` {
 		t.Errorf("jobs: %+v", list)
+	}
+}
+
+// A backup is approved from the list, or allowed in advance. The extension
+// learns why one could not be made.
+func TestProposedBackup(t *testing.T) {
+	s, st, p, _, _, _ := moveServer(t)
+	s.Running = &extension.Supervisor{Store: st, Now: s.Now, Logf: t.Logf}
+	s.RegisterJobs()
+	asking(t, s, st)
+	h, err := s.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	compta, ops := &browser{t: t, h: h}, &browser{t: t, h: h}
+	compta.login("compta", testPassword)
+	ops.login("ops", testPassword)
+	const server = "pterodactyl:eu:11"
+	if err := st.AddProposal(t.Context(), store.Proposal{ID: "b1", Extension: "org.a.x", Action: store.ProposeBackup, Target: server, Title: "Veilleur", Reason: "r", State: store.ProposalOpen,
+		CreatedAt: s.Now(), ExpiresAt: s.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := compta.post(proposalsPath, proposalsPath+"/b1/approuver", url.Values{}); res.StatusCode != http.StatusNotFound || len(p.snaps) != 0 {
+		t.Errorf("without the right: %d", res.StatusCode)
+	}
+	if _, body := ops.get(proposalsPath); !strings.Contains(body, "Sauvegarder le serveur") || !strings.Contains(body, "/b1/approuver") {
+		t.Errorf("list: %s", body)
+	}
+	ops.post(proposalsPath, proposalsPath+"/b1/approuver", url.Values{})
+	ops.post(proposalsPath, proposalsPath+"/b1/approuver", url.Values{}) // not twice
+	var got store.Proposal
+	for range 500 {
+		if got, _ = st.ProposalByID(t.Context(), "b1"); got.State != store.ProposalOpen && got.State != store.ProposalRunning {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	p.mu.Lock()
+	made := len(p.snaps)
+	p.mu.Unlock()
+	if got.State != store.ProposalDone || got.DecidedBy != "ops" || got.Backup == "" || made != 1 {
+		t.Fatalf("approved: %+v, %d backups", got, made)
+	}
+	if audit, _ := st.ListAudit(t.Context(), store.AuditFilter{Target: server}); len(audit) < 3 || audit[0].Actor != "ops" || audit[0].Action != "backup.create" {
+		t.Errorf("audit: %+v", audit)
+	}
+
+	try := func(target string) extension.Outcome {
+		out, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeBackup, Target: target, Auto: true})
+		if (err == nil) != (out.State == store.ProposalDone) {
+			t.Errorf("%s: %+v, %v", target, out, err)
+		}
+		return out
+	}
+	if out := try(server); out.Backup == "" || out.Problem != "" {
+		t.Errorf("in advance: %+v", out)
+	}
+	p.full = true
+	if out := try(server); out.Problem != protocol.ProblemFull {
+		t.Errorf("full: %+v", out)
+	}
+	p.full, p.busy = false, true
+	if out := try(server); out.Problem != protocol.ProblemBusy {
+		t.Errorf("busy: %+v", out)
+	}
+	p.busy = false
+	release, err := s.Keys.Take(t.Context(), server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := try(server); out.Problem != protocol.ProblemBusy {
+		t.Errorf("in use: %+v", out)
+	}
+	release()
+	if len(p.snaps) != 2 {
+		t.Errorf("%d backups, want 2", len(p.snaps))
 	}
 }

@@ -13,12 +13,17 @@
     {{with $d.DeletedBy}}<div><dt>Supprimée par</dt><dd>{{print .}}</dd></div>{{end}}
   </dl>
   {{if eq $state "ready"}}
+  {{if $d.Dumps}}<div class="table-wrap"><table class="table">
+    <thead><tr><th>Base de données</th><th>Dans l'archive</th><th class="num">Tables</th><th class="num">Lignes</th></tr></thead>
+    <tbody>{{range $d.Dumps}}<tr><td class="mono">{{print .Name}}</td><td class="wrap">{{if .Problem}}<span class="badge badge-bad">Non</span><span class="sub">{{print .Problem}}</span>{{else}}<span class="badge badge-ok">Oui</span>{{with .Left}}<span class="sub">{{print .}}</span>{{end}}{{end}}</td><td class="num">{{num .Tables}}</td><td class="num">{{.Rows}}</td></tr>{{end}}</tbody>
+  </table></div>{{end}}
   {{with $d.Databases}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Bases de données à exporter toi-même : {{.}}</div></div>{{end}}
   {{if $write}}<div class="toolbar"><a class="btn" href="/infra/transferts/exports/{{pathEsc $d.ID}}/archive">{{icon "archive"}}Télécharger l'archive</a></div>
   {{with $d.Sum}}<p class="hint">{{icon "check"}}<span>Un téléchargement coupé reprend où il s'est arrêté. Somme SHA-256 du fichier : <code class="mono wrap">{{print .}}</code></span></p>{{end}}
   <p class="hint">{{icon "lock"}}L'archive n'est pas chiffrée et peut contenir des mots de passe, dans les fichiers de réglage du jeu : ne la donne qu'au client à qui est ce serveur.</p>{{end}}
   {{end}}
 </section>
+{{if and $d.Folder (ne $state "deleted") (or (not $d.Job) (not $d.Job.Open))}}<div class="banner banner-warn">{{icon "alert"}}<div>Des fichiers de bases de données sont encore sur le serveur, dans <code class="mono">{{print $d.Folder}}</code>. Reprendre l'opération ou supprimer l'archive les retire.</div></div>{{end}}
 {{with $d.Job}}
 <section class="card flush">
   <header class="card-head"><h2>Étapes</h2><a href="/operations/{{pathEsc .ID}}">Suivre, arrêter ou reprendre l'opération</a></header>

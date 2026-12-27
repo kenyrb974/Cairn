@@ -70,6 +70,7 @@ type securityData struct {
 	Logins, Refused []loginRow // newest first
 	Password        bool
 	Factor          bool
+	Passkeys        int // that open the account by themselves
 }
 
 // rowID names a session in a page, without what the database finds it by.
@@ -84,6 +85,8 @@ func (s *Server) how(r *http.Request, set tenant.Settings, how, provider string)
 		return s.say(lang, m("Mot de passe"))
 	case tenant.LoginCode:
 		return s.say(lang, m("Mot de passe et code"))
+	case tenant.LoginPasskey:
+		return s.say(lang, m("Face ID, empreinte ou code du téléphone"))
 	}
 	for _, p := range set.Providers {
 		if p.Key() == provider {
@@ -104,11 +107,17 @@ func (s *Server) security(w http.ResponseWriter, r *http.Request, v *visit) {
 		return
 	}
 	d := securityData{Password: v.acc.PasswordHash != "", Factor: v.acc.HasTOTP()}
+	if v.set.App {
+		d.Passkeys = len(v.acc.Passkeys)
+	}
 	current := tenant.Hash(v.sess.id)
 	for _, x := range open {
 		how := tenant.LoginPassword
 		if x.Provider != "" {
 			how = tenant.LoginExternal
+		}
+		if x.How == tenant.LoginPasskey {
+			how = x.How
 		}
 		d.Sessions = append(d.Sessions, sessionRow{x, rowID(x.Hash), s.how(r, v.set, how, x.Provider), x.Hash == current})
 	}
@@ -148,7 +157,10 @@ func (s *Server) sessionEnd(w http.ResponseWriter, r *http.Request, v *visit) {
 		which = func(x tenant.Session) bool { return x.Hash != current }
 	}
 	err := s.audited(r, v.acc.ID, "client.session.end", "client:"+v.acc.ID, detail, func(ctx context.Context) error {
-		return s.sessions.close(ctx, v.acc.ID, which)
+		if err := s.sessions.close(ctx, v.acc.ID, which); err != nil || id != "" {
+			return err
+		}
+		return s.dropPasskeys(ctx, v.acc, passkeyOf(r, v.acc.ID)) // they would open again by themselves
 	})
 	s.after(w, r, v, "/securite", done, err)
 }

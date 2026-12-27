@@ -29,6 +29,8 @@ type Transfer struct {
 	EveryVariable bool     `json:"every_variable,omitempty" bson:"every_variable,omitempty"`
 	Schedules     bool     `json:"schedules,omitempty" bson:"schedules,omitempty"`
 	Databases     []string `json:"databases,omitempty" bson:"databases,omitempty"` // of the source, by name
+	// Postgres is a database copied into an empty one a person gave.
+	Postgres *TransferPostgres `json:"postgres,omitempty" bson:"postgres,omitempty"`
 	// Skip is what is not copied: transfer.Skip. Rate is a limit in megabytes a
 	// second, 0 without one. StartAt: not before that.
 	Skip    []string        `json:"skip,omitempty" bson:"skip,omitempty"`
@@ -52,6 +54,14 @@ type Transfer struct {
 	Writing   bool       `json:"writing,omitempty" bson:"writing,omitempty"`
 	DecidedBy string     `json:"decided_by,omitempty" bson:"decided_by,omitempty"`
 	DecidedAt *time.Time `json:"decided_at,omitempty" bson:"decided_at,omitempty"`
+}
+
+// TransferPostgres says where a copy of PostgreSQL is. How to enter is in
+// Access.
+type TransferPostgres struct {
+	TransferDatabase `bson:",inline"`
+	Started          bool `json:"started,omitempty" bson:"started,omitempty"` // the target may hold it
+	Done             bool `json:"done,omitempty" bson:"done,omitempty"`
 }
 
 // Setup: something is carried besides the files.

@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"cmp"
 	"context"
 	"encoding/pem"
 	"net"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/gear"
 	"github.com/kenyrb974/cairn/internal/httpx"
 	"github.com/kenyrb974/cairn/internal/store"
 )
@@ -22,7 +24,7 @@ const CloudflareAPI = "https://api.cloudflare.com/client/v4"
 // SourceTypes can be set in the console. A "dir" source only among the
 // folders of CAIRN_BACKUP_DIRS: an account of the console must not list any
 // folder of the machine.
-var SourceTypes = []string{"clientxcms", "whmcs", "pterodactyl", "pelican", "proxmox", "cloudflare", "discord", "loki",
+var SourceTypes = []string{"clientxcms", "whmcs", "pterodactyl", "pelican", "proxmox", "cloudflare", "ovh", "powerdns", "discord", "loki", "prometheus", "redfish", "ipmi", "snmp",
 	"pterodactyl-backups", "pelican-backups", "proxmox-backups", "pbs", "s3", "gdrive", "dir"}
 
 // fixedURL: these services have one address, the form does not ask for it.
@@ -82,7 +84,7 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 			in.URL = old.URL // another address can only come from cairn.json
 		}
 	}
-	if in.Type == "dir" {
+	if in.Type == "dir" || in.HasDevices() {
 		in.URL = ""
 	} else if err := checkAddress(in.URL); err != nil {
 		return none, err
@@ -119,18 +121,27 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 
 	in.Token, in.Identifier = strings.TrimSpace(in.Token), strings.TrimSpace(in.Identifier)
 	in.ClientToken = strings.TrimSpace(in.ClientToken)
-	if in.Type == "loki" {
-		if err := keepLoki(&in, old, exists); err != nil {
+	if in.HasDevices() {
+		if err := keepDevices(&in, old, exists); err != nil {
 			return none, err
 		}
 		sec := sourceSecrets(in)
 		nameSecrets(&in, sec)
 		return in, in.Resolve(sec.get)
 	}
-	if !in.CanRestart() {
+	in.Hosts = nil
+	if in.OptionalSignIn() {
+		if err := keepOptional(&in, old, exists); err != nil {
+			return none, err
+		}
+		sec := sourceSecrets(in)
+		nameSecrets(&in, sec)
+		return in, in.Resolve(sec.get)
+	}
+	if !in.TakesClientToken() {
 		in.ClientToken = ""
 	}
-	keep := in.Token == "" || in.NeedsIdentifier() && in.Identifier == "" || in.ClientToken == "" && old.ClientToken != ""
+	keep := in.Token == "" || in.NeedsIdentifier() && in.Identifier == "" || in.ClientToken == "" && (old.ClientToken != "" || in.NeedsClientToken())
 	if keep {
 		if !exists || old.Token == "" {
 			return none, ErrSecret
@@ -155,7 +166,7 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 	} else if !printable(in.Token) || !printable(in.Identifier) || !printable(in.ClientToken) {
 		return none, ErrSecretChars
 	}
-	if in.NeedsIdentifier() && in.Identifier == "" {
+	if in.NeedsIdentifier() && in.Identifier == "" || in.NeedsClientToken() && in.ClientToken == "" {
 		return none, ErrSecret
 	}
 	switch in.Type {
@@ -176,9 +187,9 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 	return in, nil
 }
 
-// keepLoki completes the form of a Loki, whose sign-in is optional, with
+// keepOptional completes the form of a source whose sign-in is optional, with
 // what is stored. A stored secret only goes to the address it was typed for.
-func keepLoki(in *config.Source, old Source, exists bool) error {
+func keepOptional(in *config.Source, old Source, exists bool) error {
 	in.Tenant, in.HostLabel, in.ServiceLabel = strings.TrimSpace(in.Tenant), strings.TrimSpace(in.HostLabel), strings.TrimSpace(in.ServiceLabel)
 	if !printable(in.Token) || !printable(in.Identifier) {
 		return ErrSecretChars
@@ -201,6 +212,40 @@ func keepLoki(in *config.Source, old Source, exists bool) error {
 	return nil
 }
 
+// keepDevices completes the form of a list of devices with what is stored. A
+// stored secret never goes to a device it was not typed for: a new line asks
+// for it again.
+func keepDevices(in *config.Source, old Source, exists bool) error {
+	list, err := gear.Parse(in.HostList())
+	if err != nil {
+		return ErrDevices
+	}
+	if !printable(in.Token) || !printable(in.Identifier) || !printable(in.ClientToken) {
+		return ErrSecretChars
+	}
+	if exists && (in.Token == "" || in.Identifier == "" || in.ClientToken == "") {
+		if known, err := gear.Parse(old.HostList()); in.Token == "" && (err != nil || slices.ContainsFunc(list, func(d gear.Device) bool {
+			return !slices.ContainsFunc(known, func(k gear.Device) bool { return k.Host == d.Host && k.Pin == d.Pin })
+		})) {
+			return ErrSecretAgain
+		}
+		in.Identifier = cmp.Or(in.Identifier, old.Identifier)
+		if in.Token == "" { // a new one may come without the other
+			in.Token, in.ClientToken = old.Token, cmp.Or(in.ClientToken, old.ClientToken)
+		}
+	}
+	if in.Type != "snmp" || in.Identifier == "" {
+		in.ClientToken = ""
+	}
+	if in.Token == "" || in.NeedsIdentifier() && in.Identifier == "" {
+		return ErrSecret
+	}
+	if in.Type == "snmp" && in.Identifier != "" && (len(in.Token) < 8 || in.ClientToken != "" && len(in.ClientToken) < 8) {
+		return ErrSNMPShort
+	}
+	return nil
+}
+
 // SaveSource stores a source returned by PrepareSource.
 func (m *Manager) SaveSource(ctx context.Context, src config.Source, version int, by string) error {
 	return m.save(ctx, SourceKey(src.Name), storedSource(src), sourceSecrets(src), version, by)
@@ -209,7 +254,7 @@ func (m *Manager) SaveSource(ctx context.Context, src config.Source, version int
 // nameSecrets makes Resolve read the secrets of a setting.
 func nameSecrets(s *config.Source, sec secrets) {
 	s.TokenEnv, s.IdentifierEnv, s.ClientTokenEnv = "token", "identifier", ""
-	if s.Type == "loki" { // each is optional
+	if s.OptionalSignIn() || s.Type == "snmp" { // each is optional
 		if sec["token"] == "" {
 			s.TokenEnv = ""
 		}
@@ -232,7 +277,7 @@ func sourceSecrets(s config.Source) secrets {
 	if s.Type == "dir" {
 		return nil
 	}
-	if s.Token == "" { // a Loki without sign-in
+	if s.Token == "" { // without sign-in
 		return nil
 	}
 	out := secrets{"token": s.Token}

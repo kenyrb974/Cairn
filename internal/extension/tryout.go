@@ -38,7 +38,7 @@ type Tryout struct {
 
 // TryStep is one thing that was asked.
 type TryStep struct {
-	Kind string         `json:"kind"` // page, widget, portal, collect, task
+	Kind string         `json:"kind"` // page, widget, portal, collect, invoices, task
 	Name string         `json:"name,omitempty"`
 	View *protocol.View `json:"view,omitempty"`
 	Note string         `json:"note,omitempty"`
@@ -229,6 +229,10 @@ func (t Tryout) steps(ctx context.Context, sup *Supervisor, ses *session, inv *c
 		}
 		add("collect", "", nil, note, err)
 	}
+	if ses.can(PermInvoices) {
+		note, err := invoicesNote(ctx, sup, id)
+		add("invoices", "", nil, note, err)
+	}
 	for _, task := range m.Tasks {
 		c, cancel := context.WithTimeout(ctx, taskTimeout)
 		add("task", task.Name, nil, "", ses.conn.call(c, protocol.MethodTask, protocol.TaskParams{Name: task.Name}, nil))
@@ -252,6 +256,16 @@ func collectedNote(ctx context.Context, s *Supervisor, id string) (string, error
 		p.Customers, p.Services = append(p.Customers, got.Customers...), append(p.Services, got.Services...)
 	}
 	return fmt.Sprintf("%d serveur(s), %d machine(s), %d sauvegarde(s), %d domaine(s), %d client(s), %d service(s)", len(p.Servers), len(p.Nodes), len(p.Backups), len(p.Zones), len(p.Customers), len(p.Services)), nil
+}
+
+func invoicesNote(ctx context.Context, s *Supervisor, id string) (string, error) {
+	b := &books{connector{s, id, PermInvoices, PermBilling}}
+	paid, err := b.Payments(ctx, time.Time{})
+	if err != nil {
+		return "", err
+	}
+	open, err := b.Unpaid(ctx, time.UTC)
+	return fmt.Sprintf("%d paiement(s), %d facture(s) à payer", len(paid), len(open)), err
 }
 
 // tryAlerts keeps the alerts instead of sending them.

@@ -77,7 +77,9 @@ func TestEvaluateWithNotices(t *testing.T) {
 	cs := []Component{{ID: "a", Target: "manual"}, {ID: "b", Target: "source:dead"}}
 	end := t0.Add(time.Hour)
 	incident := Notice{Kind: KindIncident, Impact: Degraded, Components: []string{"a", "b"}, StartsAt: t0}
-	eval := func(at time.Time, ns ...Notice) map[string]State { return Evaluate(cs, ns, inventory(), at, time.Hour) }
+	eval := func(at time.Time, ns ...Notice) map[string]State {
+		return Evaluate(cs, ns, inventory(), nil, at, time.Hour)
+	}
 	if got := eval(t0, incident); got["a"] != Degraded || got["b"] != Down {
 		t.Errorf("an incident only makes things worse: %v", got)
 	}

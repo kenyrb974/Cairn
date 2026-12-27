@@ -76,6 +76,7 @@ type Server struct {
 	sessions sessions
 	flows    flows
 	factors  factors
+	asked    asked
 	posting  chan struct{}   // e-mails on their way
 	resets   *webkit.Limiter // forgotten passwords, per address
 	invites  *webkit.Limiter // invitations by e-mail, per account
@@ -142,6 +143,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /connexion", s.open(s.loginPage))
 	mux.HandleFunc("POST /connexion", s.open(s.login))
 	mux.HandleFunc("POST /connexion/code", s.open(s.loginCode))
+	mux.HandleFunc("POST "+unlockPath, s.open(s.unlockOpen))
 	mux.HandleFunc("POST /deconnexion", s.open(s.logout))
 	mux.HandleFunc("GET /langue/{lang}", s.setLang)
 	mux.HandleFunc("GET /affichage/{mode}", s.setMode)
@@ -170,6 +172,9 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /sauvegardes/{id}", s.member(tenant.SecBackupMake, s.backupMake))
 	mux.HandleFunc("GET /sauvegardes/{id}/{backup}", s.member(tenant.SecBackups, s.backupPage))
 	mux.HandleFunc("POST /sauvegardes/{id}/{backup}/restaurer", s.member(tenant.SecBackupRestore, s.backupAct(tenant.ActionRestore)))
+	mux.HandleFunc("GET /sauvegardes/{id}/export", s.member(tenant.SecBackupDownload, s.exportPage))
+	mux.HandleFunc("POST /sauvegardes/{id}/export", s.member(tenant.SecBackupDownload, s.exportAct))
+	mux.HandleFunc("POST /sauvegardes/{id}/export/telecharger", s.member(tenant.SecBackupDownload, s.exportFetch))
 	mux.HandleFunc("POST /sauvegardes/{id}/{backup}/telecharger", s.member(tenant.SecBackupDownload, s.backupAct(tenant.ActionDownload)))
 	mux.HandleFunc("POST /sauvegardes/{id}/{backup}/demander", s.member(ownerOnly, s.backupAsk))
 	mux.HandleFunc("GET /protections", s.member(tenant.SecProtections, s.protections))
@@ -201,6 +206,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST "+appPath+"/choix", s.member("", s.pushChoice))
 	mux.HandleFunc("POST "+appPath+"/essai", s.member("", s.deviceTry))
 	mux.HandleFunc("POST "+appPath+"/retirer", s.member("", s.deviceRemove))
+	mux.HandleFunc("POST "+passkeyPath, s.member("", s.passkeyAdd))
+	mux.HandleFunc("POST "+passkeyPath+"/retirer", s.member("", s.passkeyRemove))
 	mux.HandleFunc("GET /compte", s.member("", s.account))
 	mux.HandleFunc("POST /compte/mot-de-passe", s.member("", s.changePassword))
 	mux.HandleFunc("POST /compte/mail", s.member("", s.mailChoice))
@@ -603,7 +610,8 @@ type barePage struct {
 	Name        string
 	CSRF        string // set when signed in
 	Providers   []tenant.Provider
-	Mails       bool // a forgotten password can be changed by e-mail
+	Unlock      *unlock // this phone may open its account by itself
+	Mails       bool    // a forgotten password can be changed by e-mail
 
 	Brand, Support, Version, Path string
 	look

@@ -71,7 +71,7 @@ func TestIsolationSweep(t *testing.T) {
 	set, err := b.st.PortalSettings(ctx)
 	b.must(err)
 	set.Requests, set.Handovers, set.Restart, set.UsageAlerts, set.Incidents, set.BackupRequests = true, true, true, true, true, true
-	set.BackupMake, set.BackupRestore, set.BackupDownload = true, true, true
+	set.BackupMake, set.BackupRestore, set.BackupDownload, set.Export = true, true, true, true
 	set.App = true
 	b.must(b.st.SavePortalSettings(ctx, set))
 	inv := inventory(b.now())
@@ -148,6 +148,10 @@ func TestIsolationSweep(t *testing.T) {
 	for _, p := range []string{"/restaurer", "/telecharger"} {
 		owned["POST /sauvegardes/"+serviceID("100")+"/"+backup+p] = true
 	}
+	for _, a := range []string{"GET ", "POST "} {
+		owned[a+"/sauvegardes/"+serviceID("100")+"/export"] = true
+	}
+	owned["POST /sauvegardes/"+serviceID("100")+"/export/telecharger"] = true
 	owned["POST /cessions/"+handoverOf(t, b)+"/confirmer"] = true
 	owned["POST /services/"+serviceID("100")+"/redemarrer"] = true
 

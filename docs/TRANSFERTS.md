@@ -69,6 +69,19 @@ Pour chaque base cochée, Cairn en fait créer une nouvelle par le panel, copie 
 - Revenir en arrière supprime les bases que la copie a créées, et rien d'autre. Si deux panels partagent un serveur MySQL, une base du même nom peut déjà s'y trouver : le panel la rend sans le dire. Cairn regarde donc si elle est vide avant d'écrire ; sinon il n'y touche pas, ne la supprime pas et le signale.
 - Si Cairn est coupé en pleine copie, la reprise supprime la base inachevée et la refait.
 - La vitesse maximale vaut aussi pour la lecture des bases.
+- MySQL et MariaDB n'ont pas tous les mêmes règles de classement des textes. Celle que l'arrivée ne connaît pas est remplacée par la plus proche, et la page le dit.
+
+## Base PostgreSQL
+
+Dans le formulaire d'une copie ou d'un import, sous « Copier une base PostgreSQL ». Aucun panel relié à Cairn n'en crée : tu prépares la base d'arrivée, **vide**, avec un compte qui en est propriétaire, et tu donnes les deux accès (`postgres://compte@serveur:5432/base`). Une base par transfert.
+
+- Cairn copie schémas, types, séquences, tables, clés, index, vues, fonctions et déclencheurs, puis relit et compare chaque ligne. Tout se fait en une seule fois : si la copie échoue ou est coupée, la base d'arrivée reste vide.
+- Il refuse un compte d'arrivée administrateur du serveur : ce que contient la base de départ pourrait alors en sortir.
+- Il faut PostgreSQL 12 ou plus récent des deux côtés. Une extension PostgreSQL absente à l'arrivée est listée, et la copie échoue si une table en a besoin.
+- Une table découpée en partitions, ou qui hérite d'une autre, arrête la copie de la base. Agrégats, opérateurs, règles, accès par ligne et objets volumineux sont listés « À refaire à la main ». Les droits donnés à d'autres comptes et les commentaires ne sont pas repris.
+- Les mots de passe sont chiffrés et effacés à ta décision. Au départ d'un import, l'adresse doit être publique ; celle d'arrivée peut être sur ton réseau.
+- Revenir en arrière **ne vide pas** cette base : Cairn ne l'a pas créée. La page te le rappelle.
+- Un client peut décrire sa base dans sa demande d'import ; tu donnes alors seulement la base d'arrivée.
 
 ## Relier le service
 
@@ -100,12 +113,21 @@ Il faut une clé Application qui peut **écrire** les serveurs, comme pour suspe
 
 ## Ce que Cairn ne fait pas
 
-- Copier les bases PostgreSQL ou MongoDB : aucun panel relié à Cairn ne sait en créer. Une base installée dans les fichiers du serveur, comme SQLite, est copiée avec eux.
+- Copier une base MongoDB. Une base installée dans les fichiers du serveur, comme SQLite, est copiée avec eux.
 - Changer les réglages des plugins : le nouveau nom et le nouveau mot de passe d'une base copiée sont à y écrire toi-même.
-- Copier les bases d'un serveur importé d'un autre hébergeur : Cairn dit combien il y en a ; exporte-les depuis phpMyAdmin ou avec `mysqldump`.
+- Copier une base d'un autre hébergeur qui n'est pas ouverte depuis Internet : elle est listée à la fin ; exporte-la depuis phpMyAdmin ou avec `mysqldump`.
 - Copier les ports, la commande de démarrage ou l'image Docker vers un serveur qui existe déjà : c'est le panel qui les lui donne.
 - Supprimer l'ancien serveur : c'est à toi.
 - Envoyer un fichier qui, compressé, dépasse la limite d'envoi du node (« Upload Size ») : augmente-la.
+
+## Serveurs de plusieurs dizaines de Go
+
+- **Place sur les nodes.** Au départ, celle d'une sauvegarde du serveur. À l'arrivée, celle des fichiers, de la sauvegarde d'avant, puis d'une sauvegarde de contrôle, supprimée à la fin.
+- **Place sur la machine de Cairn** : 512 Mo dans son dossier temporaire, quelle que soit la taille du serveur. Un fichier plus gros part seul, et demande au plus sa propre taille.
+- **« Upload Size » du node d'arrivée** : elle doit dépasser le plus gros fichier une fois compressé. Vérifie-la avant : ce refus n'arrive qu'au moment du fichier.
+- **Réseau coupé** : Cairn redemande la sauvegarde et continue où il en était, plusieurs fois si besoin. Un node renvoie tout depuis le début, et Cairn laisse passer ce qu'il a déjà lu ; un stockage S3 repart au bon endroit. Un envoi coupé est renvoyé, par morceaux de 512 Mo au plus. Une source lue par SFTP ou une archive ne reprend pas seule : c'est l'opération qui se reprend.
+- **Cairn arrêté en pleine copie** : à la reprise, au-delà de 5 Go, il regarde d'abord ce qui est arrivé et n'envoie que le reste. En dessous, il renvoie tout.
+- Une étape a 24 heures au plus.
 
 ## Changer les domaines
 
@@ -115,9 +137,12 @@ Une fois la copie gardée, « Voir et changer les domaines » montre les enregis
 - **SRV** (`_minecraft._tcp…`) : quand l'adresse et le port sont ceux de l'ancien serveur. Priorité et poids sont gardés. Si son nom ne mène pas à la nouvelle machine, Cairn prend le nom de celle-ci.
 - La nouvelle adresse n'est choisie d'avance que si elle est sûre. Rien n'est écrit avant ta confirmation, et Cairn relit l'enregistrement juste avant : s'il a changé, il n'y touche pas.
 - « Remettre les domaines » les ramène à l'ancien serveur.
-- Le jeton Cloudflare doit avoir le droit `DNS Edit` sur ces zones. Avec `DNS Read`, rien ne peut changer.
+- Les domaines gérés chez **Cloudflare**, chez **OVHcloud** et sur un serveur **PowerDNS** peuvent changer. La clé doit pouvoir écrire ; avec une clé en lecture, Cairn montre les domaines mais n'y touche pas.
+  - Cloudflare : droit `DNS Edit` sur ces zones.
+  - OVHcloud : `PUT` sur `/domain/zone/*/record/*` et `POST` sur `/domain/zone/*/refresh`, en plus de la lecture. Si l'enregistrement est écrit mais que la zone n'a pas pu être publiée, recommence : Cairn finit sans rien écrire deux fois.
+  - PowerDNS : la clé de l'API peut tout. Sur une zone copiée d'un autre serveur (« Slave »), Cairn refuse : branche le serveur principal.
 
-Pas pris en charge : CNAME, tunnels, DNS hors de Cloudflare, serveur importé d'un autre hébergeur (Cairn ne connaît pas son ancienne adresse).
+Pas pris en charge : CNAME, tunnels, les autres DNS, serveur importé d'un autre hébergeur (Cairn ne connaît pas son ancienne adresse).
 
 ## Importer depuis un autre hébergeur
 
@@ -130,6 +155,14 @@ Pas pris en charge : CNAME, tunnels, DNS hors de Cloudflare, serveur importé d'
   - Arrête d'abord le serveur là-bas : sans panel, Cairn ne peut ni l'arrêter ni en faire une sauvegarde. Un fichier qui change pendant la lecture arrête la copie, ou fait échouer la comparaison.
   - Chaque fichier est relu une deuxième fois pour la comparaison : compte deux lectures complètes.
   - La clé SSH se colle en entier, au format OpenSSH ou PEM. Si elle a une phrase secrète, écris-la à la place du mot de passe. Une clé PuTTY (`.ppk`) s'exporte d'abord au format OpenSSH, avec PuTTYgen.
+
+**Ses bases MySQL et MariaDB** suivent aussi, chacune dans une nouvelle base du serveur de destination, relue et comparée ligne par ligne :
+
+- Celles que donne son panel Pterodactyl ou Pelican, si la case est cochée. La clé doit pouvoir lire les bases et leur mot de passe.
+- Trois autres au plus, décrites par toi ou par le client : `mysql://compte@serveur:3306/base` et le mot de passe. Cairn essaie d'y entrer avant de commencer.
+- Chacune doit être joignable depuis Internet. Beaucoup d'hébergeurs ne l'ouvrent pas : demande-leur un accès distant pour l'adresse de Cairn. Une adresse privée est toujours refusée.
+- La connexion est chiffrée si ce serveur le propose, sans vérifier son certificat. Change le mot de passe de l'ancienne base ensuite, ou supprime son compte.
+- La nouvelle base accepte les connexions de partout (`%`) : l'ancienne règle désigne souvent une machine de l'autre hébergeur. Resserre-la sur le panel si besoin.
 
 La clé et l'adresse sont chiffrées avec `cairn.key`, jamais réaffichées, et effacées quand le transfert est gardé ou annulé. Supprime ensuite la clé chez l'autre hébergeur.
 Cairn ne joint que des adresses publiques, sans passer par un proxy. Un ancien serveur dans ton propre réseau s'ajoute comme une source, puis se copie normalement.
@@ -145,9 +178,23 @@ Pas de FTP : ni le mot de passe ni les fichiers n'y sont chiffrés. Fais une arc
 4. Tu la supprimes, ou Cairn le fait à la date choisie au départ : 1, 7 ou 30 jours après qu'elle est prête. Sans date, **elle ne se supprime pas toute seule** et occupe la place d'une sauvegarde. La suppression prévue se voit dans **Opérations**, où tu peux l'arrêter.
 
 - L'archive n'est pas chiffrée et peut contenir des mots de passe. Il faut le droit d'agir sur l'infrastructure, et chaque téléchargement est dans l'historique.
-- Les bases de données, le démarrage, les ports et les tâches du panel n'y sont pas.
+- **Bases de données MySQL et MariaDB** : coche « Ajouter les bases de données ». Cairn les écrit en SQL dans un dossier `cairn-bases-…` du serveur, fait l'archive, puis retire ce dossier. C'est le seul moment où un export écrit sur le serveur, et rien d'autre n'y change.
+  - Cairn doit pouvoir joindre leur serveur, [comme pour une copie](#bases-de-données-mysql-et-mariadb). Une base qu'il ne peut pas lire est listée avec la raison, sans arrêter l'export.
+  - Le disque du serveur doit avoir la place de les recevoir, compressées.
+  - `LISEZMOI.txt`, dans ce dossier, donne la commande pour les remettre : `gunzip -c NOM/*.sql.gz | mysql …`.
+  - Un export arrêté en route laisse le dossier : la page le dit, et reprendre l'opération ou supprimer l'archive le retire.
+- Le démarrage, les ports et les tâches du panel n'y sont pas.
 - Un téléchargement a douze heures. Coupé, il reprend où il s'était arrêté : Cairn relit alors le début de l'archive chez le panel sans te le renvoyer. La page donne la somme SHA-256 du fichier, pour vérifier ce que tu as reçu. Une archive faite avant cette version se recommence du début. Un proxy devant Cairn peut avoir une limite plus courte.
 - Une archive à la fois par serveur.
+
+### Par le client lui-même
+
+Coche « Laisser les titulaires exporter tout leur serveur » dans **Réglages > Espace client** (décoché au départ ; il faut aussi les laisser télécharger leurs sauvegardes).
+Le titulaire trouve alors « Exporter tout le serveur » dans « Mes sauvegardes » : fichiers et bases de données dans une seule archive, sans passer par l'équipe.
+
+- L'export est le même que le tien, et apparaît dans **Transferts** au nom de `client:…`. Il est supprimé après sept jours, ce que la page annonce au client.
+- Le lien de téléchargement vient du panel et marche quatre minutes ; le client en redemande un autant de fois qu'il veut. L'archive rejoint aussi la liste de ses sauvegardes : un collaborateur qui peut les télécharger peut la prendre.
+- Le client lit s'il manque des bases. Si l'export échoue, Cairn retire ce qu'il a écrit, et l'équipe reçoit l'alerte habituelle.
 
 ## Quand un client le demande
 
@@ -168,9 +215,10 @@ Avec Pterodactyl 1.15.3 et Wings 1.13.6, deux nodes, 409 fichiers et 189 Mo : co
 deuxième copie qui n'envoie que ce qui a changé.
 Avec le même panel, un node, 206 fichiers et 251 Mo : variables et tâches reprises, puis remises comme avant, puis gardées et activées ; service relié, et le client voit le nouveau serveur.
 Le même jour, 207 fichiers et 269 Mo : départ une minute plus tard, vitesse limitée à 4 puis à 40 Mo/s, temps restant, dossiers laissés de côté, bilan.
-Domaines : dans la console, avec un faux Cloudflare ; pas avec un vrai compte.
+Domaines : dans la console, avec un faux Cloudflare ; pas avec un vrai compte. PowerDNS : lecture, changement et retour en arrière sur un vrai serveur 4.9. OVHcloud : tests automatiques seulement, écrits d'après la documentation de son API ; pas avec un vrai compte.
 Seulement avec des tests automatiques : l'alerte, les réglages lus chez un autre hébergeur.
-Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : 209 fichiers et 274 Mo, téléchargement coupé puis repris, même somme, suppression à la date (avancée pour l'essai). SFTP : 209 fichiers et 274 Mo lus par le vrai SFTP de Wings, identiques à l'arrivée ; empreinte et mauvais mot de passe compris. Pour cet essai, le refus des adresses privées était levé. Pas encore essayé : le panel ou le SFTP d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
+Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : 209 fichiers et 274 Mo, téléchargement coupé puis repris, même somme, suppression à la date (avancée pour l'essai). SFTP : 209 fichiers et 274 Mo lus par le vrai SFTP de Wings, identiques à l'arrivée ; empreinte et mauvais mot de passe compris. Pour cet essai, le refus des adresses privées était levé. Pas encore essayé : le panel ou le SFTP d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, la reprise d'une lecture sur un vrai S3.
+Gros serveur, avec Pterodactyl et Wings 1.13.6, un node, tout sur la même machine : 40 025 fichiers et 21 Go, dont un de 900 Mo et quatre de 3 Go qui se compressent bien. Copie en 1 min 30, contrôle en 1 min, tous les fichiers identiques, retour en arrière en 10 s ; 42 Mo de mémoire pour Cairn. Le même, Wings tué net en pleine copie puis relancé : la copie finit seule, tous les fichiers identiques. Pas encore essayé entre deux machines reliées par Internet, où c'est le réseau qui décide du temps.
 
 ## Ajouter un autre système
 

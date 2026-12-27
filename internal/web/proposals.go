@@ -9,14 +9,17 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/action"
+	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
 // Actions proposed by extensions and automations. Approving is running the ordinary action
 // from its ordinary page: same rights, plan read again, identifier typed,
 // audit log. The proposal only leads there. A long work of the extension
-// itself touches nothing of Cairn: it is approved from the list.
+// itself touches nothing of Cairn, and a backup changes nothing on its
+// server: they are approved from the list.
 
 const (
 	proposalsPath  = "/demandes"
@@ -32,6 +35,7 @@ var proposalActions = map[string]struct {
 	store.ProposeSuspend:   {"Suspendre le service", store.PermCustomers, func(ref string) string { return "/facturation/services/" + ref + "/suspendre" }},
 	store.ProposeUnsuspend: {"Réactiver le service", store.PermCustomers, func(ref string) string { return "/facturation/services/" + ref + "/reactiver" }},
 	store.ProposeRestart:   {"Redémarrer le serveur", store.PermInfra, func(ref string) string { return "/infra/serveurs/" + ref + "/redemarrer" }},
+	store.ProposeBackup:    {"Sauvegarder le serveur", store.PermInfra, nil},
 	store.ProposeJob:       {"Lancer un travail de l'extension", "", nil},
 }
 
@@ -217,21 +221,66 @@ func (s *Server) proposalDecided(p store.Proposal) {
 	}
 }
 
-// actFor does an action an administrator allowed in advance. The queue
-// holds actionLock.
-func (s *Server) actFor(ctx context.Context, p store.Proposal) (state, note string, err error) {
-	if p.Action != store.ProposeRestart {
-		return store.ProposalFailed, "", errors.New("action inconnue")
+// actFor does an action an administrator allowed in advance, or a backup
+// someone approved. The queue holds actionLock, but not for a backup.
+func (s *Server) actFor(ctx context.Context, p store.Proposal) (out extension.Outcome, err error) {
+	switch p.Action {
+	case store.ProposeRestart:
+	case store.ProposeBackup:
+		return s.backupFor(ctx, p)
+	default:
+		return out, errors.New("action inconnue")
 	}
 	_, err = s.restartNow(ctx, p.Target, "extension:"+p.Extension, func(string) bool { return true })
-	state = restartOutcome(err)
-	switch state {
+	out.State = restartOutcome(err)
+	switch out.State {
 	case store.ProposalUnknown:
-		return state, restartErrorFR(err), nil
+		out.Note = restartErrorFR(err)
+		return out, nil
 	case store.ProposalFailed:
-		return state, "", errors.New(restartErrorFR(err))
+		return out, errors.New(restartErrorFR(err))
 	}
-	return state, "Redémarrage vérifié : le serveur est reparti.", nil
+	out.Note = "Redémarrage vérifié : le serveur est reparti."
+	return out, nil
+}
+
+// backupFor makes a new backup, as when a customer asks for one. What
+// prevented it is told to the extension, which may try later or tell its
+// customer.
+func (s *Server) backupFor(ctx context.Context, p store.Proposal) (out extension.Outcome, err error) {
+	by := "extension:" + p.Extension
+	if p.DecidedBy != "" {
+		by = p.DecidedBy
+	}
+	inv, _, err := s.loadInventory(ctx)
+	if err != nil {
+		return out, err
+	}
+	place, err := s.vault(ctx, inv, p.Target)
+	if err == nil {
+		run := action.BackupRunner{Server: p.Target, Place: place, Runner: action.Runner{Store: s.Store, Actor: by, Now: func() time.Time { return s.Now().UTC() }, Take: s.take()}}
+		out.Backup, err = run.Make(ctx, truncate(firstNonEmpty(p.Title, p.Extension), 100)+" "+s.Now().In(s.Loc).Format("02/01/2006 15:04"))
+	}
+	switch {
+	case err == nil:
+		out.State, out.Note = store.ProposalDone, "Sauvegarde terminée."
+		return out, nil
+	case errors.Is(err, action.ErrFull):
+		out.Problem = protocol.ProblemFull
+	case errors.Is(err, action.ErrInUse), errors.Is(err, action.ErrBusyServer):
+		out.Problem = protocol.ProblemBusy
+	case errors.Is(err, errNotMovable), errors.Is(err, core.ErrNoPower):
+		out.Problem = protocol.ProblemUnsupported
+	}
+	out.State = store.ProposalFailed
+	if errors.Is(err, action.ErrUnknownOutcome) {
+		out.State = store.ProposalUnknown
+	}
+	err = errors.New(backupErrorFR(err))
+	if out.Problem == "" && ctx.Err() == nil {
+		s.Alerts.ActionFailed(ctx, by, string(action.MakeBackup), p.Target, err.Error())
+	}
+	return out, err
 }
 
 // openProposal reads the one a form names. It answers itself when nil.
@@ -264,21 +313,27 @@ func (s *Server) openProposal(w http.ResponseWriter, r *http.Request) *store.Pro
 	return &p
 }
 
-// proposalApprove starts the long work an extension proposed.
+// proposalApprove starts what has no page of its own: the long work an
+// extension proposed, or a backup.
 func (s *Server) proposalApprove(w http.ResponseWriter, r *http.Request) {
 	p := s.openProposal(w, r)
 	if p == nil {
 		return
 	}
-	if p.Action != store.ProposeJob || s.Running == nil {
+	if p.Action != store.ProposeJob && p.Action != store.ProposeBackup || s.Running == nil {
 		s.notFound(w, r) // the others have their own page
 		return
 	}
 	by := viewerOf(r).Name()
 	ctx, cancel := s.detached(r)
 	defer cancel()
+	started := "Demande approuvée : le travail est dans les opérations."
 	// Taken first, so that two people do not both start it.
 	err := s.audited(ctx, by, "proposal.approve", p.Target, askedBy(*p)+", "+p.Action, func() error {
+		if p.Action == store.ProposeBackup {
+			started = "Demande approuvée : la sauvegarde est dans les opérations."
+			return s.Running.StartBackup(ctx, *p, by)
+		}
 		if err := s.Extensions.Store.DecideProposal(ctx, p.ID, store.ProposalDone, by, s.Now().UTC()); err != nil {
 			return err
 		}
@@ -292,7 +347,7 @@ func (s *Server) proposalApprove(w http.ResponseWriter, r *http.Request) {
 		s.Logf("web: demande %s : %v", p.ID, err)
 		s.notify(r, &flash{Tone: "error", Title: "Demande approuvée, mais le travail n'a pas pu être lancé."})
 	default:
-		s.notify(r, &flash{Tone: "ok", Title: "Demande approuvée : le travail est dans les opérations."})
+		s.notify(r, &flash{Tone: "ok", Title: started})
 	}
 	http.Redirect(w, r, proposalsPath, http.StatusSeeOther)
 }

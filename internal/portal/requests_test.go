@@ -95,15 +95,20 @@ func TestRequests(t *testing.T) {
 		return f
 	}
 	for _, f := range []url.Values{sftp("address", "sftp://files.example.net"), sftp("address", "sftp://me:s3cr.t@files.example.net"), sftp("key", ""),
-		sftp("ssh_key", "s3cr.t"), sftp("host_key", "MD5:00"), sftp("folder", strings.Repeat("a", 501))} {
+		sftp("ssh_key", "s3cr.t"), sftp("host_key", "MD5:00"), sftp("folder", strings.Repeat("a", 501)), sftp("db_address", "sql.example.net"), sftp("pg_address", "mysql://me@sql.example.net/shop")} {
 		if code, body, _ := alice.post("/demandes", f); code != 422 || strings.Contains(body, "s3cr.t") {
 			t.Errorf("%v: %d", f, code)
 		}
 	}
-	alice.post("/demandes", sftp("folder", "srv/mc"))
+	withDB := sftp("folder", "srv/mc")
+	withDB.Set("db_address", "mysql://me@sql.example.net/shop")
+	withDB.Set("db_password", "db-p.w")
+	withDB.Set("pg_address", "postgres://me@sql.example.net/shop")
+	withDB.Set("pg_password", "pg-p.w")
+	alice.post("/demandes", withDB)
 	if list, _ := b.st.RequestsOfCustomer(ctx, customer); len(list) != 2 || list[1].From != "SFTP · files.example.net:2022" {
 		t.Errorf("%+v", list)
-	} else if raw, err := b.srv.Box.Open(list[1].Access, list[1].AccessContext()); err != nil || !strings.Contains(raw, "s3cr.t") || !strings.Contains(raw, "srv/mc") {
+	} else if raw, err := b.srv.Box.Open(list[1].Access, list[1].AccessContext()); err != nil || !strings.Contains(raw, "s3cr.t") || !strings.Contains(raw, "srv/mc") || !strings.Contains(raw, "db-p.w") || !strings.Contains(raw, "pg-p.w") {
 		t.Errorf("sealed: %v", err)
 	} else {
 		alice.post("/demandes/"+list[1].ID+"/annuler", nil)

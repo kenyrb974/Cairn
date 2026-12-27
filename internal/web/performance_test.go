@@ -35,6 +35,7 @@ func demoUsage(t testing.TB, st *memory.Store, now time.Time) {
 		{"200", core.UsageContainer, "backup", "pve1", 4, 30, 64, 4 * gib, 500 * gib, 3e5},
 		{"storage/pve1/local-zfs", core.UsageStorage, "local-zfs", "pve1", -1, -1, 91, 0, 3600 * gib, -1},
 		{"pterodactyl:11", core.UsageServer, "mc-survie", "eu1", 62, 93, 48, 8 * gib, 20 * gib, 2e5},
+		{"snmp:192.168.10.5", core.UsageDevice, "onduleur-baie", "", -1, -1, -1, 0, 0, -1},
 		{"pterodactyl:12", core.UsageServer, "rust-pvp", "eu1", 34, 70, 71, 12 * gib, 40 * gib, 4e5},
 	}
 	var list []metrics.Sample
@@ -56,11 +57,24 @@ func demoUsage(t testing.TB, st *memory.Store, now time.Time) {
 			if id, ok := strings.CutPrefix(m.id, "pterodactyl:"); ok {
 				machine = ref("pterodactyl", "eu", id)
 			}
+			if id, ok := strings.CutPrefix(m.id, "snmp:"); ok {
+				machine = ref("snmp", "baie", id)
+			}
 			x := metrics.Sample{Ref: machine, Kind: m.kind, Name: m.name, Host: m.host, At: at,
 				CPU: v(m.cpu, 0.45), Memory: v(m.mem, 0.08), Disk: v(m.disk, 0)}
 			if x.Disk != nil {
 				*x.Disk = m.disk - now.Sub(at).Hours()/24*0.4
 				x.DiskTotal, x.DiskUsed = m.diskTotal, int64(*x.Disk/100*float64(m.diskTotal))
+			}
+			if m.id == "pve1" || m.kind == core.UsageDevice {
+				watts := math.Round(210 + 80*day + 4*noise)
+				if m.kind == core.UsageDevice {
+					watts += 95
+				}
+				x.Power, x.Checked = &watts, true
+			}
+			if m.id == "pve1" {
+				x.Faults = []core.Fault{{Kind: core.FaultFan, Part: "Fan 3"}}
 			}
 			if m.id == "pve1" { // customers keep coming
 				*x.Memory -= now.Sub(at).Hours() / 24 * 0.3
@@ -107,6 +121,61 @@ func demoAgents(t testing.TB, st *memory.Store, now time.Time) {
 	}
 }
 
+// Only what was measured counts, and the present slice is not over.
+func TestEnergy(t *testing.T) {
+	now := demoNow
+	at := func(h float64, w float64) metrics.Point {
+		return metrics.Point{At: now.Add(-time.Duration(h * float64(time.Hour))), Power: &metrics.Value{Avg: w, Max: 2 * w}}
+	}
+	if got := energy([]metrics.Point{at(10, 500), {At: now.Add(-9 * time.Hour)}, at(1, 1000), at(0.5, 400)}, time.Hour, now); math.Abs(got-1.7) > 1e-9 {
+		t.Errorf("%v kWh", got)
+	}
+}
+
+// A hardware fault is told once, and ends when the device says so: its
+// silence says nothing.
+func TestFaultAlerts(t *testing.T) {
+	s, st := demoServer(t)
+	now := demoNow
+	s.Now = func() time.Time { return now }
+	c := &usageChannel{}
+	s.Alerts = &alert.Monitor{Notifiers: []alert.Notifier{c}, Now: s.Now}
+	x := metrics.Sample{Ref: ref("redfish", "baie", "192.0.2.5"), Kind: core.UsageNode, Name: "web1", Checked: true}
+	psu, disk := core.Fault{Kind: core.FaultPower, Part: "PSU 1"}, core.Fault{Kind: core.FaultDisk}
+	for i, step := range []struct {
+		faults []core.Fault
+		silent bool
+		want   string
+	}{
+		{nil, false, ""}, {[]core.Fault{psu}, false, "web1 : alimentation en panne (PSU 1)"}, {[]core.Fault{psu}, false, ""},
+		{nil, true, ""}, {nil, true, ""}, {nil, true, ""}, {nil, true, ""},
+		{[]core.Fault{psu, disk}, false, "web1 : disque en panne"}, {[]core.Fault{disk}, false, "ok web1 : alimentation en panne (PSU 1)"},
+		{nil, false, "ok web1 : disque en panne"},
+	} {
+		now = now.Add(metrics.Every)
+		if !step.silent {
+			x.At, x.Faults = now, step.faults
+			if err := st.SaveUsage(t.Context(), []metrics.Sample{x}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.got = nil
+		s.AlertUsage(t.Context())
+		var said []string
+		for _, e := range c.got {
+			for _, l := range e.Lines {
+				if e.Resolved {
+					l = "ok " + l
+				}
+				said = append(said, l)
+			}
+		}
+		if got := strings.Join(said, " | "); got != step.want {
+			t.Errorf("step %d: %q, want %q", i, got, step.want)
+		}
+	}
+}
+
 func TestPerformancePages(t *testing.T) {
 	s, st := demoServer(t)
 	demoUsage(t, st, demoNow)
@@ -117,8 +186,9 @@ func TestPerformancePages(t *testing.T) {
 	machine := func(id string) string { return performancePath + "/" + url.PathEscape("proxmox:pve:"+id) }
 	h := handler(t, s)
 	for path, want := range map[string][]string{
-		performancePath:                   {"Hôtes", "Stockages", "local-zfs", "91 %", "Presque pleins", "Plus de mesure", "À surveiller", "Disque presque plein.", "Disque plein vers le", "&lt;b&gt;stopped", "3,2 To / 3,5 To"},
-		machine("pve1"):                   {"Processeur", "Mémoire et disque", "Réseau", "line-peak", "Mo/s", ">12:00<"},
+		performancePath: {"Hôtes", "Stockages", "local-zfs", "91 %", "Presque pleins", "Plus de mesure", "À surveiller", "Disque presque plein.", "Disque plein vers le", "&lt;b&gt;stopped", "3,2 To / 3,5 To",
+			"Pannes matérielles", "Ventilateur en panne</span> Fan 3", "Onduleurs, prises et switchs", "onduleur-baie", "l&#39;hôte qui la donne"},
+		machine("pve1"):                   {"Processeur", "Mémoire et disque", "Réseau", "line-peak", "Mo/s", ">12:00<", "Consommation électrique", " kWh sur les heures mesurées", "Ventilateur en panne : Fan 3"},
 		machine("pve1") + "?periode=7j":   {"30 jours", "<polyline"},
 		machine("pve1") + "?periode=30j":  {"<polyline"},
 		machine("pve1") + "?periode=1an":  {"Aucune mesure avant le", "<polyline"},
@@ -138,8 +208,8 @@ func TestPerformancePages(t *testing.T) {
 	}
 	// The gap of yesterday cuts each line in two.
 	_, body := get(t, h, machine("pve1"))
-	if n := strings.Count(body, `class="line line-peak"`); n != 2 {
-		t.Errorf("%d pieces of line, want 2", n)
+	if n := strings.Count(body, `class="line line-peak"`); n != 4 { // processor and electricity
+		t.Errorf("%d pieces of line, want 4", n)
 	}
 	server := url.PathEscape("pterodactyl:eu:11")
 	for path, want := range map[string]string{performancePath: "Serveurs des clients</h2>", performancePath + "/" + server: "Voir la fiche du serveur", "/infra/serveurs/" + server: performancePath + "/"} {

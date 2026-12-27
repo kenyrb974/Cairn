@@ -83,7 +83,7 @@ func TestHandovers(t *testing.T) {
 	// What Cairn checked, with one unpaid invoice then with none.
 	checked := func(when string, invoices []finance.OpenInvoice, want string) {
 		t.Helper()
-		if err := st.SaveReceivables(ctx, finance.Receivables{Source: sv.Ref.System + ":" + sv.Ref.Instance, ReadAt: s.Now(), Invoices: invoices}); err != nil {
+		if err := st.SaveReceivables(ctx, finance.Receivables{Source: sv.Ref.Instance, ReadAt: s.Now(), Invoices: invoices}); err != nil {
 			t.Fatal(err)
 		}
 		if _, body := compta.get(handoversPath); !strings.Contains(body, want) {

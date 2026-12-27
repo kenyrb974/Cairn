@@ -80,6 +80,14 @@ func TestEveryPageRenders(t *testing.T) {
 		"/facturation/rentabilite?from=2026-03&to=2026-05": {"mars 2026", "mai 2026"},
 		"/facturation/prix":                {"Minecraft 6 Go", "calculé", "Après l'ACRE", "Machine à choisir"},
 		"/facturation/prix?marge=50":       {"Ceci est un essai"},
+		machineProfitPath:                  {"Machine par machine", "eu1"},
+		machineProfitPath + "?machine=eu1": {"Services sur cette machine"},
+		needsPath:                          {"Node par node", "eu2"},
+		churnPath:                          {"Offre par offre", "Minecraft 4 Go"},
+		simulationPath:                     {"Que veux-tu essayer", "Minecraft 4 Go"},
+		simulationPath + "?offre=Minecraft+4+Go&clients=12&prix=9&actuels=1&remise=50&duree=2": {"Coût de la remise", "Écart sur 12 mois"},
+		cashPath:                           {"Combien y a-t-il sur tes comptes", "Version prudente", "survie-alice", "Cotisations T4 2026"},
+		controlsPath:                       {"Contrôle incomplet"},
 		invoicesPath:                       {"FAC-2026-", "Payée", "Remboursé cette année"},
 		invoicesPath + "?q=fac-2026-001":   {"FAC-2026-001"},
 		"/facturation/cotisations":         {"Tes déclarations", "Cotisations T3 2026", "15,9 %"},
@@ -152,7 +160,7 @@ func TestSecurityHeadersAndReadOnly(t *testing.T) {
 func TestEmptyStore(t *testing.T) {
 	s := &Server{Store: memory.New(), Version: "test"}
 	h := handler(t, s)
-	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", performancePath, "/reseau", "/reseau/adresses", "/anomalies", "/facturation/rentabilite", "/facturation/prix", "/facturation/cotisations", "/facturation/livre", "/systeme/journal", "/systeme/sources", ticketsPath, "/assistant", incidentsPath, slaPath} {
+	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", performancePath, "/reseau", "/reseau/adresses", "/anomalies", "/facturation/rentabilite", "/facturation/prix", cashPath, controlsPath, machineProfitPath, needsPath, churnPath, simulationPath, "/facturation/cotisations", "/facturation/livre", "/systeme/journal", "/systeme/sources", ticketsPath, "/assistant", incidentsPath, slaPath} {
 		res, body := get(t, h, p)
 		if res.StatusCode != http.StatusOK {
 			t.Errorf("%s: status %d\n%s", p, res.StatusCode, body)
@@ -375,18 +383,22 @@ func TestDemoServe(t *testing.T) {
 	inv.CollectedAt = time.Now().Add(-time.Minute)
 	st.SaveInventory(context.Background(), inv)
 	demoBills(t, s, st, time.Now())
+	demoMismatches(t, st, time.Now())
 	demoConfiguration(t, s, st)
 	s.Operator = withLogs{s.Operator, demoLogs{s.Now}}
 	demoTyped(t, s)
 	demoExpiries(t, st, time.Now().UTC())
 	demoAssistant(t, s) // a simulated provider, with an answer written in advance
 	demoGrowth(t, st, time.Now())
+	demoRooms(t, st, time.Now())
 	demoUsage(t, st, time.Now())
 	demoAgents(t, st, time.Now())
 	demoAddresses(t, s)
 	now := time.Now().UTC().Truncate(time.Second)
 	demoStatus(t, st, now, true) // the status page is on /statut
 	demoSLA(t, st, now)
+	demoChecks(t, s)
+	go s.WatchChecks(context.Background())
 	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {
 		for name, role := range map[string]string{"demo": store.RoleAdmin, "ceo": store.RoleCEO, "comptable": store.RoleAccountant,

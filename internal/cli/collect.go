@@ -19,12 +19,18 @@ import (
 	"github.com/kenyrb974/cairn/adapters/cloudflare"
 	"github.com/kenyrb974/cairn/adapters/discord"
 	"github.com/kenyrb974/cairn/adapters/gdrive"
+	"github.com/kenyrb974/cairn/adapters/ipmi"
 	"github.com/kenyrb974/cairn/adapters/localdir"
 	"github.com/kenyrb974/cairn/adapters/loki"
+	"github.com/kenyrb974/cairn/adapters/ovh"
 	"github.com/kenyrb974/cairn/adapters/pbs"
+	"github.com/kenyrb974/cairn/adapters/powerdns"
+	"github.com/kenyrb974/cairn/adapters/prometheus"
 	"github.com/kenyrb974/cairn/adapters/proxmox"
 	"github.com/kenyrb974/cairn/adapters/pterodactyl"
+	"github.com/kenyrb974/cairn/adapters/redfish"
 	"github.com/kenyrb974/cairn/adapters/s3"
+	"github.com/kenyrb974/cairn/adapters/snmp"
 	"github.com/kenyrb974/cairn/adapters/whmcs"
 	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/cflink"
@@ -32,6 +38,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/distribution"
 	"github.com/kenyrb974/cairn/internal/extension"
+	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -61,6 +68,9 @@ type session struct {
 	linker *cflink.Linker
 	// exts holds what the extensions bring, nil until attach.
 	exts store.ExtensionStore
+	// books are the invoices given by extensions. Nil out of cairn web, the
+	// only one that runs them.
+	books func() []finance.PaymentSource
 	// settings are those of the console, nil until attach.
 	settings *settings.Manager
 	// dist is the distribution in use, nil without one; brand is the look
@@ -296,11 +306,23 @@ func buildCollector(s config.Source) (core.Collector, error) {
 		return collector(proxmox.New(s.Name, s.URL, s.Token, s.CA()))
 	case "cloudflare":
 		return cloudflare.New(s.Name, s.URL, s.Token, s.Account), nil
+	case "ovh":
+		return ovh.New(s.Name, s.URL, s.Identifier, s.Token, s.ClientToken), nil
+	case "powerdns":
+		return collector(powerdns.New(s.Name, s.URL, s.Token, s.CA()))
 	case "discord":
 		return discord.New(s.Name, s.URL, s.Token, s.Guild, s.ChannelIDs()), nil
 	case "loki":
 		return collector(loki.New(loki.Options{Name: s.Name, URL: s.URL, User: s.Identifier, Token: s.Token, Tenant: s.Tenant,
 			HostLabel: s.HostLabel, ServiceLabel: s.ServiceLabel, CA: s.CA()}))
+	case "prometheus":
+		return collector(prometheus.New(prometheus.Options{Name: s.Name, URL: s.URL, User: s.Identifier, Token: s.Token, Tenant: s.Tenant, CA: s.CA()}))
+	case "redfish":
+		return collector(redfish.New(redfish.Options{Name: s.Name, Hosts: s.HostList(), User: s.Identifier, Password: s.Token, CA: s.CA()}))
+	case "ipmi":
+		return collector(ipmi.New(ipmi.Options{Name: s.Name, Hosts: s.HostList(), User: s.Identifier, Password: s.Token}))
+	case "snmp":
+		return collector(snmp.New(snmp.Options{Name: s.Name, Hosts: s.HostList(), User: s.Identifier, Password: s.Token, Privacy: s.ClientToken}))
 	case "proxmox-backups":
 		return collector(proxmox.NewBackups(s.Name, s.URL, s.Token, s.CA(), s.Storage, s.Link, s.MaxAge))
 	case "pbs":

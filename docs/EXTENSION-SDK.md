@@ -125,6 +125,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `inventory:provide-billing` | `Collect` : ajouter les clients et les services d'une facturation, voir [plus bas](#apporter-une-facturation) |
 | `inventory:link` | relier ces services aux serveurs des panels de Cairn |
 | `services:suspend` | `Connector.Suspend`, `Unsuspend`, `Service` : suspendre un service ajouté, quand Cairn le demande |
+| `payments:provide` | `Connector.Invoices` : donner les factures et les paiements de cette facturation, voir [plus bas](#donner-les-factures-et-les-paiements). Demande `inventory:provide-billing` |
 | `domains:write` | `Connector.SetRecord` : changer où mène un enregistrement ajouté, quand Cairn le demande, voir [plus bas](#changer-un-enregistrement-dns) |
 | `inventory:provide-usage` | `Connector.Usage` : mesurer les serveurs et les machines ajoutés, voir [plus bas](#agir-sur-les-serveurs-apportés) |
 | `servers:restart` | `Connector.Restart` : redémarrer un serveur ajouté, quand Cairn le demande |
@@ -147,7 +148,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `api:serve` | répondre sous `/api/v1/extensions/<id>/data/` |
 | `network:api.exemple.org` | `Fetch` en HTTPS vers ce nom, s'il mène à une adresse publique |
 
-Il n'y en a pas d'autres. Rien ne donne accès à la comptabilité, aux comptes ni aux jetons, et aucune ne fait agir une extension sur les systèmes que Cairn connaît. Elle n'agit que sur les serveurs qu'elle apporte elle-même, et seulement quand Cairn le lui demande.
+Il n'y en a pas d'autres. Aucune ne laisse lire la comptabilité, les comptes ni les jetons, et aucune ne fait agir une extension sur les systèmes que Cairn connaît. Elle n'agit que sur les serveurs qu'elle apporte elle-même, et seulement quand Cairn le lui demande.
 Une personne ne voit la page d'une extension que si son rôle permet déjà de lire les mêmes domaines.
 
 Un refus est une erreur ordinaire : `sdk.Code(err) == protocol.CodeForbidden`.
@@ -363,7 +364,7 @@ Collect: func(ctx context.Context, c *sdk.Cairn) (*protocol.Collected, error) {
 - Un administrateur relie lui-même ces serveurs à un service. Cairn ne les suspend pas. Il ne les redémarre et ne les sauvegarde que par ton [connecteur](#agir-sur-les-serveurs-apportés).
 - Sans nouvelle liste depuis 30 min, la source passe en erreur.
 - Envoyer une partie sans sa permission fait refuser toute la liste. Chaque partie est une source à part : `<id>`, `<id>/backups`, `<id>/domains`, `<id>/billing`.
-- Les paiements et les factures ne passent pas par là : il faut un adaptateur dans Cairn.
+- Les paiements et les factures ne passent pas par `Collect` : voir [plus bas](#donner-les-factures-et-les-paiements).
 
 Pour les sauvegardes et les domaines :
 
@@ -404,6 +405,27 @@ Connector: sdk.Connector{
 ```
 
 Cairn donne l'ordre une fois, relit `Service`, puis vérifie le serveur. `sdk.Refused("raison")` veut dire que rien n'a été fait.
+
+### Donner les factures et les paiements
+
+Avec `payments:provide` en plus, Cairn te demande tes factures chaque fois qu'il lit la facturation (bouton « Importer », tâche `finance_sync`) :
+
+```go
+Invoices: func(ctx context.Context, c *sdk.Cairn, p protocol.InvoicesParams) (*protocol.Invoices, error) {
+	/* p.Status : protocol.InvoicesPaid (payées et remboursées) ou InvoicesOpen (à payer) ; p.Page commence à 1 */
+	return &protocol.Invoices{Invoices: []protocol.Invoice{{ID: "42", Reference: "F-2026-42", CustomerID: "7", Services: []string{"10"},
+		AmountCents: 1250, Currency: "EUR", Status: "paid", PaidAt: at, Method: "Carte"}}, More: false}, nil
+},
+```
+
+- Une facture payée s'inscrit une seule fois dans le livre des recettes, sous son `ID`, et n'y change plus : le livre ne s'efface pas. Garde les mêmes `ID` pour toujours. Un `ID` qui change inscrit le paiement une deuxième fois.
+- `refunded` veut dire remboursée en entier, avec `RefundedAt` : Cairn inscrit la recette puis son remboursement. Un remboursement partiel se note à la main dans Cairn.
+- Pour une facture à payer (`open`), `AmountCents` est ce qui reste à payer. Laisse de côté les brouillons et les factures annulées.
+- `CustomerID` et `Services` reprennent les `ID` de `Collect`. Un ancien client peut ne plus y être : donne alors son nom dans `Customer`.
+- En euros seulement. Une seule facture fausse (autre monnaie, date absente ou future, `ID` en double) fait refuser toute la lecture : rien n'est inscrit.
+- 20 000 factures payées et autant à payer, une minute par page, 1 Mo par message : rends plusieurs pages, toujours dans le même ordre. Une facture ajoutée pendant la lecture ne doit pas en décaler une autre.
+- Seul `cairn web` lance les extensions : `cairn finance sync` ne lit pas ces factures.
+- N'apporte pas une facturation que Cairn lit déjà (ClientXCMS, WHMCS) : ses paiements seraient comptés deux fois.
 
 ### Changer un enregistrement DNS
 
@@ -575,26 +597,40 @@ p, err := c.Propose(ctx, protocol.ProposeParams{Action: protocol.ActionRestart, 
 |---|---|---|
 | `service.suspend`, `service.unsuspend` | `Service.Ref` | `inventory:customers` |
 | `server.restart` | `Server.Ref` | `inventory:infra` |
+| `server.backup` | `Server.Ref` | `inventory:infra` |
 | `job.run` | nom d'un [travail](#les-travaux-longs) de ton manifeste, avec `Key` et `Args` | `jobs:run` |
 
 - La personne voit ton motif (500 caractères au plus), relit le plan et confirme comme pour toute action de Cairn, avec ses propres droits.
 - `c.Proposals(ctx)` donne l'état de tes demandes : `open`, `running`, `refused`, `done`, `unknown`, `failed` ou `expired`. `unknown` : l'ordre est parti, mais le serveur n'est pas revenu ou s'est arrêté juste après ; ne l'annonce pas comme réussi. Rien ne dit qui a décidé. Pour `job.run`, `done` veut dire lancé.
 - La même demande, encore ouverte ou refusée depuis moins de 24 heures, rend l'ancienne. 20 demandes ouvertes au plus ; chacune se ferme après 7 jours.
 - Si l'extension est désactivée ou révoquée, ses demandes ne peuvent plus être approuvées.
+- `server.backup` crée une sauvegarde de plus, gardée par le panel du serveur, dans sa limite. Cairn n'en supprime aucune. Une fois `done`, `Proposal.Backup` est
+  son identifiant dans le panel, la fin de `Backup.Ref` au prochain inventaire. Sinon `Problem` dit pourquoi rien n'a été fait : `full` (le serveur a toutes celles
+  que son panel permet), `busy` (suspendu ou déjà occupé, réessaie plus tard), `unsupported`, ou rien quand il n'y a pas de raison simple. Elle peut rester
+  `running` pendant des heures.
 - `job.run` sert à faire approuver ce que ton extension fait elle-même ailleurs, par exemple une remise à zéro. La personne voit `Args` : pas de secret dedans.
 
 ### Sans approbation
 
-Dans la page de l'extension, un administrateur peut permettre d'avance `server.restart` et `job.run`, avec un nombre par heure (10 au départ, 60 au plus).
+Dans la page de l'extension, un administrateur peut permettre d'avance `server.restart`, `server.backup` et `job.run`, avec un nombre par heure (10 au départ, 60 au plus).
 Ton code ne change pas : `Propose` répond alors `running` au lieu de `open`. Au-delà du nombre, la demande attend une personne. La même cible ne passe
 qu'une fois en cinq minutes (`CodeRateLimited`). Une suspension ou une réactivation attend toujours une personne.
 
 ### Pour un client
 
 Dans `PortalForm`, `Propose` marche aussi, avec `portal:form` et `actions:propose` : `Target` est alors le `ID` d'un service de `p.Customer`, et seuls
-`server.restart` et `job.run` sont possibles. Cairn vérifie que le serveur est bien à ce client et à lui seul. Trois demandes en attente au plus par client.
+`server.restart`, `server.backup` et `job.run` sont possibles. Cairn vérifie que le serveur est bien à ce client et à lui seul. Trois demandes en attente au plus par client.
 Dans `Portal`, `c.Proposals` donne ce que ce client a demandé ; la page est refaite quand le résultat arrive. Dessiner une page ne peut rien demander.
 L'extension d'exemple montre un bouton de redémarrage complet.
+
+**Ce qu'un client a programmé** se demande plus tard, depuis ton programme principal. Donne `Customer`, la référence reçue dans le formulaire, et l'`ID` du service :
+
+```go
+c.Propose(ctx, protocol.ProposeParams{Action: protocol.ActionBackup, Customer: ref, Target: service, Reason: "Sauvegarde du jour."})
+```
+
+Il faut `portal:form`, pas `inventory:infra`. Les contrôles sont ceux du formulaire : le service doit être à ce client, et le serveur à lui seul.
+Au-delà du nombre par heure, la demande attend une personne : étale ce que tu lances.
 
 ## Garder des données
 

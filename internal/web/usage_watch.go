@@ -91,6 +91,13 @@ func (s *Server) AlertUsage(ctx context.Context) {
 			current[x.Key()] = s.warningText(x)
 		}
 	}
+	for _, x := range recent {
+		if s.faultsKnown(x) {
+			for _, f := range x.Faults {
+				current[faultKey(x.Ref, f)] = faultText(x, f)
+			}
+		}
+	}
 	agents, read := s.agentAlerts(ctx, current)
 	hasAgent := map[string]bool{}
 	for _, a := range agents {
@@ -98,6 +105,9 @@ func (s *Server) AlertUsage(ctx context.Context) {
 	}
 	s.Alerts.Capacity(ctx, current, func(key string) (over, tell bool) {
 		what, ref, _ := strings.Cut(key, ":")
+		if what == faultWhat {
+			return s.faultOver(recent, key)
+		}
 		if what == silentWhat {
 			a, active := agents[ref]
 			return read && !(active && silentSince(a, s.Now())), active
@@ -118,6 +128,53 @@ func (s *Server) AlertUsage(ctx context.Context) {
 		}
 		return measured[ref] || !known[ref] || !watched, measured[ref] && watched
 	})
+}
+
+// faultWhat starts the key of the alert about the hardware of a machine: its
+// reference, the kind of the fault and the part follow.
+const faultWhat = "fault"
+
+func faultKey(ref core.SourceRef, f core.Fault) string {
+	return faultWhat + ":" + ref.String() + ":" + f.Kind + ":" + f.Part
+}
+
+// faultsKnown tells whether the hardware was asked a moment ago.
+func (s *Server) faultsKnown(x metrics.Sample) bool {
+	return x.Checked && s.Now().Sub(x.At) <= 3*metrics.Every
+}
+
+// faultOver: a device that stopped answering says nothing of its repair.
+func (s *Server) faultOver(recent []metrics.Sample, key string) (over, tell bool) {
+	for _, x := range recent {
+		if strings.HasPrefix(key, faultWhat+":"+x.Ref.String()+":") {
+			known := s.faultsKnown(x)
+			return known, known
+		}
+	}
+	return true, false // not measured for days
+}
+
+var faultLabels = map[string]string{
+	core.FaultPower:       "Alimentation en panne",
+	core.FaultFan:         "Ventilateur en panne",
+	core.FaultTemperature: "Température anormale",
+	core.FaultDisk:        "Disque en panne",
+	core.FaultMemory:      "Mémoire en panne",
+	core.FaultCPU:         "Processeur en panne",
+	core.FaultBattery:     "Batterie à remplacer ou presque vide",
+	core.FaultOutage:      "Coupure de courant : sur batterie",
+}
+
+func faultLabel(kind string) string {
+	return firstNonEmpty(faultLabels[kind], "Panne matérielle")
+}
+
+func faultText(x metrics.Sample, f core.Fault) string {
+	text := firstNonEmpty(x.Name, x.Ref.ID) + " : " + strings.ToLower(faultLabel(f.Kind)[:1]) + faultLabel(f.Kind)[1:]
+	if f.Part != "" {
+		text += " (" + f.Part + ")"
+	}
+	return text
 }
 
 func (s *Server) warningText(w metrics.Warning) string {

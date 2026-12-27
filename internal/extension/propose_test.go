@@ -120,13 +120,13 @@ func TestCustomersAct(t *testing.T) {
 	b.customers()
 	var acted []store.Proposal
 	var mu sync.Mutex
-	b.sup.Act = func(_ context.Context, p store.Proposal) (string, string, error) {
+	b.sup.Act = func(_ context.Context, p store.Proposal) (Outcome, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		if acted = append(acted, p); p.Customer == bob {
-			return store.ProposalFailed, "", errors.New("the panel refused")
+			return Outcome{}, errors.New("the panel refused")
 		}
-		return store.ProposalDone, "seen", nil
+		return Outcome{State: store.ProposalDone, Note: "seen"}, nil
 	}
 	id := b.running("entries-act", perms(PermInfra, PermPropose), forms, withJobs)
 	mine := func(customer string) string { return b.pages(customer)[0].Views["fr"].Blocks[0].Text }
@@ -203,5 +203,81 @@ func TestCustomersAct(t *testing.T) {
 	}
 	if p, _ = b.st.ProposalByID(t.Context(), "late"); p.State != store.ProposalFailed {
 		t.Errorf("left %s", p.State)
+	}
+}
+
+// The program that runs all the time asks for a backup in the name of a
+// customer, who planned it: for their server only.
+func TestPlannedBackups(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	b.customers()
+	var mu sync.Mutex
+	var acted []store.Proposal
+	b.sup.Act = func(_ context.Context, p store.Proposal) (Outcome, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if acted = append(acted, p); p.Customer == bob {
+			return Outcome{State: store.ProposalFailed, Problem: protocol.ProblemFull}, errors.New("no room")
+		}
+		return Outcome{State: store.ProposalDone, Backup: "b-1"}, nil
+	}
+	// It cannot read the servers: portal:form is enough for what customers planned.
+	id := b.running("entries-act", perms(PermPropose), forms, withJobs)
+	b.until("the pages", func() bool { return len(b.pages(alice)) == 1 && len(b.pages(bob)) == 1 })
+	view := func(customer string) string {
+		v, err := b.sup.customerView(t.Context(), customer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.Services[0].ID
+	}
+	ask := func(action, customer, target string) string {
+		raw, _ := json.Marshal(protocol.ProposeParams{Action: action, Customer: customer, Target: target, Reason: "planned"})
+		return b.ask(id, "call", "actions.propose "+string(raw))
+	}
+	for _, tc := range []struct{ why, action, customer, target, want string }{
+		{"a server without inventory:infra", "server.backup", "", "pterodactyl:eu:1", "-32002"},
+		{"the service of another", "server.backup", alice, view(bob), fmt.Sprint(protocol.CodeNotFound)},
+		{"a server by its reference", "server.backup", alice, "pterodactyl:eu:1", fmt.Sprint(protocol.CodeNotFound)},
+		{"nobody", "server.backup", "clientxcms:main:99", view(alice), fmt.Sprint(protocol.CodeNotFound)},
+		{"a suspension", "service.suspend", alice, view(alice), "-32002"},
+	} {
+		if got := ask(tc.action, tc.customer, tc.target); !strings.Contains(got, tc.want) {
+			t.Errorf("%s: %s", tc.why, got)
+		}
+	}
+
+	// Without a word of an administrator, a person decides.
+	if got := ask("server.backup", alice, view(alice)); !strings.Contains(got, `"state":"open"`) {
+		t.Fatalf("asked: %s", got)
+	}
+	list, _ := b.st.Proposals(t.Context(), id, 10)
+	if len(list) != 1 || list[0].Target != "pterodactyl:eu:1" || list[0].Customer != alice || list[0].Title == "" {
+		t.Fatalf("%+v", list)
+	}
+	state := func(id string) store.Proposal { p, _ := b.st.ProposalByID(context.Background(), id); return p }
+	if err := b.sup.StartBackup(t.Context(), list[0], "keny"); err != nil {
+		t.Fatal(err)
+	}
+	b.until("the approved one", func() bool { return state(list[0].ID).State == store.ProposalDone })
+	if p := state(list[0].ID); p.Backup != "b-1" || p.DecidedBy != "keny" {
+		t.Errorf("approved: %+v", p)
+	}
+
+	if err := b.a.SetAuto(t.Context(), "keny", id, []string{store.ProposeBackup}, 10); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask("server.backup", bob, view(bob)); !strings.Contains(got, `"state":"running"`) {
+		t.Fatalf("allowed in advance: %s", got)
+	}
+	b.until("what prevented it", func() bool {
+		return strings.Contains(b.ask(id, "call", "actions.list {}"), `"problem":"full"`)
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if len(acted) != 2 || acted[1].Target != "pterodactyl:eu:2" {
+		t.Errorf("acted: %+v", acted)
 	}
 }

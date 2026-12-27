@@ -18,7 +18,7 @@ var ErrForbiddenAddress = errors.New("this address is not allowed: link-local, m
 // single host. Private and local addresses stay open: panels and Proxmox
 // live there. The check is made on the address really dialled, after DNS.
 func Dialer(timeout time.Duration) *net.Dialer {
-	return dialer(timeout, forbidden, ErrForbiddenAddress)
+	return dialer(timeout, Forbidden, ErrForbiddenAddress)
 }
 
 func dialer(timeout time.Duration, refused func(netip.Addr) bool, reason error) *net.Dialer {
@@ -41,7 +41,7 @@ var ErrNotPublic = errors.New("this address is not on the public Internet")
 // nobody chose in Cairn (DNS records, answers of a registry): they must not
 // make it knock on the doors of the local network.
 func PublicDialer(timeout time.Duration) *net.Dialer {
-	return dialer(timeout, func(a netip.Addr) bool { return !public(a) }, ErrNotPublic)
+	return dialer(timeout, func(a netip.Addr) bool { return !Public(a) }, ErrNotPublic)
 }
 
 // notPublic are the special ranges the methods of netip.Addr do not know.
@@ -54,14 +54,17 @@ var notPublic = []netip.Prefix{
 	netip.MustParsePrefix("2001::/32"), netip.MustParsePrefix("2002::/16"),
 }
 
-func public(a netip.Addr) bool {
+// Public tells whether an address is on the public Internet.
+func Public(a netip.Addr) bool {
 	a = a.Unmap().WithZone("")
 	return a.IsGlobalUnicast() && !a.IsPrivate() && !slices.ContainsFunc(notPublic, func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
 var metadataV6 = netip.MustParseAddr("fd00:ec2::254")
 
-func forbidden(a netip.Addr) bool {
+// Forbidden tells whether Dialer refuses an address, for the libraries that
+// open their own connections.
+func Forbidden(a netip.Addr) bool {
 	a = a.Unmap().WithZone("")
 	return a.IsLinkLocalUnicast() || a.IsMulticast() || a.IsUnspecified() || a == metadataV6 || a == netip.AddrFrom4([4]byte{255, 255, 255, 255})
 }
