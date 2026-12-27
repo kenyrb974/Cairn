@@ -50,6 +50,15 @@
         <select name="target" required><option value="">Choisir</option>{{range $d.To}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
       {{if not $d.Backup}}<label class="check"><input type="checkbox" name="variables" value="1" checked><span>Reprendre les variables de démarrage<span class="sub">Sauf les ports et les adresses. Seulement depuis un panel Pterodactyl ou Pelican.</span></span></label>
       <label class="check"><input type="checkbox" name="schedules" value="1" checked><span>Reprendre les tâches planifiées<span class="sub">En pause jusqu'à ta décision. Seulement depuis un panel Pterodactyl ou Pelican.</span></span></label>
+      <label class="check"><input type="checkbox" name="databases" value="1" checked><span>Copier les bases de données que donne son panel<span class="sub">MySQL et MariaDB. Celles que Cairn ne peut pas joindre depuis Internet seront listées à la fin.</span></span></label>
+      {{if $d.Request}}{{with $d.Asked}}<p class="hint">{{icon "archive"}}Bases de données décrites par le client, copiées aussi : {{.}}</p>{{end}}{{else}}
+      <details{{if index $d.Typed 0}} open{{end}}><summary>Copier d'autres bases MySQL ou MariaDB</summary>
+      <p class="hint">{{icon "archive"}}Pour un serveur sans panel, ou une base rangée ailleurs. Elle doit accepter les connexions depuis Internet, avec un compte qui peut la lire en entier.</p>
+      <div class="form-grid">{{range $d.Typed}}<label class="field"><span class="field-label">Adresse de la base</span>
+        <input name="db_address" value="{{print .}}" maxlength="500" placeholder="mysql://user@sql.example.net:3306/data" autocomplete="off" spellcheck="false"></label>
+      <label class="field"><span class="field-label">Son mot de passe</span>
+        <input type="password" name="db_password" maxlength="500" autocomplete="new-password"></label>
+      {{end}}</div></details>{{end}}
       {{end}}{{template "copyOptions" $d.Options}}
       <label class="field"><span class="field-label">Retape l'identifiant de ce serveur (son n°)</span>
         <input name="confirm" autocomplete="off" spellcheck="false" required></label>
@@ -70,7 +79,7 @@
     {{end}}
     <p class="hint">{{icon "pulse"}}Pour une copie exacte, arrête le serveur de départ avant.</p>
     <p class="hint">{{icon "lock"}}La clé et l'adresse sont chiffrées, puis effacées à la fin du transfert. Supprime ensuite la clé chez l'autre hébergeur.</p>
-    <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur de départ. Avec un panel, une sauvegarde y est créée le temps de la copie. Les bases de données et les ports ne sont pas copiés.</p>
+    <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur de départ. Avec un panel, une sauvegarde y est créée le temps de la copie. Les bases de données sont copiées dans de nouvelles bases. Les ports ne sont pas copiés.</p>
     {{end}}
   </section>
 </div>

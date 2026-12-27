@@ -69,6 +69,7 @@ Pour chaque base cochée, Cairn en fait créer une nouvelle par le panel, copie 
 - Revenir en arrière supprime les bases que la copie a créées, et rien d'autre. Si deux panels partagent un serveur MySQL, une base du même nom peut déjà s'y trouver : le panel la rend sans le dire. Cairn regarde donc si elle est vide avant d'écrire ; sinon il n'y touche pas, ne la supprime pas et le signale.
 - Si Cairn est coupé en pleine copie, la reprise supprime la base inachevée et la refait.
 - La vitesse maximale vaut aussi pour la lecture des bases.
+- MySQL et MariaDB n'ont pas tous les mêmes règles de classement des textes. Celle que l'arrivée ne connaît pas est remplacée par la plus proche, et la page le dit.
 
 ## Relier le service
 
@@ -102,7 +103,7 @@ Il faut une clé Application qui peut **écrire** les serveurs, comme pour suspe
 
 - Copier les bases PostgreSQL ou MongoDB : aucun panel relié à Cairn ne sait en créer. Une base installée dans les fichiers du serveur, comme SQLite, est copiée avec eux.
 - Changer les réglages des plugins : le nouveau nom et le nouveau mot de passe d'une base copiée sont à y écrire toi-même.
-- Copier les bases d'un serveur importé d'un autre hébergeur : Cairn dit combien il y en a ; exporte-les depuis phpMyAdmin ou avec `mysqldump`.
+- Copier une base d'un autre hébergeur qui n'est pas ouverte depuis Internet : elle est listée à la fin ; exporte-la depuis phpMyAdmin ou avec `mysqldump`.
 - Copier les ports, la commande de démarrage ou l'image Docker vers un serveur qui existe déjà : c'est le panel qui les lui donne.
 - Supprimer l'ancien serveur : c'est à toi.
 - Envoyer un fichier qui, compressé, dépasse la limite d'envoi du node (« Upload Size ») : augmente-la.
@@ -130,6 +131,14 @@ Pas pris en charge : CNAME, tunnels, DNS hors de Cloudflare, serveur importé d'
   - Arrête d'abord le serveur là-bas : sans panel, Cairn ne peut ni l'arrêter ni en faire une sauvegarde. Un fichier qui change pendant la lecture arrête la copie, ou fait échouer la comparaison.
   - Chaque fichier est relu une deuxième fois pour la comparaison : compte deux lectures complètes.
   - La clé SSH se colle en entier, au format OpenSSH ou PEM. Si elle a une phrase secrète, écris-la à la place du mot de passe. Une clé PuTTY (`.ppk`) s'exporte d'abord au format OpenSSH, avec PuTTYgen.
+
+**Ses bases MySQL et MariaDB** suivent aussi, chacune dans une nouvelle base du serveur de destination, relue et comparée ligne par ligne :
+
+- Celles que donne son panel Pterodactyl ou Pelican, si la case est cochée. La clé doit pouvoir lire les bases et leur mot de passe.
+- Trois autres au plus, décrites par toi ou par le client : `mysql://compte@serveur:3306/base` et le mot de passe. Cairn essaie d'y entrer avant de commencer.
+- Chacune doit être joignable depuis Internet. Beaucoup d'hébergeurs ne l'ouvrent pas : demande-leur un accès distant pour l'adresse de Cairn. Une adresse privée est toujours refusée.
+- La connexion est chiffrée si ce serveur le propose, sans vérifier son certificat. Change le mot de passe de l'ancienne base ensuite, ou supprime son compte.
+- La nouvelle base accepte les connexions de partout (`%`) : l'ancienne règle désigne souvent une machine de l'autre hébergeur. Resserre-la sur le panel si besoin.
 
 La clé et l'adresse sont chiffrées avec `cairn.key`, jamais réaffichées, et effacées quand le transfert est gardé ou annulé. Supprime ensuite la clé chez l'autre hébergeur.
 Cairn ne joint que des adresses publiques, sans passer par un proxy. Un ancien serveur dans ton propre réseau s'ajoute comme une source, puis se copie normalement.

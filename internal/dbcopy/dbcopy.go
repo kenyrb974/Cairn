@@ -19,6 +19,7 @@ import (
 	"hash"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"regexp"
 	"slices"
@@ -48,6 +49,9 @@ type DB struct {
 	name string
 	pool *sql.DB
 	conn *sql.Conn
+	// collations it knows, read when it is filled, and what replaced the others.
+	collations map[string]bool
+	replaced   map[string]string
 }
 
 // Errors a person can act on. What a server answers never holds a password.
@@ -205,6 +209,9 @@ func Copy(ctx context.Context, src, dst *DB, progress func(done, total int64)) (
 		}
 	}
 
+	if err := dst.readCollations(ctx); err != nil {
+		return res, err
+	}
 	list, _, err := src.table(ctx, "SELECT table_name, table_type, COALESCE(table_rows,0) FROM information_schema.tables WHERE table_schema=? ORDER BY table_name", src.name)
 	if err != nil {
 		return res, err
@@ -238,7 +245,54 @@ func Copy(ctx context.Context, src, dst *DB, progress func(done, total int64)) (
 		res.Rows += n
 	}
 	src.others(ctx, dst, views, &res)
+	for _, old := range slices.Sorted(maps.Keys(dst.replaced)) {
+		res.Left = append(res.Left, Left{"classement " + old, "inconnu à l'arrivée, remplacé par " + dst.replaced[old] + " : l'ordre de tri et la comparaison des textes peuvent un peu changer"})
+	}
 	return res, ctx.Err()
+}
+
+func (d *DB) readCollations(ctx context.Context) error {
+	r, _, err := d.table(ctx, "SHOW COLLATION")
+	if err != nil {
+		return err
+	}
+	d.collations, d.replaced = map[string]bool{}, map[string]string{}
+	for _, c := range r {
+		d.collations[strings.ToLower(c[0])] = true
+	}
+	return nil
+}
+
+// aCollation also takes what is quoted, to leave it alone: a comment may hold
+// these words.
+var aCollation = regexp.MustCompile("(?i)'(?:[^'\\\\]|\\\\.|'')*'|\"(?:[^\"\\\\]|\\\\.|\"\")*\"|`(?:[^`]|``)*`|\\bCOLLATE[ =]+([a-z0-9]+)_[a-z0-9_]+")
+
+// collate gives a definition this server can read: MySQL and MariaDB, or two
+// versions of one, do not have the same collations.
+func (d *DB) collate(def string) string {
+	return aCollation.ReplaceAllStringFunc(def, func(s string) string {
+		charset := aCollation.FindStringSubmatch(s)[1]
+		if charset == "" {
+			return s
+		}
+		at := strings.LastIndexAny(s, " =") + 1
+		old := strings.ToLower(s[at:])
+		// MariaDB lists some without their character set.
+		if d.collations[old] || d.collations[old[len(charset)+1:]] {
+			return s
+		}
+		want := []string{"_unicode_ci", "_general_ci"}
+		if strings.HasSuffix(old, "_bin") || strings.HasSuffix(old, "_cs") {
+			want = []string{"_bin"} // what was different stays different
+		}
+		for _, w := range want {
+			if w = strings.ToLower(charset) + w; d.collations[w] {
+				d.replaced[old] = w
+				return s[:at] + w
+			}
+		}
+		return s // the server says what it does not know
+	})
 }
 
 // columns lists what can be written: a computed column is not.
@@ -263,7 +317,7 @@ func copyTable(ctx context.Context, src, dst *DB, table string, step func(int64)
 	if err != nil || len(def) != 1 || len(def[0]) < 2 {
 		return 0, errors.Join(errors.New("définition illisible"), err)
 	}
-	if err := dst.exec(ctx, def[0][1]); err != nil {
+	if err := dst.exec(ctx, dst.collate(def[0][1])); err != nil {
 		return 0, err
 	}
 	cols, err := src.columns(ctx, table)
@@ -510,7 +564,7 @@ func (d *DB) other(ctx context.Context, dst *DB, kind, name string) error {
 		return err
 	}
 	defer dst.exec(context.WithoutCancel(ctx), "SET SESSION sql_mode='"+plainMode+"'")
-	return dst.exec(ctx, def)
+	return dst.exec(ctx, dst.collate(def))
 }
 
 func short(err error) string {

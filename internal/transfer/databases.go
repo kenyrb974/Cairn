@@ -5,9 +5,11 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
@@ -21,8 +23,68 @@ import (
 // serverPrefix is what a panel puts before the name of a database.
 var serverPrefix = regexp.MustCompile(`^s[0-9]+_`)
 
+// notInName is what panels refuse in a name, and databaseNameMax its length.
+var notInName = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
+
+const databaseNameMax = 48
+
 // DatabaseName is the name a person gave, the same on both servers.
-func DatabaseName(name string) string { return serverPrefix.ReplaceAllString(name, "") }
+func DatabaseName(name string) string {
+	name = notInName.ReplaceAllString(serverPrefix.ReplaceAllString(name, ""), "_")
+	return name[:min(len(name), databaseNameMax)]
+}
+
+// MaxDatabases is how many a person can describe for one import.
+const MaxDatabases = 3
+
+// ErrDatabaseAddress is for an address ParseDatabase does not take.
+var ErrDatabaseAddress = errors.New("Donne l'adresse d'une base sous la forme mysql://compte@serveur:3306/base, et son mot de passe dans l'autre champ.")
+
+// ParseDatabase reads what a person says of a database that is elsewhere:
+// mysql://account@server:3306/name. It reaches nothing.
+func ParseDatabase(address, password string) (core.Database, error) {
+	u, err := url.Parse(address)
+	if err != nil || len(address) > 500 || len(password) > 500 {
+		return core.Database{}, ErrDatabaseAddress
+	}
+	_, inside := u.User.Password()
+	d := core.Database{Name: strings.TrimPrefix(u.Path, "/"), Host: u.Hostname(), Port: 3306, User: u.User.Username(), Password: password, Remote: "%", Public: true}
+	if p := u.Port(); p != "" {
+		d.Port, err = strconv.Atoi(p)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if err != nil || inside || scheme != "mysql" && scheme != "mariadb" || d.Host == "" || d.User == "" || d.Name == "" || strings.ContainsAny(d.Name, "/\x00") || password == "" || d.Port < 1 || d.Port > 65535 || u.RawQuery != "" {
+		return core.Database{}, ErrDatabaseAddress
+	}
+	return d, nil
+}
+
+// ParseDatabases reads the lines a person filled, in order. Two of the same
+// name could not be told apart.
+func ParseDatabases(addresses, passwords []string) ([]core.Database, error) {
+	var out []core.Database
+	for i, a := range addresses[:min(len(addresses), MaxDatabases)] {
+		if a = strings.TrimSpace(a); a == "" {
+			continue
+		}
+		password := ""
+		if i < len(passwords) {
+			password = passwords[i]
+		}
+		d, err := ParseDatabase(a, password)
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(out, func(x core.Database) bool { return x.Name == d.Name }) {
+			return nil, ErrDatabaseTwice
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// ErrDatabaseTwice: one of them would be forgotten.
+var ErrDatabaseTwice = errors.New("Deux bases à copier ont le même nom : fais-le en deux fois.")
 
 // HasDatabase tells whether list has one of that name.
 func HasDatabase(list []core.Database, name string) bool {
@@ -32,19 +94,33 @@ func HasDatabase(list []core.Database, name string) bool {
 // ErrNoPassword: the key may see the database, not enter it.
 var ErrNoPassword = errors.New("la clé du panel ne donne pas le mot de passe de cette base")
 
+// ErrPrivateDatabase: most hosters keep them for their own machines.
+var ErrPrivateDatabase = errors.New("cette base n'a qu'une adresse privée : demande à l'autre hébergeur un accès depuis Internet, ou exporte-la chez lui")
+
 func (l *Limiter) open(ctx context.Context, d core.Database) (*dbcopy.DB, error) {
 	if d.Password == "" {
 		return nil, ErrNoPassword
 	}
 	dial := (&net.Dialer{}).DialContext
-	return dbcopy.Open(ctx, dbcopy.Access{Host: d.Host, Port: d.Port, Name: d.Name, User: d.User, Password: d.Password}, func(ctx context.Context, network, addr string) (net.Conn, error) {
+	if d.Public {
+		dial = httpx.PublicDialer(databaseDial).DialContext
+	}
+	private := false
+	db, err := dbcopy.Open(ctx, dbcopy.Access{Host: d.Host, Port: d.Port, Name: d.Name, User: d.User, Password: d.Password}, func(ctx context.Context, network, addr string) (net.Conn, error) {
 		c, err := dial(ctx, network, addr)
+		private = private || errors.Is(err, httpx.ErrNotPublic)
 		if err != nil || l.rate <= 0 {
 			return c, err
 		}
 		return limitedConn{c, limited{c, context.Background(), l}}, nil
 	})
+	if private && err != nil {
+		err = ErrPrivateDatabase
+	}
+	return db, err
 }
+
+const databaseDial = 10 * time.Second
 
 type limitedConn struct {
 	net.Conn
@@ -140,6 +216,15 @@ func CopyDatabases(ctx context.Context, src core.DatabaseSource, dst core.Databa
 		if i < 0 {
 			left = append(left, Left{name, "n'existe plus au départ"})
 			continue
+		}
+		if have[i].Public {
+			// Often closed to us: known before anything is made.
+			if err := by.Try(ctx, have[i]); ctx.Err() != nil {
+				return left, ctx.Err()
+			} else if err != nil {
+				left = append(left, Left{name, "base non copiée : " + err.Error()})
+				continue
+			}
 		}
 		if to.ID == "" {
 			to, err = makeDatabase(ctx, dst, DatabaseName(name), have[i].Remote)

@@ -44,6 +44,7 @@ type requestsData struct {
 	Note     string
 	Folder   string
 	HostKey  string
+	Lines    []struct{} // for the databases
 	Error    msg
 }
 
@@ -61,7 +62,7 @@ func (s *Server) showRequests(w http.ResponseWriter, r *http.Request, code int, 
 		s.fail(w, r, v.set, err)
 		return
 	}
-	d := requestsData{Import: v.set.Requests, Chosen: r.FormValue("service"), Note: r.PostFormValue("note"), Folder: r.PostFormValue("folder"), HostKey: r.PostFormValue("host_key")}
+	d := requestsData{Import: v.set.Requests, Chosen: r.FormValue("service"), Note: r.PostFormValue("note"), Folder: r.PostFormValue("folder"), HostKey: r.PostFormValue("host_key"), Lines: make([]struct{}, transfer.MaxDatabases)}
 	if problem != nil {
 		d.Error = m(problem.Error())
 	}
@@ -102,6 +103,11 @@ func (s *Server) newRequest(r *http.Request, v *visit) error {
 	from, err := elsewhere(r, &o)
 	if err != nil {
 		return err
+	}
+	if o.Databases, err = transfer.ParseDatabases(r.PostForm["db_address"], r.PostForm["db_password"]); errors.Is(err, transfer.ErrDatabaseTwice) {
+		return errors.New("Deux bases à copier ont le même nom : faites deux demandes")
+	} else if err != nil {
+		return errors.New("Donnez l'adresse d'une base sous la forme mysql://compte@serveur:3306/base, et son mot de passe dans l'autre champ")
 	}
 	var sv tenant.Service
 	if v.view != nil {

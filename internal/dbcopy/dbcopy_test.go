@@ -189,3 +189,36 @@ func TestLiteral(t *testing.T) {
 		}
 	}
 }
+
+func TestCollate(t *testing.T) {
+	t.Parallel()
+	d := &DB{collations: map[string]bool{"utf8mb4_unicode_ci": true, "utf8mb4_bin": true, "latin1_swedish_ci": true, "uca1400_ai_ci": true}, replaced: map[string]string{}}
+	for in, want := range map[string]string{
+		"CREATE TABLE `t` (`v` text COLLATE utf8mb4_0900_as_cs) COLLATE=utf8mb4_odd_ci":                       "CREATE TABLE `t` (`v` text COLLATE utf8mb4_bin) COLLATE=utf8mb4_unicode_ci",
+		"CREATE TABLE `COLLATE x_y` (`v` int COMMENT 'it''s COLLATE utf8mb4_nope') COLLATE=latin1_swedish_ci": "CREATE TABLE `COLLATE x_y` (`v` int COMMENT 'it''s COLLATE utf8mb4_nope') COLLATE=latin1_swedish_ci",
+		"select 1 collate utf8mb3_uca1400_ai_ci":                                                              "select 1 collate utf8mb3_uca1400_ai_ci",
+		"select 1 collate odd_ci":                                                                             "select 1 collate odd_ci",
+	} {
+		if got := d.collate(in); got != want {
+			t.Errorf("%s\n%s", in, got)
+		}
+	}
+	if len(d.replaced) != 2 {
+		t.Errorf("%v", d.replaced)
+	}
+}
+
+// From one kind of server to the other, both ways.
+func TestCopyAcross(t *testing.T) {
+	maria, my := server(t, "CAIRN_TEST_MARIADB"), server(t, "CAIRN_TEST_MYSQL")
+	for i, c := range [][2]Access{{maria, my}, {my, maria}} {
+		src := open(t, account(t, c[0], "s5_plugins"))
+		run(t, src, "CREATE TABLE a (id INT PRIMARY KEY, v TEXT)", "INSERT INTO a VALUES (1,'é'),(2,NULL)", "CREATE TABLE b (v VARCHAR(9) COLLATE "+[]string{"utf8mb4_uca1400_as_cs", "utf8mb4_0900_as_cs"}[i]+" UNIQUE)", "INSERT INTO b VALUES ('a'),('A'),('é'),('e')")
+		dst := open(t, account(t, c[1], "s6_plugins"))
+		res, err := Copy(t.Context(), src, dst, nil)
+		if err != nil || res.Tables != 2 || res.Rows != 6 {
+			t.Errorf("%d: %+v, %v", i, res, err)
+		}
+		t.Logf("%+v", res.Left)
+	}
+}
