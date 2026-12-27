@@ -19,6 +19,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/drift"
 	"github.com/kenyrb974/cairn/internal/expiry"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/httpx"
 	"github.com/kenyrb974/cairn/internal/overdue"
 	"github.com/kenyrb974/cairn/internal/store"
 )
@@ -187,7 +188,7 @@ func (b builder) collectAndSave(ctx context.Context) (*core.Inventory, error) {
 }
 
 func (b builder) inventory(ctx context.Context) (string, error) {
-	inv, err := b.collectAndSave(ctx)
+	inv, err := b.collectAndSave(httpx.Routine(ctx))
 	if err != nil {
 		return "", err
 	}

@@ -492,6 +492,9 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   parce que le compte MongoDB conseillé n'a de droits que sur la sienne. Il part d'une sauvegarde faite à l'instant : sa clé est encore en mémoire,
   donc la tâche tourne seule sans que le mot de passe soit gardé nulle part. Le résultat va dans `restore_tests`. Ce qui empêche l'essai de commencer
   (autre essai en cours, mauvais mot de passe) n'est pas gardé comme un échec de la sauvegarde.
+- **D117. Lectures de routine** (27/12/2026) : ce que Cairn lit de ClientXCMS, WHMCS et Pterodactyl ne dit pas ce qui a changé depuis une date. Seule la liste des clients est donc
+  gardée entre deux passages (`httpx.Kept`), une heure au plus, et seulement pour la tâche `inventory` (`httpx.Routine`). Services et serveurs sont toujours relus en entier :
+  un statut faux coûterait plus cher que la lecture. Voir CHARGE.md.
 
 Notes techniques sur les adaptateurs :
 
