@@ -303,7 +303,14 @@ func (p *packer) add(ctx context.Context, name string, h *tar.Header, r io.Reade
 		if p.limit > 0 {
 			to = &pieceWriter{f, p.limit}
 		}
-		p.f, p.gz = f, gzip.NewWriter(to)
+		// Twice as fast as the usual level, for about a tenth more to send: on
+		// a big server, compressing was the slowest part.
+		gz, err := gzip.NewWriterLevel(to, gzip.BestSpeed)
+		if err != nil {
+			f.Close()
+			return err
+		}
+		p.f, p.gz = f, gz
 		p.tw = tar.NewWriter(p.gz)
 	}
 	out := tar.Header{Typeflag: h.Typeflag, Name: name, Linkname: h.Linkname, Mode: h.Mode & 0o777, Size: n, ModTime: h.ModTime, Format: tar.FormatPAX}

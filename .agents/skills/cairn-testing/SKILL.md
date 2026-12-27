@@ -45,6 +45,8 @@ docker run -d --rm --name cairn-test-mysql -p 127.0.0.1:13308:3306 -e MYSQL_ROOT
 docker run -d --rm --name cairn-test-mariadb -p 127.0.0.1:13309:3306 -e MARIADB_ROOT_PASSWORD=essai mariadb:11
 docker run -d --rm --name cairn-test-postgres -p 127.0.0.1:15432:5432 -e POSTGRES_PASSWORD=essai postgres:17
 CAIRN_TEST_MYSQL=127.0.0.1:13308 CAIRN_TEST_MARIADB=127.0.0.1:13309 CAIRN_TEST_POSTGRES=127.0.0.1:15432 go test ./internal/dbcopy -count=1 -v
+CAIRN_TEST_POWERDNS=http://127.0.0.1:18081 go test ./adapters/powerdns -run Live -count=1 -v   # image powerdns/pdns-auth-49, clé « essai »
+CAIRN_TEST_HUGE_GB=20 go test ./internal/transfer -run Huge -count=1 -v -timeout 3h            # faux nodes : mémoire et durée d'une très grosse copie
 ```
 
 Une page ou une lecture devient lente sur un grand parc : `TestLoad` la mesure avec des milliers de services inventés (`docs/CHARGE.md`).

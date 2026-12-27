@@ -120,6 +120,15 @@ Il faut une clé Application qui peut **écrire** les serveurs, comme pour suspe
 - Supprimer l'ancien serveur : c'est à toi.
 - Envoyer un fichier qui, compressé, dépasse la limite d'envoi du node (« Upload Size ») : augmente-la.
 
+## Serveurs de plusieurs dizaines de Go
+
+- **Place sur les nodes.** Au départ, celle d'une sauvegarde du serveur. À l'arrivée, celle des fichiers, de la sauvegarde d'avant, puis d'une sauvegarde de contrôle, supprimée à la fin.
+- **Place sur la machine de Cairn** : 512 Mo dans son dossier temporaire, quelle que soit la taille du serveur. Un fichier plus gros part seul, et demande au plus sa propre taille.
+- **« Upload Size » du node d'arrivée** : elle doit dépasser le plus gros fichier une fois compressé. Vérifie-la avant : ce refus n'arrive qu'au moment du fichier.
+- **Réseau coupé** : Cairn redemande la sauvegarde et continue où il en était, plusieurs fois si besoin. Un node renvoie tout depuis le début, et Cairn laisse passer ce qu'il a déjà lu ; un stockage S3 repart au bon endroit. Un envoi coupé est renvoyé, par morceaux de 512 Mo au plus. Une source lue par SFTP ou une archive ne reprend pas seule : c'est l'opération qui se reprend.
+- **Cairn arrêté en pleine copie** : à la reprise, au-delà de 5 Go, il regarde d'abord ce qui est arrivé et n'envoie que le reste. En dessous, il renvoie tout.
+- Une étape a 24 heures au plus.
+
 ## Changer les domaines
 
 Une fois la copie gardée, « Voir et changer les domaines » montre les enregistrements DNS qui mènent à l'ancien serveur, avec les adresses du nouveau. Il faut les droits d'agir sur l'infrastructure et sur le réseau.
@@ -208,7 +217,8 @@ Avec le même panel, un node, 206 fichiers et 251 Mo : variables et tâches repr
 Le même jour, 207 fichiers et 269 Mo : départ une minute plus tard, vitesse limitée à 4 puis à 40 Mo/s, temps restant, dossiers laissés de côté, bilan.
 Domaines : dans la console, avec un faux Cloudflare ; pas avec un vrai compte. PowerDNS : lecture, changement et retour en arrière sur un vrai serveur 4.9. OVHcloud : tests automatiques seulement, écrits d'après la documentation de son API ; pas avec un vrai compte.
 Seulement avec des tests automatiques : l'alerte, les réglages lus chez un autre hébergeur.
-Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : 209 fichiers et 274 Mo, téléchargement coupé puis repris, même somme, suppression à la date (avancée pour l'essai). SFTP : 209 fichiers et 274 Mo lus par le vrai SFTP de Wings, identiques à l'arrivée ; empreinte et mauvais mot de passe compris. Pour cet essai, le refus des adresses privées était levé. Pas encore essayé : le panel ou le SFTP d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
+Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : 209 fichiers et 274 Mo, téléchargement coupé puis repris, même somme, suppression à la date (avancée pour l'essai). SFTP : 209 fichiers et 274 Mo lus par le vrai SFTP de Wings, identiques à l'arrivée ; empreinte et mauvais mot de passe compris. Pour cet essai, le refus des adresses privées était levé. Pas encore essayé : le panel ou le SFTP d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, la reprise d'une lecture sur un vrai S3.
+Gros serveur, avec Pterodactyl et Wings 1.13.6, un node, tout sur la même machine : 40 025 fichiers et 21 Go, dont un de 900 Mo et quatre de 3 Go qui se compressent bien. Copie en 1 min 30, contrôle en 1 min, tous les fichiers identiques, retour en arrière en 10 s ; 42 Mo de mémoire pour Cairn. Le même, Wings tué net en pleine copie puis relancé : la copie finit seule, tous les fichiers identiques. Pas encore essayé entre deux machines reliées par Internet, où c'est le réseau qui décide du temps.
 
 ## Ajouter un autre système
 
