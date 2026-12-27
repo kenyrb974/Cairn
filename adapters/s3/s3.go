@@ -1,7 +1,8 @@
 // Package s3 lists backup objects in an S3-compatible bucket: Amazon S3,
 // Backblaze B2, Wasabi, Cloudflare R2, Scaleway, OVHcloud, MinIO...
-// Read-only: only ListObjectsV2 (GET ?list-type=2) is sent. Give Cairn a
-// key restricted to s3:ListBucket on the bucket.
+// Read-only: ListObjectsV2 (GET ?list-type=2), and GetObject only to put a
+// server back from a backup. Give Cairn a key restricted to s3:ListBucket on
+// the bucket, with s3:GetObject if you want to restore.
 //
 // Requests are signed with AWS Signature Version 4 (standard library only).
 package s3
@@ -136,6 +137,63 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 		}
 		token = res.NextContinuationToken
 	}
+}
+
+// ErrNoRead: the key may list the bucket, not read what it holds.
+var ErrNoRead = errors.New("la clé de ce stockage S3 ne permet pas de lire les fichiers : il lui faut aussi s3:GetObject")
+
+// OpenBackup reads an object, or a part of it.
+func (a *Adapter) OpenBackup(ctx context.Context, id string, from, to int64) (core.BackupPart, error) {
+	var none core.BackupPart
+	if id == "" || !strings.HasPrefix(id, a.o.Prefix) {
+		return none, errors.New("not an object of this source")
+	}
+	u := *a.base
+	u.Path = strings.TrimSuffix(u.Path, "/") + "/" + id
+	u.RawPath = escapePath(u.Path)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return none, err
+	}
+	req.Header.Set("Accept-Encoding", "identity") // as it is
+	if to > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", from, to-1))
+	} else if from > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", from))
+	}
+	if err := a.sign(req); err != nil {
+		return none, err
+	}
+	// Without the time limit of the other calls: a backup may weigh a lot.
+	client := *a.http.HTTP
+	client.Timeout = 0
+	resp, err := client.Do(req)
+	if err != nil {
+		return none, err
+	}
+	part := core.BackupPart{Body: resp.Body, Size: resp.ContentLength}
+	partial := resp.StatusCode == http.StatusPartialContent
+	if resp.StatusCode == http.StatusOK && req.Header.Get("Range") == "" || partial {
+		if partial {
+			got, total, _ := strings.Cut(resp.Header.Get("Content-Range"), "/")
+			part.Size, err = strconv.ParseInt(total, 10, 64)
+			if err != nil || !strings.HasPrefix(got, fmt.Sprintf("bytes %d-", from)) {
+				resp.Body.Close()
+				return none, errors.New("s3: not the bytes asked")
+			}
+		}
+		part.Mark = fmt.Sprintf("%d %s %s", part.Size, resp.Header.Get("Etag"), resp.Header.Get("Last-Modified"))
+		return part, nil
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 300))
+	resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusForbidden:
+		return none, ErrNoRead
+	case http.StatusNotFound:
+		return none, core.ErrBackupGone
+	}
+	return none, fmt.Errorf("bucket %s: %w", a.o.Bucket, &httpx.StatusError{Code: resp.StatusCode, URL: "s3 " + a.o.Bucket, Body: string(body)})
 }
 
 // wrongRegion recognises the answers of Amazon S3 and of compatible servers.

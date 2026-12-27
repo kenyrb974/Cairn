@@ -6,18 +6,27 @@
   <header class="card-head"><h2>Demande d'un client</h2></header>
   <dl class="facts">
     <div><dt>Client</dt><dd>{{print .Client}}</dd></div>
-    <div><dt>Depuis</dt><dd>{{print .From}}</dd></div>
+    <div><dt>{{if .Backup}}Sauvegarde à remettre{{else}}Depuis{{end}}</dt><dd>{{print .From}}</dd></div>
     <div><dt>Vers son service</dt><dd>{{print .Name}}{{if not .Target}}<span class="sub">Aucun serveur relié de façon sûre : vérifie bien à qui est celui que tu choisis.</span>{{end}}</dd></div>
     <div><dt>Demandé le</dt><dd>{{datetime .CreatedAt}}</dd></div>
   </dl>
   {{with .Note}}<p class="prose">{{print .}}</p>{{end}}
 </section>
 {{end}}
+{{if and $d.Request (not $d.Backup)}}{{if $d.Request.Backup}}<div class="banner banner-warn">{{icon "alert"}}<div>Cette sauvegarde n'existe plus, ou n'est plus rattachée au serveur de ce client.</div></div>{{end}}{{end}}
 <div class="grid grid-2-1">
   <section class="card">
     <form class="form" method="post" action="/infra/transferts/importer">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
-      {{if $d.Request}}<input type="hidden" name="demande" value="{{$d.Request.ID}}">{{else}}
+      {{if $d.Request}}<input type="hidden" name="demande" value="{{$d.Request.ID}}">{{end}}
+      {{with $d.Backup}}<input type="hidden" name="sauvegarde" value="{{print .Ref}}">
+      <h2>Ce qui est remis</h2>
+      <dl class="facts">
+        <div><dt>Sauvegarde</dt><dd>{{print .Name}}</dd></div>
+        <div><dt>Date</dt><dd>{{datetime .CreatedAt}}</dd></div>
+        <div><dt>Source</dt><dd>{{print .Ref.Instance}}{{with .Location}}<span class="sub">{{print .}}</span>{{end}}</dd></div>
+        <div><dt>Taille</dt><dd>{{size .Size}}</dd></div>
+      </dl>{{else}}{{if not $d.Request}}
       <h2>D'où vient le serveur</h2>
       <label class="field"><span class="field-label">Adresse du serveur ou de l'archive</span>
         <input type="url" name="address" value="{{print $d.Address}}" maxlength="4000" pattern="(https|sftp)://.*" placeholder="https://panel.example.net/server/1a2b3c4d" autocomplete="off" spellcheck="false" required></label>
@@ -26,23 +35,27 @@
       <label class="field"><span class="field-label">Empreinte du serveur SFTP</span>
         <input name="host_key" value="{{print $d.HostKey}}" maxlength="100" placeholder="SHA256:…" autocomplete="off" spellcheck="false">
         <span class="sub">Seulement pour une adresse sftp://. Laisse vide si tu ne la connais pas : Cairn la montre avant d'envoyer le mot de passe.</span></label>
-      {{end}}
+      {{end}}{{end}}
       <label class="field"><span class="field-label">Dossier à prendre, dans l'archive ou par SFTP (vide : tout)</span>
         <input name="folder" value="{{print $d.Folder}}" maxlength="500" autocomplete="off" spellcheck="false"></label>
       <h2>Où il va</h2>
       <label class="field"><span class="field-label">Vers</span>
         <select name="target" required><option value="">Choisir</option>{{range $d.To}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
-      <label class="check"><input type="checkbox" name="variables" value="1" checked><span>Reprendre les variables de démarrage<span class="sub">Sauf les ports et les adresses. Seulement depuis un panel Pterodactyl ou Pelican.</span></span></label>
+      {{if not $d.Backup}}<label class="check"><input type="checkbox" name="variables" value="1" checked><span>Reprendre les variables de démarrage<span class="sub">Sauf les ports et les adresses. Seulement depuis un panel Pterodactyl ou Pelican.</span></span></label>
       <label class="check"><input type="checkbox" name="schedules" value="1" checked><span>Reprendre les tâches planifiées<span class="sub">En pause jusqu'à ta décision. Seulement depuis un panel Pterodactyl ou Pelican.</span></span></label>
-      {{template "copyOptions" $d.Options}}
+      {{end}}{{template "copyOptions" $d.Options}}
       <label class="field"><span class="field-label">Retape l'identifiant de ce serveur (son n°)</span>
         <input name="confirm" autocomplete="off" spellcheck="false" required></label>
       <p class="hint">{{icon "server"}}Le serveur de destination doit déjà exister : crée-le sur son panel, avec le même type de jeu et la même version.</p>
-      <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "arrow"}}Lancer l'import</button><a class="btn btn-ghost" href="/infra/transferts">Annuler</a></div>
+      <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "arrow"}}{{if $d.Backup}}Lancer la restauration{{else}}Lancer l'import{{end}}</button><a class="btn btn-ghost" href="/infra/transferts">Annuler</a></div>
     </form>
   </section>
   <section class="card">
-    {{if $d.Request}}<header class="card-head"><h2>À savoir</h2></header>{{else}}
+    {{if $d.Backup}}<header class="card-head"><h2>À savoir</h2></header>
+    <p class="hint">{{icon "server"}}Le serveur de destination doit être éteint. Son panel le sauvegarde d'abord : tu peux revenir en arrière.</p>
+    <p class="hint">{{icon "archive"}}Un fichier de même nom est remplacé, les autres restent. Pour repartir de zéro, choisis un serveur vide.</p>
+    <p class="hint">{{icon "shield"}}La sauvegarde n'est ni modifiée ni supprimée. Elle ne contient ni les bases de données, ni les ports.</p>
+    {{else}}{{if $d.Request}}<header class="card-head"><h2>À savoir</h2></header>{{else}}
     <header class="card-head"><h2>Trois façons de faire</h2></header>
     <p><strong>Son panel est Pterodactyl ou Pelican.</strong> Ouvre le serveur chez l'autre hébergeur et copie l'adresse de la page, puis crée une clé API dans ton compte. Il faut pouvoir y faire une sauvegarde.</p>
     <p><strong>Un autre panel.</strong> Donne un lien https direct vers une archive .zip ou .tar.gz de ses fichiers.</p>
@@ -51,6 +64,7 @@
     <p class="hint">{{icon "pulse"}}Pour une copie exacte, arrête le serveur de départ avant.</p>
     <p class="hint">{{icon "lock"}}La clé et l'adresse sont chiffrées, puis effacées à la fin du transfert. Supprime ensuite la clé chez l'autre hébergeur.</p>
     <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur de départ. Avec un panel, une sauvegarde y est créée le temps de la copie. Les bases de données et les ports ne sont pas copiés.</p>
+    {{end}}
   </section>
 </div>
 {{with $d.Request}}

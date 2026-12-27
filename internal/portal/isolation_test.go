@@ -70,13 +70,13 @@ func TestIsolationSweep(t *testing.T) {
 
 	set, err := b.st.PortalSettings(ctx)
 	b.must(err)
-	set.Requests, set.Handovers, set.Restart, set.UsageAlerts, set.Incidents = true, true, true, true, true
+	set.Requests, set.Handovers, set.Restart, set.UsageAlerts, set.Incidents, set.BackupRequests = true, true, true, true, true, true
 	set.BackupMake, set.BackupRestore, set.BackupDownload = true, true, true
 	b.must(b.st.SavePortalSettings(ctx, set))
 	inv := inventory(b.now())
 	target := ref("pterodactyl", "10")
 	kept := core.Backup{Ref: ref("pterodactyl-backups", "panel-alice"), Name: "panel-alice", CreatedAt: b.now().Add(-time.Minute), Status: core.BackupOK, Target: &target}
-	inv.Backups = append(inv.Backups, kept)
+	inv.Backups = append(inv.Backups, kept, core.Backup{Ref: ref("s3", "away"), Name: "save-alice.tar.gz", CreatedAt: b.now().Add(-time.Hour), Status: core.BackupOK, Target: &target})
 	b.must(b.st.SaveInventory(ctx, inv))
 	cpu := 41.0
 	b.must(b.st.SaveClientUsage(ctx, tenant.Usage{Customer: hers, Service: serviceID("100"), At: b.now(), CPU: &cpu, ExpiresAt: b.now().Add(tenant.UsageTTL),

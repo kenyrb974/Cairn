@@ -20,6 +20,8 @@ type Request struct {
 	Account  string `bson:"account"`
 	From     string `bson:"from"` // where the server is, without a secret
 	Note     string `bson:"note,omitempty"`
+	// Backup is the one to put back, by BackupID: then there is no Access.
+	Backup string `bson:"backup,omitempty"`
 	// Access opens the source, sealed with the key of the portal, context
 	// AccessContext. It is erased as soon as the request is closed.
 	Access    string     `bson:"access,omitempty"`

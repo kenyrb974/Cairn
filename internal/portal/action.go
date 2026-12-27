@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -164,6 +165,9 @@ type backupRow struct {
 	Open bool // it has a page: something can be done of it
 }
 
+// Page is its identifier in the address of its page.
+func (b backupRow) Page() string { return cmp.Or(b.ID, b.Stored) }
+
 type backupsOf struct {
 	tenant.Service
 	List []backupRow
@@ -175,6 +179,7 @@ type backupsOf struct {
 func (s *Server) backups(w http.ResponseWriter, r *http.Request, v *visit) {
 	var out []backupsOf
 	make, open := may(v.set, v.access, tenant.ActionBackup), may(v.set, v.access, tenant.ActionRestore) || may(v.set, v.access, tenant.ActionDownload)
+	ask := v.set.BackupRequests && v.access.Owner
 	var day []tenant.Entry
 	if make || open {
 		day = s.actionsOf(r.Context(), v.access.Customer)
@@ -184,7 +189,7 @@ func (s *Server) backups(w http.ResponseWriter, r *http.Request, v *visit) {
 		b.Now = s.lastOf(day, sv, v.acc.ID, func(e tenant.Entry) bool { return e.Form != tenant.ActionRestart && may(v.set, v.access, e.Form) })
 		b.Now.Page = "/sauvegardes?a=" + b.Now.At.Format("150405") + "#" + sv.ID
 		for _, x := range sv.Backups.List[:min(len(sv.Backups.List), backupsShown)] {
-			b.List = append(b.List, backupRow{x, open && x.ID != "" && sv.CanAct(tenant.ActionRestore)})
+			b.List = append(b.List, backupRow{x, open && x.ID != "" && sv.CanAct(tenant.ActionRestore) || ask && x.Stored != ""})
 		}
 		out = append(out, b)
 	}
@@ -209,6 +214,7 @@ type backupData struct {
 	Service           tenant.Service
 	Backup            tenant.Backup
 	Restore, Download bool
+	Ask               bool // kept elsewhere: the staff puts it back
 	Now               actionState
 }
 
@@ -219,6 +225,11 @@ func aBackup(v *visit, r *http.Request) *backupData {
 	}
 	sv, ok := v.view.Service(r.PathValue("id"))
 	b, found := sv.Backup(r.PathValue("backup"))
+	if ok && !found && v.set.BackupRequests && v.access.Owner {
+		if b, found = sv.StoredBackup(r.PathValue("backup")); found {
+			return &backupData{Service: sv, Backup: b, Ask: true}
+		}
+	}
 	if !ok || !found {
 		return nil
 	}
@@ -247,7 +258,7 @@ func (s *Server) noBackup(w http.ResponseWriter, r *http.Request, v *visit) {
 func (s *Server) backupAct(action string) func(http.ResponseWriter, *http.Request, *visit) {
 	return func(w http.ResponseWriter, r *http.Request, v *visit) {
 		d := aBackup(v, r)
-		if d == nil {
+		if d == nil || d.Ask {
 			s.noBackup(w, r, v)
 			return
 		}

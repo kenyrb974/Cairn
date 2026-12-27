@@ -137,6 +137,9 @@ sauvegardes, les **restaurer**. Il faut la clé client du panel, comme pour un r
 - **Restaurer** : après une case à cocher. Tous les fichiers sont remplacés, le serveur s'arrête, puis Cairn le redémarre s'il tournait.
   Cairn lit dans l'activité du panel si la restauration a réussi ; quand il ne peut pas le savoir, il le dit.
 - Seules les sauvegardes du panel, réussies, peuvent être téléchargées ou restaurées. Celles d'un stockage à part restent en lecture.
+- **Demander la restauration d'une sauvegarde gardée ailleurs**, avec une quatrième case, décochée au départ. Le titulaire ouvre la sauvegarde et
+  envoie sa demande. Elle arrive dans **Transferts** comme une demande d'import : quelqu'un de l'équipe la lance ou la refuse, et le client voit
+  la réponse dans « Mes demandes ». Seulement pour un stockage S3 ou un dossier ([BACKUPS.md](BACKUPS.md#remettre-une-sauvegarde-gardée-ailleurs)).
 - Trois droits séparés pour un collaborateur ou un jeton : créer, restaurer, télécharger. Télécharger donne tous les fichiers du serveur,
   mots de passe compris.
 

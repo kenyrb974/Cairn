@@ -5,9 +5,9 @@
 Cairn liste toutes les sauvegardes qu'il peut lire, où qu'elles soient, les rattache aux VM et aux
 serveurs de jeu, et signale ce qui n'est pas sauvegardé à temps.
 
-> Principe : **lister, jamais toucher**. Cairn ne crée, ne restaure, ne télécharge et ne supprime
-> aucune sauvegarde. Chaque source n'envoie que des lectures (GET, ou la lecture d'un dossier) et
-> demande les droits les plus faibles possibles.
+> Principe : **la collecte liste, elle ne touche à rien**. Chaque source n'envoie que des lectures (GET, ou la
+> lecture d'un dossier) et demande les droits les plus faibles possibles. Un fichier n'est ouvert que si
+> quelqu'un demande de [le remettre sur un serveur](#remettre-une-sauvegarde-gardée-ailleurs).
 
 ## Sources prises en charge
 
@@ -16,7 +16,7 @@ serveurs de jeu, et signale ce qui n'est pas sauvegardé à temps.
 | `proxmox-backups` | Sauvegardes vzdump des stockages du cluster Proxmox VE (local, NFS, CIFS, PBS monté…) | Jeton API avec `PVEDatastoreUser` sur `/storage` et `PVEAuditor` sur `/vms` |
 | `pbs` | Instantanés d'un Proxmox Backup Server, tous les datastores et namespaces, avec l'état de vérification | Jeton API avec `DatastoreAudit` sur `/datastore` |
 | `pterodactyl-backups`, `pelican-backups` | Sauvegardes de chaque serveur de jeu (Client API) : réussie, en échec, en cours, verrouillée | Clé **client** (`ptlc_…`) d'un compte administrateur, permission `backup.read` |
-| `s3` | Objets d'un bucket S3 : Amazon S3, Backblaze B2, Wasabi, Cloudflare R2, Scaleway, OVHcloud, MinIO… | Clé limitée à `s3:ListBucket` sur le bucket |
+| `s3` | Objets d'un bucket S3 : Amazon S3, Backblaze B2, Wasabi, Cloudflare R2, Scaleway, OVHcloud, MinIO… | Clé limitée à `s3:ListBucket` sur le bucket ; `s3:GetObject` en plus pour pouvoir restaurer |
 | `gdrive` | Fichiers d'un dossier Google Drive (et ses sous-dossiers), Drive partagés compris | Compte de service, portée `drive.metadata.readonly`, dossier partagé en lecture |
 | `dir` | Fichiers d'un dossier local ou monté : partage réseau, NFS, montage SFTP ou rclone (OneDrive, Dropbox, SFTP…) | Lecture du dossier |
 
@@ -119,6 +119,22 @@ Le rattachement ne se fait que s'il désigne une seule VM ou un seul serveur.
 Une VM ou un serveur n'est **suivi** que si au moins une sauvegarde est rattachée à sa source
 (son cluster ou son panel). Une VM sans aucune sauvegarde dans un cluster suivi est en retard ;
 un cluster sans aucune sauvegarde n'est pas suivi, et n'est donc pas signalé VM par VM.
+
+## Remettre une sauvegarde gardée ailleurs
+
+Quand le panel a perdu ses sauvegardes, ou le serveur lui-même. Pour les sources `s3` et `dir`, et les archives `.tar.gz`, `.tgz` ou `.zip`
+des fichiers d'un serveur de jeu (celles de Wings, par exemple). Le panel doit être Pterodactyl ou Pelican, avec sa clé client.
+
+**Technique › Sauvegardes › Restaurer…** ouvre le même parcours qu'un [import](TRANSFERTS.md#importer-depuis-un-autre-hébergeur) :
+
+1. Choisis le serveur qui reçoit : le même, ou un autre, vide. Il doit être **éteint**. Retape son numéro.
+2. Son panel le sauvegarde d'abord, puis Cairn envoie les fichiers et compare le résultat.
+3. Tu essaies, puis tu **gardes** ou tu **reviens en arrière**.
+
+- Un fichier de même nom est remplacé, les autres restent. Les bases de données et les ports ne sont pas dans l'archive.
+- Cairn lit l'archive plusieurs fois et n'en garde rien : un stockage qui fait payer la sortie la comptera à chaque lecture.
+- Pas pris en charge : archives chiffrées, Google Drive (son droit actuel ne donne pas les fichiers), VM de Proxmox et de PBS.
+- Un client peut le demander, si tu coches la case dans **Réglages > Espace client** : voir [PORTAL.md](PORTAL.md#sauvegardes-en-libre-service).
 
 ## Règles d'écart
 

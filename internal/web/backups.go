@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/store"
 )
 
 // --- shared lookups -----------------------------------------------------------
@@ -201,21 +202,22 @@ func ageLabel(d time.Duration) string {
 // --- console page -------------------------------------------------------------
 
 type backupsData struct {
-	KPIs      []kpi
-	Sources   []backupSourceRow
-	Warnings  []core.CollectError
-	Problems  []coverageRow
-	Healthy   []coverageRow
-	Uncovered int
-	Rows      []backupRow
-	Pager     pager
-	Q         string
-	SourceOpt []option
-	StateOpt  []option
-	TargetOpt []option
-	AgeOpt    []option
-	HasAny    bool
-	Told      []machineRow // machines typed in the console, with where their backups are said to be
+	KPIs       []kpi
+	Sources    []backupSourceRow
+	Warnings   []core.CollectError
+	Problems   []coverageRow
+	Healthy    []coverageRow
+	Uncovered  int
+	Rows       []backupRow
+	Pager      pager
+	Q          string
+	SourceOpt  []option
+	StateOpt   []option
+	TargetOpt  []option
+	AgeOpt     []option
+	HasAny     bool
+	CanRestore bool         // those that Stored tells
+	Told       []machineRow // machines typed in the console, with where their backups are said to be
 }
 
 func (s *Server) backups(w http.ResponseWriter, r *http.Request) {
@@ -226,6 +228,8 @@ func (s *Server) backups(w http.ResponseWriter, r *http.Request) {
 	qv := r.URL.Query()
 	d := backupsData{Sources: ix.backupSources(), Q: qv.Get("q")}
 	d.Warnings = ix.warningsOf(core.KindBackup)
+	_, keeps := s.Store.(store.TransferStore)
+	d.CanRestore = keeps && s.canImport() && s.Jobs != nil && viewerOf(r).CanWrite(store.PermInfra)
 	d.HasAny, d.Told = len(d.Sources) > 0, ix.machines(s.today(), nil)
 
 	var total, recent, failed int
