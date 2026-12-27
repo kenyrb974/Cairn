@@ -148,6 +148,7 @@ type State struct {
 	UsageLimits     metrics.Limits // when a machine is to be watched
 	UsageLimitsMeta store.Setting
 	OwnLimits       map[string]OwnLimits // of some machines, by reference
+	Checks          []Check              // addresses to look at, by name
 	JobLimits       JobLimits            // operations at once
 	JobLimitsMeta   store.Setting
 
@@ -392,6 +393,7 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 	st.manual(list, bad)
 	st.selfBackup(set, bad)
 	st.usageLimits(list, set, bad)
+	st.checks(list, bad)
 	st.jobLimits(set, bad)
 	st.menu(set, bad)
 	st.catalogues(set, bad)

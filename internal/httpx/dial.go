@@ -41,7 +41,7 @@ var ErrNotPublic = errors.New("this address is not on the public Internet")
 // nobody chose in Cairn (DNS records, answers of a registry): they must not
 // make it knock on the doors of the local network.
 func PublicDialer(timeout time.Duration) *net.Dialer {
-	return dialer(timeout, func(a netip.Addr) bool { return !public(a) }, ErrNotPublic)
+	return dialer(timeout, func(a netip.Addr) bool { return !Public(a) }, ErrNotPublic)
 }
 
 // notPublic are the special ranges the methods of netip.Addr do not know.
@@ -54,7 +54,8 @@ var notPublic = []netip.Prefix{
 	netip.MustParsePrefix("2001::/32"), netip.MustParsePrefix("2002::/16"),
 }
 
-func public(a netip.Addr) bool {
+// Public tells whether an address is on the public Internet.
+func Public(a netip.Addr) bool {
 	a = a.Unmap().WithZone("")
 	return a.IsGlobalUnicast() && !a.IsPrivate() && !slices.ContainsFunc(notPublic, func(p netip.Prefix) bool { return p.Contains(a) })
 }

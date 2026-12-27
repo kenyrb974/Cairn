@@ -127,6 +127,7 @@ var menu = []navGroup{
 		{"Domaines", "globe", []navItem{
 			{"network", "/reseau", "globe", "Domaines et réseau", "Tes noms de domaine, leurs adresses et tes tunnels.", store.PermNetwork},
 			{"expiry", "/reseau/expirations", "clock", "Expirations", "Tes noms de domaine et tes certificats, avec leur date de fin.", store.PermNetwork},
+			{"checks", checksPath, "pulse", "Surveillance", "Les sites, ports et noms DNS que Cairn contacte chaque minute, pour te prévenir quand ils ne répondent plus.", store.PermNetwork},
 			{"cloudflare", "/reseau/cloudflare", "link", "Comptes Cloudflare", "Les comptes Cloudflare que Cairn lit.", store.PermNetwork},
 		}},
 		single(navItem{"addresses", addressesPath, "pin", "Adresses IP", "Tes plages d'adresses : ce qui est libre, utilisé ou réservé, et par qui.", store.PermNetwork}),
