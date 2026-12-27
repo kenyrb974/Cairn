@@ -1,7 +1,7 @@
 {{define "content"}}{{with .Data}}{{$d := .}}
 {{if .Services}}<form class="toolbar" method="get" action="/historique">
   <select name="service" aria-label="{{t "Service"}}"><option value="">{{t "Tout"}}</option>{{range .Services}}<option value="{{.ID}}" {{if eq .ID $d.Service}}selected{{end}}>{{.Name}}</option>{{end}}</select>
-  <button class="btn btn-ghost" type="submit">{{t "Afficher"}}</button>
+  <button class="btn btn-ghost" type="submit">{{icon "eye"}}{{t "Afficher"}}</button>
 </form>{{end}}
 {{if .Rows}}<section class="card flush"><div class="table-wrap"><table class="table table-cards">
 <thead><tr><th>{{t "Opération"}}</th><th>{{t "Résultat"}}</th><th>{{t "Par"}}</th><th>{{t "Date"}}</th></tr></thead>
@@ -10,6 +10,6 @@
 <td data-label="{{t "Par"}}">{{or .Who (t "Compte supprimé")}}{{if .API}}<span class="sub">{{t "Par un jeton d'API"}}</span>{{end}}</td>
 <td data-label="{{t "Date"}}">{{datetime .At}}</td></tr>{{end}}</tbody></table></div></section>
 {{else}}<section class="card"><div class="empty">{{icon "clock"}}<p>{{t "Rien pour le moment."}}</p></div></section>{{end}}
-{{if or .Newer .Older}}<div class="toolbar">{{with .Newer}}<a class="btn btn-ghost" href="/historique?service={{$d.Service}}&amp;page={{.}}">{{t "Plus récent"}}</a>{{end}}{{with .Older}}<a class="btn btn-ghost" href="/historique?service={{$d.Service}}&amp;page={{.}}">{{t "Plus ancien"}}</a>{{end}}</div>{{end}}
+{{if or .Newer .Older}}<div class="toolbar">{{with .Newer}}<a class="btn btn-ghost" href="/historique?service={{$d.Service}}&amp;page={{.}}">{{icon "left"}}{{t "Plus récent"}}</a>{{end}}{{with .Older}}<a class="btn btn-ghost" href="/historique?service={{$d.Service}}&amp;page={{.}}">{{t "Plus ancien"}}{{icon "arrow"}}</a>{{end}}</div>{{end}}
 <p class="hint">{{icon "clock"}}{{t "Gardé un an. Les changements faits par notre équipe ne sont pas dans cette liste."}}</p>
 {{end}}{{end}}

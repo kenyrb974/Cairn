@@ -5,7 +5,7 @@
   {{if or $d.Cards $d.Ended}}
   <form class="filters push" method="get" action="/infra/sla">
     <label class="field"><span class="sr-only">Mois</span><select name="month">{{range $d.Months}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-    <button class="btn btn-ghost" type="submit">Voir ce mois</button>
+    <button class="btn btn-ghost" type="submit">{{icon "eye"}}Voir ce mois</button>
   </form>
   {{end}}
 </div>
@@ -18,7 +18,7 @@
 <section class="card empty-state">{{icon "shield"}}
   <h2>Aucun engagement pour ce mois</h2>
   {{if $d.Components}}<p class="muted">Écris la disponibilité que tu promets, par exemple 99,9 % par mois. Cairn la compare à ce qu'il a mesuré, sans jamais compter comme disponible le temps qu'il n'a pas mesuré.</p>
-  {{else}}<p class="muted">Un engagement porte sur les composants de ta page de statut, que Cairn mesure chaque minute. Ajoute d'abord un composant.</p>{{if .Viewer.CanRead "status"}}<a class="btn" href="/infra/statut">Page de statut</a>{{end}}{{end}}
+  {{else}}<p class="muted">Un engagement porte sur les composants de ta page de statut, que Cairn mesure chaque minute. Ajoute d'abord un composant.</p>{{if .Viewer.CanRead "status"}}<a class="btn" href="/infra/statut">{{icon "external"}}Page de statut</a>{{end}}{{end}}
 </section>
 {{end}}
 {{if $d.Cards}}<p class="hint">{{icon "clock"}}« Mesure incomplète » : trop de temps n'a pas été mesuré pour dire si l'engagement est tenu.</p>{{end}}

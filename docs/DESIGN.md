@@ -506,6 +506,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
 - **D119. Un compte MongoDB qui ne réécrit pas l'historique** (27/12/2026) : `deploy/mongo-console.js` retire au compte de la console le droit de changer `audit` et `ledger`, index compris, car un index peut faire
   expirer des lignes. Restaurer demande un second compte, gardé ailleurs. C'est un choix de l'installateur : `readWrite` reste accepté, et Cairn ne refuse pas de démarrer, il dit ce qui est faible.
   Écartés : une base par sujet, qui casserait les sauvegardes et les installations existantes, et un compte par client (D68). Mode d'emploi : [MONGODB.md](MONGODB.md).
+- **D140. Polices d'une distribution** (27/12/2026) : complète D20. Une distribution apporte ses polices, par rôle (titres, texte, chasse fixe) et non par nom : la feuille de style ne connaît que des rôles, donc aucune page ne change.
+  Elles ne se déposent pas dans la console : la licence d'une police se vérifie une fois, par la personne qui prépare la distribution. Les fichiers sont servis par Cairn, comme les siens : aucun service de polices n'apprend qui visite une page.
 
 Notes techniques sur les adaptateurs :
 

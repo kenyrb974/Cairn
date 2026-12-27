@@ -16,8 +16,8 @@
   <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{print $d.Q}}" placeholder="Nom de domaine"></label>
   <label class="field"><span class="sr-only">Type</span><select name="type">{{template "options" $d.Kinds}}</select></label>
   <label class="field"><span class="sr-only">État</span><select name="etat">{{template "options" $d.States}}</select></label>
-  <button class="btn" type="submit">Filtrer</button>
-  <a class="btn btn-ghost" href="/reseau/expirations">Réinitialiser</a>
+  <button class="btn" type="submit">{{icon "filter"}}Filtrer</button>
+  <a class="btn btn-ghost" href="/reseau/expirations">{{icon "refresh"}}Réinitialiser</a>
 </form>
 <section>
   <div class="card flush">

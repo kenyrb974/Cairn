@@ -15,7 +15,7 @@
         <td class="small">{{date .CreatedAt}}<span class="sub">{{.CreatedBy}}</span></td>
         <td class="small">{{with .ExpiresAt}}{{date .}}{{else}}jamais{{end}}</td>
         <td><span class="badge badge-{{.Tone}}">{{.State}}</span></td>
-        <td>{{if eq .State "Actif"}}<form method="post" action="/systeme/jetons/{{.ID}}/revoquer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Révoquer</button></form>{{end}}</td>
+        <td>{{if eq .State "Actif"}}<form method="post" action="/systeme/jetons/{{.ID}}/revoquer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Révoquer</button></form>{{end}}</td>
       </tr>
       {{end}}
       </tbody>

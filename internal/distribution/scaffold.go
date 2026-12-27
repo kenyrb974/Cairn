@@ -36,6 +36,15 @@ func Scaffold(b brand.Brand, def Defaults, cairn string) (map[string][]byte, err
 	if b.Logo != nil {
 		d.Brand.LogoDark = image("logo-dark", b.LogoDark)
 	}
+	fonts := func(name string, list []brand.Font) (out []Font) {
+		for i, f := range list {
+			file := fmt.Sprintf("fonts/%s-%d.woff2", name, i+1)
+			files[file] = f.Data
+			out = append(out, Font{File: file, Weight: f.Weight})
+		}
+		return out
+	}
+	d.Brand.Fonts = Fonts{Title: fonts("title", b.Fonts.Title), Text: fonts("text", b.Fonts.Text), Mono: fonts("mono", b.Fonts.Mono)}
 	// Without a released version, the image is built from the sources.
 	base, how := "cairn:dev", "# cairn:dev se construit dans le dépôt de Cairn : docker build -t cairn:dev .\n"
 	if v, err := extension.ParseSemver(strings.TrimPrefix(cairn, "v")); err == nil {

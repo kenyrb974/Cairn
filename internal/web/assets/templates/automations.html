@@ -11,9 +11,9 @@
       <div class="flow-head"><span class="strong">{{print .Name}}</span><span class="badge badge-{{.Tone}}">{{.Label}}</span>
         <span class="small muted push">{{if .Last.IsZero}}Jamais déclenchée{{else}}Dernière fois : <a href="/systeme/automatisations/historique?regle={{.ID}}">{{datetime .Last}}</a>{{end}}</span>
         {{if $write}}<div class="row-actions">
-          <a class="btn btn-ghost btn-sm" href="/systeme/automatisations/regles/{{.ID}}">Régler</a>
-          <a class="btn btn-ghost btn-sm" href="/systeme/automatisations/nouvelle?copie={{.ID}}">Dupliquer</a>
-          <form method="post" action="/systeme/automatisations/regles/{{.ID}}/mode"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="version" value="{{.Version}}">{{if eq (print .Mode) "off"}}<button class="btn btn-ghost btn-sm" type="submit" name="on" value="1">Activer</button>{{else}}<button class="btn btn-ghost btn-sm" type="submit">Mettre en pause</button>{{end}}</form>
+          <a class="btn btn-ghost btn-sm" href="/systeme/automatisations/regles/{{.ID}}">{{icon "sliders"}}Régler</a>
+          <a class="btn btn-ghost btn-sm" href="/systeme/automatisations/nouvelle?copie={{.ID}}">{{icon "copy"}}Dupliquer</a>
+          <form method="post" action="/systeme/automatisations/regles/{{.ID}}/mode"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="version" value="{{.Version}}">{{if eq (print .Mode) "off"}}<button class="btn btn-ghost btn-sm" type="submit" name="on" value="1">{{icon "play"}}Activer</button>{{else}}<button class="btn btn-ghost btn-sm" type="submit">{{icon "pause"}}Mettre en pause</button>{{end}}</form>
         </div>{{end}}
       </div>
       <ol class="flow{{if eq (print .Mode) "off"}} flow-off{{end}}">

@@ -5,7 +5,7 @@
 <form class="filters" method="get" action="/infra/capacite">
   <label class="field"><span class="field-label">Mémoire du serveur (Go)</span><input type="text" inputmode="decimal" name="ram" value="{{print $d.RAM}}"></label>
   <label class="field"><span class="field-label">Disque du serveur (Go)</span><input type="text" inputmode="decimal" name="disk" value="{{print $d.Size}}"></label>
-  <button class="btn" type="submit">Où le mettre ?</button>
+  <button class="btn" type="submit">{{icon "eye"}}Où le mettre ?</button>
 </form>
 {{with $d.Error}}<div class="banner banner-warn">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
 {{if $d.Rows}}

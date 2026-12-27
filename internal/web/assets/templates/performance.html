@@ -5,7 +5,7 @@
 {{template "kpis" $d.KPIs}}
 {{if $d.Watch}}
 <section class="card flush">
-  <header class="card-head"><h2>À surveiller</h2>{{if .Viewer.CanWrite "settings"}}<a class="btn btn-ghost btn-sm" href="/systeme/reglages/alertes#seuils">Régler les seuils</a>{{end}}</header>
+  <header class="card-head"><h2>À surveiller</h2>{{if .Viewer.CanWrite "settings"}}<a class="btn btn-ghost btn-sm" href="/systeme/reglages/alertes#seuils">{{icon "sliders"}}Régler les seuils</a>{{end}}</header>
   <div class="table-wrap">
   <table class="table">
     <thead><tr><th>Nom</th><th>Constat</th><th class="num">Niveau</th></tr></thead>
@@ -56,7 +56,7 @@
     <input type="hidden" name="version" value="{{$d.OnlineVersion}}">
     <label class="check"><input type="checkbox" name="count" value="1" {{if .Count}}checked{{end}}><span>Compter les joueurs des serveurs de jeux<span class="sub">Toutes les 5 minutes, Cairn demande leur nombre aux serveurs de tes panels, comme une liste de serveurs. Il ne garde aucun nom. Minecraft, FiveM, RedM et les jeux Steam qui y répondent.</span></span></label>
     <label class="check"><input type="checkbox" name="show" value="1" {{if .Show}}checked{{end}}><span>Montrer ce nombre aux clients<span class="sub">Dans leur espace, pour leurs propres serveurs.</span></span></label>
-    <div><button class="btn" type="submit">Enregistrer</button></div>
+    <div><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>
   </form>
 </section>
 {{end}}

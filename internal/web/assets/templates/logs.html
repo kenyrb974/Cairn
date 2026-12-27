@@ -44,7 +44,7 @@
   <div class="empty">{{icon "search"}}<p>Aucune ligne ne correspond.</p><p class="muted small">Essaie une période plus longue ou moins de mots : chaque ligne doit les contenir tous.</p></div>
   {{end}}
 </section>
-<div class="pager"><span class="muted">{{len $d.Lines}} ligne(s) sur cette page, {{$d.Hidden}} valeur(s) masquée(s)</span>{{with $d.Next}}<span class="pager-links"><a class="btn btn-ghost" href="{{.}}" rel="next">Lignes plus anciennes</a></span>{{end}}</div>
+<div class="pager"><span class="muted">{{len $d.Lines}} ligne(s) sur cette page, {{$d.Hidden}} valeur(s) masquée(s)</span>{{with $d.Next}}<span class="pager-links"><a class="btn btn-ghost" href="{{.}}" rel="next">Lignes plus anciennes{{icon "arrow"}}</a></span>{{end}}</div>
 {{end}}
 <p class="hint">{{icon "shield"}}<span>Les mots de passe et jetons reconnus sont toujours masqués, mais aucun masquage n'est parfait : relis avant de copier une ligne ailleurs. Chaque recherche est notée dans l'historique : qui, quand et sur quelle machine, sans le texte cherché.</span></p>
 {{end}}

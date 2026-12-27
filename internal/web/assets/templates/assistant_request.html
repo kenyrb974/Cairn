@@ -19,7 +19,7 @@
       </dl>
       <div class="toolbar">
         {{if not $d.Changed}}<form method="post" action="/assistant/{{$d.ID}}/envoyer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn" type="submit">{{icon "arrow"}}Envoyer ce texte</button></form>{{end}}
-        <form method="post" action="/assistant/{{$d.ID}}/effacer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost" type="submit">Ne rien envoyer</button></form>
+        <form method="post" action="/assistant/{{$d.ID}}/effacer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost" type="submit">{{icon "x"}}Ne rien envoyer</button></form>
       </div>
     </section>
     <section class="card">
@@ -43,7 +43,7 @@
 </section>
 {{else if eq $state "failed"}}
 <div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{$d.Error}}</div></div>
-<div class="toolbar"><a class="btn" href="/assistant?objet={{$d.Target}}">Refaire la demande</a>{{if .Viewer.CanWrite "settings"}}<a class="btn btn-ghost" href="/systeme/reglages/assistant">Voir la configuration</a>{{end}}</div>
+<div class="toolbar"><a class="btn" href="/assistant?objet={{$d.Target}}">{{icon "refresh"}}Refaire la demande</a>{{if .Viewer.CanWrite "settings"}}<a class="btn btn-ghost" href="/systeme/reglages/assistant">{{icon "sliders"}}Voir la configuration</a>{{end}}</div>
 {{else}}
 <div class="banner banner-warn inline">{{icon "alert"}}<div><strong>Des hypothèses, pas des certitudes.</strong> Ce texte est écrit par une IA qui n'a vu que ce que tu as envoyé. Vérifie avant d'agir, et ne lance pas une commande que tu ne comprends pas.</div></div>
 {{$a := $d.Answer}}
@@ -68,8 +68,8 @@
   <details><summary>Le texte envoyé à {{print $d.Provider}}, modèle {{print $d.Config.Model}}, réponse en {{print $d.TookText}}</summary><p class="muted small">Jetons lus : <strong>{{num $d.Used.In}}</strong> Jetons écrits : <strong>{{num $d.Used.Out}}</strong>{{if $d.Used.Guessed}} C'est une estimation de Cairn.{{end}}</p><pre class="code-block code-wrap" tabindex="0">{{print $d.Prompt.User}}</pre></details>
 </section>
 <div class="toolbar">
-  <a class="btn" href="/assistant">Nouvelle demande</a>
-  <form method="post" action="/assistant/{{$d.ID}}/effacer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost" type="submit">Effacer de Cairn</button></form>
+  <a class="btn" href="/assistant">{{icon "plus"}}Nouvelle demande</a>
+  <form method="post" action="/assistant/{{$d.ID}}/effacer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost" type="submit">{{icon "trash"}}Effacer de Cairn</button></form>
 </div>
 {{end}}
 {{end}}

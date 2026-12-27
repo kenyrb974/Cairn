@@ -17,7 +17,7 @@
       <td class="small">{{datetime .From}}</td>
       <td class="small">{{if .Ongoing}}<span class="badge badge-bad">En cours</span>{{else}}{{datetime .To}}{{end}}</td>
       <td class="small">{{lasting .Lasting}}</td>
-      {{if $.Viewer.CanWrite "status"}}<td>{{if .Declare}}<a class="btn btn-sm" href="{{.Declare}}">Déclarer</a>{{else}}<form method="post" action="/infra/incidents"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="panne" value="{{.Key}}"><button class="btn btn-ghost btn-sm" type="submit">Ouvrir un dossier interne</button></form>{{end}}</td>{{end}}
+      {{if $.Viewer.CanWrite "status"}}<td>{{if .Declare}}<a class="btn btn-sm" href="{{.Declare}}">{{icon "plus"}}Déclarer</a>{{else}}<form method="post" action="/infra/incidents"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="panne" value="{{.Key}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "external"}}Ouvrir un dossier interne</button></form>{{end}}</td>{{end}}
     </tr>
     {{end}}
     </tbody>

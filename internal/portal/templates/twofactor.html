@@ -3,16 +3,16 @@
 {{if .Required}}<div class="banner banner-warn">{{icon "shield"}}<div>{{t "La double authentification est obligatoire sur cet espace."}} {{t "Activez-la pour ouvrir les autres pages."}}</div></div>{{end}}
 <div class="grid grid-1-1">
 <section class="card">
-  <div class="card-head"><h2>{{t "1. Ajoutez ce compte à votre application"}}</h2></div>
+  <div class="card-head"><h2>{{icon "phone"}}{{t "1. Ajoutez ce compte à votre application"}}</h2></div>
   <p class="muted">{{t "Scannez ce code avec une application d'authentification : Aegis, 2FAS, Google Authenticator, Microsoft Authenticator, Bitwarden…"}}</p>
   {{with .QR}}<div class="qr">{{.}}</div>{{end}}
   <p class="muted small">{{t "Sans appareil photo, tapez cette clé dans l'application :"}}</p>
   <code class="secret">{{.Secret}}</code>
   <form method="post" action="/compte/2fa/nouveau"><input type="hidden" name="csrf" value="{{$csrf}}">
-    <p class="hint">{{icon "lock"}}{{t "Ne montrez ce code et cette clé à personne."}} <button class="btn btn-ghost btn-sm" type="submit">{{t "Changer de clé"}}</button></p></form>
+    <p class="hint">{{icon "lock"}}{{t "Ne montrez ce code et cette clé à personne."}} <button class="btn btn-ghost btn-sm" type="submit">{{icon "key"}}{{t "Changer de clé"}}</button></p></form>
 </section>
 <section class="card">
-  <div class="card-head"><h2>{{t "2. Confirmez"}}</h2></div>
+  <div class="card-head"><h2>{{icon "check"}}{{t "2. Confirmez"}}</h2></div>
   <form class="form external" method="post" action="/compte/2fa/activer">
     <input type="hidden" name="csrf" value="{{$csrf}}">
     <input type="text" name="username" value="{{$email}}" autocomplete="username" hidden>

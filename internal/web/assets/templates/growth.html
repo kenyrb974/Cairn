@@ -22,7 +22,7 @@
 {{else}}
 <form class="filters" method="get" action="/facturation/croissance">
   <label class="field"><span class="sr-only">Période</span><select name="months">{{template "options" $d.Periods}}</select></label>
-  <button class="btn" type="submit">Afficher</button>
+  <button class="btn" type="submit">{{icon "eye"}}Afficher</button>
 </form>
 {{if $d.Begins}}<div class="banner banner-info">{{icon "clock"}}<div><span>Cairn compte tes clients depuis {{month $rep.First}}. Rien n'est affiché avant, faute de relevé.</span>{{if $d.Alone}}<span class="sub">Les arrivées et les départs apparaîtront à partir du mois suivant.</span>{{end}}</div></div>{{end}}
 {{if $d.Holes}}<div class="banner banner-warn">{{icon "alert"}}<div>Certains mois n'ont pas pu être relevés en entier : ils restent vides, et le mois suivant regroupe leurs arrivées et leurs départs.</div></div>{{end}}

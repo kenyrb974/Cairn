@@ -44,7 +44,8 @@ Le style s'appelle « Granit » : compact et plat, surfaces séparées par le to
 
 - Utilise ces variables (`--surface`, `--text`, `--muted`, `--ok`, `--warn`, `--bad`…), jamais une couleur en dur. Vérifie les deux thèmes.
 - Cherche d'abord un composant : `card`, `kpis`, `table`, `badge`, `banner`, `btn`, `form-grid`, `empty`, `filters`.
-- Polices embarquées dans `internal/web/assets/static/fonts` ; aucune police externe.
+- Polices embarquées dans `internal/web/assets/static/fonts` ; aucune police externe. Une distribution peut les remplacer : utilise les jetons `--font`, `--font-title`, `--font-figure`, `--font-num`, `--mono`, jamais un nom de police.
+- Tout bouton a une icône de `internal/icons`, sauf les choix côte à côte. Deux lignes voisines sont séparées par `1px solid var(--line)`.
 - Pas d'attribut `style` : la CSP le bloque.
 - Chaque champ a un libellé (`sr-only` s'il est masqué), chaque tableau large un `table-wrap`. La couleur ne porte jamais seule une information.
 - Prévois l'état vide (bouton « Ajouter » ou « Brancher », table dans `internal/web/manual.go`), l'erreur, le texte très long et le petit écran.

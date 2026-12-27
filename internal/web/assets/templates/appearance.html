@@ -18,7 +18,7 @@
       {{if $d.Set.LogoDark}}<label class="check"><input type="checkbox" name="no_logo_dark" value="1"><span>Retirer le logo du thème sombre</span></label>{{end}}
       <label class="field"><span class="field-label">Icône de l'onglet, facultative : le logo sinon</span><input type="file" name="icon" accept=".svg,.png"></label>
       {{if $d.Set.Icon}}<label class="check"><input type="checkbox" name="no_icon" value="1"><span>Retirer l'icône enregistrée</span></label>{{end}}
-      <div><button class="btn" type="submit">Enregistrer</button></div>
+      <div><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>
     </form>
     {{end}}
   </section>

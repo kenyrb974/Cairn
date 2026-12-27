@@ -17,7 +17,7 @@
       <td class="nowrap">{{if .CPUTemp}}{{celsius .CPUTemp}}{{else}}—{{end}}</td>
       <td class="nowrap">{{if .DiskTemp}}{{celsius .DiskTemp}}{{else}}—{{end}}</td>
       <td class="small">{{if .Waiting}}—{{else}}{{datetime .SeenAt}}<span class="sub mono">{{print .Report.Version}}</span>{{if .Old}}<span class="sub">Pas la version de la console</span>{{end}}{{end}}</td>
-      {{if $write}}<td><form method="post" action="/infra/performances/agents/{{.ID}}/revoquer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Révoquer</button></form></td>{{end}}
+      {{if $write}}<td><form method="post" action="/infra/performances/agents/{{.ID}}/revoquer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Révoquer</button></form></td>{{end}}
     </tr>
     {{end}}
     </tbody>

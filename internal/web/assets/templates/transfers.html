@@ -12,7 +12,7 @@
       <td>{{print .From}}</td>
       <td>{{print .Name}}</td>
       <td class="small nowrap">{{datetime .CreatedAt}}</td>
-      <td>{{if and $d.Import ($.Viewer.CanWrite "infra")}}<a class="btn btn-sm" href="/infra/transferts/importer?demande={{urlquery .ID}}">Traiter</a>{{end}}</td>
+      <td>{{if and $d.Import ($.Viewer.CanWrite "infra")}}<a class="btn btn-sm" href="/infra/transferts/importer?demande={{urlquery .ID}}">{{icon "check"}}Traiter</a>{{end}}</td>
     </tr>{{end}}
     </tbody>
   </table>

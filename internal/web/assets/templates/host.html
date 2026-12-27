@@ -51,7 +51,7 @@
     {{if $d.Manual}}
     <form class="toolbar" method="post" action="/reseau/domaines/{{pathEsc $h.Name}}">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
-      <button class="btn btn-ghost btn-sm" type="submit">Revenir au rattachement automatique</button>
+      <button class="btn btn-ghost btn-sm" type="submit">{{icon "refresh"}}Revenir au rattachement automatique</button>
     </form>
     {{end}}
     {{end}}

@@ -12,7 +12,7 @@
     {{with .Note}}<div><dt>Note</dt><dd class="wrap">{{print .}}</dd></div>{{end}}
   </dl>
   {{if $.Viewer.CanWrite "infra"}}<div class="toolbar">
-    <a class="btn" href="/infra/nodes/{{refURL $d.Node.Ref}}/modifier">Modifier</a>
+    <a class="btn" href="/infra/nodes/{{refURL $d.Node.Ref}}/modifier">{{icon "pencil"}}Modifier</a>
     {{if $.Viewer.CanWrite "customers"}}<a class="btn btn-ghost" href="/facturation/services/nouveau?machine={{$d.Node.Ref}}&amp;retour={{$.Back}}">{{icon "plus"}}Ajouter un service dessus</a>{{end}}
   </div>{{end}}
 </section>
@@ -24,7 +24,7 @@
 <div class="toolbar">
   {{if $d.Measured}}<a class="btn btn-ghost" href="/infra/performances/{{refURL $d.Node.Ref}}">{{icon "pulse"}}Performances</a>{{end}}
   {{if $declare}}<a class="btn" href="/infra/annonces/nouvelle?kind=incident&amp;machine={{$d.Node.Ref}}">{{icon "megaphone"}}Déclarer un incident</a>
-  <a class="btn btn-ghost" href="/infra/annonces/nouvelle?kind=maintenance&amp;machine={{$d.Node.Ref}}">Planifier une maintenance</a>{{end}}
+  <a class="btn btn-ghost" href="/infra/annonces/nouvelle?kind=maintenance&amp;machine={{$d.Node.Ref}}">{{icon "clock"}}Planifier une maintenance</a>{{end}}
 </div>
 {{end}}
 {{if $d.Incidents}}

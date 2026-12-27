@@ -14,7 +14,7 @@
         <td class="wrap">{{names .Zones}}</td>
         <td class="small">{{date .CreatedAt}}<span class="sub">{{print .CreatedBy}}</span></td>
         <td class="wrap">{{if not .Read}}<span class="badge badge-muted">Pas encore lu</span>{{else if not .OK}}<span class="badge badge-bad">Erreur</span><span class="sub">{{.Error}}</span>{{else if .Notes}}<span class="badge badge-warn">Lu en partie</span>{{range .Notes}}<span class="sub">{{.}}</span>{{end}}{{else}}<span class="badge badge-ok">Lu</span>{{end}}</td>
-        <td>{{if $.Viewer.CanWrite "network"}}<form method="post" action="/reseau/cloudflare/{{pathEsc .Name}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}</td>
+        <td>{{if $.Viewer.CanWrite "network"}}<form method="post" action="/reseau/cloudflare/{{pathEsc .Name}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer</button></form>{{end}}</td>
       </tr>
       {{end}}
       {{range $d.Configured}}
