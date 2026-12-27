@@ -18,7 +18,7 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 EnvironmentFile=/etc/cairn-netguard/netguard.env
 LoadCredential=token:/etc/cairn-netguard/token
 StateDirectory=cairn-netguard-sync
-ExecStart=/usr/local/bin/cairn netguard -sync -url ${CAIRN_NETGUARD_URL} -token-file %d/token
+ExecStart=/usr/local/bin/cairn netguard -sync -url ${CAIRN_NETGUARD_URL} -token-file ${CREDENTIALS_DIRECTORY}/token
 Restart=on-failure
 RestartSec=30s
 

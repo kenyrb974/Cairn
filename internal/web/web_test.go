@@ -382,6 +382,7 @@ func TestDemoServe(t *testing.T) {
 	s.Logf = t.Logf
 	inv := demoInventory()
 	inv.CollectedAt = time.Now().Add(-time.Minute)
+	demoNetguard(t, st, inv, time.Now())
 	st.SaveInventory(context.Background(), inv)
 	demoBills(t, s, st, time.Now())
 	demoMismatches(t, st, time.Now())

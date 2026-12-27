@@ -274,3 +274,30 @@ func TestNetguardSync(t *testing.T) {
 		t.Errorf("the plan changed: %s", after)
 	}
 }
+
+// demoNetguard gives Bob a proxy, and a guard to the node of his servers.
+func demoNetguard(t *testing.T, st *memory.Store, inv *core.Inventory, now time.Time) {
+	t.Helper()
+	proxy, main := ref("pterodactyl", "eu", "16"), ref("pterodactyl", "eu", "12")
+	service := ref("clientxcms", "main", "116")
+	const id = "7b1d9c52-3e4f-4a6b-8c7d-9e0f1a2b3c4d"
+	inv.Servers = append(inv.Servers, core.Server{Ref: proxy, UUID: id, Name: "bob-proxy", ExternalID: "116", OwnerEmail: "bob@example.net", NodeID: "1"})
+	inv.Services = append(inv.Services, core.Service{Ref: service, CustomerEmail: "bob@example.net", Product: "Minecraft 1 Go", Name: "bob-proxy", Status: core.StatusActive, DueDate: now.AddDate(0, 0, 20), PanelType: "pterodactyl", ServerHint: "16"})
+	inv.Links = append(inv.Links, core.Link{Service: service, Server: proxy, Method: core.LinkExternalID})
+	ctx := t.Context()
+	_, n, err := store.NewNetNode(ref("pterodactyl", "eu", "1"), "eu1", "keny", now.AddDate(0, 0, -3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := netguard.Report{Version: "dev", At: now.UTC(), Containers: 4, Pairs: 1, Refused: []netguard.Refusal{
+		{From: uuidAlice, To: uuidBob, Port: 25565, Protocol: "tcp"}, {From: uuidAlice, Port: 8080, Protocol: "tcp"}}}
+	for _, err := range []error{
+		st.CreateNetNode(ctx, n), st.SaveNetReport(ctx, n.ID, rep, now.UTC()),
+		st.CreateNetLink(ctx, store.NewNetLink(proxy, main, 25565, "tcp", "keny", now)),
+		st.CreateNetLink(ctx, store.NewNetLink(proxy, ref("pterodactyl", "eu", "15"), 25566, "tcp", "keny", now)),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
