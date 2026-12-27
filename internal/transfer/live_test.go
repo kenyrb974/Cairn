@@ -105,3 +105,54 @@ func TestOnARealPanel(t *testing.T) {
 		t.Errorf("not put back: %.20q, %d more", wrong, extra)
 	}
 }
+
+// TestExportOnARealPanel puts the databases of a server in one of its
+// backups, then takes them away from its files. The server is _FROM, with
+// databases Cairn can reach.
+func TestExportOnARealPanel(t *testing.T) {
+	env := func(k string) string { return os.Getenv("CAIRN_TEST_PTERO_" + k) }
+	if env("EXPORT") == "" {
+		t.Skip("CAIRN_TEST_PTERO_EXPORT is not set")
+	}
+	ctx := t.Context()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := pterodactyl.New("eu", "pterodactyl", env("URL"), env("APP"), "")
+	must(err)
+	must(a.AllowPower(env("CLIENT"), ""))
+	srv, err := a.Server(ctx, env("FROM"))
+	must(err)
+	p, err := a.Place(ctx, srv)
+	must(err)
+	const folder = "cairn-bases-essai"
+	read := func(name string) transfer.Contents {
+		id, err := p.Snapshot(ctx, name)
+		must(err)
+		defer p.DeleteSnapshot(ctx, id)
+		got, err := transfer.Read(ctx, p, id, nil)
+		must(err)
+		return got
+	}
+	before := read("cairn: before")
+	want, done, err := transfer.Dump(ctx, p, transfer.NewLimiter(0), folder, t.TempDir(), nil)
+	must(err)
+	t.Logf("%+v", done)
+	with := read("cairn: with databases")
+	if len(want) == 0 || with.Under(folder).Fingerprint() != want.Fingerprint() {
+		t.Errorf("%d files of databases written, %d in the archive", len(want), len(with.Under(folder)))
+	}
+	remover, ok := p.(core.FolderRemover)
+	if !ok {
+		t.Fatal("no way to take the folder away")
+	}
+	must(remover.RemoveFolder(ctx, folder))
+	must(remover.RemoveFolder(ctx, folder)) // already gone
+	after := read("cairn: after")
+	if wrong, extra := transfer.Diff(before, after); len(wrong) > 0 || extra > 0 {
+		t.Errorf("the server is not as before: %q, %d more", wrong, extra)
+	}
+}
