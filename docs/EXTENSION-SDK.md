@@ -728,6 +728,7 @@ for _, t := range all.Transfers {
 
 - `State` : `waiting`, `copying`, `stopped`, `ready`, `returning`, `kept` ou `returned`. `ready` veut dire copié et vérifié : une personne doit encore garder la copie ou revenir en arrière. `stopped` : une personne doit regarder.
 - `Step` est l'étape en cours, ou celle qui a échoué. `Done` et `Total` ne valent que pour elle : des mégaoctets pour `copy`, des lignes pour `databases` et `postgres`. D'autres étapes peuvent apparaître. `Remaining` est une estimation, 0 quand Cairn ne sait pas.
+- `PortalService` est le même service que `Service`, sous l'identifiant que reçoivent les pages du client (`PortalService.ID`) : compare-le à ce que ta page a enregistré.
 - `Request` relie un transfert à la demande du client, dans `Requests`.
 - `Server` n'est rempli qu'avec `inventory:infra`. `Service` et `Customer` ne le sont qu'avec `inventory:customers`. `Service` reste vide si le lien avec le serveur n'est pas sûr.
 - Jamais donnés : l'adresse de l'ancien hébergeur, une clé, le nom d'une base, un message d'erreur, ou qui a lancé la copie.
