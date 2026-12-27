@@ -53,26 +53,3 @@ func (s *Store) InsertEntry(ctx context.Context, e finance.Entry) error {
 	}
 	return err
 }
-
-func (s *Store) Entries(ctx context.Context, f finance.EntryFilter) ([]finance.Entry, error) {
-	q := bson.D{}
-	if f.Kind != "" {
-		q = append(q, bson.E{Key: "kind", Value: f.Kind})
-	}
-	rng := bson.D{}
-	if !f.From.IsZero() {
-		rng = append(rng, bson.E{Key: "$gte", Value: f.From})
-	}
-	if !f.To.IsZero() {
-		rng = append(rng, bson.E{Key: "$lte", Value: f.To})
-	}
-	if len(rng) > 0 {
-		q = append(q, bson.E{Key: "date.time", Value: rng})
-	}
-	cur, err := s.db.Collection("ledger").Find(ctx, q, options.Find().SetSort(bson.D{{Key: "seq", Value: 1}}))
-	if err != nil {
-		return nil, err
-	}
-	var out []finance.Entry
-	return out, cur.All(ctx, &out)
-}

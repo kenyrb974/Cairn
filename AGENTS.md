@@ -99,6 +99,7 @@ La CI vérifie aussi `gofmt` avec la version de Go de `go.mod` ; une version plu
 | Assistant IA, masquage | `docs/ASSISTANT.md` |
 | Rôles et permissions | `internal/store/perms.go` |
 | Menu de la console | `internal/web/nav.go` |
+| Mesures sur un grand parc, test de charge | `docs/CHARGE.md` |
 | Installation et sécurité en production | `docs/INSTALL.md` |
 | Modèle commun et interfaces | `internal/core/model.go` |
 | Routes de la console | `internal/web/web.go` |
