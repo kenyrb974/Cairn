@@ -84,7 +84,11 @@ func (r *Reader) Read(ctx context.Context) (Seen, error) {
 		s.Bridges = append(s.Bridges, bridge)
 	}
 	var list []struct {
-		Names           []string
+		Names []string
+		Ports []struct {
+			IP, Type                string
+			PrivatePort, PublicPort uint16
+		}
 		NetworkSettings struct {
 			Networks map[string]struct{ IPAddress, GlobalIPv6Address string }
 		}
@@ -106,6 +110,13 @@ func (r *Reader) Read(ctx context.Context) (Seen, error) {
 				if ip, err := netip.ParseAddr(a); err == nil {
 					out.Addresses = append(out.Addresses, ip)
 				}
+			}
+		}
+		for _, p := range c.Ports {
+			a, err := netip.ParseAddr(p.IP)
+			x := Published{a, p.PublicPort, p.PrivatePort, p.Type}
+			if err == nil && private(a) && x.ok() && !slices.Contains(out.Ports, x) {
+				out.Ports = append(out.Ports, x)
 			}
 		}
 		if len(out.Addresses) > 0 {

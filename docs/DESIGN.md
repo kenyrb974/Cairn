@@ -562,7 +562,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   machine : un pare-feu placé devant ne le voit pas. L'agent de mesure reste comme il est, sans aucun droit. Deux processus : lire Docker vaut root et changer le
   pare-feu est un gros droit, aucun n'a les deux. Le plan ne contient que des liens entre deux noms, jamais une règle ni une commande : le programme écrit les règles lui-même.
   Une table nftables à part plutôt que la chaîne `DOCKER-USER` : elle survit au redémarrage de Docker, se remplace d'un coup et s'efface sans trace. Les
-  liens expirent sans nouvelles, car une adresse peut changer de client ; ce qui est fermé le reste. Bloquer se décide sur la machine, pas à distance.
+  liens expirent sans nouvelles, car une adresse peut changer de client ; ce qui est fermé le reste. Un port publié sur une
+  adresse privée se ferme comme le reste, car il n'est pas ouvert à Internet. Bloquer se décide sur la machine, pas à distance.
   Écartés : un réseau Docker par client, que Wings ne sait pas faire, et couper tout échange (`enable_icc`), qui interdit aussi un proxy et ses serveurs.
 
 Notes techniques sur les adaptateurs :

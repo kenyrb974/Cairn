@@ -25,7 +25,9 @@ func ips(list ...string) (out []netip.Addr) {
 
 func seenOf(at time.Time) Seen {
 	return Seen{At: at, Bridges: []string{"br0"}, Containers: []Container{
-		{"proxy", ips("172.18.0.2", "fd00::2")}, {"lobby", ips("172.18.0.3", "fd00::3")}, {"other", ips("172.18.0.4")}}}
+		{Name: "proxy", Addresses: ips("172.18.0.2", "fd00::2")},
+		{Name: "lobby", Addresses: ips("172.18.0.3", "fd00::3"), Ports: []Published{{netip.MustParseAddr("10.0.0.1"), 25570, 25565, "tcp"}, {netip.MustParseAddr("10.0.0.1"), 8123, 8123, "tcp"}}},
+		{Name: "other", Addresses: ips("172.18.0.4")}}}
 }
 
 // guard is one whose nft is only written down.
@@ -66,10 +68,10 @@ func TestApply(t *testing.T) {
 	write(t, g.SeenFile, seenOf(now))
 	write(t, g.PlanFile, Plan{[]Link{{"proxy", "lobby", 25565, ""}, {"proxy", "lobby", 25565, "tcp"}, {"proxy", "gone", 1, "udp"}}})
 	r, err := g.Apply(context.Background(), now)
-	if err != nil || r != (Result{3, 2, 1}) {
+	if err != nil || r != (Result{3, 3, 1}) {
 		t.Fatalf("%+v %v", r, err)
 	}
-	for _, want := range []string{`add element inet cairn_netguard bridges { "br0" }`, "pairs4 { 172.18.0.2 . 172.18.0.3 . tcp . 25565 timeout 300s }", "pairs6 { fd00::2 . fd00::3 . tcp . 25565 timeout 300s }", "counter drop", "meta l4proto != tcp accept", "tcp dport != { 22, 8080 } accept"} {
+	for _, want := range []string{`add element inet cairn_netguard bridges { "br0" }`, "pairs4 { 172.18.0.2 . 10.0.0.1 . tcp . 25570 timeout 300s, 172.18.0.2 . 172.18.0.3 . tcp . 25565 timeout 300s }", "private4 { 10.0.0.1 . tcp . 25570, 10.0.0.1 . tcp . 8123 }", "behind4 { 10.0.0.1 . 172.18.0.3 . tcp . 25565, 10.0.0.1 . 172.18.0.3 . tcp . 8123 }", "pairs6 { fd00::2 . fd00::3 . tcp . 25565 timeout 300s }", "counter drop", "meta l4proto != tcp accept", "tcp dport != { 22, 8080 } accept"} {
 		if !strings.Contains((*wrote)[0], want) {
 			t.Errorf("%q is missing in\n%s", want, (*wrote)[0])
 		}
@@ -109,6 +111,8 @@ func TestRefused(t *testing.T) {
 		"address twice":      {good, seen(func(s *Seen) { s.Containers[2].Addresses = ips("172.18.0.3") })},
 		"mapped address":     {good, seen(func(s *Seen) { s.Containers[2].Addresses = ips("::ffff:172.18.0.3") })},
 		"name twice":         {good, seen(func(s *Seen) { s.Containers[2].Name = "lobby" })},
+		"a rule in a port":   {good, seen(func(s *Seen) { s.Containers[1].Ports[0].Protocol = "x } ;" })},
+		"a zone in a port":   {good, seen(func(s *Seen) { s.Containers[1].Ports[0].Address = netip.MustParseAddr("fe80::1").WithZone("x } ;") })},
 		"no network":         {good, seen(func(s *Seen) { s.Bridges = nil })},
 		"a rule in a bridge": {good, seen(func(s *Seen) { s.Bridges = []string{`x"; drop`} })},
 	} {
@@ -122,7 +126,7 @@ func TestRefused(t *testing.T) {
 		}
 		// With no table yet, the networks that are known are closed.
 		all := strings.Join(*wrote, "")
-		if strings.Contains(all, " . tcp") || strings.Contains(all, "x } ;") || strings.Contains(all, "x\"; drop") {
+		if strings.Contains(all, "timeout 300s") || strings.Contains(all, "x } ;") || strings.Contains(all, "x\"; drop") {
 			t.Errorf("%s: wrote\n%s", name, all)
 		}
 		known := name != "no network" && name != "a rule in a bridge"
@@ -161,7 +165,7 @@ func TestReader(t *testing.T) {
 		w.Write([]byte(`[{"Name":"games","ID":"0123456789abcdef","Driver":"` + driver + `","Options":{}},{"Name":"named","ID":"ffff456789abcdef","Driver":"bridge","Options":{"com.docker.network.bridge.name":"br-games"}}]`))
 	})
 	mux.HandleFunc("GET /containers/json", func(w http.ResponseWriter, _ *http.Request) {
-		w.Write([]byte(`[{"Names":["/b"],"NetworkSettings":{"Networks":{"games":{"IPAddress":"172.18.0.3","GlobalIPv6Address":"fd00::3"},"elsewhere":{"IPAddress":"10.0.0.1"}}}},
+		w.Write([]byte(`[{"Names":["/b"],"Ports":[{"IP":"0.0.0.0","PrivatePort":1,"PublicPort":1,"Type":"tcp"},{"IP":"::","PrivatePort":1,"PublicPort":1,"Type":"tcp"},{"IP":"203.0.113.9","PrivatePort":2,"PublicPort":2,"Type":"tcp"},{"PrivatePort":3,"Type":"tcp"},{"IP":"10.0.0.1","PrivatePort":4,"PublicPort":5,"Type":"udp"},{"IP":"100.64.0.1","PrivatePort":4,"PublicPort":5,"Type":"tcp"}],"NetworkSettings":{"Networks":{"games":{"IPAddress":"172.18.0.3","GlobalIPv6Address":"fd00::3"},"elsewhere":{"IPAddress":"10.0.0.1"}}}},
 			{"Names":["/a"],"NetworkSettings":{"Networks":{"named":{"IPAddress":"172.19.0.2","GlobalIPv6Address":""}}}},
 			{"Names":["/panel"],"NetworkSettings":{"Networks":{"elsewhere":{"IPAddress":"10.0.0.2"}}}}]`))
 	})
@@ -173,7 +177,7 @@ func TestReader(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(got)
-	for _, want := range []string{`"bridges":["br-0123456789ab","br-games"]`, `"containers":[{"name":"a","addresses":["172.19.0.2"]},{"name":"b","addresses":["172.18.0.3","fd00::3"]}]`} {
+	for _, want := range []string{`"bridges":["br-0123456789ab","br-games"]`, `"containers":[{"name":"a","addresses":["172.19.0.2"]},{"name":"b","addresses":["172.18.0.3","fd00::3"],"ports":[{"address":"10.0.0.1","port":5,"inside":4,"protocol":"udp"},{"address":"100.64.0.1","port":5,"inside":4,"protocol":"tcp"}]}]`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("%s is missing in %s", want, raw)
 		}
@@ -192,7 +196,7 @@ func TestRefusals(t *testing.T) {
 	write(t, g.SeenFile, seenOf(now))
 	g.nft = func(context.Context, string, ...string) ([]byte, error) {
 		return []byte(`{"nftables":[{"set":{"name":"pairs4","elem":[{"elem":{"val":{"concat":["172.18.0.2","172.18.0.3",6,1]}}}]}},
-			{"set":{"name":"refused4","elem":[{"elem":{"val":{"concat":["172.18.0.4","172.18.0.3",6,25565]},"timeout":86400}},{"elem":{"val":{"concat":["172.18.0.9","172.18.0.3","udp",19132]}}}]}},
+			{"set":{"name":"refused4","elem":[{"elem":{"val":{"concat":["172.18.0.4","172.18.0.3",6,25565]},"timeout":86400}},{"elem":{"val":{"concat":["172.18.0.9","172.18.0.3","udp",19132]}}},{"elem":{"val":{"concat":["172.18.0.4","10.0.0.1","tcp",25570]}}}]}},
 			{"set":{"name":"host4","elem":[{"elem":{"val":{"concat":["172.18.0.4",22]}}}]}}]}`), nil
 	}
 	got, err := g.Refusals(context.Background())

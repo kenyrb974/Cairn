@@ -41,6 +41,30 @@ type Plan struct {
 type Container struct {
 	Name      string       `json:"name"`
 	Addresses []netip.Addr `json:"addresses"` // on the guarded networks
+	// Ports are those published on a private address of the machine only. The
+	// others are open to the Internet, so to the containers too.
+	Ports []Published `json:"ports,omitempty"`
+}
+
+type Published struct {
+	Address  netip.Addr `json:"address"`
+	Port     uint16     `json:"port"`
+	Inside   uint16     `json:"inside"` // the one of the container
+	Protocol string     `json:"protocol"`
+}
+
+func (p Published) key() string { return fmt.Sprintf("%s . %s . %d", p.Address, p.Protocol, p.Port) }
+
+func (p Published) ok() bool {
+	return usable(p.Address) && (p.Protocol == "tcp" || p.Protocol == "udp") && p.Port > 0 && p.Inside > 0
+}
+
+func usable(a netip.Addr) bool { return a.IsValid() && !a.Is4In6() && a.Zone() == "" }
+
+var shared = netip.MustParsePrefix("100.64.0.0/10") // of Internet providers, and of some VPNs
+
+func private(a netip.Addr) bool {
+	return a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || shared.Contains(a)
 }
 
 // Seen is the file of the reader.
@@ -98,10 +122,13 @@ func (s *Seen) check(now time.Time) error {
 		}
 		names[c.Name] = true
 		for _, a := range c.Addresses {
-			if !a.IsValid() || a.Is4In6() || a.Zone() != "" || owner[a] != "" {
+			if !usable(a) || owner[a] != "" {
 				return fmt.Errorf("address %s of %s refused: not usable, or given twice", a, c.Name)
 			}
 			owner[a] = c.Name
+		}
+		if slices.ContainsFunc(c.Ports, func(p Published) bool { return !p.ok() }) {
+			return fmt.Errorf("published port of %s refused", c.Name)
 		}
 	}
 	return nil
@@ -162,22 +189,30 @@ type pair struct {
 // resolve gives the addresses of the links. A container that does not run has
 // none: missing counts those links, which wait for it.
 func resolve(p Plan, s Seen) (out []pair, missing int) {
-	at := map[string][]netip.Addr{}
+	at := map[string]Container{}
 	for _, c := range s.Containers {
-		at[c.Name] = c.Addresses
+		at[c.Name] = c
 	}
 	have := map[pair]bool{}
 	for _, l := range p.Links {
 		found := false
-		for _, from := range at[l.From] {
-			for _, to := range at[l.To] {
-				if from.Is4() != to.Is4() {
-					continue
-				}
-				found = true
-				if x := (pair{from, to, l.Protocol, l.Port}); !have[x] {
-					have[x] = true
-					out = append(out, x)
+		add := func(from, to netip.Addr, port uint16) {
+			if from.Is4() != to.Is4() {
+				return
+			}
+			found = true
+			if x := (pair{from, to, l.Protocol, port}); !have[x] {
+				have[x] = true
+				out = append(out, x)
+			}
+		}
+		for _, from := range at[l.From].Addresses {
+			for _, to := range at[l.To].Addresses {
+				add(from, to, l.Port)
+			}
+			for _, p := range at[l.To].Ports {
+				if p.Inside == l.Port && p.Protocol == l.Protocol {
+					add(from, p.Address, p.Port)
 				}
 			}
 		}

@@ -67,7 +67,7 @@ func (g *Guard) rules() string {
 	for i, p := range g.Protect {
 		ports[i] = strconv.Itoa(int(p))
 	}
-	comment := fmt.Sprintf("%s v1 ports %s", mode, strings.Join(ports, ","))
+	comment := fmt.Sprintf("%s v2 ports %s", mode, strings.Join(ports, ","))
 	var b strings.Builder
 	line := func(f string, args ...any) { fmt.Fprintf(&b, f+"\n", args...) }
 	line("table inet %s {", table)
@@ -75,36 +75,47 @@ func (g *Guard) rules() string {
 	line("set bridges { type ifname; }")
 	for _, v := range []string{"4", "6"} {
 		line("set pairs%s { type ipv%s_addr . ipv%s_addr . inet_proto . inet_service; flags timeout; }", v, v, v)
+		line("set private%s { type ipv%s_addr . inet_proto . inet_service; }", v, v) // published for the machine or its network only
+		line("set behind%s { type ipv%s_addr . ipv%s_addr . inet_proto . inet_service; }", v, v, v) // the same, once Docker gave the address of the container
 		line("set refused%s { type ipv%s_addr . ipv%s_addr . inet_proto . inet_service; flags dynamic,timeout; size 4096; timeout 1d; }", v, v, v)
 		line("set host%s { type ipv%s_addr . inet_service; flags dynamic,timeout; size 4096; timeout 1d; }", v, v)
 	}
-	// Between containers. A bridged packet only comes here with br_netfilter.
-	line("chain between {")
-	line("type filter hook forward priority filter - 5; policy accept;")
-	line("iifname != @bridges accept")
-	line("oifname != @bridges accept")
-	line("ct status dnat accept") // through a published port, open to the Internet anyway
-	line("ct direction reply accept")
-	line("ct state related accept")
-	line("icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept") // the ARP of IPv6; no container is a router
+	line("chain linked {")
 	line("ip saddr . ip daddr . meta l4proto . th dport @pairs4 accept")
 	line("ip6 saddr . ip6 daddr . meta l4proto . th dport @pairs6 accept")
 	line("ct state new meta l4proto { tcp, udp } update @refused4 { ip saddr . ip daddr . meta l4proto . th dport }")
 	line("ct state new meta l4proto { tcp, udp } update @refused6 { ip6 saddr . ip6 daddr . meta l4proto . th dport }")
 	line("counter %s", verdict)
 	line("}")
+	// Between containers. A bridged packet only comes here with br_netfilter.
+	line("chain between {")
+	line("type filter hook forward priority filter - 5; policy accept;")
+	line("iifname != @bridges accept")
+	line("oifname != @bridges accept")
+	// Through a published port: open to the Internet anyway, unless private.
+	line("meta nfproto ipv4 ct status dnat ct original ip daddr . ip daddr . meta l4proto . th dport != @behind4 accept")
+	line("meta nfproto ipv6 ct status dnat ct original ip6 daddr . ip6 daddr . meta l4proto . th dport != @behind6 accept")
+	line("ct direction reply accept")
+	line("ct state related accept")
+	line("icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept") // the ARP of IPv6; no container is a router
+	line("jump linked")
+	line("}")
+	// Docker itself carries what a container sends to a port published by
+	// another one of its network.
+	line("chain to_host {")
+	line("type filter hook input priority filter - 5; policy accept;")
+	line("iifname != @bridges accept")
+	line("ct direction reply accept")
+	line("ip daddr . meta l4proto . th dport @private4 jump linked")
+	line("ip6 daddr . meta l4proto . th dport @private6 jump linked")
 	if len(ports) > 0 {
-		line("chain to_host {")
-		line("type filter hook input priority filter - 5; policy accept;")
-		line("iifname != @bridges accept")
-		line("ct direction reply accept")
 		line("meta l4proto != tcp accept") // IPv6 finds its neighbours with ICMP: without it, the machine loses the containers
 		line("tcp dport != { %s } accept", strings.Join(ports, ", "))
 		line("ct state new update @host4 { ip saddr . tcp dport }")
 		line("ct state new update @host6 { ip6 saddr . tcp dport }")
 		line("counter %s", verdict)
-		line("}")
 	}
+	line("}")
 	line("}")
 	return b.String()
 }
@@ -131,7 +142,29 @@ func fill(s Seen, pairs []pair) string {
 			six = append(six, item)
 		}
 	}
+	var private4, private6, behind4, behind6 []string
+	for _, c := range s.Containers {
+		for _, p := range c.Ports {
+			if !p.ok() { // of a list that was refused
+				continue
+			}
+			hosts, behind := &private6, &behind6
+			if p.Address.Is4() {
+				hosts, behind = &private4, &behind4
+			}
+			*hosts = append(*hosts, p.key())
+			for _, a := range c.Addresses {
+				if usable(a) && a.Is4() == p.Address.Is4() {
+					*behind = append(*behind, fmt.Sprintf("%s . %s . %s . %d", p.Address, a, p.Protocol, p.Inside))
+				}
+			}
+		}
+	}
 	set("bridges", bridges)
+	set("private4", private4)
+	set("private6", private6)
+	set("behind4", behind4)
+	set("behind6", behind6)
 	set("pairs4", four)
 	set("pairs6", six)
 	return b.String()
@@ -271,7 +304,11 @@ func (g *Guard) Refusals(ctx context.Context) ([]Refusal, error) {
 		return nil, err
 	}
 	names := map[string]string{}
+	published := map[string]Refusal{} // on a private address of the machine
 	for _, c := range s.Containers {
+		for _, p := range c.Ports {
+			published[p.key()] = Refusal{To: c.Name, Port: p.Inside}
+		}
 		for _, a := range c.Addresses {
 			names[a.String()] = c.Name
 		}
@@ -327,6 +364,11 @@ func (g *Guard) Refusals(ctx context.Context) ([]Refusal, error) {
 				continue
 			}
 			r.Port = uint16(port)
+			if between {
+				if p, ok := published[fmt.Sprintf("%v . %s . %d", c[1], r.Protocol, r.Port)]; ok {
+					r.To, r.Port = p.To, p.Port
+				}
+			}
 			out = append(out, r)
 		}
 	}
