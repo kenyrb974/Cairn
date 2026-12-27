@@ -17,7 +17,9 @@ lui seul est exposé à internet, la console reste privée.
 2. Crée le compte MongoDB réduit, en administrateur de la base :
 
    ```sh
-   CAIRN_PORTAL_MONGO_PASSWORD=... mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-portal.js
+   read -rsp 'Nouveau mot de passe de cairn_portal : ' CAIRN_PORTAL_MONGO_PASSWORD; export CAIRN_PORTAL_MONGO_PASSWORD
+   mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-portal.js
+   unset CAIRN_PORTAL_MONGO_PASSWORD
    ```
 
 3. Lance l'espace client avec ce compte. Il lit seulement la section `store` de `cairn.json` :
