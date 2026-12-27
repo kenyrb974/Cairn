@@ -40,16 +40,23 @@ func (s *Server) sealAccess(id string, o transfer.Outside) (string, error) {
 	return s.AccountBox.Seal(string(raw), accessContext(id))
 }
 
-func (s *Server) outside(t store.Transfer) (core.Source, error) {
-	if !s.canImport() || t.Access == "" {
-		return nil, errors.New("l'accès au serveur de départ n'est plus là")
+func (s *Server) openAccess(t store.Transfer) (o transfer.Outside, err error) {
+	if s.AccountBox == nil || t.Access == "" {
+		return o, errors.New("l'accès au serveur de départ n'est plus là")
 	}
 	raw, err := s.AccountBox.Open(t.Access, accessContext(t.ID))
 	if err != nil {
-		return nil, err
+		return o, err
 	}
-	var o transfer.Outside
-	if err := json.Unmarshal([]byte(raw), &o); err != nil {
+	return o, json.Unmarshal([]byte(raw), &o)
+}
+
+func (s *Server) outside(t store.Transfer) (core.Source, error) {
+	if s.Outside == nil {
+		return nil, errors.New("l'accès au serveur de départ n'est plus là")
+	}
+	o, err := s.openAccess(t)
+	if err != nil {
 		return nil, err
 	}
 	src, _, err := s.openOutside(o)
@@ -200,17 +207,18 @@ func (o outsideSource) OpenSnapshot(ctx context.Context, id string) (io.ReadClos
 const gone = "Cette sauvegarde n'existe plus, ou n'est plus rattachée au serveur de ce client."
 
 type importForm struct {
-	To      []option
-	Request *requestRow // nil: the staff gives the address itself
-	Backup  *backupRow  // to put back, instead of an address
-	Folder  string
-	Address string   // of an SFTP server only: the others may hold a token
-	HostKey string   // of an SFTP server, to compare then send again
-	Typed   []string // addresses of databases: never their passwords
-	Asked   int      // databases the customer described
-	Compare bool     // the server a customer asks for: its fingerprint is for us to compare
-	Options copyOptions
-	Problem string
+	To       []option
+	Request  *requestRow // nil: the staff gives the address itself
+	Backup   *backupRow  // to put back, instead of an address
+	Folder   string
+	Address  string   // of an SFTP server only: the others may hold a token
+	HostKey  string   // of an SFTP server, to compare then send again
+	Typed    []string // addresses of databases: never their passwords
+	Asked    int      // databases the customer described
+	Postgres postgresForm
+	Compare  bool // the server a customer asks for: its fingerprint is for us to compare
+	Options  copyOptions
+	Problem  string
 }
 
 func (s *Server) renderImport(w http.ResponseWriter, r *http.Request, status int, inv *core.Inventory, d importForm) {
@@ -245,11 +253,12 @@ func (s *Server) importNew(w http.ResponseWriter, r *http.Request) {
 	}
 	b, ok := s.toRestore(w, r, inv, q)
 	if ok {
-		d := importForm{Request: q, Backup: b}
+		d := importForm{Request: q, Backup: b, Postgres: postgresForm{Able: b == nil}}
 		if q != nil && q.Backup == "" {
 			// Unreadable: said when the copy is started.
 			if o, err := s.requestAccess(q.Request); err == nil {
 				d.Folder, d.Compare, d.Asked = o.Folder, asksToCompare(o), len(o.Databases)
+				d.Postgres = askedPostgres(o)
 			}
 		}
 		s.renderImport(w, r, http.StatusOK, inv, d)
@@ -328,6 +337,8 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 		}
 		o.Address, o.Key, o.SSHKey, o.HostKey, o.Databases = asked.Address, asked.Key, asked.SSHKey, asked.HostKey, asked.Databases
 		shown.Compare, shown.Asked = asksToCompare(asked), len(asked.Databases)
+		shown.Postgres = askedPostgres(asked)
+		o.Postgres = asked.Postgres
 	default:
 		for _, a := range r.PostForm["db_address"] {
 			if u, err := url.Parse(a); err == nil {
@@ -350,6 +361,9 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 		return
 	case o.HostKey == "":
 		o.HostKey, shown.HostKey = print, print
+	}
+	if b == nil {
+		shown.Postgres = shown.Postgres.typed(r.PostForm)
 	}
 	by := viewerOf(r).Name()
 	t := store.Transfer{ID: rand.Text()[:20], To: r.PostFormValue("target"), By: by, CreatedAt: s.Now().UTC(), State: store.TransferCopying, Outside: true}
@@ -414,6 +428,16 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 		}
 		if t.Databases, err = s.importedDatabases(ctx, src, to, dst, r.PostFormValue("databases") == "1"); err != nil {
 			return err
+		}
+		if b == nil {
+			var from *core.Database
+			if o.Postgres != nil {
+				from = &o.Postgres.From
+			}
+			if o.Postgres, err = s.postgresCopy(ctx, r.PostForm, from, true); err != nil {
+				return err
+			}
+			t.Postgres = postgresOf(o.Postgres)
 		}
 		t.Access, err = s.sealAccess(t.ID, o)
 		return err

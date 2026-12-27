@@ -319,7 +319,11 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 			if err != nil {
 				return err
 			}
-			m.report().Databases = src.Databases
+			rep := m.report()
+			rep.Databases = src.Databases
+			if m.t.Postgres != nil {
+				rep.Databases++ // no panel counts it
+			}
 			if n := src.Databases - len(m.t.Databases); n > 0 {
 				p.Note(fmt.Sprintf("%s, et %d base(s) de données à copier toi-même", transfer.Size(src.DiskUsed), n))
 			} else if src.DiskUsed > 0 { // else only known once read
@@ -346,6 +350,9 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 	}
 	if len(m.t.Databases) > 0 {
 		steps = append(steps, m.step(j, "databases", "Copier les bases de données (lignes)", m.copyDatabases))
+	}
+	if m.t.Postgres != nil {
+		steps = append(steps, m.step(j, "postgres", "Copier la base PostgreSQL (lignes)", m.copyPostgres))
 	}
 	return append(steps, m.step(j, "verify", "Comparer chaque fichier", m.verify)), nil
 }
@@ -518,6 +525,7 @@ func (s *Server) planReturn(ctx context.Context, j store.Job) ([]jobs.Step, erro
 	return append(steps,
 		m.step(j, "end", "Terminer", func(ctx context.Context, _ *jobs.Progress) error {
 			m.forget(ctx)
+			m.keptPostgres()
 			s.settleRequest(ctx, m.t, tenant.RequestFailed)
 			m.t.State = store.TransferReturned
 			return m.save(ctx)
@@ -600,6 +608,7 @@ type transferForm struct {
 	Target   core.PlaceState
 	Setup    setupPlan
 	Options  copyOptions
+	Postgres postgresForm
 	Problem  string // the plan cannot work
 	Refused  string // it can, but what was sent was not accepted
 }
@@ -633,6 +642,9 @@ func (s *Server) transferForm(ctx context.Context, inv *core.Inventory, from, to
 		if d.To[i].Selected {
 			d.ToName, d.Confirm = x.Label, to[strings.LastIndex(to, ":")+1:]
 		}
+	}
+	if s.AccountBox != nil {
+		d.Postgres = postgresForm{Able: true}.typed(posted)
 	}
 	if from == "" || to == "" {
 		return d
@@ -716,6 +728,16 @@ func (s *Server) transferStart(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.Refused == "" {
 		if err := s.applyOptions(d.Options, &t); err != nil {
+			d.Refused = err.Error()
+		}
+	}
+	if d.Problem == "" && d.Refused == "" && d.Postgres.Able {
+		pg, err := s.postgresCopy(ctx, r.PostForm, nil, false)
+		if err == nil && pg != nil {
+			t.Postgres = postgresOf(pg)
+			t.Access, err = s.sealAccess(t.ID, transfer.Outside{Postgres: pg})
+		}
+		if err != nil {
 			d.Refused = err.Error()
 		}
 	}

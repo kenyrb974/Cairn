@@ -71,6 +71,18 @@ Pour chaque base cochée, Cairn en fait créer une nouvelle par le panel, copie 
 - La vitesse maximale vaut aussi pour la lecture des bases.
 - MySQL et MariaDB n'ont pas tous les mêmes règles de classement des textes. Celle que l'arrivée ne connaît pas est remplacée par la plus proche, et la page le dit.
 
+## Base PostgreSQL
+
+Dans le formulaire d'une copie ou d'un import, sous « Copier une base PostgreSQL ». Aucun panel relié à Cairn n'en crée : tu prépares la base d'arrivée, **vide**, avec un compte qui en est propriétaire, et tu donnes les deux accès (`postgres://compte@serveur:5432/base`). Une base par transfert.
+
+- Cairn copie schémas, types, séquences, tables, clés, index, vues, fonctions et déclencheurs, puis relit et compare chaque ligne. Tout se fait en une seule fois : si la copie échoue ou est coupée, la base d'arrivée reste vide.
+- Il refuse un compte d'arrivée administrateur du serveur : ce que contient la base de départ pourrait alors en sortir.
+- Il faut PostgreSQL 12 ou plus récent des deux côtés. Une extension PostgreSQL absente à l'arrivée est listée, et la copie échoue si une table en a besoin.
+- Une table découpée en partitions, ou qui hérite d'une autre, arrête la copie de la base. Agrégats, opérateurs, règles, accès par ligne et objets volumineux sont listés « À refaire à la main ». Les droits donnés à d'autres comptes et les commentaires ne sont pas repris.
+- Les mots de passe sont chiffrés et effacés à ta décision. Au départ d'un import, l'adresse doit être publique ; celle d'arrivée peut être sur ton réseau.
+- Revenir en arrière **ne vide pas** cette base : Cairn ne l'a pas créée. La page te le rappelle.
+- Un client peut décrire sa base dans sa demande d'import ; tu donnes alors seulement la base d'arrivée.
+
 ## Relier le service
 
 Une fois la copie gardée, Cairn propose de relier au nouveau serveur le service qui était sur l'ancien, ou celui pour lequel le client a demandé l'import.
@@ -101,7 +113,7 @@ Il faut une clé Application qui peut **écrire** les serveurs, comme pour suspe
 
 ## Ce que Cairn ne fait pas
 
-- Copier les bases PostgreSQL ou MongoDB : aucun panel relié à Cairn ne sait en créer. Une base installée dans les fichiers du serveur, comme SQLite, est copiée avec eux.
+- Copier une base MongoDB. Une base installée dans les fichiers du serveur, comme SQLite, est copiée avec eux.
 - Changer les réglages des plugins : le nouveau nom et le nouveau mot de passe d'une base copiée sont à y écrire toi-même.
 - Copier une base d'un autre hébergeur qui n'est pas ouverte depuis Internet : elle est listée à la fin ; exporte-la depuis phpMyAdmin ou avec `mysqldump`.
 - Copier les ports, la commande de démarrage ou l'image Docker vers un serveur qui existe déjà : c'est le panel qui les lui donne.

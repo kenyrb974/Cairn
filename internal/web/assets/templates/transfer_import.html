@@ -59,6 +59,7 @@
       <label class="field"><span class="field-label">Son mot de passe</span>
         <input type="password" name="db_password" maxlength="500" autocomplete="new-password"></label>
       {{end}}</div></details>{{end}}
+      {{template "postgresCopy" $d.Postgres}}
       {{end}}{{template "copyOptions" $d.Options}}
       <label class="field"><span class="field-label">Retape l'identifiant de ce serveur (son n°)</span>
         <input name="confirm" autocomplete="off" spellcheck="false" required></label>

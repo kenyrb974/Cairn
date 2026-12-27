@@ -19,10 +19,12 @@
     <label class="field"><span class="field-label">{{t "Dossier à copier (vide : tout)"}}</span><input name="folder" value="{{.Folder}}" maxlength="500" autocomplete="off" spellcheck="false"></label>
     <label class="field"><span class="field-label">{{t "Empreinte du serveur SFTP (facultatif)"}}</span><input name="host_key" value="{{.HostKey}}" maxlength="100" placeholder="SHA256:…" autocomplete="off" spellcheck="false"><span class="sub">{{t "L'autre hébergeur la donne parfois. Elle nous assure de parler au bon serveur."}}</span></label>
     </details>
-    <details><summary>{{t "Copier aussi des bases de données MySQL ou MariaDB"}}</summary>
+    <details><summary>{{t "Copier aussi des bases de données"}}</summary>
     <p class="hint">{{icon "archive"}}{{t "Inutile si l'autre hébergeur utilise Pterodactyl ou Pelican : son panneau nous les donne. Sinon, chaque base doit accepter les connexions depuis Internet."}}</p>
-    <div class="form-grid">{{range .Lines}}<label class="field"><span class="field-label">{{t "Adresse de la base"}}</span><input name="db_address" maxlength="500" placeholder="mysql://user@sql.example.net:3306/data" autocomplete="off" spellcheck="false"></label>
-    <label class="field"><span class="field-label">{{t "Son mot de passe"}}</span><input type="password" name="db_password" maxlength="500" autocomplete="new-password"></label>{{end}}</div>
+    <div class="form-grid">{{range .Lines}}<label class="field"><span class="field-label">{{t "Adresse d'une base MySQL ou MariaDB"}}</span><input name="db_address" maxlength="500" placeholder="mysql://user@sql.example.net:3306/data" autocomplete="off" spellcheck="false"></label>
+    <label class="field"><span class="field-label">{{t "Son mot de passe"}}</span><input type="password" name="db_password" maxlength="500" autocomplete="new-password"></label>{{end}}
+    <label class="field"><span class="field-label">{{t "Adresse d'une base PostgreSQL"}}</span><input name="pg_address" maxlength="500" placeholder="postgres://user@sql.example.net:5432/data" autocomplete="off" spellcheck="false"></label>
+    <label class="field"><span class="field-label">{{t "Son mot de passe"}}</span><input type="password" name="pg_password" maxlength="500" autocomplete="new-password"></label></div>
     </details>
     <label class="field"><span class="field-label">{{t "Copier sur"}}</span><select name="service" required>{{range .Services}}<option value="{{.ID}}" {{if eq .ID $chosen}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
     <p class="hint">{{icon "alert"}}{{t "Les fichiers de ce serveur qui portent le même nom seront remplacés. Notre équipe le sauvegarde avant."}}</p>

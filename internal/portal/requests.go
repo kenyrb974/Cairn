@@ -109,6 +109,14 @@ func (s *Server) newRequest(r *http.Request, v *visit) error {
 	} else if err != nil {
 		return errors.New("Donnez l'adresse d'une base sous la forme mysql://compte@serveur:3306/base, et son mot de passe dans l'autre champ")
 	}
+	if a := strings.TrimSpace(r.PostFormValue("pg_address")); a != "" {
+		d, err := transfer.ParsePostgres(a, r.PostFormValue("pg_password"))
+		if err != nil {
+			return errors.New("Donnez l'adresse d'une base PostgreSQL sous la forme postgres://compte@serveur:5432/base, et son mot de passe dans l'autre champ")
+		}
+		d.Public = true
+		o.Postgres = &transfer.PostgresCopy{From: d}
+	}
 	var sv tenant.Service
 	if v.view != nil {
 		sv, _ = v.view.Service(r.PostFormValue("service"))

@@ -37,26 +37,53 @@ func DatabaseName(name string) string {
 // MaxDatabases is how many a person can describe for one import.
 const MaxDatabases = 3
 
-// ErrDatabaseAddress is for an address ParseDatabase does not take.
-var ErrDatabaseAddress = errors.New("Donne l'adresse d'une base sous la forme mysql://compte@serveur:3306/base, et son mot de passe dans l'autre champ.")
+// Addresses ParseDatabase and ParsePostgres do not take.
+var (
+	ErrDatabaseAddress = errors.New("Donne l'adresse d'une base sous la forme mysql://compte@serveur:3306/base, et son mot de passe dans l'autre champ.")
+	ErrPostgresAddress = errors.New("Donne l'adresse d'une base PostgreSQL sous la forme postgres://compte@serveur:5432/base, et son mot de passe dans l'autre champ.")
+)
 
 // ParseDatabase reads what a person says of a database that is elsewhere:
 // mysql://account@server:3306/name. It reaches nothing.
 func ParseDatabase(address, password string) (core.Database, error) {
-	u, err := url.Parse(address)
-	if err != nil || len(address) > 500 || len(password) > 500 {
+	d, ok := parseDatabase(address, password, 3306, "mysql", "mariadb")
+	if !ok {
 		return core.Database{}, ErrDatabaseAddress
 	}
+	d.Remote, d.Public = "%", true
+	return d, nil
+}
+
+// ParsePostgres does the same for PostgreSQL. Public is left to the caller:
+// one of the two databases is ours.
+func ParsePostgres(address, password string) (core.Database, error) {
+	d, ok := parseDatabase(address, password, 5432, "postgres", "postgresql")
+	if !ok {
+		return core.Database{}, ErrPostgresAddress
+	}
+	d.Postgres = true
+	return d, nil
+}
+
+func parseDatabase(address, password string, port int, schemes ...string) (core.Database, bool) {
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || len(address) > 500 || len(password) > 500 {
+		return core.Database{}, false
+	}
 	_, inside := u.User.Password()
-	d := core.Database{Name: strings.TrimPrefix(u.Path, "/"), Host: u.Hostname(), Port: 3306, User: u.User.Username(), Password: password, Remote: "%", Public: true}
+	d := core.Database{Name: strings.TrimPrefix(u.Path, "/"), Host: u.Hostname(), Port: port, User: u.User.Username(), Password: password}
 	if p := u.Port(); p != "" {
 		d.Port, err = strconv.Atoi(p)
 	}
-	scheme := strings.ToLower(u.Scheme)
-	if err != nil || inside || scheme != "mysql" && scheme != "mariadb" || d.Host == "" || d.User == "" || d.Name == "" || strings.ContainsAny(d.Name, "/\x00") || password == "" || d.Port < 1 || d.Port > 65535 || u.RawQuery != "" {
-		return core.Database{}, ErrDatabaseAddress
-	}
-	return d, nil
+	return d, err == nil && !inside && slices.Contains(schemes, strings.ToLower(u.Scheme)) && d.Host != "" && d.User != "" && d.Name != "" && !strings.ContainsAny(d.Name, "/\x00") &&
+		password != "" && d.Port >= 1 && d.Port <= 65535 && u.RawQuery == ""
+}
+
+// PostgresCopy is a database to copy, and an empty one to fill: no panel makes
+// them.
+type PostgresCopy struct {
+	From core.Database `json:"from"`
+	To   core.Database `json:"to"`
 }
 
 // ParseDatabases reads the lines a person filled, in order. Two of the same
@@ -97,16 +124,23 @@ var ErrNoPassword = errors.New("la clé du panel ne donne pas le mot de passe de
 // ErrPrivateDatabase: most hosters keep them for their own machines.
 var ErrPrivateDatabase = errors.New("cette base n'a qu'une adresse privée : demande à l'autre hébergeur un accès depuis Internet, ou exporte-la chez lui")
 
-func (l *Limiter) open(ctx context.Context, d core.Database) (*dbcopy.DB, error) {
+type dialFunc = func(ctx context.Context, network, addr string) (net.Conn, error)
+
+// enter opens d by the way its address allows.
+func enter[T any](ctx context.Context, l *Limiter, d core.Database, open func(context.Context, dbcopy.Access, dialFunc) (T, error)) (T, error) {
+	var none T
 	if d.Password == "" {
-		return nil, ErrNoPassword
+		return none, ErrNoPassword
 	}
 	dial := (&net.Dialer{}).DialContext
-	if d.Public {
+	switch {
+	case d.Public:
 		dial = httpx.PublicDialer(databaseDial).DialContext
+	case d.Postgres: // typed by a person
+		dial = httpx.Dialer(databaseDial).DialContext
 	}
 	private := false
-	db, err := dbcopy.Open(ctx, dbcopy.Access{Host: d.Host, Port: d.Port, Name: d.Name, User: d.User, Password: d.Password}, func(ctx context.Context, network, addr string) (net.Conn, error) {
+	db, err := open(ctx, dbcopy.Access{Host: d.Host, Port: d.Port, Name: d.Name, User: d.User, Password: d.Password}, func(ctx context.Context, network, addr string) (net.Conn, error) {
 		c, err := dial(ctx, network, addr)
 		private = private || errors.Is(err, httpx.ErrNotPublic)
 		if err != nil || l.rate <= 0 {
@@ -118,6 +152,18 @@ func (l *Limiter) open(ctx context.Context, d core.Database) (*dbcopy.DB, error)
 		err = ErrPrivateDatabase
 	}
 	return db, err
+}
+
+func (l *Limiter) open(ctx context.Context, d core.Database) (*dbcopy.DB, error) {
+	return enter(ctx, l, d, func(ctx context.Context, a dbcopy.Access, dial dialFunc) (*dbcopy.DB, error) {
+		return dbcopy.Open(ctx, a, dial)
+	})
+}
+
+func (l *Limiter) openPostgres(ctx context.Context, d core.Database) (*dbcopy.PG, error) {
+	return enter(ctx, l, d, func(ctx context.Context, a dbcopy.Access, dial dialFunc) (*dbcopy.PG, error) {
+		return dbcopy.OpenPostgres(ctx, a, dial)
+	})
 }
 
 const databaseDial = 10 * time.Second
@@ -139,6 +185,13 @@ type DatabaseCopier interface {
 }
 
 func (l *Limiter) Try(ctx context.Context, d core.Database) error {
+	if d.Postgres {
+		db, err := l.openPostgres(ctx, d)
+		if err == nil {
+			db.Close()
+		}
+		return err
+	}
 	db, err := l.open(ctx, d)
 	if err == nil {
 		db.Close()
@@ -147,6 +200,14 @@ func (l *Limiter) Try(ctx context.Context, d core.Database) error {
 }
 
 func (l *Limiter) Empty(ctx context.Context, d core.Database) (bool, error) {
+	if d.Postgres {
+		db, err := NewLimiter(0).openPostgres(ctx, d)
+		if err != nil {
+			return false, err
+		}
+		defer db.Close()
+		return db.Empty(ctx)
+	}
 	db, err := NewLimiter(0).open(ctx, d)
 	if err != nil {
 		return false, err
@@ -156,6 +217,19 @@ func (l *Limiter) Empty(ctx context.Context, d core.Database) (bool, error) {
 }
 
 func (l *Limiter) Copy(ctx context.Context, src, dst core.Database, progress func(done, total int64)) (dbcopy.Result, error) {
+	if src.Postgres {
+		from, err := l.openPostgres(ctx, src)
+		if err != nil {
+			return dbcopy.Result{}, err
+		}
+		defer from.Close()
+		to, err := NewLimiter(0).openPostgres(ctx, dst)
+		if err != nil {
+			return dbcopy.Result{}, err
+		}
+		defer to.Close()
+		return dbcopy.CopyPostgres(ctx, from, to, progress)
+	}
 	from, err := l.open(ctx, src)
 	if err != nil {
 		return dbcopy.Result{}, err

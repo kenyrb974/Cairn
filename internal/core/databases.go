@@ -12,6 +12,8 @@ type Database struct {
 	User     string
 	Password string
 	Remote   string // from where its account may connect, % for everywhere
+	// Postgres: it is PostgreSQL. The others are MySQL or MariaDB.
+	Postgres bool
 	// Public: its address comes from someone else, and must be on the Internet.
 	Public bool
 }

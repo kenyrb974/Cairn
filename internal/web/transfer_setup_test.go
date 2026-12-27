@@ -206,6 +206,7 @@ type databasePanel struct {
 	closed map[string]error // cannot be entered
 	broken map[string]error // cannot be copied
 	filled map[string]string
+	last   core.Database      // tried
 	taken  string             // was there without the panel knowing
 	shut   error              // the target cannot be entered
 	cut    context.CancelFunc // called once, in the middle of a copy
@@ -231,7 +232,10 @@ func (x *movePlace) DeleteDatabase(_ context.Context, id string) error {
 	return nil
 }
 
-func (d *databasePanel) Try(_ context.Context, x core.Database) error { return d.closed[x.Name] }
+func (d *databasePanel) Try(_ context.Context, x core.Database) error {
+	d.last = x
+	return d.closed[x.Name]
+}
 
 func (d *databasePanel) Empty(_ context.Context, x core.Database) (bool, error) {
 	return x.Name != d.taken, d.shut

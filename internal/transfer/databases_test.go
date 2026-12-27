@@ -75,6 +75,17 @@ func TestParseDatabases(t *testing.T) {
 	if _, err := ParseDatabases([]string{"mysql://me@host/a", "mysql://me@other/a"}, []string{"1", "2"}); !errors.Is(err, ErrDatabaseTwice) {
 		t.Error(err)
 	}
+	pg, err := ParsePostgres("postgresql://me@db.lan/shop", "p")
+	if err != nil || pg.Port != 5432 || !pg.Postgres || pg.Public {
+		t.Errorf("%+v, %v", pg, err)
+	}
+	if _, err := ParsePostgres("mysql://me@db.lan/shop", "p"); !errors.Is(err, ErrPostgresAddress) {
+		t.Error(err)
+	}
+	pg.Host, pg.Public = "127.0.0.1", true
+	if err := NewLimiter(0).Try(t.Context(), pg); !errors.Is(err, ErrPrivateDatabase) {
+		t.Errorf("our own network: %v", err)
+	}
 	// Someone else's address never leads to our own network.
 	d, _ = ParseDatabase("mysql://me@127.0.0.1:1/a", "p")
 	if err := NewLimiter(0).Try(t.Context(), d); !errors.Is(err, ErrPrivateDatabase) {
