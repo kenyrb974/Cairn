@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -161,18 +162,18 @@ func TestIncidentFile(t *testing.T) {
 func TestIncidentAlerts(t *testing.T) {
 	s, st, _, h := liveServer(t)
 	ctx := context.Background()
-	now := demoNow
-	s.Now = func() time.Time { return now }
+	var minutes atomic.Int64 // alerts read the clock in the background
+	s.Now = func() time.Time { return demoNow.Add(time.Duration(minutes.Load()) * time.Minute) }
 	sink := &alertSink{}
 	s.Alerts = &alert.Monitor{Notifiers: []alert.Notifier{sink}, Now: s.Now}
 	st.SaveStatusComponent(ctx, status.Component{ID: "eu1", Name: "Paris", Target: "node:pterodactyl:eu:1"})
 	st.SaveStatusComponent(ctx, status.Component{ID: "src", Name: "Panel", Target: "source:eu"})
 	inv := demoInventory()
-	tick := func(minutes int, state string) {
+	tick := func(n int, state string) {
 		t.Helper()
-		for range minutes {
-			now = now.Add(time.Minute)
-			inv.CollectedAt = now
+		for range n {
+			minutes.Add(1)
+			inv.CollectedAt = s.Now()
 			for i := range inv.VMs {
 				if inv.VMs[i].Name == "eu1" {
 					inv.VMs[i].Status = state
