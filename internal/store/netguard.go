@@ -39,11 +39,17 @@ type NetLink struct {
 	Protocol  string         `bson:"protocol"`
 	CreatedAt time.Time      `bson:"created_at"`
 	CreatedBy string         `bson:"created_by"`
+	// Extension asked for it, "" for a person. The link needs its permission.
+	Extension string `bson:"extension,omitempty"`
 }
 
-// Key is the same for two links that open the same thing.
+// Key is the same for two links that open the same thing, for the same one.
 func (l NetLink) Key() string {
-	return netguard.Link{From: l.From.String(), To: l.To.String(), Port: l.Port, Protocol: l.Protocol}.String()
+	k := netguard.Link{From: l.From.String(), To: l.To.String(), Port: l.Port, Protocol: l.Protocol}.String()
+	if l.Extension != "" {
+		k += " extension:" + l.Extension
+	}
+	return k
 }
 
 var (

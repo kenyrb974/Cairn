@@ -87,6 +87,7 @@ CAIRN_TEST_SANDBOX=required go test ./internal/extension/...   # avec un compte 
 | 16 quater | Collaborateur avec ou sans le droit de voir et d'envoyer | `TestCollaboratorForms`, `TestSharedPages`, `TestGivingPages` |
 | 16 quinquies | Client prévenu, limites et refus | `TestNotify`, `TestNotifyForbidden`, `TestExtensionNotices` |
 | 16 sexies | Test de connexion, ports et adresses privées | `TestProbe`, `TestProbeForbidden`, `TestCustomersProbe`, `TestPortsAndPrivateAddresses` |
+| 16 septies | Lien entre deux serveurs : une extension ne nomme que ceux qu'elle voit, Cairn vérifie le propriétaire | `TestLink`, `TestCustomersLink`, `TestNetguardExtension` |
 | 17 | Événements | `TestEventsAndTasks`, `TestDiff`, `TestExample` |
 | 18 | Secrets hors d'atteinte | `TestConfinement`, `TestConfigure` |
 | 19 | Fonctions existantes intactes | la suite complète, `TestRolesOnEveryPage` |

@@ -57,6 +57,9 @@ func (s *Server) RegisterJobs() {
 	if s.Running != nil {
 		s.Running.Act = s.actFor
 		s.Running.Transfers = s.tellTransfers
+		if ns, ok := s.Store.(store.NetguardStore); ok {
+			s.Running.Linker = linker{s, ns}
+		}
 		s.Running.RegisterJobs(s.Jobs)
 	}
 	if _, ok := s.portalStore(); ok {

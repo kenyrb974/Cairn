@@ -15,9 +15,11 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/netguard"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
+	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
 var netTokenRe = regexp.MustCompile(`cairnn_[0-9a-f]{8}_[A-Za-z0-9_-]{43}`)
@@ -223,6 +225,95 @@ func TestNetguard(t *testing.T) {
 	}
 	if code, _ := askPlan(t, h, token, `{}`); code != http.StatusUnauthorized {
 		t.Errorf("revoked: %d", code)
+	}
+}
+
+// The links an extension asked for hold while it may ask.
+func TestNetguardExtension(t *testing.T) {
+	s, st := demoServer(t)
+	bobHasTwo(t, st, nil)
+	ctx, k := t.Context(), linker{s, st}
+	e, err := st.SaveExtension(ctx, store.Extension{ID: "org.exemple.x", Granted: []string{extension.PermServerLink}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, n, err := store.NewNetNode(ref("pterodactyl", "eu", "1"), "eu1", "t", demoNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateNetNode(ctx, n); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(from, to string) protocol.ServerLink {
+		t.Helper()
+		l := store.NewNetLink(ref("pterodactyl", "eu", from), ref("pterodactyl", "eu", to), 25565, "tcp", "extension:"+e.ID, demoNow)
+		l.Extension = e.ID
+		got, err := k.Link(ctx, l)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := ask("12", "15"); got.State != protocol.LinkFree {
+		t.Errorf("a node that only watches: %+v", got)
+	}
+	if err := st.SaveNetReport(ctx, n.ID, netguard.Report{Enforce: true, At: demoNow}, demoNow); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask("12", "15"); got.State != protocol.LinkOpen {
+		t.Errorf("%+v", got)
+	}
+	for to, why := range map[string]string{"11": netOwner, "13": netMachine, "404": netGone} {
+		if got := ask("12", to); got.State != protocol.LinkClosed || got.Why != why {
+			t.Errorf("to %s: %+v, want %s", to, got, why)
+		}
+	}
+	list, _ := st.NetLinks(ctx)
+	if len(list) != 1 {
+		t.Fatalf("what cannot be was kept: %+v", list)
+	}
+	held := func(want int) {
+		t.Helper()
+		if got, err := s.netLinksHeld(ctx, st); err != nil || len(got) != want {
+			t.Errorf("%d held, want %d (%v)", len(got), want, err)
+		}
+	}
+	held(1)
+	e.RevokedAt = &demoNow
+	if e, err = st.SaveExtension(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	held(0)
+	e.RevokedAt, e.Granted = nil, nil
+	if e, err = st.SaveExtension(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	held(0)
+	if err := k.Unlink(ctx, list[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.Unlink(ctx, list[0]); err != nil {
+		t.Errorf("twice: %v", err)
+	}
+	if got, err := k.Links(ctx, e.ID); err != nil || len(got) != 0 {
+		t.Errorf("%v %v", got, err)
+	}
+
+	// Uninstalled, nothing of it stays.
+	e.Granted = []string{extension.PermServerLink}
+	if _, err := st.SaveExtension(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	ask("12", "15")
+	if err := st.CreateNetLink(ctx, store.NewNetLink(ref("pterodactyl", "eu", "12"), ref("pterodactyl", "eu", "15"), 25565, "tcp", "keny", demoNow)); err != nil {
+		t.Errorf("the same link, by hand: %v", err)
+	}
+	a := &extension.Admin{Store: st, Dir: t.TempDir()}
+	if err := a.Uninstall(ctx, "t", e.ID); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := st.NetLinks(ctx); len(list) != 1 || list[0].Extension != "" {
+		t.Errorf("%+v", list)
 	}
 }
 

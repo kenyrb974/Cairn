@@ -199,6 +199,7 @@ func main() {
 				protocol.MethodStorageGet: `{"key":"k"}`, protocol.MethodStorageSet: `{"key":"k","value":1}`, protocol.MethodStorageList: `{}`,
 				protocol.MethodStorageDelete: `{"key":"k"}`, protocol.MethodAlertPublish: `{"title":"x"}`, protocol.MethodPublish: `{"event":"x"}`, protocol.MethodProposals: `{}`,
 				protocol.MethodProbe:   `{"target":"pterodactyl:eu:1","protocol":"tcp"}`,
+				protocol.MethodLink:    `{"from":"pterodactyl:eu:1","to":"pterodactyl:eu:2","port":25565}`,
 				protocol.MethodNotify:  `{"customer":"clientxcms:main:7","key":"k","title":{"fr":"x"}}`,
 				protocol.MethodPropose: `{"action":"server.restart","target":"pterodactyl:eu:1","reason":"x"}`, protocol.MethodFetch: `{"url":"https://example.org/"}`,
 			} {
@@ -229,6 +230,16 @@ func main() {
 					out = append(out, fmt.Sprintf("%v,%d,%d", got.Up, got.Players, sdk.Code(err)))
 				}
 				return &protocol.FormResult{Message: strings.Join(out, " ")}, nil
+			case "link": // its first two, then one with a service of Bob, then by reference
+				mine := p.Customer.Services
+				var out []string
+				for _, l := range []protocol.LinkParams{{From: mine[0].ID, To: mine[1].ID}, {From: mine[0].ID, To: more}, {From: more, To: mine[0].ID}, {From: "pterodactyl:eu:1", To: mine[1].ID}, {From: mine[0].ID, To: mine[0].ID}} {
+					l.Port = 25565
+					got, err := c.Link(ctx, l)
+					out = append(out, fmt.Sprintf("%s,%d", got.State, sdk.Code(err)))
+				}
+				list, err := c.Links(ctx)
+				return &protocol.FormResult{Message: fmt.Sprintf("%s list=%d,%v", strings.Join(out, " "), len(list), err == nil && len(list) == 1 && list[0].From == mine[0].ID && list[0].To == mine[1].ID)}, nil
 			case "who":
 				return &protocol.FormResult{Message: fmt.Sprintf("%v %v", p.Collaborator, p.Sections)}, nil
 			case "wrong":

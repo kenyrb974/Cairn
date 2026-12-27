@@ -633,6 +633,9 @@ func (a *Admin) Uninstall(ctx context.Context, actor, id string) error {
 		if err := a.Store.DeleteExtension(ctx, id); err != nil {
 			return err
 		}
+		if err := dropLinks(ctx, a.Store, id); err != nil {
+			return err
+		}
 		for _, p := range []string{logPath(a.Dir, id), logPath(a.Dir, id) + ".1", snapshotPath(a.Dir, id)} {
 			_ = os.Remove(p)
 		}

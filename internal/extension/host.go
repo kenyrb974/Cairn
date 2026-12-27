@@ -45,6 +45,8 @@ var methodPerm = map[string]string{
 	protocol.MethodPublish:       PermPublish,
 	protocol.MethodNotify:        PermNotify,
 	protocol.MethodProbe:         PermProbe,
+	protocol.MethodLink:          PermServerLink,
+	protocol.MethodLinks:         PermServerLink,
 	protocol.MethodProposals:     PermPropose,
 	protocol.MethodTransfers:     PermTransfers,
 	protocol.MethodJobStart:      PermJobs,
@@ -140,6 +142,14 @@ func (ses *session) handle(ctx context.Context, m *protocol.Message) (any, *prot
 			return nil, err
 		}
 		return ses.probe(ctx, p)
+	case protocol.MethodLink:
+		var p protocol.LinkParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return ses.link(ctx, p)
+	case protocol.MethodLinks:
+		return ses.links(ctx)
 	case protocol.MethodPropose:
 		var p protocol.ProposeParams
 		if err := decode(&p); err != nil {
@@ -291,9 +301,9 @@ func (ses *session) customerMay(method string) bool {
 	switch method {
 	case protocol.MethodFetch:
 		return true
-	case protocol.MethodPropose, protocol.MethodProbe:
+	case protocol.MethodPropose, protocol.MethodProbe, protocol.MethodLink:
 		return ses.can(PermEntries) && ses.acting.Load()
-	case protocol.MethodProposals:
+	case protocol.MethodProposals, protocol.MethodLinks:
 		return ses.can(PermEntries)
 	}
 	return ses.can(PermEntries) && storageMethods[method]

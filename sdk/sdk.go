@@ -805,6 +805,23 @@ func (c *Cairn) Probe(ctx context.Context, p protocol.ProbeParams) (out protocol
 	return out, err
 }
 
+// Link lets a server reach a port of another one over the internal network of
+// their machine, or takes that back. It needs servers:link, and in PortalForm
+// only works between two services of the customer who sent the form. Asking
+// twice changes nothing.
+func (c *Cairn) Link(ctx context.Context, p protocol.LinkParams) (out protocol.ServerLink, err error) {
+	err = c.Call(ctx, protocol.MethodLink, p, &out)
+	return out, err
+}
+
+// Links lists the links of this extension. In the page of a customer: those
+// between their services.
+func (c *Cairn) Links(ctx context.Context) ([]protocol.ServerLink, error) {
+	var out protocol.ServerLinks
+	err := c.Call(ctx, protocol.MethodLinks, struct{}{}, &out)
+	return out.Links, err
+}
+
 // Transfers lists the last copies of servers and what customers asked for in
 // the portal, newest first. Read it from a task: nothing tells when one moves.
 func (c *Cairn) Transfers(ctx context.Context) (out protocol.Transfers, err error) {

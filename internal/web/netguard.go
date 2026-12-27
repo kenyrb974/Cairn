@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/netguard"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
 // The guards (package netguard) keep the containers of a node apart. Here are
@@ -48,23 +50,36 @@ func ownerOf(ix *index, srv core.Server) string {
 	return ""
 }
 
+// Why a link does not hold, as the protocol of the extensions says it.
+const (
+	netGone    = "gone"
+	netMachine = "machine"
+	netOwner   = "owner"
+)
+
+var netWhy = map[string]string{
+	netGone:    "Un des deux serveurs n'existe plus, ou le panel ne donne pas son identifiant.",
+	netMachine: "Les deux serveurs ne sont pas sur le même node.",
+	netOwner:   "Rien ne prouve que les deux serveurs sont au même client.",
+}
+
 // netLinkOf gives a link as its node knows it, or why it does not hold.
 func netLinkOf(ix *index, l store.NetLink) (node core.SourceRef, out netguard.Link, why string) {
 	from, okFrom := ix.servers[l.From.String()]
 	to, okTo := ix.servers[l.To.String()]
 	if !okFrom || !okTo {
-		return node, out, "Un des deux serveurs n'existe plus."
+		return node, out, netGone
 	}
 	a, b := ix.nodeOf(from), ix.nodeOf(to)
 	if a == nil || b == nil || a.Ref != b.Ref {
-		return node, out, "Les deux serveurs ne sont pas sur le même node."
+		return node, out, netMachine
 	}
 	if owner := ownerOf(ix, from); owner == "" || owner != ownerOf(ix, to) {
-		return node, out, "Rien ne prouve que les deux serveurs sont au même client."
+		return node, out, netOwner
 	}
 	out = netguard.Link{From: from.UUID, To: to.UUID, Port: l.Port, Protocol: l.Protocol}
 	if err := (&netguard.Plan{Links: []netguard.Link{out}}).Check(); err != nil {
-		return node, out, "Le panel ne donne pas l'identifiant d'un des deux serveurs."
+		return node, out, netGone
 	}
 	return a.Ref, out, ""
 }
@@ -81,6 +96,121 @@ func netUnsure(ix *index, l store.NetLink) bool {
 	from, okFrom := ix.servers[l.From.String()]
 	to, okTo := ix.servers[l.To.String()]
 	return !okFrom || !okTo || ix.nodeOf(from) == nil || ix.nodeOf(to) == nil || ownerOf(ix, from) == "" || ownerOf(ix, to) == ""
+}
+
+// netExtensions are the extensions whose links hold.
+func (s *Server) netExtensions(ctx context.Context) (map[string]bool, error) {
+	out := map[string]bool{}
+	es, ok := s.Store.(store.ExtensionStore)
+	if !ok {
+		return out, nil
+	}
+	list, err := es.Extensions(ctx)
+	for _, e := range list {
+		out[e.ID] = extension.MayLink(e)
+	}
+	return out, err
+}
+
+// netLinksHeld are the links whose author still has the right to ask.
+func (s *Server) netLinksHeld(ctx context.Context, ns store.NetguardStore) ([]store.NetLink, error) {
+	list, err := ns.NetLinks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	may, err := s.netExtensions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(list, func(l store.NetLink) bool { return l.Extension != "" && !may[l.Extension] }), nil
+}
+
+// linker does for the extensions what the page does for a person.
+type linker struct {
+	s  *Server
+	ns store.NetguardStore
+}
+
+func (k linker) index(ctx context.Context) (*index, map[string]bool, error) {
+	inv, _, err := k.s.loadInventory(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	nodes, err := k.ns.NetNodes(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	closed := map[string]bool{} // nodes that keep their servers apart
+	for _, n := range nodes {
+		closed[n.Node.String()] = !n.SeenAt.IsZero() && n.Report.Enforce
+	}
+	return newIndex(inv), closed, nil
+}
+
+func tellLink(ix *index, closed map[string]bool, l store.NetLink) protocol.ServerLink {
+	out := protocol.ServerLink{From: l.From.String(), To: l.To.String(), Port: l.Port, Protocol: l.Protocol, State: protocol.LinkFree}
+	node, _, why := netLinkOf(ix, l)
+	switch {
+	case why != "":
+		out.State, out.Why = protocol.LinkClosed, why
+	case closed[node.String()]:
+		out.State = protocol.LinkOpen
+	}
+	return out
+}
+
+func (k linker) Link(ctx context.Context, l store.NetLink) (protocol.ServerLink, error) {
+	ix, closed, err := k.index(ctx)
+	if err != nil {
+		return protocol.ServerLink{}, err
+	}
+	out := tellLink(ix, closed, l)
+	if out.State == protocol.LinkClosed {
+		return out, nil
+	}
+	list, err := k.ns.NetLinks(ctx)
+	if err != nil || slices.ContainsFunc(list, func(x store.NetLink) bool { return x.Key() == l.Key() }) {
+		return out, err
+	}
+	err = k.s.audited(ctx, l.CreatedBy, "netguard.link.create", "netlink:"+l.ID, l.Key(), func() error { return k.ns.CreateNetLink(ctx, l) })
+	if errors.Is(err, store.ErrNetLinkExists) {
+		err = nil
+	}
+	return out, err
+}
+
+func (k linker) Unlink(ctx context.Context, l store.NetLink) error {
+	list, err := k.ns.NetLinks(ctx)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(list, func(x store.NetLink) bool { return x.Key() == l.Key() })
+	if i < 0 {
+		return nil
+	}
+	err = k.s.audited(ctx, l.CreatedBy, "netguard.link.delete", "netlink:"+list[i].ID, l.Key(), func() error { return k.ns.DeleteNetLink(ctx, list[i].ID) })
+	if errors.Is(err, store.ErrNotFound) {
+		err = nil
+	}
+	return err
+}
+
+func (k linker) Links(ctx context.Context, id string) ([]protocol.ServerLink, error) {
+	ix, closed, err := k.index(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, err := k.ns.NetLinks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []protocol.ServerLink
+	for _, l := range list {
+		if l.Extension == id {
+			out = append(out, tellLink(ix, closed, l))
+		}
+	}
+	return out, nil
 }
 
 type netHeld struct {
@@ -166,7 +296,7 @@ func (s *Server) apiNetguard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	links, err := ns.NetLinks(r.Context())
+	links, err := s.netLinksHeld(r.Context(), ns)
 	if err != nil {
 		down(err)
 		return
@@ -319,10 +449,14 @@ func (s *Server) netguardData(r *http.Request, ix *index) (d netguardData, err e
 			d.Free = append(d.Free, option{Value: n.Ref.String(), Label: firstNonEmpty(n.Name, n.FQDN, n.Ref.ID)})
 		}
 	}
+	may, err := s.netExtensions(r.Context())
+	if err != nil {
+		return d, err
+	}
 	for _, l := range links {
 		row := netLinkRow{NetLink: l, FromName: cmp.Or(ix.servers[l.From.String()].Name, l.From.ID), ToName: cmp.Or(ix.servers[l.To.String()].Name, l.To.ID)}
 		node, _, why := netLinkOf(ix, l)
-		if row.Why = why; why != "" && netUnsure(ix, l) {
+		if row.Why = netWhy[why]; why != "" && netUnsure(ix, l) {
 			row.Why = "Un système branché ne répond pas : le lien reste comme il était."
 		}
 		if why == "" {
@@ -330,6 +464,9 @@ func (s *Server) netguardData(r *http.Request, ix *index) (d netguardData, err e
 			if !guarded[node.String()] {
 				row.Why = "Aucun programme n'est installé sur ce node : rien n'y est séparé."
 			}
+		}
+		if l.Extension != "" && !may[l.Extension] {
+			row.Why = "L'extension qui l'a demandé n'en a plus la permission."
 		}
 		d.Links = append(d.Links, row)
 	}
@@ -488,7 +625,7 @@ func (s *Server) netLinkCreate(w http.ResponseWriter, r *http.Request) {
 	actor := viewerOf(r).Name()
 	l := store.NewNetLink(from.Ref, to.Ref, uint16(port), protocol, actor, s.Now())
 	if _, _, why := netLinkOf(ix, l); why != "" {
-		again(http.StatusUnprocessableEntity, why)
+		again(http.StatusUnprocessableEntity, netWhy[why])
 		return
 	}
 	ctx, cancel := s.detached(r)
