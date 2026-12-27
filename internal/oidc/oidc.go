@@ -38,6 +38,7 @@ type Config struct {
 	ClientSecret string
 	RedirectURL  string
 	OAuth        *OAuth // instead of OpenID Connect; Issuer is then only a name
+	GroupClaim   string // where the provider says the groups, "" not to ask
 }
 
 // Claims are what the provider certifies about the visitor.
@@ -46,7 +47,8 @@ type Claims struct {
 	Email         string
 	EmailVerified bool
 	Name          string
-	SessionID     string // of the session at the provider, "" when it does not say
+	SessionID     string   // of the session at the provider, "" when it does not say
+	Groups        []string // with Config.GroupClaim only
 }
 
 // IssuerError: a provider answers, but under another address.
@@ -63,6 +65,7 @@ type metadata struct {
 	KeysURL     string   `json:"jwks_uri"`
 	UserInfoURL string   `json:"userinfo_endpoint"`
 	AuthMethods []string `json:"token_endpoint_auth_methods_supported"`
+	Scopes      []string `json:"scopes_supported"`
 }
 
 // Client talks to the providers and remembers their metadata and keys. It
@@ -197,8 +200,12 @@ func (c *Client) AuthURL(ctx context.Context, cfg Config, state, nonce, verifier
 	if err != nil {
 		return "", err
 	}
+	scope := "openid email profile"
+	if cfg.GroupClaim != "" && slices.Contains(m.Scopes, "groups") { // others refuse a scope they do not know
+		scope += " groups"
+	}
 	q := u.Query()
-	for k, v := range map[string]string{"response_type": "code", "client_id": cfg.ClientID, "redirect_uri": cfg.RedirectURL, "scope": "openid email profile",
+	for k, v := range map[string]string{"response_type": "code", "client_id": cfg.ClientID, "redirect_uri": cfg.RedirectURL, "scope": scope,
 		"state": state, "nonce": nonce, "code_challenge": Challenge(verifier), "code_challenge_method": "S256"} {
 		q.Set(k, v)
 	}
@@ -240,20 +247,55 @@ func (c *Client) Exchange(ctx context.Context, cfg Config, code, nonce, verifier
 	if err != nil {
 		return Claims{}, fmt.Errorf("id token: %w", err)
 	}
-	if raw.Email == "" && m.UserInfoURL != "" && tok.AccessToken != "" {
-		var info idClaims
+	groups, told := groupsOf(raw.all, cfg.GroupClaim)
+	if (raw.Email == "" || !told) && m.UserInfoURL != "" && tok.AccessToken != "" {
+		var info allClaims
 		if err := c.getJSON(ctx, m.UserInfoURL, tok.AccessToken, &info); err != nil {
 			return Claims{}, err
 		}
 		if info.Subject != raw.Subject {
 			return Claims{}, errors.New("userinfo is about someone else")
 		}
-		raw.Email, raw.EmailVerified = info.Email, info.EmailVerified
+		if raw.Email == "" {
+			raw.Email, raw.EmailVerified = info.Email, info.EmailVerified
+		}
+		if !told {
+			groups, _ = groupsOf(info.all, cfg.GroupClaim)
+		}
 		if raw.Name == "" {
 			raw.Name = info.Name
 		}
 	}
-	return Claims{Subject: raw.Subject, Email: strings.ToLower(strings.TrimSpace(raw.Email)), EmailVerified: bool(raw.EmailVerified), Name: raw.Name, SessionID: raw.SessionID}, nil
+	return Claims{Subject: raw.Subject, Email: strings.ToLower(strings.TrimSpace(raw.Email)), EmailVerified: bool(raw.EmailVerified), Name: raw.Name, SessionID: raw.SessionID, Groups: groups}, nil
+}
+
+// groupsOf reads a claim that holds one group or a list, and reports whether
+// it is there. Its name may be a path, as "realm_access.roles", or hold dots
+// itself, as "https://example.com/groups". Nothing is asked with no name.
+func groupsOf(all map[string]any, claim string) (groups []string, told bool) {
+	if claim == "" {
+		return nil, true
+	}
+	v, ok := all[claim]
+	if !ok {
+		v = all
+		for _, k := range strings.Split(claim, ".") {
+			m, _ := v.(map[string]any)
+			v = m[k]
+		}
+	}
+	switch v := v.(type) {
+	case string:
+		return []string{v}, true
+	case []any:
+		for _, g := range v {
+			if g, ok := g.(string); ok {
+				groups = append(groups, g)
+			}
+		}
+		return groups, true
+	}
+	return nil, false
 }
 
 type idClaims struct {
@@ -268,6 +310,16 @@ type idClaims struct {
 	EmailVerified flexBool `json:"email_verified"`
 	Name          string   `json:"name"`
 	SessionID     string   `json:"sid"`
+}
+
+// allClaims also keeps those that have no field, for the groups.
+type allClaims struct {
+	idClaims
+	all map[string]any
+}
+
+func (c *allClaims) UnmarshalJSON(b []byte) error {
+	return errors.Join(json.Unmarshal(b, &c.idClaims), json.Unmarshal(b, &c.all))
 }
 
 // audience is a string or a list.
@@ -293,28 +345,28 @@ func (f *flexBool) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-func (c *Client) verify(ctx context.Context, m metadata, cfg Config, token, nonce string) (idClaims, error) {
-	var claims idClaims
+func (c *Client) verify(ctx context.Context, m metadata, cfg Config, token, nonce string) (allClaims, error) {
+	var claims allClaims
 	if err := c.open(ctx, m, token, &claims); err != nil {
-		return idClaims{}, err
+		return allClaims{}, err
 	}
 	now := c.now()
 	at := func(v float64) time.Time { return time.Unix(int64(v), 0) }
 	switch {
 	case claims.Issuer != cfg.Issuer:
-		return idClaims{}, errors.New("wrong issuer")
+		return allClaims{}, errors.New("wrong issuer")
 	case !slices.Contains(claims.Audience, cfg.ClientID):
-		return idClaims{}, errors.New("made for another application")
+		return allClaims{}, errors.New("made for another application")
 	case len(claims.Audience) > 1 && claims.Party != cfg.ClientID, claims.Party != "" && claims.Party != cfg.ClientID:
-		return idClaims{}, errors.New("made for another application (azp)")
+		return allClaims{}, errors.New("made for another application (azp)")
 	case claims.Expiry == 0 || now.After(at(claims.Expiry).Add(skew)):
-		return idClaims{}, errors.New("expired")
+		return allClaims{}, errors.New("expired")
 	case at(claims.IssuedAt).After(now.Add(skew)):
-		return idClaims{}, errors.New("issued in the future")
+		return allClaims{}, errors.New("issued in the future")
 	case nonce == "" || claims.Nonce != nonce:
-		return idClaims{}, errors.New("wrong nonce")
+		return allClaims{}, errors.New("wrong nonce")
 	case claims.Subject == "" || len(claims.Subject) > 255:
-		return idClaims{}, errors.New("no subject")
+		return allClaims{}, errors.New("no subject")
 	}
 	if len(claims.SessionID) > 255 { // never needed to sign in
 		claims.SessionID = ""

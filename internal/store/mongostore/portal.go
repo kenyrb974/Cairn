@@ -392,6 +392,19 @@ func (s *Store) AddClientIdentity(ctx context.Context, id string, i tenant.Ident
 	return err
 }
 
+func (s *Store) FollowClientIdentity(ctx context.Context, id, name, email string, i tenant.Identity) error {
+	res, err := s.accounts().UpdateOne(ctx,
+		bson.D{{Key: "id", Value: id}, {Key: "identities", Value: by("$elemMatch", bson.D{{Key: "provider", Value: i.Provider}, {Key: "subject", Value: i.Subject}})}},
+		by("$set", bson.D{{Key: "name", Value: name}, {Key: "email", Value: email}, {Key: "identities.$.email", Value: i.Email}}))
+	switch {
+	case mongo.IsDuplicateKeyError(err):
+		return tenant.ErrEmailTaken
+	case err == nil && res.MatchedCount == 0:
+		return store.ErrNotFound
+	}
+	return err
+}
+
 func (s *Store) RemoveClientIdentity(ctx context.Context, id, provider string) error {
 	return update(ctx, s.accounts(), id, by("$pull", by("identities", by("provider", provider))))
 }

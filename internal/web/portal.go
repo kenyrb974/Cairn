@@ -254,6 +254,8 @@ type portalProvider struct {
 	Logout        string
 	Start, Ticket string // for a site
 	Site          bool
+	Groups        bool   // it can tell them
+	Error         string // of its form
 }
 
 func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, change func(*portalData)) {
@@ -273,7 +275,7 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 		d.Set.Title = cmp.Or(s.Brand.Current().Name, tenant.DefaultTitle)
 	}
 	for _, p := range set.Providers {
-		d.Providers = append(d.Providers, portalProvider{p, set.CallbackURL(p.ID), set.LogoutURL(p.ID), set.StartURL(p.ID), set.TicketURL(p.ID), p.Kind == tenant.KindSite})
+		d.Providers = append(d.Providers, portalProvider{p, set.CallbackURL(p.ID), set.LogoutURL(p.ID), set.StartURL(p.ID), set.TicketURL(p.ID), p.Kind == tenant.KindSite, p.Kind != tenant.KindSite && p.OAuth == nil, ""})
 	}
 	if set.Mail != nil {
 		d.Mail = *set.Mail

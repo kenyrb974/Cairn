@@ -91,6 +91,15 @@ func TestPortalStore(t *testing.T) {
 	if err := s.AddClientIdentity(ctx, other.ID, id); !errors.Is(err, tenant.ErrIdentityTaken) {
 		t.Errorf("same identity: %v", err)
 	}
+	id.Email = "new@example.net"
+	if err := s.FollowClientIdentity(ctx, acc.ID, "New", other.Email, id); !errors.Is(err, tenant.ErrEmailTaken) {
+		t.Errorf("follow to an address taken: %v", err)
+	}
+	if err := s.FollowClientIdentity(ctx, other.ID, "New", "x@example.net", id); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("follow the identity of another: %v", err)
+	}
+	check("follow", s.FollowClientIdentity(ctx, acc.ID, "New", id.Email, id))
+	acc.Name, acc.Email = "New", id.Email
 	check("read keys", s.SetClientReadKeys(ctx, acc.ID, []string{"k"}))
 	check("password", s.SetClientPassword(ctx, acc.ID, "h2"))
 	acc.Identities, acc.ReadKeys, acc.PasswordHash = []tenant.Identity{id}, []string{"k"}, "h2"

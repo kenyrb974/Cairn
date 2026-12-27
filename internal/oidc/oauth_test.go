@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -67,7 +68,7 @@ func TestOAuth(t *testing.T) {
 	} {
 		profile = x.profile
 		got, err := c.Exchange(t.Context(), cfg, "c", "", "v")
-		if got != x.want || (err != nil) != (x.want == oidc.Claims{}) {
+		if !reflect.DeepEqual(got, x.want) || (err != nil) != (x.want.Subject == "") {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
 	}

@@ -162,6 +162,22 @@ func (m *MemoryStore) AddClientIdentity(_ context.Context, id string, i Identity
 	})
 }
 
+func (m *MemoryStore) FollowClientIdentity(_ context.Context, id, name, email string, i Identity) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if slices.ContainsFunc(m.accounts, func(a Account) bool { return a.Email == email && a.ID != id }) {
+		return ErrEmailTaken
+	}
+	return change(m.accounts, func(a Account) bool { return a.ID == id && a.has(i.Provider, i.Subject) }, func(a *Account) {
+		a.Name, a.Email, a.Identities = name, email, slices.Clone(a.Identities)
+		for n, x := range a.Identities {
+			if x.Provider == i.Provider && x.Subject == i.Subject {
+				a.Identities[n].Email = i.Email
+			}
+		}
+	})
+}
+
 func (m *MemoryStore) RemoveClientIdentity(_ context.Context, id, provider string) error {
 	return m.changeAccount(id, func(a *Account) {
 		a.Identities = filter(a.Identities, func(i Identity) bool { return i.Provider != provider })
