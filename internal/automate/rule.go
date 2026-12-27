@@ -51,6 +51,10 @@ type Rule struct {
 	NameHas  string `json:"name_has,omitempty" bson:"name_has,omitempty"`
 	Severity string `json:"severity,omitempty" bson:"severity,omitempty"` // least severity of an anomaly; empty: any
 
+	// More conditions, all of them or any one. See holds.
+	Conds []Cond `json:"conds,omitempty" bson:"conds,omitempty"`
+	Any   bool   `json:"any,omitempty" bson:"any,omitempty"`
+
 	// When it may send, in the console's time zone. Equal or empty: always.
 	From string `json:"from,omitempty" bson:"from,omitempty"` // HH:MM
 	To   string `json:"to,omitempty" bson:"to,omitempty"`
@@ -187,6 +191,9 @@ func (r *Rule) Check() error {
 		r.Threshold = 0
 	} else if !(r.Threshold > 0 && r.Threshold <= t.Max) {
 		return ErrThreshold
+	}
+	if err := r.checkConds(t); err != nil {
+		return err
 	}
 	if r.Minutes < 0 || r.Minutes > 1440 {
 		return ErrMinutes

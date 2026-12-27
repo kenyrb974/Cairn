@@ -12,12 +12,13 @@
         <span class="small muted push">{{if .Last.IsZero}}Jamais déclenchée{{else}}Dernière fois : <a href="/systeme/automatisations/historique?regle={{.ID}}">{{datetime .Last}}</a>{{end}}</span>
         {{if $write}}<div class="row-actions">
           <a class="btn btn-ghost btn-sm" href="/systeme/automatisations/regles/{{.ID}}">Régler</a>
+          <a class="btn btn-ghost btn-sm" href="/systeme/automatisations/nouvelle?copie={{.ID}}">Dupliquer</a>
           <form method="post" action="/systeme/automatisations/regles/{{.ID}}/mode"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="version" value="{{.Version}}">{{if eq (print .Mode) "off"}}<button class="btn btn-ghost btn-sm" type="submit" name="on" value="1">Activer</button>{{else}}<button class="btn btn-ghost btn-sm" type="submit">Mettre en pause</button>{{end}}</form>
         </div>{{end}}
       </div>
       <ol class="flow{{if eq (print .Mode) "off"}} flow-off{{end}}">
         <li><span class="flow-step">Quand</span><span>{{.When}}</span></li>
-        <li><span class="flow-step">À condition que</span>{{range .Conditions}}<span>{{.}}</span>{{else}}<span class="muted">Toujours</span>{{end}}</li>
+        <li><span class="flow-step">À condition que</span>{{range .Conditions}}<span>{{.}}</span>{{end}}{{if .Any}}<span class="muted">Une seule suffit :</span>{{end}}{{range .Conds}}<span>{{.Label}}{{with .Value}} {{print .}}{{end}}</span>{{end}}{{if not (or .Conditions .Conds)}}<span class="muted">Toujours</span>{{end}}</li>
         <li><span class="flow-step">Alors</span><span>{{if .Channels}}Écrire sur <strong>{{names .Channels}}</strong>{{else}}Écrire sur toutes les alertes réglées{{end}}</span>
           {{if .Runbook}}<span>Ouvrir la procédure <strong>{{print .Runbook}}</strong></span>{{else if .RunbookGone}}<span class="badge badge-warn">La procédure choisie a été supprimée</span>{{end}}</li>
       </ol>
@@ -29,6 +30,17 @@
   {{end}}
   {{if $d.Hidden}}<p class="card-foot muted">{{num $d.Hidden}} automatisation(s) portent sur des pages que ton rôle n'ouvre pas : elles ne sont pas montrées.</p>{{end}}
 </section>
+
+{{if and $write $d.Models}}
+<section class="card flush" id="modeles">
+  <header class="card-head"><h2>Modèles prêts à adapter</h2></header>
+  <div class="table-wrap">
+  <table class="table auto-table"><tbody>
+    {{range $d.Models}}<tr><td class="wrap"><span class="strong">{{.Label}}</span><span class="sub">{{.Desc}}</span></td><td><div class="row-actions"><a class="btn btn-ghost btn-sm push" href="/systeme/automatisations/nouvelle?modele={{.ID}}">{{icon "plus"}}Choisir</a></div></td></tr>{{end}}
+  </tbody></table>
+  </div>
+</section>
+{{end}}
 
 {{if $write}}
 <section class="card flush" id="ajouter">

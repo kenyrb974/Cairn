@@ -46,6 +46,9 @@ docker run -d --rm --name cairn-test-mariadb -p 127.0.0.1:13309:3306 -e MARIADB_
 CAIRN_TEST_MYSQL=127.0.0.1:13308 CAIRN_TEST_MARIADB=127.0.0.1:13309 go test ./internal/dbcopy -count=1 -v
 ```
 
+Une page ou une lecture devient lente sur un grand parc : `TestLoad` la mesure avec des milliers de services inventés (`docs/CHARGE.md`).
+L'inventaire rendu par `LatestInventory` est partagé entre les pages : ne modifie jamais un élément de ses listes.
+
 ## Outils disponibles
 
 | Besoin | Où |
