@@ -143,7 +143,7 @@ func (s *Server) jobRow(j store.Job, v *viewer, lang string) (jobRow, bool) {
 		if v == nil || s.Running == nil || slices.ContainsFunc(j.Needs, func(p string) bool { return !v.CanRead(p) }) {
 			return jobRow{}, false
 		}
-		if j.Kind != extension.JobKindAction {
+		if j.Kind != extension.JobKindAction && j.Kind != extension.JobKindBackup {
 			row.Label = s.Running.JobTitle(j, lang)
 		}
 		row.CanAct = maySend(v, extension.Screen{Needs: j.Needs})
@@ -214,7 +214,7 @@ func (s *Server) JobLimits() map[string]int {
 		n = s.Settings.State().JobLimits.Copies
 	}
 	limits := extension.JobPools()
-	limits[poolCopy], limits[jobClientBackup] = n, n
+	limits[poolCopy], limits[jobClientBackup], limits[extension.JobKindBackup] = n, n, n
 	return limits
 }
 

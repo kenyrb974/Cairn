@@ -68,6 +68,8 @@ func (s *Server) transferStore() store.TransferStore {
 	return ts
 }
 
+var errNotMovable = errors.New("Cairn ne sait pas copier les serveurs de cette source")
+
 // place finds the files of a server, now.
 func (s *Server) place(ctx context.Context, inv *core.Inventory, ref string) (core.Place, error) {
 	if s.Operator == nil {
@@ -80,7 +82,7 @@ func (s *Server) place(ctx context.Context, inv *core.Inventory, ref string) (co
 	srv := inv.Servers[i]
 	m, ok := s.mover(srv.Ref)
 	if !ok {
-		return nil, errors.New("Cairn ne sait pas copier les serveurs de cette source")
+		return nil, errNotMovable
 	}
 	// Read again: its node may have changed since the inventory.
 	if rd, ok := m.(core.ServerReader); ok {

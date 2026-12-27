@@ -45,7 +45,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P1 | Agent léger et facultatif, pour ce qu'aucune API ne donne ([AGENT.md](AGENT.md)) : fait pour Linux, essayé avec systemd ; températures et ZFS testés seulement avec de fausses valeurs. Pools ZFS, RAID Linux et santé SMART hors Proxmox : fait, avec de fausses valeurs. Seuils par machine et prévision du processeur et de la mémoire : fait ([PERFORMANCES.md](PERFORMANCES.md)). Reste Windows, consommation électrique, iLO, IPMI, SNMP | Une machine physique de test |
 | P1 | Espace client : lien vers le panel, sessions gardées au redémarrage, double authentification et e-mails : fait, essayé avec un serveur d'envoi jetable sans TLS sur la même machine. Reste la réception dans de vraies boîtes | Un compte d'envoi |
 | P1 | Déconnexion demandée par le fournisseur d'identité (OpenID Connect), équipe et clients : fait et essayé sur un vrai Keycloak | |
-| **P2. Extensions et distributions** | Actions proposées par une extension et approuvées par une personne : fait pour suspendre, réactiver et redémarrer | |
+| **P2. Extensions et distributions** | Actions proposées par une extension et approuvées par une personne : fait pour suspendre, réactiver, redémarrer et sauvegarder | |
 | P2 | Plusieurs pages, formulaires, webhooks entrants, événements entre extensions traductions du manifeste et droits donnés par rôle dans une extension : fait | |
 | P2 | Dépendances facultatives, extensions incompatibles, effacement d'un secret d'extension : fait, tests automatiques | |
 | P2 | Créer une extension en Go ou en Python avec une commande, et l'essayer sans installer Cairn : fait, essayé sous Linux avec les deux langages | |

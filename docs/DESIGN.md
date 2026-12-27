@@ -492,6 +492,11 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
 - **D112. Grands parcs** (27/12/2026) : le dernier inventaire et le livre restent décodés en mémoire, dans `mongostore/cache.go`, car les relire faisait l'essentiel du temps d'une page. Chaque lecture demande quand même à MongoDB si c'est toujours le dernier : une commande ou un autre Cairn peut avoir écrit. Vérifier le livre ne passe jamais par cette copie (`finance.StoredEntries`), sinon une ligne modifiée dans la base resterait invisible. Les pages d'une même liste sont lues par quatre (`httpx.Pages`) ; une page qui manque fait échouer la liste, car un trou ressemblerait à des suppressions. Mesures : [CHARGE.md](CHARGE.md).
 - **D113. Santé des disques, seuils par machine et prévisions de charge** (27/12/2026) : complète D79. SMART demande root, l'agent s'en passe : un second service, root mais sans réseau, laisse la réponse dans un fichier que l'agent lit. Celui qui parle au réseau ne gagne ainsi aucun droit. L'état des pools ZFS et des RAID Linux vient du noyau, sans droit.
   Une machine a soit les seuils communs, soit une liste complète à elle : pas d'héritage champ par champ, où un champ vide voudrait dire deux choses. La prévision du processeur et de la mémoire prend la médiane des pentes entre les jours, comme celle des disques, sur quatre semaines entières pour ne pas suivre le rythme de la semaine, et se tait si le premier quart des pentes ne monte pas.
+- **D124. Sauvegardes demandées par une extension** (27/12/2026) : complète D46 et D72 avec `server.backup`, sur le chemin des sauvegardes demandées par un
+  client. Elle s'approuve dans la liste et non sur une page à elle, car elle ajoute une copie sans rien changer sur le serveur. Elle a sa propre file : une
+  copie de plusieurs heures ne retient pas un redémarrage. Coupée en route, elle est « à vérifier », pas « échouée » : le panel a pu la finir. Le programme
+  principal peut demander au nom d'un client, avec `portal:form` seul, pour ce que ce client a programmé ; Cairn refait les contrôles du formulaire.
+  Supprimer une sauvegarde n'en fait pas partie : c'est définitif et demande sa propre décision.
 
 Notes techniques sur les adaptateurs :
 

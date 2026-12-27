@@ -836,18 +836,23 @@ const (
 	ActionSuspend   = "service.suspend"
 	ActionUnsuspend = "service.unsuspend"
 	ActionRestart   = "server.restart"
-	ActionJob       = "job.run" // a job of the manifest of this extension
+	ActionBackup    = "server.backup" // a new one, kept by the panel of the server
+	ActionJob       = "job.run"       // a job of the manifest of this extension
 )
 
 // ProposeParams asks for an action. A person decides, unless an
 // administrator allowed this extension to do without for this action.
 //
-// From PortalForm, Target is PortalService.ID, and only ActionRestart and
-// ActionJob can be asked for.
+// From PortalForm, Target is PortalService.ID, and only ActionRestart,
+// ActionBackup and ActionJob can be asked for.
 type ProposeParams struct {
 	Action string `json:"action"`
 	Target string `json:"target"` // Service.Ref, Server.Ref or the name of the job
 	Reason string `json:"reason"` // plain text shown to the person, 500 characters at most
+	// Customer, from the program that runs all the time and with portal:form,
+	// asks for one of them, as PortalForm would: Target is then
+	// PortalService.ID. For what a customer planned and is due now.
+	Customer string `json:"customer,omitempty"`
 	// For ActionJob only, see JobStartParams. The person sees Args.
 	Key  string          `json:"key,omitempty"`
 	Args json.RawMessage `json:"args,omitempty"`
@@ -866,7 +871,19 @@ type Proposal struct {
 	// Customer is who asked for it from their page, if anyone.
 	Customer  string     `json:"customer,omitempty"`
 	DecidedAt *time.Time `json:"decided_at,omitempty"`
+	// Of ActionBackup. Once done, Backup is what its panel calls the new one:
+	// the end of its Backup.Ref, at the next inventory. When it was not made,
+	// Problem is one of those below, or empty when there is no simple reason.
+	Backup  string `json:"backup,omitempty"`
+	Problem string `json:"problem,omitempty"`
 }
+
+// Why a backup was not made. Nothing was done.
+const (
+	ProblemFull        = "full"        // the server has all those its panel allows
+	ProblemBusy        = "busy"        // suspended, or something else works on it: try later
+	ProblemUnsupported = "unsupported" // Cairn has no way to back it up
+)
 
 type Proposals struct {
 	Proposals []Proposal `json:"proposals"` // newest first, 100 at most
