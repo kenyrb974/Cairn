@@ -157,6 +157,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /services/{id}/redemarrer", s.member(tenant.SecRestart, s.serviceRestart))
 	mux.HandleFunc("GET /statistiques", s.member(tenant.SecStatistics, s.statistics))
 	mux.HandleFunc("GET /statistiques/{id}", s.member(tenant.SecStatistics, s.serviceUsage))
+	mux.HandleFunc("POST /statistiques/{id}/alertes", s.member(tenant.SecStatistics, s.alertsSave))
 	mux.HandleFunc("GET /sauvegardes", s.member(tenant.SecBackups, s.backups))
 	mux.HandleFunc("POST /sauvegardes/{id}", s.member(tenant.SecBackupMake, s.backupMake))
 	mux.HandleFunc("GET /sauvegardes/{id}/{backup}", s.member(tenant.SecBackups, s.backupPage))

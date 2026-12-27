@@ -116,6 +116,16 @@ func TestPortalStore(t *testing.T) {
 	if toMail, err = s.ClientsToMail(ctx); err != nil || len(toMail) != 0 {
 		t.Errorf("to mail, after: %+v, %v", toMail, err)
 	}
+	check("alerts", s.SetClientAlerts(ctx, acc.ID, []tenant.UsageAlert{{Service: "s", Limits: map[string]int{tenant.AlertCPU: 80}}}))
+	check("alarms", s.SetClientAlarms(ctx, acc.ID, []tenant.UsageAlarm{{Service: "s", What: tenant.AlertCPU, Limit: 80, Since: now}}))
+	if l, err := s.ClientsToAlert(ctx); err != nil || len(l) != 1 || l[0].AlertOf("s")[tenant.AlertCPU] != 80 || len(l[0].UsageAlarms) != 1 || l[0].UsageAlarms[0].Until != nil {
+		t.Errorf("to alert: %+v, %v", l, err)
+	}
+	check("alerts", s.SetClientAlerts(ctx, acc.ID, nil))
+	check("alarms", s.SetClientAlarms(ctx, acc.ID, nil))
+	if l, err := s.ClientsToAlert(ctx); err != nil || len(l) != 0 {
+		t.Errorf("to alert, after: %+v, %v", l, err)
+	}
 	check("2fa", s.SetClientTOTP(ctx, acc.ID, "v1:x", &now, []string{"r1", "r2"}))
 	for n, c := range []struct {
 		step int64

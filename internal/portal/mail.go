@@ -187,14 +187,16 @@ func mailKind(n notice) string {
 		return tenant.MailServices
 	case strings.HasPrefix(n.Kind, "backup."):
 		return tenant.MailBackups
+	case strings.HasPrefix(n.Kind, "usage."):
+		return tenant.MailUsage
 	}
 	return tenant.MailNews
 }
 
 // everything lists the notifications of all the customers an account may
 // open, once each. ok is false when some of it could not be read.
-func (s *Server) everything(ctx context.Context, acc tenant.Account) (out []notice, ok bool, err error) {
-	v := &visit{acc: acc}
+func (s *Server) everything(ctx context.Context, set tenant.Settings, acc tenant.Account) (out []notice, ok bool, err error) {
+	v := &visit{set: set, acc: acc}
 	accesses, err := tenant.ValidAccesses(ctx, s.Store, acc.ID, s.Now())
 	if err != nil || len(accesses) == 0 {
 		return nil, false, err
@@ -222,7 +224,7 @@ func (s *Server) everything(ctx context.Context, acc tenant.Account) (out []noti
 
 func (s *Server) mailChoice(w http.ResponseWriter, r *http.Request, v *visit) {
 	kinds := tenant.CleanMailKinds(r.PostForm["kind"])
-	list, _, err := s.everything(r.Context(), v.acc)
+	list, _, err := s.everything(r.Context(), v.set, v.acc)
 	if err != nil {
 		s.fail(w, r, v.set, err)
 		return
@@ -272,7 +274,7 @@ func (s *Server) MailNews(ctx context.Context) error {
 }
 
 func (s *Server) mailNewsTo(ctx context.Context, set tenant.Settings, acc tenant.Account) error {
-	all, ok, err := s.everything(ctx, acc)
+	all, ok, err := s.everything(ctx, set, acc)
 	if err != nil || !ok {
 		return err
 	}
@@ -316,6 +318,9 @@ func (s *Server) Run(ctx context.Context) {
 			if err := s.Store.ForgetClientLogins(ctx, now.Add(-tenant.LoginTTL)); err != nil && ctx.Err() == nil {
 				s.Logf("portal: old sign-ins: %v", err)
 			}
+		}
+		if err := s.WatchUsage(ctx); err != nil && ctx.Err() == nil {
+			s.Logf("portal: consumption: %v", err)
 		}
 		text := ""
 		if err := s.MailNews(ctx); err != nil && ctx.Err() == nil {

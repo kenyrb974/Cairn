@@ -145,6 +145,7 @@ const (
 // sent, and what is fixed disappears by itself.
 func (s *Server) notices(ctx context.Context, v *visit) ([]notice, error) {
 	out := serviceNotices(v.list(), v.access.Rights, s.Now())
+	out = append(out, alarmNotices(v)...)
 	published, err := s.published(ctx)
 	out = append(out, published...)
 	if err == nil {
@@ -490,6 +491,7 @@ var mailLabels = map[string]string{
 	tenant.MailServices: "Mes services : suspension, échéance",
 	tenant.MailBackups:  "Mes sauvegardes : échec, retard",
 	tenant.MailNews:     "Annonces et incidents",
+	tenant.MailUsage:    "Consommation au-dessus de mes seuils",
 	tenant.MailSecurity: "Connexion depuis un nouvel appareil",
 }
 
@@ -514,7 +516,7 @@ func (s *Server) showAccount(w http.ResponseWriter, r *http.Request, code int, v
 	}
 	if s.mails(v.set) {
 		for _, k := range tenant.MailKinds {
-			if k == tenant.MailSecurity && !v.set.Security {
+			if k == tenant.MailSecurity && !v.set.Security || k == tenant.MailUsage && !v.set.UsageAlerts {
 				continue
 			}
 			d.Mails = append(d.Mails, mailRow{k, mailLabels[k], slices.Contains(v.acc.MailKinds, k)})

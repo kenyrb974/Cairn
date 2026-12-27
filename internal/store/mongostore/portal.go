@@ -427,6 +427,18 @@ func (s *Store) ForgetClientLogins(ctx context.Context, before time.Time) error 
 	return nil
 }
 
+func (s *Store) SetClientAlerts(ctx context.Context, id string, list []tenant.UsageAlert) error {
+	return update(ctx, s.accounts(), id, by("$set", by("usage_alerts", list)))
+}
+
+func (s *Store) SetClientAlarms(ctx context.Context, id string, list []tenant.UsageAlarm) error {
+	return update(ctx, s.accounts(), id, by("$set", by("usage_alarms", list)))
+}
+
+func (s *Store) ClientsToAlert(ctx context.Context) ([]tenant.Account, error) {
+	return many[tenant.Account](ctx, s.accounts(), by("$or", bson.A{by("usage_alerts.0", by("$exists", true)), by("usage_alarms.0", by("$exists", true))}))
+}
+
 func (s *Store) ClientsToMail(ctx context.Context) ([]tenant.Account, error) {
 	return many[tenant.Account](ctx, s.accounts(), by("mail_kinds.0", by("$exists", true)))
 }

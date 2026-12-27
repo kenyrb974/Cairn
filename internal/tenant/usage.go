@@ -24,6 +24,9 @@ type Usage struct {
 	DiskUsed    int64    `bson:"disk_used,omitempty"`
 	DiskTotal   int64    `bson:"disk_total,omitempty"`
 
+	// Server is a hash of the one measured: curves of another are never
+	// kept from one round to the next.
+	Server    string       `bson:"server,omitempty"`
 	Curves    []UsageCurve `bson:"curves"` // one for each of UsagePeriods
 	ExpiresAt time.Time    `bson:"expires_at"`
 }
@@ -33,6 +36,7 @@ type UsageCurve struct {
 	Period string          `bson:"period"`
 	Start  time.Time       `bson:"start"`
 	Points []metrics.Point `bson:"points"`
+	Made   time.Time       `bson:"made,omitempty"`
 }
 
 type UsagePeriod struct {
@@ -44,6 +48,8 @@ type UsagePeriod struct {
 var UsagePeriods = []UsagePeriod{
 	{"24h", 24 * time.Hour, 30 * time.Minute, false},
 	{"7d", 7 * 24 * time.Hour, 4 * time.Hour, true},
+	{"30d", 30 * 24 * time.Hour, 12 * time.Hour, true},
+	{"1y", 52 * 7 * 24 * time.Hour, 7 * 24 * time.Hour, true},
 }
 
 // UsageTTL: what the console has not measured for a day is no longer shown.

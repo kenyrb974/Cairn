@@ -64,7 +64,7 @@ func TestUsage(t *testing.T) {
 	for name, c := range map[string]struct {
 		token, path string
 		code        int
-	}{"right": {narrow, path, 403}, "period": {token, path + "?period=1y", 400}, "another": {token, "/services/" + serviceID("200") + "/usage", 404}} {
+	}{"right": {narrow, path, 403}, "period": {token, path + "?period=2y", 400}, "another": {token, "/services/" + serviceID("200") + "/usage", 404}} {
 		if code, _ := b.api(c.token, c.path); code != c.code {
 			t.Errorf("%s: %d", name, code)
 		}
