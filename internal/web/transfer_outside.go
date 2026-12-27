@@ -134,6 +134,7 @@ type importForm struct {
 	Folder  string
 	Address string // of an SFTP server only: the others may hold a token
 	HostKey string // of an SFTP server, to compare then send again
+	Compare bool   // the server a customer asks for: its fingerprint is for us to compare
 	Options copyOptions
 	Problem string
 }
@@ -167,8 +168,20 @@ func (s *Server) importNew(w http.ResponseWriter, r *http.Request) {
 	}
 	b, ok := s.toRestore(w, r, inv, q)
 	if ok {
-		s.renderImport(w, r, http.StatusOK, inv, importForm{Request: q, Backup: b})
+		d := importForm{Request: q, Backup: b}
+		if q != nil && q.Backup == "" {
+			// Unreadable: said when the copy is started.
+			if o, err := s.requestAccess(q.Request); err == nil {
+				d.Folder, d.Compare = o.Folder, asksToCompare(o)
+			}
+		}
+		s.renderImport(w, r, http.StatusOK, inv, d)
 	}
+}
+
+// asksToCompare: the customer gave no fingerprint, a person here has to.
+func asksToCompare(o transfer.Outside) bool {
+	return transfer.IsSFTP(o.Address) && o.HostKey == ""
 }
 
 // toRestore finds the backup a form is about, nil without one. The one a
@@ -216,11 +229,9 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	o := transfer.Outside{Address: strings.TrimSpace(r.PostFormValue("address")), Key: strings.TrimSpace(r.PostFormValue("key")), Folder: strings.TrimSpace(r.PostFormValue("folder"))}
-	if o.HostKey = strings.TrimSpace(r.PostFormValue("host_key")); !transfer.IsSFTP(o.Address) {
-		o.HostKey = ""
-	}
-	shown := importForm{HostKey: o.HostKey}
+	o := transfer.Outside{Address: strings.TrimSpace(r.PostFormValue("address")), Key: strings.TrimSpace(r.PostFormValue("key")), SSHKey: strings.TrimSpace(r.PostFormValue("ssh_key")), Folder: strings.TrimSpace(r.PostFormValue("folder"))}
+	print := strings.TrimSpace(r.PostFormValue("host_key"))
+	shown := importForm{}
 	refuse := func(status int, problem string) {
 		d := shown
 		d.Folder, d.Options, d.Problem, d.Request, d.Backup = o.Folder, typedOptions(r.PostForm), problem, q, b
@@ -238,7 +249,17 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 			refuse(http.StatusUnprocessableEntity, transferError(err))
 			return
 		}
-		o.Address, o.Key = asked.Address, asked.Key
+		o.Address, o.Key, o.SSHKey, o.HostKey = asked.Address, asked.Key, asked.SSHKey, asked.HostKey
+		shown.Compare = asksToCompare(asked)
+	}
+	switch {
+	case !transfer.IsSFTP(o.Address):
+		o.SSHKey = ""
+	case len(o.SSHKey) > transfer.MaxSSHKey:
+		refuse(http.StatusUnprocessableEntity, transfer.ErrKeyFormat.Error())
+		return
+	case o.HostKey == "":
+		o.HostKey, shown.HostKey = print, print
 	}
 	by := viewerOf(r).Name()
 	t := store.Transfer{ID: rand.Text()[:20], To: r.PostFormValue("target"), By: by, CreatedAt: s.Now().UTC(), State: store.TransferCopying, Outside: true}
@@ -259,8 +280,8 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 	u, err := url.Parse(o.Address)
 	switch {
 	case b != nil:
-	case err == nil && u.Host != "" && transfer.IsSFTP(o.Address) && q == nil:
-		if _, secret := u.User.Password(); !secret {
+	case err == nil && u.Host != "" && transfer.IsSFTP(o.Address):
+		if _, secret := u.User.Password(); !secret && q == nil {
 			shown.Address = o.Address
 		}
 	case err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil:
@@ -307,7 +328,11 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 	var key *transfer.HostKeyError
 	if errors.As(err, &key) && key.Expected == "" {
 		shown.HostKey = key.Shown
-		refuse(http.StatusUnprocessableEntity, "Le serveur SFTP montre l'empreinte "+key.Shown+". Compare-la avec celle que donne l'autre hébergeur : si c'est la même, retape le mot de passe et relance. Le mot de passe n'a pas été envoyé.")
+		again := "retape le mot de passe ou la clé et relance. Rien de secret n'a été envoyé."
+		if q != nil {
+			again = "relance. Rien de secret n'a été envoyé."
+		}
+		refuse(http.StatusUnprocessableEntity, "Le serveur SFTP montre l'empreinte "+key.Shown+". Compare-la avec celle que donne l'autre hébergeur : si c'est la même, "+again)
 		return
 	}
 	if err != nil {

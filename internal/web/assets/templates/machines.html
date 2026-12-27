@@ -9,7 +9,7 @@
 </section>
 {{else if $d.One}}
 {{$m := $d.One}}
-<p><a href="/facturation/machines">{{icon "arrow"}} Toutes les machines</a></p>
+<p><a href="/facturation/machines">Toutes les machines</a></p>
 <section class="card">
   <header class="card-head"><h2>Par mois, aujourd'hui</h2></header>
   <dl class="facts">
@@ -20,7 +20,7 @@
     <div><dt>Frais de paiement</dt><dd>{{money $m.Fees}}</dd></div>
     <div><dt>Coût propre aux offres</dt><dd>{{money $m.Extra}}</dd></div>
     <div><dt>Il te reste</dt><dd><strong class="{{if neg $m.Net}}neg{{else}}pos{{end}}">{{money $m.Net}}</strong></dd></div>
-    <div><dt>Seuil de rentabilité</dt><dd>{{if $m.BreakEven}}{{money $m.BreakEven}}{{else}}—{{end}}{{if gt $m.MustCome 0}}<span class="sub">Clients à ajouter : {{num $m.MustCome}}</span>{{end}}</dd></div>
+    <div><dt>Seuil de rentabilité</dt><dd>{{if $m.BreakEven}}{{money $m.BreakEven}}{{else}}—{{end}}{{if and (gt $m.MustCome 0) (not $m.Never)}}<span class="sub">Clients à ajouter : {{num $m.MustCome}}</span>{{end}}</dd></div>
     {{if $m.CanSay}}<div><dt>Si toute sa mémoire était vendue</dt><dd class="{{if neg $m.Full}}neg{{end}}">{{money $m.Full}}<span class="sub">par mois, aux prix d'aujourd'hui</span></dd></div>{{end}}
   </dl>
 </section>
@@ -64,7 +64,7 @@
       <td class="num">{{money .Income}}</td>
       <td class="num">{{if .Name}}{{money .Cost}}{{if .General}}<span class="sub">Charges : {{money .General}}</span>{{end}}{{else}}—{{end}}</td>
       <td class="num strong {{if neg .Net}}neg{{else}}pos{{end}}">{{money .Net}}</td>
-      <td class="num">{{if gt .MustCome 0}}{{num .MustCome}}{{else}}—{{end}}</td>
+      <td class="num">{{if and (gt .MustCome 0) (not .Never)}}{{num .MustCome}}{{else}}—{{end}}</td>
     </tr>
     {{end}}
     </tbody>

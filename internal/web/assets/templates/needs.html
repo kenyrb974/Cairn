@@ -25,7 +25,7 @@
   <button class="btn" type="submit">Calculer</button>
 </form>
 {{if $d.Early}}<div class="banner banner-info">{{icon "clock"}}<div>Cairn relève ce qui est vendu chaque semaine. Il lui en faut quatre pour prévoir, il en a {{num $d.Weeks}}.</div></div>{{end}}
-{{template "kpis" $d.KPIs}}
+<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>
 {{if not $d.Early}}
 <section class="card">
   <header class="card-head"><h2>Ce qu'il te faut</h2><span class="muted small">Sur la période choisie, si tu continues à vendre au même rythme</span></header>
@@ -51,7 +51,7 @@
       <td>{{print (or .Node.Name .Node.FQDN)}}{{if .Node.Maintenance}} <span class="badge badge-warn">Node en maintenance</span>{{end}}<span class="sub">{{.Node.Ref.Instance}}</span></td>
       <td>{{template "gauge" .Memory}}</td><td>{{template "gauge" .Disk}}</td>
       <td class="num">{{print .MemoryPace}}</td><td class="num">{{print .DiskPace}}</td>
-      <td class="nowrap">{{if .Now}}<span class="badge badge-bad">Déjà plein</span>{{else if not .FullAt.IsZero}}{{date .FullAt}}{{else if .Known}}<span class="muted">Pas avant deux ans</span>{{else}}<span class="muted">Trop tôt</span>{{end}}</td>
+      <td class="nowrap">{{if .Now}}<span class="badge badge-bad">Déjà à sa limite</span>{{else if not .FullAt.IsZero}}{{date .FullAt}}{{else if .Known}}<span class="muted">Pas avant deux ans</span>{{else}}<span class="muted">Trop tôt</span>{{end}}</td>
     </tr>
     {{end}}
     </tbody>

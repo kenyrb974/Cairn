@@ -82,7 +82,7 @@ var needsEN = map[string]string{
 	"Mémoire par semaine":                   "Memory per week",
 	"Disque par semaine":                    "Disk per week",
 	"Plein vers le":                         "Full around",
-	"Déjà plein":                            "Already full",
+	"Déjà à sa limite":                      "Already at its limit",
 	"Pas avant deux ans":                    "Not within two years",
 	"Trop tôt":                              "Too early",
 	"Mémoire vendue, semaine après semaine": "Memory sold, week after week",

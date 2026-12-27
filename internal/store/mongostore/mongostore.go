@@ -36,6 +36,9 @@ import (
 type Store struct {
 	client *mongo.Client
 	db     *mongo.Database
+
+	inventory inventoryCache
+	ledger    ledgerCache
 }
 
 // Options for Open.
@@ -300,18 +303,10 @@ func (d inventoryDoc) unpack(v any) error {
 	return json.Unmarshal(raw, v)
 }
 
+// LatestInventory shares what it returns with the other readers (see
+// cache.go): never change an element of its lists.
 func (s *Store) LatestInventory(ctx context.Context) (*core.Inventory, error) {
-	var d inventoryDoc
-	err := s.db.Collection("inventories").
-		FindOne(ctx, bson.D{}, options.FindOne().SetSort(bson.D{{Key: "collected_at", Value: -1}})).
-		Decode(&d)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return nil, store.ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return d.inventory()
+	return s.latestInventory(ctx)
 }
 
 func (s *Store) AppendAudit(ctx context.Context, e store.AuditEvent) error {
