@@ -36,6 +36,9 @@ type Live struct {
 	mu    sync.Mutex
 	view  *view
 	until time.Time
+
+	drawing sync.Mutex // for drawn
+	drawn   map[string][]byte
 }
 
 type view struct {

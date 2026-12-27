@@ -32,6 +32,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/tenant"
 	static "github.com/kenyrb974/cairn/internal/web/assets"
 	"github.com/kenyrb974/cairn/internal/webkit"
+	"github.com/kenyrb974/cairn/internal/webpush"
 )
 
 //go:embed templates
@@ -66,6 +67,8 @@ type Server struct {
 	Logf func(format string, args ...any)
 	// Brand is how the portal looks (nil: Cairn as it comes).
 	Brand *branding.Live
+	// Push sends the notifications; its zero value is ready.
+	Push webpush.Client
 	// Defaults are those of the distribution, under the settings of the console.
 	Defaults tenant.Defaults
 
@@ -81,6 +84,7 @@ type Server struct {
 	targets  *webkit.Limiter // sign-in attempts per account
 	calls    *webkit.Limiter // per API token
 	entries  *webkit.Limiter // forms of extensions, per customer
+	tries    *webkit.Limiter // notifications asked for to try, per account
 	patience time.Duration   // for the answer of the console to an entry
 	hashing  chan struct{}   // checking a password is slow on purpose
 	cache    struct {
@@ -123,6 +127,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	if s.patience == 0 {
 		s.patience = entryPatience
 	}
+	s.tries = webkit.NewLimiter(1.0/20, 3)
 	s.entries = webkit.NewLimiter(1.0/30, 10)
 	s.resets, s.invites = webkit.NewLimiter(1.0/600, 3), webkit.NewLimiter(1.0/300, 10)
 	s.sessions.store, s.sessions.logf = s.Store, s.Logf
@@ -191,6 +196,11 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /cession/{secret}", s.member("", s.handoverAccept))
 	mux.HandleFunc("GET /securite", s.member("", s.security))
 	mux.HandleFunc("POST /securite/sessions", s.member("", s.sessionEnd))
+	mux.HandleFunc("GET "+appPath, s.member("", s.appPage))
+	mux.HandleFunc("POST "+appPath, s.member("", s.deviceAdd))
+	mux.HandleFunc("POST "+appPath+"/choix", s.member("", s.pushChoice))
+	mux.HandleFunc("POST "+appPath+"/essai", s.member("", s.deviceTry))
+	mux.HandleFunc("POST "+appPath+"/retirer", s.member("", s.deviceRemove))
 	mux.HandleFunc("GET /compte", s.member("", s.account))
 	mux.HandleFunc("POST /compte/mot-de-passe", s.member("", s.changePassword))
 	mux.HandleFunc("POST /compte/mail", s.member("", s.mailChoice))
@@ -212,6 +222,10 @@ func (s *Server) Handler() (http.Handler, error) {
 	root.Handle("GET /static/", http.StripPrefix("/static/", cached(http.FileServerFS(static.Files()))))
 	root.Handle("GET "+branding.Prefix, s.Brand.Handler())
 	root.Handle("GET "+themePrefix+"{theme}/{mode}", cached(http.HandlerFunc(s.themeCSS)))
+	root.HandleFunc("GET "+manifestPath, s.app(s.manifest))
+	root.HandleFunc("GET "+workerPath, s.app(s.script("service-worker.js", "no-cache")))
+	root.HandleFunc("GET "+scriptPath, s.app(s.script("app.js", "public, max-age=3600")))
+	root.HandleFunc("GET "+iconPath+"{name}", s.app(s.appIcon))
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, "ok") })
 	root.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
@@ -235,12 +249,15 @@ func cached(next http.Handler) http.Handler {
 	})
 }
 
+// policy lets nothing run: see also look.allow.
+const policy = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+
 // guard sets the security headers, limits each address and keeps a panic
 // inside its request.
 func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", policy)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
@@ -369,6 +386,7 @@ func (s *Server) member(section string, h memberHandler) http.HandlerFunc {
 			http.Redirect(w, r, factorURL, http.StatusSeeOther)
 			return
 		}
+		s.proveDevice(r, v)
 		if section == ownerOnly && !v.access.Owner || section != "" && section != ownerOnly && !v.access.Can(section) {
 			s.render(w, r, http.StatusForbidden, "error", v, page{Title: "Accès refusé", Data: "Cette page n'est pas comprise dans votre accès. Le titulaire du compte peut le changer."})
 			return
@@ -496,11 +514,12 @@ var menu = []menuItem{
 	{Key: historyKey, URL: "/historique", Icon: "clock", Label: "Historique", Section: tenant.SecHistory},
 	{Key: securityKey, URL: "/securite", Icon: "lock", Label: "Sécurité", Section: ""},
 	{Key: "notifications", URL: "/notifications", Icon: "megaphone", Label: "Mes notifications", Section: ""},
+	{Key: appKey, URL: appPath, Icon: "phone", Label: "Application mobile", Section: ""},
 }
 
 func (v *visit) menu() []menuItem {
 	return slices.DeleteFunc(slices.Clone(menu), func(m menuItem) bool {
-		return m.Key == securityKey && !v.set.Security || m.Key == historyKey && !v.set.History || m.Key == ticketsKey && len(v.set.Tickets) == 0 || m.Key == incidentsKey && !v.set.Incidents || m.Key == requestsKey && !v.set.Requests && !v.set.BackupRequests || m.Key == handoversKey && !v.set.Handovers || m.Section == ownerOnly && !v.access.Owner || m.Section != "" && m.Section != ownerOnly && !v.access.Can(m.Section)
+		return m.Key == securityKey && !v.set.Security || m.Key == appKey && !v.set.App || m.Key == historyKey && !v.set.History || m.Key == ticketsKey && len(v.set.Tickets) == 0 || m.Key == incidentsKey && !v.set.Incidents || m.Key == requestsKey && !v.set.Requests && !v.set.BackupRequests || m.Key == handoversKey && !v.set.Handovers || m.Section == ownerOnly && !v.access.Owner || m.Section != "" && m.Section != ownerOnly && !v.access.Can(m.Section)
 	})
 }
 
@@ -552,6 +571,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, code int, name s
 	if p.Flash == nil {
 		p.Flash = s.sessions.takeFlash(v.sess.id)
 	}
+	p.look.allow(w)
 	s.execute(w, r, code, name, p)
 }
 
@@ -593,6 +613,7 @@ func (s *Server) bare(w http.ResponseWriter, r *http.Request, code int, set tena
 	p.Brand, p.Support, p.Version, p.Path, p.Providers = s.brand(set), set.Support, s.Version, r.URL.Path, set.Providers
 	p.Mails = s.mails(set)
 	p.look = s.look(r, set)
+	p.look.allow(w)
 	s.execute(w, r, code, name, p)
 }
 

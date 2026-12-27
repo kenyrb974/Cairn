@@ -1,0 +1,52 @@
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="banner banner-ok inline" id="app-installed" hidden>{{icon "check"}}<div>{{t "L'application est installée sur cet appareil."}}</div></div>
+<section class="card" id="app-install">
+  <div class="card-head"><h2>{{t "1. Installer l'application"}}</h2><button class="btn btn-sm" id="app-install-now" type="button" hidden>{{icon "download"}}{{t "Installer"}}</button></div>
+  <p class="muted">{{t "Elle s'installe depuis cette page, sans App Store ni Google Play."}}</p>
+  <div class="grid grid-1-1">
+    <div><h3 class="sub-title">iPhone, iPad</h3>
+    <ol class="steps"><li>{{t "Ouvrez cette page dans Safari, avec iOS 16.4 ou plus récent."}}</li><li>{{t "Touchez Partager, puis « Sur l'écran d'accueil »."}}</li><li>{{t "Ouvrez l'application depuis l'écran d'accueil et connectez-vous."}}</li><li>{{t "Revenez ici, dans « Application mobile », pour activer les notifications."}}</li></ol></div>
+    <div><h3 class="sub-title">Android</h3>
+    <ol class="steps"><li>{{t "Ouvrez cette page dans Chrome."}}</li><li>{{t "Touchez Installer ci-dessus, ou le menu ⋮ puis « Ajouter à l'écran d'accueil »."}}</li><li>{{t "Ouvrez l'application et activez les notifications ci-dessous."}}</li></ol></div>
+  </div>
+</section>
+<section class="card">
+  <div class="card-head"><h2>{{t "2. Recevoir les notifications"}}</h2>{{if .Here}}<span class="badge badge-ok">{{t "Activées ici"}}</span>{{end}}</div>
+  {{if not .Key}}<p class="hint">{{icon "lock"}}{{t "Les notifications ne sont pas disponibles pour le moment."}}</p>
+  {{else if .Here}}
+  <p class="muted">{{t "Cet appareil vous prévient en cinq minutes environ, même quand l'application est fermée."}}</p>
+  <div class="toolbar">
+    <form method="post" action="/application/essai"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn" type="submit">{{icon "megaphone"}}{{t "Envoyer un essai"}}</button></form>
+    <form method="post" action="/application/retirer"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="device" value="{{.Here}}"><button class="btn btn-ghost" type="submit">{{t "Désactiver ici"}}</button></form>
+  </div>
+  <p class="muted small">{{t "Se déconnecter les arrête aussi sur cet appareil."}}</p>
+  {{else}}
+  <p class="muted app-why">{{t "Suspension, échéance, sauvegarde en échec, incident : votre téléphone vous prévient, même quand l'application est fermée."}}</p>
+  <noscript><p class="hint">{{icon "alert"}}{{t "Il faut JavaScript pour les activer. Le reste de cet espace marche sans."}}</p></noscript>
+  <div class="banner banner-info inline" id="app-first" hidden>{{icon "phone"}}<div>{{t "Sur iPhone et iPad, installez d'abord l'application, puis ouvrez-la depuis l'écran d'accueil : Apple ne permet les notifications que là."}}</div></div>
+  <div class="banner banner-warn inline" id="app-unsupported" hidden>{{icon "alert"}}<div>{{t "Ce navigateur ne sait pas recevoir de notifications. Essayez avec Chrome, Edge, Firefox ou Safari, à jour."}}</div></div>
+  <div class="banner banner-warn inline" id="app-denied" hidden>{{icon "alert"}}<div>{{t "Les notifications sont bloquées pour ce site. Autorisez-les dans les réglages de votre téléphone ou de votre navigateur, puis rechargez cette page."}}</div></div>
+  <div class="banner banner-bad inline" id="app-failed" role="alert" hidden>{{icon "alert"}}<div>{{t "L'activation n'a pas marché. Vérifiez votre connexion, puis réessayez."}}</div></div>
+  <form id="app-subscribe" method="post" action="/application" data-key="{{.Key}}" hidden>
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="endpoint"><input type="hidden" name="p256dh"><input type="hidden" name="auth">
+    <div class="toolbar"><button class="btn" type="submit">{{icon "megaphone"}}{{t "Activer sur cet appareil"}}</button></div>
+  </form>
+  {{end}}
+</section>
+{{if .Devices}}<div class="grid grid-1-1">
+<section class="card">
+  <div class="card-head"><h2>{{t "Me prévenir pour"}}</h2></div>
+  <p class="muted">{{t "Pour tous vos appareils."}}</p>
+  <form class="form external" method="post" action="/application/choix">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <fieldset class="checks"><legend class="sr-only">{{t "Me prévenir pour"}}</legend>{{range .Kinds}}<label class="check"><input type="checkbox" name="kind" value="{{.ID}}" {{if .On}}checked{{end}}><span>{{t .Label}}</span></label>{{end}}</fieldset>
+    <div><button class="btn" type="submit">{{t "Enregistrer"}}</button></div>
+  </form>
+</section>
+<section class="card">
+  <div class="card-head"><h2>{{t "Appareils prévenus"}}</h2></div>
+  <ul class="list">{{range .Devices}}<li><span class="list-main"><strong>{{.Name}}</strong><span class="sub">{{if .Silent}}{{t "En pause : connectez-vous dessus, ou réactivez-les"}}{{else}}{{t "Depuis le"}} {{date .Since}}{{end}}</span></span>{{if .Here}}<span class="badge badge-muted">{{t "Cet appareil"}}</span>{{end}}
+  <form method="post" action="/application/retirer"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="device" value="{{.ID}}"><button class="btn btn-ghost btn-sm" type="submit">{{t "Retirer"}}<span class="sr-only"> {{.Name}}</span></button></form></li>{{end}}</ul>
+</section>
+</div>{{end}}
+{{end}}{{end}}

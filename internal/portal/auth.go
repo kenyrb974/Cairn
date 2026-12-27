@@ -187,6 +187,10 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request, set tenant.Setti
 				s.message(w, r, set, http.StatusForbidden, "Formulaire expiré", "Rechargez la page, puis recommencez.")
 				return
 			}
+			if err := s.leaveDevice(r, sess.account); err != nil {
+				s.fail(w, r, set, err)
+				return
+			}
 			// Told as done only when it is: the session must not outlive it.
 			if err := s.sessions.drop(r.Context(), sess.id); err != nil {
 				s.fail(w, r, set, err)
