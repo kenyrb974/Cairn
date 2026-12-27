@@ -29,6 +29,7 @@ type Preview struct {
 type PreviewObject struct {
 	Name, Value string
 	Match       bool
+	Unmet       bool // in this state, but the other conditions are not met
 	Old         bool // the reading is too old to count
 }
 
@@ -73,9 +74,15 @@ func (e *Engine) Preview(ctx context.Context, r Rule, history store.InventoryHis
 				break
 			}
 			p.Days = day
-			name := Names(newer)
+			name, w := Names(newer), world{inv: newer, now: newer.CollectedAt}
+			var seen []string
 			for _, ev := range diff(older, newer) {
 				if l, ok := r.matches(ev, name, e.issue); ok {
+					seen = append(seen, l)
+				}
+			}
+			for _, l := range seen {
+				if r.holds(w, "", l, len(seen)) {
 					p.Lines = append(p.Lines, PreviewLine{newer.CollectedAt, l})
 				}
 			}
@@ -97,8 +104,12 @@ func (e *Engine) Preview(ctx context.Context, r Rule, history store.InventoryHis
 			p.At = inv.CollectedAt
 		}
 		list, _ := facts(&r, t, inv, samples, now)
+		w, many := world{inv, samples, now}, concerned(list)
 		for _, f := range list {
 			o := PreviewObject{Name: f.name, Value: f.value, Match: f.on && !f.old, Old: f.old}
+			if o.Match && !r.holds(w, f.ref, f.name, many) {
+				o.Match, o.Unmet = false, true
+			}
 			if o.Match {
 				p.Match++
 				run.Lines = append(run.Lines, f.name+" : "+f.value)

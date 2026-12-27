@@ -11,7 +11,8 @@ Elle ne touche ni aux serveurs, ni aux clients, ni à la facturation. La page de
 1. Règle au moins une alerte (Discord, Telegram, e-mail ou webhook) dans Réglages › Configuration › Alertes.
 2. Dans Réglages › Automatisations, choisis ce que Cairn doit guetter, puis remplis le formulaire.
 3. « Essayer sans rien envoyer » montre qui serait concerné et le message qui partirait. Rien n'est envoyé ni enregistré.
-4. Dans le doute, enregistre-la en « Observer seulement » : Cairn note ce qu'il aurait envoyé, sans écrire à personne.
+4. « Dupliquer » reprend tous les réglages d'une automatisation, et des modèles prêts à adapter évitent de partir de zéro.
+5. Dans le doute, enregistre-la en « Observer seulement » : Cairn note ce qu'il aurait envoyé, sans écrire à personne.
 
 ## Ce que Cairn peut guetter
 
@@ -32,6 +33,8 @@ Les températures du processeur et des disques demandent l'[agent](AGENT.md) : s
 ## Conditions et envoi
 
 - **Durée** : elle se compte entre deux mesures, pas depuis l'enregistrement. Cairn mesure toutes les 5 minutes : une durée plus courte ne prévient pas plus vite, et une mesure manquée ne remet pas le compte à zéro. Une mesure de plus de 15 minutes ne déclenche rien et n'annonce aucun retour à la normale.
+- **Autres conditions** : jusqu'à six, toutes demandées ou une seule au choix. Elles portent sur le nom, sur le nombre concerné en même temps, sur une autre mesure de la même machine, ou sur ce qui se passe ailleurs au même moment (un système qui ne répond plus, une machine arrêtée, un tunnel coupé).
+  Cairn les juge au moment de prévenir. Pour un état qui dure, il attend qu'elles soient remplies ; un événement est ignoré si elles ne le sont pas. Une mesure que Cairn n'a pas, ou trop ancienne, ne remplit aucune condition.
 - **Machine muette** : sans mesure depuis 15 minutes, puis pendant la durée choisie. Une VM arrêtée exprès en fait partie. Une machine retirée de Proxmox n'est plus suivie dès la lecture suivante.
   Au démarrage, Cairn attend 15 minutes avant de juger. Après 8 jours sans mesure, la machine est oubliée.
 - **Heures et jours** : pour un état qui dure, Cairn attend la reprise et prévient si le problème est toujours là. Un événement survenu en dehors est ignoré.
