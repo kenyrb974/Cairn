@@ -1,0 +1,281 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/kenyrb974/cairn/internal/extension"
+	"github.com/kenyrb974/cairn/internal/update"
+)
+
+const releasesRepo = "kenyrb974/Cairn"
+
+func init() {
+	register(command{
+		name:    "update",
+		summary: "update a Cairn installed with systemd, and go back (see docs/MISE-A-JOUR.md)",
+		sub: map[string]command{
+			"check":    {name: "check", summary: "ask GitHub which version is the latest (changes nothing)", setup: updateCheck},
+			"apply":    {name: "apply", summary: "back up, replace the program, check it works, or put the old one back (root; asks first)", setup: updateApply},
+			"rollback": {name: "rollback", summary: "put back the version from before the last update (root; asks first)", setup: updateRollback},
+		},
+	})
+}
+
+func updateCheck(fs *flag.FlagSet) func(Env) error {
+	repo := fs.String("repo", releasesRepo, "GitHub repository that publishes the versions")
+	return func(env Env) error {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		rel, err := (&extension.GitHub{}).Release(ctx, *repo, "")
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(env.Out, "Version de ce programme :", Version)
+		fmt.Fprintln(env.Out, "Dernière version publiée :", rel.Tag)
+		if order, ok := compareVersions(rel.Tag, Version); ok && order <= 0 {
+			fmt.Fprintln(env.Out, "Rien à faire.")
+			return nil
+		}
+		fmt.Fprintln(env.Out, "Ce qui change :", rel.Page)
+		fmt.Fprintln(env.Out, "Pour l'installer : sudo cairn update apply")
+		return nil
+	}
+}
+
+// compareVersions is false when one is not a published version.
+func compareVersions(a, b string) (int, bool) {
+	x, errX := extension.ParseSemver(strings.TrimPrefix(a, "v"))
+	y, errY := extension.ParseSemver(strings.TrimPrefix(b, "v"))
+	return x.Compare(y), errX == nil && errY == nil
+}
+
+type updateFlags struct {
+	console, portal, dir, restoreEnv string
+	wait                             time.Duration
+}
+
+func (f *updateFlags) bind(fs *flag.FlagSet) {
+	fs.StringVar(&f.console, "service", "cairn", "systemd service of the console")
+	fs.StringVar(&f.portal, "portal-service", "cairn-portal", "systemd service of the customer portal, if any")
+	fs.StringVar(&f.dir, "dir", "/var/lib/cairn-update", "where the previous version is kept, for root only")
+	fs.StringVar(&f.restoreEnv, "restore-env", "", "file with the CAIRN_MONGO_URI of an account that may restore (docs/MONGODB.md)")
+	fs.DurationVar(&f.wait, "wait", 5*time.Minute, "how long the console may take to answer")
+}
+
+func (f *updateFlags) open(env Env) (*update.Updater, error) {
+	if runtime.GOOS != "linux" {
+		return nil, errors.New("cette commande ne marche que sous Linux avec systemd : voir docs/MISE-A-JOUR.md")
+	}
+	if os.Geteuid() != 0 {
+		return nil, errors.New("lance cette commande avec sudo : le service, lui, n'a pas le droit de changer son programme")
+	}
+	if f.restoreEnv != "" && !filepath.IsAbs(f.restoreEnv) {
+		return nil, errors.New("-restore-env demande un chemin complet")
+	}
+	if err := os.MkdirAll(f.dir, 0o755); err != nil {
+		return nil, err
+	}
+	if err := update.RootOnly(f.dir); err != nil {
+		return nil, err
+	}
+	return &update.Updater{Machine: update.Systemd{}, Console: f.console, Portal: f.portal, Dir: f.dir, Wait: f.wait, Pause: 2 * time.Second, Now: time.Now,
+		Say: func(format string, a ...any) { fmt.Fprintf(env.Err, "- "+format+"\n", a...) }}, nil
+}
+
+// back: with a terminal the restore asks there; otherwise it reads what
+// follows on the standard input.
+func (f *updateFlags) back(env Env, a *asker) update.Back {
+	b := update.Back{EnvFile: f.restoreEnv, In: a.in, Out: env.Out, Err: env.Err}
+	if in, ok := env.In.(*os.File); ok {
+		if info, err := in.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+			b.In, b.Terminal = in, true
+		}
+	}
+	return b
+}
+
+// confirm asks to type a word. From then on a closed terminal does not stop
+// the work halfway.
+func confirm(a *asker, prompt, word string) error {
+	typed, err := a.line(prompt, false)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(typed) != word {
+		return errors.New("confirmation différente, rien n'a été modifié")
+	}
+	signal.Ignore(syscall.SIGHUP, syscall.SIGINT)
+	return nil
+}
+
+func updateApply(fs *flag.FlagSet) func(Env) error {
+	var f updateFlags
+	f.bind(fs)
+	repo := fs.String("repo", releasesRepo, "GitHub repository that publishes the versions")
+	version := fs.String("version", "", "version to install, e.g. v0.2.0 (default: the latest stable one)")
+	archive := fs.String("archive", "", "install this .tar.gz of a release instead of asking GitHub")
+	sum := fs.String("sha256", "", "with -archive: its expected SHA-256, from SHA256SUMS")
+	actor := fs.String("actor", "", "who updates, for the audit log (default: SUDO_USER, then the system user)")
+	return func(env Env) error {
+		if (*archive == "") != (*sum == "") {
+			return errors.New("-archive et -sha256 vont ensemble : l'empreinte est dans SHA256SUMS, à côté de l'archive")
+		}
+		if *archive != "" && *version != "" {
+			return errors.New("choisis -archive ou -version")
+		}
+		who, err := actorOf(env, firstNonEmpty(*actor, env.Getenv("SUDO_USER")))
+		if err != nil {
+			return err
+		}
+		u, err := f.open(env)
+		if err != nil {
+			return err
+		}
+		ctx := context.Background()
+		unit, err := u.ConsoleUnit(ctx)
+		if err != nil {
+			return err
+		}
+		from, err := u.Version(ctx, unit, unit.Program)
+		if err != nil {
+			return err
+		}
+		program, tag, page, err := fetchUpdate(ctx, f.dir, *repo, *version, *archive, *sum, from)
+		if err != nil {
+			return err
+		}
+		defer os.Remove(program)
+		staged, to, err := u.Stage(ctx, unit, program)
+		if err != nil {
+			return err
+		}
+		defer os.Remove(staged)
+		if tag != "" && to != tag {
+			return fmt.Errorf("l'archive de %s contient la version %s : rien n'a été modifié", tag, to)
+		}
+		if err := newerOnly(to, from); err != nil {
+			return err
+		}
+		fmt.Fprintf(env.Out, "Version en service : %s\nNouvelle version : %s\n", from, to)
+		if page != "" {
+			fmt.Fprintln(env.Out, "Ce qui change :", page)
+		}
+		fmt.Fprintf(env.Out, "Fichiers de déploiement de cette version, à comparer aux tiens : %s\n\n", filepath.Join(f.dir, "deploy"))
+		fmt.Fprintln(env.Out, "Cairn et l'espace client s'arrêtent le temps d'une sauvegarde et du démarrage. Si la nouvelle version ne répond pas, l'ancienne revient.")
+		a := newAsker(env, false)
+		if err := confirm(a, fmt.Sprintf("Pour mettre à jour, tape la nouvelle version (%s) : ", to), to); err != nil {
+			return err
+		}
+		r, err := u.Apply(ctx, unit, staged, from, to, who, f.back(env, a))
+		if err != nil {
+			return updateHelp(err)
+		}
+		fmt.Fprintf(env.Out, "Cairn %s est en service.\nSauvegarde d'avant : %s\nPour revenir à %s : sudo cairn update rollback\n", to, r.Backup, from)
+		return nil
+	}
+}
+
+func newerOnly(to, from string) error {
+	order, ok := compareVersions(to, from)
+	switch {
+	case ok && order == 0 || to == from && to != "dev":
+		return fmt.Errorf("%s est déjà en service", to)
+	case ok && order < 0:
+		return fmt.Errorf("%s est plus ancienne que %s : pour revenir en arrière, « cairn update rollback »", to, from)
+	}
+	return nil
+}
+
+func updateHelp(err error) error {
+	if errors.Is(err, update.ErrNeedsData) {
+		return fmt.Errorf("%w\nCairn est arrêté. Lance : sudo cairn update rollback", err)
+	}
+	return err
+}
+
+// fetchUpdate brings the program of a version, checked, in dir.
+func fetchUpdate(ctx context.Context, dir, repo, version, archive, sum, from string) (program, tag, page string, err error) {
+	var body io.Reader
+	if archive != "" {
+		f, err := os.Open(archive)
+		if err != nil {
+			return "", "", "", err
+		}
+		defer f.Close()
+		body = f
+	} else {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		defer cancel()
+		g := &extension.GitHub{}
+		rel, err := g.Release(ctx, repo, version)
+		if err != nil {
+			return "", "", "", err
+		}
+		if err := newerOnly(rel.Tag, from); err != nil {
+			return "", "", "", err
+		}
+		offer, c, err := g.Offer(ctx, rel)
+		if err != nil {
+			return "", "", "", err
+		}
+		defer c.Close()
+		if offer.SHA256 == "" {
+			return "", "", "", errors.New("cette version est publiée sans empreinte : rien n'a été modifié")
+		}
+		body, sum, tag, page = offer.Archive, offer.SHA256, rel.Tag, rel.Page
+	}
+	program, err = update.Unpack(body, sum, dir)
+	return program, tag, page, err
+}
+
+func updateRollback(fs *flag.FlagSet) func(Env) error {
+	var f updateFlags
+	f.bind(fs)
+	data := fs.Bool("data", false, "also restore the backup made before the update: what was done since is lost")
+	return func(env Env) error {
+		u, err := f.open(env)
+		if err != nil {
+			return err
+		}
+		r, err := u.Last()
+		if err != nil {
+			return err
+		}
+		if r == nil || r.Undone {
+			return errors.New("aucune mise à jour à annuler")
+		}
+		ctx := context.Background()
+		unit, err := u.ConsoleUnit(ctx)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(env.Out, "Mise à jour du %s : %s vers %s\nSauvegarde d'avant : %s\n", r.At.Local().Format("02/01/2006 15:04"), r.From, r.To, r.Backup)
+		if *data {
+			fmt.Fprintln(env.Out, "Avec -data, ce qui a été fait dans Cairn depuis la mise à jour est perdu, sauf dans la copie que la restauration fait d'abord.")
+		} else {
+			fmt.Fprintln(env.Out, "Les données restent, si l'ancienne version sait encore les lire. Sinon la sauvegarde d'avant est restaurée, avec son mot de passe.")
+		}
+		a := newAsker(env, false)
+		if err := confirm(a, fmt.Sprintf("Pour revenir en arrière, tape l'ancienne version (%s) : ", r.From), r.From); err != nil {
+			return err
+		}
+		b := f.back(env, a)
+		b.Data = *data
+		if _, err := u.Rollback(ctx, unit, *r, b); err != nil {
+			return err
+		}
+		fmt.Fprintf(env.Out, "Cairn %s est de nouveau en service.\n", r.From)
+		return nil
+	}
+}

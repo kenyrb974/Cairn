@@ -532,6 +532,9 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   copie de plusieurs heures ne retient pas un redémarrage. Coupée en route, elle est « à vérifier », pas « échouée » : le panel a pu la finir. Le programme
   principal peut demander au nom d'un client, avec `portal:form` seul, pour ce que ce client a programmé ; Cairn refait les contrôles du formulaire.
   Supprimer une sauvegarde n'en fait pas partie : c'est définitif et demande sa propre décision.
+- **D133. Mise à jour assistée** (27/12/2026) : `cairn update` est lancé par une personne, en root, à côté du service, qui n'a toujours pas le droit d'écrire son propre programme. Un bouton dans la console aurait demandé ce droit.
+  Le retour en arrière garde les données d'aujourd'hui tant que l'ancienne version sait les lire (numéro de schéma) ; sinon il restaure la sauvegarde faite juste avant, avec son mot de passe, gardé nulle part.
+  Une restauration accepte donc une base plus récente que le programme, puisqu'elle la remplace. Mode d'emploi : [MISE-A-JOUR.md](MISE-A-JOUR.md).
 - **D135. Extensions et clients** (27/12/2026) : complète D25. Une extension prévient un client en ajoutant une ligne à ses notifications (`portal_notices`), jamais en écrivant à une adresse : l'espace client garde les canaux et les choix de chacun, et l'extension n'apprend pas qui a lu.
   Ses pages s'ouvrent à un collaborateur par deux droits à part, voir et envoyer, et seulement avec l'accès à tous les services, car la page est préparée pour le client entier : une page par collaborateur aurait multiplié les lancements et les occasions de fuite.
   Un lien vers l'espace client nomme une page d'une liste fermée, pas une adresse. Dans un dépôt de plusieurs extensions, le préfixe d'étiquette finit par `/` et se lit dans la version installée : rien de plus à régler, et les dépôts d'une seule extension ne changent pas.

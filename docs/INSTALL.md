@@ -47,7 +47,7 @@ L'image publiée est `ghcr.io/kenyrb974/cairn` (étiquettes `latest` et par vers
 Sans registre, `docker compose -f deploy/compose.yaml build` la construit depuis les sources.
 L'image ne contient que le binaire statique, sur une base distroless, et tourne sans droits root, en lecture seule, sans aucune capacité Linux.
 
-Mettre à jour : `docker compose -f deploy/compose.yaml pull && docker compose -f deploy/compose.yaml up -d`.
+Mettre à jour : `docker compose -f deploy/compose.yaml pull && docker compose -f deploy/compose.yaml up -d`, après une sauvegarde. Détails et retour en arrière : [MISE-A-JOUR.md](MISE-A-JOUR.md).
 Pour utiliser les extensions sur une installation plus ancienne, il y a [deux réglages à ajouter](#extensions).
 Sauvegarder : dans la console, Réglages › Sauvegarde de Cairn. Il faut un dossier où Cairn peut écrire : garde le volume `cairn-state` et la ligne
 `CAIRN_SELF_BACKUP_DIR=/var/lib/cairn/backups` de `deploy/cairn.env`. Tout est dans [RESTORE.md](RESTORE.md).
@@ -114,7 +114,8 @@ journalctl -u cairn -f
 L'unité fournie limite le service au strict nécessaire : système de fichiers en lecture seule, pas d'accès à `/home`,
 aucune capacité, appels système restreints, réseau IP seulement. `systemd-analyze security cairn` en donne le détail.
 
-Mettre à jour : remplace `/usr/local/bin/cairn` par le nouveau binaire puis `sudo systemctl restart cairn`.
+Mettre à jour : `sudo cairn update apply` sauvegarde, remplace le programme, vérifie, et remet l'ancien en cas d'échec ; `sudo cairn update rollback` revient en arrière. Voir [MISE-A-JOUR.md](MISE-A-JOUR.md).
+À la main : remplace `/usr/local/bin/cairn` par le nouveau binaire puis `sudo systemctl restart cairn`.
 Pour utiliser les extensions sur une installation plus ancienne, il y a [deux réglages à ajouter](#extensions).
 Sauvegarde Cairn avant (`cairn selfbackup create`, Cairn arrêté, voir [RESTORE.md](RESTORE.md)) : elle est mise à jour au démarrage, et les prochaines versions de Cairn refuseront une base plus récente qu'elles.
 Revenir en arrière : remets l'ancien binaire **et** la sauvegarde. Une version d'avant la première mise à jour de la base l'ouvre sans avertir,

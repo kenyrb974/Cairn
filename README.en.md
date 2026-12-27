@@ -191,6 +191,8 @@ A restore checks the file, shows what changes and keeps a copy of the current st
 go run ./cmd/cairn selfbackup create             # back up now
 go run ./cmd/cairn selfbackup verify  <file>     # reads everything, changes nothing
 go run ./cmd/cairn selfbackup restore <file>     # Cairn stopped; shows the plan, then asks
+sudo cairn update apply                            # updates a systemd installation, see docs/MISE-A-JOUR.md
+sudo cairn update rollback                         # back to the previous version
 ```
 
 ## Explain an outage
