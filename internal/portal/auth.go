@@ -85,8 +85,11 @@ func (s *Server) startAs(w http.ResponseWriter, r *http.Request, a tenant.Accoun
 		from = s.loginOf(r, kind, key)
 		s.remember(r, set, a, from)
 	}
-	sess := s.sessions.create(r.Context(), a, key, providerSession, from, s.Now())
+	sess := s.sessions.create(r.Context(), a, key, providerSession, kind, from, s.Now())
 	http.SetCookie(w, s.cookie(r, sessionCookie, sess.id, sessionMax))
+	if err == nil && kind != tenant.LoginPasskey {
+		s.provePasskey(r, a, key)
+	}
 	s.audit(r, a.ID, "client.login", "client:"+a.ID, store.StepDone, how+", ip "+s.clientIP(r))
 	return sess
 }
@@ -106,7 +109,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request, set tenant.Se
 		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
-	s.bare(w, r, http.StatusOK, set, "login", barePage{Title: "Connexion", Next: next})
+	s.bare(w, r, http.StatusOK, set, "login", barePage{Title: "Connexion", Next: next, Unlock: s.unlockOf(r, set, r.URL.Query().Has("next"))})
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request, set tenant.Settings) {
