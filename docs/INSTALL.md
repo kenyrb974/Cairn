@@ -284,6 +284,7 @@ Ce qui reste à ta charge :
    Donne à chaque source les droits minimaux du tableau du README ; une clé en lecture seule suffit tant que tu n'utilises pas les actions.
 2. **TLS partout** : console derrière HTTPS, et `ca_file` pour un Proxmox auto-signé. Cairn ne désactive jamais la vérification des certificats.
 3. **MongoDB** : utilisateur dédié limité à `readWrite` sur `cairn`, port non publié (Compose ne l'expose pas ; en natif, `bindIp: 127.0.0.1`), authentification activée.
+   [MONGODB.md](MONGODB.md) va plus loin : chiffrement, et historique que même Cairn ne peut pas réécrire.
 4. **Accès** : un compte par personne, avec le rôle le plus étroit ; désactive les comptes des départs (ils restent dans le journal).
    Révoque un jeton d'API dès qu'un outil ne s'en sert plus ; préfère une durée de validité courte.
 5. **Réseau** : réserve la console à ton équipe (VPN ou liste d'IP sur le proxy) ; le serveur Cairn doit pouvoir joindre les API des sources, rien de plus.

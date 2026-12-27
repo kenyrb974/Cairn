@@ -15,6 +15,8 @@ const KeySelfBackup = "self_backup"
 
 var ErrKeep = UserError("Garde entre 3 et 365 sauvegardes.")
 
+var ErrGoals = UserError("Perte acceptée : entre 1 et 744 heures. Durée de restauration : entre 1 et 1440 minutes, ou vide.")
+
 func (st *State) selfBackup(set map[string]store.Setting, bad func(string, error)) {
 	v, ok := set[KeySelfBackup]
 	if !ok {
@@ -33,6 +35,9 @@ func (st *State) selfBackup(set map[string]store.Setting, bad func(string, error
 func (m *Manager) SaveSelfBackup(ctx context.Context, b selfbackup.Setting, version int, by string) error {
 	if b.Keep < selfbackup.MinKeep || b.Keep > selfbackup.MaxKeep {
 		return ErrKeep
+	}
+	if b.RPOHours < 0 || b.RPOHours > selfbackup.MaxRPOHours || b.RTOMinutes < 0 || b.RTOMinutes > selfbackup.MaxRTOMinutes {
+		return ErrGoals
 	}
 	return m.save(ctx, KeySelfBackup, b, nil, version, by)
 }

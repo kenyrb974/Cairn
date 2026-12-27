@@ -100,10 +100,16 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Every other session of the account ends; this one goes on.
-	s.sessions.dropUser(v.Name())
+	if err := s.sessions.dropUser(ctx, v.Name()); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	u := v.User
 	u.PasswordHash = hash
-	sess := s.startSession(w, r, u)
+	sess := s.startSession(w, r, u, proof{})
+	if sess == nil {
+		return
+	}
 	s.sessions.setFlash(sess.id, &flash{Tone: "ok", Title: "Mot de passe changé. Tes autres sessions sont fermées."})
 	http.Redirect(w, r, "/compte", http.StatusSeeOther)
 }
@@ -448,7 +454,10 @@ func (s *Server) userDisable(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.sessions.dropUser(name)
+	if err := s.sessions.dropUser(ctx, name); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	f := &flash{Tone: "ok", Title: "Compte « " + name + " » désactivé : ses sessions sont fermées. Il reste dans l'historique."}
 	if ts, ok := s.Store.(store.TokenStore); ok {
 		list, err := ts.ListTokens(ctx)
@@ -485,7 +494,9 @@ func (s *Server) userReset(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.sessions.dropUser(name)
+	if err := s.sessions.dropUser(ctx, name); err != nil { // over anyway: their stamp is the old password
+		s.Logf("web: sessions: %v", err)
+	}
 	f := &flash{Tone: "ok", Title: "Nouveau mot de passe de « " + name + " », affiché une seule fois :", Secret: password}
 	if u, err := us.UserByName(ctx, name); err == nil && len(u.Identities) > 0 {
 		f.Lines = []string{"Sa connexion externe reste liée. Si le compte a pu être volé, retire-la aussi."}

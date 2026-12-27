@@ -15,7 +15,7 @@ import (
 // before versions existed and gets them all. Each must be safe to run
 // twice (a stop in the middle, two Cairn starting together) and must never
 // lose data. Only append to this list.
-var migrations = []func(ctx context.Context, db *mongo.Database) error{
+var migrations = []func(ctx context.Context, db database) error{
 	dropReplacedIndexes,
 }
 
@@ -61,7 +61,7 @@ func (s *Store) migrate(ctx context.Context) error {
 // dropReplacedIndexes: earlier versions indexed the ledger on "date",
 // which no query uses, and the audit log on the time alone. Open creates
 // their replacements.
-func dropReplacedIndexes(ctx context.Context, db *mongo.Database) error {
+func dropReplacedIndexes(ctx context.Context, db database) error {
 	for _, i := range [][2]string{{"ledger", "date_1"}, {"audit", "time_-1"}, {"audit", "target_1_time_-1"}} {
 		err := db.Collection(i[0]).Indexes().DropOne(ctx, i[1])
 		if err != nil && !hasCode(err, codeIndexNotFound) && !hasCode(err, codeNamespaceNotFound) {

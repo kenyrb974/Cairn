@@ -223,6 +223,7 @@ What is left to you:
    Give each source the minimum rights from the README table; a read-only key is enough as long as you do not use actions.
 2. **TLS everywhere**: console behind HTTPS, and `ca_file` for a self-signed Proxmox. Cairn never disables certificate checks.
 3. **MongoDB**: a dedicated user limited to `readWrite` on `cairn`, port not published (Compose does not expose it; natively, `bindIp: 127.0.0.1`), authentication on.
+   [MONGODB.md](MONGODB.md) (in French) goes further: encryption, and an audit log that Cairn itself cannot rewrite.
 4. **Access**: one account per person, with the narrowest role; disable the accounts of people who leave (they stay in the audit log).
    Revoke an API token as soon as a tool no longer uses it; prefer a short validity.
 5. **Network**: keep the console for your team (VPN or IP list on the proxy); the Cairn server needs to reach the sources' APIs, nothing more.

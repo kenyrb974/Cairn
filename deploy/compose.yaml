@@ -74,6 +74,7 @@ services:
       - mongo-data:/data/db
       - ./mongo-init.js:/docker-entrypoint-initdb.d/cairn.js:ro
       - ./mongo-portal.js:/mongo-portal.js:ro
+      - ./mongo-console.js:/mongo-console.js:ro
     # No published port: only Cairn reaches MongoDB, on the compose network.
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]

@@ -15,6 +15,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/jobs"
+	"github.com/kenyrb974/cairn/internal/selfbackup"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 )
@@ -27,6 +28,8 @@ const (
 	jobsShown = 100
 	jobImport = "finance.import"
 	jobBackup = "selfbackup"
+
+	jobRestoreTest = "selfbackup.test"
 
 	poolCopy = "copy" // whole servers, on the disks and the network of the panels
 )
@@ -63,6 +66,7 @@ func (s *Server) RegisterJobs() {
 	}
 	if s.SelfBackup != nil {
 		s.Jobs.Register(jobs.Kind{Name: jobBackup, Label: "Sauvegarde de Cairn", Perm: store.PermSettings, Pool: jobBackup, Plan: s.planBackup})
+		s.Jobs.Register(jobs.Kind{Name: jobRestoreTest, Label: "Essai de restauration de Cairn", Perm: store.PermSettings, Pool: jobBackup, Plan: s.planRestoreTest})
 	}
 }
 
@@ -112,6 +116,24 @@ func (s *Server) planImport(ctx context.Context, j store.Job) ([]jobs.Step, erro
 func (s *Server) planBackup(_ context.Context, j store.Job) ([]jobs.Step, error) {
 	return []jobs.Step{{Key: "backup", Label: "Copie chiffrée, puis relecture", Alone: true, Run: func(ctx context.Context, p *jobs.Progress) error {
 		return s.selfBackupNow(ctx, j.By, p)
+	}}}, nil
+}
+
+func (s *Server) planRestoreTest(_ context.Context, j store.Job) ([]jobs.Step, error) {
+	return []jobs.Step{{Key: "test", Label: "Sauvegarde, restauration à l'essai, puis effacement", Alone: true, Run: func(ctx context.Context, p *jobs.Progress) error {
+		var done string
+		err := s.audited(ctx, j.By, "selfbackup.test", "cairn", "", func() error {
+			var err error
+			done, err = s.SelfBackup.Test(ctx, p.Set)
+			return err
+		})
+		if done != "" {
+			p.Note(done)
+		}
+		if err != nil && !errors.Is(err, selfbackup.ErrBusy) && !errors.Is(ctx.Err(), context.Canceled) {
+			s.Alerts.ActionFailed(context.WithoutCancel(ctx), j.By, "selfbackup.test", "cairn", err.Error())
+		}
+		return err
 	}}}, nil
 }
 

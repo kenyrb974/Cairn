@@ -397,6 +397,17 @@ func (m *Monitor) ActionFailed(ctx context.Context, actor, action, target, detai
 	m.send(ctx, Event{Kind: KindAction, Title: "action échouée : " + action + " " + target, Lines: lines, Time: m.now()})
 }
 
+// Takeover: the background work moved to another machine. When nobody
+// stopped the first one, something is wrong with it.
+func (m *Monitor) Takeover(ctx context.Context, from, to string) {
+	if !m.Enabled() {
+		return
+	}
+	m.send(ctx, Event{Kind: KindAction, Title: "le Cairn de " + to + " a pris le relais de " + from, Lines: []string{
+		"Les tâches, les alertes et les automatisations tournent maintenant sur " + to + ".",
+		"Si tu n'as pas arrêté Cairn sur " + from + ", regarde cette machine."}, Time: m.now()})
+}
+
 // TransferReady: a person must now keep the copy or go back.
 func (m *Monitor) TransferReady(ctx context.Context, from, to, by string, left int) {
 	if !m.Enabled() {

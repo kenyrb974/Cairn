@@ -53,6 +53,8 @@ type Server struct {
 	Loc          *time.Location
 	Now          func() time.Time
 	Version      string
+	Account      *store.AccountRights // nil: unknown
+	Active       func() bool          // the background work is done here, see /activez
 	// Operator reaches the live sources. Nil: the console only reads what
 	// is stored, and the actions that need the sources are unavailable.
 	Operator Operator
@@ -173,6 +175,7 @@ func (s *Server) take() func(context.Context, ...string) (func(), error) {
 
 // Handler builds the HTTP handler. It fails if a template does not parse.
 func (s *Server) Handler() (http.Handler, error) {
+	s.sessions.store, _ = s.Store.(store.ConsoleSessionStore)
 	if s.Loc == nil {
 		s.Loc = time.UTC
 	}
@@ -377,6 +380,16 @@ func (s *Server) Handler() (http.Handler, error) {
 				http.Error(w, "store unavailable", http.StatusServiceUnavailable)
 				return
 			}
+		}
+		w.Write([]byte("ok\n"))
+	})
+	// /activez: this Cairn does the background work. A load balancer sends
+	// visitors here first, because extensions only run on this one.
+	root.HandleFunc("GET /activez", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		if s.Active != nil && !s.Active() {
+			http.Error(w, "standby", http.StatusServiceUnavailable)
+			return
 		}
 		w.Write([]byte("ok\n"))
 	})

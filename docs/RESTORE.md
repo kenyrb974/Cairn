@@ -84,6 +84,39 @@ cairn selfbackup restore cairn-20270101-033000.cairnbak    # montre ce qui va ch
   extensions restent à côté, en `.avant-<date>` : supprime-les quand tout marche.
 - Le dossier d'une distribution personnalisée (`CAIRN_DISTRIBUTION`) n'est pas dans la sauvegarde : recopie-le sur une machine neuve.
 - L'historique des actions fait depuis la sauvegarde n'est plus que dans la copie d'avant restauration.
+- Si tu as lancé `deploy/mongo-console.js`, restaure avec le compte `cairn_restore` : voir [MONGODB.md](MONGODB.md).
+
+## Essayer une restauration, sans rien changer
+
+Une sauvegarde jamais restaurée n'est qu'un espoir. Page **Sauvegarde de Cairn**, le bouton **Essayer maintenant** :
+
+1. fait une nouvelle sauvegarde ;
+2. la recharge dans la même base MongoDB, dans des collections à part (`essai_restauration_…`), que rien d'autre ne lit ;
+3. la met à jour comme au démarrage, puis relit les comptes, le dernier inventaire, le livre des recettes et les jetons, qui doivent s'ouvrir avec la clé de la sauvegarde ;
+4. efface cette copie et garde le résultat et la durée.
+
+Tes données ne changent pas et Cairn continue à marcher. Il faut assez de place pour une deuxième copie de la base. Si la machine s'arrête
+pendant l'essai, la copie reste jusqu'à l'essai suivant, qui l'efface.
+
+Pour un essai chaque semaine, active « Essayer une restauration » dans **Tâches automatiques** : un échec envoie une alerte, comme toute tâche.
+Aucun mot de passe n'est demandé, parce que la clé d'une sauvegarde est encore en mémoire juste après sa création. Pour essayer un fichier plus ancien, il faut son mot de passe :
+
+```sh
+cairn selfbackup test                                     # nouvelle sauvegarde, puis essai
+cairn selfbackup test cairn-20270101-033000.cairnbak      # ce fichier, avec son mot de passe
+```
+
+L'essai relit les fichiers de la sauvegarde (`cairn.json`, extensions, clés), mais ne les écrit pas. Il ne prouve pas non plus que tu as encore le mot de passe :
+vérifie-le de temps en temps avec **Vérifier**, sur la même page.
+
+## Tes objectifs : RPO et RTO
+
+- **Perte acceptée (RPO)** : l'âge maximal de la dernière sauvegarde, 48 heures sans réglage. Au-delà, la page le signale. Pour perdre moins, fais aussi des sauvegardes plus fréquentes.
+- **Durée de restauration acceptée (RTO)** : comparée à la durée mesurée au dernier essai. Un essai plus long est signalé comme un échec de la tâche, même si la sauvegarde est bonne.
+
+La durée mesurée compte le chargement et la vérification des données. Ajoute le temps d'installer une machine et d'y copier le fichier.
+
+Ces objectifs ne concernent que Cairn. Pour les serveurs de tes clients, l'âge maximal se règle sur chaque source de sauvegardes : voir [BACKUPS.md](BACKUPS.md).
 
 ## Récupérer seulement les fichiers
 
