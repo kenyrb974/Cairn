@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -223,5 +224,54 @@ func TestSiteLink(t *testing.T) {
 	curious = b.visitor()
 	if code, _, _ := curious.get("/connexion/externe/site/retour?state=" + curious.leave() + "&code=x"); code != 400 {
 		t.Errorf("no ticket: %d", code)
+	}
+}
+
+// A site that moves keeps its accounts, only when an administrator said so.
+func TestSiteMoves(t *testing.T) {
+	b, ctx := newBench(t), context.Background()
+	s := b.site()
+	s.who = person("3", "eve@example.net")
+	eve := b.visitor()
+	if code, _, _ := eve.get("/connexion/externe/site?next=/compte"); code != 200 {
+		t.Fatalf("Eve: %d", code)
+	}
+	put := func(change func(*tenant.Provider)) {
+		set, err := b.st.PortalSettings(ctx)
+		b.must(err)
+		p := &set.Providers[slices.IndexFunc(set.Providers, func(p tenant.Provider) bool { return p.ID == "site" })]
+		change(p)
+		p.SealedSecret, err = b.srv.Box.Seal(siteKey, p.SecretContext())
+		b.must(err)
+		b.must(b.st.SavePortalSettings(ctx, set))
+	}
+	first := s.http.URL + "/connexion"
+	// Removed, then added at another address: not known to be the same site.
+	put(func(p *tenant.Provider) { p.Issuer = s.http.URL + "/client/connexion" })
+	code, body, _ := b.visitor().get("/connexion/externe/site")
+	if code != 403 || !strings.Contains(body, "Contactez-nous") || strings.Contains(body, "mot de passe,") {
+		t.Errorf("another address opens an account, or asks for a password there is not: %d", code)
+	}
+	put(func(p *tenant.Provider) { p.Issuer = first })
+	for _, to := range []string{"/client/connexion", "/encore"} { // twice: the first address stays
+		put(func(p *tenant.Provider) { p.Move(s.http.URL + to) })
+		if code, body, _ := b.visitor().get("/connexion/externe/site?next=/compte"); code != 200 || !strings.Contains(body, "eve@example.net") {
+			t.Errorf("moved to %s: %d", to, code)
+		}
+		if _, _, at := eve.get("/compte"); at != "/compte" {
+			t.Error("the move closed the session")
+		}
+	}
+	if code, _ := s.ask("another-key", b.visitor().leave()); code != 401 {
+		t.Errorf("a site without the key: %d", code)
+	}
+	put(func(p *tenant.Provider) { p.Move(first) })
+	if set, _ := b.st.PortalSettings(ctx); len(set.Providers) == 0 || slices.ContainsFunc(set.Providers, func(p tenant.Provider) bool { return p.Origin != "" }) {
+		t.Error("back to the first address, still moved")
+	}
+	// Other customer numbers: never the same accounts.
+	put(func(p *tenant.Provider) { p.Billing = "whmcs:main" })
+	if code, _, _ := b.visitor().get("/connexion/externe/site"); code != 403 {
+		t.Errorf("another billing opens the account: %d", code)
 	}
 }

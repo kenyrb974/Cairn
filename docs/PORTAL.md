@@ -456,11 +456,21 @@ Navigateur                    Espace client                       Ton site
 - Le client est reconnu par son **numéro** dans la facturation, jamais par son adresse. Un client tout neuf attend la prochaine lecture de
   l'inventaire (15 minutes par défaut).
 - Si un compte de l'espace client a déjà son adresse, il se connecte une fois avec son mot de passe et lie le site dans « Mon compte ».
+  S'il n'a pas de mot de passe, il te contacte : donne-lui-en un depuis sa fiche.
 - Un accès que tu as retiré ne revient pas par ce chemin.
 - Un lien ouvert dans un autre navigateur ne marche pas.
-- Qui a la clé peut entrer comme n'importe quel client : garde-la sur le serveur, en https. Pour la changer, retire le site puis ajoute-le avec
-  les mêmes réponses. Les sessions ouvertes par lui se ferment, les comptes liés le restent.
+- Qui a la clé peut entrer comme n'importe quel client : garde-la sur le serveur, en https. Pour la changer, coche **Créer une nouvelle clé** dans
+  « Régler un fournisseur » : l'ancienne cesse de marcher aussitôt, les comptes liés et les sessions le restent.
 - Se déconnecter du site ne ferme pas l'espace client.
+
+**Ton site change d'adresse.** Ne le retire pas : un compte est lié à l'adresse du site, et ses clients n'ont souvent pas de mot de passe ici.
+Dans **Régler un fournisseur**, donne la nouvelle adresse et confirme que c'est le même site, avec les mêmes numéros de client. Les comptes liés, les
+sessions et la clé restent. Cairn ne le devine jamais : un autre site qui numérote autrement ouvrirait les comptes de tes clients à d'autres.
+Si quelqu'un d'autre garde l'ancien serveur, crée aussi une nouvelle clé.
+
+Site déjà retiré ? Ajoute-le avec le même nom court, la même facturation et son **ancienne adresse** (la première, si elle a changé plusieurs fois).
+Cairn la donne au moment du retrait et la garde dans l'historique. Les comptes créés ou liés entre-temps à la nouvelle adresse sont alors à relier à la main.
+L'adresse d'un fournisseur OpenID Connect ne se change pas ainsi. Mets à jour la console et l'espace client ensemble : une version plus ancienne ignore ce réglage.
 
 Les secrets sont chiffrés avec une clé propre à l'espace client : `portal.key` à côté de `cairn.json`, ou `CAIRN_PORTAL_KEY`
 (`openssl rand -base64 32`). La console et l'espace client doivent avoir la même. `cairn.key` ne doit pas être donnée à l'espace client.

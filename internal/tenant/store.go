@@ -38,6 +38,9 @@ type Store interface {
 	// the address its identity now has. ErrEmailTaken.
 	FollowClientIdentity(ctx context.Context, id, name, email string, i Identity) error
 	RemoveClientIdentity(ctx context.Context, id, provider string) error
+	// CountLinked counts the accounts linked to a provider, by Provider.Key,
+	// and those of them that have no other way in.
+	CountLinked(ctx context.Context, provider string) (linked, only int, err error)
 	SetClientReadKeys(ctx context.Context, id string, keys []string) error
 	SetClientMail(ctx context.Context, id string, kinds []string, lang string, mailed []string) error
 	SetClientMailed(ctx context.Context, id string, mailed []string) error
