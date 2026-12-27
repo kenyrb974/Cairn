@@ -82,6 +82,8 @@
       <label class="check"><input type="radio" name="mode" value="off"{{if eq (print $x.Mode) "off"}} checked{{end}}><span>En pause</span></label>
     </fieldset>
 
+    {{if $d.Measured}}<p class="hint">{{icon "clock"}}<span>Cairn mesure les machines toutes les 5 minutes : une durée plus courte ne prévient pas plus vite.</span></p>{{end}}
+    {{if $d.OwnUsage}}<p class="hint">{{icon "megaphone"}}<span>Cairn prévient déjà tout seul des machines saturées ou trop chaudes et des disques presque pleins, sur les alertes qui le demandent. Avec cette automatisation, tu peux recevoir deux messages.</span></p>{{end}}
     {{if $d.Own}}<p class="hint">{{icon "megaphone"}}<span>Cairn prévient déjà tout seul des systèmes qui ne répondent plus et des anomalies critiques, sur les alertes qui les demandent. Avec cette automatisation, tu peux recevoir deux messages.</span></p>{{end}}
     <div class="toolbar">
       <button class="btn" type="submit">{{icon "check"}}Enregistrer</button>

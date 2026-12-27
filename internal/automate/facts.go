@@ -7,22 +7,26 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/metrics"
 )
 
 // Sample is the last reading of one value of a machine.
 type Sample struct {
 	Ref    string // stable
 	Name   string
-	Metric string // memory_percent, cpu_percent, disk_percent, temperature_c
+	Metric string // memory_percent, cpu_percent, disk_percent, temperature_c, disk_temperature_c
 	Value  float64
 	At     time.Time
+	// Storage: a place to keep files, which never goes silent like a machine.
+	Storage bool
 }
 
 const (
 	// maxAge: an older reading of a machine says nothing of now.
-	maxAge = 10 * time.Minute
-	// silentAfter: measures come every minute at most.
-	silentAfter = 3 * time.Minute
+	// One missed measure changes nothing.
+	maxAge = 3 * metrics.Every
+	// silentAfter: a machine that missed several measures.
+	silentAfter = 3 * metrics.Every
 )
 
 // fact is what a state trigger sees of one object, at one time.
@@ -32,7 +36,7 @@ type fact struct {
 	value     string // "mémoire 93 % (seuil 90 %)", or "arrêtée"
 	at        time.Time
 	old       bool // too old: changes nothing
-	measured  bool // read every minute: a long gap breaks the duration
+	measured  bool // read regularly: a long gap breaks the duration
 }
 
 // facts reads the objects a rule watches. lost tells that a source did not
@@ -52,6 +56,9 @@ func facts(r *Rule, t Trigger, inv *core.Inventory, samples []Sample, now time.T
 	if t.Metric == anyMetric {
 		last := map[string]Sample{}
 		for _, s := range samples {
+			if s.Storage || removed(inv, s) {
+				continue
+			}
 			if was, ok := last[s.Ref]; !ok || s.At.After(was.At) {
 				last[s.Ref] = s
 			}
@@ -136,6 +143,20 @@ func facts(r *Rule, t Trigger, inv *core.Inventory, samples []Sample, now time.T
 	}
 	sortFacts(list)
 	return list, lost
+}
+
+// removed tells that a machine is gone: its source answered since the
+// reading, without it.
+func removed(inv *core.Inventory, s Sample) bool {
+	p := strings.SplitN(s.Ref, ":", 3)
+	if inv == nil || len(p) != 3 || !inv.CollectedAt.After(s.At) {
+		return false
+	}
+	if !slices.ContainsFunc(inv.Sources, func(x core.SourceInfo) bool { return x.Name == p[1] && x.OK }) {
+		return false
+	}
+	return !slices.ContainsFunc(inv.Nodes, func(x core.Node) bool { return x.Ref.String() == s.Ref }) &&
+		!slices.ContainsFunc(inv.VMs, func(x core.VM) bool { return x.Ref.String() == s.Ref })
 }
 
 func sortFacts(list []fact) {

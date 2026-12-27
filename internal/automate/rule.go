@@ -99,11 +99,12 @@ const (
 
 // Triggers lists them all, in the order of the console.
 var Triggers = []Trigger{
-	{ID: "machine_memory", Group: groupMachine, Label: "La mémoire d'une machine est trop utilisée", Desc: "La mémoire vraiment occupée, mesurée sur la machine.", Perm: store.PermInfra, Metric: "memory_percent", What: "mémoire", Unit: "%", Default: 90, Max: 100, Minutes: 10},
+	{ID: "machine_memory", Group: groupMachine, Label: "La mémoire d'une machine est trop utilisée", Desc: "La mémoire occupée d'un hôte ou d'un conteneur.", Perm: store.PermInfra, Metric: "memory_percent", What: "mémoire", Unit: "%", Default: 90, Max: 100, Minutes: 10},
 	{ID: "machine_cpu", Group: groupMachine, Label: "Le processeur d'une machine est trop utilisé", Desc: "L'activité du processeur, mesurée sur la machine.", Perm: store.PermInfra, Metric: "cpu_percent", What: "processeur", Unit: "%", Default: 90, Max: 100, Minutes: 15},
-	{ID: "machine_disk", Group: groupMachine, Label: "Un disque d'une machine est presque plein", Desc: "Le disque le plus rempli de la machine.", Perm: store.PermInfra, Metric: "disk_percent", What: "disque", Unit: "%", Default: 85, Max: 100, Minutes: 10},
-	{ID: "machine_temperature", Group: groupMachine, Label: "Une machine chauffe trop", Desc: "La sonde la plus chaude de la machine.", Perm: store.PermInfra, Metric: "temperature_c", What: "température", Unit: "°C", Default: 80, Max: 150, Minutes: 10},
-	{ID: "machine_silent", Group: groupMachine, Label: "Une machine ne donne plus de mesures", Desc: "Elle est éteinte, coupée du réseau, ou sa surveillance est arrêtée.", Perm: store.PermInfra, Metric: anyMetric, Minutes: 5},
+	{ID: "machine_disk", Group: groupMachine, Label: "Un disque d'une machine est presque plein", Desc: "Le disque d'un hôte ou d'un conteneur, ou un stockage.", Perm: store.PermInfra, Metric: "disk_percent", What: "disque", Unit: "%", Default: 85, Max: 100, Minutes: 10},
+	{ID: "machine_temperature", Group: groupMachine, Label: "Le processeur d'une machine chauffe trop", Desc: "Sa sonde la plus chaude. Demande l'agent de Cairn sur la machine.", Perm: store.PermInfra, Metric: "temperature_c", What: "processeur", Unit: "°C", Default: 85, Max: 150, Minutes: 10},
+	{ID: "machine_disk_temperature", Group: groupMachine, Label: "Un disque d'une machine chauffe trop", Desc: "Le disque le plus chaud. Demande l'agent de Cairn sur la machine.", Perm: store.PermInfra, Metric: "disk_temperature_c", What: "disque", Unit: "°C", Default: 65, Max: 150, Minutes: 10},
+	{ID: "machine_silent", Group: groupMachine, Label: "Une machine ne donne plus de mesures", Desc: "Rien depuis 15 minutes : elle est éteinte, coupée du réseau, ou sa surveillance est arrêtée.", Perm: store.PermInfra, Metric: anyMetric, Minutes: 5},
 	{ID: "node_down", Group: groupMachine, Label: "Une machine est arrêtée", Desc: "Ton hyperviseur la déclare hors ligne.", Perm: store.PermInfra, Minutes: 0},
 	{ID: "vm_stopped", Group: groupMachine, Label: "Une machine virtuelle est arrêtée", Desc: "Une VM ou un conteneur ne tourne plus.", Perm: store.PermInfra, Minutes: 0},
 

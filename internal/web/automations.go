@@ -15,6 +15,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/automate"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/extension"
+	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
@@ -288,11 +289,17 @@ type automationFormData struct {
 	Lines      int // messages it may hold, for the hint
 	Runbooks   []option
 	Own        bool
+	OwnUsage   bool // Cairn already watches this value of the machines
+	Measured   bool // the trigger reads the measures
 	Action     string
 	Error      string
 	Preview    *automate.Preview
 	Sample     string
 }
+
+// usageTriggers are the triggers on what Cairn watches by itself too.
+var usageTriggers = map[string]string{"machine_cpu": metrics.CPUHigh, "machine_memory": metrics.MemoryHigh, "machine_disk": metrics.DiskHigh,
+	"machine_temperature": metrics.CPUHot, "machine_disk_temperature": metrics.DiskHot}
 
 // automationOf reads the rule of the address, or a new one with the
 // defaults of the trigger ?quand=.
@@ -397,6 +404,10 @@ func (s *Server) renderAutomation(w http.ResponseWriter, r *http.Request, status
 	}
 	// Alerts that Cairn sends by itself for the same thing.
 	d.Own = d.Trigger.ID == "source_down" || d.Trigger.Severity
+	d.Measured = d.Trigger.Metric != ""
+	if what := usageTriggers[d.Trigger.ID]; what != "" {
+		d.OwnUsage = s.usageLimits().Of(what) > 0
+	}
 	if p := d.Preview; p != nil && p.Message != nil {
 		if t := books[x.Runbook]; t != "" {
 			p.Message.Lines = append(p.Message.Lines, "Procédure à suivre dans Cairn : "+t)

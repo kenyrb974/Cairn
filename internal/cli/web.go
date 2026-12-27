@@ -189,6 +189,9 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 						return alerts.SendTo(ctx, channel, alert.Event{Kind: alert.KindRule, Title: m.Title, Lines: m.Lines, Resolved: m.Resolved})
 					}}
 				srv.Automations.Open = srv.OpenRunbook
+				if ms, ok := st.(metrics.Store); ok {
+					srv.Automations.Samples, srv.Automations.Metrics = automate.FromUsage(ms, time.Now), automate.UsageMetrics
+				}
 				ext.Listen = srv.Automations.Publish
 			}
 		}
