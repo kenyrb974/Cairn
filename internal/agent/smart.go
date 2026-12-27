@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -41,6 +42,9 @@ func (r *Reader) drives() []Drive {
 
 // SaveDrives asks every disk with smartctl and writes smartFile.
 func SaveDrives(ctx context.Context) (int, error) {
+	if runtime.GOOS != "linux" {
+		return 0, errors.New("the health of the disks is only read on Linux")
+	}
 	if _, err := exec.LookPath("smartctl"); err != nil {
 		return 0, errors.New("smartctl is missing: install the package smartmontools")
 	}

@@ -55,7 +55,7 @@ type Report struct {
 	Drives  []Drive  `json:"drives,omitempty" bson:"drives,omitempty"`
 }
 
-// Disk is a file system, "/" for the one of the system.
+// Disk is a file system, "/" for the one of the system, even on Windows.
 type Disk struct {
 	Mount string `json:"mount" bson:"mount"`
 	Used  int64  `json:"used" bson:"used"`
@@ -134,7 +134,7 @@ func (r Report) Clean() Report {
 	seen := map[string]bool{}
 	for _, d := range r.Disks {
 		d.Mount = text(d.Mount)
-		if len(disks) < maxDisks && strings.HasPrefix(d.Mount, "/") && !seen[d.Mount] && filled(d.Used, d.Total) {
+		if len(disks) < maxDisks && (strings.HasPrefix(d.Mount, "/") || isDrive(d.Mount)) && !seen[d.Mount] && filled(d.Used, d.Total) {
 			seen[d.Mount] = true
 			disks = append(disks, d)
 		}
@@ -173,6 +173,9 @@ func (r Report) Clean() Report {
 	r.Disks, r.Sensors, r.Pools, r.Drives = disks, sensors, pools, drives
 	return r
 }
+
+// isDrive tells the letter of a Windows drive: "D:".
+func isDrive(s string) bool { return len(s) == 2 && s[1] == ':' && s[0] >= 'A' && s[0] <= 'Z' }
 
 // plausible leaves out the values of a sensor that is not wired.
 func plausible(c float64) bool { return c > -50 && c < 150 && c != 0 && !math.IsNaN(c) }

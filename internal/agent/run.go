@@ -19,6 +19,12 @@ import (
 //go:embed cairn-agent.service
 var Unit string
 
+// WindowsSetup is the PowerShell script that installs the agent as a service
+// of Windows, updates it or removes it.
+//
+//go:embed cairn-agent.ps1
+var WindowsSetup string
+
 // SmartUnit is the service that asks the disks about their health. It needs
 // root, which the agent does without.
 //
