@@ -239,7 +239,23 @@ cotisations, les frais de paiement et le coût propre à l'offre, sans la machin
 La perte mensuelle vient des relevés, les arrivées des trois derniers mois terminés. La réaction des clients au prix n'est jamais devinée :
 elle se saisit.
 
-## 12. Limites connues
+## 12. Rentabilité par machine
+
+**Rentabilité et prix › Par machine** met en face ce que paient les services actifs d'une machine et ce qu'elle coûte, par mois. API :
+`GET /api/v1/finance/machines`.
+
+- Un service compte pour son dernier paiement, ramené au mois ; jamais payé, pour le prix de son offre.
+- Sa machine est celle de son serveur, par le node choisi dans les finances. Sans serveur relié (hébergement web), c'est celle de son offre.
+- Il te reste : ce revenu, moins les cotisations, les frais de paiement, le coût propre aux offres, la machine et sa part des charges
+  générales, partagées selon le coût de chaque machine. La CFE n'est pas comptée.
+- Clients à ajouter : combien de clients semblables à ceux déjà là il faut pour payer la machine.
+- « Même pleine, elle perd de l'argent » : aux prix d'aujourd'hui, toute sa mémoire vendue ne suffirait pas. Cairn ne le dit qu'à partir de
+  20 % de mémoire vendue, sans serveur illimité ni montant inconnu.
+- En ouvrant une machine : ses services, et ses douze derniers mois d'après le livre, où un paiement annuel compte dans son mois.
+
+**Besoins à venir**, dans Machines et place, dit quand il faudra une machine de plus : voir [PERFORMANCES.md](PERFORMANCES.md).
+
+## 13. Limites connues
 
 - Un remboursement partiel n'arrive pas tout seul : l'API de ClientXCMS ne donne pas les avoirs (vérifié dans le code de la version 2.17.2).
   Inscris-le avec « Rembourser », section 8.
@@ -252,7 +268,7 @@ elle se saisit.
 - Plafond micro (services) 83 600 € et franchise TVA services 37 500 € (seuil majoré 41 250 €),
   d'après economie.gouv.fr : valeurs à garder à jour dans `finance.json`.
 
-## 13. Hors périmètre
+## 14. Hors périmètre
 
 Émission de factures, TVA collectée et déclarations : ce sont les rôles de la facturation et
 de l'URSSAF. Les statuts au réel (EI, SASU, EURL) demandent un autre modèle de calcul et

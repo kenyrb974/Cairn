@@ -392,6 +392,7 @@ func TestDemoServe(t *testing.T) {
 	demoGrowth(t, st, time.Now())
 	demoRooms(t, st, time.Now())
 	demoUsage(t, st, time.Now())
+	demoAgents(t, st, time.Now())
 	demoAddresses(t, s)
 	now := time.Now().UTC().Truncate(time.Second)
 	demoStatus(t, st, now, true) // the status page is on /statut

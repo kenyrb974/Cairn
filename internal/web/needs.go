@@ -14,6 +14,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/capacity"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
@@ -185,6 +186,12 @@ func (s *Server) fillMachine(d *machinesData, b *billingFacts, today finance.Dat
 	})
 }
 
+func (s *Server) apiMachineResults(w http.ResponseWriter, r *http.Request, _ *apiCall) {
+	if b := s.apiBilling(w, r); b != nil {
+		pageOf(w, r, finance.Machines(b.Settings, b.Subs, s.today()))
+	}
+}
+
 // --- hardware to come -------------------------------------------------------------
 
 const (
@@ -223,6 +230,14 @@ type needsData struct {
 	Cost           finance.Cents
 	Closed         bool
 	Unknown        bool
+	Loads          []loadRow
+}
+
+// loadRow is a machine whose measures say it will reach a limit.
+type loadRow struct {
+	Name, URL, What string
+	Now, Limit      string
+	At              time.Time
 }
 
 // paceLabel prints MiB a week as "+3 Go".
@@ -288,6 +303,7 @@ func (s *Server) roomNeeds(w http.ResponseWriter, r *http.Request) {
 			open = append(open, n)
 		}
 	}
+	d.Loads = s.loadsToCome(r)
 	if d.None = len(cur) == 0; d.None {
 		show()
 		return
@@ -363,6 +379,36 @@ func (s *Server) roomNeeds(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Chart = drawTrend(points, []string{"a", "c"}, func(v int64) string { return gb(v) + " Go" })
 	show()
+}
+
+// loadsToCome repeats what the measures foresee: a node can be short of
+// processor long before it is sold out. The forecasts are those of the
+// Performances pages.
+func (s *Server) loadsToCome(r *http.Request) []loadRow {
+	watch := s.usageWatcher()
+	ms, ok := s.Store.(metrics.Store)
+	if watch == nil || !ok {
+		return nil
+	}
+	s.usageWarnings(r) // brings the forecasts up to date
+	list, err := ms.UsageNow(r.Context(), s.Now().Add(-metrics.KeepRecent))
+	if err != nil {
+		s.Logf("web: needs: %v", err)
+		return nil
+	}
+	labels := map[string]string{metrics.CPUFull: "Processeur", metrics.MemoryFull: "Mémoire", metrics.DiskFull: "Disque"}
+	var out []loadRow
+	for _, x := range list {
+		if x.Kind == core.UsageServer {
+			continue // sold to one customer: a larger offer, not a machine
+		}
+		for _, f := range watch.Forecasts(x.Ref.String()) {
+			out = append(out, loadRow{Name: cmp.Or(x.Name, x.Ref.ID), URL: performancePath + "/" + refURL(x.Ref), What: labels[f.What],
+				Now: pctText(f.Now), Limit: pctText(float64(f.Limit)), At: f.At})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b loadRow) int { return a.At.Compare(b.At) })
+	return out
 }
 
 // machineModel counts the machines to add, like one of those already there.

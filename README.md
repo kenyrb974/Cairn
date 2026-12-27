@@ -166,6 +166,7 @@ Dans la console, six pages suivent qui paye, quand et avec quoi :
 - **Banque** : import des relevés Shine (OFX) et Vivid Business (CAMT.053), comparés au livre ; ce qui manque s'inscrit en deux clics.
 - **Trésorerie** : solde attendu en fin de mois sur 3, 6 ou 12 mois, si tout est renouvelé et en version prudente.
 - **Résiliations et simulation** : quels services s'arrêtent, quand et dans quelles offres ; essai d'un nouveau prix ou d'une promotion, sans rien changer.
+- **Par machine** : ce que chaque machine rapporte, ce qu'elle coûte, et combien de clients il lui manque.
 - **Contrôles** : services jamais facturés, payés deux fois, suspendus alors qu'ils sont payés, vendus à un autre prix que l'offre.
 
 Cairn **note** les paiements, il n'envoie jamais d'argent. Les montants URSSAF et CFE sont des estimations.
@@ -313,6 +314,8 @@ compare chaque fichier, puis te laisse garder ou revenir en arrière. Il peut re
 La page d'une machine dit qui prévenir si elle s'arrête, de quoi elle dépend, quels domaines mènent à elle,
 quelles sauvegardes sont en retard et quels incidents la concernent.
 
+**Besoins à venir.** Date où il n'y aura plus de place à vendre, et nombre de machines à commander, au rythme des dernières semaines.
+
 **Place restante.** Technique › Place restante additionne la mémoire et le disque vendus sur chaque node Pterodactyl ou Pelican,
 dit combien de serveurs d'une taille donnée rentrent encore, et conseille le node du prochain.
 
@@ -441,7 +444,7 @@ Cairn prévient sur Discord, Telegram, par e-mail ou sur n'importe quel webhook 
 | Échéance à payer | `due` | 7, 3 et 1 jours avant la date limite, le jour même, puis chaque semaine de retard (tâche planifiée `dues_reminder`) |
 | Expiration | `expiry` | un domaine finit dans 30 jours ou un certificat dans 14 (réglable), puis à 14, 7, 3 et 1 jours, le dernier jour, et chaque semaine ensuite ; une fois quand une date attendue reste illisible trois passages de suite ; quand c'est renouvelé (tâche planifiée `expiry`) |
 | Copie à valider | `transfer` | la copie d'un serveur est finie et attend que tu la gardes ou que tu reviennes en arrière |
-| Saturation | `capacity` | un processeur, ou la mémoire d'un hôte ou d'un conteneur, reste à 90 % en moyenne pendant une heure ; un disque atteint 90 % ou sera plein dans 30 jours à son rythme ; un processeur ou un disque est trop chaud, ou un agent ne répond plus ; quand c'est terminé (voir [PERFORMANCES.md](docs/PERFORMANCES.md)) |
+| Saturation | `capacity` | un processeur, ou la mémoire d'un hôte ou d'un conteneur, reste à 90 % en moyenne pendant une heure ; un disque atteint 90 % ou sera plein dans 30 jours à son rythme ; un processeur ou un disque est trop chaud ou s'annonce en panne, un RAID est dégradé, ou un agent ne répond plus ; quand c'est terminé (voir [PERFORMANCES.md](docs/PERFORMANCES.md)) |
 
 Les canaux se règlent dans la console, ou se déclarent dans la section `alerts` de `cairn.json` (voir `cairn.example.json`). Comme pour les sources,
 le fichier ne contient aucun secret : il nomme la variable d'environnement qui contient l'adresse du webhook,

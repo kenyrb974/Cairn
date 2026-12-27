@@ -1,15 +1,18 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/settings"
 )
@@ -64,16 +67,14 @@ type alertListData struct {
 	Version       int
 	Limits        []limitField // machines to watch
 	LimitsVersion int
-	Reads         bool // something reads the systems regularly
+	Own           []ownLimitsRow // machines with their own limits
+	Reads         bool           // something reads the systems regularly
 }
 
 func (s *Server) alertList(w http.ResponseWriter, r *http.Request) {
 	st := s.Settings.State()
 	d := alertListData{Types: channelInfos, Version: st.RepeatMeta.Version, Reads: st.Tasks.SavesInventory(), LimitsVersion: st.UsageLimitsMeta.Version}
-	for _, f := range limitFields {
-		f.Value = st.UsageLimits.Of(f.what)
-		d.Limits = append(d.Limits, f)
-	}
+	d.Limits, d.Own = limitFieldsOf("", st.UsageLimits), ownLimitsRows(st)
 	for _, c := range st.Channels {
 		info, _ := channelInfoOf(c.Type)
 		l := channelLine{Name: c.Name, Label: info.Label, Origin: originLabels[c.Origin], Removable: c.Origin == settings.Console}
@@ -116,29 +117,117 @@ var limitFields = []limitField{
 	{what: metrics.MemoryHigh, Name: "memory", Label: "Mémoire, moyenne d'une heure (%)", Min: metrics.MinLimit, Max: metrics.MaxLimit},
 	{what: metrics.DiskHigh, Name: "disk", Label: "Disque rempli (%)", Min: metrics.MinLimit, Max: metrics.MaxLimit},
 	{what: metrics.DiskFull, Name: "full_days", Label: "Disque plein dans moins de (jours)", Min: metrics.MinFullDays, Max: metrics.MaxFullDays},
+	{what: metrics.CPUFull, Name: "load_days", Label: "Processeur ou mémoire au seuil dans moins de (jours)", Min: metrics.MinFullDays, Max: metrics.MaxFullDays},
 	{what: metrics.CPUHot, Name: "cpu_temp", Label: "Processeur trop chaud (°C)", Min: metrics.MinTemp, Max: metrics.MaxTemp},
 	{what: metrics.DiskHot, Name: "disk_temp", Label: "Disque trop chaud (°C)", Min: metrics.MinTemp, Max: metrics.MaxTemp},
 }
 
-func (s *Server) usageLimitsSave(w http.ResponseWriter, r *http.Request) {
-	var l metrics.Limits
-	for name, to := range map[string]*int{"cpu": &l.CPU, "memory": &l.Memory, "disk": &l.Disk, "full_days": &l.FullDays, "cpu_temp": &l.CPUTemp, "disk_temp": &l.DiskTemp} {
-		raw := strings.TrimSpace(r.PostFormValue(name))
+// limitFieldsOf gives the limits that make sense for a kind of machine, all
+// of them for "".
+func limitFieldsOf(kind string, l metrics.Limits) []limitField {
+	var out []limitField
+	for _, f := range limitFields {
+		disk := f.what == metrics.DiskHigh || f.what == metrics.DiskFull
+		if kind == core.UsageStorage && !disk || kind == core.UsageServer && !disk && f.what != metrics.CPUHigh {
+			continue
+		}
+		f.Value = l.Of(f.what)
+		out = append(out, f)
+	}
+	return out
+}
+
+// limitsOf reads the form of these fields over l.
+func limitsOf(r *http.Request, fields []limitField, l metrics.Limits) (metrics.Limits, error) {
+	to := map[string]*int{metrics.CPUHigh: &l.CPU, metrics.MemoryHigh: &l.Memory, metrics.DiskHigh: &l.Disk, metrics.DiskFull: &l.FullDays,
+		metrics.CPUFull: &l.LoadDays, metrics.CPUHot: &l.CPUTemp, metrics.DiskHot: &l.DiskTemp}
+	for _, f := range fields {
+		raw := strings.TrimSpace(r.PostFormValue(f.Name))
 		if raw == "" {
-			continue // not watched
+			*to[f.what] = 0 // not watched
+			continue
 		}
 		v, err := strconv.Atoi(raw)
 		if err != nil || v == 0 {
-			s.settingsRefused(w, r, settings.ErrLimits.Error(), alertsPath)
-			return
+			return l, settings.ErrLimits
 		}
-		*to = v
+		*to[f.what] = v
+	}
+	return l, nil
+}
+
+func limitsDetail(l metrics.Limits) string {
+	return fmt.Sprintf("cpu=%d memory=%d disk=%d full_days=%d load_days=%d cpu_temp=%d disk_temp=%d", l.CPU, l.Memory, l.Disk, l.FullDays, l.LoadDays, l.CPUTemp, l.DiskTemp)
+}
+
+func (s *Server) usageLimitsSave(w http.ResponseWriter, r *http.Request) {
+	l, err := limitsOf(r, limitFields, metrics.Limits{})
+	if err != nil {
+		s.settingsRefused(w, r, err.Error(), alertsPath)
+		return
 	}
 	version := formVersion(r)
-	detail := fmt.Sprintf("cpu=%d memory=%d disk=%d full_days=%d cpu_temp=%d disk_temp=%d", l.CPU, l.Memory, l.Disk, l.FullDays, l.CPUTemp, l.DiskTemp)
-	s.changeSetting(w, r, "settings.usage", "setting:"+settings.KeyUsageLimits, detail, "Seuils enregistrés.", alertsPath, false, func(ctx context.Context, actor string) error {
+	s.changeSetting(w, r, "settings.usage", "setting:"+settings.KeyUsageLimits, limitsDetail(l), "Seuils enregistrés.", alertsPath, false, func(ctx context.Context, actor string) error {
 		return s.Settings.SaveUsageLimits(ctx, l, version, actor)
 	})
+}
+
+// ownLimitsSave gives one machine its own limits, from its page.
+func (s *Server) ownLimitsSave(w http.ResponseWriter, r *http.Request) {
+	ref := r.PathValue("ref")
+	m, found, err := s.lastUsage(r, ref)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !found {
+		s.notFound(w, r)
+		return
+	}
+	back := performancePath + "/" + refURL(m.Ref)
+	l, err := limitsOf(r, limitFieldsOf(m.Kind, metrics.Limits{}), s.usageLimits().All)
+	if err != nil {
+		s.settingsRefused(w, r, err.Error(), back)
+		return
+	}
+	version := formVersion(r)
+	s.changeSetting(w, r, "settings.usage", ref, limitsDetail(l), "Seuils de cette machine enregistrés.", back, false, func(ctx context.Context, actor string) error {
+		return s.Settings.SaveOwnLimits(ctx, ref, firstNonEmpty(m.Name, m.Ref.ID), l, version, actor)
+	})
+}
+
+// ownLimitsRemove works for a machine that is gone too.
+func (s *Server) ownLimitsRemove(w http.ResponseWriter, r *http.Request) {
+	ref := r.PathValue("ref")
+	if _, ok := s.Settings.State().OwnLimits[ref]; !ok {
+		s.notFound(w, r)
+		return
+	}
+	s.changeSetting(w, r, "settings.usage", ref, "own=false", "Cette machine suit de nouveau les seuils communs.", alertsPath, false, func(ctx context.Context, _ string) error {
+		return s.Settings.RemoveOwnLimits(ctx, ref)
+	})
+}
+
+type ownLimitsRow struct {
+	URL, Name string       // URL: the reference, escaped
+	Fields    []limitField // those that differ from the shared ones
+}
+
+func ownLimitsRows(st *settings.State) []ownLimitsRow {
+	var out []ownLimitsRow
+	for ref, o := range st.OwnLimits {
+		row := ownLimitsRow{URL: url.PathEscape(ref), Name: o.Name}
+		for _, f := range limitFieldsOf("", o.Limits) {
+			if f.Value != st.UsageLimits.Of(f.what) {
+				row.Fields = append(row.Fields, f)
+			}
+		}
+		out = append(out, row)
+	}
+	slices.SortFunc(out, func(a, b ownLimitsRow) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.URL, b.URL))
+	})
+	return out
 }
 
 func (s *Server) alertRepeat(w http.ResponseWriter, r *http.Request) {

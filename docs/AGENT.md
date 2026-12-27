@@ -44,17 +44,38 @@ Le service demande systemd 247 ou plus récent (Debian 11, Ubuntu 22.04). Il tou
 | Mémoire | Sans le cache, que le système rend au besoin |
 | Disques | Chaque disque de la machine d'au moins 1 Go. Ni les disques réseau ni la mémoire. Un pool ZFS compte une fois |
 | Températures | Celles que le noyau connaît : processeur, disques NVMe, disques SATA si le module `drivetemp` est chargé |
+| Pools ZFS et RAID Linux | L'état que donne le noyau (ZFS 0.8 ou plus récent, `mdadm`) : en bon état, dégradé, hors service. Sans être root |
+| Santé des disques | Facultatif, avec `smartctl` : voir plus bas |
 
 - Une machine virtuelle n'a en général aucune température : la page montre un tiret.
 - Si Proxmox mesure déjà la machine, ses chiffres restent : l'agent n'ajoute que ce qui manque. Il donne ainsi le disque d'une VM, que Proxmox ne voit pas.
 - Les autres disques apparaissent dans « Stockages ». Tout suit les règles de [PERFORMANCES.md](PERFORMANCES.md) : durée, seuils, alertes.
 - `drivetemp` interroge le disque : un disque dur mis en veille peut ne plus s'endormir. Ne le charge pas dans ce cas.
 
+## Santé des disques (SMART)
+
+Un disque ne donne sa santé qu'à root, et l'agent n'est pas root. Un second service la demande toutes les heures avec `smartctl` et la laisse dans
+`/run/cairn-agent-smart`, où l'agent la lit. Il n'a pas accès au réseau, et ne reçoit rien de l'agent ni de la console.
+
+```sh
+apt install smartmontools
+cairn agent -smart-unit > /etc/systemd/system/cairn-agent-smart.service
+cairn agent -smart-timer > /etc/systemd/system/cairn-agent-smart.timer
+systemctl daemon-reload && systemctl enable --now cairn-agent-smart.timer
+systemctl start cairn-agent-smart && journalctl -u cairn-agent-smart -n 5   # « 2 disk(s) read »
+```
+
+- Un disque en veille n'est pas réveillé : il garde sa dernière réponse.
+- Une réponse de plus de trois heures n'est plus envoyée.
+- Inutile sur un hôte Proxmox VE : Cairn y lit déjà les disques.
+
 ## Alertes
 
 - **Température** : processeur à 90 °C, disque à 70 °C, en moyenne sur un quart d'heure. Les seuils se changent dans **Réglages > Alertes**.
 - **Silence** : un agent qui n'envoie rien depuis 10 minutes est annoncé une fois, puis de nouveau quand il revient. Les dix minutes repartent quand la console
   démarre : son propre arrêt ne donne pas d'alerte.
+- **Pool ZFS, RAID et santé des disques** : annoncé dès qu'un pool ou un RAID est dégradé ou hors service, qu'un disque s'annonce en panne ou qu'un SSD est
+  usé à 90 % ou plus, puis quand c'est réglé. Sans seuil à changer. Sur un hôte Proxmox, les disques suivent déjà les règles `D16` et `D17` : l'agent n'envoie pas une deuxième alerte.
 
 Elles partent sur les canaux qui reçoivent « Machine saturée ou disque bientôt plein » (`capacity`).
 
@@ -68,7 +89,8 @@ Elles partent sur les canaux qui reçoivent « Machine saturée ou disque bient�
 
 ## Limites
 
-- Pas de santé SMART : il faudrait être root. Pour un hôte Proxmox, Cairn la lit déjà par l'API.
+- La santé des disques n'a été essayée qu'avec de fausses réponses de `smartctl`, et son service systemd vérifié par `systemd-analyze` sans être lancé.
+- Sous ZFS, seul l'état du pool est vu, pas les erreurs de lecture qu'il a déjà réparées. Derrière une carte RAID, `smartctl` ne trouve pas toujours les disques.
 - Pas de Windows, de consommation électrique, d'iLO, d'IPMI ni de SNMP.
 - Essayé pour de vrai : agent et console en HTTPS avec MongoDB, compte sans droits, service systemd 255 dans un conteneur Ubuntu 24.04.
   Les températures et ZFS n'ont été essayés qu'avec de fausses valeurs, faute de machine physique.

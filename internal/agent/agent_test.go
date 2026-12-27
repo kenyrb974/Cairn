@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
@@ -185,6 +186,79 @@ func TestReadSensors(t *testing.T) {
 	board := machine(t, map[string]string{"sys/class/thermal/thermal_zone0/type": "cpu-thermal", "sys/class/thermal/thermal_zone0/temp": "48312"})
 	if got := board.sensors(); len(got) != 1 || got[0] != (Sensor{SensorCPU, "cpu-thermal", 48.312}) {
 		t.Errorf("small board: %+v", got)
+	}
+}
+
+func TestReadPools(t *testing.T) {
+	r := machine(t, map[string]string{
+		"proc/spl/kstat/zfs/arcstats":     "x",
+		"proc/spl/kstat/zfs/rpool/state":  "ONLINE\n",
+		"proc/spl/kstat/zfs/tank/state":   "DEGRADED\n",
+		"proc/spl/kstat/zfs/old/iostats":  "x", // before ZFS 0.8
+		"proc/spl/kstat/zfs/empty/state":  "",
+		"proc/spl/kstat/zfs/on its/state": "SUSPENDED\n",
+		"sys/block/md0/md/array_state":    "clean\n",
+		"sys/block/md0/md/degraded":       "0\n",
+		"sys/block/md1/md/array_state":    "active\n",
+		"sys/block/md1/md/degraded":       "1\n",
+		"sys/block/md2/md/array_state":    "clean\n", // RAID 0
+		"sys/block/md3/md/array_state":    "broken\n",
+		"sys/block/md127/md/array_state":  "inactive\n", // the container of a RAID of the BIOS
+		"sys/block/sda/size":              "1",
+	})
+	want := []Pool{{PoolZFS, "on its", "SUSPENDED"}, {PoolZFS, "rpool", PoolOnline}, {PoolZFS, "tank", PoolDegraded},
+		{PoolRAID, "md0", PoolOnline}, {PoolRAID, "md1", PoolDegraded}, {PoolRAID, "md2", PoolOnline}, {PoolRAID, "md3", PoolFaulted}}
+	if got := r.Read().Pools; !slices.Equal(got, want) {
+		t.Errorf("%+v", got)
+	}
+	got := Report{Pools: append(want, Pool{PoolZFS, "tank", PoolOnline}, Pool{PoolZFS, "x", "<b>"}, Pool{"y", "x", PoolOnline}, Pool{PoolRAID, "\n", PoolOnline})}.Clean().Pools
+	if !slices.Equal(got, want) {
+		t.Errorf("clean: %+v", got)
+	}
+}
+
+func TestDrives(t *testing.T) {
+	r := machine(t, nil)
+	now := time.Unix(1e9, 0)
+	r.now = func() time.Time { return now }
+	path := filepath.Join(r.root, smartFile)
+	const sda, nvme = "--json=c -n standby -i -H -A -d sat /dev/sda", "--json=c -n standby -i -H -A -d nvme /dev/nvme0"
+	says := map[string]string{
+		"--json=c --scan": `{"devices":[{"name":"/dev/sda","type":"sat"},{"name":"/dev/nvme0","type":"nvme"},{"name":"/dev/bus/0","type":"megaraid,3"},{"name":"/dev/sdz","type":"scsi"}]}`,
+		sda:               `{"model_name":"OLD","smart_status":{"passed":false}}`,
+		nvme:              `{"model_name":"FAST","smart_status":{"passed":true},"nvme_smart_health_information_log":{"percentage_used":93}}`,
+		"--json=c -n standby -i -H -A -d megaraid,3 /dev/bus/0": `{"smart_status":{"passed":true},"endurance_used":{"current_percent":4}}`,
+	}
+	run := func(_ context.Context, args ...string) ([]byte, error) {
+		if out, ok := says[strings.Join(args, " ")]; ok {
+			return []byte(out), errors.New("exit status 8") // it also tells of old errors that way
+		}
+		return nil, errors.New("exit status 2")
+	}
+	check := func(when string) {
+		t.Helper()
+		if n, err := saveDrives(t.Context(), run, path, now); n != 3 || err != nil {
+			t.Fatalf("%s: %d %v", when, n, err)
+		}
+		d := r.Read().Drives
+		if len(d) != 3 || d[0].Name != "sda" || d[0].Model != "OLD" || !d[0].Failing || d[0].Wear != nil || d[1].Failing || *d[1].Wear != 93 || d[2].Name != "bus/0 megaraid,3" || *d[2].Wear != 4 {
+			t.Fatalf("%s: %+v", when, d)
+		}
+	}
+	check("first")
+	says[sda] = `{"smartctl":{"exit_status":2}}` // asleep: it keeps what it said
+	check("asleep")
+	now = now.Add(smartFresh + time.Minute)
+	if d := r.Read().Drives; d != nil {
+		t.Errorf("an old answer is sent: %+v", d)
+	}
+	delete(says, "--json=c --scan")
+	if _, err := saveDrives(t.Context(), run, path, now); err == nil {
+		t.Error("no error without smartctl")
+	}
+	wear := 300
+	if got := (Report{Drives: []Drive{{Name: "a\x00", Wear: &wear}, {Name: "a"}, {}}}).Clean().Drives; len(got) != 1 || got[0].Name != "a" || got[0].Wear != nil {
+		t.Errorf("clean: %+v", got)
 	}
 }
 

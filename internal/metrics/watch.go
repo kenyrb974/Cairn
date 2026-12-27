@@ -1,7 +1,9 @@
 package metrics
 
 import (
+	"cmp"
 	"context"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -17,6 +19,8 @@ const (
 	MemoryHigh = "memory"
 	DiskHigh   = "disk"
 	DiskFull   = "disk_full" // full soon at the present pace
+	CPUFull    = "cpu_full"  // at its limit soon, likewise
+	MemoryFull = "memory_full"
 	CPUHot     = "cpu_hot"
 	DiskHot    = "disk_hot"
 )
@@ -34,6 +38,10 @@ const (
 	// The pace of a disk comes from its last trendDays days, and needs at
 	// least trendMin of them with a measure.
 	trendDays, trendMin = 14, 5
+	// That of a processor or of a memory goes up and down with the week, so
+	// it comes from four whole weeks and needs two. Under loadFrom percent
+	// over the last week, it is too far from its limit to say anything.
+	loadDays, loadMin, loadFrom = 28, 14, 40
 )
 
 // Limits say when a machine is to be watched. Zero: never.
@@ -44,7 +52,25 @@ type Limits struct {
 	FullDays int `json:"full_days"` // the disk is full within so many days
 	CPUTemp  int `json:"cpu_temp"`  // °C
 	DiskTemp int `json:"disk_temp"` // °C
+	LoadDays int `json:"load_days"` // the processor or the memory reaches its limit within so many days
 }
+
+// LimitSet is the limits of all the machines, and those of the machines
+// that have their own, by reference.
+type LimitSet struct {
+	All Limits
+	Own map[string]Limits
+}
+
+// For gives the limits of a machine.
+func (s LimitSet) For(ref string) Limits {
+	if l, ok := s.Own[ref]; ok {
+		return l
+	}
+	return s.All
+}
+
+func (s LimitSet) equal(o LimitSet) bool { return s.All == o.All && maps.Equal(s.Own, o.Own) }
 
 // Bounds of the limits other than zero.
 const (
@@ -53,12 +79,13 @@ const (
 	MinTemp, MaxTemp         = 30, 110
 )
 
-var DefaultLimits = Limits{CPU: 90, Memory: 90, Disk: 90, FullDays: 30, CPUTemp: 90, DiskTemp: 70}
+var DefaultLimits = Limits{CPU: 90, Memory: 90, Disk: 90, FullDays: 30, CPUTemp: 90, DiskTemp: 70, LoadDays: 30}
 
 func (l Limits) Valid() bool {
 	in := func(v, low, high int) bool { return v == 0 || v >= low && v <= high }
 	return in(l.CPU, MinLimit, MaxLimit) && in(l.Memory, MinLimit, MaxLimit) && in(l.Disk, MinLimit, MaxLimit) &&
-		in(l.FullDays, MinFullDays, MaxFullDays) && in(l.CPUTemp, MinTemp, MaxTemp) && in(l.DiskTemp, MinTemp, MaxTemp)
+		in(l.FullDays, MinFullDays, MaxFullDays) && in(l.CPUTemp, MinTemp, MaxTemp) && in(l.DiskTemp, MinTemp, MaxTemp) &&
+		in(l.LoadDays, MinFullDays, MaxFullDays)
 }
 
 // Of gives the limit behind a kind of warning.
@@ -76,6 +103,8 @@ func (l Limits) Of(what string) int {
 		return l.CPUTemp
 	case DiskHot:
 		return l.DiskTemp
+	case CPUFull, MemoryFull:
+		return l.LoadDays
 	}
 	return 0
 }
@@ -92,9 +121,10 @@ func (l Limits) start(what string, given bool) float64 {
 	return float64(v)
 }
 
-// within is how far a full disk is announced: half as long again once it is.
-func (l Limits) within(given bool) time.Duration {
-	d := time.Duration(l.FullDays) * 24 * time.Hour
+// within is how far DiskFull, CPUFull or MemoryFull is announced: half as
+// long again once it is.
+func (l Limits) within(what string, given bool) time.Duration {
+	d := time.Duration(l.Of(what)) * 24 * time.Hour
 	if given {
 		d += d / 2
 	}
@@ -111,7 +141,9 @@ type Warning struct {
 	// Value is a percentage: the average of the last hour for the processor
 	// and the memory, the last measure for a disk.
 	Value  float64   `json:"value_pct,omitzero"`
-	FullAt time.Time `json:"full_at,omitzero"` // DiskFull only
+	FullAt time.Time `json:"full_at,omitzero"` // DiskFull, CPUFull and MemoryFull
+	// Limit is the percentage reached at FullAt.
+	Limit int `json:"limit_pct,omitzero"`
 	// Celsius is the average of the last measures, for CPUHot and DiskHot.
 	Celsius float64 `json:"value_celsius,omitzero"`
 }
@@ -125,22 +157,45 @@ type Watcher struct {
 	Store Store
 	Now   func() time.Time
 	// Limits gives the current limits. Nil: DefaultLimits.
-	Limits func() Limits
+	Limits func() LimitSet
 
 	mu       sync.Mutex
 	at       time.Time
-	used     Limits // those of the last look
+	used     LimitSet // those of the last look
 	found    []Warning
 	measured map[string]bool // references measured the last time, and "cpu_hot:" or "disk_hot:" before those whose temperature is
 	trendAt  time.Time
-	fullAt   map[string]time.Time
+	forecast map[string]Forecast // by Key
+}
+
+// Forecast is when something reaches its limit at the present pace, within a
+// year.
+type Forecast struct {
+	What  string // DiskFull, CPUFull or MemoryFull
+	At    time.Time
+	Limit int     // percent
+	Now   float64 // percent: the last measure of a disk, the average of a week otherwise
+}
+
+// Forecasts gives what is known of a machine, soon or not. Call it after
+// Warnings.
+func (w *Watcher) Forecasts(ref string) []Forecast {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var out []Forecast
+	for _, what := range []string{CPUFull, MemoryFull, DiskFull} {
+		if f, ok := w.forecast[what+":"+ref]; ok {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // Warnings gives what was found a moment ago, or looks again.
 func (w *Watcher) Warnings(ctx context.Context) ([]Warning, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if d := w.Now().Sub(w.at); d < 0 || d >= Every || w.used != w.limits() {
+	if d := w.Now().Sub(w.at); d < 0 || d >= Every || !w.used.equal(w.limits()) {
 		if err := w.look(ctx); err != nil {
 			return nil, err
 		}
@@ -159,23 +214,24 @@ func (w *Watcher) Look(ctx context.Context) (found []Warning, measured map[strin
 	return slices.Clone(w.found), w.measured, nil
 }
 
-func (w *Watcher) limits() Limits {
+func (w *Watcher) limits() LimitSet {
 	if w.Limits == nil {
-		return DefaultLimits
+		return LimitSet{All: DefaultLimits}
 	}
 	return w.Limits()
 }
 
 func (w *Watcher) look(ctx context.Context) error {
-	now, limits := w.Now(), w.limits()
+	now, set := w.Now(), w.limits()
 	list, err := w.Store.UsageNow(ctx, now.Add(-maxGap))
 	if err != nil {
 		return err
 	}
-	trends := w.fullAt
-	fresh := now.Sub(w.trendAt) >= time.Hour || now.Before(w.trendAt)
+	trends := w.forecast
+	// The limits are part of a forecast.
+	fresh := now.Sub(w.trendAt) >= time.Hour || now.Before(w.trendAt) || !w.used.equal(set)
 	if fresh {
-		trends = map[string]time.Time{}
+		trends = map[string]Forecast{}
 	}
 	before := map[string]bool{}
 	for _, x := range w.found {
@@ -186,6 +242,7 @@ func (w *Watcher) look(ctx context.Context) error {
 	for _, x := range list {
 		ref := x.Ref.String()
 		measured[ref] = true
+		limits := set.For(ref)
 		warn := Warning{Ref: x.Ref, Kind: x.Kind, Name: x.Name, Host: x.Host}
 		limit := func(what string) float64 { return limits.start(what, before[what+":"+ref]) }
 
@@ -236,32 +293,43 @@ func (w *Watcher) look(ctx context.Context) error {
 			}
 		}
 
-		if x.Disk == nil {
-			continue
-		}
 		if over(x.Disk, limit(DiskHigh)) {
 			warn.What, warn.Value = DiskHigh, *x.Disk
 			found = append(found, warn)
 		}
-		if fresh && *x.Disk >= fullFrom {
-			points, err := w.Store.UsageHistory(ctx, ref, now.AddDate(0, 0, -trendDays), true)
+		if fresh {
+			own := x
+			own.Memory = memory
+			if x.Kind == core.UsageServer { // its load follows the players
+				own.CPU = nil
+			}
+			list, err := w.foresee(ctx, own, limits, now)
 			if err != nil {
 				return err
 			}
-			if at, ok := fullAt(points, *x.Disk, now); ok {
-				trends[ref] = at
+			for _, f := range list {
+				trends[f.What+":"+ref] = f
 			}
 		}
-		if at, ok := trends[ref]; ok && *x.Disk >= fullFrom && limits.FullDays > 0 && at.Sub(now) <= limits.within(before[DiskFull+":"+ref]) {
-			warn.What, warn.Value, warn.FullAt = DiskFull, *x.Disk, at
-			found = append(found, warn)
+		for _, what := range []string{CPUFull, MemoryFull, DiskFull} {
+			key := what + ":" + ref
+			f, ok := trends[key]
+			if !ok || limits.Of(what) == 0 || f.At.Sub(now) > limits.within(what, before[key]) || what == DiskFull && !over(x.Disk, fullFrom) {
+				continue
+			}
+			soon := warn
+			soon.What, soon.Value, soon.FullAt, soon.Limit = what, f.Now, f.At, f.Limit
+			if what == DiskFull {
+				soon.Value = *x.Disk
+			}
+			found = append(found, soon)
 		}
 	}
 	slices.SortStableFunc(found, func(a, b Warning) int { return strings.Compare(a.Name, b.Name) })
 	if fresh {
-		w.trendAt, w.fullAt = now, trends
+		w.trendAt, w.forecast = now, trends
 	}
-	w.at, w.used, w.found, w.measured = now, limits, found, measured
+	w.at, w.used, w.found, w.measured = now, set, found, measured
 	return nil
 }
 
@@ -284,20 +352,66 @@ func (w *Watcher) lastHour(ctx context.Context, ref string, now time.Time) (cpu,
 	return cpu, memory, nil
 }
 
-// fullAt says when a disk will be full at the pace of its daily averages.
-// The pace is the median of the slopes between every two days, which one
-// clean-up or one large copy does not change.
-func fullAt(points []Point, last float64, now time.Time) (time.Time, bool) {
-	type day struct{ x, y float64 }
-	var days []day
-	for _, p := range Reduce(points, now.AddDate(0, 0, -trendDays), 24*time.Hour) {
-		if p.Disk != nil {
-			days = append(days, day{float64(p.At.Unix()) / 86400, p.Disk.Avg})
+// foresee looks for what reaches its limit within a year at its present pace.
+func (w *Watcher) foresee(ctx context.Context, x Sample, l Limits, now time.Time) ([]Forecast, error) {
+	disk := over(x.Disk, fullFrom)
+	if !disk && x.CPU == nil && x.Memory == nil {
+		return nil, nil
+	}
+	points, err := w.Store.UsageHistory(ctx, x.Ref.String(), now.AddDate(0, 0, -loadDays), true)
+	if err != nil {
+		return nil, err
+	}
+	var out []Forecast
+	days := func(n int, of func(Point) *Value) []day {
+		var out []day
+		for _, p := range Reduce(points, now.AddDate(0, 0, -n), 24*time.Hour) {
+			if v := of(p); v != nil {
+				out = append(out, day{float64(p.At.Unix()) / 86400, v.Avg})
+			}
+		}
+		return out
+	}
+	add := func(what string, last, limit, pace float64) {
+		if left := math.Max(limit-last, 0); pace > 0 && left/pace <= 365 {
+			out = append(out, Forecast{What: what, At: now.Add(time.Duration(left / pace * float64(24*time.Hour))), Limit: int(limit), Now: last})
 		}
 	}
-	if len(days) < trendMin {
-		return time.Time{}, false
+	for _, v := range []struct {
+		what  string
+		on    bool
+		limit int
+		of    func(Point) *Value
+	}{{CPUFull, x.CPU != nil, l.CPU, func(p Point) *Value { return p.CPU }}, {MemoryFull, x.Memory != nil, l.Memory, func(p Point) *Value { return p.Memory }}} {
+		list := days(loadDays, v.of)
+		if !v.on || len(list) < loadMin {
+			continue
+		}
+		week := 0.0
+		for _, d := range list[len(list)-7:] {
+			week += d.y / 7
+		}
+		limit := float64(cmp.Or(v.limit, DefaultLimits.Of(CPUHigh)))
+		// One already at its limit has its own warning. A load that only
+		// sways goes down between as many days as it goes up.
+		if low, pace := paces(list); week >= loadFrom && week < limit && low > 0 {
+			add(v.what, week, limit, pace)
+		}
 	}
+	if list := days(trendDays, func(p Point) *Value { return p.Disk }); disk && len(list) >= trendMin {
+		_, pace := paces(list)
+		add(DiskFull, *x.Disk, 100, pace)
+	}
+	return out, nil
+}
+
+// day is a daily average; x counts days.
+type day struct{ x, y float64 }
+
+// paces gives the first quarter and the median of the slopes between every
+// two days, in points per day. One clean-up or one large copy does not change
+// the median.
+func paces(days []day) (low, median float64) {
 	var slopes []float64
 	for i, a := range days {
 		for _, b := range days[i+1:] {
@@ -306,10 +420,5 @@ func fullAt(points []Point, last float64, now time.Time) (time.Time, bool) {
 	}
 	slices.Sort(slopes)
 	n := len(slopes)
-	pace := (slopes[(n-1)/2] + slopes[n/2]) / 2
-	left := math.Max(100-last, 0)
-	if pace <= 0 || left/pace > 365 {
-		return time.Time{}, false
-	}
-	return now.Add(time.Duration(left / pace * float64(24*time.Hour))), true
+	return slopes[n/4], (slopes[(n-1)/2] + slopes[n/2]) / 2
 }

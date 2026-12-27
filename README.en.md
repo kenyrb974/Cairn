@@ -149,7 +149,8 @@ you force). **Contributions** lists the revenue to declare to URSSAF for each pe
 
 In the console, **Cash flow** estimates the balance of your accounts over the next 3, 6 or 12 months, and **Checks** lists what does not add up
 between services, invoices and payments. **Cancellations** shows which services stop, when and in which offers, and **Simulation** tries a new price or a
-promotion without changing anything. Four other pages follow who pays, when and with what: **To pay** (URSSAF and CFE deadlines computed from the `dues`
+promotion without changing anything. **By machine** compares what each machine brings in and costs, and **Coming needs** says when room will run out and how many
+machines to order. Four other pages follow who pays, when and with what: **To pay** (URSSAF and CFE deadlines computed from the `dues`
 section of `finance.json`, supplier bills, one-off or repeating), **Unpaid by customers** (pending invoices of ClientXCMS and WHMCS, and
 expected payments entered by hand), **Payments made and received** (by method and by card or account) and **Bank** (Shine OFX and Vivid Business CAMT.053 statements,
 compared with the ledger).

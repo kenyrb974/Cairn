@@ -86,6 +86,7 @@ func TestAPIEveryRoute(t *testing.T) {
 		"/api/v1/dns/records?proxied=yes":            1,
 		"/api/v1/hostnames?via=tunnel":               5,
 		"/api/v1/hostnames?owner=linked":             4,
+		"/api/v1/finance/machines":                   4,
 		"/api/v1/finance/ledger?kind=purchase":       12,
 		"/api/v1/audit?step=done":                    1,
 		"/api/v1/finance/ledger?per_page=10&page=23": 8,

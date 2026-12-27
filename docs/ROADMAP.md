@@ -26,6 +26,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 7 undecies | Centre d'incidents et SLA | Pannes non déclarées, chronologie, clients touchés, bilan ; engagements, exclusions, rapports ([STATUS.md](STATUS.md), [SLA.md](SLA.md)) | Le temps non mesuré n'est jamais compté comme disponible | Testé |
 | 7 duodecies | Trésorerie et contrôles de facturation | Solde attendu mois par mois, version prudente, incohérences entre services, factures et paiements ([FINANCE.md](FINANCE.md)) | Aucune somme inventée : ce qui n'est pas connu est annoncé | Testé |
 | 7 terdecies | Résiliations et simulation des prix | Quand, comment et dans quelles offres les services s'arrêtent ; essai d'un prix ou d'une promotion sur une offre ([FINANCE.md](FINANCE.md)) | Rien d'enregistré, réaction des clients jamais devinée | Testé |
+| 7 quaterdecies | Rentabilité par machine et besoins en matériel | Revenu, coût et clients à ajouter par machine ([FINANCE.md](FINANCE.md)) ; date où la place manque et machines à commander ([PERFORMANCES.md](PERFORMANCES.md)) | Rythme mesuré, jamais supposé | Testé |
 | 8 | B3. Sauvegarde de Cairn | Archive chiffrée (base, clés, fichiers, extensions), page de la console, tâche de nuit, restauration en ligne de commande ([RESTORE.md](RESTORE.md)) | Une restauration complète testée | Testé |
 | 8 bis | Assistant IA | Explication d'une panne ou d'un journal, en lecture seule, texte masqué et relu avant l'envoi ([ASSISTANT.md](ASSISTANT.md)) | Rien ne part sans confirmation ; essai sur un vrai modèle | Testé (fournisseur simulé) |
 | 9 | F1. Supervision | Métriques Prometheus, historique, seuils | | À faire |
@@ -44,7 +45,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P0 | Alertes, assistant IA, tickets Discord et pages d'extension de l'espace client essayés en vrai | Une clé ou un jeton de test |
 | P0 | Première version officielle, avec SBOM et binaires signés | Les lignes au-dessus |
 | **P1. Supervision** | Mesures de Proxmox VE et des serveurs de Pterodactyl et Pelican : fait, à essayer sur de vrais systèmes | Un accès de test |
-| P1 | Agent léger et facultatif, pour ce qu'aucune API ne donne ([AGENT.md](AGENT.md)) : fait pour Linux, essayé avec systemd ; températures et ZFS testés seulement avec de fausses valeurs. Reste SMART hors Proxmox, Windows, consommation électrique, iLO, IPMI, SNMP | Une machine physique de test |
+| P1 | Agent léger et facultatif, pour ce qu'aucune API ne donne ([AGENT.md](AGENT.md)) : fait pour Linux, essayé avec systemd ; températures et ZFS testés seulement avec de fausses valeurs. Pools ZFS, RAID Linux et santé SMART hors Proxmox : fait, avec de fausses valeurs. Seuils par machine et prévision du processeur et de la mémoire : fait ([PERFORMANCES.md](PERFORMANCES.md)). Reste Windows, consommation électrique, iLO, IPMI, SNMP | Une machine physique de test |
 | P1 | Espace client : lien vers le panel, sessions gardées au redémarrage, double authentification et e-mails : fait, essayé avec un serveur d'envoi jetable sans TLS sur la même machine. Reste la réception dans de vraies boîtes | Un compte d'envoi |
 | P1 | Déconnexion demandée par le fournisseur d'identité (OpenID Connect), équipe et clients : fait et essayé sur un vrai Keycloak | |
 | **P2. Extensions et distributions** | Actions proposées par une extension et approuvées par une personne : fait pour suspendre, réactiver et redémarrer | |
@@ -87,6 +88,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 - Fait : tickets ClientXCMS listés au titulaire, avec un lien pour répondre (D104). Relancer `deploy/mongo-portal.js` avant de l'activer. Essayé avec un faux ClientXCMS seulement.
 - Fait : connexion externe des clients qui suit le fournisseur : nom et adresse, groupe demandé, nouvelle vérification après quelques heures (D105). Essayé sur un vrai Keycloak ; Microsoft et Google : jamais essayés.
 - Fait : sauvegarde gardée sur S3 ou dans un dossier, remise sur un serveur par l'équipe ou à la demande d'un client (D106). Essayé avec un stockage Garage, un dossier et un vrai Pterodactyl jetable. Google Drive et archives chiffrées : pas pris en charge.
+- Fait : joueurs connectés, comptés par Cairn sur les serveurs de jeux et montrés au client si l'hébergeur le veut (D107). Essayé avec un vrai Counter-Strike 1.6, Minestom (Minecraft Java) et Dragonfly (Bedrock, deux joueurs connectés). Réponse d'un vrai FXServer (FiveM) lue pendant son démarrage, faute de clé de licence. Autres jeux Steam : tests automatiques seulement.
 - Fait : conditions pour céder un service, et vérifications montrées à l'équipe avant de l'appliquer.
 - Fait avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), contrat v1.
 

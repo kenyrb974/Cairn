@@ -168,6 +168,8 @@ var english = map[string]string{
 	"Mémoire et disque":         "Memory and disk",
 	"Réseau":                    "Network",
 	"Moyenne":                   "Average",
+	"Joueurs":                   "Players",
+	"Joueurs connectés":         "Players online",
 	"Pic":                       "Peak",
 	"Reçu":                      "Received",
 	"Envoyé":                    "Sent",

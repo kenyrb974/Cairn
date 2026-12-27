@@ -4,6 +4,7 @@ import (
 	"html"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -72,6 +73,15 @@ func TestNeeds(t *testing.T) {
 		if !strings.Contains(strings.ReplaceAll(html.UnescapeString(body), "\u00a0", " "), w) {
 			t.Errorf("missing %q", w)
 		}
+	}
+	if strings.Contains(body, "Ce que disent les mesures") {
+		t.Error("measures out of nowhere")
+	}
+	demoUsage(t, st, demoNow)
+	s.watcher = nil
+	s.watchOnce = sync.Once{} // looks again
+	if _, body := get(t, h, needsPath); !strings.Contains(body, "Ce que disent les mesures") || !strings.Contains(body, "pve1") {
+		t.Error("the forecasts of the measures are missing")
 	}
 	for _, q := range []string{"reserve=90", "reserve=x", "delai=-1"} {
 		if res, body := get(t, h, needsPath+"?"+q); res.StatusCode != http.StatusBadRequest || !strings.Contains(body, "nombres entiers") {

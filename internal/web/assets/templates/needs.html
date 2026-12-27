@@ -1,8 +1,20 @@
+{{define "loads"}}{{if .}}
+<section class="card flush">
+  <header class="card-head"><h2>Ce que disent les mesures</h2><span class="muted small">Machines qui atteindront leur seuil au rythme des dernières semaines, vendu ou non</span></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Machine</th><th>Ressource</th><th class="num">Aujourd'hui</th><th class="num">Seuil</th><th>À sa limite vers le</th></tr></thead>
+    <tbody>{{range .}}<tr><td><a class="strong" href="{{.URL}}">{{print .Name}}</a></td><td>{{.What}}</td><td class="num">{{.Now}}</td><td class="num">{{.Limit}}</td><td class="nowrap">{{date .At}}</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+</section>
+{{end}}{{end}}
 {{define "content"}}
 {{$d := .Data}}
 {{template "refresh" .}}
 {{if $d.None}}
 <div class="card empty">{{icon "cpu"}}<p>Aucun panel ne dit ce qui est vendu sur ses nodes.</p><p class="muted small">Branche Pterodactyl ou Pelican, ou actualise l'inventaire.</p></div>
+{{template "loads" $d.Loads}}
 {{else}}
 {{template "formError" $d.Error}}
 <form class="filters" method="get" action="/infra/besoins">
@@ -55,6 +67,7 @@
   {{template "trend" (dict "C" $d.Chart "Label" "Mémoire vendue, semaine après semaine")}}
 </section>
 {{end}}
+{{template "loads" $d.Loads}}
 {{if $d.Closed}}<p class="hint">Un node en maintenance ne reçoit plus de serveur : sa place libre n'est pas comptée.</p>{{end}}
 {{if $d.Unknown}}<p class="hint">Un panel ne dit pas ce qui est vendu sur un de ses nodes : il manque ici.</p>{{end}}
 <p class="hint">{{icon "clock"}}<span>Une estimation, pas une promesse : le rythme est celui des 26 dernières semaines, sans compter les à-coups. « Vendu » additionne les limites données aux serveurs dans le panel.</span></p>

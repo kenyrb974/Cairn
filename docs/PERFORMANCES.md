@@ -30,6 +30,20 @@ Pour les températures, tous les disques, ou une machine sans Proxmox VE, instal
   au plus 100 par minute, et mesure 180 serveurs à chaque passage. Au-delà, il les prend à tour de rôle : jusqu'à 360 serveurs, chacun est mesuré
   toutes les 10 minutes ; avec plus, des courbes auront des trous. Un node qui ne répond pas est laissé de côté jusqu'au passage suivant.
 
+## Joueurs connectés
+
+Désactivé au départ : coche « Compter les joueurs des serveurs de jeux » en bas de la page Performances. Une seconde case montre ce nombre aux
+clients, pour leurs propres serveurs.
+
+- Toutes les 5 minutes, Cairn pose aux serveurs de tes panels la question d'une liste de serveurs publique. Rien à installer, aucun compte.
+- Reconnus : Minecraft Java (1.7 et plus) et Bedrock, FiveM, RedM, et les jeux Steam qui répondent à la requête « A2S » (Counter-Strike,
+  Garry's Mod, Rust…). Cairn trouve seul lequel, sur les quatre premiers ports du serveur.
+- Un serveur éteint, un autre jeu ou un nombre caché par son propriétaire : aucune mesure, jamais un zéro. Cairn réessaie après 5 minutes, puis de
+  moins en moins souvent, jusqu'à une fois par heure : un serveur rallumé peut donc apparaître avec une heure de retard.
+- La machine de Cairn doit pouvoir joindre les ports de jeu (TCP et UDP). Une adresse `127.0.0.1` n'est jamais interrogée.
+- Le nombre est celui que le serveur annonce : son propriétaire peut le fausser. Cairn ne garde aucun nom de joueur. Sur les jeux Steam, les bots sont retirés.
+- Les serveurs apportés par une extension ne sont pas interrogés.
+
 ## Combien de temps
 
 Chaque mesure est gardée 8 jours. La moyenne et le pic de chaque heure le sont 400 jours. MongoDB efface le reste seul.
@@ -45,17 +59,22 @@ Si Cairn est arrêté, rien n'est mesuré : le graphique montre un trou.
 | Disque presque plein | 90 % | sous 85 % |
 | Processeur trop chaud, avec l'agent | 90 °C en moyenne sur un quart d'heure | sous 85 °C |
 | Disque trop chaud, avec l'agent | 70 °C en moyenne sur un quart d'heure | sous 65 °C |
+| Processeur ou mémoire bientôt au seuil | au rythme des quatre dernières semaines, le seuil est atteint dans 30 jours | dans plus de 45 jours |
 | Disque bientôt plein | rempli à 60 % ou plus, et plein dans 30 jours à son rythme | plein dans plus de 45 jours, ou sous 60 % |
 
 - Ce sont les valeurs de départ. Un administrateur les change dans **Réglages > Alertes > Machines à surveiller** ; un champ vide arrête cette surveillance.
   La fin suit le seuil : 5 points plus bas, ou la moitié de jours en plus. Un retour à une version plus ancienne ignore ces choix et reprend le tableau.
+- **Seuils d'une seule machine** : en bas de sa page, un administrateur lui donne les siens. Elle ne suit alors plus les seuils communs, jusqu'à
+  « Reprendre les seuils communs ». Ces machines sont listées dans **Réglages > Alertes**.
+- La prévision du processeur et de la mémoire compare les moyennes de chaque jour sur quatre semaines, et en demande deux. Elle se tait sous 40 % de moyenne
+  sur la semaine, et quand la charge monte et descend sans vraie tendance. Une prévision plus lointaine, jusqu'à un an, se lit sur la page de la machine sans rien envoyer.
 - Ces machines sont en haut de la page, et partent sur les canaux d'alerte qui reçoivent « Machine saturée ou disque bientôt plein »
   (événement `capacity`). Un canal sans choix d'événements les reçoit.
 - Le rythme d'un disque vient de ses 14 derniers jours et demande au moins 5 jours de mesures. C'est la médiane des écarts entre les jours :
   un nettoyage ou une grosse copie isolée ne la change pas. C'est une estimation, pas une promesse.
 - Un serveur de panel saturé le dit sur sa page et dans l'API, mais n'envoie pas d'alerte : utiliser tout ce qu'on a acheté n'est pas une panne.
   Sa mémoire n'est pas prise en compte, car un serveur Java prend dès le départ tout ce qu'on lui donne.
-- La mémoire d'une VM n'alerte jamais : Proxmox y compte souvent le cache du système, qui se libère au besoin.
+- La mémoire d'une VM n'alerte jamais, prévision comprise : Proxmox y compte souvent le cache du système, qui se libère au besoin.
 - Une machine qui ne répond plus n'est pas annoncée comme revenue à la normale.
 - Au redémarrage de Cairn, un problème encore présent est annoncé de nouveau.
 
@@ -71,9 +90,22 @@ un SSD usé à 90 % ou plus donne `D17`.
 - Derrière une carte RAID, Proxmox voit souvent le volume et pas les disques : leur santé est alors inconnue.
 - Si Proxmox refuse ou ne répond pas à temps, les deux règles sont marquées « non évaluées » et le reste de l'inventaire est lu.
 
+## Besoins à venir
+
+**Machines et place › Besoins à venir** dit quand il n'y aura plus de place à vendre, et combien de machines commander.
+
+- Cairn garde un relevé par semaine et par node de la mémoire et du disque vendus dans le panel (`room_marks`), repris au premier
+  lancement des inventaires encore gardés. Il en faut quatre pour prévoir.
+- Le rythme est la médiane des pentes entre les 26 dernières semaines : un gros client ou un ménage ne le fausse pas.
+- Tu choisis la période (3, 6 ou 12 mois), la place à garder libre (10 % par défaut), le délai pour avoir une machine (14 jours par défaut)
+  et une de tes machines comme modèle. Son coût s'affiche avec la permission `finance`.
+- Un node en maintenance ne compte pas dans la place libre. Un serveur sans limite n'est pas compté dans ce qui est vendu.
+- « Ce que disent les mesures » reprend les prévisions de processeur, de mémoire et de disque décrites plus haut : une machine peut manquer de
+  processeur bien avant d'être vendue en entier.
+
 ## API
 
-Droit `infra` : `GET /api/v1/usage` (dernière mesure de chaque machine, avec `warnings` pour celles à surveiller) et `GET /api/v1/usage/{ref}?period=24h|7d|30d|1y`.
+Droit `infra` : `GET /api/v1/usage` (dernière mesure de chaque machine, avec `warnings` pour celles à surveiller) et `GET /api/v1/usage/{ref}?period=24h|7d|30d|1y`. Les joueurs sont dans `players` et `players_max`.
 
 ## Pour les clients
 
@@ -81,6 +113,5 @@ Un client voit les mesures de ses propres serveurs dans son espace : [PORTAL.md]
 
 ## Limites
 
-- Essayé avec de faux serveurs Proxmox et Pterodactyl, qui répondent comme la documentation et le code de ces outils. Pas encore avec de vrais.
-- Les seuils sont les mêmes pour toutes les machines.
+- Essayé avec un vrai Pterodactyl jetable. Proxmox : seulement avec un faux serveur, qui répond comme sa documentation.
 - Températures : Proxmox ne les donne pas, il faut l'agent.

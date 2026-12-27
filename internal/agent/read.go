@@ -71,7 +71,7 @@ func (r *Reader) Read() Report {
 		out.Uptime = int64(v)
 	}
 	out.MemUsed, out.MemTotal = r.memory()
-	out.Sensors = r.sensors()
+	out.Sensors, out.Pools, out.Drives = r.sensors(), r.pools(), r.drives()
 	out.Disks = r.disksInTime(5 * time.Second)
 
 	c := r.counters()
@@ -243,6 +243,38 @@ func (r *Reader) readDisks() []Disk {
 		return cmp.Compare(b.Total, a.Total)
 	})
 	return out[:min(len(out), maxDisks)]
+}
+
+// raidStates are those of a RAID that works; "broken" means it does not. The
+// others are those of one that is stopped.
+var raidStates = []string{"clean", "active", "active-idle", "readonly", "read-auto", "write-pending"}
+
+// pools asks the kernel how the ZFS pools and the software RAID are, which
+// needs no right and never waits for a disk. ZFS says it since its version 0.8.
+func (r *Reader) pools() []Pool {
+	var out []Pool
+	for _, p := range r.glob("/proc/spl/kstat/zfs/*/state") {
+		if state := r.file(p); state != "" && len(out) < maxPools {
+			out = append(out, Pool{Kind: PoolZFS, Name: filepath.Base(filepath.Dir(p)), State: state})
+		}
+	}
+	for _, p := range r.glob("/sys/block/md*/md/array_state") {
+		dir := filepath.Dir(p)
+		state, missing := r.file(p), r.file(dir+"/degraded") // no such file for a RAID that cannot lose a disk
+		x := Pool{Kind: PoolRAID, Name: filepath.Base(filepath.Dir(dir)), State: PoolOnline}
+		switch {
+		case state == "broken":
+			x.State = PoolFaulted
+		case !slices.Contains(raidStates, state):
+			continue
+		case missing != "" && missing != "0":
+			x.State = PoolDegraded
+		}
+		if len(out) < maxPools {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // unescape reads the \040 of /proc/mounts.

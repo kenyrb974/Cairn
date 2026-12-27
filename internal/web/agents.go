@@ -128,12 +128,91 @@ func agentDiskRef(machine core.SourceRef, mount string) core.SourceRef {
 // silentWhat starts the key of the alert about an agent that went silent.
 const silentWhat = "silent"
 
+// healthWhat starts the key of the alert about a disk, a ZFS pool or a RAID:
+// the agent and healthRow.Key follow.
+const healthWhat = "health"
+
+// wornAt is the wear of an SSD that asks for a new one, as in rule D17.
+const wornAt = 90
+
+// healthRow is what an agent says of the health of one thing.
+type healthRow struct {
+	Of          string // what it is, the same whatever its state
+	Key         string // Of, and the state when each is an alert of its own
+	Label, Name string
+	State, Tone string
+	Alert       string // what to tell, "" when there is nothing to tell
+	Healthy     bool   // neither to tell nor in between
+}
+
+func healthOf(a store.Agent) []healthRow {
+	var out []healthRow
+	for _, p := range a.Report.Pools {
+		x := healthRow{Of: p.Kind + ":" + p.Name, Label: "ZFS", Name: p.Name, Healthy: p.State == agent.PoolOnline}
+		if p.Kind == agent.PoolRAID {
+			x.Label = "RAID"
+		}
+		switch p.State {
+		case agent.PoolOnline:
+			x.State, x.Tone = "en bon état", "ok"
+		case agent.PoolMoving:
+			x.State, x.Tone = "en cours de montage ou de retrait", "info"
+		case agent.PoolDegraded:
+			x.State, x.Tone = "dégradé, un disque manque ou est en panne", "warn"
+		default:
+			x.State, x.Tone = "hors service", "bad"
+		}
+		x.Key = x.Of
+		if p.Failing() {
+			x.Key += ":" + p.State
+			x.Alert = fmt.Sprintf("%s : %s %s %s (%s)", a.Name, x.Label, p.Name, x.State, p.State)
+		}
+		out = append(out, x)
+	}
+	// Cairn reads the disks of a Proxmox host by itself, and has rules for
+	// them (D16, D17).
+	known := a.Machine.System == "proxmox" && a.Kind == core.UsageNode
+	for _, d := range a.Report.Drives {
+		x := healthRow{Of: "drive:" + d.Name, Label: "Disque", Name: strings.TrimSpace(d.Name + " " + d.Model), State: "en bon état", Tone: "ok"}
+		x.Key = x.Of
+		switch {
+		case d.Failing:
+			x.State, x.Tone, x.Key = "s'annonce en panne", "bad", x.Of+":failing"
+		case d.Wear != nil && *d.Wear >= wornAt:
+			x.State, x.Tone, x.Key = "usé, à remplacer bientôt", "warn", x.Of+":worn"
+		default:
+			x.Healthy = true
+		}
+		if !x.Healthy && !known {
+			x.Alert = fmt.Sprintf("%s : disque %s %s", a.Name, x.Name, x.State)
+		}
+		out = append(out, x)
+	}
+	return out
+}
+
+// healthOver says whether what was told of an agent is over, and whether to
+// say so. One removed or replaced by nothing is dropped without a word.
+func healthOver(a store.Agent, key string, now time.Time) (over, tell bool) {
+	if now.Sub(a.SeenAt) > agent.Fresh {
+		return false, false // nothing is known of the present
+	}
+	of := key[:max(0, strings.LastIndex(key, ":"))]
+	for _, x := range healthOf(a) {
+		if of == x.Of {
+			// In another bad state, that one is told instead.
+			return x.Healthy || x.Alert != "" && x.Key != key, x.Healthy
+		}
+	}
+	return true, false
+}
+
 func silentSince(a store.Agent, now time.Time) bool {
 	return !a.SeenAt.IsZero() && now.Sub(a.SeenAt) > agent.Silent
 }
 
-// agentAlerts adds the silent agents to what AlertUsage reports, and gives
-// the active ones. ok is false when they could not be read: nothing can then
+// agentAlerts adds the silent agents and what they say is failing to what
+// AlertUsage reports, and gives the active ones. ok is false when they could not be read: nothing can then
 // be said of them.
 func (s *Server) agentAlerts(ctx context.Context, current map[string]string) (active map[string]store.Agent, ok bool) {
 	active = map[string]store.Agent{}
@@ -154,6 +233,13 @@ func (s *Server) agentAlerts(ctx context.Context, current map[string]string) (ac
 	}
 	for _, a := range list {
 		active[a.ID] = a
+		if now.Sub(a.SeenAt) <= agent.Fresh {
+			for _, x := range healthOf(a) {
+				if x.Alert != "" {
+					current[healthWhat+":"+a.ID+":"+x.Key] = x.Alert
+				}
+			}
+		}
 		// While Cairn was stopped, no agent could report.
 		if silentSince(a, now) && now.Sub(s.listening) > agent.Silent {
 			current[silentWhat+":"+a.ID] = fmt.Sprintf("%s : l'agent ne répond plus depuis le %s, la machine est peut-être arrêtée", a.Name, s.fmtTime(a.SeenAt, "02/01 à 15:04"))
@@ -170,6 +256,7 @@ type agentRow struct {
 	Waiting           bool // nothing came yet
 	CPUTemp, DiskTemp *float64
 	Old               bool // not the version of the console
+	Health            []healthRow
 }
 
 type agentGroup struct {
@@ -210,6 +297,7 @@ func (s *Server) agentsView(r *http.Request, ix *index, problem string) (agentsD
 		case silentSince(a, s.Now()):
 			row.State, row.Tone = "Ne répond plus", "bad"
 		}
+		row.Health = healthOf(a)
 		d.Agents = append(d.Agents, row)
 	}
 	for _, g := range agentTargets(ix) {
