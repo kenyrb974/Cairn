@@ -501,7 +501,7 @@ func financeRefund(fs *flag.FlagSet) func(Env) error {
 			return err
 		}
 		defer st.Close(ctx)
-		all, err := l.Store.Entries(ctx, finance.EntryFilter{})
+		all, err := finance.StoredEntries(ctx, l.Store)
 		if err != nil {
 			return err
 		}
@@ -561,7 +561,7 @@ func financeVerify(fs *flag.FlagSet) func(Env) error {
 			return err
 		}
 		defer st.Close(ctx)
-		all, err := l.Store.Entries(ctx, finance.EntryFilter{})
+		all, err := finance.StoredEntries(ctx, l.Store)
 		if err != nil {
 			return err
 		}

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -97,6 +98,16 @@ func TestUpgradeFromV010(t *testing.T) {
 			}
 		}
 	}
+	// The pages share the inventory kept in memory: none may change it.
+	inventory := func() string {
+		inv, err := st.LatestInventory(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(inv)
+		return string(raw)
+	}
+	before := inventory()
 	add(home)
 	if code != http.StatusOK || len(queue) < 20 {
 		t.Fatalf("sign-in with the password of v0.1.0: %d, %d links", code, len(queue))
@@ -112,6 +123,9 @@ func TestUpgradeFromV010(t *testing.T) {
 			t.Errorf("%s: %d", p, code)
 		}
 		add(body)
+	}
+	if inventory() != before {
+		t.Error("a page changed the inventory that all of them share")
 	}
 	if visited < 100 {
 		t.Errorf("only %d pages", visited)

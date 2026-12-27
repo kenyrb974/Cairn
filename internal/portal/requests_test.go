@@ -84,6 +84,31 @@ func TestRequests(t *testing.T) {
 		t.Errorf("cancelled by a collaborator: %d", code)
 	}
 
+	// By SFTP: checked here, reached by the staff only.
+	sftp := func(key, value string) url.Values {
+		f := cloned(form)
+		f.Set("address", "sftp://me@files.example.net:2022")
+		f.Set("key", "s3cr.t")
+		if key != "" {
+			f.Set(key, value)
+		}
+		return f
+	}
+	for _, f := range []url.Values{sftp("address", "sftp://files.example.net"), sftp("address", "sftp://me:s3cr.t@files.example.net"), sftp("key", ""),
+		sftp("ssh_key", "s3cr.t"), sftp("host_key", "MD5:00"), sftp("folder", strings.Repeat("a", 501))} {
+		if code, body, _ := alice.post("/demandes", f); code != 422 || strings.Contains(body, "s3cr.t") {
+			t.Errorf("%v: %d", f, code)
+		}
+	}
+	alice.post("/demandes", sftp("folder", "srv/mc"))
+	if list, _ := b.st.RequestsOfCustomer(ctx, customer); len(list) != 2 || list[1].From != "SFTP · files.example.net:2022" {
+		t.Errorf("%+v", list)
+	} else if raw, err := b.srv.Box.Open(list[1].Access, list[1].AccessContext()); err != nil || !strings.Contains(raw, "s3cr.t") || !strings.Contains(raw, "srv/mc") {
+		t.Errorf("sealed: %v", err)
+	} else {
+		alice.post("/demandes/"+list[1].ID+"/annuler", nil)
+	}
+
 	alice.post(cancel, nil)
 	if q, _ := b.st.ClientRequest(ctx, list[0].ID); q.State != tenant.RequestCancelled || q.Access != "" {
 		t.Errorf("%+v", q)

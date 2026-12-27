@@ -56,6 +56,8 @@ type automationRow struct {
 	ID, Name    string
 	When        string
 	Conditions  []string
+	Conds       []condText
+	Any         bool
 	Channels    []string // empty: all of them
 	Runbook     string   // its title
 	RunbookGone bool     // it was deleted
@@ -81,6 +83,7 @@ type automationsData struct {
 	Rules    []automationRow
 	Hidden   int // rules about areas this account does not read
 	Groups   []triggerGroup
+	Models   []automate.Model
 	Runs     []runRow
 	Channels bool // at least one alert channel works
 	Measured bool
@@ -102,6 +105,11 @@ func (s *Server) automationStore(w http.ResponseWriter, r *http.Request) (automa
 func maySee(v *viewer, trigger string) bool {
 	t, ok := automate.TriggerByID(trigger)
 	return !ok || v.CanRead(t.Perm)
+}
+
+// maySeeRule also counts the areas of its conditions.
+func maySeeRule(v *viewer, r automate.Rule) bool {
+	return !slices.ContainsFunc(r.Perms(), func(p string) bool { return !v.CanRead(p) })
 }
 
 func (s *Server) triggerGroups(v *viewer) []triggerGroup {
@@ -145,6 +153,25 @@ func conditions(r automate.Rule, t automate.Trigger, name func(string) string) [
 	}
 	if len(r.Days) > 0 {
 		out = append(out, "Certains jours seulement")
+	}
+	return out
+}
+
+// condText is a condition in words.
+type condText struct{ Label, Value string }
+
+func condTexts(r automate.Rule) []condText {
+	var out []condText
+	for _, c := range r.Conds {
+		k, _ := automate.CondKindByID(c.Kind)
+		x := condText{Label: k.Label, Value: c.Value}
+		switch {
+		case k.Value == automate.TextValue:
+			x.Value = "« " + c.Value + " »"
+		case k.Unit != "":
+			x.Value += " " + k.Unit
+		}
+		out = append(out, x)
 	}
 	return out
 }
@@ -206,6 +233,11 @@ func (s *Server) automations(w http.ResponseWriter, r *http.Request) {
 	}
 	d := automationsData{Groups: s.triggerGroups(v), Channels: len(s.Automations.Channels()) > 0, Measured: s.Automations.Samples != nil,
 		Reads: s.Settings == nil || s.Settings.State().Tasks.SavesInventory()}
+	for _, m := range automate.Models {
+		if t, _ := automate.TriggerByID(m.Rule.Trigger); s.Automations.Offered(t) && maySeeRule(v, m.Rule) {
+			d.Models = append(d.Models, m)
+		}
+	}
 	name := func(ref string) string { return ref }
 	if inv, _, err := s.loadInventory(r.Context()); err == nil {
 		name = automate.Names(inv)
@@ -216,13 +248,13 @@ func (s *Server) automations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, x := range rules {
-		if !maySee(v, x.Trigger) {
+		if !maySeeRule(v, x) {
 			d.Hidden++
 			continue
 		}
 		t, _ := automate.TriggerByID(x.Trigger)
 		l := modeLabels[x.Mode]
-		row := automationRow{ID: x.ID, Name: x.Name, When: t.Label, Conditions: conditions(x, t, name), Channels: x.Channels,
+		row := automationRow{ID: x.ID, Name: x.Name, When: t.Label, Conditions: conditions(x, t, name), Conds: condTexts(x), Any: x.Any, Channels: x.Channels,
 			Label: l[0], Tone: l[1], Mode: x.Mode, Version: x.Version}
 		if x.Runbook != "" && books != nil {
 			row.Runbook = books[x.Runbook]
@@ -283,6 +315,9 @@ type automationFormData struct {
 	New        bool
 	Targets    []option
 	Severities []option
+	Conds      []condChoice // those of the rule, then an empty one
+	MoreConds  bool
+	condRows   int // lines wanted, empty ones included
 	Repeats    []option
 	Days       []dayChoice
 	Channels   []channelChoice
@@ -297,14 +332,52 @@ type automationFormData struct {
 	Sample     string
 }
 
+type condChoice struct {
+	Kind, Value string
+	Groups      []condGroup
+}
+
+type condGroup struct {
+	Label string
+	List  []automate.CondKind
+}
+
+// condGroups are the conditions this account may use with a trigger.
+func condGroups(v *viewer, t automate.Trigger) []condGroup {
+	var out []condGroup
+	for _, k := range automate.CondKinds {
+		if !k.Fits(t) || k.Perm != "" && !v.CanRead(k.Perm) {
+			continue
+		}
+		if len(out) == 0 || out[len(out)-1].Label != k.Group {
+			out = append(out, condGroup{Label: k.Group})
+		}
+		g := &out[len(out)-1]
+		g.List = append(g.List, k)
+	}
+	return out
+}
+
 // usageTriggers are the triggers on what Cairn watches by itself too.
 var usageTriggers = map[string]string{"machine_cpu": metrics.CPUHigh, "machine_memory": metrics.MemoryHigh, "machine_disk": metrics.DiskHigh,
 	"machine_temperature": metrics.CPUHot, "machine_disk_temperature": metrics.DiskHot}
 
-// automationOf reads the rule of the address, or a new one with the
-// defaults of the trigger ?quand=.
+// automationOf reads the rule of the address, or a new one: from the model
+// ?modele=, as a copy of ?copie=, or with the defaults of the trigger ?quand=.
 func (s *Server) automationOf(r *http.Request, st automate.Store) (automate.Rule, automate.Trigger, error) {
 	id := r.PathValue("id")
+	if q := r.URL.Query(); id == "" && q.Get("modele") != "" {
+		x, _ := automate.ModelByID(q.Get("modele"))
+		t, ok := automate.TriggerByID(x.Trigger)
+		if !ok || !s.Automations.Offered(t) || !maySeeRule(viewerOf(r), x) {
+			return x, t, store.ErrNotFound
+		}
+		return x, t, nil
+	} else if id == "" && q.Get("copie") != "" {
+		x, t, err := s.automationByID(r, st, q.Get("copie"))
+		x.ID, x.Version, x.Name = "", 0, truncate("Copie de "+x.Name, 80)
+		return x, t, err
+	}
 	if id == "" {
 		t, ok := automate.TriggerByID(r.FormValue("quand"))
 		if !ok || !s.Automations.Offered(t) || !viewerOf(r).CanRead(t.Perm) {
@@ -312,12 +385,16 @@ func (s *Server) automationOf(r *http.Request, st automate.Store) (automate.Rule
 		}
 		return automate.Rule{Trigger: t.ID, Name: t.Label, Mode: automate.On, Threshold: t.Default, Minutes: t.Minutes, Resolved: !t.Event}, t, nil
 	}
+	return s.automationByID(r, st, id)
+}
+
+func (s *Server) automationByID(r *http.Request, st automate.Store, id string) (automate.Rule, automate.Trigger, error) {
 	rules, err := st.AutomationRules(r.Context())
 	if err != nil {
 		return automate.Rule{}, automate.Trigger{}, err
 	}
 	for _, x := range rules {
-		if t, ok := automate.TriggerByID(x.Trigger); ok && x.ID == id && viewerOf(r).CanRead(t.Perm) {
+		if t, ok := automate.TriggerByID(x.Trigger); ok && x.ID == id && maySeeRule(viewerOf(r), x) {
 			return x, t, nil
 		}
 	}
@@ -329,7 +406,7 @@ func (s *Server) automationForm(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if r.PathValue("id") == "" && r.FormValue("quand") == "" {
+	if r.PathValue("id") == "" && r.URL.RawQuery == "" {
 		http.Redirect(w, r, automationsPath+"#ajouter", http.StatusSeeOther)
 		return
 	}
@@ -371,6 +448,14 @@ func (s *Server) renderAutomation(w http.ResponseWriter, r *http.Request, status
 			d.Targets = append(d.Targets, option{Value: x.Target, Label: x.Target, Selected: true})
 		}
 	}
+	groups := condGroups(viewerOf(r), d.Trigger)
+	for _, c := range x.Conds {
+		d.Conds = append(d.Conds, condChoice{c.Kind, c.Value, groups})
+	}
+	for len(d.Conds) < min(max(d.condRows, len(x.Conds)+1), automate.MaxConds) {
+		d.Conds = append(d.Conds, condChoice{Groups: groups})
+	}
+	d.MoreConds = len(d.Conds) < automate.MaxConds
 	for _, sev := range automate.Severities[:3] {
 		d.Severities = append(d.Severities, option{Value: sev, Label: severityNames[sev], Selected: sev == x.Severity})
 	}
@@ -433,7 +518,7 @@ func (s *Server) automationSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := func(k string) string { return strings.TrimSpace(r.PostFormValue(k)) }
-	bad := false
+	bad, orphan := false, false
 	num := func(k string) int {
 		if v(k) == "" {
 			return 0
@@ -457,6 +542,19 @@ func (s *Server) automationSave(w http.ResponseWriter, r *http.Request) {
 		n, err := strconv.Atoi(d)
 		bad = bad || err != nil
 		x.Days = append(x.Days, n)
+	}
+	x.Conds, x.Any = nil, v("cond_any") != ""
+	values := r.PostForm["cond_value"]
+	for i, k := range r.PostForm["cond"] {
+		c := automate.Cond{Kind: k}
+		if i < len(values) {
+			c.Value = strings.TrimSpace(values[i])
+		}
+		if k != "" {
+			x.Conds = append(x.Conds, c)
+		} else if c.Value != "" {
+			orphan = true
+		}
 	}
 	d := automationFormData{Trigger: t, Threshold: v("threshold")}
 	refuse := func(msg string) {
@@ -488,6 +586,15 @@ func (s *Server) automationSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if v("more") != "" { // one more line, nothing else
+		d.Rule, d.condRows = x, len(r.PostForm["cond"])+1
+		s.renderAutomation(w, r, http.StatusOK, d)
+		return
+	}
+	if orphan {
+		refuse("Choisis la condition qui va avec la valeur écrite, ou efface la valeur.")
+		return
+	}
 	if bad {
 		refuse("Un des nombres est invalide.")
 		return
@@ -498,6 +605,10 @@ func (s *Server) automationSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := x.Check(); err != nil {
 		refuse(err.Error())
+		return
+	}
+	if !maySeeRule(viewerOf(r), x) {
+		refuse(automate.ErrCond.Error())
 		return
 	}
 	if v("try") != "" {

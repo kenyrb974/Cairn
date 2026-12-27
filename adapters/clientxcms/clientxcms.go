@@ -10,7 +10,9 @@ package clientxcms
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"strconv"
 	"strings"
@@ -195,20 +197,15 @@ func fetchAll[T any](ctx context.Context, a *Adapter, path string, q url.Values)
 		q = url.Values{}
 	}
 	q.Set("per_page", strconv.Itoa(perPage))
-	var out []T
-	for n := 1; ; n++ {
+	out, err := httpx.Pages(ctx, func(ctx context.Context, n int) ([]T, int, error) {
+		q := maps.Clone(q)
 		q.Set("page", strconv.Itoa(n))
 		var pg page[T]
-		if err := a.http.GetJSON(ctx, a.baseURL+path+"?"+q.Encode(), &pg); err != nil {
-			return nil, err
-		}
-		out = append(out, pg.Data...)
-		if pg.lastPage() <= n || len(pg.Data) == 0 {
-			break
-		}
-		if n > 10000 {
-			return nil, fmt.Errorf("%s: too many pages", path)
-		}
+		err := a.http.GetJSON(ctx, a.baseURL+path+"?"+q.Encode(), &pg)
+		return pg.Data, pg.lastPage(), err
+	})
+	if errors.Is(err, httpx.ErrTooManyPages) {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	return out, nil
+	return out, err
 }

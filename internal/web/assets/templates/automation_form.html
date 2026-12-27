@@ -14,7 +14,7 @@
   {{else}}
     {{if .Objects}}
     <div class="table-wrap"><table class="table"><thead><tr><th>Nom</th><th>En ce moment</th><th>Verdict</th></tr></thead><tbody>
-      {{range .Objects}}<tr><td class="strong">{{print .Name}}</td><td class="wrap">{{.Value}}</td><td>{{if .Old}}<span class="badge badge-muted">Mesure trop ancienne</span>{{else if .Match}}<span class="badge badge-warn">Concerné</span>{{else}}<span class="badge badge-ok">Rien à signaler</span>{{end}}</td></tr>{{end}}
+      {{range .Objects}}<tr><td class="strong">{{print .Name}}</td><td class="wrap">{{.Value}}</td><td>{{if .Old}}<span class="badge badge-muted">Mesure trop ancienne</span>{{else if .Match}}<span class="badge badge-warn">Concerné</span>{{else if .Unmet}}<span class="badge badge-info">Conditions non remplies</span>{{else}}<span class="badge badge-ok">Rien à signaler</span>{{end}}</td></tr>{{end}}
     </tbody></table></div>
     {{if .Match}}<p class="card-foot muted">{{if $x.Minutes}}Le message partirait si cela dure encore au moins {{$x.Minutes}} min.{{else}}Le message partirait tout de suite.{{end}} Les heures choisies ne sont pas prises en compte ici.</p>{{end}}
     {{else}}<div class="empty">{{icon "search"}}<p>Cairn ne connaît rien de tel pour l'instant : cette automatisation n'aurait rien à regarder.</p></div>{{end}}
@@ -49,6 +49,16 @@
       <label class="field"><span class="field-label">Pas avant (vide : à toute heure)</span><input type="time" name="from" value="{{$x.From}}"></label>
       <label class="field"><span class="field-label">Pas après</span><input type="time" name="to" value="{{$x.To}}"></label>
     </div>
+    <p class="field-label">Autres conditions (facultatif)</p>
+    {{range $d.Conds}}{{$c := .}}
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Condition</span><select name="cond"><option value="">Aucune</option>{{range .Groups}}<optgroup label="{{.Label}}">{{range .List}}<option value="{{.ID}}"{{if eq .ID $c.Kind}} selected{{end}}>{{.Label}}{{if .Unit}} ({{print .Unit}}){{end}}</option>{{end}}</optgroup>{{end}}</select></label>
+      <label class="field"><span class="field-label">Texte ou nombre, si elle en demande un</span><input name="cond_value" value="{{print .Value}}" maxlength="100"></label>
+    </div>
+    {{end}}
+    <label class="check"><input type="checkbox" name="cond_any" value="1"{{if $x.Any}} checked{{end}}><span>Une seule de ces conditions suffit<span class="sub">Sinon, il les faut toutes.</span></span></label>
+    {{if $d.MoreConds}}<div class="toolbar"><button class="btn btn-ghost btn-sm" type="submit" name="more" value="1" formnovalidate>{{icon "plus"}}Ajouter une condition</button></div>{{end}}
+    {{if not $t.Event}}<p class="hint">{{icon "clock"}}<span>Cairn les regarde au moment de prévenir. Si elles ne sont pas remplies, il attend et regarde de nouveau.</span></p>{{end}}
     <fieldset class="checks checks-row"><legend class="field-label">Jours</legend>
       {{range $d.Days}}<label class="check"><input type="checkbox" name="day" value="{{.N}}"{{if .Checked}} checked{{end}}><span>{{.Label}}</span></label>{{end}}
     </fieldset>
