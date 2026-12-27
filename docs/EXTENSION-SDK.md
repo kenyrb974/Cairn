@@ -125,6 +125,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `inventory:provide-billing` | `Collect` : ajouter les clients et les services d'une facturation, voir [plus bas](#apporter-une-facturation) |
 | `inventory:link` | relier ces services aux serveurs des panels de Cairn |
 | `services:suspend` | `Connector.Suspend`, `Unsuspend`, `Service` : suspendre un service ajouté, quand Cairn le demande |
+| `payments:provide` | `Connector.Invoices` : donner les factures et les paiements de cette facturation, voir [plus bas](#donner-les-factures-et-les-paiements). Demande `inventory:provide-billing` |
 | `domains:write` | `Connector.SetRecord` : changer où mène un enregistrement ajouté, quand Cairn le demande, voir [plus bas](#changer-un-enregistrement-dns) |
 | `inventory:provide-usage` | `Connector.Usage` : mesurer les serveurs et les machines ajoutés, voir [plus bas](#agir-sur-les-serveurs-apportés) |
 | `servers:restart` | `Connector.Restart` : redémarrer un serveur ajouté, quand Cairn le demande |
@@ -132,6 +133,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `servers:backups` | `Connector.Backup`, `Restore`, `Link` : ses sauvegardes, quand Cairn le demande |
 | `sources:read` | `Sources` : état des systèmes connectés |
 | `issues:read` | `Issues` : anomalies |
+| `transfers:read` | `Transfers` : avancement des transferts de serveurs, voir [plus bas](#suivre-les-transferts) |
 | `events:subscribe` | les événements des domaines qu'elle peut lire |
 | `events:publish` | `Publish`, envoyer un événement aux autres extensions |
 | `webhooks:receive` | recevoir les messages d'autres logiciels |
@@ -150,7 +152,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `api:serve` | répondre sous `/api/v1/extensions/<id>/data/` |
 | `network:api.exemple.org` | `Fetch` en HTTPS vers ce nom, s'il mène à une adresse publique |
 
-Il n'y en a pas d'autres. Rien ne donne accès à la comptabilité, aux comptes ni aux jetons, et aucune ne fait agir une extension sur les systèmes que Cairn connaît. Elle n'agit que sur les serveurs qu'elle apporte elle-même, et seulement quand Cairn le lui demande.
+Il n'y en a pas d'autres. Aucune ne laisse lire la comptabilité, les comptes ni les jetons, et aucune ne fait agir une extension sur les systèmes que Cairn connaît. Elle n'agit que sur les serveurs qu'elle apporte elle-même, et seulement quand Cairn le lui demande.
 Une personne ne voit la page d'une extension que si son rôle permet déjà de lire les mêmes domaines.
 
 Un refus est une erreur ordinaire : `sdk.Code(err) == protocol.CodeForbidden`.
@@ -367,7 +369,7 @@ Collect: func(ctx context.Context, c *sdk.Cairn) (*protocol.Collected, error) {
 - Un administrateur relie lui-même ces serveurs à un service. Cairn ne les suspend pas. Il ne les redémarre et ne les sauvegarde que par ton [connecteur](#agir-sur-les-serveurs-apportés).
 - Sans nouvelle liste depuis 30 min, la source passe en erreur.
 - Envoyer une partie sans sa permission fait refuser toute la liste. Chaque partie est une source à part : `<id>`, `<id>/backups`, `<id>/domains`, `<id>/billing`.
-- Les paiements et les factures ne passent pas par là : il faut un adaptateur dans Cairn.
+- Les paiements et les factures ne passent pas par `Collect` : voir [plus bas](#donner-les-factures-et-les-paiements).
 
 Pour les sauvegardes et les domaines :
 
@@ -408,6 +410,27 @@ Connector: sdk.Connector{
 ```
 
 Cairn donne l'ordre une fois, relit `Service`, puis vérifie le serveur. `sdk.Refused("raison")` veut dire que rien n'a été fait.
+
+### Donner les factures et les paiements
+
+Avec `payments:provide` en plus, Cairn te demande tes factures chaque fois qu'il lit la facturation (bouton « Importer », tâche `finance_sync`) :
+
+```go
+Invoices: func(ctx context.Context, c *sdk.Cairn, p protocol.InvoicesParams) (*protocol.Invoices, error) {
+	/* p.Status : protocol.InvoicesPaid (payées et remboursées) ou InvoicesOpen (à payer) ; p.Page commence à 1 */
+	return &protocol.Invoices{Invoices: []protocol.Invoice{{ID: "42", Reference: "F-2026-42", CustomerID: "7", Services: []string{"10"},
+		AmountCents: 1250, Currency: "EUR", Status: "paid", PaidAt: at, Method: "Carte"}}, More: false}, nil
+},
+```
+
+- Une facture payée s'inscrit une seule fois dans le livre des recettes, sous son `ID`, et n'y change plus : le livre ne s'efface pas. Garde les mêmes `ID` pour toujours. Un `ID` qui change inscrit le paiement une deuxième fois.
+- `refunded` veut dire remboursée en entier, avec `RefundedAt` : Cairn inscrit la recette puis son remboursement. Un remboursement partiel se note à la main dans Cairn.
+- Pour une facture à payer (`open`), `AmountCents` est ce qui reste à payer. Laisse de côté les brouillons et les factures annulées.
+- `CustomerID` et `Services` reprennent les `ID` de `Collect`. Un ancien client peut ne plus y être : donne alors son nom dans `Customer`.
+- En euros seulement. Une seule facture fausse (autre monnaie, date absente ou future, `ID` en double) fait refuser toute la lecture : rien n'est inscrit.
+- 20 000 factures payées et autant à payer, une minute par page, 1 Mo par message : rends plusieurs pages, toujours dans le même ordre. Une facture ajoutée pendant la lecture ne doit pas en décaler une autre.
+- Seul `cairn web` lance les extensions : `cairn finance sync` ne lit pas ces factures.
+- N'apporte pas une facturation que Cairn lit déjà (ClientXCMS, WHMCS) : ses paiements seraient comptés deux fois.
 
 ### Changer un enregistrement DNS
 
@@ -537,10 +560,10 @@ Portal: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*proto
 - `p.Customer` contient la référence et le nom du client, puis ses services : nom, formule, état, échéance, serveur, adresses publiques, noms de
   domaine, sauvegardes. C'est tout ce que tu reçois. La première adresse est la principale. `Names` dit comment chaque nom mène au
   service : `Direct`, `Web` (par un relais web : un jeu n'y passe pas) et le port de ses enregistrements SRV.
+- `Ports` donne tous les ports de son serveur, le principal d'abord, si personne d'autre n'a de service dessus.
 - `Backups` donne les 50 sauvegardes les plus récentes de chaque service, moins pour un client qui a plus de 20 services : date, taille, en cours, en
   échec, protégée. `LastBackup` est la dernière réussie. Réussie ne veut pas dire vérifiée : seul `Verified` à `ok` dit que son système l'a contrôlée, et peu
   le font. Ne promets pas une restauration sur la seule foi de la liste.
-- `Ports` donne tous les ports de son serveur, le principal d'abord, si personne d'autre n'a de service dessus.
 - Seuls marchent les réglages (`c.Config`) et `c.Fetch`, si une permission `network:...` est approuvée. Inventaire, stockage (sans `portal:form`), anomalies et alertes
   répondent « permission absente », même si ton extension les a ailleurs.
 - `Start` et `Stop` n'y sont pas appelées. Sans le kit, `initialize` porte alors `"portal": true`, puis vient la méthode `portal`.
@@ -699,6 +722,29 @@ l'extension : `Proposal.Keep` vaut alors 0. Quand le panel n'a plus de place, la
 - Dis-le à ton client avant qu'il programme, et montre-lui comment protéger une sauvegarde.
 - Pterodactyl et Pelican seulement : pour les autres systèmes, la sauvegarde se fait et rien n'est supprimé.
 
+## Suivre les transferts
+
+Avec `transfers:read`, `c.Transfers(ctx)` donne les 200 derniers [transferts de serveurs](TRANSFERTS.md) et les 200 dernières demandes des clients, les plus récents d'abord :
+
+```go
+all, err := c.Transfers(ctx)
+for _, t := range all.Transfers {
+	if t.State == protocol.TransferCopying && t.Total > 0 {
+		c.Logf("%s : %d sur %d, encore %d s", t.Step, t.Done, t.Total, t.Remaining)
+	}
+}
+```
+
+- `State` : `waiting`, `copying`, `stopped`, `ready`, `returning`, `kept` ou `returned`. `ready` veut dire copié et vérifié : une personne doit encore garder la copie ou revenir en arrière. `stopped` : une personne doit regarder.
+- `Step` est l'étape en cours, ou celle qui a échoué. `Done` et `Total` ne valent que pour elle : des mégaoctets pour `copy`, des lignes pour `databases` et `postgres`. D'autres étapes peuvent apparaître. `Remaining` est une estimation, 0 quand Cairn ne sait pas.
+- `Request` relie un transfert à la demande du client, dans `Requests`.
+- `Server` n'est rempli qu'avec `inventory:infra`. `Service` et `Customer` ne le sont qu'avec `inventory:customers`. `Service` reste vide si le lien avec le serveur n'est pas sûr.
+- Jamais donnés : l'adresse de l'ancien hébergeur, une clé, le nom d'une base, un message d'erreur, ou qui a lancé la copie.
+- Aucun événement ne prévient d'un changement : relis la liste dans une tâche, une fois par minute au plus.
+- Le programme lancé pour un client ne peut pas l'appeler. Ton programme principal choisit ce que ce client peut voir, puis l'écrit dans ses données.
+
+Rien ne permet de lancer, garder ou annuler un transfert : cela reste dans la page Transferts de Cairn.
+
 ## Garder des données
 
 `c.Set(ctx, "clé", valeur)`, `c.Get`, `c.Delete`, `c.Keys(ctx, "préfixe")`. En JSON, 64 Kio par valeur, 10 Mio en tout, visibles de cette extension seule.
@@ -774,7 +820,7 @@ extension  {"jsonrpc":"2.0","id":2,"result":{"title":"Compteur","blocks":[{"type
 
 - Chaque côté numérote ses propres questions. Chaque question de l'extension porte le `token` reçu dans `initialize`.
 - À traiter : `initialize`, `health` (réponds `{"ok":true}`), `shutdown` (réponds puis quitte), et ce que le manifeste annonce : `event`, `task`, `job` (réponds à la fin du travail) et `job.stop`, `command`, `page`, `widget`, `api`, `portal`.
-- À appeler : `inventory.list`, `sources.list`, `issues.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `jobs.start`, `jobs.progress`, `jobs.list`, `jobs.cancel`, `actions.propose`, `actions.list`, `customers.notify`, `servers.probe`, `network.fetch`.
+- À appeler : `inventory.list`, `sources.list`, `issues.list`, `transfers.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `jobs.start`, `jobs.progress`, `jobs.list`, `jobs.cancel`, `actions.propose`, `actions.list`, `customers.notify`, `servers.probe`, `network.fetch`.
 - Pour le reste, réponds l'erreur `-32601`.
 
 | Code | Sens |

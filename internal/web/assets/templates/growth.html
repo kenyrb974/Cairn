@@ -1,19 +1,3 @@
-{{define "bars"}}
-<div class="chart-scroll"><svg class="chart chart-wide" viewBox="0 0 {{.C.W}} {{.C.H}}" role="img" aria-label="{{.Label}}">
-  {{$c := .C}}
-  {{range $c.Ticks}}<line class="grid-line" x1="{{$c.Left}}" x2="{{$c.W}}" y1="{{.Y}}" y2="{{.Y}}"/><text class="axis" x="{{$c.Left}}" dx="-8" y="{{.Y}}" dy="4" text-anchor="end">{{.Label}}</text>{{end}}
-  {{range $c.Slots}}
-  <g class="month">
-    <title>{{.Title}}</title>
-    <rect class="hit" x="{{.X}}" y="{{$c.Top}}" width="{{.W}}" height="{{$c.PlotH}}"/>
-    {{range .Bars}}<rect class="{{.Class}}" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="2"/>{{end}}
-    <text class="axis" x="{{.Mid}}" y="{{$c.LabelY}}" text-anchor="middle">{{.Label}}</text>
-  </g>
-  {{end}}
-  <line class="zero-line" x1="{{$c.Left}}" x2="{{$c.W}}" y1="{{$c.ZeroY}}" y2="{{$c.ZeroY}}"/>
-</svg></div>
-{{end}}
-
 {{define "content"}}
 {{$d := .Data}}
 {{$rep := $d.Report}}
@@ -22,7 +6,7 @@
 {{else}}
 <form class="filters" method="get" action="/facturation/croissance">
   <label class="field"><span class="sr-only">Période</span><select name="months">{{template "options" $d.Periods}}</select></label>
-  <button class="btn" type="submit">Afficher</button>
+  <button class="btn" type="submit">{{icon "eye"}}Afficher</button>
 </form>
 {{if $d.Begins}}<div class="banner banner-info">{{icon "clock"}}<div><span>Cairn compte tes clients depuis {{month $rep.First}}. Rien n'est affiché avant, faute de relevé.</span>{{if $d.Alone}}<span class="sub">Les arrivées et les départs apparaîtront à partir du mois suivant.</span>{{end}}</div></div>{{end}}
 {{if $d.Holes}}<div class="banner banner-warn">{{icon "alert"}}<div>Certains mois n'ont pas pu être relevés en entier : ils restent vides, et le mois suivant regroupe leurs arrivées et leurs départs.</div></div>{{end}}

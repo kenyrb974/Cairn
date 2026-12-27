@@ -102,7 +102,7 @@ func (ix *index) handoverChecks(h tenant.Handover, recv []finance.Receivables, n
 	billing := sv.Ref.System + ":" + sv.Ref.Instance
 	read, unpaid := false, 0
 	for _, r := range recv {
-		if r.Source == billing && r.Error == "" && now.Sub(r.ReadAt) < unpaidFresh {
+		if r.Of(sv.Ref.System, sv.Ref.Instance) && r.Error == "" && now.Sub(r.ReadAt) < unpaidFresh {
 			read = true
 		}
 		for _, i := range r.Invoices {

@@ -15,8 +15,8 @@
       <td class="wrap small">{{join .Events ", "}}</td>
       <td>{{template "originBadge" .Origin}}</td>
       <td>{{if $write}}<div class="row-actions">
-        <a class="btn btn-ghost btn-sm" href="/systeme/reglages/alertes/{{pathEsc .Name}}">Régler</a>
-        {{if .Removable}}<form method="post" action="/systeme/reglages/alertes/{{pathEsc .Name}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}
+        <a class="btn btn-ghost btn-sm" href="/systeme/reglages/alertes/{{pathEsc .Name}}">{{icon "sliders"}}Régler</a>
+        {{if .Removable}}<form method="post" action="/systeme/reglages/alertes/{{pathEsc .Name}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer</button></form>{{end}}
       </div>{{end}}</td>
     </tr>
     {{end}}
@@ -47,7 +47,7 @@
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
     <input type="hidden" name="version" value="{{$d.Version}}">
     <label class="field"><span class="field-label">Tant que le problème dure, le répéter</span><select name="repeat">{{template "options" $d.Repeats}}</select></label>
-    <button class="btn" type="submit">Enregistrer</button>
+    <button class="btn" type="submit">{{icon "check"}}Enregistrer</button>
   </form>
 </section>
 <section class="card" id="seuils">
@@ -56,7 +56,7 @@
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
     <input type="hidden" name="version" value="{{$d.LimitsVersion}}">
     {{range $d.Limits}}<label class="field"><span class="field-label">{{.Label}}</span><input type="number" name="{{.Name}}" min="{{.Min}}" max="{{.Max}}" step="1"{{if .Value}} value="{{.Value}}"{{end}}></label>
-    {{end}}<button class="btn" type="submit">Enregistrer</button>
+    {{end}}<button class="btn" type="submit">{{icon "check"}}Enregistrer</button>
   </form>
   <p class="hint">Une machine qui dépasse un seuil passe en haut de la page Performances et part sur tes canaux d'alerte. Laisse un champ vide pour ne pas le surveiller.</p>
   {{if $d.Own}}
@@ -64,7 +64,7 @@
   <ul class="list">{{range $d.Own}}
     <li><form method="post" action="/systeme/reglages/seuils/{{.URL}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><a class="strong" href="/infra/performances/{{.URL}}">{{print .Name}}</a>
       {{range .Fields}}<span class="sub">{{.Label}} : {{if .Value}}{{.Value}}{{else}}pas surveillé{{end}}</span>{{else}}<span class="sub">Mêmes valeurs que les autres pour l'instant</span>{{end}}
-      <button class="btn btn-ghost btn-sm" type="submit">Reprendre les seuils communs</button></form></li>{{end}}
+      <button class="btn btn-ghost btn-sm" type="submit">{{icon "refresh"}}Reprendre les seuils communs</button></form></li>{{end}}
   </ul>
   {{else}}<p class="hint"><span>Pour une machine à part, règle ses seuils en bas de sa page dans <a href="/infra/performances">Performances</a>.</span></p>{{end}}
 </section>

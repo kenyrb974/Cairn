@@ -36,7 +36,7 @@
       <form class="filters" method="post" action="/espace">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <label class="field"><span class="field-label">{{t "Client affiché"}}</span><select name="access">{{range .Spaces}}<option value="{{.ID}}" {{if .Current}}selected{{end}}>{{with .Name}}{{.}}{{else}}{{t "Compte indisponible"}}{{end}}</option>{{end}}</select></label>
-        <button class="btn btn-ghost" type="submit">{{t "Changer"}}</button>
+        <button class="btn btn-ghost" type="submit">{{icon "check"}}{{t "Changer"}}</button>
       </form>
       {{end}}
     </header>

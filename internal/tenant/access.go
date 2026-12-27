@@ -124,6 +124,7 @@ type Account struct {
 	Devices    []PushDevice `bson:"devices,omitempty"`
 	PushOff    []string     `bson:"push_off,omitempty"`
 	PushedKeys []string     `bson:"pushed_keys,omitempty"`
+	Passkeys   []Passkey    `bson:"passkeys,omitempty"` // phones that open the application by themselves
 	// UsageAlerts are the limits chosen, UsageAlarms those passed lately.
 	UsageAlerts []UsageAlert `bson:"usage_alerts,omitempty"`
 	UsageAlarms []UsageAlarm `bson:"usage_alarms,omitempty"`
@@ -386,6 +387,9 @@ type Settings struct {
 	BackupMake     bool `bson:"backup_make,omitempty"`
 	BackupRestore  bool `bson:"backup_restore,omitempty"`
 	BackupDownload bool `bson:"backup_download,omitempty"`
+	// Export lets the owners have their whole server in one archive, databases
+	// included. It needs BackupDownload.
+	Export bool `bson:"export,omitempty"`
 	// SecondFactor asks every account that signs in by password to have one.
 	// An external sign-in follows the rules of its provider.
 	SecondFactor bool `bson:"second_factor,omitempty"`
@@ -438,6 +442,9 @@ type Provider struct {
 	Kind   string `bson:"kind,omitempty"` // "" for OpenID Connect, or KindSite
 	Label  string `bson:"label"`
 	Issuer string `bson:"issuer"` // for a site, the page that sends the customer back
+	// Origin is the first address of a site that moved, "" when it never
+	// did. Its linked accounts are known by it: see Key.
+	Origin string `bson:"origin,omitempty"`
 	// Billing is the billing system whose customer numbers a site gives,
 	// as "system:instance".
 	Billing      string `bson:"billing,omitempty"`
@@ -474,13 +481,25 @@ func (p Provider) SecretContext() string {
 
 // Key names the provider in the accounts linked to it. It holds the
 // address: another provider set up later under the same id may use the
-// same subject for someone else.
+// same subject for someone else. An administrator who says that a site is
+// still the same one keeps its first address here, in Origin.
 func (p Provider) Key() string {
-	from := p.Issuer
+	from := cmp.Or(p.Origin, p.Issuer)
 	if p.Kind == KindSite { // its numbers only mean something in one billing system
 		from += "|" + p.Billing
 	}
 	return p.ID + "@" + Hash(from)[:16]
+}
+
+// Move gives a site another address and keeps the accounts linked to it.
+// Only someone may decide it: nothing tells Cairn that it is the same site.
+// The secret is tied to the address, and has to be sealed again.
+func (p *Provider) Move(to string) {
+	from := cmp.Or(p.Origin, p.Issuer)
+	p.Issuer, p.Origin = to, from
+	if to == from {
+		p.Origin = ""
+	}
 }
 
 // Claim is where the provider says the groups, "" when nobody asks.

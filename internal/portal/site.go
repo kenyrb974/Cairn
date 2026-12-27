@@ -162,9 +162,16 @@ func (s *Server) siteReturn(w http.ResponseWriter, r *http.Request, set tenant.S
 // open the services of others, as a collaborator.
 func (s *Server) siteWelcome(w http.ResponseWriter, r *http.Request, set tenant.Settings, p tenant.Provider, f flow, id tenant.Identity, t *ticket, customer string) {
 	const title, text = "Compte à lier", "Un compte existe déjà ici avec votre adresse. Connectez-vous une fois avec son mot de passe, puis liez cette connexion dans Mon compte."
-	_, err := s.Store.ClientByEmail(r.Context(), t.email)
+	acc, err := s.Store.ClientByEmail(r.Context(), t.email)
 	if err == nil {
-		s.message(w, r, set, http.StatusForbidden, title, text)
+		switch { // only a way in that this account has
+		case acc.PasswordHash != "":
+			s.message(w, r, set, http.StatusForbidden, title, text)
+		case slices.ContainsFunc(acc.Identities, func(i tenant.Identity) bool { return set.Offers(i.Provider) }):
+			s.message(w, r, set, http.StatusForbidden, title, "Un compte existe déjà ici avec votre adresse. Connectez-vous comme d'habitude depuis la page de connexion, puis liez cette connexion dans Mon compte.")
+		default:
+			s.message(w, r, set, http.StatusForbidden, title, "Un compte existe déjà ici avec votre adresse, mais il n'est plus lié à cette connexion. Contactez-nous : nous vous redonnerons l'accès.")
+		}
 		return
 	}
 	if !errors.Is(err, store.ErrNotFound) {

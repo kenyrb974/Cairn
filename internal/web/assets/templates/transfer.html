@@ -54,7 +54,7 @@
 {{with $d.Report}}{{if and .Copied (ne $state "returned")}}
 <section class="card flush">
   <header class="card-head"><h2>Bases de données copiées</h2></header>
-  <p class="hint">{{icon "key"}}Écris le nouveau nom, l'adresse, le compte et le mot de passe dans les réglages de ce qui s'en sert. Tu les trouves sur le panel, dans les bases de données du serveur de destination.</p>
+  <p class="hint">{{icon "key"}}Écris le nouveau nom, l'adresse, le compte et le mot de passe dans les réglages de ce qui s'en sert. Tu les trouves sur le panel, dans les bases de données du serveur de destination. Pour PostgreSQL, ce sont les accès que tu as donnés.</p>
   <div class="table-wrap">
   <table class="table">
     <thead><tr><th>Au départ</th><th>À l'arrivée</th><th>Adresse</th><th class="num">Tables</th><th class="num">Lignes</th></tr></thead>

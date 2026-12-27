@@ -17,7 +17,7 @@
       <td class="nowrap">{{if .CPUTemp}}{{celsius .CPUTemp}}{{else}}—{{end}}</td>
       <td class="nowrap">{{if .DiskTemp}}{{celsius .DiskTemp}}{{else}}—{{end}}</td>
       <td class="small">{{if .Waiting}}—{{else}}{{datetime .SeenAt}}<span class="sub mono">{{print .Report.Version}}</span>{{if .Old}}<span class="sub">Pas la version de la console</span>{{end}}{{end}}</td>
-      {{if $write}}<td><form method="post" action="/infra/performances/agents/{{.ID}}/revoquer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Révoquer</button></form></td>{{end}}
+      {{if $write}}<td><form method="post" action="/infra/performances/agents/{{.ID}}/revoquer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Révoquer</button></form></td>{{end}}
     </tr>
     {{end}}
     </tbody>
@@ -47,7 +47,7 @@
   <header class="card-head"><h2>L'installer sur la machine</h2></header>
   {{if not $d.Secure}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Cette console est ouverte sans HTTPS. L'agent refuse d'y envoyer son jeton, sauf depuis la machine de Cairn elle-même.</div></div>{{end}}
   <ol>
-    <li>Copie sur la machine le même programme <code>cairn</code> que celui de la console, dans <code>/usr/local/bin/cairn</code>. Il faut Linux avec systemd.</li>
+    <li>Copie sur la machine le même programme <code>cairn</code> que celui de la console, dans <code>/usr/local/bin/cairn</code>. Il faut Linux avec systemd. Pour Windows, vois plus bas.</li>
     <li>En root, lance ces commandes, puis colle le jeton quand la dernière l'attend, suivi de Entrée et Ctrl+D :
 <pre class="code-block" tabindex="0">install -d -m 0700 /etc/cairn-agent
 echo 'CAIRN_AGENT_URL={{$d.URL}}' &gt; /etc/cairn-agent/agent.env
@@ -57,6 +57,12 @@ install -m 0600 /dev/null /etc/cairn-agent/token &amp;&amp; cat &gt; /etc/cairn-
 <pre class="code-block" tabindex="0">systemctl daemon-reload &amp;&amp; systemctl enable --now cairn-agent
 journalctl -u cairn-agent -n 5</pre></li>
   </ol>
+  <details class="small"><summary>Sous Windows</summary>
+    <p>Copie <code>cairn.exe</code> sur la machine. Dans son dossier, ouvre PowerShell en administrateur, lance ces commandes, puis colle le jeton quand la dernière le demande :</p>
+<pre class="code-block" tabindex="0">.\cairn.exe agent -unit &gt; agent.ps1
+powershell -ExecutionPolicy Bypass -File agent.ps1 -Url {{$d.URL}}</pre>
+    <p>L'agent devient un service Windows, sous un compte sans droits. Windows ne donne ni les températures ni la santé des disques.</p>
+  </details>
   <details class="small"><summary>Lire aussi la santé des disques (SMART)</summary>
     <p>Il faut être root pour la demander : un service à part, sans réseau, la lit toutes les heures avec <code>smartctl</code> et la laisse à l'agent. Inutile sur un hôte Proxmox, que Cairn lit déjà.</p>
 <pre class="code-block" tabindex="0">apt install smartmontools

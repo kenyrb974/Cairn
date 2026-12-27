@@ -19,6 +19,7 @@ import (
 	"hash"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"regexp"
 	"slices"
@@ -48,6 +49,9 @@ type DB struct {
 	name string
 	pool *sql.DB
 	conn *sql.Conn
+	// collations it knows, read when it is filled, and what replaced the others.
+	collations map[string]bool
+	replaced   map[string]string
 }
 
 // Errors a person can act on. What a server answers never holds a password.
@@ -193,36 +197,24 @@ func Copy(ctx context.Context, src, dst *DB, progress func(done, total int64)) (
 	} else if !empty {
 		return res, ErrNotEmpty
 	}
-	for _, q := range []string{"SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ", "START TRANSACTION WITH CONSISTENT SNAPSHOT"} {
-		if err := src.exec(ctx, q); err != nil {
-			return res, err
-		}
+	if err := src.freeze(ctx); err != nil {
+		return res, err
 	}
-	defer src.exec(context.WithoutCancel(ctx), "ROLLBACK")
+	defer src.unfreeze(ctx)
 	for _, q := range []string{"SET SESSION foreign_key_checks=0", "SET SESSION unique_checks=0"} {
 		if err := dst.exec(ctx, q); err != nil {
 			return res, err
 		}
 	}
 
-	list, _, err := src.table(ctx, "SELECT table_name, table_type, COALESCE(table_rows,0) FROM information_schema.tables WHERE table_schema=? ORDER BY table_name", src.name)
+	if err := dst.readCollations(ctx); err != nil {
+		return res, err
+	}
+	tables, views, total, err := src.list(ctx, &res)
 	if err != nil {
 		return res, err
 	}
-	var tables, views []string
-	var total, done int64
-	for _, t := range list {
-		switch t[1] {
-		case "BASE TABLE", "SYSTEM VERSIONED":
-			tables = append(tables, t[0])
-			n, _ := strconv.ParseInt(t[2], 10, 64)
-			total += n
-		case "VIEW":
-			views = append(views, t[0])
-		default:
-			res.Left = append(res.Left, Left{t[0], "type d'objet que Cairn ne copie pas"})
-		}
-	}
+	var done int64
 	step := func(n int64) {
 		done += n
 		if progress != nil {
@@ -238,7 +230,85 @@ func Copy(ctx context.Context, src, dst *DB, progress func(done, total int64)) (
 		res.Rows += n
 	}
 	src.others(ctx, dst, views, &res)
+	for _, old := range slices.Sorted(maps.Keys(dst.replaced)) {
+		res.Left = append(res.Left, Left{"classement " + old, "inconnu à l'arrivée, remplacé par " + dst.replaced[old] + " : l'ordre de tri et la comparaison des textes peuvent un peu changer"})
+	}
 	return res, ctx.Err()
+}
+
+// freeze keeps what is read as it is now, whatever others write meanwhile.
+func (d *DB) freeze(ctx context.Context) error {
+	for _, q := range []string{"SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ", "START TRANSACTION WITH CONSISTENT SNAPSHOT"} {
+		if err := d.exec(ctx, q); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *DB) unfreeze(ctx context.Context) { _ = d.exec(context.WithoutCancel(ctx), "ROLLBACK") }
+
+// list gives the tables, with about how many rows they hold together, and
+// the views. What is neither is told in res.
+func (d *DB) list(ctx context.Context, res *Result) (tables, views []string, total int64, err error) {
+	list, _, err := d.table(ctx, "SELECT table_name, table_type, COALESCE(table_rows,0) FROM information_schema.tables WHERE table_schema=? ORDER BY table_name", d.name)
+	for _, t := range list {
+		switch t[1] {
+		case "BASE TABLE", "SYSTEM VERSIONED":
+			tables = append(tables, t[0])
+			n, _ := strconv.ParseInt(t[2], 10, 64)
+			total += n
+		case "VIEW":
+			views = append(views, t[0])
+		default:
+			res.Left = append(res.Left, Left{t[0], "type d'objet que Cairn ne copie pas"})
+		}
+	}
+	return tables, views, total, err
+}
+
+func (d *DB) readCollations(ctx context.Context) error {
+	r, _, err := d.table(ctx, "SHOW COLLATION")
+	if err != nil {
+		return err
+	}
+	d.collations, d.replaced = map[string]bool{}, map[string]string{}
+	for _, c := range r {
+		d.collations[strings.ToLower(c[0])] = true
+	}
+	return nil
+}
+
+// aCollation also takes what is quoted, to leave it alone: a comment may hold
+// these words.
+var aCollation = regexp.MustCompile("(?i)'(?:[^'\\\\]|\\\\.|'')*'|\"(?:[^\"\\\\]|\\\\.|\"\")*\"|`(?:[^`]|``)*`|\\bCOLLATE[ =]+([a-z0-9]+)_[a-z0-9_]+")
+
+// collate gives a definition this server can read: MySQL and MariaDB, or two
+// versions of one, do not have the same collations.
+func (d *DB) collate(def string) string {
+	return aCollation.ReplaceAllStringFunc(def, func(s string) string {
+		charset := aCollation.FindStringSubmatch(s)[1]
+		if charset == "" {
+			return s
+		}
+		at := strings.LastIndexAny(s, " =") + 1
+		old := strings.ToLower(s[at:])
+		// MariaDB lists some without their character set.
+		if d.collations[old] || d.collations[old[len(charset)+1:]] {
+			return s
+		}
+		want := []string{"_unicode_ci", "_general_ci"}
+		if strings.HasSuffix(old, "_bin") || strings.HasSuffix(old, "_cs") {
+			want = []string{"_bin"} // what was different stays different
+		}
+		for _, w := range want {
+			if w = strings.ToLower(charset) + w; d.collations[w] {
+				d.replaced[old] = w
+				return s[:at] + w
+			}
+		}
+		return s // the server says what it does not know
+	})
 }
 
 // columns lists what can be written: a computed column is not.
@@ -263,12 +333,42 @@ func copyTable(ctx context.Context, src, dst *DB, table string, step func(int64)
 	if err != nil || len(def) != 1 || len(def[0]) < 2 {
 		return 0, errors.Join(errors.New("définition illisible"), err)
 	}
-	if err := dst.exec(ctx, def[0][1]); err != nil {
+	if err := dst.exec(ctx, dst.collate(def[0][1])); err != nil {
 		return 0, err
 	}
-	cols, err := src.columns(ctx, table)
+	if err := dst.exec(ctx, "START TRANSACTION"); err != nil {
+		return 0, err
+	}
+	want, read, err := src.inserts(ctx, table, func(batch []byte, n int64) error {
+		if err := dst.exec(ctx, string(batch)); err != nil {
+			return err
+		}
+		step(n)
+		return nil
+	})
+	if err != nil {
+		_ = dst.exec(context.WithoutCancel(ctx), "ROLLBACK")
+		return 0, err
+	}
+	if err := dst.exec(ctx, "COMMIT"); err != nil {
+		return 0, err
+	}
+	got, err := dst.rows(ctx, read, nil)
 	if err != nil {
 		return 0, err
+	}
+	if got != want {
+		return 0, fmt.Errorf("%d ligne(s) au départ et %d à l'arrivée, ou des valeurs différentes", want.rows, got.rows)
+	}
+	return want.rows, nil
+}
+
+// inserts gives the rows of a table as INSERT statements of n rows each, and
+// the query that reads them.
+func (d *DB) inserts(ctx context.Context, table string, each func(statement []byte, n int64) error) (print, string, error) {
+	cols, err := d.columns(ctx, table)
+	if err != nil {
+		return print{}, "", err
 	}
 	names := strings.Join(cols, ",")
 	read := "SELECT " + names + " FROM " + quoteName(table)
@@ -279,17 +379,13 @@ func copyTable(ctx context.Context, src, dst *DB, table string, step func(int64)
 		if pending == 0 {
 			return nil
 		}
-		if err := dst.exec(ctx, string(batch)); err != nil {
+		if err := each(batch, pending); err != nil {
 			return err
 		}
-		step(pending)
 		batch, pending = batch[:0], 0
 		return nil
 	}
-	if err := dst.exec(ctx, "START TRANSACTION"); err != nil {
-		return 0, err
-	}
-	want, err := src.rows(ctx, read, func(kinds []kind, row []sql.RawBytes) error {
+	seen, err := d.rows(ctx, read, func(kinds []kind, row []sql.RawBytes) error {
 		size := len(head)
 		for _, v := range row {
 			size += 2*len(v) + 4
@@ -318,21 +414,7 @@ func copyTable(ctx context.Context, src, dst *DB, table string, step func(int64)
 	if err == nil {
 		err = flush()
 	}
-	if err != nil {
-		_ = dst.exec(context.WithoutCancel(ctx), "ROLLBACK")
-		return 0, err
-	}
-	if err := dst.exec(ctx, "COMMIT"); err != nil {
-		return 0, err
-	}
-	got, err := dst.rows(ctx, read, nil)
-	if err != nil {
-		return 0, err
-	}
-	if got != want {
-		return 0, fmt.Errorf("%d ligne(s) au départ et %d à l'arrivée, ou des valeurs différentes", want.rows, got.rows)
-	}
-	return want.rows, nil
+	return seen, read, err
 }
 
 // print is the same for the same rows, in any order.
@@ -425,6 +507,10 @@ func literal(b []byte, k kind, v sql.RawBytes) []byte {
 		switch c {
 		case 0:
 			b = append(b, '\\', '0')
+		case '\n': // the program that reads a file may change the ends of lines
+			b = append(b, '\\', 'n')
+		case '\r':
+			b = append(b, '\\', 'r')
 		case '\'', '\\':
 			b = append(b, '\\', c)
 		default:
@@ -438,11 +524,13 @@ func literal(b []byte, k kind, v sql.RawBytes) []byte {
 // account of the new database.
 var definer = regexp.MustCompile("^(CREATE (?:OR REPLACE )?(?:ALGORITHM=[A-Z]+ )?)DEFINER=(?:`(?:[^`]|``)*`|[^ @]+)@(?:`(?:[^`]|``)*`|[^ ]+) ")
 
-// others copies what is not a table. One that is refused is told, and does
-// not stop a copy whose rows are good.
-func (d *DB) others(ctx context.Context, dst *DB, views []string, res *Result) {
-	type object struct{ kind, name string }
-	var list []object
+// object is what is not a table.
+type object struct{ kind, name string }
+
+func (o object) label() string { return strings.ToLower(o.kind) + " " + o.name }
+
+// objects lists them in the order to make them.
+func (d *DB) objects(ctx context.Context, views []string, res *Result) (list []object) {
 	add := func(kind string, names []string, err error) {
 		if err != nil {
 			res.Left = append(res.Left, Left{kind, short(err)})
@@ -460,14 +548,20 @@ func (d *DB) others(ctx context.Context, dst *DB, views []string, res *Result) {
 	add("TRIGGER", names, err)
 	names, err = d.names(ctx, "SELECT event_name FROM information_schema.events WHERE event_schema=? ORDER BY event_name")
 	add("EVENT", names, err)
+	return list
+}
 
+// others copies what is not a table. One that is refused is told, and does
+// not stop a copy whose rows are good.
+func (d *DB) others(ctx context.Context, dst *DB, views []string, res *Result) {
+	list := d.objects(ctx, views, res)
 	// A view may need another one: tried again as long as some pass.
 	for again := true; again && len(list) > 0; {
 		again = false
 		var later []object
 		var why []error
 		for _, o := range list {
-			if err := d.other(ctx, dst, o.kind, o.name); err != nil {
+			if err := d.other(ctx, dst, o); err != nil {
 				later, why = append(later, o), append(why, err)
 				continue
 			}
@@ -476,21 +570,34 @@ func (d *DB) others(ctx context.Context, dst *DB, views []string, res *Result) {
 		}
 		if list = later; !again {
 			for i, o := range later {
-				res.Left = append(res.Left, Left{strings.ToLower(o.kind) + " " + o.name, short(why[i])})
+				res.Left = append(res.Left, Left{o.label(), short(why[i])})
 			}
 		}
 	}
 }
 
-func (d *DB) other(ctx context.Context, dst *DB, kind, name string) error {
-	rows, cols, err := d.table(ctx, "SHOW CREATE "+kind+" "+quoteName(name))
+func (d *DB) other(ctx context.Context, dst *DB, o object) error {
+	def, mode, err := d.definition(ctx, o)
 	if err != nil {
 		return err
 	}
-	if len(rows) != 1 {
-		return errors.New("définition illisible")
+	if err := dst.exec(ctx, "SET SESSION sql_mode="+string(literal(nil, text, []byte(mode)))); err != nil {
+		return err
 	}
-	def, mode := "", plainMode
+	defer dst.exec(context.WithoutCancel(ctx), "SET SESSION sql_mode='"+plainMode+"'")
+	return dst.exec(ctx, dst.collate(def))
+}
+
+// definition makes o in another database, under this sql_mode.
+func (d *DB) definition(ctx context.Context, o object) (def, mode string, err error) {
+	rows, cols, err := d.table(ctx, "SHOW CREATE "+o.kind+" "+quoteName(o.name))
+	if err != nil {
+		return "", "", err
+	}
+	if len(rows) != 1 {
+		return "", "", errors.New("définition illisible")
+	}
+	mode = plainMode
 	for i, c := range cols {
 		switch c = strings.ToLower(c); {
 		case c == "sql_mode":
@@ -500,17 +607,13 @@ func (d *DB) other(ctx context.Context, dst *DB, kind, name string) error {
 		}
 	}
 	if def == "" {
-		return errors.New("définition cachée à ce compte")
+		return "", "", errors.New("définition cachée à ce compte")
 	}
 	def = definer.ReplaceAllString(def, "$1")
-	if kind == "VIEW" {
+	if o.kind == "VIEW" {
 		def = strings.ReplaceAll(def, quoteName(d.name)+".", "")
 	}
-	if err := dst.exec(ctx, "SET SESSION sql_mode="+string(literal(nil, text, []byte(mode)))); err != nil {
-		return err
-	}
-	defer dst.exec(context.WithoutCancel(ctx), "SET SESSION sql_mode='"+plainMode+"'")
-	return dst.exec(ctx, def)
+	return def, mode, nil
 }
 
 func short(err error) string {

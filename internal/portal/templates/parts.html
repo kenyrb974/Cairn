@@ -28,7 +28,7 @@
 
 {{define "backupState"}}{{if eq .Verified "failed"}}<span class="badge badge-bad">{{t "Contrôle échoué"}}</span>{{else if eq .Status "failed"}}<span class="badge badge-bad">{{t "Échouée"}}</span>{{else if eq .Status "running"}}<span class="badge badge-info">{{t "En cours"}}</span>{{else if eq .Verified "ok"}}<span class="badge badge-ok">{{t "Réussie et contrôlée"}}</span>{{else}}<span class="badge badge-ok">{{t "Réussie"}}</span>{{end}}{{if .Protected}} <span class="badge badge-muted">{{t "Protégée"}}</span>{{end}}{{end}}
 
-{{define "backupNow"}}{{if .Busy}}<div class="banner banner-info inline" role="status">{{icon "clock"}}<div>{{if eq .Form "backup.create"}}{{t "Sauvegarde en cours."}}{{else if eq .Form "backup.restore"}}{{t "Restauration en cours : le serveur s'arrête, puis repart s'il tournait."}}{{else if eq .Form "backup.download"}}{{t "Téléchargement en préparation."}}{{else}}{{t "Changement de la protection en cours."}}{{end}} <a href="{{.Page}}">{{t "Actualiser"}}</a></div></div>
+{{define "backupNow"}}{{if .Busy}}<div class="banner banner-info inline" role="status">{{icon "clock"}}<div>{{if eq .Form "backup.create"}}{{t "Sauvegarde en cours."}}{{else if eq .Form "backup.restore"}}{{t "Restauration en cours : le serveur s'arrête, puis repart s'il tournait."}}{{else if eq .Form "backup.download"}}{{t "Téléchargement en préparation."}}{{else if eq .Form "server.export"}}{{t "Export en cours. Il peut durer des heures pour un gros serveur : vous pouvez fermer cette page."}}{{else}}{{t "Changement de la protection en cours."}}{{end}} <a href="{{.Page}}">{{t "Actualiser"}}</a></div></div>
 {{else}}{{with .Last}}<div class="banner banner-{{.Tone}} inline" role="status">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>{{say .Text}}<span class="sub">{{datetime $.At}}</span>{{with $.Link}}<div class="toolbar"><a class="btn" href="{{.}}" rel="noopener noreferrer">{{icon "download"}}{{t "Télécharger le fichier"}}</a></div>{{end}}</div></div>{{end}}{{end}}{{end}}
 
 {{define "extBlocks"}}{{$data := .}}
@@ -48,7 +48,7 @@
   <thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
   <tbody>{{range .Rows}}<tr>{{range $i, $cell := .}}<td{{if $i}} data-label="{{index $columns $i}}"{{end}} class="wrap">{{with cellTone $tones $cell}}<span class="badge badge-{{extTone .}}">{{$cell}}</span>{{else}}{{$cell}}{{end}}</td>{{end}}</tr>{{end}}</tbody>
 </table></div>
-{{else if eq .Type "links"}}<div class="toolbar">{{range .Links}}<a class="btn btn-ghost btn-sm" href="{{if .Portal}}{{$data.Place .}}{{else}}{{$data.URL .Path}}{{end}}">{{.Label}}</a>{{end}}</div>
+{{else if eq .Type "links"}}<div class="toolbar">{{range .Links}}<a class="btn btn-ghost btn-sm" href="{{if .Portal}}{{$data.Place .}}{{else}}{{$data.URL .Path}}{{end}}">{{icon "arrow"}}{{.Label}}</a>{{end}}</div>
 {{else if eq .Type "tabs"}}<nav class="tabs">{{range .Links}}<a href="{{$data.URL .Path}}"{{if eq .Path $data.Path}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
 {{else if eq .Type "form"}}{{$f := .Form}}
 <form class="form form-grid" method="post" action="{{$data.URL $data.Path}}" autocomplete="off">
@@ -64,7 +64,7 @@
     {{with .Help}}<span class="sub">{{.}}</span>{{end}}{{with $error}}<span class="sub tone-bad" role="alert">{{.}}</span>{{end}}</label>{{end}}
   {{end}}
   {{if $f.Confirm}}<label class="check field-full"><input type="checkbox" name="confirmation" value="oui" required><span>{{$f.Confirm}}{{with say (index $data.Errors (print $f.Name "."))}}<span class="sub tone-bad" role="alert">{{.}}</span>{{end}}</span></label>{{end}}
-  <div class="toolbar field-full"><button class="btn{{if $f.Danger}} btn-danger{{end}}" type="submit">{{$f.Button}}</button></div>
+  <div class="toolbar field-full"><button class="btn{{if $f.Danger}} btn-danger{{end}}" type="submit">{{icon (or (and $f.Danger "alert") "check")}}{{$f.Button}}</button></div>
 </form>
 {{end}}
 {{end}}

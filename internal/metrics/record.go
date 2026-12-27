@@ -158,6 +158,17 @@ func complete(list, extra []Sample) []Sample {
 		if s.DiskTemp == nil {
 			s.DiskTemp = x.DiskTemp
 		}
+		if s.Power == nil {
+			s.Power = x.Power
+		}
+		if x.Checked {
+			s.Checked = true
+			for _, f := range x.Faults {
+				if !slices.Contains(s.Faults, f) {
+					s.Faults = append(s.Faults, f)
+				}
+			}
+		}
 		if s.Players == nil {
 			s.Players, s.PlayersMax = x.Players, x.PlayersMax
 		}
@@ -178,7 +189,8 @@ func (r *Recorder) sample(u core.Usage, now time.Time) (Sample, bool) {
 		now = u.At
 	}
 	now = now.UTC().Truncate(time.Millisecond)
-	s := Sample{Ref: u.Ref, Kind: u.Kind, Name: u.Name, Host: u.Host, At: now, NetIn: u.NetIn, NetOut: u.NetOut, CPUTemp: u.CPUTemp, DiskTemp: u.DiskTemp, Players: u.Players, PlayersMax: u.PlayersMax}
+	s := Sample{Ref: u.Ref, Kind: u.Kind, Name: u.Name, Host: u.Host, At: now, NetIn: u.NetIn, NetOut: u.NetOut, CPUTemp: u.CPUTemp, DiskTemp: u.DiskTemp, Players: u.Players, PlayersMax: u.PlayersMax,
+		Power: u.Power, Faults: u.Faults, Checked: u.Checked}
 	if u.CPU != nil {
 		v := clamp(*u.CPU * 100)
 		s.CPU = &v
@@ -196,7 +208,7 @@ func (r *Recorder) sample(u core.Usage, now time.Time) (Sample, bool) {
 		}
 		r.counters[key] = counters{now, u.NetInTotal, u.NetOutTotal}
 	}
-	return s, s.Values() != [Fields]*float64{}
+	return s, s.Checked || s.Values() != [Fields]*float64{}
 }
 
 // rate is nil without a previous value, or when the counter went back: the

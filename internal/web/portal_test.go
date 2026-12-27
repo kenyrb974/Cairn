@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -210,6 +211,103 @@ func TestPortalSite(t *testing.T) {
 		if strings.Contains(e.Detail, key[1]) {
 			t.Error("the audit log holds the key")
 		}
+	}
+}
+
+func TestPortalSiteMoves(t *testing.T) {
+	s, st, _, h := liveServer(t)
+	s.PortalBox = &secret.Box{Env: strings.Repeat("p", 40)}
+	ctx := context.Background()
+	boss := &browser{t: t, h: h}
+	boss.login("keny", testPassword)
+	const one, two = "https://www.example.com/connexion", "https://client.example.com/connexion"
+	if err := st.SavePortalSettings(ctx, tenant.Settings{PublicURL: "https://clients.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	provider := func() tenant.Provider {
+		t.Helper()
+		set, err := st.PortalSettings(ctx)
+		if err != nil || len(set.Providers) != 1 {
+			t.Fatalf("providers: %+v, %v", set.Providers, err)
+		}
+		return set.Providers[0]
+	}
+	shown := func() string {
+		_, body := boss.get(portalSet)
+		if m := regexp.MustCompile(`<code class="secret">([^<]+)</code>`).FindStringSubmatch(body); m != nil {
+			return m[1]
+		}
+		return ""
+	}
+	holds := func(key string) {
+		t.Helper()
+		p := provider()
+		if plain, err := s.PortalBox.Open(p.SealedSecret, p.SecretContext()); err != nil || key == "" || plain != key {
+			t.Errorf("the site has another key: %v", err)
+		}
+	}
+	add := url.Values{"id": {"site"}, "label": {"Mon site"}, "issuer": {one}, "billing": {"clientxcms:main"}}
+	boss.post(portalSet, portalSet+"/site", add)
+	key, link := shown(), provider().Key()
+	acc := tenant.Account{ID: "a1", Email: "eve@example.net", Name: "Eve", Identities: []tenant.Identity{{Provider: link, Subject: "3"}}}
+	if err := st.CreateClient(ctx, acc); err != nil {
+		t.Fatal(err)
+	}
+
+	// Moving is a decision: nothing changes without it.
+	move := url.Values{"label": {"Mon site"}, "issuer": {two}}
+	if res, _ := boss.post(portalSet, portalSet+"/connexions/site", move); res.StatusCode != http.StatusUnprocessableEntity || provider().Issuer != one {
+		t.Errorf("moved without a confirmation: %d", res.StatusCode)
+	}
+	move.Set("same_site", "1")
+	boss.post(portalSet, portalSet+"/connexions/site", move)
+	if p := provider(); p.Issuer != two || p.Origin != one || p.Key() != link {
+		t.Errorf("moved: %+v", p)
+	}
+	holds(key)
+	shown()
+	boss.post(portalSet, portalSet+"/connexions/site", url.Values{"label": {"Mon site"}, "issuer": {two}, "new_key": {"1"}})
+	if fresh := shown(); fresh == key || provider().Key() != link {
+		t.Error("no new key, or the accounts are lost")
+	} else {
+		holds(fresh)
+	}
+
+	// Removing it would lock Eve out: Cairn says so first.
+	res, body := boss.post(portalSet, portalSet+"/connexions/site/retirer", url.Values{})
+	if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, "aucun autre moyen") || provider().ID != "site" {
+		t.Errorf("removed without a warning: %d", res.StatusCode)
+	}
+	boss.post(portalSet, portalSet+"/connexions/site/retirer", url.Values{"confirm": {"1"}})
+	if set, _ := st.PortalSettings(ctx); len(set.Providers) != 0 {
+		t.Fatalf("not removed: %+v", set.Providers)
+	}
+	if _, body := boss.get(portalSet); !strings.Contains(body, one) {
+		t.Error("the address to put it back is not said")
+	}
+
+	// Back with its accounts: the former address and a confirmation.
+	add.Set("issuer", two)
+	refused := func(name, previous, same string) {
+		t.Helper()
+		add.Set("previous", previous)
+		add.Set("same_site", same)
+		if res, _ := boss.post(portalSet, portalSet+"/site", add); res.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("%s: %d", name, res.StatusCode)
+		}
+	}
+	refused("an address nobody is linked to", "https://other.example.com/x", "1")
+	refused("not confirmed", one, "")
+	refused("plain http", "http://www.example.com/connexion", "1")
+	add.Set("same_site", "1")
+	add.Set("previous", one)
+	boss.post(portalSet, portalSet+"/site", add)
+	if p := provider(); p.Key() != link || p.Issuer != two {
+		t.Errorf("put back: %+v", p)
+	}
+	ev, _ := st.ListAudit(ctx, store.AuditFilter{})
+	if !slices.ContainsFunc(ev, func(e store.AuditEvent) bool { return strings.Contains(e.Detail, "comptes liés depuis "+one) }) {
+		t.Error("the audit log does not say where the accounts come from")
 	}
 }
 

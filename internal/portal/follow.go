@@ -88,6 +88,14 @@ func (s *Server) outsider(w http.ResponseWriter, r *http.Request, set tenant.Set
 			s.fail(w, r, set, err)
 			return
 		}
+		for _, k := range acc.Passkeys {
+			if k.Provider == p.Key() {
+				if err := s.Store.RemoveClientPasskey(ctx, acc.ID, k.ID); err != nil {
+					s.fail(w, r, set, err)
+					return
+				}
+			}
+		}
 	}
 	s.Logf("portal: %s refused %s: not in the group asked", p.ID, who)
 	s.message(w, r, set, http.StatusForbidden, "Accès non autorisé", "Votre compte existe chez ce fournisseur, mais il n'a pas le droit d'ouvrir cet espace client. Demandez-le à la personne qui gère vos accès.")

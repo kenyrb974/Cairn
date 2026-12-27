@@ -5,7 +5,7 @@
 <section class="card empty-state">
   {{icon "alert"}}
   <h2>{{$d.Problem}}</h2>
-  <p><a class="btn btn-ghost" href="/facturation/services/{{pathEsc $d.Ref}}">Retour au service</a></p>
+  <p><a class="btn btn-ghost" href="/facturation/services/{{pathEsc $d.Ref}}">{{icon "left"}}Retour au service</a></p>
 </section>
 {{else}}{{with $d.Plan}}
 <div class="grid grid-2-1">
@@ -38,7 +38,7 @@
       {{end}}
       <div class="toolbar">
         <button class="btn{{if eq (print $d.Op) "suspend"}} btn-danger{{end}}" type="submit">{{if eq (print $d.Op) "suspend"}}{{icon "pause"}}{{else}}{{icon "play"}}{{end}}{{$d.Verb}}</button>
-        <a class="btn btn-ghost" href="/facturation/services/{{pathEsc $d.Ref}}">Annuler</a>
+        <a class="btn btn-ghost" href="/facturation/services/{{pathEsc $d.Ref}}">{{icon "x"}}Annuler</a>
       </div>
     </form>
     <p class="hint">{{icon "history"}}L'intention puis le résultat sont inscrits dans l'historique à ton nom, avant et après chaque écriture.</p>

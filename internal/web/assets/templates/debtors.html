@@ -30,7 +30,7 @@
       <td>{{if $x.DaysLate}}<span class="badge badge-bad">{{lateLabel $x.DaysLate}}</span>{{else}}<span class="badge badge-muted">à venir</span>{{end}}</td>
       <td>{{if eq $i 0}}{{if $p.LastMethod}}{{method $p.LastMethod}}<span class="sub">le {{day $p.LastPaid}}</span>{{else}}<span class="muted">jamais payé</span>{{end}}{{end}}</td>
       <td class="num strong">{{money $x.Amount}}</td>
-      {{if $w}}<td>{{with $x.DueKey}}<a class="btn btn-ghost btn-sm" href="{{dueURL .}}">Noter le paiement</a>{{end}}</td>{{end}}
+      {{if $w}}<td>{{with $x.DueKey}}<a class="btn btn-ghost btn-sm" href="{{dueURL .}}">{{icon "receipt"}}Noter le paiement</a>{{end}}</td>{{end}}
     </tr>
     {{end}}{{end}}
     </tbody>
@@ -39,8 +39,8 @@
   {{else}}<div class="empty">{{icon "check"}}<p>Aucun impayé connu.</p></div>{{end}}
 </section>
 {{if $d.Sources}}
-<p class="hint">{{icon "clock"}}<span>{{range $i, $s := $d.Sources}}{{if $i}} · {{end}}{{source $s.Source}}{{if not $s.ReadAt.IsZero}} ({{datetime $s.ReadAt}}){{end}}{{end}}. Une facture payée sur ClientXCMS ou WHMCS quitte cette liste à la lecture suivante.</span></p>
+<p class="hint">{{icon "clock"}}<span>{{range $i, $s := $d.Sources}}{{if $i}} · {{end}}{{source $s.Source}}{{if not $s.ReadAt.IsZero}} ({{datetime $s.ReadAt}}){{end}}{{end}}. Une facture payée dans ta facturation quitte cette liste à la lecture suivante.</span></p>
 {{else}}
-<p class="hint">{{icon "clock"}}<span>Les factures impayées de ClientXCMS et WHMCS n'ont pas encore été lues. Elles le sont avec « Relire la facturation » ou la tâche planifiée <code>finance_sync</code>.</span></p>
+<p class="hint">{{icon "clock"}}<span>Les factures impayées de ta facturation n'ont pas encore été lues. Elles le sont avec « Relire la facturation » ou la tâche planifiée <code>finance_sync</code>.</span></p>
 {{end}}
 {{end}}

@@ -269,3 +269,20 @@ func median(list []int) int {
 	}
 	return (list[n/2-1] + list[n/2]) / 2
 }
+
+// ServiceLoss is the share of the services that end each month, in percent,
+// over the finished months of the report. It is false when there is nothing
+// to compare.
+func (r Report) ServiceLoss() (float64, bool) {
+	lost, before := 0, 0
+	for _, m := range r.Months {
+		if m.Compared && !m.Current && len(m.Joined) == 0 {
+			lost += m.LostServices
+			before += m.Services - m.NewServices + m.LostServices
+		}
+	}
+	if before == 0 {
+		return 0, false
+	}
+	return 100 * float64(lost) / float64(before), true
+}

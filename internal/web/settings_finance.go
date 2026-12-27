@@ -106,6 +106,11 @@ func financeValues(f *finance.Settings) url.Values {
 		v.Set("payment_fee", amountText(p.PaymentFee))
 		v.Set("rounding", p.Rounding)
 	}
+	if c := f.Cash; c != nil {
+		v.Set("cash_balance", strings.Replace(c.Balance.Decimal(), ".", ",", 1))
+		v.Set("cash_on", dateText(c.On))
+		v.Set("cash_floor", amountText(c.Floor))
+	}
 	if d := f.Dues; d != nil {
 		v.Set("dues", d.Contributions)
 		v.Set("dues_since", dateText(d.Since))
@@ -275,6 +280,19 @@ func financeFromForm(v url.Values, base *finance.Settings) (*finance.Settings, e
 		if f.Dues.Since.IsZero() {
 			bad("Échéances : indique à partir de quelle date Cairn doit les suivre.")
 		}
+	}
+
+	f.Cash = nil
+	if b := get("cash_balance"); b != "" {
+		c, err := finance.ParseEUR(b) // an overdraft is a balance too
+		if err != nil {
+			bad("Un montant est illisible : écris par exemple 12,50.")
+		}
+		if f.Cash = (&finance.CashPoint{Balance: c, On: date(get("cash_on")), Floor: amount(get("cash_floor"))}); f.Cash.On.IsZero() {
+			bad("Trésorerie : indique la date du solde.")
+		}
+	} else if get("cash_floor") != "" {
+		bad("Trésorerie : indique le solde de tes comptes, ou laisse aussi le seuil vide.")
 	}
 
 	f.Nodes, f.Offers, f.Recurring = nil, nil, nil

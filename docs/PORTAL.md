@@ -17,7 +17,9 @@ lui seul est exposé à internet, la console reste privée.
 2. Crée le compte MongoDB réduit, en administrateur de la base :
 
    ```sh
-   CAIRN_PORTAL_MONGO_PASSWORD=... mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-portal.js
+   read -rsp 'Nouveau mot de passe de cairn_portal : ' CAIRN_PORTAL_MONGO_PASSWORD; export CAIRN_PORTAL_MONGO_PASSWORD
+   mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-portal.js
+   unset CAIRN_PORTAL_MONGO_PASSWORD
    ```
 
 3. Lance l'espace client avec ce compte. Il lit seulement la section `store` de `cairn.json` :
@@ -147,6 +149,10 @@ sauvegardes, les **restaurer**. Il faut la clé client du panel, comme pour un r
 - Trois droits séparés pour un collaborateur ou un jeton : créer et protéger, restaurer, télécharger. Télécharger donne tous les fichiers du serveur,
   mots de passe compris.
 
+## Exporter tout un serveur
+
+Une case à part, décochée au départ, pour le titulaire seulement : voir [TRANSFERTS.md](TRANSFERTS.md#par-le-client-lui-même). Il n'y a pas de route d'API pour le lancer ; les téléchargements suivent les règles des sauvegardes.
+
 ## Céder un service
 
 Coche « Laisser les clients céder un service à un autre client » dans **Réglages > Espace client** (décoché au départ).
@@ -251,6 +257,7 @@ leur téléphone depuis la page « Application mobile », avec ton nom, ton icô
 - **Où** : dix appareils par compte, que le client voit et retire. Se déconnecter arrête les notifications sur cet appareil ; une session qui finit toute
   seule, non. Quand le client change son mot de passe, ses autres appareils sont retirés. Quand c'est toi qui le changes, tous se taisent jusqu'à ce
   qu'il se reconnecte dessus.
+- **Ouvrir avec Face ID ou l'empreinte** : voir plus bas.
 - **Vie privée** : le message passe par le service d'Apple, de Google, de Mozilla ou de Microsoft, chiffré pour l'appareil : ce service ne peut pas le lire. Il
   s'affiche en revanche sur l'écran verrouillé, avec le nom du service concerné. Cairn garde le nom de l'appareil et l'adresse que son navigateur a donnée.
 - **Réseau** : `cairn portal` doit pouvoir joindre en HTTPS `fcm.googleapis.com`, `*.push.apple.com`, `updates.push.services.mozilla.com` et
@@ -261,6 +268,22 @@ leur téléphone depuis la page « Application mobile », avec ton nom, ton icô
   l'icône de Cairn.
 - Un fournisseur de connexion à redemander toutes les quelques heures ne l'est pas pour les notifications. Pour couper quelqu'un tout de suite, retire son accès.
 - Rien ne marche hors connexion : l'application montre toujours les données du moment, et n'en garde aucune sur le téléphone.
+
+### Ouvrir l'application avec Face ID ou l'empreinte
+
+Une session dure 2 heures sans visite, 12 au plus, sur un téléphone comme ailleurs. Dans l'application installée, le client peut activer « Ouvrir sans mot de
+passe » (page « Application mobile ») : le téléphone le reconnaît, puis en ouvre une nouvelle. Il n'y a rien à régler, l'option vient avec l'application.
+
+- **Aucune donnée biométrique** n'arrive jusqu'à Cairn. Le téléphone garde le visage ou l'empreinte, et une clé privée (WebAuthn, « passkey »). Cairn garde la
+  clé publique, le nom de l'appareil et les dates. Le code de verrouillage du téléphone marche aussi : qui le connaît peut ouvrir l'application.
+- **Pour l'activer**, il faut s'être connecté depuis moins de 30 minutes, ou retaper son mot de passe. Le client reste reconnu sans code de double
+  authentification : il faut à la fois le téléphone et son propriétaire.
+- **Seulement dans l'application installée**, sur iPhone, iPad et Android : le navigateur ne le propose pas. C'est un choix d'affichage, pas une protection.
+- **Connexion externe** : elle est redemandée tous les 30 jours sur chaque téléphone, car Cairn n'apprend pas qu'un compte y a été fermé. Si « Redemander
+  après N heures » est réglé, cette ouverture n'est pas proposée. Pour couper quelqu'un tout de suite, retire son accès.
+- **Ce qui l'arrête** : un mot de passe ou une double authentification changés ailleurs, « Fermer toutes les autres » sessions, la connexion externe retirée, ou le
+  bouton « Retirer » de la page. Se déconnecter ne l'arrête pas. Quand c'est toi qui changes le mot de passe, une connexion normale la rétablit.
+- **Changer l'adresse** de l'espace client oblige à la réactiver : la clé ne sert que pour une adresse. Il faut aussi HTTPS.
 
 ## Double authentification
 
@@ -435,11 +458,21 @@ Navigateur                    Espace client                       Ton site
 - Le client est reconnu par son **numéro** dans la facturation, jamais par son adresse. Un client tout neuf attend la prochaine lecture de
   l'inventaire (15 minutes par défaut).
 - Si un compte de l'espace client a déjà son adresse, il se connecte une fois avec son mot de passe et lie le site dans « Mon compte ».
+  S'il n'a pas de mot de passe, il te contacte : donne-lui-en un depuis sa fiche.
 - Un accès que tu as retiré ne revient pas par ce chemin.
 - Un lien ouvert dans un autre navigateur ne marche pas.
-- Qui a la clé peut entrer comme n'importe quel client : garde-la sur le serveur, en https. Pour la changer, retire le site puis ajoute-le avec
-  les mêmes réponses. Les sessions ouvertes par lui se ferment, les comptes liés le restent.
+- Qui a la clé peut entrer comme n'importe quel client : garde-la sur le serveur, en https. Pour la changer, coche **Créer une nouvelle clé** dans
+  « Régler un fournisseur » : l'ancienne cesse de marcher aussitôt, les comptes liés et les sessions le restent.
 - Se déconnecter du site ne ferme pas l'espace client.
+
+**Ton site change d'adresse.** Ne le retire pas : un compte est lié à l'adresse du site, et ses clients n'ont souvent pas de mot de passe ici.
+Dans **Régler un fournisseur**, donne la nouvelle adresse et confirme que c'est le même site, avec les mêmes numéros de client. Les comptes liés, les
+sessions et la clé restent. Cairn ne le devine jamais : un autre site qui numérote autrement ouvrirait les comptes de tes clients à d'autres.
+Si quelqu'un d'autre garde l'ancien serveur, crée aussi une nouvelle clé.
+
+Site déjà retiré ? Ajoute-le avec le même nom court, la même facturation et son **ancienne adresse** (la première, si elle a changé plusieurs fois).
+Cairn la donne au moment du retrait et la garde dans l'historique. Les comptes créés ou liés entre-temps à la nouvelle adresse sont alors à relier à la main.
+L'adresse d'un fournisseur OpenID Connect ne se change pas ainsi. Mets à jour la console et l'espace client ensemble : une version plus ancienne ignore ce réglage.
 
 Les secrets sont chiffrés avec une clé propre à l'espace client : `portal.key` à côté de `cairn.json`, ou `CAIRN_PORTAL_KEY`
 (`openssl rand -base64 32`). La console et l'espace client doivent avoir la même. `cairn.key` ne doit pas être donnée à l'espace client.

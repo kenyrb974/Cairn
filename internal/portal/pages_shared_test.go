@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -58,6 +59,7 @@ func TestSharedPages(t *testing.T) {
 
 	alice := b.as("alice")
 	_, body, _ := alice.get(page)
+	body = regexp.MustCompile(`<svg.*?</svg>`).ReplaceAllString(body, "") // the icon of a button
 	contains(t, "owner", body, "page-commune", "commander", `href="`+page+`/bills"`, `href="/demandes">vers-demandes`, `href="/sauvegardes">vers-sauvegardes`,
 		`href="/services/`+serviceID("100")+`">vers-service`, `href="/compte">vers-compte`, "velocity.toml", "a = &#34;&lt;b&gt;&#34;\n  c = 1</pre>")
 	lacks(t, "owner", body, "vers-celui-de-bob")

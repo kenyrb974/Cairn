@@ -3,11 +3,11 @@
 <div class="toolbar">
   <form class="filters" method="get" action="{{$base}}">
     <label class="field"><span class="sr-only">Mois</span><select name="month">{{range $d.Months}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-    <button class="btn btn-ghost" type="submit">Voir ce mois</button>
+    <button class="btn btn-ghost" type="submit">{{icon "eye"}}Voir ce mois</button>
   </form>
   <a class="btn btn-ghost" href="{{$base}}/rapport.csv?month={{$d.Month}}">{{icon "download"}}Rapport en CSV</a>
-  {{if $w}}<a class="btn btn-ghost push" href="{{$base}}/modifier">Modifier</a>
-  {{if not $c.Until}}<form method="post" action="{{$base}}/terminer"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-ghost" type="submit">Terminer l'engagement</button></form>{{end}}{{end}}
+  {{if $w}}<a class="btn btn-ghost push" href="{{$base}}/modifier">{{icon "pencil"}}Modifier</a>
+  {{if not $c.Until}}<form method="post" action="{{$base}}/terminer"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn btn-ghost" type="submit">{{icon "check"}}Terminer l'engagement</button></form>{{end}}{{end}}
 </div>
 {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
 <section class="card flush">
@@ -37,7 +37,7 @@
       <td class="small">{{datetime .From}}</td>
       <td class="small">{{datetime .To}}</td>
       <td class="small">{{lasting .Length}}</td>
-      {{if $w}}<td>{{if .Exclude}}<a class="btn btn-ghost btn-sm" href="{{.Exclude}}">Exclure</a>{{end}}</td>{{end}}
+      {{if $w}}<td>{{if .Exclude}}<a class="btn btn-ghost btn-sm" href="{{.Exclude}}">{{icon "x"}}Exclure</a>{{end}}</td>{{end}}
     </tr>{{end}}</tbody>
   </table>
   </div>
@@ -47,7 +47,7 @@
 <section class="card" id="exclusions">
   <header class="card-head"><h2>Exclusions</h2></header>
   {{if $d.Exclusions}}<ul class="list">{{range $d.Exclusions}}<li><span class="list-main wrap">{{print .Reason}}<span class="sub">{{datetime .From}} – {{datetime .To}} · {{if .Names}}{{names .Names}}{{else}}Tous les composants{{end}} · {{print .CreatedBy}}{{if .RemovedAt}} · retirée le {{date .RemovedAt}} par {{print .RemovedBy}}{{end}}</span></span>
-    {{if .RemovedAt}}<span class="badge badge-muted">Retirée</span>{{else if $w}}<form method="post" action="{{$base}}/exclusions/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="month" value="{{$d.Month}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}</li>{{end}}</ul>
+    {{if .RemovedAt}}<span class="badge badge-muted">Retirée</span>{{else if $w}}<form method="post" action="{{$base}}/exclusions/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="month" value="{{$d.Month}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer</button></form>{{end}}</li>{{end}}</ul>
   {{else}}<p class="muted">Aucune exclusion.</p>{{end}}
   {{if $w}}
   <h3 class="sub-title">Exclure une période</h3>
@@ -57,7 +57,7 @@
     <label class="field"><span class="field-label">Fin</span><input type="datetime-local" name="to" value="{{$d.Form.To}}" required></label>
     <label class="field"><span class="field-label">Composant</span><select name="component"><option value="">Tous les composants</option>{{range $d.Rows}}<option value="{{.Component.ID}}"{{if eq .Component.ID $d.Form.Component}} selected{{end}}>{{print .Component.Name}}</option>{{end}}</select></label>
     <label class="field"><span class="field-label">Raison, selon ton contrat</span><input name="reason" value="{{print $d.Form.Reason}}" maxlength="500" placeholder="Coupure chez le fournisseur d'électricité" required></label>
-    <div class="toolbar field-full"><button class="btn btn-ghost" type="submit">Exclure cette période</button><span class="muted small">Ce temps ne compte plus, ni comme panne ni comme disponible. L'exclusion reste écrite dans le rapport.</span></div>
+    <div class="toolbar field-full"><button class="btn btn-ghost" type="submit">{{icon "x"}}Exclure cette période</button><span class="muted small">Ce temps ne compte plus, ni comme panne ni comme disponible. L'exclusion reste écrite dans le rapport.</span></div>
   </form>
   {{end}}
 </section>

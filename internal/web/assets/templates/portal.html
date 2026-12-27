@@ -37,6 +37,7 @@
       <label class="check"><input type="checkbox" name="restart" value="1" {{if $d.Set.Restart}}checked{{end}}><span>Laisser les clients redémarrer leurs serveurs<span class="sub">Cairn le fait tout de suite, sans attendre l'équipe : une fois toutes les cinq minutes par service, dix fois par heure par client. Chaque titulaire choisit les collaborateurs qui le peuvent aussi.</span></span></label>
       <label class="check"><input type="checkbox" name="backup_make" value="1" {{if $d.Set.BackupMake}}checked{{end}}><span>Laisser les clients sauvegarder leurs serveurs<span class="sub">Par leur panel, tant que celui-ci permet une sauvegarde de plus : une toutes les dix minutes par service, cinq par heure par client. Ils peuvent aussi en protéger une contre la suppression.</span></span></label>
       <label class="check"><input type="checkbox" name="backup_download" value="1" {{if $d.Set.BackupDownload}}checked{{end}}><span>Laisser les clients télécharger leurs sauvegardes<span class="sub">Le lien vient du panel et ne marche que quelques minutes. Le fichier part directement de la machine du serveur, ou du stockage des sauvegardes.</span></span></label>
+      <label class="check"><input type="checkbox" name="export" value="1" {{if $d.Set.Export}}checked{{end}}><span>Laisser les titulaires exporter tout leur serveur<span class="sub">Fichiers et bases de données dans une seule archive, gardée sept jours par le panel. Seulement si les clients peuvent aussi télécharger leurs sauvegardes. L'export apparaît dans <a href="/infra/transferts">Transferts</a>.</span></span></label>
       <label class="check"><input type="checkbox" name="backup_restore" value="1" {{if $d.Set.BackupRestore}}checked{{end}}><span>Laisser les clients restaurer leurs sauvegardes<span class="sub">Le serveur s'arrête et ses fichiers sont remplacés par ceux de la sauvegarde. Le client doit le confirmer.</span></span></label>
       <label class="check"><input type="checkbox" name="second_factor" value="1" {{if $d.Set.SecondFactor}}checked{{end}}><span>Exiger la double authentification<span class="sub">Un client qui entre avec son mot de passe doit l'activer avant d'ouvrir une autre page. Une connexion externe suit les règles de son service.</span></span></label>
       <label class="check"><input type="checkbox" name="members" value="1" {{if not $d.Set.NoMembers}}checked{{end}}><span>Laisser les clients inviter des collaborateurs<span class="sub">Un titulaire choisit pour chacun les pages, les services et une date de fin. Décochée, ceux déjà invités gardent leur accès, et le titulaire peut encore le retirer.</span></span></label>
@@ -47,7 +48,7 @@
       <label class="check"><input type="checkbox" name="app" value="1" {{if $d.Set.App}}checked{{end}}><span>Proposer une application mobile avec notifications<span class="sub">Tes clients l'installent sur iPhone ou Android depuis leur espace, sans App Store ni Google Play, et choisissent ce qui les prévient. Les notifications passent par Apple, Google, Mozilla ou Microsoft, qui ne peuvent pas les lire. Cairn garde le nom de chaque appareil : dis-le dans ta politique de confidentialité.</span></span></label>
       {{if not $d.IconReady}}<p class="muted small">L'icône de l'application a besoin d'un PNG, de 512 pixels de côté si possible : ajoute-le comme icône dans <a href="/systeme/reglages/apparence">Apparence</a>. En attendant, c'est celle de Cairn.</p>{{end}}
       <label class="check"><input type="checkbox" name="open" value="1" {{if $d.Set.Open}}checked{{end}}><span>Ouvrir l'espace client<span class="sub">Fermé, il ne montre rien et ses jetons d'API ne marchent pas.</span></span></label>
-      <div><button class="btn" type="submit">Enregistrer</button></div>
+      <div><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>
     </form>
     {{else}}
     <dl class="facts"><div><dt>Titre affiché aux clients</dt><dd>{{print $d.Set.Title}}</dd></div><div><dt>Adresse publique</dt><dd>{{dash $d.Set.PublicURL}}</dd></div></dl>
@@ -74,21 +75,21 @@
   {{if or $d.Added $d.Offers}}<div class="themes">
     {{range $d.Themes}}{{if .Added}}<div class="theme">{{template "theme-swatch" .}}
       <span><strong>{{print .Label}}</strong>{{if .Shipped}}<span class="sub">Livré par ta distribution</span>{{end}}</span>
-      <div class="toolbar"><a class="btn btn-ghost btn-sm" href="/systeme/espace-client/themes/{{pathEsc .ID}}" download>Télécharger</a>
-      {{if not .Shipped}}<form method="post" action="/systeme/espace-client/themes/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}</div></div>{{end}}{{end}}
+      <div class="toolbar"><a class="btn btn-ghost btn-sm" href="/systeme/espace-client/themes/{{pathEsc .ID}}" download>{{icon "download"}}Télécharger</a>
+      {{if not .Shipped}}<form method="post" action="/systeme/espace-client/themes/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer</button></form>{{end}}</div></div>{{end}}{{end}}
     {{range $d.Offers}}<form class="theme" method="post" action="/systeme/espace-client/themes/extension">{{template "theme-swatch" .}}
       <span><strong>{{print .Label}}</strong><span class="sub">Proposé par {{print .FromName}}</span></span>
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="extension" value="{{.From}}"><input type="hidden" name="theme" value="{{.ID}}">
-      <div class="toolbar"><button class="btn btn-sm" type="submit">{{if .Known}}Mettre à jour{{else}}Ajouter{{end}}</button></div></form>{{end}}
+      <div class="toolbar"><button class="btn btn-sm" type="submit">{{icon "refresh"}}{{if .Known}}Mettre à jour{{else}}Ajouter{{end}}</button></div></form>{{end}}
   </div>{{end}}
   <form class="form" method="post" action="/systeme/espace-client/themes" enctype="multipart/form-data">
     <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
     <label class="field"><span class="field-label">Fichier du thème (.json)</span><input type="file" name="file" accept=".json,application/json" required></label>
     <p class="muted small">Pars de l'un de ceux de Cairn, change l'id, le nom et les couleurs, puis envoie-le ici. Un thème qui a déjà cet id est remplacé.</p>
-    <div class="toolbar"><button class="btn" type="submit">Ajouter le thème</button>
-      <a class="btn btn-ghost btn-sm" href="/systeme/espace-client/themes/clarte" download>Télécharger Clarté</a>
-      <a class="btn btn-ghost btn-sm" href="/systeme/espace-client/themes/foret" download>Télécharger Forêt</a>
-      <a class="btn btn-ghost btn-sm" href="/systeme/espace-client/themes/arcade" download>Télécharger Arcade</a></div>
+    <div class="toolbar"><button class="btn" type="submit">{{icon "plus"}}Ajouter le thème</button>
+      <a class="btn btn-ghost btn-sm" href="/systeme/espace-client/themes/clarte" download>{{icon "download"}}Télécharger Clarté</a>
+      <a class="btn btn-ghost btn-sm" href="/systeme/espace-client/themes/foret" download>{{icon "download"}}Télécharger Forêt</a>
+      <a class="btn btn-ghost btn-sm" href="/systeme/espace-client/themes/arcade" download>{{icon "download"}}Télécharger Arcade</a></div>
   </form>
 </section>
 {{end}}
@@ -104,8 +105,8 @@
       <td class="strong">{{print .Label}}<span class="sub">{{print .ID}}</span></td>
       <td>{{print .Issuer}}</td>
       <td>{{if .Site}}<span class="sub">Bouton à mettre sur ton site</span><code>{{print .Start}}</code><span class="sub">Où son serveur demande le lien</span><code>{{print .Ticket}}</code>{{else}}<span class="sub">Retour après la connexion</span><code>{{print .Callback}}</code>{{if not .OAuth}}<span class="sub">Déconnexion (back-channel), facultative</span><code>{{print .Logout}}</code>{{end}}{{end}}</td>
-      <td>{{if .Site}}Par leur numéro de client<span class="sub">{{print .Billing}}</span>{{else if .MatchEmail}}Par leur adresse vérifiée{{else}}Sur invitation{{end}}{{with .Group}}<span class="sub">Groupe demandé</span><code>{{print .}}</code>{{end}}</td>
-      <td>{{if $write}}<form method="post" action="/systeme/espace-client/connexions/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}</td>
+      <td>{{if .Site}}Par leur numéro de client<span class="sub">{{print .Billing}}</span>{{else if .MatchEmail}}Par leur adresse vérifiée{{else}}Sur invitation{{end}}{{with .Group}}<span class="sub">Groupe demandé</span><code>{{print .}}</code>{{end}}<span class="sub">Comptes liés : {{.Linked}}</span></td>
+      <td>{{if $write}}<form method="post" action="/systeme/espace-client/connexions/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer</button></form>{{end}}</td>
     </tr>{{end}}
     </tbody>
   </table>
@@ -116,8 +117,14 @@
 {{if and $write $d.Providers}}
 <section class="card form-card">
   <header class="card-head"><h2>Régler un fournisseur</h2></header>
-  {{range $d.Providers}}  <details id="connexion-{{print .ID}}" {{if .Error}}open{{end}}>
+  {{range $d.Providers}}  <details id="connexion-{{print .ID}}" {{if or .Error .Leaving}}open{{end}}>
     <summary>{{print .Label}}<span class="sub">{{print .ID}}</span></summary>
+    {{if .Leaving}}<div class="banner banner-warn inline" role="alert">{{icon "alert"}}<div><p>Comptes qui n'ont aucun autre moyen d'entrer : {{.Only}}. Si tu retires ce fournisseur, ces clients seront bloqués.</p>
+      {{if .Site}}<p>Si ton site a seulement changé d'adresse ou de clé, ne le retire pas : change-la ci-dessous, les comptes restent liés.</p>{{end}}
+      <form class="form" method="post" action="/systeme/espace-client/connexions/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+        <label class="check"><input type="checkbox" name="confirm" value="1" required><span>Retirer quand même et bloquer ces clients</span></label>
+        <div><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer</button></div>
+      </form></div></div>{{end}}
     {{with .Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
     <form class="form" method="post" action="/systeme/espace-client/connexions/{{pathEsc .ID}}#connexion-{{print .ID}}" autocomplete="off">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
@@ -128,11 +135,14 @@
         <label class="field"><span class="field-label">Groupe demandé, facultatif</span><input name="group" value="{{print .Group}}" maxlength="200"><span class="sub">Seuls ses membres entrent par ce fournisseur. Vide : tous.</span></label>
         <label class="field"><span class="field-label">Champ où le fournisseur donne les groupes</span><input name="group_claim" value="{{print .GroupClaim}}" maxlength="200" placeholder="groups"></label>
         {{end}}
+        {{if and .Site $d.CanSeal}}<label class="field field-full"><span class="field-label">Adresse de la page de ton site</span><input type="url" name="issuer" value="{{print .Issuer}}" required>{{with .Origin}}<span class="sub">Première adresse, à garder : <code>{{print .}}</code></span>{{end}}</label>{{end}}
         {{if and (not .Site) $d.CanSeal}}<label class="field"><span class="field-label">Nouveau secret client, vide pour garder l'ancien</span><input type="password" name="client_secret" autocomplete="off"></label>{{end}}
       </div>
+      {{if and .Site $d.CanSeal}}<label class="check"><input type="checkbox" name="same_site" value="1"><span>Si l'adresse change : c'est le même site, avec les mêmes numéros de client<span class="sub">Les comptes déjà liés s'ouvriront depuis la nouvelle adresse. Ne coche pas pour un autre site.</span></span></label>
+      <label class="check"><input type="checkbox" name="new_key" value="1"><span>Créer une nouvelle clé<span class="sub">L'ancienne cesse de marcher aussitôt. À faire si elle a fuité, ou si quelqu'un d'autre garde l'ancien serveur.</span></span></label>{{end}}
       <label class="check"><input type="checkbox" name="follow" value="1" {{if .Follow}}checked{{end}}><span>Suivre le nom et l'adresse e-mail<span class="sub">À chaque connexion, le compte reprend ceux du fournisseur. L'adresse ne change que si elle est vérifiée, libre, et si c'était déjà celle du compte.</span></span></label>
       {{if and (not .Site) .CanMatch}}<label class="check"><input type="checkbox" name="match_email" value="1" {{if .MatchEmail}}checked{{end}}><span>Reconnaître les clients par leur adresse e-mail, sans invitation<span class="sub">Seulement si ce fournisseur vérifie lui-même les adresses. L'adresse doit être celle d'un seul client dans la facturation.</span></span></label>{{end}}
-      <div><button class="btn" type="submit">Enregistrer</button></div>
+      <div><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>
     </form>
   </details>{{end}}
 </section>
@@ -152,9 +162,9 @@
       <label class="field"><span class="field-label">Mot de passe, à redonner à chaque changement</span><input type="password" name="password" autocomplete="new-password"></label>
       <label class="field field-full"><span class="field-label">Envoyer un essai à</span><input type="email" name="to" value="{{print $d.MailTo}}" required></label>
     </div>
-    <div class="toolbar"><button class="btn" type="submit">Essayer et enregistrer</button></div>
+    <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Essayer et enregistrer</button></div>
   </form>
-  {{if $d.Set.Mail}}<form class="toolbar" method="post" action="/systeme/espace-client/mail/retirer"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Ne plus envoyer d'e-mails</button></form>{{end}}
+  {{if $d.Set.Mail}}<form class="toolbar" method="post" action="/systeme/espace-client/mail/retirer"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Ne plus envoyer d'e-mails</button></form>{{end}}
 </section>
 
 <section class="card form-card">
@@ -218,6 +228,11 @@
       <label class="field field-full"><span class="field-label">Adresse de la page de ton site</span><input type="url" name="issuer" value="{{print $d.Site.Issuer}}" placeholder="https://www.example.com/client/cairn/connexion" required></label>
       <label class="field"><span class="field-label">Facturation qui numérote ces clients</span><select name="billing">{{template "options" $d.Billings}}</select></label>
     </div>
+    <details {{if $d.Previous}}open{{end}}>
+      <summary>Remettre un site que tu avais retiré, à une autre adresse</summary>
+      <label class="field"><span class="field-label">Ancienne adresse de la page</span><input type="url" name="previous" value="{{print $d.Previous}}"><span class="sub">Avec le même nom court et la même facturation, les comptes liés à cette adresse le seront à nouveau. L'historique garde ceux du retrait.</span></label>
+      <label class="check"><input type="checkbox" name="same_site" value="1"><span>C'est le même site, avec les mêmes numéros de client</span></label>
+    </details>
     <div><button class="btn" type="submit">{{icon "plus"}}Ajouter et créer la clé</button></div>
   </form>
   {{else}}<p class="hint">{{icon "alert"}}Relie d'abord ta facturation : Cairn reconnaît les clients par leur numéro.</p>{{end}}

@@ -4,10 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
-	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,7 +19,8 @@ const minDisk = 1 << 30
 // the time between two measures of the console, so that it misses nothing.
 const window = 5 * time.Minute
 
-// Reader reads the figures of this machine from /proc and /sys.
+// Reader reads the figures of this machine: from /proc and /sys, or from
+// Windows (read_windows.go).
 type Reader struct {
 	Version string
 
@@ -30,13 +29,21 @@ type Reader struct {
 	now    func() time.Time
 	past   []counters
 	disks  chan []Disk // an answer the disks still owe
+	native system      // nil on Linux
+}
+
+// system is what another system than Linux says of itself.
+type system interface {
+	// describe fills what needs no comparison with an earlier reading,
+	// apart from the disks.
+	describe(*Report)
+	counters(*counters)
+	disks() []Disk
 }
 
 func NewReader(version string) (*Reader, error) {
-	if runtime.GOOS != "linux" {
-		return nil, errors.New("the agent only runs on Linux")
-	}
-	return &Reader{Version: version, statfs: statfs, now: time.Now}, nil
+	r := &Reader{Version: version, statfs: statfs, now: time.Now}
+	return r, r.adapt()
 }
 
 // counters only grow since the machine started.
@@ -65,13 +72,12 @@ func (r *Reader) glob(pattern string) []string {
 
 // Read measures now. The processor and the network need two calls.
 func (r *Reader) Read() Report {
-	out := Report{Version: r.Version, Host: r.file("/proc/sys/kernel/hostname"), OS: r.os()}
-	if up, _, _ := strings.Cut(r.file("/proc/uptime"), " "); up != "" {
-		v, _ := strconv.ParseFloat(up, 64)
-		out.Uptime = int64(v)
+	out := Report{Version: r.Version}
+	if r.native != nil {
+		r.native.describe(&out)
+	} else {
+		r.describe(&out)
 	}
-	out.MemUsed, out.MemTotal = r.memory()
-	out.Sensors, out.Pools, out.Drives = r.sensors(), r.pools(), r.drives()
 	out.Disks = r.disksInTime(5 * time.Second)
 
 	c := r.counters()
@@ -96,6 +102,16 @@ func (r *Reader) Read() Report {
 	return out
 }
 
+func (r *Reader) describe(out *Report) {
+	out.Host, out.OS = r.file("/proc/sys/kernel/hostname"), r.os()
+	if up, _, _ := strings.Cut(r.file("/proc/uptime"), " "); up != "" {
+		v, _ := strconv.ParseFloat(up, 64)
+		out.Uptime = int64(v)
+	}
+	out.MemUsed, out.MemTotal = r.memory()
+	out.Sensors, out.Pools, out.Drives = r.sensors(), r.pools(), r.drives()
+}
+
 func (r *Reader) os() string {
 	for line := range strings.Lines(r.file("/etc/os-release")) {
 		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "PRETTY_NAME="); ok {
@@ -107,6 +123,10 @@ func (r *Reader) os() string {
 
 func (r *Reader) counters() counters {
 	c := counters{at: r.now()}
+	if r.native != nil {
+		r.native.counters(&c)
+		return c
+	}
 	line, _, _ := strings.Cut(r.file("/proc/stat"), "\n")
 	// cpu user nice system idle iowait irq softirq steal guest guest_nice;
 	// the last two are already in user and nice.
@@ -182,6 +202,9 @@ func (r *Reader) disksInTime(d time.Duration) []Disk {
 // those of the network, which can block, nor those in memory. One seen at
 // several places counts once, and so do those that share a ZFS pool.
 func (r *Reader) readDisks() []Disk {
+	if r.native != nil {
+		return r.native.disks()
+	}
 	type volume struct{ mounts []string }
 	volumes := map[string]*volume{}
 	var order []string

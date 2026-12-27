@@ -2,7 +2,7 @@
 {{$x := .Data}}{{$can := .Viewer.CanWrite "runbooks"}}
 <div class="grid grid-2-1">
   <section class="card">
-    <header class="card-head"><h2>{{print $x.Title}}</h2>{{if $can}}<a class="btn btn-ghost btn-sm" href="/procedures/{{pathEsc $x.ID}}/modifier">Modifier</a>{{end}}</header>
+    <header class="card-head"><h2>{{print $x.Title}}</h2>{{if $can}}<a class="btn btn-ghost btn-sm" href="/procedures/{{pathEsc $x.ID}}/modifier">{{icon "pencil"}}Modifier</a>{{end}}</header>
     {{with $x.When}}<p class="prose">{{print .}}</p>{{end}}
     <ol class="steps">{{range $x.Steps}}<li>{{print .Text}}{{template "stepLink" .}}</li>{{end}}</ol>
   </section>
@@ -28,7 +28,7 @@
   <form class="form" method="post" action="/procedures/{{pathEsc $x.ID}}/supprimer">
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
     <label class="check"><input type="checkbox" name="sure" value="yes" required><span>Oui, supprimer cette procédure<span class="sub">Ses suivis passés restent lisibles.</span></span></label>
-    <div class="toolbar"><button class="btn btn-ghost" type="submit">Supprimer la procédure</button></div>
+    <div class="toolbar"><button class="btn btn-ghost" type="submit">{{icon "trash"}}Supprimer la procédure</button></div>
   </form>
 </section>
 {{end}}

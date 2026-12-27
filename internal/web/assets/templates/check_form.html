@@ -1,0 +1,28 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="card form-card">
+  {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+  <p class="muted"><span class="strong">{{$d.Kind.Label}}</span> <span>{{$d.Kind.Desc}}</span></p>
+  <form class="form" method="post" action="{{$d.Path}}">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="version" value="{{$d.Meta.Version}}">
+    <input type="hidden" name="type" value="{{$d.Kind.Kind}}">
+    <label class="field"><span class="field-label">Nom</span><input name="name" value="{{print $d.Name}}" maxlength="80" required></label>
+    {{if eq $d.Kind.Kind "http"}}
+    <label class="field"><span class="field-label">Adresse</span><input type="url" name="target" value="{{print $d.Target}}" placeholder="https://panel.exemple.fr" required></label>
+    <label class="field"><span class="field-label">Code HTTP attendu (vide : toute page qui marche)</span><input type="number" name="status" min="100" max="599"{{if gt $d.Status 0}} value="{{$d.Status}}"{{end}}></label>
+    <label class="field"><span class="field-label">Texte que la page doit contenir (facultatif)</span><input name="contains" value="{{print $d.Contains}}" maxlength="300"></label>
+    {{else if eq $d.Kind.Kind "tcp"}}
+    <label class="field"><span class="field-label">Nom ou adresse IP, puis port</span><input name="target" value="{{print $d.Target}}" placeholder="jeu.exemple.fr:25565" required></label>
+    {{else}}
+    <label class="field"><span class="field-label">Nom de domaine</span><input name="target" value="{{print $d.Target}}" placeholder="exemple.fr" required></label>
+    <label class="field"><span class="field-label">Type d'enregistrement</span><select name="record">{{template "options" $d.Records}}</select></label>
+    <label class="field"><span class="field-label">Réponse attendue (vide : n'importe laquelle)</span><input name="answer" value="{{print $d.Answer}}" maxlength="300"></label>
+    <label class="field"><span class="field-label">Serveur DNS à interroger (vide : celui de la machine de Cairn)</span><input name="resolver" value="{{print $d.Resolver}}" placeholder="1.1.1.1"></label>
+    {{end}}
+    <label class="field"><span class="field-label">Compter comme perturbé au-delà de (millisecondes, facultatif)</span><input type="number" name="slow" min="1" max="9000"{{if gt $d.SlowMS 0}} value="{{$d.SlowMS}}"{{end}}></label>
+    <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button><a class="btn btn-ghost" href="/reseau/surveillance">{{icon "x"}}Annuler</a></div>
+  </form>
+  <p class="hint">Une panne est annoncée après deux échecs de suite.</p>
+</section>
+{{end}}

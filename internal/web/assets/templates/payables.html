@@ -21,7 +21,7 @@
       <td><span class="badge badge-{{daysTone .Days}}">{{daysLabel .Days}}</span>{{if .Running}}<span class="sub">période en cours</span>{{else if .Paid}}<span class="sub">déjà payé : {{money .Paid}}</span>{{end}}</td>
       <td>{{template "paidWith" .}}</td>
       <td class="num strong">{{if .Unknown}}à renseigner{{else}}{{money .Remaining}}{{end}}{{if .Estimated}}<span class="sub">estimation</span>{{end}}</td>
-      {{if $w}}<td>{{if .Running}}<span class="muted small">pas encore</span>{{else}}<a class="btn btn-ghost btn-sm" href="{{dueURL .Key}}">Noter le paiement</a>{{end}}</td>{{end}}
+      {{if $w}}<td>{{if .Running}}<span class="muted small">pas encore</span>{{else}}<a class="btn btn-ghost btn-sm" href="{{dueURL .Key}}">{{icon "receipt"}}Noter le paiement</a>{{end}}</td>{{end}}
     </tr>
     {{end}}
     </tbody>

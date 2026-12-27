@@ -28,7 +28,7 @@ type Entry struct {
 	Access  string `bson:"access,omitempty"`
 	// Of an action.
 	Service string `bson:"service,omitempty"` // Service.ID
-	Backup  string `bson:"backup,omitempty"`  // Backup.ID, unless a new one is made
+	Backup  string `bson:"backup,omitempty"`  // Backup.ID, unless a new one is made, or the ID of the entry that made an export
 	// Link opens the files to whoever holds it, until LinkUntil: it is shown
 	// to Account only.
 	Link      string     `bson:"link,omitempty"`
@@ -73,6 +73,7 @@ const (
 	ActionBackup   = "backup.create"
 	ActionRestore  = "backup.restore"
 	ActionDownload = "backup.download"
+	ActionExport   = "server.export"
 	ActionLock     = "backup.lock" // against deletion
 	ActionUnlock   = "backup.unlock"
 )
@@ -86,16 +87,25 @@ type Action struct {
 	Refused string        // what the customer reads when nothing was tried
 	Again   error         // before Pause is over
 	Often   error         // more than AnHour
+	Owner   bool          // not for a collaborator, whatever their sections
+}
+
+// May: the hoster and the owner of the account both allow it.
+func May(set Settings, a Access, action string) bool {
+	x, known := Actions[action]
+	return known && x.Allowed(set) && a.Can(x.Section) && (a.Owner || !x.Owner)
 }
 
 var Actions = map[string]Action{
-	ActionRestart:  {SecRestart, func(s Settings) bool { return s.Restart }, 5 * time.Minute, 10, 0, RestartRefused, ErrTooSoon, ErrTooOften},
-	ActionBackup:   {SecBackupMake, func(s Settings) bool { return s.BackupMake }, 10 * time.Minute, 5, LongAction, BackupRefused, ErrBackupSoon, ErrBackupOften},
-	ActionRestore:  {SecBackupRestore, func(s Settings) bool { return s.BackupRestore }, 5 * time.Minute, 5, LongAction, BackupRefused, ErrBackupSoon, ErrBackupOften},
-	ActionDownload: {SecBackupDownload, func(s Settings) bool { return s.BackupDownload }, 0, 20, 0, BackupRefused, ErrBackupSoon, ErrBackupOften},
+	ActionRestart:  {SecRestart, func(s Settings) bool { return s.Restart }, 5 * time.Minute, 10, 0, RestartRefused, ErrTooSoon, ErrTooOften, false},
+	ActionBackup:   {SecBackupMake, func(s Settings) bool { return s.BackupMake }, 10 * time.Minute, 5, LongAction, BackupRefused, ErrBackupSoon, ErrBackupOften, false},
+	ActionRestore:  {SecBackupRestore, func(s Settings) bool { return s.BackupRestore }, 5 * time.Minute, 5, LongAction, BackupRefused, ErrBackupSoon, ErrBackupOften, false},
+	ActionDownload: {SecBackupDownload, func(s Settings) bool { return s.BackupDownload }, 0, 20, 0, BackupRefused, ErrBackupSoon, ErrBackupOften, false},
+	// What it makes is downloaded like a backup.
+	ActionExport: {SecBackupDownload, func(s Settings) bool { return s.Export && s.BackupDownload }, 10 * time.Minute, 3, LongAction, BackupRefused, ErrBackupSoon, ErrBackupOften, true},
 	// Who makes backups also says which to keep: it is the same room.
-	ActionLock:   {SecBackupMake, func(s Settings) bool { return s.BackupMake }, 0, 20, 0, BackupRefused, ErrBackupSoon, ErrBackupOften},
-	ActionUnlock: {SecBackupMake, func(s Settings) bool { return s.BackupMake }, 0, 20, 0, BackupRefused, ErrBackupSoon, ErrBackupOften},
+	ActionLock:   {SecBackupMake, func(s Settings) bool { return s.BackupMake }, 0, 20, 0, BackupRefused, ErrBackupSoon, ErrBackupOften, false},
+	ActionUnlock: {SecBackupMake, func(s Settings) bool { return s.BackupMake }, 0, 20, 0, BackupRefused, ErrBackupSoon, ErrBackupOften, false},
 }
 
 // LongAction: hundreds of gigabytes take hours.
@@ -125,6 +135,11 @@ const (
 	BackupGone    = "Cette sauvegarde n'existe plus."
 	BackupLink    = "Votre téléchargement est prêt. Le lien ne marche que quelques minutes."
 	BackupNoLink  = "Le téléchargement n'a pas pu être préparé. Contactez-nous si cela continue."
+	ExportWhole   = "Votre export est prêt : tous les fichiers et toutes les bases de données de votre serveur, dans une seule archive."
+	ExportFiles   = "Votre export est prêt : tous les fichiers de votre serveur, dans une seule archive."
+	ExportPartly  = "Votre export est prêt, avec tous les fichiers, mais il manque des bases de données que nous n'avons pas pu lire. Exportez-les depuis le panneau, ou contactez-nous."
+	ExportThere   = "Un export de ce serveur existe déjà. Téléchargez-le dans vos sauvegardes, ou contactez-nous pour le supprimer."
+	ExportFailed  = "L'export n'a pas pu être fait. Votre serveur n'a pas changé. Contactez-nous si cela continue."
 	BackupLocked  = "Sauvegarde protégée : personne ne peut la supprimer tant que vous ne retirez pas la protection."
 	BackupOpen    = "Protection retirée : cette sauvegarde peut de nouveau être supprimée."
 	BackupLockNo  = "La protection n'a pas pu être changée. Contactez-nous si cela continue."
@@ -135,6 +150,14 @@ const (
 	RestoreBroken = "La restauration a échoué en route : des fichiers peuvent manquer. Contactez-nous, ou restaurez une autre sauvegarde."
 	RestoreUnsure = "La restauration a commencé, mais nous n'avons pas vu sa fin. Contactez-nous avant de recommencer."
 )
+
+// ExportDays is how long the archive of an export stays.
+const ExportDays = 7
+
+// Exported: this entry left an archive to download.
+func (e Entry) Exported() bool {
+	return e.Form == ActionExport && e.State == EntryDone && (e.Message == ExportWhole || e.Message == ExportFiles || e.Message == ExportPartly)
+}
 
 // CanAct: what is suspended or ended is left to the hoster, and not every
 // server can be acted on.
@@ -164,7 +187,7 @@ func (b *Backups) ShowLocks(at time.Time, last []Entry) {
 
 // untried: the panel was asked for nothing.
 func (e Entry) untried() bool {
-	return e.Message != "" && (e.Message == Actions[e.Form].Refused || e.Message == BackupFull || e.Message == BackupGone)
+	return e.Message != "" && (e.Message == Actions[e.Form].Refused || e.Message == BackupFull || e.Message == ExportThere || e.Message == BackupGone)
 }
 
 // MayAct checks a new action against those of the last day. The console

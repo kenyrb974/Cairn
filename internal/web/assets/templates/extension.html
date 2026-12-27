@@ -99,8 +99,8 @@
       <td class="wrap">{{print .Label}}</td>
       <td>{{if .Open}}<span class="badge badge-ok">Ouverte</span>{{else}}<span class="badge">Aucune</span>{{end}}</td>
       <td class="num"><div class="toolbar">
-        <form method="post" action="/systeme/extensions/{{$d.ID}}/adresse">{{template "csrf" $}}<input type="hidden" name="nom" value="{{.Name}}"><button class="btn btn-ghost btn-sm" type="submit"{{if .Open}} title="L'adresse actuelle ne marchera plus."{{end}}>{{if .Open}}Changer l'adresse{{else}}Créer l'adresse{{end}}</button></form>
-        {{if .Open}}<form method="post" action="/systeme/extensions/{{$d.ID}}/fermer-adresse">{{template "csrf" $}}<input type="hidden" name="nom" value="{{.Name}}"><button class="btn btn-ghost btn-sm" type="submit">Fermer</button></form>{{end}}
+        <form method="post" action="/systeme/extensions/{{$d.ID}}/adresse">{{template "csrf" $}}<input type="hidden" name="nom" value="{{.Name}}"><button class="btn btn-ghost btn-sm" type="submit"{{if .Open}} title="L'adresse actuelle ne marchera plus."{{end}}>{{icon "globe"}}{{if .Open}}Changer l'adresse{{else}}Créer l'adresse{{end}}</button></form>
+        {{if .Open}}<form method="post" action="/systeme/extensions/{{$d.ID}}/fermer-adresse">{{template "csrf" $}}<input type="hidden" name="nom" value="{{.Name}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Fermer</button></form>{{end}}
       </div></td>
     </tr>
     {{end}}
@@ -144,8 +144,7 @@
 <section class="card form-card" id="plages">
   <header class="card-head"><h2>Adresses privées montrées aux clients</h2></header>
   <form class="form" method="post" action="/systeme/extensions/{{$d.ID}}/plages">{{template "csrf" $}}
-    <label class="field"><span class="field-label">Plages permises, une par ligne</span><textarea name="plages" rows="3" placeholder="10.20.0.0/16" spellcheck="false">{{range $d.Extension.Networks}}{{print .}}
-{{end}}</textarea></label>
+    <label class="field"><span class="field-label">Plages permises, une par ligne</span><textarea name="plages" rows="3" placeholder="10.20.0.0/16" spellcheck="false">{{range $d.Extension.Networks}}{{print .}}{{"\n"}}{{end}}</textarea></label>
     <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>
   </form>
   <p class="hint">{{icon "lock"}}<span>Vide, l'extension ne reçoit aucune adresse privée. Un client ne voit que celles de son propre serveur, si personne d'autre n'a de service dessus.</span></p>
@@ -182,7 +181,7 @@
     {{range $d.Secrets}}
     <tr>
       <td class="wrap">{{print .Label}}{{if .Unused}}<span class="sub">La version installée ne s'en sert pas.</span>{{else if and .Required $d.Enabled}}<span class="sub">Obligatoire : désactive l'extension pour l'effacer, ou enregistre une autre valeur.</span>{{end}}</td>
-      <td class="num">{{if not (and .Required $d.Enabled)}}<form method="post" action="/systeme/extensions/{{$d.ID}}/effacer-secret">{{template "csrf" $}}<input type="hidden" name="nom" value="{{.Key}}"><button class="btn btn-ghost btn-sm" type="submit" title="Sa valeur sera perdue. Une extension active redémarre sans lui.">Effacer</button></form>{{end}}</td>
+      <td class="num">{{if not (and .Required $d.Enabled)}}<form method="post" action="/systeme/extensions/{{$d.ID}}/effacer-secret">{{template "csrf" $}}<input type="hidden" name="nom" value="{{.Key}}"><button class="btn btn-ghost btn-sm" type="submit" title="Sa valeur sera perdue. Une extension active redémarre sans lui.">{{icon "trash"}}Effacer</button></form>{{end}}</td>
     </tr>
     {{end}}
     </tbody>
@@ -206,8 +205,8 @@
       <td><span class="mono">{{print .Type}}</span><span class="sub">{{datetime .EndedAt}}</span></td>
       <td class="wrap">{{print .Error}}</td>
       <td class="num">{{if $write}}<div class="toolbar">
-        <form method="post" action="/systeme/extensions/{{$d.ID}}/renvoyer">{{template "csrf" $}}<input type="hidden" name="evenement" value="{{.ID}}"><button class="btn btn-ghost btn-sm" type="submit">Renvoyer</button></form>
-        <form method="post" action="/systeme/extensions/{{$d.ID}}/oublier">{{template "csrf" $}}<input type="hidden" name="evenement" value="{{.ID}}"><button class="btn btn-ghost btn-sm" type="submit">Oublier</button></form>
+        <form method="post" action="/systeme/extensions/{{$d.ID}}/renvoyer">{{template "csrf" $}}<input type="hidden" name="evenement" value="{{.ID}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "send"}}Renvoyer</button></form>
+        <form method="post" action="/systeme/extensions/{{$d.ID}}/oublier">{{template "csrf" $}}<input type="hidden" name="evenement" value="{{.ID}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "trash"}}Oublier</button></form>
       </div>{{end}}</td>
     </tr>
     {{end}}
@@ -233,7 +232,7 @@
   <header class="card-head"><h2>Désinstaller</h2></header>
   <form class="form" method="post" action="/systeme/extensions/{{$d.ID}}/desinstaller">{{template "csrf" $}}
     <label class="field"><span class="field-label">Ses réglages, ses données et son journal seront effacés. Retape son identifiant : <strong class="mono">{{print $d.ID}}</strong></span><input name="confirm" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
-    <div class="toolbar"><button class="btn btn-danger" type="submit">Désinstaller</button></div>
+    <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "trash"}}Désinstaller</button></div>
   </form>
 </section>
 {{end}}

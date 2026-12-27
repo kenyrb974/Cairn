@@ -179,6 +179,21 @@ func (m *MemoryStore) FollowClientIdentity(_ context.Context, id, name, email st
 	})
 }
 
+func (m *MemoryStore) CountLinked(_ context.Context, provider string) (linked, only int, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, a := range m.accounts {
+		if !slices.ContainsFunc(a.Identities, func(i Identity) bool { return i.Provider == provider }) {
+			continue
+		}
+		linked++
+		if a.PasswordHash == "" && len(a.Identities) == 1 {
+			only++
+		}
+	}
+	return linked, only, nil
+}
+
 func (m *MemoryStore) RemoveClientIdentity(_ context.Context, id, provider string) error {
 	return m.changeAccount(id, func(a *Account) {
 		a.Identities = filter(a.Identities, func(i Identity) bool { return i.Provider != provider })
@@ -245,6 +260,33 @@ func (m *MemoryStore) SaveClientDevice(_ context.Context, id string, d PushDevic
 
 func (m *MemoryStore) RemoveClientDevice(_ context.Context, id, device string) error {
 	return m.changeAccount(id, func(a *Account) { a.Devices = filter(a.Devices, func(d PushDevice) bool { return d.ID != device }) })
+}
+
+func (m *MemoryStore) AddClientPasskey(_ context.Context, id string, p Passkey) error {
+	return m.changeAccount(id, func(a *Account) {
+		list := append(slices.Clone(a.Passkeys), p)
+		a.Passkeys = list[max(0, len(list)-MaxPasskeys):]
+	})
+}
+
+func (m *MemoryStore) UpdateClientPasskey(_ context.Context, id string, p Passkey) error {
+	found := false
+	err := m.changeAccount(id, func(a *Account) {
+		a.Passkeys = slices.Clone(a.Passkeys)
+		for i := range a.Passkeys {
+			if a.Passkeys[i].ID == p.ID {
+				a.Passkeys[i], found = p, true
+			}
+		}
+	})
+	if err == nil && !found {
+		return store.ErrNotFound
+	}
+	return err
+}
+
+func (m *MemoryStore) RemoveClientPasskey(_ context.Context, id, passkey string) error {
+	return m.changeAccount(id, func(a *Account) { a.Passkeys = filter(a.Passkeys, func(p Passkey) bool { return p.ID != passkey }) })
 }
 
 func (m *MemoryStore) SetClientPushOff(_ context.Context, id string, kinds []string) error {

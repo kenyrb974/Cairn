@@ -37,6 +37,8 @@ const (
 	// KindCapacity: a machine short of processor, memory or disk, or a disk
 	// full soon.
 	KindCapacity Kind = "capacity"
+	// KindCheck: an address looked at every minute that stopped answering.
+	KindCheck Kind = "check"
 	// KindTransfer: the copy of a server waits for a decision.
 	KindTransfer Kind = "transfer"
 	// KindIncident: an incident declared or updated, or a measured outage
@@ -48,7 +50,7 @@ const (
 	KindTest Kind = "test" // `cairn alert test`, sent to every channel
 )
 
-var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindCapacity, KindTransfer, KindExtension, KindIncident}
+var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindCapacity, KindCheck, KindTransfer, KindExtension, KindIncident}
 
 // Event is one message.
 type Event struct {
@@ -217,12 +219,24 @@ func (m *Monitor) Capacity(ctx context.Context, current map[string]string, ended
 	if !m.Enabled() {
 		return
 	}
+	m.compare(ctx, KindCapacity, current, ended)
+}
+
+// Checks is Capacity for the addresses that do not answer.
+func (m *Monitor) Checks(ctx context.Context, current map[string]string, ended func(id string) (over, tell bool)) {
+	if m.Enabled() {
+		m.compare(ctx, KindCheck, current, ended)
+	}
+}
+
+func (m *Monitor) compare(ctx context.Context, kind Kind, current map[string]string, ended func(key string) (over, tell bool)) {
+	prefix := string(kind) + ":"
 	list := map[string]*problem{}
 	for key, text := range current {
-		list["capacity:"+key] = &problem{kind: KindCapacity, text: text}
+		list[prefix+key] = &problem{kind: kind, text: text}
 	}
-	m.report(ctx, list, []Kind{KindCapacity}, func(key string, _ *problem) (bool, bool) {
-		return ended(strings.TrimPrefix(key, "capacity:"))
+	m.report(ctx, list, []Kind{kind}, func(key string, _ *problem) (bool, bool) {
+		return ended(strings.TrimPrefix(key, prefix))
 	})
 }
 
@@ -367,6 +381,11 @@ var titles = map[Kind]titleSet{
 		{"une machine ou un disque à surveiller", "%d machines ou disques à surveiller"},
 		{"une machine ou un disque toujours à surveiller", "%d machines ou disques toujours à surveiller"},
 		{"alerte terminée, tout est revenu à la normale", "%d alertes terminées, tout est revenu à la normale"},
+	},
+	KindCheck: {
+		{"une adresse ne répond plus", "%d adresses ne répondent plus"},
+		{"une adresse ne répond toujours pas", "%d adresses ne répondent toujours pas"},
+		{"une adresse répond de nouveau", "%d adresses répondent de nouveau"},
 	},
 }
 

@@ -136,7 +136,11 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 		}
 		return s, nil
 	}
-	if err := s.prepare(ctx, o.InventoryTTL); err != nil {
+	err = s.prepare(ctx, o.InventoryTTL)
+	if o.Restoring && errors.Is(err, ErrNewerSchema) {
+		return s, nil // going back to this version: the backup replaces it all
+	}
+	if err != nil {
 		_ = client.Disconnect(ctx)
 		if hasCode(err, codeUnauthorized) {
 			return nil, fmt.Errorf("%w: %w", ErrAccountRights, err)
@@ -196,6 +200,9 @@ func (s *Store) prepare(ctx context.Context, ttl time.Duration) error {
 	}
 	if err == nil {
 		err = s.ensureGrowthIndexes(ctx)
+	}
+	if err == nil {
+		err = s.ensureRoomIndexes(ctx)
 	}
 	if err == nil {
 		err = s.ensureMetricsIndexes(ctx)

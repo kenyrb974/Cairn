@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,26 +23,30 @@ import (
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
 	"github.com/kenyrb974/cairn/internal/turn"
+	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
 // movePanel keeps the files of its servers in memory.
 type movePanel struct {
-	data   *databasePanel
-	room   int // databases it still accepts
-	mu     sync.Mutex
-	files  map[string]map[string]string // by server
-	snaps  map[string]map[string]string
-	power  map[string]string
-	fail   error  // of the next Unpack
-	damage string // a file that arrives different, hurt times
-	hurt   int
-	n      int
-	dbs    int
-	full   bool // no room for another backup
-	busy   bool
-	locked map[string]bool // backups
-	setups map[string]core.Setup
-	meet   *sync.WaitGroup // when set, Unpack waits for the other copies there
+	data     *databasePanel
+	room     int // databases it still accepts
+	mu       sync.Mutex
+	files    map[string]map[string]string // by server
+	snaps    map[string]map[string]string
+	power    map[string]string
+	fail     error  // of the next Unpack
+	damage   string // a file that arrives different, hurt times
+	hurt     int
+	n        int
+	dbs      int
+	full     bool // no room for another backup
+	busy     bool
+	locked   map[string]bool // backups
+	setups   map[string]core.Setup
+	removed  []string        // folders
+	unpacked []string        // files received
+	ignore   string          // a folder its archives leave out
+	meet     *sync.WaitGroup // when set, Unpack waits for the other copies there
 }
 
 type moveOperator struct {
@@ -76,6 +81,7 @@ func (x *movePlace) Snapshot(context.Context, string) (string, error) {
 	x.p.n++
 	id := fmt.Sprintf("%s-%d", x.id, x.p.n)
 	x.p.snaps[id] = maps.Clone(x.p.files[x.id])
+	maps.DeleteFunc(x.p.snaps[id], func(f, _ string) bool { return x.p.ignore != "" && strings.HasPrefix(f, x.p.ignore) })
 	return id, nil
 }
 
@@ -134,6 +140,7 @@ func (x *movePlace) Unpack(_ context.Context, _ int64, r io.Reader) error {
 			return err
 		}
 		body, _ := io.ReadAll(tr)
+		x.p.unpacked = append(x.p.unpacked, h.Name)
 		if x.p.files[x.id][h.Name] = string(body); h.Name == x.p.damage && x.p.hurt > 0 {
 			x.p.hurt--
 			x.p.files[x.id][h.Name] = "damaged"
@@ -222,6 +229,24 @@ func TestTransfer(t *testing.T) {
 		t.Fatalf("%d %s", res.StatusCode, page)
 	}
 	wait(page)
+	told := func(state, step string) protocol.Transfer {
+		t.Helper()
+		got, err := s.tellTransfers(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		x := got.Transfers[0]
+		if x.State != state || x.Step != step || x.Server != to.Ref.String() || x.External {
+			t.Errorf("told %+v, want %s %q", x, state, step)
+		}
+		if raw, _ := json.Marshal(got); strings.Contains(string(raw), "node down") || strings.Contains(string(raw), "ops") || strings.Contains(string(raw), from.Ref.String()) {
+			t.Errorf("told too much: %s", raw)
+		}
+		return x
+	}
+	if x := told(protocol.TransferStopped, "copy"); x.StepAt != 4 || x.StepsOf != 5 {
+		t.Errorf("%+v", x)
+	}
 	_, body := ops.get(page)
 	if !strings.Contains(body, "node down") || strings.Contains(body, "/garder") || !strings.Contains(body, "/revenir") {
 		t.Error("the page of a failed copy")
@@ -234,6 +259,9 @@ func TestTransfer(t *testing.T) {
 	wait(page)
 	if _, body = ops.get(page); !strings.Contains(body, "À valider") || !strings.Contains(body, "2 fichier(s) identique(s), 1 autre(s)") {
 		t.Error("not ready after resuming")
+	}
+	if x := told(protocol.TransferReady, ""); x.Report == nil || !x.Report.Checked || x.Report.Files != 2 {
+		t.Errorf("%+v", x.Report)
 	}
 	if !maps.Equal(p.files[to.Ref.ID], merged) || !maps.Equal(p.files[from.Ref.ID], source) {
 		t.Errorf("files: %v", p.files)
@@ -252,6 +280,7 @@ func TestTransfer(t *testing.T) {
 	if !maps.Equal(p.files[to.Ref.ID], before) || len(p.snaps) != 1 {
 		t.Errorf("not as before: %v, %d snapshots", p.files[to.Ref.ID], len(p.snaps))
 	}
+	told(protocol.TransferReturned, "")
 	if x, _ := st.Transfers(t.Context(), 1); x[0].State != store.TransferReturned {
 		t.Errorf("%+v", x[0])
 	}
@@ -261,6 +290,7 @@ func TestTransfer(t *testing.T) {
 	page = res.Header.Get("Location")
 	wait(page)
 	ops.post(page, page+"/garder", url.Values{})
+	told(protocol.TransferKept, "")
 	if x, _ := st.Transfers(t.Context(), 1); x[0].State != store.TransferAccepted || x[0].DecidedBy != "ops" || x[0].Copy != "" {
 		t.Errorf("%+v", x[0])
 	}
@@ -273,6 +303,42 @@ func TestTransfer(t *testing.T) {
 		if !strings.Contains(log, a) {
 			t.Errorf("%s is not in the audit log", a)
 		}
+	}
+}
+
+// A big copy that was cut only sends what is missing.
+func TestBigCopyGoesOn(t *testing.T) {
+	defer func(n int64) { bigCopy = n }(bigCopy)
+	bigCopy = 1
+	s, st, p, from, to, wait := moveServer(t)
+	for _, f := range []string{"c", "d", "e"} { // no two fit in one piece
+		p.files[from.Ref.ID][f] = strings.Repeat(f, 700<<10)
+	}
+	p.fail = errors.New("node down") // told after the first piece is written
+	ops := loginAs(t, st, handler(t, s), "ops")
+	const form = transfersPath + "/nouveau"
+	res, _ := ops.post(form, form, url.Values{"source": {from.Ref.String()}, "target": {to.Ref.String()}, "confirm": {to.Ref.ID}})
+	page := res.Header.Get("Location")
+	wait(page)
+	there := len(p.files[to.Ref.ID])
+	if there == 3 || there == 6 {
+		t.Fatalf("not halfway: %d files", there)
+	}
+	p.mu.Lock()
+	p.unpacked = nil
+	p.mu.Unlock()
+	list, _ := st.Jobs(t.Context(), 1)
+	ops.post(page, jobURL(list[0].ID)+"/reprendre", url.Values{})
+	wait(page)
+	x, _ := st.Transfers(t.Context(), 1)
+	if x[0].State != store.TransferReady || x[0].Report.Sent != 4 || slices.Contains(p.unpacked, "c") || !slices.Contains(p.unpacked, "e") {
+		t.Errorf("%+v, %+v, sent again: %q", x[0], x[0].Report, p.unpacked)
+	}
+	if !maps.Equal(p.files[to.Ref.ID], map[string]string{"world/a": "new", "b": "same", "mine": "kept", "c": p.files[from.Ref.ID]["c"], "d": p.files[from.Ref.ID]["d"], "e": p.files[from.Ref.ID]["e"]}) {
+		t.Error("the files are not the ones of the source")
+	}
+	if len(p.snaps) != 2 {
+		t.Errorf("%d snapshots left", len(p.snaps))
 	}
 }
 

@@ -1,6 +1,6 @@
 // Package distribution reads a distribution: a folder that turns the public
 // Cairn into the one of a hoster, without changing its code. It holds a name,
-// a colour, logos, extensions and default settings.
+// a colour, logos, fonts, extensions and default settings.
 //
 // A distribution never decides alone: what an administrator sets in the
 // console wins, and its extensions stay off until one of them approves them.
@@ -61,6 +61,20 @@ type Brand struct {
 	Logo     string `json:"logo,omitempty"`
 	LogoDark string `json:"logo_dark,omitempty"`
 	Icon     string `json:"icon,omitempty"`
+	Fonts    Fonts  `json:"fonts,omitzero"`
+}
+
+// Fonts replace those of Cairn, family by family.
+type Fonts struct {
+	Title []Font `json:"title,omitempty"` // titles, name, large figures
+	Text  []Font `json:"text,omitempty"`
+	Mono  []Font `json:"mono,omitempty"` // addresses, commands, logs
+}
+
+// Font names a WOFF2 file of the folder.
+type Font struct {
+	File   string `json:"file"`
+	Weight string `json:"weight,omitempty"` // "400", or "300 900" when variable
 }
 
 // Defaults apply where neither the console, nor a file, nor an option says
@@ -154,6 +168,28 @@ func load(dir, cairn string) (*Distribution, error) {
 		}
 		if err != nil {
 			bad("brand.%s : %w", f.field, err)
+		}
+	}
+	for _, f := range []struct {
+		field string
+		list  []Font
+		to    *[]brand.Font
+	}{{"title", d.Brand.Fonts.Title, &d.brand.Fonts.Title}, {"text", d.Brand.Fonts.Text, &d.brand.Fonts.Text}, {"mono", d.Brand.Fonts.Mono, &d.brand.Fonts.Mono}} {
+		if len(f.list) > brand.MaxFonts {
+			bad("brand.fonts.%s : %d fichiers au plus", f.field, brand.MaxFonts)
+			continue
+		}
+		for _, x := range f.list {
+			data, err := readFile(root, x.File, brand.MaxFont)
+			var font brand.Font
+			if err == nil {
+				font, err = brand.NewFont(data, x.Weight)
+			}
+			if err != nil {
+				bad("brand.fonts.%s, %q : %w", f.field, x.File, err)
+				continue
+			}
+			*f.to = append(*f.to, font)
 		}
 	}
 	if d.Brand.LogoDark != "" && d.Brand.Logo == "" {

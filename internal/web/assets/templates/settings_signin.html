@@ -9,7 +9,7 @@
       <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
       <input type="hidden" name="version" value="{{$d.Version}}">
       <label class="field"><span class="field-label">Adresse que ton équipe tape pour ouvrir Cairn</span><input type="url" name="url" value="{{print $d.URL}}" placeholder="https://cairn.example.com" maxlength="200"></label>
-      {{if $write}}<div><button class="btn" type="submit">Enregistrer</button></div>{{end}}
+      {{if $write}}<div><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>{{end}}
     </form>
     <p class="hint">{{icon "globe"}}Le fournisseur y renvoie après la connexion. Elle peut rester privée (VPN, réseau local) : seul le navigateur doit pouvoir l'ouvrir. Si elle change, corrige aussi l'adresse de retour chez le fournisseur.</p>
   </section>
@@ -37,7 +37,7 @@
       <td>{{print .Issuer}}{{if not .ClientSecret}}<span class="sub"><span class="badge badge-bad">Secret illisible : retire-le, puis ajoute-le à nouveau</span></span>{{end}}</td>
       <td><span class="sub">Retour après la connexion</span><code>{{print .Callback}}</code><span class="sub">Déconnexion (back-channel), facultative</span><code>{{print .Logout}}</code></td>
       <td>{{.Linked}}</td>
-      <td>{{if $write}}<form method="post" action="/systeme/reglages/connexion/fournisseurs/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="version" value="{{$d.Version}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}</td>
+      <td>{{if $write}}<form method="post" action="/systeme/reglages/connexion/fournisseurs/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="version" value="{{$d.Version}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer</button></form>{{end}}</td>
     </tr>{{end}}
     </tbody>
   </table>

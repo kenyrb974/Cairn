@@ -10,7 +10,7 @@
     <code class="secret">{{$d.Secret}}</code>
     <form method="post" action="/compte/2fa/nouveau">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
-      <p class="hint">{{icon "lock"}}Ne partage ni ce code ni cette clé.<button class="btn btn-ghost btn-sm" type="submit">Tirer une autre clé</button></p>
+      <p class="hint">{{icon "lock"}}Ne partage ni ce code ni cette clé.<button class="btn btn-ghost btn-sm" type="submit">{{icon "key"}}Tirer une autre clé</button></p>
     </form>
   </section>
   <section class="card">

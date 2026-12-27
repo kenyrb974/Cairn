@@ -13,7 +13,7 @@
       <td class="wrap">{{print .Reason}}<span class="sub">{{if .Rule}}<span>Automatisation :</span> {{end}}{{print .From}}{{with .Client}} · <span>Demandé par le client</span> {{print .}}{{end}}</span>{{with .Keep}}<span class="sub"><span>Supprime ensuite ses plus anciennes. Gardées :</span> {{.}}</span>{{end}}{{with .Args}}<details class="small"><summary class="muted">Ce que l'extension transmet</summary><pre class="wrap">{{print .}}</pre></details>{{end}}</td>
       <td class="small">{{datetime .CreatedAt}}</td>
       <td class="small">{{date .ExpiresAt}}</td>
-      <td><div class="toolbar">{{if .Review}}<a class="btn btn-sm" href="{{.Review}}">Examiner</a>{{else}}<form method="post" action="/demandes/{{pathEsc .ID}}/approuver"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-sm" type="submit">Approuver</button></form>{{end}}<form method="post" action="/demandes/{{pathEsc .ID}}/refuser"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Refuser</button></form></div></td>
+      <td><div class="toolbar">{{if .Review}}<a class="btn btn-sm" href="{{.Review}}">{{icon "search"}}Examiner</a>{{else}}<form method="post" action="/demandes/{{pathEsc .ID}}/approuver"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-sm" type="submit">{{icon "check"}}Approuver</button></form>{{end}}<form method="post" action="/demandes/{{pathEsc .ID}}/refuser"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Refuser</button></form></div></td>
     </tr>
     {{end}}
     </tbody>

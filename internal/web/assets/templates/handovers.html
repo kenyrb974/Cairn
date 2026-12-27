@@ -24,13 +24,13 @@
   <form class="form" method="post" action="/facturation/cessions/{{pathEsc .ID}}/faite">
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
     {{if not .Applied}}<label class="check"><input type="checkbox" name="sure" value="1" required><span>C'est fait, même si la dernière lecture ne donne pas encore ce service au nouveau client</span></label>{{end}}
-    <div class="toolbar"><button class="btn" type="submit">Marquer comme faite</button></div>
+    <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Marquer comme faite</button></div>
   </form>
   <details><summary>Refuser</summary>
   <form class="form" method="post" action="/facturation/cessions/{{pathEsc .ID}}/refuser">
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
     <label class="field"><span class="field-label">Réponse, que les deux clients liront</span><textarea name="answer" rows="3" maxlength="1000" required></textarea></label>
-    <div class="toolbar"><button class="btn btn-ghost" type="submit">Refuser la cession</button></div>
+    <div class="toolbar"><button class="btn btn-ghost" type="submit">{{icon "x"}}Refuser la cession</button></div>
   </form></details>
   {{end}}
 </section>

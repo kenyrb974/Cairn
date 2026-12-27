@@ -58,6 +58,9 @@ type Brand struct {
 	Logo     *Image `bson:"logo,omitempty"`
 	LogoDark *Image `bson:"logo_dark,omitempty"` // on a dark background; Logo when nil
 	Icon     *Image `bson:"icon,omitempty"`      // browser tab; Logo when nil
+
+	// Fonts only come from the distribution: the console never stores them.
+	Fonts Fonts `bson:"-"`
 }
 
 var colorRE = regexp.MustCompile(`^#[0-9a-f]{6}$`)
@@ -102,6 +105,7 @@ func (b Brand) Over(base Brand) Brand {
 	if b.Icon == nil {
 		b.Icon = base.Icon
 	}
+	b.Fonts = base.Fonts
 	return b
 }
 

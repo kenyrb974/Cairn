@@ -23,8 +23,8 @@
       <label class="field"><span class="field-label">Motif (écrit dans le livre)</span><input name="reason" maxlength="500" required></label>
       <label class="field"><span class="field-label">Retape le numéro de l'écriture : <strong class="mono">{{$e.Seq}}</strong></span><input name="confirm" inputmode="numeric" autocomplete="off" required></label>
       <div class="toolbar">
-        <button class="btn btn-danger" type="submit">Inscrire l'annulation</button>
-        <a class="btn btn-ghost" href="/facturation/livre">Retour au livre</a>
+        <button class="btn btn-danger" type="submit">{{icon "receipt"}}Inscrire l'annulation</button>
+        <a class="btn btn-ghost" href="/facturation/livre">{{icon "left"}}Retour au livre</a>
       </div>
     </form>
     <p class="hint">{{icon "lock"}}L'écriture d'origine reste intacte. Une nouvelle écriture de {{money (negate $e.Amount)}} est ajoutée au livre.</p>

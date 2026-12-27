@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -266,22 +267,13 @@ func (p *place) SnapshotURL(ctx context.Context, id string) (string, error) {
 	return u.String(), nil
 }
 
+// OpenSnapshot goes on by itself after a cut: see download.
 func (p *place) OpenSnapshot(ctx context.Context, id string) (io.ReadCloser, error) {
-	to, err := p.SnapshotURL(ctx, id)
-	if err != nil {
+	d := &download{p: p, ctx: ctx, id: id, size: -1}
+	if err := d.open(); err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, to, nil)
-	if err != nil {
-		return nil, errBackupURL
-	}
-	// The archive is wanted as it is, not unpacked on the way.
-	req.Header.Set("Accept-Encoding", "identity")
-	resp, err := p.send(req, "download of a backup")
-	if err != nil {
-		return nil, err
-	}
-	return resp.Body, nil
+	return d, nil
 }
 
 func (p *place) DeleteSnapshot(ctx context.Context, id string) error {
@@ -352,6 +344,13 @@ func (p *place) restored(ctx context.Context) error {
 		}
 	}
 	return end
+}
+
+func (p *place) RemoveFolder(ctx context.Context, name string) error {
+	if name = strings.Trim(path.Clean("/"+name), "/"); name == "" {
+		return errors.New("refusing to empty the server")
+	}
+	return p.a.power.Post(ctx, p.url("/files/delete"), map[string]any{"root": "/", "files": []string{name}}, nil)
 }
 
 func (p *place) Unpack(ctx context.Context, size int64, r io.Reader) error {

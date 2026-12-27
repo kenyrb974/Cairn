@@ -521,7 +521,7 @@ func TestEnglishSettings(t *testing.T) {
 	withSelfBackup(t, s)
 	b := &browser{t: t, h: handler(t, s)}
 	b.login("keny", testPassword)
-	for _, p := range []string{selfBackupPath, settingsHome, sourcesPath, sourcesPath + "/main", tasksPath, alertsPath, alertsPath + "/nouveau?type=email", financePath, sourcesPath + "/nouveau?type=s3", sourcesPath + "/nouveau?type=loki", logsPath} {
+	for _, p := range []string{selfBackupPath, settingsHome, sourcesPath, sourcesPath + "/main", tasksPath, alertsPath, alertsPath + "/nouveau?type=email", financePath, sourcesPath + "/nouveau?type=s3", sourcesPath + "/nouveau?type=loki", sourcesPath + "/nouveau?type=prometheus", sourcesPath + "/nouveau?type=redfish", sourcesPath + "/nouveau?type=ipmi", sourcesPath + "/nouveau?type=snmp", logsPath} {
 		res, body := b.get(p)
 		if res.StatusCode != 200 {
 			t.Errorf("%s: %d", p, res.StatusCode)
@@ -581,5 +581,16 @@ func TestEveryAlertKindHasALabel(t *testing.T) {
 		if eventLabels[k] == "" {
 			t.Errorf("no label for %q", k)
 		}
+	}
+}
+
+// Every kind of system can be added from the page that lists them.
+func TestSourceGroupsAreComplete(t *testing.T) {
+	n := 0
+	for _, g := range sourceGroups() {
+		n += len(g.Types)
+	}
+	if n != len(sourceInfos) {
+		t.Errorf("%d of %d types are offered", n, len(sourceInfos))
 	}
 }

@@ -40,7 +40,7 @@
     {{template "accountList" $d.Accounts}}
     <div class="toolbar field-full">
       <button class="btn" type="submit">{{icon "plus"}}Ajouter</button>
-      <a class="btn btn-ghost" href="{{if $recv}}/facturation/impayes{{else}}/facturation/a-payer{{end}}">Annuler</a>
+      <a class="btn btn-ghost" href="{{if $recv}}/facturation/impayes{{else}}/facturation/a-payer{{end}}">{{icon "x"}}Annuler</a>
     </div>
   </form>
   {{if not $recv}}<p class="hint">{{icon "chart"}}<span>Choisis la charge quand le loyer ou l'abonnement figure déjà dans la configuration des finances : il ne sera pas compté deux fois dans la rentabilité. Les cotisations et impôts n'y sont pas ajoutés non plus, car elle contient déjà l'estimation URSSAF et CFE.</span></p>{{end}}

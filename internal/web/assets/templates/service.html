@@ -43,7 +43,7 @@
     </form></details>
     {{end}}
     {{if $s.Ref.Manual}}
-    {{if $.Viewer.CanWrite "customers"}}<div class="toolbar"><a class="btn" href="/facturation/services/{{refURL $s.Ref}}/modifier">Modifier</a></div>{{end}}
+    {{if $.Viewer.CanWrite "customers"}}<div class="toolbar"><a class="btn" href="/facturation/services/{{refURL $s.Ref}}/modifier">{{icon "pencil"}}Modifier</a></div>{{end}}
     <p class="hint">{{icon "shield"}}Service saisi à la main : Cairn ne le suspend pas. Change son statut ici, et agis toi-même sur le serveur.</p>
     {{else if $.Viewer.CanWrite "customers"}}
     <div class="toolbar">

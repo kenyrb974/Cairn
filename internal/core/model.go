@@ -19,7 +19,8 @@ const (
 	KindHypervisor Kind = "hypervisor"
 	KindNetwork    Kind = "network"
 	KindBackup     Kind = "backup"
-	KindLogs       Kind = "logs" // searched on demand: it adds nothing to the inventory
+	KindLogs       Kind = "logs"    // searched on demand: it adds nothing to the inventory
+	KindMetrics    Kind = "metrics" // measures of machines: the same
 )
 
 // SystemExtension is the system of what an extension brings; the instance is

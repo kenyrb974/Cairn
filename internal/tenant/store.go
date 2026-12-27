@@ -38,6 +38,9 @@ type Store interface {
 	// the address its identity now has. ErrEmailTaken.
 	FollowClientIdentity(ctx context.Context, id, name, email string, i Identity) error
 	RemoveClientIdentity(ctx context.Context, id, provider string) error
+	// CountLinked counts the accounts linked to a provider, by Provider.Key,
+	// and those of them that have no other way in.
+	CountLinked(ctx context.Context, provider string) (linked, only int, err error)
 	SetClientReadKeys(ctx context.Context, id string, keys []string) error
 	SetClientMail(ctx context.Context, id string, kinds []string, lang string, mailed []string) error
 	SetClientMailed(ctx context.Context, id string, mailed []string) error
@@ -54,6 +57,11 @@ type Store interface {
 	// address. MaxDevices are kept.
 	SaveClientDevice(ctx context.Context, id string, d PushDevice) error
 	RemoveClientDevice(ctx context.Context, id, device string) error
+	// AddClientPasskey keeps MaxPasskeys. UpdateClientPasskey gives
+	// store.ErrNotFound for one that was removed.
+	AddClientPasskey(ctx context.Context, id string, p Passkey) error
+	UpdateClientPasskey(ctx context.Context, id string, p Passkey) error
+	RemoveClientPasskey(ctx context.Context, id, passkey string) error
 	SetClientPushOff(ctx context.Context, id string, kinds []string) error
 	SetClientPushed(ctx context.Context, id string, keys []string) error
 	ClientsToPush(ctx context.Context) ([]Account, error) // those with Devices

@@ -15,8 +15,8 @@
   <label class="field"><span class="sr-only">État</span><select name="etat">{{template "options" $d.States}}</select></label>
   <label class="field"><span class="sr-only">Source</span><select name="source">{{template "options" $d.Sources}}</select></label>
   <label class="field"><span class="sr-only">Client</span><select name="client">{{template "options" $d.Owners}}</select></label>
-  <button class="btn" type="submit">Filtrer</button>
-  <a class="btn btn-ghost" href="/support/tickets">Réinitialiser</a>
+  <button class="btn" type="submit">{{icon "filter"}}Filtrer</button>
+  <a class="btn btn-ghost" href="/support/tickets">{{icon "refresh"}}Réinitialiser</a>
 </form>
 <section class="card flush">
   {{if $d.Rows}}{{template "ticketTable" $d.Rows}}

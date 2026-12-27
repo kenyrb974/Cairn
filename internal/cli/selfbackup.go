@@ -26,6 +26,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/mongostore"
 	"github.com/kenyrb974/cairn/internal/tasks"
+	"github.com/kenyrb974/cairn/internal/web"
 	"github.com/kenyrb974/cairn/internal/webkit"
 )
 
@@ -589,6 +590,9 @@ func finishRestore(ctx context.Context, opt mongostore.Options, box *secret.Box,
 			notes = append(notes, "la suspension des impayés était réelle : elle est remise en simulation, réactive-la dans la console quand tout est vérifié")
 		}
 	}
+	if err := closeOwnBackup(ctx, st, who, p.Summary.Manifest.CreatedAt); err != nil {
+		return nil, err
+	}
 	n, err := jobs.StopAll(ctx, st, who, time.Now().UTC())
 	if err != nil {
 		return nil, err
@@ -614,6 +618,53 @@ func finishRestore(ctx context.Context, opt mongostore.Options, box *secret.Box,
 		return nil, err
 	}
 	return notes, st.SetRestoring(ctx, false)
+}
+
+// closeOwnBackup ends what a backup holds of its own making: it was copied
+// while it was being made, so it says that it is still under way. Nobody
+// has to check that or to resume it.
+func closeOwnBackup(ctx context.Context, st *mongostore.Store, who string, made time.Time) error {
+	now := time.Now().UTC()
+	open, err := st.OpenJobs(ctx)
+	if err != nil {
+		return err
+	}
+	for _, j := range open {
+		if j.State != store.JobRunning || j.Kind != web.JobBackup && j.Kind != web.JobRestoreTest {
+			continue
+		}
+		j.State, j.EndedAt = store.JobDone, &now
+		if j.Kind == web.JobRestoreTest { // how the test ended came later
+			j.State, j.Error = store.JobInterrupted, "sauvegarde faite ; la suite de l'essai n'est pas dans cette sauvegarde"
+		}
+		for i := range j.Steps {
+			if j.Steps[i].State == store.JobRunning {
+				j.Steps[i].State = j.State
+			}
+		}
+		if _, err := st.SaveJob(ctx, j); err != nil && !errors.Is(err, store.ErrConflict) {
+			return err
+		}
+	}
+	events, err := st.ListAudit(ctx, store.AuditFilter{Since: made.Add(-time.Hour), Until: made.Add(time.Minute)})
+	if err != nil {
+		return err
+	}
+	ended := map[string]bool{}
+	for _, e := range events { // the newest first
+		if e.Action != "selfbackup.create" && e.Action != "selfbackup.test" {
+			continue
+		}
+		if e.Step == store.StepIntent && !ended[e.OpID] {
+			end := store.AuditEvent{Time: now, Actor: who, Action: e.Action, Target: e.Target, Step: store.StepDone, OpID: e.OpID, Detail: "c'est la sauvegarde restaurée"}
+			if e.Action == "selfbackup.test" {
+				end.Step, end.Detail = store.StepUnknown, "la suite de l'essai n'est pas dans la sauvegarde restaurée"
+			}
+			return st.AppendAudit(ctx, end) // an older one would be another story
+		}
+		ended[e.OpID] = true
+	}
+	return nil
 }
 
 // simulateOverdue: a restored Cairn may be a test copy, or run next to the

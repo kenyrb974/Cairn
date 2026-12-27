@@ -36,8 +36,8 @@
   <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{$d.Q}}" placeholder="{{if eq (print $d.Kind) "purchase"}}Fournisseur{{else}}Client{{end}}, pièce, mode de règlement"></label>
   <label class="field"><span class="field-label">Du</span><input type="date" name="from" value="{{$d.From}}"></label>
   <label class="field"><span class="field-label">au</span><input type="date" name="to" value="{{$d.To}}"></label>
-  <button class="btn" type="submit">Filtrer</button>
-  <a class="btn btn-ghost" href="{{$d.ReceiptsURL}}?kind={{print $d.Kind}}">Réinitialiser</a>
+  <button class="btn" type="submit">{{icon "filter"}}Filtrer</button>
+  <a class="btn btn-ghost" href="{{$d.ReceiptsURL}}?kind={{print $d.Kind}}">{{icon "refresh"}}Réinitialiser</a>
   <a class="btn btn-ghost push" href="{{$d.CSV}}">{{icon "download"}}CSV</a>
 </form>
 

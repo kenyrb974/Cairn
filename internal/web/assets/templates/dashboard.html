@@ -14,7 +14,7 @@
 </section>
 {{end}}
 
-{{with .Viewer.Asks}}<div class="banner banner-info">{{icon "check"}}<div><strong>{{if eq . 1}}Une action attend ton accord.{{else}}{{printf "%d actions attendent ton accord." .}}{{end}}</strong> <a href="/demandes">Voir les demandes</a></div></div>{{end}}
+{{with .Viewer.Asks}}<div class="banner banner-info">{{icon "check"}}<div><strong>{{plural . "Une action attend ton accord." (printf "%d actions attendent ton accord." .)}}</strong> <a href="/demandes">Voir les demandes</a></div></div>{{end}}
 
 {{template "kpis" $d.KPIs}}
 
@@ -79,7 +79,7 @@
       {{end}}
     {{else}}
       {{if $d.HasLedger}}
-      <div class="empty"><p>Remplis la page Finances de la configuration pour suivre ta rentabilité ici.</p>{{if $.Viewer.CanWrite "settings"}}<a class="btn btn-ghost btn-sm" href="/systeme/reglages/finances">Régler les finances</a>{{end}}</div>
+      <div class="empty"><p>Remplis la page Finances de la configuration pour suivre ta rentabilité ici.</p>{{if $.Viewer.CanWrite "settings"}}<a class="btn btn-ghost btn-sm" href="/systeme/reglages/finances">{{icon "sliders"}}Régler les finances</a>{{end}}</div>
       {{else}}
       <div class="empty"><p>Le suivi financier nécessite le stockage MongoDB.</p></div>
       {{end}}

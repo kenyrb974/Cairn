@@ -62,7 +62,7 @@
     <form class="form" method="post" action="{{dueURL $x.Key}}/classer">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
       <label class="field"><span class="field-label">Pourquoi (déjà payé avant Cairn, déclaration à zéro…)</span><input name="reason" maxlength="200" required></label>
-      <div class="toolbar"><button class="btn btn-ghost" type="submit">Classer sans paiement</button></div>
+      <div class="toolbar"><button class="btn btn-ghost" type="submit">{{icon "x"}}Classer sans paiement</button></div>
     </form>
   </section>
   {{if $x.BillID}}
@@ -71,7 +71,7 @@
     <form class="form" method="post" action="{{dueURL $x.Key}}/arreter">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
       <p class="muted">{{if $x.Repeat}}Les échéances futures disparaissent. Celles déjà passées restent à payer.{{else}}Pour une échéance saisie par erreur. Les paiements déjà notés restent dans le livre.{{end}}</p>
-      <div class="toolbar"><button class="btn btn-danger" type="submit">{{if $x.Repeat}}Arrêter{{else}}Supprimer{{end}}</button></div>
+      <div class="toolbar"><button class="btn btn-danger" type="submit">{{if $x.Repeat}}{{icon "pause"}}{{else}}{{icon "trash"}}{{end}}{{if $x.Repeat}}Arrêter{{else}}Supprimer{{end}}</button></div>
     </form>
   </section>
   {{end}}

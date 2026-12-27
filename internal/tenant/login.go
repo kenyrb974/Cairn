@@ -21,6 +21,7 @@ const (
 	LoginPassword = "password"
 	LoginCode     = "code" // the password, then a second factor
 	LoginExternal = "external"
+	LoginPasskey  = "passkey" // see Passkey
 )
 
 const (

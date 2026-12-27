@@ -20,8 +20,8 @@
     <label class="field"><span class="sr-only">Tunnel</span><select name="tunnel">{{template "options" $d.Tunnel}}</select></label>
     <label class="field"><span class="sr-only">Rattachement</span><select name="owner">{{template "options" $d.Owner}}</select></label>
     <label class="check filter-check"><input type="checkbox" name="issues" value="1"{{if $d.Issues}} checked{{end}}><span>À vérifier</span></label>
-    <button class="btn" type="submit">Filtrer</button>
-    <a class="btn btn-ghost" href="/reseau">Réinitialiser</a>
+    <button class="btn" type="submit">{{icon "filter"}}Filtrer</button>
+    <a class="btn btn-ghost" href="/reseau">{{icon "refresh"}}Réinitialiser</a>
   </form>
 </section>
 <section>

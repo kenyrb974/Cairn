@@ -11,7 +11,7 @@
         <select name="target" required><option value="">Choisir</option>{{range $d.To}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
       <p class="hint">{{icon "server"}}<span>Le serveur de destination doit déjà exister, avec le même type de jeu et la même version. Sinon, <a href="{{$d.BuildURL}}">copie dans un nouveau serveur</a>.</span></p>
       {{if $d.Import}}<p class="hint">{{icon "globe"}}<span>Le serveur est chez un autre hébergeur ? <a href="/infra/transferts/importer">Importe-le</a>.</span></p>{{end}}
-      <div class="toolbar"><button class="btn{{if $d.Plan}} btn-ghost{{end}}" type="submit">Vérifier</button></div>
+      <div class="toolbar"><button class="btn{{if $d.Plan}} btn-ghost{{end}}" type="submit">{{icon "search"}}Vérifier</button></div>
     </form>
   </section>
   <section class="card">
@@ -47,10 +47,11 @@
     {{template "scheduleChoice" $d.Setup}}
     {{end}}
     {{template "databaseChoice" $d.Setup.Databases}}
+    {{template "postgresCopy" $d.Postgres}}
     {{template "copyOptions" $d.Options}}
     <label class="field"><span class="field-label">Retape l'identifiant du serveur de destination : <strong class="mono">{{$d.Confirm}}</strong></span>
       <input name="confirm" autocomplete="off" spellcheck="false" required></label>
-    <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "arrow"}}Lancer la copie</button><a class="btn btn-ghost" href="/infra/transferts">Annuler</a></div>
+    <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "play"}}Lancer la copie</button><a class="btn btn-ghost" href="/infra/transferts">{{icon "x"}}Annuler</a></div>
   </form>
 </section>
 {{end}}

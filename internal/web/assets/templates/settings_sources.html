@@ -16,9 +16,9 @@
       <td class="wrap"><span class="badge badge-{{.Tone}}">{{.State}}</span>{{with .Detail}}<span class="sub">{{.}}</span>{{end}}{{with .Read}}<span class="sub">{{range $k, $v := .}}{{if $k}} · {{end}}{{$v}}{{end}}</span>{{end}}</td>
       <td>{{template "originBadge" .Origin}}</td>
       <td>{{if $write}}<div class="row-actions">
-        {{if .URL}}<a class="btn btn-ghost btn-sm" href="{{.URL}}">Régler</a>{{end}}
-        {{if .Pausable}}<form method="post" action="/systeme/reglages/systemes/{{pathEsc .Name}}/pause"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">{{if .Paused}}<button class="btn btn-ghost btn-sm" type="submit">Reprendre</button>{{else}}<input type="hidden" name="on" value="1"><button class="btn btn-ghost btn-sm" type="submit">Mettre en pause</button>{{end}}</form>{{end}}
-        {{if .Removable}}<form method="post" action="/systeme/reglages/systemes/{{pathEsc .Name}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}
+        {{if .URL}}<a class="btn btn-ghost btn-sm" href="{{.URL}}">{{icon "sliders"}}Régler</a>{{end}}
+        {{if .Pausable}}<form method="post" action="/systeme/reglages/systemes/{{pathEsc .Name}}/pause"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">{{if .Paused}}<button class="btn btn-ghost btn-sm" type="submit">{{icon "play"}}Reprendre</button>{{else}}<input type="hidden" name="on" value="1"><button class="btn btn-ghost btn-sm" type="submit">{{icon "pause"}}Mettre en pause</button>{{end}}</form>{{end}}
+        {{if .Removable}}<form method="post" action="/systeme/reglages/systemes/{{pathEsc .Name}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer</button></form>{{end}}
       </div>{{end}}</td>
     </tr>
     {{end}}

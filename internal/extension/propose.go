@@ -193,12 +193,10 @@ func (ses *session) target(ctx context.Context, n *store.Proposal, p protocol.Pr
 		if view == nil {
 			return "", gone
 		}
-		section, denied := tenant.SecRestart, "this collaborator may not restart the servers of the customer"
-		if p.Action == store.ProposeBackup {
-			section, denied = tenant.SecBackupMake, "this collaborator may not back up the servers of the customer"
-		}
-		if ses.customer != "" && !ses.sender.Can(section) { // the main program sends no form
-			return "", fail(protocol.CodeForbidden, denied)
+		// The main program asks for the customer; a form, for who sent it.
+		need := map[string]string{store.ProposeRestart: tenant.SecRestart, store.ProposeBackup: tenant.SecBackupMake}[p.Action]
+		if ses.customer != "" && !ses.sender.Can(need) {
+			return "", fail(protocol.CodeForbidden, "this collaborator was not given this right: "+need)
 		}
 		n.Service = p.Target
 		if n.Target = view.ServerOf(inv, p.Target); n.Target == "" {

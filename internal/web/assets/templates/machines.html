@@ -1,0 +1,78 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if $d.Problem}}
+<section class="card empty-state">
+  {{icon "cpu"}}
+  <h2>{{$d.Problem}}</h2>
+  {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
+  {{if and $d.Setup (.Viewer.CanWrite "settings")}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/machines">{{icon "sliders"}}Régler les finances</a></p>{{end}}
+</section>
+{{else if $d.One}}
+{{$m := $d.One}}
+<p><a href="/facturation/machines">Toutes les machines</a></p>
+<section class="card">
+  <header class="card-head"><h2>Par mois, aujourd'hui</h2></header>
+  <dl class="facts">
+    <div><dt>Payé par les services actifs</dt><dd><strong>{{money $m.Income}}</strong><span class="sub">Services : {{num $m.Services}}</span></dd></div>
+    <div><dt>Coût de la machine</dt><dd>{{money $m.Cost}}</dd></div>
+    <div><dt>Part des charges générales</dt><dd>{{money $m.General}}</dd></div>
+    <div><dt>Cotisations</dt><dd>{{money $m.Contributions}}</dd></div>
+    <div><dt>Frais de paiement</dt><dd>{{money $m.Fees}}</dd></div>
+    <div><dt>Coût propre aux offres</dt><dd>{{money $m.Extra}}</dd></div>
+    <div><dt>Il te reste</dt><dd><strong class="{{if neg $m.Net}}neg{{else}}pos{{end}}">{{money $m.Net}}</strong></dd></div>
+    <div><dt>Seuil de rentabilité</dt><dd>{{if $m.BreakEven}}{{money $m.BreakEven}}{{else}}—{{end}}{{if and (gt $m.MustCome 0) (not $m.Never)}}<span class="sub">Clients à ajouter : {{num $m.MustCome}}</span>{{end}}</dd></div>
+    {{if $m.CanSay}}<div><dt>Si toute sa mémoire était vendue</dt><dd class="{{if neg $m.Full}}neg{{end}}">{{money $m.Full}}<span class="sub">par mois, aux prix d'aujourd'hui</span></dd></div>{{end}}
+  </dl>
+</section>
+<section class="card">
+  <header class="card-head">
+    <h2>Douze derniers mois, d'après le livre</h2>
+    <ul class="legend"><li><span class="swatch swatch-turnover"></span>Reçu</li><li><span class="swatch swatch-first"></span>Ce qu'il reste</li></ul>
+  </header>
+  {{template "trend" (dict "C" $d.Chart "Label" "Douze derniers mois, d'après le livre")}}
+  <p class="hint">Reçu : {{money $d.Year.Turnover}}. Ce qu'il reste : {{money $d.Year.Result}}. Sans les charges générales ni la CFE. Un paiement annuel compte en entier dans son mois.</p>
+</section>
+<section class="card flush">
+  <header class="card-head"><h2>Services sur cette machine</h2></header>
+  {{if $d.Services}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Service</th><th>Offre</th><th class="num">Par mois</th></tr></thead>
+    <tbody>
+    {{range $d.Services}}<tr><td class="wrap"><a class="strong" href="{{.URL}}">{{print .Name}}</a>{{if .Suspended}} <span class="badge badge-warn">Suspendu</span>{{end}}{{if .Assumed}} <span class="badge">Placé d'après son offre</span>{{end}}{{with .Customer}}<span class="sub">{{print .}}</span>{{end}}</td><td class="wrap">{{dash (print .Offer)}}</td><td class="num">{{if .Amount}}{{money .Amount}}{{else}}<span class="muted">Montant inconnu</span>{{end}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty"><p>Aucun service relié à cette machine.</p></div>{{end}}
+</section>
+{{else}}
+{{if $d.KPIs}}<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>{{end}}
+{{if $d.Unlinked}}<div class="banner banner-info">{{icon "link"}}<div><strong>Machines des finances sans node choisi : {{num $d.Unlinked}}</strong> <span>Leurs services ne sont reconnus que par la machine de leur offre.</span>{{if .Viewer.CanWrite "settings"}} <a href="/systeme/reglages/finances?retour=/facturation/machines">Relier les machines</a>{{end}}</div></div>{{end}}
+<section class="card flush">
+  <header class="card-head"><h2>Machine par machine</h2><span class="muted small">Montants par mois, la moins rentable d'abord</span></header>
+  {{if $d.Rows}}
+  <div class="table-wrap">
+  <table class="table table-num">
+    <thead><tr><th>Machine</th><th>Mémoire vendue</th><th class="num">Services</th><th class="num">Rapporte</th><th class="num">Coûte</th><th class="num">Il te reste</th><th class="num">Clients à ajouter</th></tr></thead>
+    <tbody>
+    {{range $d.Rows}}
+    <tr>
+      {{if .Name}}<td class="wrap"><a class="strong" href="{{.URL}}">{{print .Name}}</a>{{if .Never}}<span class="sub">Même pleine, elle perd de l'argent</span>{{end}}</td>
+      {{else}}<td class="wrap"><span class="muted">Sans machine connue</span></td>{{end}}
+      <td>{{if .Known}}{{template "gauge" .Memory}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td class="num">{{num .Services}}{{if .Suspended}}<span class="sub">Suspendus : {{num .Suspended}}</span>{{end}}{{if .Unpriced}}<span class="sub">Sans montant : {{num .Unpriced}}</span>{{end}}</td>
+      <td class="num">{{money .Income}}</td>
+      <td class="num">{{if .Name}}{{money .Cost}}{{if .General}}<span class="sub">Charges : {{money .General}}</span>{{end}}{{else}}—{{end}}</td>
+      <td class="num strong {{if neg .Net}}neg{{else}}pos{{end}}">{{money .Net}}</td>
+      <td class="num">{{if and (gt .MustCome 0) (not .Never)}}{{num .MustCome}}{{else}}—{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty"><p>Aucune machine déclarée dans la configuration des finances.</p></div>{{end}}
+</section>
+{{if $d.Assumed}}<p class="hint">Services placés d'après la machine de leur offre, faute de serveur relié : {{num $d.Assumed}}</p>{{end}}
+<p class="hint">{{icon "receipt"}}<span>Chaque service compte pour son dernier paiement, ramené au mois. Il te reste : ce montant, moins les cotisations, les frais, la machine et sa part des charges générales, partagées selon le coût de chaque machine. La CFE n'est pas comptée.</span></p>
+{{end}}
+{{end}}

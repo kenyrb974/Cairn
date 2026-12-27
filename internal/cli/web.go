@@ -135,6 +135,13 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		runs, _ := st.(store.TaskRunStore)
 		sched := &tasks.Scheduler{Store: st, Lock: busy, Timeout: 10 * time.Minute, Logf: logf, Alerts: alerts, Runs: runs}
 		saver := sess.selfBackupService(env, st, selfBackupFlags{config: f.config, finance: *financePath, tasks: cmp.Or(*tasksFile, defaultTasks)})
+		var ext *extension.Supervisor // set below, before anything reads a source
+		sess.books = func() []finance.PaymentSource {
+			if ext == nil {
+				return nil
+			}
+			return ext.Books()
+		}
 		apply := func(_ context.Context, state *settings.State) error {
 			sess.apply(state)
 			c := state.AlertConfig()
@@ -173,7 +180,6 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			logf("secrets de double authentification laissés en clair dans MongoDB : %v", err)
 		}
 		cancelSeal()
-		var ext *extension.Supervisor
 		if es, ok := st.(extension.Store); ok {
 			srv.Extensions = sess.extensionAdmin(es, env)
 			ext = &extension.Supervisor{Store: es, Dir: srv.Extensions.Dir, Version: Version, Secrets: srv.Extensions.Secrets,
@@ -250,6 +256,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 				}
 			}
 			loops.Go(func() { srv.WatchStatus(ctx) }) // availability shown on the status page
+			loops.Go(func() { srv.WatchChecks(ctx) })
 			loops.Go(func() { srv.WatchGrowth(ctx) })
 			if ms, ok := st.(metrics.Store); ok {
 				players := srv.PlayerMeter()
@@ -261,6 +268,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 					if m := srv.AgentMeter(); m != nil {
 						all["agents (machines)"] = m
 					}
+					maps.Copy(all, srv.PlaceMeters(all))
 					all["joueurs (serveurs de jeux)"] = players
 					return all
 				}, Now: time.Now, Logf: logf, After: func(ctx context.Context) {
@@ -483,6 +491,8 @@ func (o liveOperator) TicketReaders() []core.TicketReader {
 	return out
 }
 
+// PaymentSources are the billing systems, then the extensions that give
+// invoices.
 func (o liveOperator) PaymentSources() []finance.PaymentSource {
 	var out []finance.PaymentSource
 	live := o.s.sources()
@@ -491,6 +501,9 @@ func (o liveOperator) PaymentSources() []finance.PaymentSource {
 		if ps, ok := c.(finance.PaymentSource); ok {
 			out = append(out, ps)
 		}
+	}
+	if o.s.books != nil {
+		out = append(out, o.s.books()...)
 	}
 	return out
 }

@@ -4,7 +4,7 @@ Une extension est du code écrit par quelqu'un d'autre. Cairn part du principe q
 
 ## Ce qu'elle ne reçoit jamais
 
-La base MongoDB, les jetons des systèmes connectés, `cairn.env`, `cairn.key`, la comptabilité, les comptes, les sessions, les jetons d'API,
+La base MongoDB, les jetons des systèmes connectés, `cairn.env`, `cairn.key`, la lecture de la comptabilité, les comptes, les sessions, les jetons d'API,
 les réglages et les données d'une autre extension, le socket Docker, les droits root. Aucune permission ne les donne.
 Elle ne peut rien modifier par Cairn dans les systèmes qu'il connaît déjà. Avec `servers:restart` et `servers:backups`, elle exécute les ordres de Cairn sur les seuls serveurs qu'elle apporte. Avec `actions:propose`, elle peut seulement demander à une personne de suspendre, réactiver, redémarrer ou sauvegarder. Un administrateur peut permettre d'avance les redémarrages et les sauvegardes : c'est alors Cairn qui les fait, comme d'habitude.
 
@@ -39,6 +39,7 @@ Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suit
 - **Une extension approuvée peut mal se servir de ce que tu lui donnes.** Avec `inventory:customers` et un `network:...`, elle peut envoyer la liste des clients à ce nom. La console marque ces permissions « Sensible ».
 - **Le secret d'un webhook est dans son adresse** : un reverse proxy peut l'écrire dans son journal. Change l'adresse si elle a pu être lue, et préfère une extension qui vérifie la signature des messages.
 - **Pour ses propres serveurs, Cairn ne sait que ce qu'elle lui dit** : un état faux donne un redémarrage annoncé à tort. Le journal d'audit garde la demande, pas une preuve venue d'ailleurs.
+- **Avec `payments:provide`, elle écrit dans ton livre des recettes** ce qu'elle dit avoir encaissé, et le livre ne s'efface pas : une erreur se corrige par une annulation. Cairn vérifie la forme, la date, la monnaie et le montant (un million d'euros au plus), pas que l'argent est arrivé. Compare avec ta banque.
 - **Une signature ne dit pas que le code est honnête**, seulement qu'il vient de la même clé.
 - **Une faille du noyau Linux** pourrait contourner l'isolation. Garde le système à jour.
 - **Sous Windows**, une extension lit aussi ce que Windows ouvre à toutes les applications, dont « Program Files » : n'y range ni `cairn.json`, ni un fichier de secrets. Un dossier de ton choix (`C:\cairn`) lui est fermé.
@@ -97,3 +98,4 @@ CAIRN_TEST_SANDBOX=required go test ./internal/extension/...   # avec un compte 
 | 25 | Arrêt de Cairn avec des événements en attente, sans perte ni doublon | `TestEventsSurviveCairn` |
 | 26 | Événement qui fait tomber l'extension à chaque fois | `TestPoisonEvent` |
 | 27 | Travail long : arrêt, coupure, limites, droits de qui regarde | `TestJobs`, `TestJobRefusals`, `TestJobsAfterCairnRestarts`, `TestExtensionJob` |
+| 28 | Factures fausses, ou données sans la permission | `TestInvoiceIsChecked`, `TestInvoicesReachTheBook`, `TestInvoicesNeedPermission` |

@@ -18,6 +18,7 @@ Un processus à part (`cairn portal`), seul exposé à internet, en lecture seul
 | Connexion, OpenID Connect | `internal/portal/auth.go`, `internal/oidc` |
 | E-mails | `internal/portal/mail.go`, textes dans `internal/tenant/mail.go`, envoi dans `internal/mailer` |
 | Application mobile, notifications sur téléphone | `internal/portal/app.go`, scripts dans `internal/portal/app`, appareils dans `internal/tenant/device.go`, envoi dans `internal/webpush`, icône dans `internal/brand/appicon.go` |
+| Ouverture avec Face ID ou l'empreinte | `internal/portal/passkey.go`, vérification dans `internal/passkey`, règles dans `internal/tenant/passkey.go` |
 | Double authentification | `internal/portal/twofactor.go` |
 | Sessions | `internal/portal/session.go` ; ce que la base en garde : `internal/tenant/session.go` |
 | Connexion depuis le site de l'hébergeur | `internal/portal/site.go` |

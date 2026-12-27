@@ -407,6 +407,19 @@ func (s *Store) FollowClientIdentity(ctx context.Context, id, name, email string
 	return err
 }
 
+func (s *Store) CountLinked(ctx context.Context, provider string) (linked, only int, err error) {
+	all, err := s.accounts().CountDocuments(ctx, by("identities.provider", provider))
+	if err != nil {
+		return 0, 0, err
+	}
+	alone, err := s.accounts().CountDocuments(ctx, bson.D{
+		{Key: "identities.provider", Value: provider},
+		{Key: "identities.1", Value: by("$exists", false)},
+		{Key: "password_hash", Value: by("$in", bson.A{nil, ""})}, // nil: no such field
+	})
+	return int(all), int(alone), err
+}
+
 func (s *Store) RemoveClientIdentity(ctx context.Context, id, provider string) error {
 	return update(ctx, s.accounts(), id, by("$pull", by("identities", by("provider", provider))))
 }
@@ -472,6 +485,22 @@ func (s *Store) SaveClientDevice(ctx context.Context, id string, d tenant.PushDe
 
 func (s *Store) RemoveClientDevice(ctx context.Context, id, device string) error {
 	return update(ctx, s.accounts(), id, by("$pull", by("devices", by("id", device))))
+}
+
+func (s *Store) AddClientPasskey(ctx context.Context, id string, p tenant.Passkey) error {
+	return update(ctx, s.accounts(), id, by("$push", by("passkeys", bson.D{{Key: "$each", Value: bson.A{p}}, {Key: "$slice", Value: -tenant.MaxPasskeys}})))
+}
+
+func (s *Store) UpdateClientPasskey(ctx context.Context, id string, p tenant.Passkey) error {
+	res, err := s.accounts().UpdateOne(ctx, bson.D{{Key: "id", Value: id}, {Key: "passkeys.id", Value: p.ID}}, by("$set", by("passkeys.$", p)))
+	if err == nil && res.MatchedCount == 0 {
+		return store.ErrNotFound
+	}
+	return err
+}
+
+func (s *Store) RemoveClientPasskey(ctx context.Context, id, passkey string) error {
+	return update(ctx, s.accounts(), id, by("$pull", by("passkeys", by("id", passkey))))
 }
 
 func (s *Store) SetClientPushOff(ctx context.Context, id string, kinds []string) error {

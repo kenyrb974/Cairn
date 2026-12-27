@@ -7,7 +7,7 @@
     <form class="form" method="get" action="/infra/transferts/creer">
       <label class="field"><span class="field-label">Copier</span>
         <select name="source" required><option value="">Choisir</option>{{range $d.From}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
-      <div class="toolbar"><button class="btn{{if $d.Plan}} btn-ghost{{end}}" type="submit">Vérifier</button></div>
+      <div class="toolbar"><button class="btn{{if $d.Plan}} btn-ghost{{end}}" type="submit">{{icon "search"}}Vérifier</button></div>
     </form>
   </section>
   <section class="card">
@@ -46,7 +46,7 @@
     <p class="hint">{{icon "archive"}}Il pourra garder au moins deux sauvegardes, même si celui de départ en a moins : la copie en a besoin.</p>
     <label class="field"><span class="field-label">Retape l'identifiant du serveur à copier : <strong class="mono">{{$d.Confirm}}</strong></span>
       <input name="confirm" autocomplete="off" spellcheck="false" required></label>
-    <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "plus"}}Créer le serveur et copier</button><a class="btn btn-ghost" href="/infra/transferts">Annuler</a></div>
+    <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "plus"}}Créer le serveur et copier</button><a class="btn btn-ghost" href="/infra/transferts">{{icon "x"}}Annuler</a></div>
   </form>
 </section>
 {{end}}

@@ -111,6 +111,7 @@ var clientActionLabels = map[string]string{
 	tenant.ActionBackup:   "Sauvegarder le serveur",
 	tenant.ActionRestore:  "Restaurer une sauvegarde",
 	tenant.ActionDownload: "Préparer un téléchargement",
+	tenant.ActionExport:   "Exporter le serveur et ses bases de données",
 	tenant.ActionLock:     "Protéger une sauvegarde",
 	tenant.ActionUnlock:   "Retirer la protection d'une sauvegarde",
 }
@@ -148,7 +149,11 @@ func (s *Server) runClientAction(ctx context.Context, id string, note func(strin
 		s.endClientAction(ctx, ts, e, tenant.EntryFailed, refusal(e))
 		return err
 	}
-	if e.Form != tenant.ActionRestart {
+	switch e.Form {
+	case tenant.ActionRestart:
+	case tenant.ActionExport:
+		return s.clientExport(ctx, ts, e, inv, server, note)
+	default:
 		return s.clientBackup(ctx, ts, e, inv, server, backup, note)
 	}
 	_, err = s.restartNow(ctx, server, "client:"+e.Account, func(string) bool { return true })
@@ -300,8 +305,7 @@ func (s *Server) clientServer(ctx context.Context, ts tenant.Store, e tenant.Ent
 	if err != nil {
 		return nil, "", "", err
 	}
-	act, known := tenant.Actions[e.Form]
-	if !known || !set.Open || !act.Allowed(set) || !valid || a.Account != e.Account || a.Customer != e.Customer || !a.Can(act.Section) {
+	if !set.Open || !tenant.May(set, a, e.Form) || !valid || a.Account != e.Account || a.Customer != e.Customer {
 		return nil, "", "", errRefusedToClient
 	}
 	inv, _, err = s.loadInventory(ctx)
@@ -317,7 +321,11 @@ func (s *Server) clientServer(ctx context.Context, ts tenant.Store, e tenant.Ent
 	if !ok || !sv.CanAct(e.Form) {
 		return nil, "", "", errRefusedToClient
 	}
-	if e.Form != tenant.ActionRestart && e.Form != tenant.ActionBackup {
+	exported, err := s.exportedFor(ctx, e)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if exported == nil && e.Form != tenant.ActionRestart && e.Form != tenant.ActionBackup && e.Form != tenant.ActionExport {
 		_, ok := sv.Backup(e.Backup)
 		i := slices.IndexFunc(inv.Backups, func(b core.Backup) bool { return tenant.BackupID(b.Ref) == e.Backup })
 		if !ok || i < 0 {
@@ -331,7 +339,10 @@ func (s *Server) clientServer(ctx context.Context, ts tenant.Store, e tenant.Ent
 	if err != nil {
 		return nil, "", "", err
 	}
-	if server := whole.ServerOf(inv, e.Service); server != "" {
+	if server := whole.ServerOf(inv, e.Service); server != "" && (exported == nil || exported.Server == server) {
+		if exported != nil {
+			backup = exported.Snapshot
+		}
 		return inv, server, backup, nil
 	}
 	return nil, "", "", errRefusedToClient
