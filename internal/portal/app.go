@@ -169,6 +169,7 @@ type appData struct {
 	Here    string // id of this device, "" when it receives nothing
 	Devices []deviceRow
 	Kinds   []mailRow
+	Lock    lockData
 }
 
 type deviceRow struct {
@@ -201,7 +202,7 @@ func (s *Server) appPage(w http.ResponseWriter, r *http.Request, v *visit) {
 		s.after(w, r, v, "", msg{}, store.ErrNotFound)
 		return
 	}
-	d := appData{}
+	d := appData{Lock: s.lockData(r, v)}
 	if _, err := s.pushKey(v.set); err != nil {
 		s.Logf("portal: notifications: %v", err)
 	} else {

@@ -72,6 +72,11 @@ func (s *Store) SaveReceivables(ctx context.Context, r finance.Receivables) erro
 	return err
 }
 
+func (s *Store) DeleteReceivables(ctx context.Context, source string) error {
+	_, err := s.db.Collection("receivables").DeleteOne(ctx, bson.D{{Key: "source", Value: source}})
+	return err
+}
+
 func (s *Store) Receivables(ctx context.Context) ([]finance.Receivables, error) {
 	return findAll[finance.Receivables](ctx, s.db.Collection("receivables"), "source")
 }

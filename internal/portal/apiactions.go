@@ -21,7 +21,7 @@ import (
 
 type apiAction struct {
 	ID        string            `json:"id"`
-	Kind      string            `json:"kind"`  // restart, backup, restore, download, or form
+	Kind      string            `json:"kind"`  // restart, backup, restore, download, export, or form
 	State     string            `json:"state"` // waiting, running, done, failed
 	Service   string            `json:"service,omitempty"`
 	Backup    string            `json:"backup,omitempty"`
@@ -180,10 +180,10 @@ func (c *apiCall) follows(e tenant.Entry) bool {
 		return c.full.Sees(e.Extension) && (c.full.Owner || e.Account == c.full.Account) && c.access.Can(tenant.SecPages)
 	}
 	_, ok := c.view.Service(e.Service)
-	return ok && c.access.Can(tenant.Actions[e.Form].Section)
+	return ok && c.access.Can(tenant.Actions[e.Form].Section) && (c.full.Owner || !tenant.Actions[e.Form].Owner)
 }
 
-var apiKinds = map[string]string{tenant.ActionRestart: "restart", tenant.ActionBackup: "backup", tenant.ActionRestore: "restore", tenant.ActionDownload: "download"}
+var apiKinds = map[string]string{tenant.ActionRestart: "restart", tenant.ActionBackup: "backup", tenant.ActionRestore: "restore", tenant.ActionDownload: "download", tenant.ActionExport: "export"}
 
 func (s *Server) toAction(r *http.Request, c *apiCall, e tenant.Entry) apiAction {
 	out := apiAction{ID: e.ID, Kind: apiKinds[e.Form], State: e.State, Service: e.Service, Backup: e.Backup, CreatedAt: e.CreatedAt, EndedAt: e.EndedAt}

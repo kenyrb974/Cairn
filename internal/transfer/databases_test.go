@@ -3,6 +3,7 @@ package transfer
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -46,9 +47,48 @@ func TestMakeDatabaseWaits(t *testing.T) {
 }
 
 func TestDatabaseName(t *testing.T) {
-	for in, want := range map[string]string{"s12_plugins": "plugins", "plugins": "plugins", "stats_s1_x": "stats_s1_x"} {
+	for in, want := range map[string]string{"s12_plugins": "plugins", "plugins": "plugins", "stats_s1_x": "stats_s1_x", "s1_a.b c": "a_b_c", strings.Repeat("a", 60): strings.Repeat("a", 48)} {
 		if got := DatabaseName(in); got != want {
 			t.Errorf("%s: %s", in, got)
 		}
+	}
+}
+
+func TestParseDatabases(t *testing.T) {
+	t.Parallel()
+	d, err := ParseDatabase("mysql://me@sql.example.net/shop", "p:w")
+	if err != nil || d.Host != "sql.example.net" || d.Port != 3306 || d.User != "me" || d.Name != "shop" || d.Password != "p:w" || !d.Public {
+		t.Errorf("%+v, %v", d, err)
+	}
+	for _, bad := range []string{"", "sql.example.net/shop", "mysql://sql.example.net/shop", "mysql://me:s3cret@sql.example.net/shop", "mysql://me@/shop", "mysql://me@host", "mysql://me@host/a/b", "mysql://me@host:0/a", "mysql://me@host:99999/a", "http://me@host/a", "mysql://me@host/a?x=1"} {
+		if _, err := ParseDatabase(bad, "p"); !errors.Is(err, ErrDatabaseAddress) {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+	if _, err := ParseDatabase("mysql://me@host/a", ""); err == nil {
+		t.Error("without a password")
+	}
+	list, err := ParseDatabases([]string{" ", "mysql://me@host/a", "mariadb://me@host:3307/b", "ignored"}, []string{"", "1", "2"})
+	if err != nil || len(list) != 2 || list[1].Port != 3307 || list[1].Password != "2" {
+		t.Errorf("%+v, %v", list, err)
+	}
+	if _, err := ParseDatabases([]string{"mysql://me@host/a", "mysql://me@other/a"}, []string{"1", "2"}); !errors.Is(err, ErrDatabaseTwice) {
+		t.Error(err)
+	}
+	pg, err := ParsePostgres("postgresql://me@db.lan/shop", "p")
+	if err != nil || pg.Port != 5432 || !pg.Postgres || pg.Public {
+		t.Errorf("%+v, %v", pg, err)
+	}
+	if _, err := ParsePostgres("mysql://me@db.lan/shop", "p"); !errors.Is(err, ErrPostgresAddress) {
+		t.Error(err)
+	}
+	pg.Host, pg.Public = "127.0.0.1", true
+	if err := NewLimiter(0).Try(t.Context(), pg); !errors.Is(err, ErrPrivateDatabase) {
+		t.Errorf("our own network: %v", err)
+	}
+	// Someone else's address never leads to our own network.
+	d, _ = ParseDatabase("mysql://me@127.0.0.1:1/a", "p")
+	if err := NewLimiter(0).Try(t.Context(), d); !errors.Is(err, ErrPrivateDatabase) {
+		t.Errorf("our own network: %v", err)
 	}
 }

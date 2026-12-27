@@ -75,6 +75,7 @@ var menu = []navGroup{
 		{"Clients", "users", []navItem{
 			{"customers", "/facturation/clients", "users", "Clients", "Qui sont tes clients et ce qu'ils ont chez toi.", store.PermCustomers},
 			{"growth", "/facturation/croissance", "chart", "Croissance", "Qui arrive, qui part, et combien de temps tes clients restent.", store.PermCustomers},
+			{"churn", churnPath, "arrow", "Résiliations", "Quels services s'arrêtent, au bout de combien de temps, et dans quelles offres.", store.PermCustomers},
 		}},
 		single(navItem{"services", "/facturation/services", "receipt", "Services", "Ce que tu vends à chaque client : statut, échéance, suspension.", store.PermCustomers}),
 		single(navItem{"tickets", ticketsPath, "chat", "Tickets", "Les demandes de tes clients, avec leurs services à côté.", store.PermTickets}),
@@ -89,11 +90,15 @@ var menu = []navGroup{
 	{"Comptabilité", "L'argent qui entre et qui sort.", []navEntry{
 		{"Rentabilité et prix", "chart", []navItem{
 			{"finance", "/facturation/rentabilite", "chart", "Rentabilité", "Ce que tu gagnes et ce que tu dépenses, mois par mois.", store.PermFinance},
+			{"machines", machineProfitPath, "cpu", "Par machine", "Ce que chaque machine rapporte, ce qu'elle coûte, et combien de clients il lui manque.", store.PermFinance},
 			{"prices", "/facturation/prix", "receipt", "Offres et prix", "Ce que chaque offre te coûte, à quel prix la vendre et ce qu'il te reste.", store.PermFinance},
+			{"simulation", simulationPath, "bulb", "Simulation", "Essayer un nouveau prix ou une promotion avant de te lancer.", store.PermFinance},
+			{"cash", cashPath, "clock", "Trésorerie", "Ce qu'il devrait y avoir sur tes comptes dans les mois qui viennent.", store.PermFinance},
 		}},
 		{"Factures clients", "receipt", []navItem{
 			{"invoices", invoicesPath, "receipt", "Factures", "Toutes les factures de tes clients : payées, à payer, remboursées.", store.PermFinance},
 			{"debtors", "/facturation/impayes", "alert", "Impayés clients", "Les clients qui te doivent de l'argent, les plus en retard d'abord.", store.PermFinance},
+			{"controls", controlsPath, "search", "Contrôles", "Ce qui ne colle pas entre tes services, tes factures et les paiements reçus.", store.PermFinance},
 		}},
 		{"À payer", "clock", []navItem{
 			{"payables", "/facturation/a-payer", "clock", "À payer", "Ce que tu dois payer, et pour quand.", store.PermFinance},
@@ -109,6 +114,7 @@ var menu = []navGroup{
 		{"Machines et place", "cpu", []navItem{
 			{"infrastructure", "/infra/nodes", "cpu", "Machines", "Tes propres machines, celles que tu possèdes ou loues : les serveurs des clients tournent dessus.", store.PermInfra},
 			{"capacity", "/infra/capacite", "chart", "Place restante", "Ce que tu peux encore vendre sur chaque machine.", store.PermInfra},
+			{"needs", needsPath, "clock", "Besoins à venir", "Quand il n'y aura plus de place, et combien de machines commander.", store.PermInfra},
 		}},
 		{"Performances et logs", "pulse", []navItem{
 			{"performance", performancePath, "pulse", "Performances", "Ce que tes machines consomment, maintenant et depuis un an.", store.PermInfra},
@@ -127,6 +133,7 @@ var menu = []navGroup{
 		{"Domaines", "globe", []navItem{
 			{"network", "/reseau", "globe", "Domaines et réseau", "Tes noms de domaine, leurs adresses et tes tunnels.", store.PermNetwork},
 			{"expiry", "/reseau/expirations", "clock", "Expirations", "Tes noms de domaine et tes certificats, avec leur date de fin.", store.PermNetwork},
+			{"checks", checksPath, "pulse", "Surveillance", "Les sites, ports et noms DNS que Cairn contacte chaque minute, pour te prévenir quand ils ne répondent plus.", store.PermNetwork},
 			{"cloudflare", "/reseau/cloudflare", "link", "Comptes Cloudflare", "Les comptes Cloudflare que Cairn lit.", store.PermNetwork},
 		}},
 		single(navItem{"addresses", addressesPath, "pin", "Adresses IP", "Tes plages d'adresses : ce qui est libre, utilisé ou réservé, et par qui.", store.PermNetwork}),

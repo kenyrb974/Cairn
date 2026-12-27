@@ -13,14 +13,14 @@ des lignes JSON-RPC 2.0 sur l'entrée et la sortie standard (contrat `v1`). Elle
 | Besoin | Voie |
 |---|---|
 | Relier un nouveau panel, une facturation, un DNS, sans toucher au code de Cairn | extension avec `inventory:provide…` et un `Connector` (serveurs, sauvegardes, copie de fichiers, domaines, clients, services) |
-| Le même, avec paiements ou factures | adaptateur (`cairn-adapter-development`) |
+| Le même, avec paiements ou factures | la même extension avec `payments:provide` et `Connector.Invoices` |
 | Page, bloc du tableau de bord, réponse d'API, réaction à un événement, travail régulier | extension |
 | Page pour les clients, dans l'espace client | extension avec `portal:page`, un programme lancé par client |
 | Prévenir un client, par les canaux qu'il a choisis | extension avec `portal:notify` et `c.Notify` |
 | Savoir si un serveur répond aux joueurs | extension avec `servers:probe` et `c.Probe` |
 | Commande à taper sur le serveur | extension avec `cli:command`, un programme lancé par commande |
 | Import, export, rapport : plus de quelques secondes | extension avec `jobs:run`, suivie dans « Opérations » |
-| Faire suspendre, réactiver ou redémarrer | extension avec `actions:propose` : elle demande, une personne décide, ou un administrateur l'a permis d'avance (redémarrage) |
+| Faire suspendre, réactiver, redémarrer ou sauvegarder | extension avec `actions:propose` : elle demande, une personne décide, ou un administrateur l'a permis d'avance (redémarrage, sauvegarde) |
 | Agir seule sur un système, lire la comptabilité ou les comptes | impossible par extension : aucune permission n'existe |
 | Outil externe qui interroge Cairn | API `/api/v1` (`cairn-core`) |
 
@@ -79,6 +79,7 @@ ne l'affiche pas et ne la mets pas dans un dépôt. Publier une version sur GitH
 | Installation, approbation, réglages, retour arrière (`Admin`) | `internal/extension/admin.go` |
 | Lancement, pannes, essai d'une mise à jour (`Supervisor`) | `internal/extension/supervisor.go` |
 | Réponses aux demandes de l'extension | `internal/extension/host.go` |
+| Factures et paiements apportés | `internal/extension/invoices.go` |
 | Actions proposées | `internal/extension/propose.go`, `internal/web/proposals.go` |
 | Événements, file dans la base | `internal/extension/events.go`, `internal/store/events.go` |
 | Contrôle des pages et des droits de qui regarde | `internal/extension/view.go`, `internal/web/extensions.go` |

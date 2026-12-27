@@ -15,7 +15,7 @@ jobs:
       mongo: # the store tests are skipped without it
         image: mongo:8
         ports: ["27017:27017"]
-      mysql: # so are those of the copy of databases, without these two
+      mysql: # so are those of the copy of databases, without these three
         image: mysql:8
         ports: ["13306:3306"]
         env: { MYSQL_ROOT_PASSWORD: essai }
@@ -25,7 +25,13 @@ jobs:
         ports: ["13307:3306"]
         env: { MARIADB_ROOT_PASSWORD: essai }
         options: --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 3s --health-retries 40
+      postgres:
+        image: postgres:17
+        ports: ["15432:5432"]
+        env: { POSTGRES_PASSWORD: essai }
+        options: --health-cmd "pg_isready -h 127.0.0.1" --health-interval 3s --health-retries 40
     env:
+      CAIRN_TEST_POSTGRES: 127.0.0.1:15432
       CAIRN_TEST_MONGO_URI: mongodb://127.0.0.1:27017/
       CAIRN_TEST_MYSQL: 127.0.0.1:13306
       CAIRN_TEST_MARIADB: 127.0.0.1:13307
@@ -77,6 +83,7 @@ jobs:
     runs-on: windows-latest
     env:
       CAIRN_TEST_SANDBOX: required # AppContainer
+      CAIRN_TEST_SERVICE: 1 # installs the agent as a service, then removes it
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5

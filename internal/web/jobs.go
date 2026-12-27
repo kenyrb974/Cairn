@@ -78,9 +78,9 @@ func (s *Server) planImport(ctx context.Context, j store.Job) ([]jobs.Step, erro
 	if s.Operator == nil {
 		return nil, errNoOperator
 	}
-	sources := s.Operator.PaymentSources()
+	sources := s.paymentSources(ctx)
 	if len(sources) == 0 {
-		return nil, errors.New("aucune source de facturation (ClientXCMS, WHMCS) dans la configuration")
+		return nil, errors.New("aucune source de facturation : relie ClientXCMS ou WHMCS, ou une extension qui apporte ses factures")
 	}
 	set, err := s.settings()
 	if err != nil {
@@ -165,7 +165,7 @@ func (s *Server) jobRow(j store.Job, v *viewer, lang string) (jobRow, bool) {
 		if v == nil || s.Running == nil || slices.ContainsFunc(j.Needs, func(p string) bool { return !v.CanRead(p) }) {
 			return jobRow{}, false
 		}
-		if j.Kind != extension.JobKindAction {
+		if j.Kind != extension.JobKindAction && j.Kind != extension.JobKindBackup {
 			row.Label = s.Running.JobTitle(j, lang)
 		}
 		row.CanAct = maySend(v, extension.Screen{Needs: j.Needs})
@@ -236,7 +236,7 @@ func (s *Server) JobLimits() map[string]int {
 		n = s.Settings.State().JobLimits.Copies
 	}
 	limits := extension.JobPools()
-	limits[poolCopy], limits[jobClientBackup] = n, n
+	limits[poolCopy], limits[jobClientBackup], limits[extension.JobKindBackup] = n, n, n
 	return limits
 }
 

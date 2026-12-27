@@ -247,6 +247,33 @@ func (m *MemoryStore) RemoveClientDevice(_ context.Context, id, device string) e
 	return m.changeAccount(id, func(a *Account) { a.Devices = filter(a.Devices, func(d PushDevice) bool { return d.ID != device }) })
 }
 
+func (m *MemoryStore) AddClientPasskey(_ context.Context, id string, p Passkey) error {
+	return m.changeAccount(id, func(a *Account) {
+		list := append(slices.Clone(a.Passkeys), p)
+		a.Passkeys = list[max(0, len(list)-MaxPasskeys):]
+	})
+}
+
+func (m *MemoryStore) UpdateClientPasskey(_ context.Context, id string, p Passkey) error {
+	found := false
+	err := m.changeAccount(id, func(a *Account) {
+		a.Passkeys = slices.Clone(a.Passkeys)
+		for i := range a.Passkeys {
+			if a.Passkeys[i].ID == p.ID {
+				a.Passkeys[i], found = p, true
+			}
+		}
+	})
+	if err == nil && !found {
+		return store.ErrNotFound
+	}
+	return err
+}
+
+func (m *MemoryStore) RemoveClientPasskey(_ context.Context, id, passkey string) error {
+	return m.changeAccount(id, func(a *Account) { a.Passkeys = filter(a.Passkeys, func(p Passkey) bool { return p.ID != passkey }) })
+}
+
 func (m *MemoryStore) SetClientPushOff(_ context.Context, id string, kinds []string) error {
 	return m.changeAccount(id, func(a *Account) { a.PushOff = slices.Clone(kinds) })
 }

@@ -3,8 +3,10 @@ package pterodactyl
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -79,5 +81,28 @@ func TestSnapshotURL(t *testing.T) {
 			t.Errorf("%q: %q, %v", given, got, err)
 		}
 		srv.Close()
+	}
+}
+
+// Only the folder named goes, and never the whole server.
+func TestRemoveFolder(t *testing.T) {
+	var sent []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		sent = append(sent, r.URL.Path+" "+string(b))
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	p := fakePlace(srv.URL)
+	for _, bad := range []string{"", "/", ".", "a/../..", "../"} {
+		if err := p.RemoveFolder(t.Context(), bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	if err := p.RemoveFolder(t.Context(), "cairn-bases-x/shop"); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 1 || !strings.HasSuffix(sent[0], `/files/delete {"files":["cairn-bases-x/shop"],"root":"/"}`) {
+		t.Errorf("%v", sent)
 	}
 }

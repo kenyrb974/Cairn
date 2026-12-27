@@ -18,7 +18,7 @@
       <li><strong>Le téléchargement</strong> par toi, autant de fois qu'il faut.</li>
       <li><strong>La suppression</strong> de l'archive, quand tu la demandes ou à la date choisie.</li>
     </ol>
-    <p class="hint">{{icon "shield"}}Rien n'est modifié ni supprimé sur le serveur. Les bases de données et les réglages du panel ne sont pas dans l'archive.</p>
+    <p class="hint">{{icon "shield"}}Rien de ce qui est sur le serveur n'est modifié ni supprimé. Les bases de données sont dans l'archive si tu le demandes ; les réglages du panel n'y sont pas.</p>
   </section>
 </div>
 {{if $d.Plan}}
@@ -26,12 +26,13 @@
   <header class="card-head"><h2>Confirmer</h2><span class="badge badge-info">Lu à l'instant sur le panel</span></header>
   <dl class="facts"><div><dt>Serveur</dt><dd><strong>{{print $d.Name}}</strong><span class="sub">{{powerLabel $d.State.Power}} · {{size $d.State.DiskUsed}}</span></dd></div></dl>
   {{if ne $d.State.Power "offline"}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Le serveur tourne : ce qui change pendant l'archive peut manquer. Arrête-le d'abord sur son panel pour une copie exacte.</div></div>{{end}}
-  {{with $d.State.Databases}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Bases de données à exporter toi-même : {{.}}</div></div>{{end}}
+  {{if not $d.CanBases}}{{with $d.State.Databases}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Bases de données à exporter toi-même : {{.}}</div></div>{{end}}{{end}}
   <form class="form" method="post" action="/infra/transferts/exporter">
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="source" value="{{$d.Ref}}">
     <label class="field"><span class="field-label">Garder l'archive sur le panel</span>
       <select name="keep"><option value="">Jusqu'à ce que je la supprime</option>{{range $d.Keeps}}<option value="{{.}}"{{if eq . $d.Keep}} selected{{end}}>{{.}} jour(s)</option>{{end}}</select>
       <span class="sub">Compté à partir du moment où elle est prête. Elle occupe la place d'une sauvegarde de ce serveur.</span></label>
+    {{if $d.CanBases}}<label class="check"><input type="checkbox" name="databases" value="1"{{if $d.Bases}} checked{{end}}><span>Ajouter les bases de données ({{$d.State.Databases}})<span class="sub">Cairn les écrit en SQL dans un dossier du serveur, le temps de faire l'archive, puis retire ce dossier. Une base qu'il ne peut pas lire est signalée, et n'arrête pas l'export.</span></span></label>{{end}}
     <div class="toolbar"><button class="btn" type="submit">{{icon "archive"}}Faire l'archive</button><a class="btn btn-ghost" href="/infra/transferts">Annuler</a></div>
   </form>
 </section>

@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"maps"
 	"strings"
 	"testing"
@@ -148,5 +150,94 @@ func TestClientBackups(t *testing.T) {
 				t.Errorf("the link is in an operation: %+v", j)
 			}
 		}
+	}
+}
+
+// TestClientExport: the owner has their whole server in one archive, and
+// downloads it from the export itself.
+func TestClientExport(t *testing.T) {
+	s, st, p, _, _, _ := moveServer(t)
+	f := s.Operator.(moveOperator).f
+	s.Operator = backupOperator{fakeOperator{f}, backupPanel{fakePanel{f}, p}}
+	ctx := t.Context()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.files["11"], p.power["11"] = map[string]string{"world": "now"}, "running"
+	p.data = &databasePanel{broken: map[string]error{}, list: map[string][]core.Database{"11": {{ID: "a", Name: "s1_shop", Password: "x"}}}}
+	p.dbs, s.Copier = 1, p.data
+	const customer, server = "clientxcms:main:1", "pterodactyl:eu:11"
+	set := tenant.Settings{Open: true, BackupDownload: true}
+	must(st.SavePortalSettings(ctx, set))
+	must(st.CreateClientAccess(ctx, tenant.Access{ID: "alice", Account: "alice", Customer: customer, Rights: tenant.OwnerRights(), CreatedAt: s.Now()}))
+	must(st.CreateClientAccess(ctx, tenant.Access{ID: "helper", Account: "helper", Customer: customer, Rights: tenant.Rights{AllServices: true, Sections: tenant.Sections}, CreatedAt: s.Now()}))
+	n := 0
+	ask := func(who, action, backup string) tenant.Entry {
+		t.Helper()
+		n++
+		e := tenant.Entry{ID: fmt.Sprintf("export-%d", n), Customer: customer, Form: action, Account: who, Access: who, Service: tenant.ID("clientxcms:main:101"), Backup: backup,
+			State: tenant.EntryWaiting, CreatedAt: s.Now(), ExpiresAt: s.Now().Add(tenant.EntryTTL)}
+		must(st.SendEntry(ctx, e))
+		must(s.takeClientActions(ctx, st))
+		for range 500 {
+			if e, _ = st.EntryByID(ctx, e.ID); e.State != tenant.EntryRunning {
+				return e
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("still running: %+v", e)
+		return e
+	}
+	refused := func(name string, e tenant.Entry, message string) {
+		t.Helper()
+		if e.State != tenant.EntryFailed || e.Message != message || e.Link != "" {
+			t.Errorf("%s: %+v", name, e)
+		}
+	}
+	refused("off", ask("alice", tenant.ActionExport, ""), tenant.BackupRefused)
+	set.Export = true
+	must(st.SavePortalSettings(ctx, set))
+	refused("a collaborator", ask("helper", tenant.ActionExport, ""), tenant.BackupRefused)
+	release, err := s.Keys.Take(ctx, server)
+	must(err)
+	refused("server in use", ask("alice", tenant.ActionExport, ""), tenant.BackupRefused)
+	release()
+	if p.n != 0 || len(p.files["11"]) != 1 {
+		t.Fatalf("something was done: %+v", p.files)
+	}
+
+	e := ask("alice", tenant.ActionExport, "")
+	x, err := st.Export(ctx, e.ID)
+	must(err)
+	if e.State != tenant.EntryDone || e.Message != tenant.ExportWhole || x.State != store.ExportReady || x.Server != server || x.By != "client:alice" || x.ExpiresAt == nil || x.Databases != 0 || len(p.files["11"]) != 1 {
+		t.Fatalf("%+v\n%+v\n%v", e, x, p.files["11"])
+	}
+	if got := ask("alice", tenant.ActionDownload, e.ID); got.Message != tenant.BackupLink || !strings.HasSuffix(got.Link, "secret-"+x.Snapshot) {
+		t.Errorf("link: %+v", got)
+	}
+	refused("the export of someone else", ask("helper", tenant.ActionDownload, e.ID), tenant.BackupRefused)
+	refused("restored from it", ask("alice", tenant.ActionRestore, e.ID), tenant.BackupRefused)
+
+	now := s.Now()
+	later := func(d time.Duration) { at := now.Add(d); s.Now = func() time.Time { return at } }
+	later(time.Hour)
+	refused("one is there", ask("alice", tenant.ActionExport, ""), tenant.ExportThere)
+	must(s.closeExport(ctx, x, "ops", false))
+	refused("deleted", ask("alice", tenant.ActionDownload, e.ID), tenant.BackupRefused)
+
+	// It fails halfway: nothing of it stays, and nothing is in the way.
+	p.fail = errors.New("node down")
+	e = ask("alice", tenant.ActionExport, "")
+	refused("node down", e, tenant.ExportFailed)
+	if x, err = st.Export(ctx, e.ID); err != nil || x.State != store.ExportDeleted || len(p.files["11"]) != 1 || p.removed[len(p.removed)-1] != baseFolder(x) {
+		t.Errorf("%+v, %v, %v", x, err, p.files["11"])
+	}
+	later(2 * time.Hour)
+	p.data.broken["s1_shop"] = errors.New("closed")
+	if e = ask("alice", tenant.ActionExport, ""); e.Message != tenant.ExportPartly {
+		t.Errorf("a database is missing: %+v", e)
 	}
 }

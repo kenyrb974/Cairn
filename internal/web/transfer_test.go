@@ -26,19 +26,24 @@ import (
 
 // movePanel keeps the files of its servers in memory.
 type movePanel struct {
-	data   *databasePanel
-	room   int // databases it still accepts
-	mu     sync.Mutex
-	files  map[string]map[string]string // by server
-	snaps  map[string]map[string]string
-	power  map[string]string
-	fail   error  // of the next Unpack
-	damage string // a file that arrives different, hurt times
-	hurt   int
-	n      int
-	dbs    int
-	setups map[string]core.Setup
-	meet   *sync.WaitGroup // when set, Unpack waits for the other copies there
+	data     *databasePanel
+	room     int // databases it still accepts
+	mu       sync.Mutex
+	files    map[string]map[string]string // by server
+	snaps    map[string]map[string]string
+	power    map[string]string
+	fail     error  // of the next Unpack
+	damage   string // a file that arrives different, hurt times
+	hurt     int
+	n        int
+	dbs      int
+	full     bool // no room for another backup
+	busy     bool
+	setups   map[string]core.Setup
+	removed  []string        // folders
+	unpacked []string        // files received
+	ignore   string          // a folder its archives leave out
+	meet     *sync.WaitGroup // when set, Unpack waits for the other copies there
 }
 
 type moveOperator struct {
@@ -60,7 +65,11 @@ type movePlace struct {
 func (x *movePlace) State(context.Context) (core.PlaceState, error) {
 	x.p.mu.Lock()
 	defer x.p.mu.Unlock()
-	return core.PlaceState{Power: x.p.power[x.id], Snapshots: 5, DiskTotal: 1 << 30, MaxPiece: 1 << 20, Databases: x.p.dbs, DatabaseRoom: x.p.room}, nil
+	left := 5
+	if x.p.full {
+		left = 0
+	}
+	return core.PlaceState{Power: x.p.power[x.id], Busy: x.p.busy, Snapshots: left, DiskTotal: 1 << 30, MaxPiece: 1 << 20, Databases: x.p.dbs, DatabaseRoom: x.p.room}, nil
 }
 
 func (x *movePlace) Snapshot(context.Context, string) (string, error) {
@@ -69,6 +78,7 @@ func (x *movePlace) Snapshot(context.Context, string) (string, error) {
 	x.p.n++
 	id := fmt.Sprintf("%s-%d", x.id, x.p.n)
 	x.p.snaps[id] = maps.Clone(x.p.files[x.id])
+	maps.DeleteFunc(x.p.snaps[id], func(f, _ string) bool { return x.p.ignore != "" && strings.HasPrefix(f, x.p.ignore) })
 	return id, nil
 }
 
@@ -127,6 +137,7 @@ func (x *movePlace) Unpack(_ context.Context, _ int64, r io.Reader) error {
 			return err
 		}
 		body, _ := io.ReadAll(tr)
+		x.p.unpacked = append(x.p.unpacked, h.Name)
 		if x.p.files[x.id][h.Name] = string(body); h.Name == x.p.damage && x.p.hurt > 0 {
 			x.p.hurt--
 			x.p.files[x.id][h.Name] = "damaged"
@@ -266,6 +277,42 @@ func TestTransfer(t *testing.T) {
 		if !strings.Contains(log, a) {
 			t.Errorf("%s is not in the audit log", a)
 		}
+	}
+}
+
+// A big copy that was cut only sends what is missing.
+func TestBigCopyGoesOn(t *testing.T) {
+	defer func(n int64) { bigCopy = n }(bigCopy)
+	bigCopy = 1
+	s, st, p, from, to, wait := moveServer(t)
+	for _, f := range []string{"c", "d", "e"} { // no two fit in one piece
+		p.files[from.Ref.ID][f] = strings.Repeat(f, 700<<10)
+	}
+	p.fail = errors.New("node down") // told after the first piece is written
+	ops := loginAs(t, st, handler(t, s), "ops")
+	const form = transfersPath + "/nouveau"
+	res, _ := ops.post(form, form, url.Values{"source": {from.Ref.String()}, "target": {to.Ref.String()}, "confirm": {to.Ref.ID}})
+	page := res.Header.Get("Location")
+	wait(page)
+	there := len(p.files[to.Ref.ID])
+	if there == 3 || there == 6 {
+		t.Fatalf("not halfway: %d files", there)
+	}
+	p.mu.Lock()
+	p.unpacked = nil
+	p.mu.Unlock()
+	list, _ := st.Jobs(t.Context(), 1)
+	ops.post(page, jobURL(list[0].ID)+"/reprendre", url.Values{})
+	wait(page)
+	x, _ := st.Transfers(t.Context(), 1)
+	if x[0].State != store.TransferReady || x[0].Report.Sent != 4 || slices.Contains(p.unpacked, "c") || !slices.Contains(p.unpacked, "e") {
+		t.Errorf("%+v, %+v, sent again: %q", x[0], x[0].Report, p.unpacked)
+	}
+	if !maps.Equal(p.files[to.Ref.ID], map[string]string{"world/a": "new", "b": "same", "mine": "kept", "c": p.files[from.Ref.ID]["c"], "d": p.files[from.Ref.ID]["d"], "e": p.files[from.Ref.ID]["e"]}) {
+		t.Error("the files are not the ones of the source")
+	}
+	if len(p.snaps) != 2 {
+		t.Errorf("%d snapshots left", len(p.snaps))
 	}
 }
 

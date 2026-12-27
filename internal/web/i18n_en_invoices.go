@@ -22,7 +22,7 @@ var invoicesEN = map[string]string{
 	"payée ce jour":                     "paid that day",
 	"rendu {{money $i.Refunded}}":       "refunded {{money $i.Refunded}}",
 	"Aucune facture ici.":               "No invoice here.",
-	"Les factures, automatiques ou manuelles, sont créées par ta facturation : une seule numérotation. Cairn les lit et les suit ici. Une facture créée à la main dans ClientXCMS ou WHMCS apparaît à la lecture suivante.": "Invoices, automatic or manual, are created by your billing system: a single numbering. Cairn reads and follows them here. An invoice created by hand in ClientXCMS or WHMCS shows up at the next reading.",
+	"Les factures, automatiques ou manuelles, sont créées par ta facturation : une seule numérotation. Cairn les lit et les suit ici. Une facture créée à la main dans ta facturation apparaît à la lecture suivante.": "Invoices, automatic or manual, are created by your billing system: a single numbering. Cairn reads and follows them here. An invoice created by hand in your billing system shows up at the next reading.",
 	"rembourse l'écriture n°":                    "refunds entry no.",
 	"remboursé :":                                "refunded:",
 	"Rembourser":                                 "Refund",

@@ -46,6 +46,7 @@ var proposable = map[string]struct {
 	store.ProposeSuspend:   {PermCustomers, "Suspendre le service", false},
 	store.ProposeUnsuspend: {PermCustomers, "Réactiver le service", false},
 	store.ProposeRestart:   {PermInfra, "Redémarrer le serveur", true},
+	store.ProposeBackup:    {PermInfra, "Sauvegarder le serveur", true},
 	store.ProposeJob:       {PermJobs, "Lancer un travail de l'extension", true},
 }
 
@@ -54,15 +55,23 @@ func (ses *session) propose(ctx context.Context, p protocol.ProposeParams) (any,
 	if !ok {
 		return nil, fail(protocol.CodeInvalidParams, "action: unknown "+cut(p.Action, 40))
 	}
-	if ses.customer == "" && !ses.can(what.perm) {
+	customer := ses.customer
+	switch {
+	case customer == "" && p.Customer != "":
+		if customer = p.Customer; !ses.can(PermEntries) {
+			return nil, ses.forbidden(PermEntries)
+		}
+	case customer == "" && !ses.can(what.perm):
 		return nil, ses.forbidden(what.perm)
+	case p.Customer != "" && p.Customer != customer:
+		return nil, fail(protocol.CodeForbidden, "customer: another one")
 	}
 	p.Reason = strings.TrimSpace(p.Reason)
 	if p.Reason == "" || !utf8.ValidString(p.Reason) || utf8.RuneCountInString(p.Reason) > maxReason {
 		return nil, fail(protocol.CodeInvalidParams, "reason: 1 to 500 characters")
 	}
 	st, id, now := ses.r.s.Store, ses.r.ext.ID, ses.r.s.Now().UTC().Truncate(time.Millisecond)
-	n := store.Proposal{ID: rand.Text(), Extension: id, Action: p.Action, Target: p.Target, Reason: p.Reason, State: store.ProposalOpen, CreatedAt: now, ExpiresAt: now.Add(proposalLife), Customer: ses.customer}
+	n := store.Proposal{ID: rand.Text(), Extension: id, Action: p.Action, Target: p.Target, Reason: p.Reason, State: store.ProposalOpen, CreatedAt: now, ExpiresAt: now.Add(proposalLife), Customer: customer}
 	name, bad := ses.target(ctx, &n, p)
 	if bad != nil {
 		return nil, bad
@@ -150,6 +159,9 @@ func (ses *session) target(ctx context.Context, n *store.Proposal, p protocol.Pr
 		n.Title, n.Key, n.Args = d.Label, p.Key, string(p.Args)
 		return d.Label, nil
 	}
+	if p.Action == store.ProposeBackup {
+		n.Title = ses.m.Name
+	}
 	if p.Key != "" || len(p.Args) > 0 {
 		return "", fail(protocol.CodeInvalidParams, "key, args: only for job.run")
 	}
@@ -157,16 +169,26 @@ func (ses *session) target(ctx context.Context, n *store.Proposal, p protocol.Pr
 	if err != nil {
 		return "", ses.unavailable(err)
 	}
-	if ses.customer != "" {
+	if n.Customer != "" {
+		if p.Action != store.ProposeRestart && p.Action != store.ProposeBackup {
+			return "", fail(protocol.CodeForbidden, "a customer can only ask for server.restart, server.backup or job.run")
+		}
 		view := ses.view.Load()
-		if p.Action != store.ProposeRestart {
-			return "", fail(protocol.CodeForbidden, "a customer can only ask for server.restart or job.run")
+		if ses.customer == "" {
+			if ses.r.s.Portal == nil {
+				return "", gone
+			}
+			if view, err = ses.r.s.customerView(ctx, n.Customer); err != nil {
+				return "", gone // no such customer
+			}
 		}
 		if view == nil {
 			return "", gone
 		}
-		if !ses.sender.Can(tenant.SecRestart) {
-			return "", fail(protocol.CodeForbidden, "this collaborator may not restart the servers of the customer")
+		// The main program asks for the customer; a form, for who sent it.
+		need := map[string]string{store.ProposeRestart: tenant.SecRestart, store.ProposeBackup: tenant.SecBackupMake}[p.Action]
+		if ses.customer != "" && !ses.sender.Can(need) {
+			return "", fail(protocol.CodeForbidden, "this collaborator was not given this right: "+need)
 		}
 		n.Service = p.Target
 		if n.Target = view.ServerOf(inv, p.Target); n.Target == "" {
@@ -195,13 +217,45 @@ func (s *Supervisor) startAuto(ctx context.Context, p store.Proposal, name strin
 			return p
 		}
 	} else {
-		_, _, err = s.jobs.Put(ctx, store.Job{Kind: JobKindAction, Subject: p.ID, By: "extension:" + p.Extension, Extension: p.Extension, Title: name, Needs: ConsolePerms([]string{proposable[p.Action].perm})})
+		err = s.queueAction(ctx, p, name, "extension:"+p.Extension)
 	}
 	if err != nil {
 		s.note(p.Extension, "action non lancée : "+err.Error())
 		s.decide(ctx, &p, store.ProposalFailed)
 	}
 	return p
+}
+
+func (s *Supervisor) queueAction(ctx context.Context, p store.Proposal, name, by string) error {
+	kind := JobKindAction
+	if p.Action == store.ProposeBackup {
+		kind = JobKindBackup
+	}
+	_, _, err := s.jobs.Put(ctx, store.Job{Kind: kind, Subject: p.ID, By: by, Extension: p.Extension, Title: name, Needs: ConsolePerms([]string{proposable[p.Action].perm})})
+	return err
+}
+
+// StartBackup puts in the queue a backup that a person approved.
+func (s *Supervisor) StartBackup(ctx context.Context, p store.Proposal, by string) error {
+	if s.jobs == nil || s.Act == nil {
+		return errors.New("les sauvegardes ne sont pas disponibles")
+	}
+	inv, err := s.inventory(ctx)
+	if err != nil {
+		return err
+	}
+	name, ok := targetName(inv, p.Action, p.Target)
+	if !ok {
+		return errors.New("ce serveur n'est plus dans l'inventaire")
+	}
+	if err := s.Store.DecideProposal(ctx, p.ID, store.ProposalRunning, by, s.Now().UTC().Truncate(time.Millisecond)); err != nil {
+		return err
+	}
+	if err = s.queueAction(ctx, p, name, by); err != nil {
+		p.DecidedBy = by
+		s.decide(ctx, &p, store.ProposalFailed)
+	}
+	return err
 }
 
 // StartProposed starts the long work of a proposal, for the person who
@@ -237,7 +291,7 @@ func (s *Supervisor) decide(ctx context.Context, p *store.Proposal, state string
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	now := s.Now().UTC().Truncate(time.Millisecond)
-	if err := s.Store.DecideProposal(ctx, p.ID, state, "", now); err != nil {
+	if err := s.Store.DecideProposal(ctx, p.ID, state, p.DecidedBy, now); err != nil {
 		s.Logf("extension %s : demande %s : %v", p.Extension, p.ID, err)
 	}
 	p.State, p.DecidedAt = state, &now
@@ -252,13 +306,25 @@ func (s *Supervisor) Decided(p store.Proposal) {
 }
 
 func (s *Supervisor) planAction(_ context.Context, j store.Job) ([]jobs.Step, error) {
-	return []jobs.Step{{Key: "action", Label: "Redémarrer le serveur", About: j.Title, Run: func(ctx context.Context, pr *jobs.Progress) error {
+	label, limit := proposable[store.ProposeRestart].label, time.Duration(0)
+	if j.Kind == JobKindBackup {
+		label, limit = proposable[store.ProposeBackup].label, store.BackupLimit
+	}
+	// A backup reserves its server, and must not keep the others waiting.
+	return []jobs.Step{{Key: "action", Label: label, About: j.Title, Alone: limit > 0, Timeout: limit, Run: func(ctx context.Context, pr *jobs.Progress) error {
 		return s.runAction(ctx, j.Subject, pr.Note)
 	}}}, nil
 }
 
-// runAction does an action allowed in advance. What was allowed is read
-// again: it may have waited behind others.
+// Outcome is how an action ended.
+type Outcome struct {
+	State           string // store.Proposal...
+	Note            string // for the team
+	Backup, Problem string // see store.Proposal
+}
+
+// runAction does an action allowed in advance, or a backup a person approved.
+// What was allowed is read again: it may have waited behind others.
 func (s *Supervisor) runAction(ctx context.Context, id string, note func(string)) error {
 	p, err := s.Store.ProposalByID(ctx, id)
 	if err != nil {
@@ -268,20 +334,30 @@ func (s *Supervisor) runAction(ctx context.Context, id string, note func(string)
 		return errors.New("cette demande est déjà close")
 	}
 	e, err := s.Store.ExtensionByID(ctx, p.Extension)
-	if err == nil && (!MayPropose(e) || !slices.Contains(e.Auto, p.Action) || s.Act == nil) {
+	approved := p.Auto && slices.Contains(e.Auto, p.Action) || !p.Auto && p.DecidedBy != ""
+	if err == nil && (!MayPropose(e) || !approved || s.Act == nil) {
 		err = errors.New("cette extension n'a plus le droit d'agir sans approbation")
 	}
-	state, said := store.ProposalFailed, ""
+	out := Outcome{State: store.ProposalFailed}
 	if err == nil {
-		state, said, err = s.Act(ctx, p)
+		out, err = s.Act(ctx, p)
 	}
 	if err != nil {
-		state = store.ProposalFailed
+		if out.State != store.ProposalUnknown {
+			out.State = store.ProposalFailed
+		}
 		s.note(p.Extension, "action non faite : "+err.Error())
-	} else if said != "" {
-		note(said)
+	} else if out.Note != "" {
+		note(out.Note)
 	}
-	s.decide(ctx, &p, state)
+	if out.Backup != "" || out.Problem != "" {
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		if err := s.Store.NoteProposal(c, p.ID, out.Backup, out.Problem); err != nil {
+			s.Logf("extension %s : demande %s : %v", p.Extension, p.ID, err)
+		}
+		cancel()
+	}
+	s.decide(ctx, &p, out.State)
 	return err
 }
 
@@ -289,8 +365,8 @@ func (s *Supervisor) runAction(ctx context.Context, id string, note func(string)
 // extension, with their names.
 func Automatic(e store.Extension) [][2]string {
 	var out [][2]string
-	for _, a := range []string{store.ProposeRestart, store.ProposeJob} {
-		if slices.Contains(e.Granted, PermPropose) && (slices.Contains(e.Granted, proposable[a].perm) || a == store.ProposeRestart && slices.Contains(e.Granted, PermEntries)) {
+	for _, a := range []string{store.ProposeRestart, store.ProposeBackup, store.ProposeJob} {
+		if slices.Contains(e.Granted, PermPropose) && (slices.Contains(e.Granted, proposable[a].perm) || a != store.ProposeJob && slices.Contains(e.Granted, PermEntries)) {
 			out = append(out, [2]string{a, proposable[a].label})
 		}
 	}
@@ -321,7 +397,7 @@ func (a *Admin) SetAuto(ctx context.Context, actor, id string, actions []string,
 }
 
 func targetName(inv *core.Inventory, action, ref string) (string, bool) {
-	if action == store.ProposeRestart {
+	if action == store.ProposeRestart || action == store.ProposeBackup {
 		i := slices.IndexFunc(inv.Servers, func(s core.Server) bool { return s.Ref.String() == ref })
 		if i < 0 {
 			return "", false
@@ -352,7 +428,7 @@ func (ses *session) proposals(ctx context.Context) (any, *protocol.Error) {
 // proposalOf does not say who decided. A customer reads the name they know
 // the target by.
 func (ses *session) proposalOf(p store.Proposal, now time.Time) protocol.Proposal {
-	out := protocol.Proposal{ID: p.ID, Action: p.Action, Target: p.Target, Reason: p.Reason, State: p.Now(now), CreatedAt: p.CreatedAt, ExpiresAt: p.ExpiresAt, DecidedAt: p.DecidedAt, Customer: p.Customer}
+	out := protocol.Proposal{ID: p.ID, Action: p.Action, Target: p.Target, Reason: p.Reason, State: p.Now(now), CreatedAt: p.CreatedAt, ExpiresAt: p.ExpiresAt, DecidedAt: p.DecidedAt, Customer: p.Customer, Backup: p.Backup, Problem: p.Problem}
 	if ses.customer != "" && p.Service != "" {
 		out.Target = p.Service
 	}

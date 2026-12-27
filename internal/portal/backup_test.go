@@ -132,3 +132,72 @@ func TestBackups(t *testing.T) {
 	_, body = b.api(put, "/backups")
 	contains(t, "api list", body, `"id":"`+mine+`"`)
 }
+
+// The owner exports their whole server; nobody else does.
+func TestExportServer(t *testing.T) {
+	b := newBench(t)
+	b.srv.patience = 50 * time.Millisecond
+	ctx := context.Background()
+	b.must(b.st.SaveInventory(ctx, inventory(b.now())))
+	b.must(b.st.CreateClient(ctx, tenant.Account{ID: "carl", Email: "carl@example.net", Name: "carl", PasswordHash: passwordHash(t), CreatedAt: b.now()}))
+	b.must(b.st.CreateClientAccess(ctx, tenant.Access{ID: "access-carl", Account: "carl", Customer: ref("clientxcms", "1").String(), Parent: "access-alice",
+		Rights: tenant.Rights{AllServices: true, Sections: []string{tenant.SecBackups, tenant.SecBackupDownload}}, CreatedAt: b.now()}))
+	alice, bob, carl := b.as("alice"), b.as("bob"), b.as("carl")
+	path := "/sauvegardes/" + serviceID("100") + "/export"
+	allow := func(export, download bool) {
+		set, err := b.st.PortalSettings(ctx)
+		b.must(err)
+		set.Export, set.BackupDownload = export, download
+		b.must(b.st.SavePortalSettings(ctx, set))
+	}
+	for name, on := range map[string][2]bool{"off": {false, true}, "without downloads": {true, false}} {
+		allow(on[0], on[1])
+		_, body, _ := alice.get("/sauvegardes")
+		lacks(t, name, body, path)
+		if code, _, _ := alice.post(path, nil); code == 200 {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+	allow(true, true)
+	for name, who := range map[string]*visitor{"another customer": bob, "a collaborator": carl} {
+		if code, _, _ := who.get(path); code != 404 {
+			t.Errorf("%s: %d", name, code)
+		}
+		if code, _, _ := who.post(path, nil); code != 404 {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+	if code, _, _ := alice.post(path+"/telecharger", nil); code != 404 {
+		t.Errorf("nothing to download yet: %d", code)
+	}
+	if list, _ := b.st.ActionsOf(ctx, ref("clientxcms", "1").String()); len(list) != 0 {
+		t.Fatalf("left: %+v", list)
+	}
+
+	_, body, _ := alice.get("/sauvegardes")
+	contains(t, "offered", body, `href="`+path+`"`)
+	_, body, _ = alice.post(path, nil)
+	contains(t, "going on", body, "Export en cours", "disabled")
+	made := b.console(tenant.EntryDone, tenant.ExportPartly)
+	if made.Form != tenant.ActionExport || made.Account != "alice" {
+		t.Fatalf("%+v", made)
+	}
+	_, body, _ = alice.get(path)
+	contains(t, "made", body, "il manque des bases de données", "Préparer le téléchargement", "banner-warn")
+	if _, body, _ = alice.post(path+"/telecharger", nil); true {
+		contains(t, "asked for", body, "Téléchargement en préparation")
+	}
+	e, err := b.st.TakeEntry(ctx, true, b.now())
+	b.must(err)
+	if e.Form != tenant.ActionDownload || e.Backup != made.ID {
+		t.Errorf("%+v", e)
+	}
+	now, until := b.now(), b.now().Add(4*time.Minute)
+	e.State, e.Message, e.EndedAt, e.Link, e.LinkUntil = tenant.EntryDone, tenant.BackupLink, &now, "https://node.example.net/?token=secret", &until
+	b.must(b.st.EndEntry(ctx, e))
+	_, body, _ = alice.get(path)
+	contains(t, "link", body, e.Link)
+	b.later(5 * time.Minute)
+	_, body, _ = alice.get(path)
+	lacks(t, "too late", body, "token=secret")
+}

@@ -9,12 +9,14 @@ import (
 	"io"
 	"net"
 	"net/textproto"
+	"strings"
 	"time"
 
 	"github.com/kenyrb974/cairn/adapters/cloudflare"
 	"github.com/kenyrb974/cairn/adapters/s3"
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/gear"
 	"github.com/kenyrb974/cairn/internal/httpx"
 )
 
@@ -28,6 +30,7 @@ var (
 	errDown        = UserError("L'adresse répond par une erreur interne : le système est peut-être en panne ou en maintenance.")
 	errMoved       = UserError("L'adresse renvoie vers une autre : écris l'adresse finale.")
 	errNoAnswer    = UserError("Aucune réponse à cette adresse et ce port : vérifie-les, et que Cairn a le droit d'y accéder (pare-feu).")
+	errSilent      = UserError("Aucun appareil ne répond. Vérifie les adresses et le pare-feu, et que le protocole est activé dessus. En SNMP, une mauvaise communauté ne reçoit pas de réponse non plus.")
 	errDNS         = UserError("Ce nom de domaine n'existe pas ou n'est pas trouvé depuis la machine de Cairn.")
 	errCert        = UserError("Le certificat de cette adresse n'est pas reconnu : colle le certificat de ton autorité dans « Certificat », ou corrige l'adresse.")
 	errForbidden   = UserError("Cette adresse est interdite : aucun système ne s'y trouve.")
@@ -50,6 +53,7 @@ func Explain(err error) error {
 	var syntax *json.SyntaxError
 	var typ *json.UnmarshalTypeError
 	var proto *textproto.Error
+	var unknown *gear.CertError
 	switch {
 	case err == nil:
 		return nil
@@ -59,6 +63,12 @@ func Explain(err error) error {
 		return errForbidden
 	case errors.Is(err, s3.ErrRegion):
 		return errRegion
+	case errors.As(err, &unknown):
+		return UserError(strings.ToUpper(unknown.Error()[:1]) + unknown.Error()[1:])
+	case errors.Is(err, gear.ErrDenied):
+		return errDenied
+	case errors.Is(err, gear.ErrSilent):
+		return errSilent
 	case errors.As(err, &status):
 		switch {
 		case status.Code == 401 || status.Code == 403:
@@ -200,12 +210,14 @@ func KindOf(typ string) core.Kind {
 		return core.KindPanel
 	case "proxmox":
 		return core.KindHypervisor
-	case "cloudflare":
+	case "cloudflare", "ovh", "powerdns":
 		return core.KindNetwork
 	case "discord":
 		return core.KindSupport
 	case "loki":
 		return core.KindLogs
+	case "prometheus", "redfish", "ipmi", "snmp":
+		return core.KindMetrics
 	}
 	return core.KindBackup
 }

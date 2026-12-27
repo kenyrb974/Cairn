@@ -9,7 +9,7 @@ import (
 )
 
 // UsageMetrics are the values that FromUsage gives.
-var UsageMetrics = []string{"memory_percent", "cpu_percent", "disk_percent", "temperature_c", "disk_temperature_c",
+var UsageMetrics = []string{"memory_percent", "cpu_percent", "disk_percent", "temperature_c", "disk_temperature_c", "power_w",
 	"server_memory_percent", "server_cpu_percent"}
 
 // FromUsage reads the machines in the measures that Cairn keeps. One that
@@ -48,6 +48,7 @@ func FromUsage(st metrics.Store, now func() time.Time) func(context.Context) ([]
 			add("disk_percent", u.Disk)
 			add("temperature_c", u.CPUTemp)
 			add("disk_temperature_c", u.DiskTemp)
+			add("power_w", u.Power)
 		}
 		return out, nil
 	}

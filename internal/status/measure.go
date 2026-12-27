@@ -1,6 +1,7 @@
 package status
 
 import (
+	"cmp"
 	"net/netip"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 //	node:SYSTEM:INSTANCE:ID     hypervisor host, or panel node through its VM
 //	vm:SYSTEM:INSTANCE:ID       a Proxmox VM or container
 //	tunnel:SYSTEM:INSTANCE:ID   a Cloudflare tunnel
+//	check:ID                    an address looked at every minute (package probe)
 const TargetManual = "manual"
 
 func validTarget(t string) bool {
@@ -28,7 +30,7 @@ func validTarget(t string) bool {
 		return false
 	}
 	switch kind {
-	case "source":
+	case "source", "check":
 		return true
 	case "node", "vm", "tunnel":
 		return strings.Count(rest, ":") >= 2
@@ -110,11 +112,15 @@ func vmState(v core.VM) State {
 
 // Evaluate gives the state of each component: what is measured, made worse
 // by the incidents declared on it. A maintenance in progress wins, so that
-// planned work does not count as downtime.
-func Evaluate(components []Component, notices []Notice, inv *core.Inventory, now time.Time, maxAge time.Duration) map[string]State {
+// planned work does not count as downtime. checks are the states of the
+// addresses, by target.
+func Evaluate(components []Component, notices []Notice, inv *core.Inventory, checks map[string]State, now time.Time, maxAge time.Duration) map[string]State {
 	out := make(map[string]State, len(components))
 	for _, c := range components {
 		st := Measure(c.Target, inv, now, maxAge)
+		if strings.HasPrefix(c.Target, "check:") {
+			st = cmp.Or(checks[c.Target], Unknown)
+		}
 		maintenance := false
 		for _, n := range notices {
 			if n.Phase(now) != Active || !slices.Contains(n.Components, c.ID) {

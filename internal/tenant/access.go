@@ -124,6 +124,7 @@ type Account struct {
 	Devices    []PushDevice `bson:"devices,omitempty"`
 	PushOff    []string     `bson:"push_off,omitempty"`
 	PushedKeys []string     `bson:"pushed_keys,omitempty"`
+	Passkeys   []Passkey    `bson:"passkeys,omitempty"` // phones that open the application by themselves
 	// UsageAlerts are the limits chosen, UsageAlarms those passed lately.
 	UsageAlerts []UsageAlert `bson:"usage_alerts,omitempty"`
 	UsageAlarms []UsageAlarm `bson:"usage_alarms,omitempty"`
@@ -386,6 +387,9 @@ type Settings struct {
 	BackupMake     bool `bson:"backup_make,omitempty"`
 	BackupRestore  bool `bson:"backup_restore,omitempty"`
 	BackupDownload bool `bson:"backup_download,omitempty"`
+	// Export lets the owners have their whole server in one archive, databases
+	// included. It needs BackupDownload.
+	Export bool `bson:"export,omitempty"`
 	// SecondFactor asks every account that signs in by password to have one.
 	// An external sign-in follows the rules of its provider.
 	SecondFactor bool `bson:"second_factor,omitempty"`

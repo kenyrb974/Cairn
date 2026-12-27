@@ -43,8 +43,12 @@ func transferContract(t *testing.T, s store.TransferStore) {
 			t.Errorf("a server used twice: %v", err)
 		}
 	}
-	a.State = store.TransferAccepted
+	a.State, a.Access = store.TransferAccepted, "sealed"
+	a.Postgres = &store.TransferPostgres{TransferDatabase: store.TransferDatabase{From: "shop", To: "new", Rows: 3}, Started: true}
 	got, err := s.SaveTransfer(ctx, a)
+	if kept, err := s.Transfer(ctx, "a"); err != nil || kept.Postgres == nil || *kept.Postgres != *a.Postgres || kept.Access != "sealed" {
+		t.Errorf("%+v, %v", kept, err)
+	}
 	if err != nil || got.Rev != 1 {
 		t.Fatalf("%+v, %v", got, err)
 	}

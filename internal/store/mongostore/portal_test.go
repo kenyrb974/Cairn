@@ -18,6 +18,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/metrics"
+	"github.com/kenyrb974/cairn/internal/passkey"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/internal/webpush"
@@ -169,6 +170,22 @@ func TestPortalStore(t *testing.T) {
 	if l, err := s.ClientsToPush(ctx); err != nil || len(l) != 0 {
 		t.Errorf("to push, after: %+v, %v", l, err)
 	}
+	key := tenant.Passkey{ID: "p1", Credential: passkey.Credential{ID: "c", Key: []byte{4, 1}, Count: 1}, Name: "iPhone", Stamp: "s", Since: now, Proven: now}
+	check("passkey", s.AddClientPasskey(ctx, acc.ID, key))
+	key.Count, key.Used = 2, now
+	check("passkey used", s.UpdateClientPasskey(ctx, acc.ID, key))
+	gone := key
+	gone.ID = "p2"
+	if err := s.UpdateClientPasskey(ctx, acc.ID, gone); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("a passkey that was removed came back: %v", err)
+	}
+	if a, err := s.ClientByID(ctx, acc.ID); err != nil {
+		t.Error(err)
+	} else {
+		same("passkeys", a.Passkeys, []tenant.Passkey{key})
+	}
+	check("remove passkey", s.RemoveClientPasskey(ctx, acc.ID, key.ID))
+	acc.Passkeys = []tenant.Passkey{}
 	acc.Devices = []tenant.PushDevice{} // $pull leaves an empty list behind
 	check("2fa", s.SetClientTOTP(ctx, acc.ID, "v1:x", &now, []string{"r1", "r2"}))
 	for n, c := range []struct {

@@ -153,7 +153,7 @@
       "maxItems": 40,
       "items": {
         "type": "string",
-        "pattern": "^(inventory:(infra|customers|network|provide|provide-backups|provide-domains|provide-billing|provide-usage|link)|servers:(restart|backups|files|probe)|services:suspend|domains:write|sources:read|issues:read|events:(subscribe|publish)|webhooks:receive|alerts:publish|actions:propose|tasks:schedule|jobs:run|cli:command|portal:(page|form|notify|private-addresses)|ui:(page|widget|form)|api:serve|network:[a-z0-9.-]+)$"
+        "pattern": "^(inventory:(infra|customers|network|provide|provide-backups|provide-domains|provide-billing|provide-usage|link)|servers:(restart|backups|files|probe)|services:suspend|payments:provide|domains:write|sources:read|issues:read|events:(subscribe|publish)|webhooks:receive|alerts:publish|actions:propose|tasks:schedule|jobs:run|cli:command|portal:(page|form|notify|private-addresses)|ui:(page|widget|form)|api:serve|network:[a-z0-9.-]+)$"
       }
     },
     "events": {

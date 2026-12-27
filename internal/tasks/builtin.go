@@ -26,11 +26,15 @@ import (
 
 // Deps is what the built-in tasks need from the rest of Cairn.
 type Deps struct {
-	Store          store.Store
-	Collect        func(ctx context.Context) *core.Inventory // reads every source
-	Resolve        action.Resolver
-	PaymentSources []finance.PaymentSource
-	FinancePath    string // finance.json
+	Store   store.Store
+	Collect func(ctx context.Context) *core.Inventory // reads every source
+	Resolve action.Resolver
+	// PaymentSources is asked at each run: an extension may come or go.
+	PaymentSources func() []finance.PaymentSource
+	// AllSources: PaymentSources knows the extensions too, so a source it
+	// leaves out is gone.
+	AllSources  bool
+	FinancePath string // finance.json
 	// Finance replaces FinancePath (settings of the console). Its error is
 	// os.ErrNotExist when there are none.
 	Finance   func() (*finance.Settings, error)
@@ -204,21 +208,31 @@ func (b builder) financeSync(ctx context.Context) (string, error) {
 	if !ok {
 		return "", errors.New("this store cannot hold the ledger")
 	}
-	if len(b.d.PaymentSources) == 0 {
-		return "", errors.New("no billing source (clientxcms, whmcs) in the configuration")
+	var sources []finance.PaymentSource
+	if b.d.PaymentSources != nil {
+		sources = b.d.PaymentSources()
+	}
+	bs, hasBills := b.d.Store.(finance.BillStore)
+	if hasBills && b.d.AllSources {
+		if err := finance.ForgetGone(ctx, bs, sources); err != nil {
+			return "", err
+		}
+	}
+	if len(sources) == 0 {
+		return "", errors.New("no billing source (clientxcms, whmcs, or an extension that gives its invoices)")
 	}
 	l := &finance.Ledger{Store: ls, Now: b.d.Now, Actor: Actor}
 	inv := b.d.Collect(ctx)
 	var parts []string
 	var errs []error
-	for _, r := range finance.Sync(ctx, l, b.d.PaymentSources, inv, settings, time.Time{}, b.loc) {
+	for _, r := range finance.Sync(ctx, l, sources, inv, settings, time.Time{}, b.loc) {
 		parts = append(parts, fmt.Sprintf("%s %d ajoutée(s), %d déjà inscrite(s), %d à 0 € ignorée(s)", r.Source, r.Added, r.Skipped, r.Zero))
 		if r.Err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", r.Source, r.Err))
 		}
 	}
-	if bs, ok := b.d.Store.(finance.BillStore); ok {
-		for src, err := range finance.SyncUnpaid(ctx, bs, b.d.PaymentSources, b.d.Now(), b.loc) {
+	if hasBills {
+		for src, err := range finance.SyncUnpaid(ctx, bs, sources, b.d.Now(), b.loc) {
 			errs = append(errs, fmt.Errorf("%s, impayés : %w", src, err))
 		}
 	}

@@ -4,9 +4,9 @@ Une extension est du code écrit par quelqu'un d'autre. Cairn part du principe q
 
 ## Ce qu'elle ne reçoit jamais
 
-La base MongoDB, les jetons des systèmes connectés, `cairn.env`, `cairn.key`, la comptabilité, les comptes, les sessions, les jetons d'API,
+La base MongoDB, les jetons des systèmes connectés, `cairn.env`, `cairn.key`, la lecture de la comptabilité, les comptes, les sessions, les jetons d'API,
 les réglages et les données d'une autre extension, le socket Docker, les droits root. Aucune permission ne les donne.
-Elle ne peut rien modifier par Cairn dans les systèmes qu'il connaît déjà. Avec `servers:restart` et `servers:backups`, elle exécute les ordres de Cairn sur les seuls serveurs qu'elle apporte. Avec `actions:propose`, elle peut seulement demander à une personne de suspendre, réactiver ou redémarrer. Un administrateur peut permettre d'avance les redémarrages : c'est alors Cairn qui les fait, comme d'habitude.
+Elle ne peut rien modifier par Cairn dans les systèmes qu'il connaît déjà. Avec `servers:restart` et `servers:backups`, elle exécute les ordres de Cairn sur les seuls serveurs qu'elle apporte. Avec `actions:propose`, elle peut seulement demander à une personne de suspendre, réactiver, redémarrer ou sauvegarder. Un administrateur peut permettre d'avance les redémarrages et les sauvegardes : c'est alors Cairn qui les fait, comme d'habitude.
 
 ## Les barrières
 
@@ -22,7 +22,7 @@ Elle ne peut rien modifier par Cairn dans les systèmes qu'il connaît déjà. A
 6. **Vers l'extérieur.** Cairn fait la requête et contrôle l'adresse réellement jointe : un nom public ne peut pas mener au réseau interne, et l'adresse des métadonnées des hébergeurs est toujours refusée.
 7. **À l'affichage.** Elle rend du texte, jamais du HTML. La console n'exécute aucun script.
 8. **Pour les personnes.** Une page ou une réponse d'API n'est montrée qu'à qui peut déjà lire les mêmes domaines.
-9. **Avant une action proposée.** Seuls ceux qui ont déjà le droit de faire l'action voient la demande. Approuver, c'est faire l'action soi-même : plan relu, identifiant retapé, journal d'audit. Permise d'avance, l'action passe par la même file, avec un nombre par heure et une pause de cinq minutes par serveur ; l'autorisation est relue juste avant. Un client ne peut viser que son serveur, et seulement en envoyant un formulaire.
+9. **Avant une action proposée.** Seuls ceux qui ont déjà le droit de faire l'action voient la demande. Approuver, c'est faire l'action soi-même : plan relu, identifiant retapé, journal d'audit. Permise d'avance, l'action passe par la même file, avec un nombre par heure et une pause de cinq minutes par serveur ; l'autorisation est relue juste avant. Un client ne peut viser que son serveur, en envoyant un formulaire ou par ce qu'il y a programmé ; le lien entre le client, le service et le serveur est vérifié à chaque demande.
 10. **Entre les clients.** La page de l'espace client est préparée par un programme lancé pour un seul client, qui ne reçoit que ses données et perd toutes les permissions sauf `network:...`. Avec `portal:form`, il garde un stockage limité aux clés de ce client. Un formulaire passe par la base : l'espace client l'y dépose, la console le relit, le contrôle avec la page de ce client et le donne une seule fois au programme. La page est enregistrée sous ce client par Cairn, jamais d'après ce que répond l'extension. Un collaborateur ne la voit que si l'extension le permet, que le titulaire lui en a donné le droit et qu'il a accès à tous les services ; ses droits sont relus à chaque envoi.
 11. **Pour les messages d'autres logiciels.** Une adresse n'existe que si un administrateur la crée. Son secret de 256 bits n'est gardé que sous forme d'empreinte ; adresse fausse, fermée ou inconnue donnent la même réponse. Taille et débit sont limités.
 12. **Entre extensions.** Un événement n'arrive qu'à une extension qui peut lire au moins les mêmes domaines que celle qui l'envoie, à la mise en file et encore à la livraison.
@@ -39,6 +39,7 @@ Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suit
 - **Une extension approuvée peut mal se servir de ce que tu lui donnes.** Avec `inventory:customers` et un `network:...`, elle peut envoyer la liste des clients à ce nom. La console marque ces permissions « Sensible ».
 - **Le secret d'un webhook est dans son adresse** : un reverse proxy peut l'écrire dans son journal. Change l'adresse si elle a pu être lue, et préfère une extension qui vérifie la signature des messages.
 - **Pour ses propres serveurs, Cairn ne sait que ce qu'elle lui dit** : un état faux donne un redémarrage annoncé à tort. Le journal d'audit garde la demande, pas une preuve venue d'ailleurs.
+- **Avec `payments:provide`, elle écrit dans ton livre des recettes** ce qu'elle dit avoir encaissé, et le livre ne s'efface pas : une erreur se corrige par une annulation. Cairn vérifie la forme, la date, la monnaie et le montant (un million d'euros au plus), pas que l'argent est arrivé. Compare avec ta banque.
 - **Une signature ne dit pas que le code est honnête**, seulement qu'il vient de la même clé.
 - **Une faille du noyau Linux** pourrait contourner l'isolation. Garde le système à jour.
 - **Sous Windows**, une extension lit aussi ce que Windows ouvre à toutes les applications, dont « Program Files » : n'y range ni `cairn.json`, ni un fichier de secrets. Un dossier de ton choix (`C:\cairn`) lui est fermé.
@@ -52,6 +53,7 @@ Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suit
 - **Avec `portal:notify`, elle écrit à tes clients en ton nom.** Cairn borne la longueur et le nombre, pas le sens : un texte trompeur reste possible, et la ligne ne nomme pas l'extension.
 - **Une plage privée permise montre ton réseau interne** aux clients dont le serveur s'y trouve. Donne la plus petite plage utile. Que ces adresses soient joignables ou non dépend de ton réseau : Cairn ne le règle pas et ne le vérifie pas.
 - **Permettre les redémarrages d'avance, c'est laisser l'extension couper des serveurs**, dans la limite choisie. Commence par un petit nombre ; décocher la case ou révoquer l'extension l'arrête tout de suite.
+- **Permettre les sauvegardes d'avance, c'est la laisser remplir les emplacements d'un serveur** et charger ses disques, dans la limite choisie. Elle ne peut ni en supprimer, ni en restaurer, ni en lire le contenu.
 
 ## Vérifier
 
@@ -96,3 +98,4 @@ CAIRN_TEST_SANDBOX=required go test ./internal/extension/...   # avec un compte 
 | 25 | Arrêt de Cairn avec des événements en attente, sans perte ni doublon | `TestEventsSurviveCairn` |
 | 26 | Événement qui fait tomber l'extension à chaque fois | `TestPoisonEvent` |
 | 27 | Travail long : arrêt, coupure, limites, droits de qui regarde | `TestJobs`, `TestJobRefusals`, `TestJobsAfterCairnRestarts`, `TestExtensionJob` |
+| 28 | Factures fausses, ou données sans la permission | `TestInvoiceIsChecked`, `TestInvoicesReachTheBook`, `TestInvoicesNeedPermission` |

@@ -142,6 +142,7 @@ func TestCollaboratorForms(t *testing.T) {
 	}
 	access("sends", func(*tenant.Access) {})
 	access("restarts", func(a *tenant.Access) { a.Sections = append(a.Sections, tenant.SecRestart) })
+	access("saves", func(a *tenant.Access) { a.Sections = append(a.Sections, tenant.SecBackupMake) })
 	access("reads", func(a *tenant.Access) { a.Sections = []string{see} })
 	access("only sends", func(a *tenant.Access) { a.Sections = []string{send} })
 	access("some services", func(a *tenant.Access) {
@@ -187,6 +188,14 @@ func TestCollaboratorForms(t *testing.T) {
 	// An extension does not lend them what the owner did not give.
 	if e := by("sends", "", "restart"); !strings.HasPrefix(e.Message, fmt.Sprintf(",false,%d", protocol.CodeForbidden)) {
 		t.Errorf("restart without the right: %+v", e)
+	}
+	for _, who := range []string{"sends", "restarts"} {
+		if e := by(who, "", "backup"); !strings.HasPrefix(e.Message, fmt.Sprintf(",false,%d", protocol.CodeForbidden)) {
+			t.Errorf("backup by %s, without the right: %+v", who, e)
+		}
+	}
+	if e := by("saves", "", "backup"); !strings.HasPrefix(e.Message, store.ProposalOpen+",true,0") {
+		t.Errorf("backup: %+v", e)
 	}
 	if e := by("restarts", "", "restart"); !strings.HasPrefix(e.Message, store.ProposalOpen+",true,0") {
 		t.Errorf("restart: %+v", e)

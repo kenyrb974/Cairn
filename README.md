@@ -42,6 +42,7 @@ Pour compléter Cairn sur la partie métriques, logs, alertes et santé matérie
 | Logiciel | Utilisation |
 |---|---|
 | **Prometheus** | Collecte des métriques |
+| **iLO, iDRAC (Redfish), IPMI, SNMP** | Watts, températures et pannes du matériel |
 | **Grafana** | Tableaux de bord |
 | **Uptime Kuma** | Surveillance des services |
 | **Blackbox Exporter** | Tests externes |
@@ -89,7 +90,7 @@ Les secrets sont chiffrés avant d'être enregistrés et ne sont plus jamais aff
 
 ## Démarrer en ligne de commande
 
-Prérequis : Go 1.26 ou plus récent. Les quelques dépendances externes sont dans `go.mod` : pilotes MongoDB et MySQL, bibliothèque SFTP, bibliothèques `golang.org/x`.
+Prérequis : Go 1.26 ou plus récent. Les quelques dépendances externes sont dans `go.mod` : pilotes MongoDB, MySQL et PostgreSQL, bibliothèque SFTP, bibliothèques `golang.org/x`.
 
 ```sh
 go test ./...                       # tests de contrat, sans aucun serveur réel
@@ -108,7 +109,7 @@ go run ./cmd/cairn unsuspend -service clientxcms:main:1234
 go run ./cmd/cairn audit -since 24h
 ```
 
-Sources prises en charge : Pterodactyl, Pelican, ClientXCMS, WHMCS (API HTTP publique), Cloudflare (en lecture, sauf les domaines d'un serveur transféré) et Proxmox VE (en lecture seule).
+Sources prises en charge : Pterodactyl, Pelican, ClientXCMS, WHMCS (API HTTP publique), Cloudflare, OVHcloud et PowerDNS (en lecture, sauf les domaines d'un serveur transféré) et Proxmox VE (en lecture seule).
 Droits minimaux des clés :
 
 | Système | Lecture (inventory, stats, drift) | En plus pour suspend / unsuspend |
@@ -117,7 +118,11 @@ Droits minimaux des clés :
 | Pterodactyl / Pelican | clé Application en lecture sur servers, nodes, allocations, users | écriture sur servers, aussi pour cloner un serveur |
 | WHMCS | rôle API limité à `GetClients`, `GetClientsProducts`, restreint par IP | `ModuleSuspend`, `ModuleUnsuspend` |
 | Cloudflare | `Zone Read`, `DNS Read` et `Cloudflare Tunnel Read` ; `account` est facultatif, le compte se déduit des zones | `DNS Edit`, facultatif, pour changer les domaines d'un serveur transféré |
+| OVHcloud (domaines) | trois clés avec `GET` sur `/domain/zone` et `/domain/zone/*` ; type `ovh`, clé d'application dans `identifier_env`, secret dans `token_env`, clé client dans `client_token_env` | `PUT` sur `/domain/zone/*/record/*` et `POST` sur `/domain/zone/*/refresh`, facultatifs, pour changer les domaines d'un serveur transféré |
+| PowerDNS | la clé de l'API (type `powerdns`) ; elle peut tout, à garder sur un réseau privé ou derrière un proxy en https | la même clé, pour les domaines d'un serveur transféré |
 | Loki | Aucun droit s'il est sur la même machine ; sinon le mot de passe du reverse proxy, en lecture. Voir [docs/LOGS.md](docs/LOGS.md) | — (lecture seule) |
+| Prometheus | Aucun droit s'il est sur la même machine ; sinon le mot de passe du reverse proxy, en lecture. Voir [docs/PERFORMANCES.md](docs/PERFORMANCES.md#tu-as-déjà-prometheus) | — (lecture seule) |
+| Redfish (iLO, iDRAC), IPMI, SNMP | Un compte en lecture seule sur chaque appareil : voir [docs/PERFORMANCES.md](docs/PERFORMANCES.md#watts-pannes-matérielles-onduleurs-et-switchs) | — (lecture seule) |
 | Proxmox VE | jeton API avec séparation des privilèges, rôle `PVEAuditor` sur `/` ; variable au format `user@realm!tokenid=secret` | — (aucune action en v1) |
 | MongoDB | — | utilisateur dédié, rôle `readWrite` sur la base `cairn` seulement ; plus étroit avec [docs/MONGODB.md](docs/MONGODB.md) |
 
@@ -157,13 +162,17 @@ Deux pages aident à fixer tes prix et à déclarer :
 - **Offres et prix** : coût de chaque offre selon sa taille, prix calculé avec ta marge, les frais et les cotisations, ou prix forcé, et ce qu'il te reste.
 - **Cotisations** : chiffre d'affaires à déclarer à l'URSSAF, taux, estimation et date limite de chaque période.
 
-Dans la console, quatre pages suivent qui paye, quand et avec quoi :
+Dans la console, six pages suivent qui paye, quand et avec quoi :
 
 - **À payer** : échéances URSSAF et CFE calculées depuis `finance.json` (section `dues`), factures fournisseurs, une fois ou répétées.
   « Noter le paiement » garde le moyen (CB, virement…), la carte ou le compte utilisé, et inscrit l'écriture dans le livre.
 - **Impayés clients** : factures en attente de ClientXCMS et WHMCS et paiements attendus saisis à la main, du plus gros retard au plus récent.
 - **Règlements** : tout ce qui est entré et sorti, par moyen de paiement et par compte.
 - **Banque** : import des relevés Shine (OFX) et Vivid Business (CAMT.053), comparés au livre ; ce qui manque s'inscrit en deux clics.
+- **Trésorerie** : solde attendu en fin de mois sur 3, 6 ou 12 mois, si tout est renouvelé et en version prudente.
+- **Résiliations et simulation** : quels services s'arrêtent, quand et dans quelles offres ; essai d'un nouveau prix ou d'une promotion, sans rien changer.
+- **Par machine** : ce que chaque machine rapporte, ce qu'elle coûte, et combien de clients il lui manque.
+- **Contrôles** : services jamais facturés, payés deux fois, suspendus alors qu'ils sont payés, vendus à un autre prix que l'offre.
 
 Cairn **note** les paiements, il n'envoie jamais d'argent. Les montants URSSAF et CFE sont des estimations.
 
@@ -220,7 +229,7 @@ continuent. Guide : [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 Une extension ajoute à Cairn une page, un bloc du tableau de bord, une route d'API ou une réaction aux événements.
 C'est un programme à part, isolé, qui ne lit que ce que tu approuves et ne peut rien modifier dans tes systèmes par Cairn.
 Elle peut aussi relier un système que Cairn ne connaît pas : ses serveurs sont alors mesurés, redémarrés et sauvegardés comme les autres, à la demande de Cairn.
-Elle peut au plus te proposer une action, que tu approuves ou refuses. Un administrateur peut permettre d'avance les redémarrages, avec un nombre par heure.
+Elle peut au plus te proposer une action, que tu approuves ou refuses. Un administrateur peut permettre d'avance les redémarrages et les sauvegardes, avec un nombre par heure.
 Installation depuis la console (Réglages, Extensions) ou avec `cairn extensions`.
 
 Utiliser : [docs/EXTENSIONS.md](docs/EXTENSIONS.md). Écrire la sienne : [docs/EXTENSION-SDK.md](docs/EXTENSION-SDK.md).
@@ -303,13 +312,15 @@ Proxmox VE, et des serveurs Pterodactyl et Pelican (avec une clé client), sur u
 ajoute les températures, tous les disques et les machines sans Proxmox VE. Voir [docs/PERFORMANCES.md](docs/PERFORMANCES.md) et [docs/AGENT.md](docs/AGENT.md).
 
 **Transférer un serveur.** « Copier sur un autre serveur… » envoie les fichiers d'un serveur Pterodactyl ou Pelican sur un autre, d'un node ou d'un panel à l'autre,
-compare chaque fichier, puis te laisse garder ou revenir en arrière. Il peut reprendre les variables de démarrage et les tâches planifiées, puis relier le service au nouveau serveur. Le serveur de départ n'est jamais modifié. Un serveur d'un autre hébergeur s'importe depuis son panel, une archive ou un accès SFTP. Voir [docs/TRANSFERTS.md](docs/TRANSFERTS.md).
+compare chaque fichier, puis te laisse garder ou revenir en arrière. Il peut reprendre les variables de démarrage et les tâches planifiées, copier les bases MySQL, MariaDB et PostgreSQL, puis relier le service au nouveau serveur. Le serveur de départ n'est jamais modifié. Un serveur d'un autre hébergeur s'importe depuis son panel, une archive ou un accès SFTP. Voir [docs/TRANSFERTS.md](docs/TRANSFERTS.md).
 
 **Procédures.** Écris une fois ce qu'il faut faire quand un problème arrive. Cairn propose la procédure sur l'anomalie concernée et garde qui a fait quoi. Voir [docs/PROCEDURES.md](docs/PROCEDURES.md).
 
 **Carte des dépendances.** Mes machines › Machines › Carte des dépendances montre quel hôte porte quelle VM, quel node et combien de clients.
 La page d'une machine dit qui prévenir si elle s'arrête, de quoi elle dépend, quels domaines mènent à elle,
 quelles sauvegardes sont en retard et quels incidents la concernent.
+
+**Besoins à venir.** Date où il n'y aura plus de place à vendre, et nombre de machines à commander, au rythme des dernières semaines.
 
 **Place restante.** Technique › Place restante additionne la mémoire et le disque vendus sur chaque node Pterodactyl ou Pelican,
 dit combien de serveurs d'une taille donnée rentrent encore, et conseille le node du prochain.
@@ -385,7 +396,7 @@ lecture (`Zone`, `DNS`, `Cloudflare Tunnel`), puis colle le jeton. Il est vérif
 jamais affiché. La clé est dans `cairn.key`, créé à côté de `cairn.json`, ou dans `CAIRN_SECRET_KEY` : sans elle, il
 faut lier les comptes à nouveau. Garde-la en lieu sûr, à part de la base.
 
-Limites : Cairn ne change chez Cloudflare que la destination d'un enregistrement, après un transfert, quand tu le confirmes. Les routes d'un tunnel réglé sur le serveur (`config.yml`) ne sont pas
+Limites : Cairn ne change dans un DNS (Cloudflare, OVHcloud, PowerDNS) que la destination d'un enregistrement, après un transfert, quand tu le confirmes. Les routes d'un tunnel réglé sur le serveur (`config.yml`) ne sont pas
 visibles par l'API. `cairn stats`, `cairn drift` et `cairn inventory` sans `-save` lisent seulement `cairn.json`,
 pas les comptes liés dans la console.
 
@@ -440,6 +451,7 @@ Cairn prévient sur Discord, Telegram, par e-mail ou sur n'importe quel webhook 
 | Expiration | `expiry` | un domaine finit dans 30 jours ou un certificat dans 14 (réglable), puis à 14, 7, 3 et 1 jours, le dernier jour, et chaque semaine ensuite ; une fois quand une date attendue reste illisible trois passages de suite ; quand c'est renouvelé (tâche planifiée `expiry`) |
 | Copie à valider | `transfer` | la copie d'un serveur est finie et attend que tu la gardes ou que tu reviennes en arrière |
 | Saturation | `capacity` | un processeur, ou la mémoire d'un hôte ou d'un conteneur, reste à 90 % en moyenne pendant une heure ; un disque atteint 90 % ou sera plein dans 30 jours à son rythme ; un processeur ou un disque est trop chaud ou s'annonce en panne, un RAID est dégradé, ou un agent ne répond plus ; quand c'est terminé (voir [PERFORMANCES.md](docs/PERFORMANCES.md)) |
+| Adresse surveillée | `check` | un site, un port ou un nom DNS que tu surveilles ne répond plus, puis quand il répond de nouveau ([docs/STATUS.md](docs/STATUS.md#adresses-surveillées)) |
 
 Les canaux se règlent dans la console, ou se déclarent dans la section `alerts` de `cairn.json` (voir `cairn.example.json`). Comme pour les sources,
 le fichier ne contient aucun secret : il nomme la variable d'environnement qui contient l'adresse du webhook,

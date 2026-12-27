@@ -145,6 +145,10 @@ sauvegardes, les **restaurer**. Il faut la clé client du panel, comme pour un r
 - Trois droits séparés pour un collaborateur ou un jeton : créer, restaurer, télécharger. Télécharger donne tous les fichiers du serveur,
   mots de passe compris.
 
+## Exporter tout un serveur
+
+Une case à part, décochée au départ, pour le titulaire seulement : voir [TRANSFERTS.md](TRANSFERTS.md#par-le-client-lui-même). Il n'y a pas de route d'API pour le lancer ; les téléchargements suivent les règles des sauvegardes.
+
 ## Céder un service
 
 Coche « Laisser les clients céder un service à un autre client » dans **Réglages > Espace client** (décoché au départ).
@@ -249,6 +253,7 @@ leur téléphone depuis la page « Application mobile », avec ton nom, ton icô
 - **Où** : dix appareils par compte, que le client voit et retire. Se déconnecter arrête les notifications sur cet appareil ; une session qui finit toute
   seule, non. Quand le client change son mot de passe, ses autres appareils sont retirés. Quand c'est toi qui le changes, tous se taisent jusqu'à ce
   qu'il se reconnecte dessus.
+- **Ouvrir avec Face ID ou l'empreinte** : voir plus bas.
 - **Vie privée** : le message passe par le service d'Apple, de Google, de Mozilla ou de Microsoft, chiffré pour l'appareil : ce service ne peut pas le lire. Il
   s'affiche en revanche sur l'écran verrouillé, avec le nom du service concerné. Cairn garde le nom de l'appareil et l'adresse que son navigateur a donnée.
 - **Réseau** : `cairn portal` doit pouvoir joindre en HTTPS `fcm.googleapis.com`, `*.push.apple.com`, `updates.push.services.mozilla.com` et
@@ -259,6 +264,22 @@ leur téléphone depuis la page « Application mobile », avec ton nom, ton icô
   l'icône de Cairn.
 - Un fournisseur de connexion à redemander toutes les quelques heures ne l'est pas pour les notifications. Pour couper quelqu'un tout de suite, retire son accès.
 - Rien ne marche hors connexion : l'application montre toujours les données du moment, et n'en garde aucune sur le téléphone.
+
+### Ouvrir l'application avec Face ID ou l'empreinte
+
+Une session dure 2 heures sans visite, 12 au plus, sur un téléphone comme ailleurs. Dans l'application installée, le client peut activer « Ouvrir sans mot de
+passe » (page « Application mobile ») : le téléphone le reconnaît, puis en ouvre une nouvelle. Il n'y a rien à régler, l'option vient avec l'application.
+
+- **Aucune donnée biométrique** n'arrive jusqu'à Cairn. Le téléphone garde le visage ou l'empreinte, et une clé privée (WebAuthn, « passkey »). Cairn garde la
+  clé publique, le nom de l'appareil et les dates. Le code de verrouillage du téléphone marche aussi : qui le connaît peut ouvrir l'application.
+- **Pour l'activer**, il faut s'être connecté depuis moins de 30 minutes, ou retaper son mot de passe. Le client reste reconnu sans code de double
+  authentification : il faut à la fois le téléphone et son propriétaire.
+- **Seulement dans l'application installée**, sur iPhone, iPad et Android : le navigateur ne le propose pas. C'est un choix d'affichage, pas une protection.
+- **Connexion externe** : elle est redemandée tous les 30 jours sur chaque téléphone, car Cairn n'apprend pas qu'un compte y a été fermé. Si « Redemander
+  après N heures » est réglé, cette ouverture n'est pas proposée. Pour couper quelqu'un tout de suite, retire son accès.
+- **Ce qui l'arrête** : un mot de passe ou une double authentification changés ailleurs, « Fermer toutes les autres » sessions, la connexion externe retirée, ou le
+  bouton « Retirer » de la page. Se déconnecter ne l'arrête pas. Quand c'est toi qui changes le mot de passe, une connexion normale la rétablit.
+- **Changer l'adresse** de l'espace client oblige à la réactiver : la clé ne sert que pour une adresse. Il faut aussi HTTPS.
 
 ## Double authentification
 

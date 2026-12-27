@@ -23,8 +23,23 @@ type Export struct {
 	Keep      int        `json:"keep,omitempty" bson:"keep,omitempty"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty" bson:"expires_at,omitempty"`
 	Databases int        `json:"databases,omitempty" bson:"databases,omitempty"` // left out
-	DeletedBy string     `json:"deleted_by,omitempty" bson:"deleted_by,omitempty"`
-	DeletedAt *time.Time `json:"deleted_at,omitempty" bson:"deleted_at,omitempty"`
+	// WithDatabases: written as files on the server, in Folder, for as long as
+	// the archive is made. DumpSum tells whether the archive holds them.
+	WithDatabases bool           `json:"with_databases,omitempty" bson:"with_databases,omitempty"`
+	Folder        string         `json:"folder,omitempty" bson:"folder,omitempty"` // to remove from the server
+	DumpSum       string         `json:"dump_sum,omitempty" bson:"dump_sum,omitempty"`
+	Dumps         []ExportedBase `json:"dumps,omitempty" bson:"dumps,omitempty"`
+	DeletedBy     string         `json:"deleted_by,omitempty" bson:"deleted_by,omitempty"`
+	DeletedAt     *time.Time     `json:"deleted_at,omitempty" bson:"deleted_at,omitempty"`
+}
+
+// ExportedBase is a database of the server, in the archive when Problem is "".
+type ExportedBase struct {
+	Name    string `json:"name" bson:"name"`
+	Tables  int    `json:"tables,omitempty" bson:"tables,omitempty"`
+	Rows    int64  `json:"rows,omitempty" bson:"rows,omitempty"`
+	Problem string `json:"problem,omitempty" bson:"problem,omitempty"`
+	Left    string `json:"left,omitempty" bson:"left,omitempty"` // what is missing from it
 }
 
 // States of an export.

@@ -52,6 +52,15 @@
     </div>
   </section>
 
+  <section class="card">
+    <header class="card-head"><h2 id="tresorerie">Trésorerie</h2><span class="muted small">Le point de départ de la prévision : additionne tes comptes</span></header>
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Solde de tes comptes (€)</span><input name="cash_balance" value="{{$v.Get "cash_balance"}}" inputmode="decimal" placeholder="1250,40"></label>
+      <label class="field"><span class="field-label">À la date du</span><input type="date" name="cash_on" value="{{$v.Get "cash_on"}}"></label>
+      <label class="field"><span class="field-label">Seuil à ne pas passer (€)</span><input name="cash_floor" value="{{$v.Get "cash_floor"}}" inputmode="decimal" placeholder="300"></label>
+    </div>
+  </section>
+
   <section class="card flush">
     <header class="card-head"><h2 id="couts">Tes machines et leur coût par mois</h2></header>
     <div class="table-wrap">

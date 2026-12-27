@@ -146,9 +146,9 @@ Une extension en panne n'arrête ni Cairn ni les autres. Cairn la relance après
 
 ## Demandes à approuver
 
-Une extension peut te proposer de suspendre ou réactiver un service, ou de redémarrer un serveur, si tu lui as donné ce droit. La page
+Une extension peut te proposer de suspendre ou réactiver un service, de redémarrer un serveur ou de le sauvegarder, si tu lui as donné ce droit. La page
 « Demandes à approuver » apparaît dans le menu dès la première demande, pour ceux qui ont le droit de faire l'action. « Examiner » ouvre la page
-habituelle de l'action, où tu confirmes toi-même ; « Refuser » ferme la demande, que l'extension ne peut pas refaire avant 24 heures.
+habituelle de l'action, où tu confirmes toi-même (une sauvegarde s'approuve directement dans la liste) ; « Refuser » ferme la demande, que l'extension ne peut pas refaire avant 24 heures.
 Une alerte part aussi, si un canal est réglé. Sans réponse, une demande se ferme après 7 jours.
 
 ## Relier un système que Cairn ne connaît pas

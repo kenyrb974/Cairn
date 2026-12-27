@@ -474,6 +474,22 @@ func (s *Store) RemoveClientDevice(ctx context.Context, id, device string) error
 	return update(ctx, s.accounts(), id, by("$pull", by("devices", by("id", device))))
 }
 
+func (s *Store) AddClientPasskey(ctx context.Context, id string, p tenant.Passkey) error {
+	return update(ctx, s.accounts(), id, by("$push", by("passkeys", bson.D{{Key: "$each", Value: bson.A{p}}, {Key: "$slice", Value: -tenant.MaxPasskeys}})))
+}
+
+func (s *Store) UpdateClientPasskey(ctx context.Context, id string, p tenant.Passkey) error {
+	res, err := s.accounts().UpdateOne(ctx, bson.D{{Key: "id", Value: id}, {Key: "passkeys.id", Value: p.ID}}, by("$set", by("passkeys.$", p)))
+	if err == nil && res.MatchedCount == 0 {
+		return store.ErrNotFound
+	}
+	return err
+}
+
+func (s *Store) RemoveClientPasskey(ctx context.Context, id, passkey string) error {
+	return update(ctx, s.accounts(), id, by("$pull", by("passkeys", by("id", passkey))))
+}
+
 func (s *Store) SetClientPushOff(ctx context.Context, id string, kinds []string) error {
 	return update(ctx, s.accounts(), id, by("$set", by("push_off", kinds)))
 }

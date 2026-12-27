@@ -1,8 +1,13 @@
 {{define "content"}}
 {{template "problem" .Error}}
+{{with .Unlock}}<form class="form app-unlock" id="app-unlock" method="post" action="/connexion/appareil" data-credential="{{.Credential}}"{{if .Auto}} data-auto{{end}} hidden>
+  <input type="hidden" name="next" value="{{$.Next}}"><input type="hidden" name="challenge" value="{{.Challenge}}"><input type="hidden" name="id"><input type="hidden" name="client"><input type="hidden" name="data"><input type="hidden" name="signature">
+  <button class="btn" type="submit">{{icon "phone"}}{{t "Ouvrir avec Face ID ou l'empreinte"}}</button>
+  <p class="muted small">{{t "Ou connectez-vous normalement :"}}</p>
+</form>{{end}}
 <form class="form" method="post" action="/connexion">
   <input type="hidden" name="next" value="{{.Next}}">
-  <label class="field"><span class="field-label">{{t "Adresse e-mail"}}</span><input type="email" name="email" value="{{.Email}}" autocomplete="username" required autofocus></label>
+  <label class="field"><span class="field-label">{{t "Adresse e-mail"}}</span><input type="email" name="email" value="{{.Email}}" autocomplete="username" required{{if not .Unlock}} autofocus{{end}}></label>
   <label class="field"><span class="field-label">{{t "Mot de passe"}}</span><input type="password" name="password" autocomplete="current-password" required></label>
   <button class="btn" type="submit">{{t "Se connecter"}}</button>
 </form>

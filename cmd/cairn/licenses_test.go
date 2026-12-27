@@ -50,7 +50,7 @@ func TestThirdPartyLicenses(t *testing.T) {
 	for _, m := range mods {
 		name, dir, _ := strings.Cut(m, "\t")
 		var files []string
-		for _, pattern := range []string{"LICENSE*", "NOTICE*", "PATENTS*", "THIRD-PARTY-NOTICES*"} {
+		for _, pattern := range []string{"LICENSE*", "License*", "NOTICE*", "PATENTS*", "THIRD-PARTY-NOTICES*"} {
 			found, _ := filepath.Glob(filepath.Join(dir, pattern))
 			files = append(files, found...)
 		}

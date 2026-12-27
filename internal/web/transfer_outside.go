@@ -5,9 +5,11 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/kenyrb974/cairn/internal/core"
@@ -38,16 +40,23 @@ func (s *Server) sealAccess(id string, o transfer.Outside) (string, error) {
 	return s.AccountBox.Seal(string(raw), accessContext(id))
 }
 
-func (s *Server) outside(t store.Transfer) (core.Source, error) {
-	if !s.canImport() || t.Access == "" {
-		return nil, errors.New("l'accès au serveur de départ n'est plus là")
+func (s *Server) openAccess(t store.Transfer) (o transfer.Outside, err error) {
+	if s.AccountBox == nil || t.Access == "" {
+		return o, errors.New("l'accès au serveur de départ n'est plus là")
 	}
 	raw, err := s.AccountBox.Open(t.Access, accessContext(t.ID))
 	if err != nil {
-		return nil, err
+		return o, err
 	}
-	var o transfer.Outside
-	if err := json.Unmarshal([]byte(raw), &o); err != nil {
+	return o, json.Unmarshal([]byte(raw), &o)
+}
+
+func (s *Server) outside(t store.Transfer) (core.Source, error) {
+	if s.Outside == nil {
+		return nil, errors.New("l'accès au serveur de départ n'est plus là")
+	}
+	o, err := s.openAccess(t)
+	if err != nil {
 		return nil, err
 	}
 	src, _, err := s.openOutside(o)
@@ -61,7 +70,7 @@ func (s *Server) openOutside(o transfer.Outside) (core.Source, string, error) {
 		if err != nil {
 			return nil, "", err
 		}
-		return outsideSource{src}, name, nil
+		return outsideSource{src, o.Databases}, name, nil
 	}
 	ref := *o.Backup
 	if s.Operator == nil {
@@ -87,7 +96,10 @@ func storedBackup(inv *core.Inventory, is func(core.Backup) bool) *core.Backup {
 
 // outsideSource explains what the other provider refuses: the sentences
 // for our own panels would send people to the wrong place.
-type outsideSource struct{ core.Source }
+type outsideSource struct {
+	core.Source
+	typed []core.Database // that a person described
+}
 
 func outsideError(err error) error {
 	var se *httpx.StatusError
@@ -107,7 +119,74 @@ func outsideError(err error) error {
 
 func (o outsideSource) State(ctx context.Context) (core.PlaceState, error) {
 	st, err := o.Source.State(ctx)
+	st.Databases += len(o.typed)
 	return st, outsideError(err)
+}
+
+// Databases of the other panel, and those a person described. Their addresses
+// come from outside: they only lead to the Internet, and the accounts of the
+// copies are not held to the machines of the other provider.
+func (o outsideSource) Databases(ctx context.Context) ([]core.Database, error) {
+	var out []core.Database
+	if x, ok := o.Source.(core.DatabaseSource); ok {
+		var err error
+		var se *httpx.StatusError
+		if out, err = x.Databases(ctx); errors.As(err, &se) && (se.Code == http.StatusForbidden || se.Code == http.StatusNotFound) {
+			out = nil // the key is only good for the files
+		} else if err != nil {
+			return nil, outsideError(err)
+		}
+	}
+	out = append(out, o.typed...)
+	for i := range out {
+		out[i].Public, out[i].Remote = true, "%"
+	}
+	return out, nil
+}
+
+// importedDatabases gives the names to copy, once each one a person described
+// was entered: a mistake is better known now. Those of the panel are tried
+// later, and told when they are closed.
+func (s *Server) importedDatabases(ctx context.Context, src core.Source, to core.PlaceState, dst core.Place, panel bool) ([]string, error) {
+	from, ok := src.(outsideSource)
+	if !ok || !panel && len(from.typed) == 0 {
+		return nil, nil
+	}
+	list := from.typed
+	if panel {
+		var err error
+		if list, err = from.Databases(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if len(list) == 0 {
+		return nil, nil
+	}
+	if _, ok := dst.(core.DatabaseMaker); !ok {
+		return nil, errors.New("Cairn ne sait pas créer de base de données sur le serveur de destination.")
+	}
+	if to.DatabaseRoom >= 0 && len(list) > to.DatabaseRoom {
+		return nil, fmt.Errorf("Le serveur de destination accepte encore %d base(s), et il y en a %d à copier : augmente sa limite sur le panel, ou décoche les bases.", to.DatabaseRoom, len(list))
+	}
+	var names []string
+	for _, d := range list {
+		if slices.Contains(names, d.Name) {
+			return nil, transfer.ErrDatabaseTwice
+		}
+		names = append(names, d.Name)
+	}
+	for _, d := range from.typed {
+		try, cancel := context.WithTimeout(ctx, databaseTry)
+		err := s.copier(transfer.NewLimiter(0)).Try(try, d)
+		if try.Err() != nil {
+			err = errors.New("le serveur de base de données ne répond pas à Cairn")
+		}
+		cancel()
+		if err != nil {
+			return nil, fmt.Errorf("Base %s : %w", d.Name, err)
+		}
+	}
+	return names, nil
 }
 
 func (o outsideSource) Snapshot(ctx context.Context, name string) (string, error) {
@@ -128,15 +207,18 @@ func (o outsideSource) OpenSnapshot(ctx context.Context, id string) (io.ReadClos
 const gone = "Cette sauvegarde n'existe plus, ou n'est plus rattachée au serveur de ce client."
 
 type importForm struct {
-	To      []option
-	Request *requestRow // nil: the staff gives the address itself
-	Backup  *backupRow  // to put back, instead of an address
-	Folder  string
-	Address string // of an SFTP server only: the others may hold a token
-	HostKey string // of an SFTP server, to compare then send again
-	Compare bool   // the server a customer asks for: its fingerprint is for us to compare
-	Options copyOptions
-	Problem string
+	To       []option
+	Request  *requestRow // nil: the staff gives the address itself
+	Backup   *backupRow  // to put back, instead of an address
+	Folder   string
+	Address  string   // of an SFTP server only: the others may hold a token
+	HostKey  string   // of an SFTP server, to compare then send again
+	Typed    []string // addresses of databases: never their passwords
+	Asked    int      // databases the customer described
+	Postgres postgresForm
+	Compare  bool // the server a customer asks for: its fingerprint is for us to compare
+	Options  copyOptions
+	Problem  string
 }
 
 func (s *Server) renderImport(w http.ResponseWriter, r *http.Request, status int, inv *core.Inventory, d importForm) {
@@ -152,6 +234,9 @@ func (s *Server) renderImport(w http.ResponseWriter, r *http.Request, status int
 		}
 	}
 	d.To = s.movable(inv, target)
+	for len(d.Typed) < transfer.MaxDatabases {
+		d.Typed = append(d.Typed, "")
+	}
 	_, snap, _ := s.loadInventory(r.Context())
 	s.render(w, r, status, "transfer_import", view{Title: title, Nav: "transfers", Snapshot: snap, Back: transfersPath, Crumbs: []crumb{{"Transferts", transfersPath}}, Data: d})
 }
@@ -168,11 +253,12 @@ func (s *Server) importNew(w http.ResponseWriter, r *http.Request) {
 	}
 	b, ok := s.toRestore(w, r, inv, q)
 	if ok {
-		d := importForm{Request: q, Backup: b}
+		d := importForm{Request: q, Backup: b, Postgres: postgresForm{Able: b == nil}}
 		if q != nil && q.Backup == "" {
 			// Unreadable: said when the copy is started.
 			if o, err := s.requestAccess(q.Request); err == nil {
-				d.Folder, d.Compare = o.Folder, asksToCompare(o)
+				d.Folder, d.Compare, d.Asked = o.Folder, asksToCompare(o), len(o.Databases)
+				d.Postgres = askedPostgres(o)
 			}
 		}
 		s.renderImport(w, r, http.StatusOK, inv, d)
@@ -249,8 +335,23 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 			refuse(http.StatusUnprocessableEntity, transferError(err))
 			return
 		}
-		o.Address, o.Key, o.SSHKey, o.HostKey = asked.Address, asked.Key, asked.SSHKey, asked.HostKey
-		shown.Compare = asksToCompare(asked)
+		o.Address, o.Key, o.SSHKey, o.HostKey, o.Databases = asked.Address, asked.Key, asked.SSHKey, asked.HostKey, asked.Databases
+		shown.Compare, shown.Asked = asksToCompare(asked), len(asked.Databases)
+		shown.Postgres = askedPostgres(asked)
+		o.Postgres = asked.Postgres
+	default:
+		for _, a := range r.PostForm["db_address"] {
+			if u, err := url.Parse(a); err == nil {
+				if _, secret := u.User.Password(); !secret && len(shown.Typed) < transfer.MaxDatabases {
+					shown.Typed = append(shown.Typed, a)
+				}
+			}
+		}
+		var err error
+		if o.Databases, err = transfer.ParseDatabases(r.PostForm["db_address"], r.PostForm["db_password"]); err != nil {
+			refuse(http.StatusUnprocessableEntity, err.Error())
+			return
+		}
 	}
 	switch {
 	case !transfer.IsSFTP(o.Address):
@@ -260,6 +361,9 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 		return
 	case o.HostKey == "":
 		o.HostKey, shown.HostKey = print, print
+	}
+	if b == nil {
+		shown.Postgres = shown.Postgres.typed(r.PostForm)
 	}
 	by := viewerOf(r).Name()
 	t := store.Transfer{ID: rand.Text()[:20], To: r.PostFormValue("target"), By: by, CreatedAt: s.Now().UTC(), State: store.TransferCopying, Outside: true}
@@ -321,6 +425,19 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 			if _, ok := dst.(core.Tuner); ok {
 				t.EveryVariable, t.Schedules = r.PostFormValue("variables") == "1", r.PostFormValue("schedules") == "1"
 			}
+		}
+		if t.Databases, err = s.importedDatabases(ctx, src, to, dst, r.PostFormValue("databases") == "1"); err != nil {
+			return err
+		}
+		if b == nil {
+			var from *core.Database
+			if o.Postgres != nil {
+				from = &o.Postgres.From
+			}
+			if o.Postgres, err = s.postgresCopy(ctx, r.PostForm, from, true); err != nil {
+				return err
+			}
+			t.Postgres = postgresOf(o.Postgres)
 		}
 		t.Access, err = s.sealAccess(t.ID, o)
 		return err

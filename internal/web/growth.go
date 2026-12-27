@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/capacity"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/growth"
@@ -55,10 +56,16 @@ func (s *Server) recordGrowth(ctx context.Context, gs growth.Store, catchUp bool
 	var err error
 	if h, has := s.Store.(store.InventoryHistory); catchUp && has {
 		err = growth.CatchUp(ctx, gs, h, s.Now(), s.Loc)
+		if rs, ok := s.Store.(capacity.Store); ok {
+			err = errors.Join(err, capacity.CatchUp(ctx, rs, h, s.Now(), s.Loc))
+		}
 	}
 	inv, _, lerr := s.loadInventory(ctx)
 	if lerr == nil {
 		lerr = growth.Record(ctx, gs, s.dated(inv), s.Loc)
+		if rs, ok := s.Store.(capacity.Store); ok {
+			lerr = errors.Join(lerr, capacity.Record(ctx, rs, inv, s.Loc))
+		}
 	}
 	if err = errors.Join(err, lerr); err != nil && !errors.Is(err, context.Canceled) {
 		s.Logf("croissance : relevé non enregistré : %v", err)

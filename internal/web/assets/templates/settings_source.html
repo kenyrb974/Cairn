@@ -11,7 +11,10 @@
     {{if $d.New}}<input type="hidden" name="type" value="{{$i.Type}}">
     <label class="field"><span class="field-label">Nom dans Cairn</span><input name="name" value="{{print $in.Name}}" maxlength="32" pattern="[a-z0-9][a-z0-9_\-]*" required></label>{{end}}
     {{with $i.Example}}<label class="field"><span class="field-label">Adresse</span><input type="url" name="url" value="{{print $in.URL}}" placeholder="{{print .}}" maxlength="500" required></label>{{end}}
-    {{with $i.Identifier}}<label class="field"><span class="field-label">{{.}}</span><input name="identifier" autocomplete="off" maxlength="500" {{if $d.HasSecret}}placeholder="Enregistré. Laisse vide pour le garder"{{else if not $i.Optional}}required{{end}}></label>{{end}}
+    {{if $i.Has "devices"}}<label class="field field-full"><span class="field-label">Appareils, un par ligne</span><textarea name="hosts" rows="5" spellcheck="false" maxlength="12000" placeholder="192.168.1.50 pve1" required>{{range $in.Hosts}}{{print .}}
+{{end}}</textarea></label>
+    <p class="hint field-full">{{icon "server"}}<span>L'adresse, puis le nom de la machine dans Cairn : ses mesures rejoignent alors celles qu'elle a déjà. Sans nom, l'appareil a sa propre ligne, sauf si Cairn le reconnaît.</span></p>{{end}}
+    {{with $i.Identifier}}<label class="field"><span class="field-label">{{.}}</span><input name="identifier" autocomplete="off" maxlength="500" {{if $d.HasSecret}}placeholder="Enregistré. Laisse vide pour le garder"{{else if not (or $i.Optional $i.IdentifierOptional)}}required{{end}}></label>{{end}}
     {{if $i.Has "gdrive"}}
     <label class="field field-full"><span class="field-label">{{$i.Secret}}</span><textarea name="token" rows="5" spellcheck="false" autocomplete="off" {{if $d.HasSecret}}placeholder="Enregistré. Laisse vide pour le garder"{{else}}required{{end}}></textarea></label>
     <label class="field"><span class="field-label">Identifiant du dossier</span><input name="folder" value="{{print $in.Folder}}" maxlength="200" required></label>
@@ -21,11 +24,13 @@
     {{else}}
     <label class="field"><span class="field-label">{{$i.Secret}}</span><input type="password" name="token" autocomplete="new-password" maxlength="4000" {{if $d.HasSecret}}placeholder="Enregistré. Laisse vide pour le garder"{{else if not $i.Optional}}required{{end}}></label>
     {{end}}
+    {{if $i.Has "snmp"}}<label class="field"><span class="field-label">Mot de passe de chiffrement v3 (vide : le même)</span><input type="password" name="client_token" autocomplete="new-password" maxlength="4000" {{if $d.HasClient}}placeholder="Enregistré. Laisse vide pour le garder"{{end}}></label>{{end}}
     {{if $i.Has "loki"}}
     <label class="field"><span class="field-label">Étiquette de la machine (vide : trouvée par Cairn)</span><input name="host_label" value="{{print $in.HostLabel}}" placeholder="host" maxlength="100"></label>
     <label class="field"><span class="field-label">Étiquette du service (vide : trouvée par Cairn)</span><input name="service_label" value="{{print $in.ServiceLabel}}" placeholder="unit" maxlength="100"></label>
     <label class="field"><span class="field-label">Espace Loki, si tu en as plusieurs (facultatif)</span><input name="tenant" value="{{print $in.Tenant}}" maxlength="150"></label>
     {{end}}
+    {{if $i.Has "tenant"}}<label class="field"><span class="field-label">Espace (X-Scope-OrgID), pour Mimir ou Cortex (facultatif)</span><input name="tenant" value="{{print $in.Tenant}}" maxlength="150"></label>{{end}}
     {{if $i.Has "s3"}}
     <label class="field"><span class="field-label">Bucket</span><input name="bucket" value="{{print $in.Bucket}}" maxlength="200" required></label>
     <label class="field"><span class="field-label">Dossier dans le bucket (facultatif)</span><input name="prefix" value="{{print $in.Prefix}}" maxlength="500"></label>
@@ -48,7 +53,7 @@
     {{if $i.Has "ca"}}
     <details class="field-full" {{if $d.CA}}open{{end}}><summary class="small muted">Certificat auto-signé ?</summary>
       <label class="field"><span class="field-label">Colle ici le certificat de l'autorité (PEM)</span><textarea name="ca" rows="5" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----">{{print $d.CA}}</textarea></label>
-      <p class="hint">{{icon "shield"}}Sur Proxmox VE, c'est le contenu de /etc/pve/pve-root-ca.pem.</p>
+      {{if $i.Has "devices"}}<p class="hint">{{icon "shield"}}<span>Sans autorité à toi, laisse vide : le test affiche l'empreinte du certificat, à ajouter au bout de la ligne de l'appareil.</span></p>{{else}}<p class="hint">{{icon "shield"}}Sur Proxmox VE, c'est le contenu de /etc/pve/pve-root-ca.pem.</p>{{end}}
     </details>
     {{end}}
     {{if $i.Has "restart"}}
@@ -56,6 +61,7 @@
     <p class="hint field-full">{{icon "refresh"}}<span>Clé client : crée-la sur le panel, dans ton compte administrateur (API Credentials). Elle donne accès à tous les serveurs. Sans elle, Cairn ne mesure et ne redémarre aucun serveur.</span></p>
     {{if $d.HasClient}}<label class="check field-full"><input type="checkbox" name="client_forget" value="1"><span>Retirer la clé client</span></label>{{end}}
     {{end}}
+    {{if $i.Has "consumer"}}<label class="field"><span class="field-label">Clé client (Consumer Key)</span><input type="password" name="client_token" autocomplete="new-password" maxlength="4000" {{if $d.HasClient}}placeholder="Enregistrée. Laisse vide pour la garder"{{else}}required{{end}}></label>{{end}}
     <p class="hint field-full">{{icon "key"}}<span>{{$i.Help}}</span></p>
     {{if $d.Force}}<label class="check field-full"><input type="checkbox" name="force" value="1"><span>Enregistrer quand même<span class="sub">Cairn réessaiera à chaque lecture.</span></span></label>{{end}}
     <div class="toolbar field-full">

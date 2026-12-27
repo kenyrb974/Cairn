@@ -12,8 +12,10 @@ import (
 	"maps"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/httpx"
 )
 
 type entry struct {
@@ -175,5 +177,76 @@ func TestCheck(t *testing.T) {
 	}
 	if Room(want, Contents{"mine": {"3", 90 << 20}}, dst) == nil {
 		t.Error("no room, accepted")
+	}
+}
+
+// A file bigger than what is usually sent at once goes alone, up to what the
+// node takes; the others still share small pieces.
+func TestBigFile(t *testing.T) {
+	big := noise(3 << 20)
+	list := []entry{{name: "a", body: noise(600 << 10)}, {name: "b", body: noise(600 << 10)}, {name: "big", body: big}, {name: "c", body: "c"}}
+	run := func(limit int64) (*fakePlace, error) {
+		src := &fakePlace{snap: archive(t, list...)}
+		dst := &fakePlace{max: limit, files: map[string]string{}}
+		p := newPacker(dst, limit, t.TempDir())
+		p.max = 1 << 20
+		defer p.drop()
+		err := walk(t.Context(), src, "", func(name string, h *tar.Header, r io.Reader) error { return p.add(t.Context(), name, h, r, h.Size) })
+		if err == nil {
+			err = p.flush(t.Context())
+		}
+		return dst, err
+	}
+	for _, limit := range []int64{0, 4 << 20} {
+		dst, err := run(limit)
+		if err != nil || len(dst.pieces) != 4 || dst.files["big"] != big {
+			t.Errorf("limit %d: %v, pieces %v", limit, err, dst.pieces)
+		}
+	}
+	if _, err := run(2 << 20); err == nil || !strings.Contains(err.Error(), "limite d'envoi 2 Mo") {
+		t.Errorf("more than the node takes: %v", err)
+	}
+}
+
+// shaky fails so many times before it takes a piece, having read some of it.
+type shaky struct {
+	*fakePlace
+	left int
+	err  error
+}
+
+func (p *shaky) Unpack(ctx context.Context, size int64, r io.Reader) error {
+	if p.left > 0 {
+		p.left--
+		_, _ = io.CopyN(io.Discard, r, size/2)
+		return p.err
+	}
+	return p.fakePlace.Unpack(ctx, size, r)
+}
+
+func TestPieceSentAgain(t *testing.T) {
+	defer func(d time.Duration) { retryWait = d }(retryWait)
+	retryWait = time.Millisecond
+	src := &fakePlace{snap: archive(t, entry{name: "a", body: noise(100 << 10)})}
+	want, err := Read(t.Context(), src, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := &httpx.StatusError{Code: 502}
+	for name, c := range map[string]struct {
+		left int
+		err  error
+		ok   bool
+	}{
+		"cut twice":   {2, fmt.Errorf("upload: %w", io.ErrUnexpectedEOF), true},
+		"node away":   {1, gone, true},
+		"never":       {3, gone, false},
+		"refused":     {1, &httpx.StatusError{Code: 403}, false},
+		"panel error": {1, &httpx.StatusError{Code: 500}, false},
+	} {
+		dst := &shaky{&fakePlace{files: map[string]string{}}, c.left, c.err}
+		if _, err := Copy(t.Context(), src, "", dst, want, nil, nil, 0, t.TempDir(), nil); (err == nil) != c.ok || c.ok && len(dst.files) != 1 {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

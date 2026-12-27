@@ -14,3 +14,15 @@
 {{define "databaseChoice"}}{{with .}}<fieldset class="checks"><legend class="field-label">Bases de données à copier</legend>
       {{range .}}<label class="check"><input type="checkbox" name="database" value="{{print .Name}}"{{if .Checked}} checked{{end}}{{if and .Problem (not .Checked)}} disabled{{end}}><span><span class="mono">{{print .Name}}</span>{{with .Problem}}<span class="sub">{{.}}</span>{{end}}</span></label>{{end}}
       <p class="hint">Chacune va dans une nouvelle base du serveur de destination, avec un autre nom, un autre compte et un autre mot de passe : il faudra les écrire dans les réglages des plugins.</p></fieldset>{{end}}{{end}}
+{{define "postgresCopy"}}{{if .Able}}<details{{if or .Asked .From .To}} open{{end}}><summary>Copier une base PostgreSQL</summary>
+      <p class="hint">{{icon "archive"}}Aucun panel ne crée de base PostgreSQL : prépare une base vide, avec un compte qui en est propriétaire, puis donne ses accès. Elle est relue et comparée ligne par ligne.</p>
+      <div class="form-grid">{{if .Asked}}<p>Base décrite par le client : <strong class="mono">{{print .Asked}}</strong><span class="sub">Laisse la suite vide pour ne pas la copier.</span></p><span></span>{{else}}
+      <label class="field"><span class="field-label">Base PostgreSQL de départ</span>
+        <input name="pg_from" value="{{print .From}}" maxlength="500" placeholder="postgres://user@sql.example.net:5432/data" autocomplete="off" spellcheck="false"></label>
+      <label class="field"><span class="field-label">Son mot de passe</span>
+        <input type="password" name="pg_from_password" maxlength="500" autocomplete="new-password"></label>{{end}}
+      <label class="field"><span class="field-label">Base PostgreSQL vide, à remplir</span>
+        <input name="pg_to" value="{{print .To}}" maxlength="500" placeholder="postgres://user@sql.example.net:5432/data" autocomplete="off" spellcheck="false"></label>
+      <label class="field"><span class="field-label">Son mot de passe</span>
+        <input type="password" name="pg_to_password" maxlength="500" autocomplete="new-password"></label></div>
+    </details>{{end}}{{end}}

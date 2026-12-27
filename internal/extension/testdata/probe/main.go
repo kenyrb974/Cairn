@@ -211,8 +211,8 @@ func main() {
 		// What is typed is a command.
 		PortalForm: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalFormParams) (*protocol.FormResult, error) {
 			switch what, more, _ := strings.Cut(p.Values["what"], "|"); what {
-			case "restart", "suspend", "work":
-				ask := protocol.ProposeParams{Action: map[string]string{"restart": protocol.ActionRestart, "suspend": protocol.ActionSuspend, "work": protocol.ActionJob}[what], Reason: "asked by the customer"}
+			case "restart", "suspend", "backup", "work":
+				ask := protocol.ProposeParams{Action: map[string]string{"restart": protocol.ActionRestart, "suspend": protocol.ActionSuspend, "backup": protocol.ActionBackup, "work": protocol.ActionJob}[what], Reason: "asked by the customer"}
 				var out []string
 				for _, s := range append(p.Customer.Services, protocol.PortalService{ID: "pterodactyl:eu:2"}) {
 					if ask.Target = s.ID; what == "work" {

@@ -1,0 +1,52 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if and $d.Rows (not $d.Channel)}}
+<div class="banner banner-warn">{{icon "megaphone"}}<div><strong>Aucune alerte ne partira.</strong> Aucun canal ne reçoit les messages « Adresse surveillée en panne ».{{if $d.Write}} <a href="/systeme/reglages/alertes">Régler les alertes</a>{{end}}</div></div>
+{{end}}
+{{if $d.Rows}}
+<section class="card flush">
+  <header class="card-head"><h2>Adresses surveillées</h2><span class="muted small">Vérifiées chaque minute, disponibilité sur 90 jours</span></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Nom</th><th>État</th><th>Réponse</th><th>Disponibilité</th><th>Depuis</th>{{if $d.Write}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range $d.Rows}}
+    <tr>
+      <td class="wrap"><span class="strong">{{print .Name}}</span><span class="sub">{{print .What}}</span></td>
+      <td class="wrap"><span class="badge badge-{{stateTone .State}}">{{stateLabel .State}}</span>{{with .Reason}}<span class="sub">{{.}}</span>{{end}}{{if .Code}}<span class="sub"><span>réponse HTTP</span> {{.Code}}</span>{{end}}{{if .Waiting}}<span class="sub">À confirmer à la prochaine vérification</span>{{end}}</td>
+      <td>{{if .Took}}{{num .Took}} ms{{else}}—{{end}}</td>
+      <td>{{dash .Uptime}}</td>
+      <td class="small">{{if .Since.IsZero}}—{{else}}{{datetime .Since}}{{end}}</td>
+      {{if $d.Write}}<td><div class="row-actions">
+        <a class="btn btn-ghost btn-sm" href="/reseau/surveillance/{{pathEsc .ID}}">Modifier</a>
+        <form method="post" action="/reseau/surveillance/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>
+      </div></td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{else}}
+<section class="card empty-state">
+  {{icon "pulse"}}
+  <h2>Aucune adresse surveillée</h2>
+  <p>Cairn peut contacter chaque minute un site, un port ou un nom DNS, et te prévenir quand il ne répond plus.</p>
+</section>
+{{end}}
+{{if $d.Write}}
+<section class="card flush">
+  <header class="card-head"><h2>Ajouter une surveillance</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <tbody>
+    {{range $d.Kinds}}
+    <tr><td><span class="strong">{{.Label}}</span></td><td class="wrap">{{.Desc}}</td><td><div class="row-actions"><a class="btn btn-ghost btn-sm push" href="/reseau/surveillance/nouveau?type={{.Kind}}">{{icon "plus"}}Ajouter</a></div></td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+<p class="hint"><span>Les vérifications partent de la machine de Cairn. Si elle est sur le même réseau que tes serveurs, elle ne voit pas une coupure entre Internet et chez toi. Une adresse peut aussi alimenter la <a href="/infra/statut">page de statut</a>.</span></p>
+{{end}}

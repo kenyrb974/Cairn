@@ -31,14 +31,7 @@ const MaxDevices = 10
 // Trusted reports whether the sign-in that opened a device is still good.
 // Provider.Recheck is not asked: nobody is there to go back to the provider.
 func (d PushDevice) Trusted(set Settings, a Account) bool {
-	if d.Stamp != a.Stamp() {
-		return false
-	}
-	if d.Provider == "" {
-		return true
-	}
-	p, ok := set.ProviderByKey(d.Provider)
-	return ok && !d.Proven.Before(p.GroupSince) && slices.ContainsFunc(a.Identities, func(i Identity) bool { return i.Provider == d.Provider })
+	return vouched(set, a, d.Stamp, d.Provider, d.Proven)
 }
 
 // Device finds a device of the account by id.
