@@ -145,6 +145,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			deps := sessionDeps(sess, st, alerts, *financePath, 3*time.Second)
 			if saver != nil {
 				deps.SelfBackup = saver.Run
+				deps.RestoreTest = func(ctx context.Context) (string, error) { return saver.Test(ctx, nil) }
 			}
 			list, err := tasks.Build(state.Tasks, deps)
 			if err != nil {
@@ -208,22 +209,40 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		if err := checkListen(*listen, useTLS || *tlsProxy, hasAccounts); err != nil {
 			return err
 		}
+		srv.Account = accountRights(st, logf)
+		turn := newDuty(st, logf)
+		srv.Active = turn.Active
 		h, err := srv.Handler()
 		if err != nil {
 			return err
 		}
 
-		defer keepBeat(st, logf)()
-		turn := newDuty(st, logf)
+		defer keepBeat(st, turn, logf)()
 		defer turn.release() // the loops below have ended
 		ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 		defer stop()
 		var loops sync.WaitGroup
 		loops.Go(func() {
+			sess.settings.Follow(ctx, followEvery, func(err error) {
+				if err != nil {
+					logf("réglages : changements non lus : %v", err)
+					return
+				}
+				logf("réglages : changement fait ailleurs, appliqué ici")
+			})
+		})
+		loops.Go(func() {
 			if !turn.take(ctx) {
 				return
 			}
 			loops.Go(func() { turn.keep(ctx) })
+			// What was set on the other one a moment ago counts here too.
+			if _, err := sess.settings.CatchUp(ctx); err != nil && ctx.Err() == nil {
+				logf("réglages : changements non lus : %v", err)
+			}
+			if turn.after != "" && turn.after != turn.host {
+				srv.Alerts.Takeover(ctx, turn.after, turn.host)
+			}
 			reportInterrupted(st, srv.Alerts, logf)
 			if ps, ok := st.(interface{ PublishPortal(context.Context) error }); ok { // an update may change what the portal reads
 				if err := ps.PublishPortal(ctx); err != nil && ctx.Err() == nil {
@@ -338,6 +357,37 @@ const (
 	stopGrace = 10 * time.Second
 	stopMax   = 60 * time.Second
 )
+
+// accountRights says what is weak in the MongoDB account. Nothing stops
+// Cairn: an installation that worked goes on.
+func accountRights(st store.Store, logf func(string, ...any)) *store.AccountRights {
+	m, ok := st.(interface {
+		AccountRights(context.Context) (store.AccountRights, error)
+	})
+	if !ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	r, err := m.AccountRights(ctx)
+	if err != nil { // some hosted databases do not answer
+		logf("droits du compte MongoDB non lus : %v", err)
+		return nil
+	}
+	if r.Open {
+		logf("MongoDB ne contrôle pas les mots de passe : voir docs/MONGODB.md")
+	}
+	if r.Clear {
+		logf("la connexion à MongoDB part vers une autre machine sans chiffrement : voir docs/MONGODB.md")
+	}
+	if n := len(r.Missing); n > 0 {
+		logf("il manque %d droit(s) au compte MongoDB (%s) : relance deploy/mongo-console.js", n, strings.Join(r.Missing[:min(3, n)], ", "))
+	}
+	return &r
+}
+
+// followEvery is how long a setting changed on another Cairn may wait.
+const followEvery = 15 * time.Second
 
 // reportInterrupted tells which actions a brutal stop left without a result.
 func reportInterrupted(st store.Store, alerts *alert.Monitor, logf func(string, ...any)) {

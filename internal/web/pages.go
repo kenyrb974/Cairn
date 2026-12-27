@@ -775,6 +775,7 @@ type auditData struct {
 	Until  string // a day
 	Steps  []option
 	Older  string // where the log goes on, when it is longer than one reading
+	Kept   bool   // MongoDB refuses to change it
 }
 
 // auditRead is how many events the page reads at once.
@@ -789,7 +790,7 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request) {
 	qv := r.URL.Query()
 	step := qv.Get("step")
 	f := store.AuditFilter{Target: strings.TrimSpace(qv.Get("target")), Step: store.AuditStep(step), Limit: auditRead + 1}
-	d := auditData{Target: f.Target,
+	d := auditData{Target: f.Target, Kept: s.Account != nil && s.Account.AppendOnly,
 		Steps: options(step, "", "Toutes les étapes", "intent", "Intention", "done", "Réussie", "failed", "Échec", "unknown", "Résultat inconnu")}
 	if t, err := time.Parse(time.RFC3339Nano, qv.Get("until")); err == nil { // the "older" link
 		f.Until, d.Until = t, t.In(s.Loc).Format(time.DateOnly)

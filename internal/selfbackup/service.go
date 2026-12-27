@@ -13,7 +13,31 @@ type Setting struct {
 	Recipient
 	Keep  int       `json:"keep"` // backups kept in the folder
 	Since time.Time `json:"since"`
+	// Goals: how many hours of changes may be lost (RPO; 0: DefaultRPO), and
+	// how many minutes putting the data back may take (RTO; 0: no goal).
+	RPOHours   int `json:"rpo_hours,omitempty"`
+	RTOMinutes int `json:"rto_minutes,omitempty"`
 }
+
+// RPO is how old the last backup may be.
+func (s Setting) RPO() time.Duration {
+	if s.RPOHours <= 0 {
+		return DefaultRPO
+	}
+	return time.Duration(s.RPOHours) * time.Hour
+}
+
+// RTO is how long a restore may take, 0 without a goal.
+func (s Setting) RTO() time.Duration { return time.Duration(s.RTOMinutes) * time.Minute }
+
+// DefaultRPO suits a backup every night, one of which may fail.
+const DefaultRPO = 48 * time.Hour
+
+// Limits of the goals.
+const (
+	MaxRPOHours   = 24 * 31
+	MaxRTOMinutes = 24 * 60
+)
 
 // Limits of Setting.Keep.
 const (
@@ -30,6 +54,10 @@ type Service struct {
 	Folder  *Folder
 	Setting func() *Setting // nil when none was chosen
 	Content func() (Content, error)
+	// Trial starts a restore that is only tried (nil: this Cairn cannot).
+	Trial func(ctx context.Context) (Trial, error)
+	// Tested keeps the result of a try.
+	Tested func(ctx context.Context, r Tested) error
 
 	running atomic.Bool
 }
@@ -43,6 +71,11 @@ func (s *Service) Run(ctx context.Context) (string, error) { return s.RunWith(ct
 
 // RunWith is Run, and tells progress how many parts are done.
 func (s *Service) RunWith(ctx context.Context, progress func(done, total int)) (string, error) {
+	return s.run(ctx, progress, nil)
+}
+
+// run makes a backup, then hands it and its key to after.
+func (s *Service) run(ctx context.Context, progress func(done, total int), after func(Info, []byte) error) (string, error) {
 	set := s.Setting()
 	if set == nil {
 		return "", ErrNoPassword
@@ -56,7 +89,7 @@ func (s *Service) RunWith(ctx context.Context, progress func(done, total int)) (
 		return "", err
 	}
 	c.Progress = progress
-	b, sum, err := s.Folder.Create(ctx, set.Recipient, c)
+	b, sum, key, err := s.Folder.create(ctx, set.Recipient, c, "")
 	if err != nil {
 		return "", err
 	}
@@ -66,7 +99,10 @@ func (s *Service) RunWith(ctx context.Context, progress func(done, total int)) (
 		done += fmt.Sprintf(" ; %d ancienne(s) supprimée(s)", n)
 	}
 	if err != nil {
-		return done, fmt.Errorf("anciennes sauvegardes non supprimées : %w", err)
+		err = fmt.Errorf("anciennes sauvegardes non supprimées : %w", err)
 	}
-	return done, nil
+	if err == nil && after != nil {
+		err = after(b, key)
+	}
+	return done, err
 }

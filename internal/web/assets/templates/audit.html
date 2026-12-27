@@ -12,5 +12,5 @@
 </section>
 {{template "pager" $d.Pager}}
 {{with $d.Older}}<p class="toolbar"><a class="btn btn-ghost" href="{{.}}">Voir les actions plus anciennes</a></p>{{end}}
-<p class="hint">{{icon "lock"}}L'historique est en ajout seul : chaque action écrit son intention avant de toucher un système, puis son résultat.</p>
+<p class="hint">{{icon "lock"}}L'historique est en ajout seul : chaque action écrit son intention avant de toucher un système, puis son résultat.{{if $d.Kept}} MongoDB refuse au compte de Cairn d'en changer une ligne.{{end}}</p>
 {{end}}

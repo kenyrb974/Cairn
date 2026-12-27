@@ -19,12 +19,14 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/httpx"
 	"github.com/kenyrb974/cairn/internal/web"
 )
 
 // fakeHoster answers like ClientXCMS and Pterodactyl for an invented
 // hoster of any size: one server per service, one customer for two, one
-// node for a hundred servers, months paid invoices per service.
+// node of five hundred ports for a hundred servers, months paid invoices
+// per service.
 type fakeHoster struct {
 	services, months int
 	delay            time.Duration // of each answer
@@ -108,10 +110,22 @@ func (f *fakeHoster) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 	case strings.HasSuffix(p, "/allocations"):
 		node := atoi(strings.Split(p, "/")[4])
-		panel(100, (node-1)*100, f.allocation)
+		panel(500, 0, func(id int) map[string]any {
+			a := f.allocation((node-1)*100 + id)
+			if id > 100 {
+				a = map[string]any{"id": 1_000_000 + node*1000 + id, "ip": "10.250.0.1", "port": 26000 + id, "assigned": false}
+			}
+			return a
+		})
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func (f *fakeHoster) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
 }
 
 func atoi(s string) int { n, _ := strconv.Atoi(s); return n }
@@ -171,7 +185,11 @@ func TestLoad(t *testing.T) {
 	}
 	op := liveOperator{sess}
 	inv := op.Collect(ctx)
-	timed("read the sources", func() error { inv = op.Collect(ctx); return nil })
+	for what, ctx := range map[string]context.Context{"read the sources": ctx, "read them again, routine": httpx.Routine(ctx)} {
+		before := fake.count()
+		timed(what, func() error { inv = op.Collect(ctx); return nil })
+		t.Logf("%-34s %8d requests", what, fake.count()-before)
+	}
 	if len(inv.Errors) > 0 || len(inv.Services) != n || len(inv.Servers) != n || len(inv.Links) != n {
 		t.Fatalf("read %d services, %d servers, %d links, errors %v", len(inv.Services), len(inv.Servers), len(inv.Links), inv.Errors)
 	}

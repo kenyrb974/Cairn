@@ -243,8 +243,14 @@ func (s *Server) totpChange(w http.ResponseWriter, r *http.Request, newCodes boo
 // restartSession closes every session of the account and opens a new one
 // for this browser, after a change of password or second factor.
 func (s *Server) restartSession(w http.ResponseWriter, r *http.Request, u store.User, f *flash) {
-	s.sessions.dropUser(u.Name)
-	sess := s.startSession(w, r, u)
+	if err := s.sessions.dropUser(r.Context(), u.Name); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	sess := s.startSession(w, r, u, proof{})
+	if sess == nil {
+		return
+	}
 	s.sessions.setFlash(sess.id, f)
 	http.Redirect(w, r, "/compte", http.StatusSeeOther)
 }
@@ -264,7 +270,10 @@ func (s *Server) userTOTPOff(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.sessions.dropUser(name)
+	if err := s.sessions.dropUser(ctx, name); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	s.notify(r, &flash{Tone: "ok", Title: "Double authentification retirée pour « " + name + " » : ses sessions sont fermées, il se connecte avec son mot de passe et peut la réactiver dans Mon compte."})
 	http.Redirect(w, r, "/systeme/comptes", http.StatusSeeOther)
 }
