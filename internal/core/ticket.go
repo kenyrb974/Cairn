@@ -89,5 +89,12 @@ type TicketReader interface {
 	Conversation(ctx context.Context, t Ticket) (Conversation, error)
 }
 
+// CustomerDesk is a TicketReader that knows its customers and has pages for
+// them. desk is the address of these pages, as the customers open it.
+type CustomerDesk interface {
+	TicketReader
+	CustomerTicketURL(desk string, t Ticket) string
+}
+
 // ErrTicketRights: the key works but may not read the tickets.
 var ErrTicketRights = errors.New("the key may not read the tickets")

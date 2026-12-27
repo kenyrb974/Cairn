@@ -67,6 +67,7 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | Mes sauvegardes | Liste, résultat, retard ; créer, télécharger et restaurer si tu l'as permis ([plus bas](#sauvegardes-en-libre-service)) | Lieu de stockage |
 | Mes protections | Nom masqué derrière Cloudflare ou adresse visible, sauvegardes à jour | Attaques : Cairn ne les mesure pas, la page le dit |
 | Incidents | Incidents et maintenances publics qui touchent ses services, avec leur suivi ([plus bas](#incidents-qui-touchent-un-service)) | Le nom des machines ; seulement si tu l'as permis |
+| Mes tickets | Titre, état et date de ses tickets, avec un lien pour répondre ([TICKETS.md](TICKETS.md#montrer-ses-tickets-à-un-client)) | Les messages. Réservée au titulaire, et seulement si tu l'as permis |
 | Mes collaborateurs | Inviter, limiter à des pages, des services ou une durée, changer ces droits, retirer | Réservée au titulaire. Décoche « Laisser les clients inviter des collaborateurs » pour fermer les invitations et les changements : ceux déjà invités restent |
 | Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Réservées au titulaire ; rien si aucune extension n'en propose |
 | Mes demandes | Demander la copie d'un serveur qu'il a ailleurs ([TRANSFERTS.md](TRANSFERTS.md#quand-un-client-le-demande)) | Réservée au titulaire, et seulement si tu l'as permis |

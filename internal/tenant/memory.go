@@ -21,6 +21,7 @@ type MemoryStore struct {
 	tokens    []Token
 	pages     []Page
 	usage     []Usage
+	tickets   []Tickets
 	entries   []Entry
 	events    []Event
 	requests  []Request
@@ -484,6 +485,26 @@ func (m *MemoryStore) ForgetClientEvents(context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.events = nil
+	return nil
+}
+
+func (m *MemoryStore) SaveClientTickets(_ context.Context, t Tickets) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.tickets = append(filter(m.tickets, func(x Tickets) bool { return x.Customer != t.Customer || x.Source != t.Source }), t)
+	return nil
+}
+
+func (m *MemoryStore) ClientTickets(_ context.Context, customer string) ([]Tickets, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return filter(m.tickets, func(t Tickets) bool { return t.Customer == customer }), nil
+}
+
+func (m *MemoryStore) ForgetClientTickets(_ context.Context, keep []string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.tickets = filter(m.tickets, func(t Tickets) bool { return slices.Contains(keep, t.Source) })
 	return nil
 }
 

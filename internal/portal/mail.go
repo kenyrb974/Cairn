@@ -187,6 +187,8 @@ func mailKind(n notice) string {
 		return tenant.MailServices
 	case strings.HasPrefix(n.Kind, "backup."):
 		return tenant.MailBackups
+	case strings.HasPrefix(n.Kind, "ticket."):
+		return "" // the system that holds it writes already
 	case strings.HasPrefix(n.Kind, "usage."):
 		return tenant.MailUsage
 	}

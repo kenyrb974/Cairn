@@ -235,6 +235,7 @@ type portalData struct {
 	ThemeError string
 	Modes      []option
 	Panels     []tenant.Panel    // every known one, its address empty when not set
+	Desks      []tenant.Panel    // same, for the systems of tickets
 	Links      []tenant.Shortcut // with empty lines to fill
 }
 
@@ -310,7 +311,7 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 	for _, b := range billingSystems(inv) {
 		d.Billings = append(d.Billings, option{Value: b, Label: b, Selected: b == d.Site.Billing})
 	}
-	d.Panels = portalPanels(inv, d.Set.Panels)
+	d.Panels, d.Desks = portalPanels(inv, d.Set.Panels), s.ticketDesks(d.Set.Tickets)
 	s.render(w, r, code, "portal", view{Title: "Espace client", Nav: "portal", Snapshot: snap, Data: d})
 }
 
@@ -371,6 +372,12 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 			set.Panels[i].URL = urls[0]
 		}
 	}
+	set.Tickets = s.ticketDesks(set.Tickets)
+	for i, p := range set.Tickets {
+		if urls, sent := r.PostForm["tickets:"+p.Source]; sent {
+			set.Tickets[i].URL = urls[0]
+		}
+	}
 	if labels, urls := r.PostForm["link_label"], r.PostForm["link_url"]; len(labels) > 0 {
 		set.Links = []tenant.Shortcut{} // all emptied: none, even if a distribution has some
 		for i := range min(len(labels), len(urls)) {
@@ -414,6 +421,13 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && recorded && !set.History {
 		err = ts.ForgetClientEvents(ctx)
+	}
+	if err == nil {
+		var keep []string
+		for _, p := range set.Tickets {
+			keep = append(keep, p.Source)
+		}
+		err = ts.ForgetClientTickets(ctx, keep)
 	}
 	if err != nil {
 		s.fail(w, r, err)

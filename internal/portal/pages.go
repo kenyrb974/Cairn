@@ -154,6 +154,7 @@ const (
 func (s *Server) notices(ctx context.Context, v *visit) ([]notice, error) {
 	out := serviceNotices(v.list(), v.access.Rights, s.Now())
 	out = append(out, alarmNotices(v)...)
+	out = append(out, s.ticketNotices(ctx, v)...)
 	published, err := s.published(ctx, v)
 	out = append(out, published...)
 	if err == nil {

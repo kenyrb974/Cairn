@@ -92,6 +92,11 @@ type Store interface {
 	ClientEvents(ctx context.Context, customer string) ([]Event, error) // newest first, MaxEvents
 	ForgetClientEvents(ctx context.Context) error                       // all of them
 
+	SaveClientTickets(ctx context.Context, t Tickets) error // replaces those of its customer and source
+	ClientTickets(ctx context.Context, customer string) ([]Tickets, error)
+	// ForgetClientTickets deletes those of the systems not in keep.
+	ForgetClientTickets(ctx context.Context, keep []string) error
+
 	CreateClientInvite(ctx context.Context, i Invite) error
 	ClientInviteByHash(ctx context.Context, hash string) (Invite, error)
 	InvitesToCustomer(ctx context.Context, customer string) ([]Invite, error)

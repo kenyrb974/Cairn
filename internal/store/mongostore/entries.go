@@ -79,6 +79,31 @@ func (s *Store) ForgetClientEvents(ctx context.Context) error {
 	return err
 }
 
+// The tickets listed to the customers: see tenant.Tickets.
+func (s *Store) clientTickets() *mongo.Collection { return s.db.Collection("portal_tickets") }
+
+func (s *Store) SaveClientTickets(ctx context.Context, t tenant.Tickets) error {
+	_, err := s.clientTickets().ReplaceOne(ctx, bson.D{{Key: "customer", Value: t.Customer}, {Key: "source", Value: t.Source}}, t, options.Replace().SetUpsert(true))
+	return err
+}
+
+func (s *Store) ClientTickets(ctx context.Context, customer string) ([]tenant.Tickets, error) {
+	cur, err := s.clientTickets().Find(ctx, by("customer", customer), options.Find().SetSort(by("source", 1)))
+	if err != nil {
+		return nil, err
+	}
+	var out []tenant.Tickets
+	return out, cur.All(ctx, &out)
+}
+
+func (s *Store) ForgetClientTickets(ctx context.Context, keep []string) error {
+	if keep == nil {
+		keep = []string{} // null is refused
+	}
+	_, err := s.clientTickets().DeleteMany(ctx, by("source", by("$nin", keep)))
+	return err
+}
+
 // kindOf separates the actions of Cairn from the forms of extensions.
 func kindOf(actions bool) bson.E {
 	if actions {

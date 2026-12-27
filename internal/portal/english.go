@@ -70,6 +70,21 @@ var english = map[string]string{
 	"Un collaborateur ne peut pas être titulaire":       "A collaborator cannot be an owner",
 	"Droits d'un collaborateur changés":                 "Rights of a collaborator changed",
 
+	// tickets
+	"Mes tickets": "My tickets",
+	"Vos demandes au support, et où en est chacune.": "Your support requests, and where each one stands.",
+	"Aucun ticket.": "No ticket.",
+	"Vos tickets ne sont pas lisibles en ce moment.": "Your tickets cannot be read right now.",
+	"En attente de notre réponse":                    "Waiting for our answer",
+	"Nous avons répondu":                             "We answered",
+	"Ouvert":                                         "Open",
+	"Fermé":                                          "Closed",
+	"Écrire au support":                              "Write to support",
+	"Sujet":                                          "Subject",
+	"Dernier message":                                "Last message",
+	"Les messages se lisent et s'écrivent sur la page du support, qui peut vous demander de vous connecter. Cette liste suit avec quelques minutes de retard.": "Messages are read and written on the support page, which may ask you to sign in. This list is a few minutes behind.",
+	"Ticket « %s » : nous vous avons répondu.": "Ticket “%s”: we answered you.",
+
 	// incidents
 	"Pour les recevoir aussi par e-mail, faites votre choix dans": "To get them by email too, make your choice in",
 	"Incidents": "Incidents",

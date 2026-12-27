@@ -60,6 +60,7 @@ func (s *Store) ensurePortalIndexes(ctx context.Context) error {
 		"portal_requests": {unique("id"), index("customer", "created_at"), index("state", "created_at")},
 		"portal_sessions": {{Keys: by("account", 1)}, {Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
 		"portal_usage":    {unique("customer", "service"), {Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
+		"portal_tickets":  {unique("customer", "source"), {Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
 		"portal_tokens":   {unique("id"), unique("hash"), index("access", "created_at")},
 	} {
 		if _, err := s.db.Collection(coll).Indexes().CreateMany(ctx, idx); err != nil {

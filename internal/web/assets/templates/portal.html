@@ -14,6 +14,9 @@
       {{with $d.Panels}}<fieldset class="checks"><legend class="field-label">Adresse de tes panels pour les clients</legend>
       {{range .}}<label class="field"><span class="field-label mono">{{print .Source}}</span><input type="url" name="panel:{{.Source}}" value="{{print .URL}}" maxlength="300" placeholder="https://panel.example.com"></label>
       {{end}}<p class="muted small">Remplie, elle ajoute un bouton vers le panel sur la page de chaque serveur. Vide, il n'y a pas de bouton.</p></fieldset>{{end}}
+      {{with $d.Desks}}<fieldset class="checks"><legend class="field-label">Page où tes clients écrivent un ticket</legend>
+      {{range .}}<label class="field"><span class="field-label mono">{{print .Source}}</span><input type="url" name="tickets:{{.Source}}" value="{{print .URL}}" maxlength="300" placeholder="https://www.example.com/client/support"></label>
+      {{end}}<p class="muted small">Remplie, chaque titulaire voit ses tickets, leur état et un lien pour répondre là-bas. Cairn garde pour cela le titre de ses tickets une heure, jamais les messages. Vide, rien n'est montré.</p></fieldset>{{end}}
       <fieldset class="checks"><legend class="field-label">Liens utiles</legend>
       <div class="form-grid">{{range $d.Links}}
         <label class="field"><span class="field-label">Nom</span><input name="link_label" value="{{print .Label}}" maxlength="30"></label>
