@@ -208,6 +208,18 @@ func (s *extensions) ProposalByID(_ context.Context, id string) (store.Proposal,
 	return *p, nil
 }
 
+func (s *extensions) ProposedBackups(_ context.Context, ext, target, customer string) ([]string, error) {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	var out []string
+	for _, p := range s.asked {
+		if p.Extension == ext && p.Action == store.ProposeBackup && p.Target == target && p.Customer == customer && p.Backup != "" {
+			out = append(out, p.Backup)
+		}
+	}
+	return out, nil
+}
+
 func (s *extensions) NoteProposal(_ context.Context, id, backup, problem string) error {
 	s.extMu.Lock()
 	defer s.extMu.Unlock()

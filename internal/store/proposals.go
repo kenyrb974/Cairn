@@ -13,6 +13,10 @@ const (
 	ProposeRestart   = "server.restart"
 	ProposeBackup    = "server.backup"
 	ProposeJob       = "job.run" // a long work of the extension itself
+	// AllowRotate is not proposed: it lets ProposeBackup delete the oldest
+	// that the extension made, see Proposal.Keep. Off until an administrator
+	// puts it in Extension.Auto.
+	AllowRotate = "server.backup.rotate"
 )
 
 const (
@@ -54,8 +58,11 @@ type Proposal struct {
 	Auto bool `json:"auto,omitempty" bson:"auto,omitempty"`
 	// Of ProposeBackup: the one that was made, as its panel names it, or what
 	// prevented it (protocol.Problem...).
-	Backup    string     `json:"backup,omitempty" bson:"backup,omitempty"`
-	Problem   string     `json:"problem,omitempty" bson:"problem,omitempty"`
+	Backup  string `json:"backup,omitempty" bson:"backup,omitempty"`
+	Problem string `json:"problem,omitempty" bson:"problem,omitempty"`
+	// Keep: once made, only so many of those this extension made of this server
+	// for this customer stay. 0 deletes nothing.
+	Keep      int        `json:"keep,omitempty" bson:"keep,omitempty"`
 	DecidedAt *time.Time `json:"decided_at,omitempty" bson:"decided_at,omitempty"`
 	DecidedBy string     `json:"decided_by,omitempty" bson:"decided_by,omitempty"`
 }
@@ -108,4 +115,7 @@ type ProposalStore interface {
 	DecideProposal(ctx context.Context, id, state, by string, at time.Time) error
 	// NoteProposal keeps what a running ProposeBackup gave, before it is closed.
 	NoteProposal(ctx context.Context, id, backup, problem string) error
+	// ProposedBackups are the backups an extension had made of a server for a
+	// customer, "" for none, as Proposal.Backup.
+	ProposedBackups(ctx context.Context, ext, target, customer string) ([]string, error)
 }

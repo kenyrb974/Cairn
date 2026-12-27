@@ -238,6 +238,27 @@ func (s *Store) ProposalByID(ctx context.Context, id string) (store.Proposal, er
 	return p, err
 }
 
+func (s *Store) ProposedBackups(ctx context.Context, ext, target, customer string) ([]string, error) {
+	q := bson.D{{Key: "extension", Value: ext}, {Key: "action", Value: store.ProposeBackup}, {Key: "target", Value: target}, {Key: "backup", Value: bson.D{{Key: "$gt", Value: ""}}},
+		{Key: "customer", Value: customer}}
+	if customer == "" {
+		q[len(q)-1].Value = nil // it is left out then
+	}
+	cur, err := s.proposals().Find(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	var list []store.Proposal
+	if err := cur.All(ctx, &list); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, p := range list {
+		out = append(out, p.Backup)
+	}
+	return out, nil
+}
+
 func (s *Store) NoteProposal(ctx context.Context, id, backup, problem string) error {
 	res, err := s.proposals().UpdateOne(ctx, byID(id), bson.D{{Key: "$set", Value: bson.D{{Key: "backup", Value: backup}, {Key: "problem", Value: problem}}}})
 	if err == nil && res.MatchedCount == 0 {

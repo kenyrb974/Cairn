@@ -713,6 +713,15 @@ c.Propose(ctx, protocol.ProposeParams{Action: protocol.ActionBackup, Customer: r
 Il faut `portal:form`, pas `inventory:infra`. Les contrôles sont ceux du formulaire : le service doit être à ce client, et le serveur à lui seul.
 Au-delà du nombre par heure, la demande attend une personne : étale ce que tu lances.
 
+**Garder un nombre de sauvegardes** : avec `Keep: 7`, Cairn supprime ensuite les plus anciennes que ton extension a fait faire pour ce serveur et ce client,
+et en laisse sept, la nouvelle comprise. C'est définitif, donc rien ne se supprime tant qu'un administrateur n'a pas coché cette permission dans la page de
+l'extension : `Proposal.Keep` vaut alors 0. Quand le panel n'a plus de place, la plus ancienne part avant, si le nombre est déjà atteint.
+
+- Jamais supprimées : celles que quelqu'un d'autre a faites, celles qui sont protégées, et la dernière réussie du serveur.
+- Cairn retient pendant 90 jours lesquelles sont à toi. Une plus ancienne reste, et compte dans la limite du panel.
+- Dis-le à ton client avant qu'il programme, et montre-lui comment protéger une sauvegarde.
+- Pterodactyl et Pelican seulement : pour les autres systèmes, la sauvegarde se fait et rien n'est supprimé.
+
 ## Suivre les transferts
 
 Avec `transfers:read`, `c.Transfers(ctx)` donne les 200 derniers [transferts de serveurs](TRANSFERTS.md) et les 200 dernières demandes des clients, les plus récents d'abord :
@@ -728,6 +737,7 @@ for _, t := range all.Transfers {
 
 - `State` : `waiting`, `copying`, `stopped`, `ready`, `returning`, `kept` ou `returned`. `ready` veut dire copié et vérifié : une personne doit encore garder la copie ou revenir en arrière. `stopped` : une personne doit regarder.
 - `Step` est l'étape en cours, ou celle qui a échoué. `Done` et `Total` ne valent que pour elle : des mégaoctets pour `copy`, des lignes pour `databases` et `postgres`. D'autres étapes peuvent apparaître. `Remaining` est une estimation, 0 quand Cairn ne sait pas.
+- `PortalService` est le même service que `Service`, sous l'identifiant que reçoivent les pages du client (`PortalService.ID`) : compare-le à ce que ta page a enregistré.
 - `Request` relie un transfert à la demande du client, dans `Requests`.
 - `Server` n'est rempli qu'avec `inventory:infra`. `Service` et `Customer` ne le sont qu'avec `inventory:customers`. `Service` reste vide si le lien avec le serveur n'est pas sûr.
 - Jamais donnés : l'adresse de l'ancien hébergeur, une clé, le nom d'une base, un message d'erreur, ou qui a lancé la copie.

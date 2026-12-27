@@ -363,4 +363,16 @@ func TestProposedBackup(t *testing.T) {
 	if len(p.snaps) != 2 {
 		t.Errorf("%d backups, want 2", len(p.snaps))
 	}
+
+	// Rotation: b1 made one, the client another.
+	p.snaps["client"] = map[string]string{}
+	out, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeBackup, Target: server, Auto: true, Keep: 1})
+	_, old := p.snaps[got.Backup]
+	_, client := p.snaps["client"]
+	if err != nil || old || !client || len(p.snaps) != 3 || !strings.Contains(out.Note, "Anciennes supprimées : 1") {
+		t.Errorf("rotation: %+v, %v, %v", out, err, p.snaps)
+	}
+	if _, err := s.actFor(t.Context(), store.Proposal{Extension: "org.b.x", Action: store.ProposeBackup, Target: server, Auto: true, Keep: 1}); err != nil || len(p.snaps) != 4 {
+		t.Errorf("another extension deleted: %v, %v", err, p.snaps)
+	}
 }

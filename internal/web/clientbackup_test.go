@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +30,16 @@ func (o backupOperator) Adapter(string) (any, bool) { return o.p, true }
 
 func (x *movePlace) SnapshotURL(_ context.Context, id string) (string, error) {
 	return "https://node.example.net/download?token=secret-" + id, nil
+}
+
+func (x *movePlace) Snapshots(context.Context) (out []core.Snapshot, _ error) {
+	x.p.mu.Lock()
+	defer x.p.mu.Unlock()
+	for id := range x.p.snaps {
+		n, _ := strconv.Atoi(id[strings.LastIndex(id, "-")+1:])
+		out = append(out, core.Snapshot{ID: id, At: time.Unix(int64(n), 0), Good: true, Locked: x.p.locked[id]})
+	}
+	return out, nil
 }
 
 func (x *movePlace) SetSnapshotLock(_ context.Context, id string, locked bool) error {

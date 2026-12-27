@@ -20,6 +20,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/extension/sandbox"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
@@ -391,9 +392,9 @@ func TestTransfersAreRead(t *testing.T) {
 		perms      []string
 		want, hide []string
 	}{
-		{nil, []string{`"state":"copying"`, `"remaining":540`, `"state":"waiting"`}, []string{"pterodactyl:", "clientxcms:"}},
-		{[]string{PermInfra}, []string{"pterodactyl:panel:11"}, []string{"clientxcms:"}},
-		{[]string{PermCustomers}, []string{"clientxcms:facturation:101", "clientxcms:facturation:2"}, []string{"pterodactyl:"}},
+		{nil, []string{`"state":"copying"`, `"remaining":540`, `"state":"waiting"`}, []string{"pterodactyl:", "clientxcms:", "portal_service"}},
+		{[]string{PermInfra}, []string{"pterodactyl:panel:11"}, []string{"clientxcms:", "portal_service"}},
+		{[]string{PermCustomers}, []string{"clientxcms:facturation:101", "clientxcms:facturation:2", `"portal_service":"` + tenant.ID("clientxcms:facturation:101") + `"`}, []string{"pterodactyl:"}},
 	} {
 		b := newBench(t, fast)
 		b.running("", perms(append(c.perms, PermTransfers)...))

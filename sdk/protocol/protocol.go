@@ -180,13 +180,16 @@ type Jobs struct {
 // Transfer is the copy of a server Cairn makes, as an extension may know it:
 // no address of the other host, no error of a panel, nobody of the team.
 type Transfer struct {
-	ID        string    `json:"id"`
-	Request   string    `json:"request,omitempty"`  // the TransferRequest.ID it answers
-	Server    string    `json:"server,omitempty"`   // Server.Ref that receives the copy; needs inventory:infra
-	Service   string    `json:"service,omitempty"`  // Service.Ref this server is surely linked to; needs inventory:customers
-	External  bool      `json:"external,omitempty"` // it comes from another host
-	State     string    `json:"state"`
-	CreatedAt time.Time `json:"created_at"`
+	ID      string `json:"id"`
+	Request string `json:"request,omitempty"` // the TransferRequest.ID it answers
+	Server  string `json:"server,omitempty"`  // Server.Ref that receives the copy; needs inventory:infra
+	Service string `json:"service,omitempty"` // Service.Ref this server is surely linked to; needs inventory:customers
+	// PortalService is the PortalService.ID of Service, as the pages of its
+	// customer know it.
+	PortalService string    `json:"portal_service,omitempty"`
+	External      bool      `json:"external,omitempty"` // it comes from another host
+	State         string    `json:"state"`
+	CreatedAt     time.Time `json:"created_at"`
 	// StartAt: a person chose to start it later.
 	StartAt *time.Time `json:"start_at,omitempty"`
 	// Step is what is being done, or what it stopped at: install, check,
@@ -228,12 +231,13 @@ type TransferReport struct {
 // accepted, done, failed, refused, cancelled or expired. Its customer and
 // service need inventory:customers.
 type TransferRequest struct {
-	ID        string    `json:"id"`
-	Customer  string    `json:"customer,omitempty"` // Customer.Ref
-	Service   string    `json:"service,omitempty"`  // Service.Ref
-	Backup    bool      `json:"backup,omitempty"`   // of a backup of theirs, to put back
-	State     string    `json:"state"`
-	CreatedAt time.Time `json:"created_at"`
+	ID            string    `json:"id"`
+	Customer      string    `json:"customer,omitempty"`       // Customer.Ref
+	Service       string    `json:"service,omitempty"`        // Service.Ref
+	PortalService string    `json:"portal_service,omitempty"` // its PortalService.ID
+	Backup        bool      `json:"backup,omitempty"`         // of a backup of theirs, to put back
+	State         string    `json:"state"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 type Transfers struct {
@@ -1080,6 +1084,12 @@ type ProposeParams struct {
 	// asks for one of them, as PortalForm would: Target is then
 	// PortalService.ID. For what a customer planned and is due now.
 	Customer string `json:"customer,omitempty"`
+	// Keep, for ActionBackup: how many of the backups your extension had made
+	// of this server for this customer may stay, the new one included, 100 at
+	// most. The oldest are deleted for good, never one that is protected, made
+	// by someone else, or the last good one. Only once an administrator allowed
+	// it: Proposal.Keep says so.
+	Keep int `json:"keep,omitempty"`
 	// For ActionJob only, see JobStartParams. The person sees Args.
 	Key  string          `json:"key,omitempty"`
 	Args json.RawMessage `json:"args,omitempty"`
@@ -1103,6 +1113,8 @@ type Proposal struct {
 	// Problem is one of those below, or empty when there is no simple reason.
 	Backup  string `json:"backup,omitempty"`
 	Problem string `json:"problem,omitempty"`
+	// Keep is the one asked for, 0 when nothing will be deleted.
+	Keep int `json:"keep,omitempty"`
 }
 
 // Why a backup was not made. Nothing was done.

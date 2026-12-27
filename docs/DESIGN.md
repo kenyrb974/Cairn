@@ -551,6 +551,11 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   Le programme lancé pour un client n'y a pas droit : c'est le programme principal qui choisit ce qu'il lui donne. Écartés : lancer ou garder un transfert depuis une extension, dont la confirmation reste sur la page de Cairn, et un événement à chaque pas, qui remplirait la file pour une valeur déjà fausse à l'arrivée.
 - **D138. Polices d'une distribution** (27/12/2026) : complète D20. Une distribution apporte ses polices, par rôle (titres, texte, chasse fixe) et non par nom : la feuille de style ne connaît que des rôles, donc aucune page ne change.
   Elles ne se déposent pas dans la console : la licence d'une police se vérifie une fois, par la personne qui prépare la distribution. Les fichiers sont servis par Cairn, comme les siens : aucun service de polices n'apprend qui visite une page.
+- **D139. Suppression des anciennes sauvegardes d'une extension** (27/12/2026) : complète D132. `Keep` ne vaut que pour les sauvegardes que cette extension a
+  fait faire, pour le même serveur et le même client, d'après les demandes enregistrées et non d'après leur nom, que n'importe qui peut choisir. Une
+  permission à part, décochée au départ, relue au moment d'agir. La liste est relue sur le panel dans la même réservation ; une sauvegarde protégée et la
+  dernière réussie ne partent jamais. La nouvelle est faite avant, sauf si le panel est plein. Chaque suppression est dans le journal. Écartée : l'option du
+  panel qui remplace la plus ancienne quand il est plein, car elle prend aussi celles du client.
 
 Notes techniques sur les adaptateurs :
 

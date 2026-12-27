@@ -281,3 +281,57 @@ func TestPlannedBackups(t *testing.T) {
 		t.Errorf("acted: %+v", acted)
 	}
 }
+
+// Deleting old backups takes a word of its own from an administrator, looked
+// at when asked and again when done.
+func TestRotationIsAllowedApart(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	b.customers()
+	acted := make(chan store.Proposal, 9)
+	b.sup.Act = func(_ context.Context, p store.Proposal) (Outcome, error) {
+		acted <- p
+		return Outcome{State: store.ProposalDone, Backup: "b"}, nil
+	}
+	id := b.running("", perms(PermPropose, PermInfra), withJobs)
+	ask := func(server, more string) string {
+		return b.ask(id, "call", `actions.propose {"action":"server.backup","target":"pterodactyl:eu:`+server+`","reason":"r"`+more+`}`)
+	}
+	for _, more := range []string{`,"keep":-1`, `,"keep":101`} {
+		if got := ask("1", more); !strings.Contains(got, "-32602") {
+			t.Errorf("%s: %s", more, got)
+		}
+	}
+	allow := func(actions ...string) {
+		if err := b.a.SetAuto(t.Context(), "keny", id, actions, 10); err != nil {
+			t.Fatal(err)
+		}
+	}
+	allow(store.ProposeBackup)
+	if got := ask("1", `,"keep":2`); !strings.Contains(got, `"state":"running"`) || strings.Contains(got, `"keep"`) {
+		t.Errorf("not allowed: %s", got)
+	}
+	if p := <-acted; p.Keep != 0 {
+		t.Errorf("not allowed, yet %+v", p)
+	}
+	allow(store.ProposeBackup, store.AllowRotate)
+	if got := ask("2", `,"keep":2`); !strings.Contains(got, `"keep":2`) {
+		t.Errorf("allowed: %s", got)
+	}
+	if p := <-acted; p.Keep != 2 {
+		t.Errorf("allowed: %+v", p)
+	}
+	// Taken back while a person decides.
+	allow()
+	if err := b.st.AddProposal(t.Context(), store.Proposal{ID: "late", Extension: id, Action: store.ProposeBackup, Target: "pterodactyl:eu:1", Keep: 2, State: store.ProposalOpen, CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := b.st.ProposalByID(t.Context(), "late")
+	if err := b.sup.StartBackup(t.Context(), p, "keny"); err != nil {
+		t.Fatal(err)
+	}
+	if p := <-acted; p.Keep != 0 {
+		t.Errorf("taken back, yet %+v", p)
+	}
+}
