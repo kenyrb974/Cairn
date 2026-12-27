@@ -79,6 +79,7 @@ type BillStore interface {
 	DeleteSkip(ctx context.Context, key string) error
 	Skips(ctx context.Context) ([]Skip, error)
 	SaveReceivables(ctx context.Context, r Receivables) error // replaces the source's
+	DeleteReceivables(ctx context.Context, source string) error
 	Receivables(ctx context.Context) ([]Receivables, error)
 }
 

@@ -2,6 +2,7 @@ package finance
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"time"
 )
@@ -67,6 +68,23 @@ func SyncUnpaid(ctx context.Context, st BillStore, sources []PaymentSource, now 
 		}
 	}
 	return errs
+}
+
+// ForgetGone drops what was read from a source that is no longer there: its
+// invoices would stay to be paid for ever. sources must be all of them.
+func ForgetGone(ctx context.Context, st BillStore, sources []PaymentSource) error {
+	list, err := st.Receivables(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range list {
+		if !slices.ContainsFunc(sources, func(s PaymentSource) bool { return s.Name() == r.Source }) {
+			if err := st.DeleteReceivables(ctx, r.Source); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Debt is one expected payment of a customer.

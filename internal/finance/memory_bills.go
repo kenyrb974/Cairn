@@ -70,6 +70,13 @@ func (m *MemoryBills) SaveReceivables(_ context.Context, r Receivables) error {
 	return nil
 }
 
+func (m *MemoryBills) DeleteReceivables(_ context.Context, source string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.recv = slices.DeleteFunc(m.recv, func(x Receivables) bool { return x.Source == source })
+	return nil
+}
+
 func (m *MemoryBills) Receivables(context.Context) ([]Receivables, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

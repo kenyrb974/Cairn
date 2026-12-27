@@ -125,6 +125,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `inventory:provide-billing` | `Collect` : ajouter les clients et les services d'une facturation, voir [plus bas](#apporter-une-facturation) |
 | `inventory:link` | relier ces services aux serveurs des panels de Cairn |
 | `services:suspend` | `Connector.Suspend`, `Unsuspend`, `Service` : suspendre un service ajouté, quand Cairn le demande |
+| `payments:provide` | `Connector.Invoices` : donner les factures et les paiements de cette facturation, voir [plus bas](#donner-les-factures-et-les-paiements). Demande `inventory:provide-billing` |
 | `domains:write` | `Connector.SetRecord` : changer où mène un enregistrement ajouté, quand Cairn le demande, voir [plus bas](#changer-un-enregistrement-dns) |
 | `inventory:provide-usage` | `Connector.Usage` : mesurer les serveurs et les machines ajoutés, voir [plus bas](#agir-sur-les-serveurs-apportés) |
 | `servers:restart` | `Connector.Restart` : redémarrer un serveur ajouté, quand Cairn le demande |
@@ -147,7 +148,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `api:serve` | répondre sous `/api/v1/extensions/<id>/data/` |
 | `network:api.exemple.org` | `Fetch` en HTTPS vers ce nom, s'il mène à une adresse publique |
 
-Il n'y en a pas d'autres. Rien ne donne accès à la comptabilité, aux comptes ni aux jetons, et aucune ne fait agir une extension sur les systèmes que Cairn connaît. Elle n'agit que sur les serveurs qu'elle apporte elle-même, et seulement quand Cairn le lui demande.
+Il n'y en a pas d'autres. Aucune ne laisse lire la comptabilité, les comptes ni les jetons, et aucune ne fait agir une extension sur les systèmes que Cairn connaît. Elle n'agit que sur les serveurs qu'elle apporte elle-même, et seulement quand Cairn le lui demande.
 Une personne ne voit la page d'une extension que si son rôle permet déjà de lire les mêmes domaines.
 
 Un refus est une erreur ordinaire : `sdk.Code(err) == protocol.CodeForbidden`.
@@ -363,7 +364,7 @@ Collect: func(ctx context.Context, c *sdk.Cairn) (*protocol.Collected, error) {
 - Un administrateur relie lui-même ces serveurs à un service. Cairn ne les suspend pas. Il ne les redémarre et ne les sauvegarde que par ton [connecteur](#agir-sur-les-serveurs-apportés).
 - Sans nouvelle liste depuis 30 min, la source passe en erreur.
 - Envoyer une partie sans sa permission fait refuser toute la liste. Chaque partie est une source à part : `<id>`, `<id>/backups`, `<id>/domains`, `<id>/billing`.
-- Les paiements et les factures ne passent pas par là : il faut un adaptateur dans Cairn.
+- Les paiements et les factures ne passent pas par `Collect` : voir [plus bas](#donner-les-factures-et-les-paiements).
 
 Pour les sauvegardes et les domaines :
 
@@ -404,6 +405,27 @@ Connector: sdk.Connector{
 ```
 
 Cairn donne l'ordre une fois, relit `Service`, puis vérifie le serveur. `sdk.Refused("raison")` veut dire que rien n'a été fait.
+
+### Donner les factures et les paiements
+
+Avec `payments:provide` en plus, Cairn te demande tes factures chaque fois qu'il lit la facturation (bouton « Importer », tâche `finance_sync`) :
+
+```go
+Invoices: func(ctx context.Context, c *sdk.Cairn, p protocol.InvoicesParams) (*protocol.Invoices, error) {
+	/* p.Status : protocol.InvoicesPaid (payées et remboursées) ou InvoicesOpen (à payer) ; p.Page commence à 1 */
+	return &protocol.Invoices{Invoices: []protocol.Invoice{{ID: "42", Reference: "F-2026-42", CustomerID: "7", Services: []string{"10"},
+		AmountCents: 1250, Currency: "EUR", Status: "paid", PaidAt: at, Method: "Carte"}}, More: false}, nil
+},
+```
+
+- Une facture payée s'inscrit une seule fois dans le livre des recettes, sous son `ID`, et n'y change plus : le livre ne s'efface pas. Garde les mêmes `ID` pour toujours. Un `ID` qui change inscrit le paiement une deuxième fois.
+- `refunded` veut dire remboursée en entier, avec `RefundedAt` : Cairn inscrit la recette puis son remboursement. Un remboursement partiel se note à la main dans Cairn.
+- Pour une facture à payer (`open`), `AmountCents` est ce qui reste à payer. Laisse de côté les brouillons et les factures annulées.
+- `CustomerID` et `Services` reprennent les `ID` de `Collect`. Un ancien client peut ne plus y être : donne alors son nom dans `Customer`.
+- En euros seulement. Une seule facture fausse (autre monnaie, date absente ou future, `ID` en double) fait refuser toute la lecture : rien n'est inscrit.
+- 20 000 factures payées et autant à payer, une minute par page, 1 Mo par message : rends plusieurs pages, toujours dans le même ordre. Une facture ajoutée pendant la lecture ne doit pas en décaler une autre.
+- Seul `cairn web` lance les extensions : `cairn finance sync` ne lit pas ces factures.
+- N'apporte pas une facturation que Cairn lit déjà (ClientXCMS, WHMCS) : ses paiements seraient comptés deux fois.
 
 ### Changer un enregistrement DNS
 

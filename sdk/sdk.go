@@ -122,6 +122,11 @@ type Connector struct {
 	Service   func(ctx context.Context, c *Cairn, service string) (status string, err error)
 	Suspend   func(ctx context.Context, c *Cairn, service string) error
 	Unsuspend func(ctx context.Context, c *Cairn, service string) error
+
+	// Invoices gives one page of the invoices of the billing system, with
+	// payments:provide. Cairn asks for the paid ones, then for those to pay,
+	// each time it reads the billing. Return an error rather than a part.
+	Invoices func(ctx context.Context, c *Cairn, p protocol.InvoicesParams) (*protocol.Invoices, error)
 }
 
 // Refused is the error of an order that was refused before anything was done.
@@ -143,6 +148,19 @@ func (k *Connector) dispatch(ctx context.Context, c *Cairn, m *protocol.Message)
 			return nil, unknown
 		}
 		return struct{}{}, k.SetRecord(ctx, c, p)
+	case protocol.MethodInvoices:
+		var p protocol.InvoicesParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, err
+		}
+		if k.Invoices == nil {
+			return nil, unknown
+		}
+		got, err := k.Invoices(ctx, c, p)
+		if got == nil && err == nil {
+			err = errors.New("Invoices returned nothing")
+		}
+		return got, err
 	case protocol.MethodService, protocol.MethodSuspend, protocol.MethodUnsuspend:
 		var p protocol.ServiceParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {
@@ -395,7 +413,7 @@ func (e *Extension) dispatch(ctx context.Context, c *Cairn, m *protocol.Message,
 		return got, err
 	case protocol.MethodState, protocol.MethodRestart, protocol.MethodBackupMake, protocol.MethodBackupBack, protocol.MethodBackupLink, protocol.MethodBackupDelete,
 		protocol.MethodFilesOpen, protocol.MethodFilesRead, protocol.MethodFilesReceive, protocol.MethodFilesWrite, protocol.MethodFilesDone, protocol.MethodFilesClose, protocol.MethodUsage,
-		protocol.MethodRecordSet, protocol.MethodService, protocol.MethodSuspend, protocol.MethodUnsuspend:
+		protocol.MethodRecordSet, protocol.MethodService, protocol.MethodSuspend, protocol.MethodUnsuspend, protocol.MethodInvoices:
 		return e.Connector.dispatch(ctx, c, m)
 	case protocol.MethodWebhook:
 		var p protocol.WebhookParams

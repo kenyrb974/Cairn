@@ -32,6 +32,10 @@ Dans la console, l'import se fait en arrière-plan : la page **Opérations** mon
 L'import depuis la facturation est idempotent : une facture déjà inscrite (même source, même
 numéro) n'est jamais réinscrite.
 
+Une [extension](EXTENSION-SDK.md#donner-les-factures-et-les-paiements) peut aussi apporter les factures d'un autre logiciel, si tu lui donnes
+`payments:provide`. Elles suivent le même chemin : livre, impayés, prévisions, contrôles. Seul `cairn web` les lit, pas `cairn finance sync`.
+Quand une facturation est retirée, ses factures à payer quittent la liste à la lecture suivante ; ce qui est dans le livre y reste.
+
 ## 3. Calculs
 
 Tous les taux sont dans `finance.json`, avec des valeurs par défaut 2026 tirées de
@@ -158,7 +162,7 @@ trois derniers mois terminés.
 ## 8. Factures et remboursements
 
 **Comptabilité › Factures** réunit les factures payées (livre des recettes) et celles à payer (dernière lecture de la facturation).
-Cairn n'en crée pas : ClientXCMS et WHMCS le font déjà, à la main aussi, avec une seule numérotation.
+Cairn n'en crée pas : ta facturation le fait déjà, à la main aussi, avec une seule numérotation.
 API : `GET /api/v1/finance/invoices`.
 
 **Rembourser**, à côté d'une recette ou d'une facture payée, note un remboursement partiel ou total déjà fait ailleurs. C'est une recette

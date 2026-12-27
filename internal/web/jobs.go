@@ -74,9 +74,9 @@ func (s *Server) planImport(ctx context.Context, j store.Job) ([]jobs.Step, erro
 	if s.Operator == nil {
 		return nil, errNoOperator
 	}
-	sources := s.Operator.PaymentSources()
+	sources := s.paymentSources(ctx)
 	if len(sources) == 0 {
-		return nil, errors.New("aucune source de facturation (ClientXCMS, WHMCS) dans la configuration")
+		return nil, errors.New("aucune source de facturation : relie ClientXCMS ou WHMCS, ou une extension qui apporte ses factures")
 	}
 	set, err := s.settings()
 	if err != nil {

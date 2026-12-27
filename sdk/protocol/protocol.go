@@ -102,6 +102,7 @@ const (
 	MethodService   = "service.state"     // ServiceParams -> ServiceState; this and the next ones need services:suspend
 	MethodSuspend   = "service.suspend"   // ServiceParams
 	MethodUnsuspend = "service.unsuspend" // ServiceParams
+	MethodInvoices  = "billing.invoices"  // InvoicesParams -> Invoices; needs payments:provide
 )
 
 // Methods the extension calls on Cairn.
@@ -683,6 +684,42 @@ type ServiceParams struct {
 // ServiceState is what the billing system says now, never a remembered answer.
 type ServiceState struct {
 	Status string `json:"status"` // as CollectedService.Status
+}
+
+// InvoicesParams asks for one page of the invoices, always in the same order.
+type InvoicesParams struct {
+	Status string `json:"status"` // InvoicesPaid or InvoicesOpen
+	Page   int    `json:"page"`   // 1 for the first
+}
+
+// What Cairn asks for: refunded invoices come with the paid ones.
+const (
+	InvoicesPaid = "paid"
+	InvoicesOpen = "open"
+)
+
+type Invoices struct {
+	Invoices []Invoice `json:"invoices"`
+	More     bool      `json:"more,omitempty"` // another page follows
+}
+
+// Invoice of the billing system. A paid one is written once in the receipts
+// book of Cairn, under its ID, and never changes there: keep the same IDs for
+// ever, and leave drafts and cancelled invoices out.
+type Invoice struct {
+	ID         string `json:"id"`                  // may not end with -refund
+	Reference  string `json:"reference,omitempty"` // the number the customer sees; ID when absent
+	CustomerID string `json:"customer_id"`         // CollectedCustomer.ID
+	Customer   string `json:"customer,omitempty"`  // name, when Collect no longer lists this customer
+	// Services paid, by CollectedService.ID. They may be gone since.
+	Services    []string  `json:"services,omitempty"`
+	AmountCents int64     `json:"amount_cents"` // paid, or left to pay
+	Currency    string    `json:"currency"`     // EUR, the only one Cairn counts in
+	Status      string    `json:"status"`       // open, paid, refunded (in full)
+	DueAt       time.Time `json:"due_at,omitzero"`
+	PaidAt      time.Time `json:"paid_at,omitzero"`     // paid and refunded
+	RefundedAt  time.Time `json:"refunded_at,omitzero"` // refunded
+	Method      string    `json:"method,omitempty"`     // card, transfer...
 }
 
 // RecordParams changes where a record leads, and nothing else of it.

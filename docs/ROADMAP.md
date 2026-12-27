@@ -27,6 +27,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 7 duodecies | Trésorerie et contrôles de facturation | Solde attendu mois par mois, version prudente, incohérences entre services, factures et paiements ([FINANCE.md](FINANCE.md)) | Aucune somme inventée : ce qui n'est pas connu est annoncé | Testé |
 | 7 terdecies | Résiliations et simulation des prix | Quand, comment et dans quelles offres les services s'arrêtent ; essai d'un prix ou d'une promotion sur une offre ([FINANCE.md](FINANCE.md)) | Rien d'enregistré, réaction des clients jamais devinée | Testé |
 | 7 quaterdecies | Rentabilité par machine et besoins en matériel | Revenu, coût et clients à ajouter par machine ([FINANCE.md](FINANCE.md)) ; date où la place manque et machines à commander ([PERFORMANCES.md](PERFORMANCES.md)) | Rythme mesuré, jamais supposé | Testé |
+| 7 quindecies | Factures et paiements d'une extension | Livre, impayés, prévisions et contrôles, comme ClientXCMS et WHMCS ([EXTENSION-SDK.md](EXTENSION-SDK.md#donner-les-factures-et-les-paiements)) | Une seule facture fausse, et rien n'est inscrit | Testé (facturation simulée) |
 | 8 | B3. Sauvegarde de Cairn | Archive chiffrée (base, clés, fichiers, extensions), page de la console, tâche de nuit, restauration en ligne de commande ([RESTORE.md](RESTORE.md)) | Une restauration complète testée | Testé |
 | 8 bis | Assistant IA | Explication d'une panne ou d'un journal, en lecture seule, texte masqué et relu avant l'envoi ([ASSISTANT.md](ASSISTANT.md)) | Rien ne part sans confirmation ; essai sur un vrai modèle | Testé (fournisseur simulé) |
 | 9 | F1. Supervision | Métriques Prometheus, historique, seuils | | À faire |
@@ -94,8 +95,8 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 
 ## Extensions : prévu plus tard
 
-- Fichiers de traduction, factures et paiements apportés par une extension, bases de données et réglages dans la copie d'un serveur d'extension, fournisseurs d'identité.
-- Connecteur apporté par une extension (serveurs, machines, domaines, sauvegardes, mesures, redémarrage, clients, services, suspension, changement DNS) : fait. Suspension essayée sur un vrai Pterodactyl avec une facturation inventée ; changement DNS testé seulement avec un DNS simulé. Copie d'un serveur vers un vrai Pterodactyl et l'inverse : essayée avec une extension d'essai. Mesures et redémarrage essayés sur un vrai Docker ; sauvegardes testées seulement avec un système simulé.
+- Fichiers de traduction, bases de données et réglages dans la copie d'un serveur d'extension, fournisseurs d'identité.
+- Connecteur apporté par une extension (serveurs, machines, domaines, sauvegardes, mesures, redémarrage, clients, services, factures et paiements, suspension, changement DNS) : fait. Suspension essayée sur un vrai Pterodactyl avec une facturation inventée ; factures et paiements testés seulement avec une facturation simulée ; changement DNS testé seulement avec un DNS simulé. Copie d'un serveur vers un vrai Pterodactyl et l'inverse : essayée avec une extension d'essai. Mesures et redémarrage essayés sur un vrai Docker ; sauvegardes testées seulement avec un système simulé.
 - Actions directes sur les systèmes que Cairn connaît déjà : aucune permission ne le permet, une extension passe par une demande.
 - Essai sur un vrai poste Windows : seuls les tests automatiques y ont tourné.
 
