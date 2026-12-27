@@ -1,5 +1,6 @@
 {{define "content"}}{{$s := .Data}}
-<section class="card">
+{{range $s.Incidents}}{{if .Open}}<div class="banner banner-{{.Tone}}" role="status">{{icon "alert"}}<div><a href="/incidents#{{.ID}}">{{.Title}}</a> {{template "incidentState" .}}{{with .Last}}<span class="sub prose">{{.Body}}</span>{{end}}</div></div>
+{{end}}{{end}}<section class="card">
   <dl class="facts">
     <div><dt>{{t "État"}}</dt><dd>{{template "status" $s.Status}}</dd></div>
     <div><dt>{{t "Échéance"}}</dt><dd>{{if $s.Due.IsZero}}{{t "Aucune"}}{{else}}{{date $s.Due}}{{end}}</dd></div>

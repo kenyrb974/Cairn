@@ -34,6 +34,7 @@ type serviceData struct {
 	Import      bool // a server can be asked for here
 	Restart     *actionState
 	Usage       bool // measures of its server
+	Incidents   []incidentRow
 }
 
 func (s *Server) service(w http.ResponseWriter, r *http.Request, v *visit) {
@@ -44,8 +45,13 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request, v *visit) {
 			if v.access.Can(tenant.SecStatistics) {
 				_, measured = s.usageOf(r.Context(), v.access.Customer, v.view)[sv.ID]
 			}
+			incidents, err := s.incidentsOf(r.Context(), v, sv.ID)
+			if err != nil {
+				s.fail(w, r, v.set, err)
+				return
+			}
 			s.render(w, r, http.StatusOK, "service", v, page{Title: sv.Name, Literal: true, Nav: "services",
-				Data: serviceData{sv, v.access.Can(tenant.SecBackups), v.access.Can(tenant.SecProtections), v.set.Requests && v.access.Owner, s.restartOf(r.Context(), v.set, v.access, sv), measured}})
+				Data: serviceData{sv, v.access.Can(tenant.SecBackups), v.access.Can(tenant.SecProtections), v.set.Requests && v.access.Owner, s.restartOf(r.Context(), v.set, v.access, sv), measured, incidents}})
 			return
 		}
 	}
@@ -133,6 +139,8 @@ type notice struct {
 	At   time.Time // zero: nobody knows since when
 	URL  string
 	Read bool
+	// Services an incident or a maintenance reaches, when the hoster says so.
+	Services []tenant.Service
 }
 
 const (
@@ -146,7 +154,8 @@ const (
 func (s *Server) notices(ctx context.Context, v *visit) ([]notice, error) {
 	out := serviceNotices(v.list(), v.access.Rights, s.Now())
 	out = append(out, alarmNotices(v)...)
-	published, err := s.published(ctx)
+	out = append(out, s.ticketNotices(ctx, v)...)
+	published, err := s.published(ctx, v)
 	out = append(out, published...)
 	if err == nil {
 		var given []notice
@@ -207,7 +216,7 @@ func serviceNotices(list []tenant.Service, rights tenant.Rights, now time.Time) 
 
 // published are the notices of the status page, once the hoster has made
 // both public.
-func (s *Server) published(ctx context.Context) ([]notice, error) {
+func (s *Server) published(ctx context.Context, v *visit) ([]notice, error) {
 	p, err := s.Store.StatusPage(ctx)
 	if err != nil || !p.Public {
 		return nil, err
@@ -238,10 +247,18 @@ func (s *Server) published(ctx context.Context) ([]notice, error) {
 		default:
 			o.Tone = "info"
 		}
+		if o.Services = hitBy(v, n); len(o.Services) > 0 {
+			o.URL = incidentsPath + "#" + n.ID
+		}
 		o.Key = "notice:" + n.ID + ":" + strconv.Itoa(len(n.Updates))
 		out = append(out, o)
 	}
 	return out, nil
+}
+
+type notificationsData struct {
+	List []notice
+	Mail bool // e-mails can be asked for
 }
 
 func (s *Server) notifications(w http.ResponseWriter, r *http.Request, v *visit) {
@@ -250,7 +267,8 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request, v *visit)
 		s.fail(w, r, v.set, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, "notifications", v, page{Title: "Mes notifications", Desc: "Ce qui demande votre attention, et nos annonces.", Nav: "notifications", Data: list})
+	s.render(w, r, http.StatusOK, "notifications", v, page{Title: "Mes notifications", Desc: "Ce qui demande votre attention, et nos annonces.", Nav: "notifications",
+		Data: notificationsData{list, s.mails(v.set)}})
 }
 
 func (s *Server) markRead(w http.ResponseWriter, r *http.Request, v *visit) {
@@ -310,6 +328,7 @@ type membersData struct {
 	Sections [][2]string // key, label
 	Error    msg
 	Email    string
+	Closed   bool // the hoster stopped the invitations
 }
 
 // sectionChoices is what an owner can give: to act only where the hoster
@@ -351,7 +370,7 @@ func (s *Server) showMembers(w http.ResponseWriter, r *http.Request, code int, v
 		}
 		return m
 	}
-	d := membersData{Services: v.list(), Sections: sectionChoices(v.set, v.access.Rights), Email: r.PostFormValue("email")}
+	d := membersData{Services: v.list(), Sections: sectionChoices(v.set, v.access.Rights), Email: r.PostFormValue("email"), Closed: v.set.NoMembers}
 	if problem != nil {
 		d.Error = m(problem.Error())
 	}
@@ -369,18 +388,19 @@ func (s *Server) showMembers(w http.ResponseWriter, r *http.Request, code int, v
 }
 
 func (s *Server) invite(w http.ResponseWriter, r *http.Request, v *visit) {
+	if v.set.NoMembers {
+		s.after(w, r, v, "", msg{}, store.ErrNotFound)
+		return
+	}
 	if v.view == nil {
 		s.showMembers(w, r, http.StatusConflict, v, errors.New("Vos services ne sont pas lisibles en ce moment : réessayez plus tard"))
 		return
 	}
 	now := s.Now()
-	rights := tenant.Rights{AllServices: r.PostFormValue("scope") == "all", Sections: r.PostForm["section"]}
-	var ok bool
-	if !rights.AllServices {
-		if rights.Services, ok = v.view.ServiceRefs(r.PostForm["service"]); !ok {
-			s.showMembers(w, r, http.StatusUnprocessableEntity, v, errors.New("Services : choix inconnu"))
-			return
-		}
+	rights, err := rightsForm(r, v)
+	if err != nil {
+		s.showMembers(w, r, http.StatusUnprocessableEntity, v, err)
+		return
 	}
 	secret, i, err := tenant.NewInvite(r.PostFormValue("email"), v.access.Customer, rights, v.access.ID, "client:"+v.acc.ID, now)
 	if err == nil {
@@ -425,6 +445,18 @@ func accessUntil(days string, now time.Time) (*time.Time, error) {
 	}
 	t := now.UTC().Truncate(time.Millisecond).AddDate(0, 0, n)
 	return &t, nil
+}
+
+// rightsForm reads what is given to a collaborator.
+func rightsForm(r *http.Request, v *visit) (tenant.Rights, error) {
+	rights := tenant.Rights{AllServices: r.PostFormValue("scope") == "all", Sections: r.PostForm["section"]}
+	if !rights.AllServices {
+		var ok bool
+		if rights.Services, ok = v.view.ServiceRefs(r.PostForm["service"]); !ok {
+			return rights, errors.New("Services : choix inconnu")
+		}
+	}
+	return rights, nil
 }
 
 // memberRemove ends the access of a collaborator to this very customer.
@@ -496,11 +528,12 @@ type mailRow struct {
 }
 
 var mailLabels = map[string]string{
-	tenant.MailServices: "Mes services : suspension, échéance",
-	tenant.MailBackups:  "Mes sauvegardes : échec, retard",
-	tenant.MailNews:     "Annonces et incidents",
-	tenant.MailUsage:    "Consommation au-dessus de mes seuils",
-	tenant.MailSecurity: "Connexion depuis un nouvel appareil",
+	tenant.MailServices:  "Mes services : suspension, échéance",
+	tenant.MailBackups:   "Mes sauvegardes : échec, retard",
+	tenant.MailIncidents: "Incidents et maintenances qui touchent mes services",
+	tenant.MailNews:      "Annonces et incidents",
+	tenant.MailUsage:     "Consommation au-dessus de mes seuils",
+	tenant.MailSecurity:  "Connexion depuis un nouvel appareil",
 }
 
 type providerRow struct {
@@ -524,7 +557,7 @@ func (s *Server) showAccount(w http.ResponseWriter, r *http.Request, code int, v
 	}
 	if s.mails(v.set) {
 		for _, k := range tenant.MailKinds {
-			if k == tenant.MailSecurity && !v.set.Security || k == tenant.MailUsage && !v.set.UsageAlerts {
+			if k == tenant.MailSecurity && !v.set.Security || k == tenant.MailUsage && !v.set.UsageAlerts || k == tenant.MailIncidents && !v.set.Incidents {
 				continue
 			}
 			d.Mails = append(d.Mails, mailRow{k, mailLabels[k], slices.Contains(v.acc.MailKinds, k)})

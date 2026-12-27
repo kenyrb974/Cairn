@@ -187,6 +187,8 @@ func mailKind(n notice) string {
 		return tenant.MailServices
 	case strings.HasPrefix(n.Kind, "backup."):
 		return tenant.MailBackups
+	case strings.HasPrefix(n.Kind, "ticket."):
+		return "" // the system that holds it writes already
 	case strings.HasPrefix(n.Kind, "usage."):
 		return tenant.MailUsage
 	}
@@ -281,10 +283,15 @@ func (s *Server) mailNewsTo(ctx context.Context, set tenant.Settings, acc tenant
 	}
 	var keys, lines []string
 	for _, n := range all {
-		if !slices.Contains(acc.MailKinds, mailKind(n)) || slices.Contains(acc.MailedKeys, n.Key) {
+		wanted := slices.Contains(acc.MailKinds, mailKind(n)) || len(n.Services) > 0 && slices.Contains(acc.MailKinds, tenant.MailIncidents)
+		if !wanted || slices.Contains(acc.MailedKeys, n.Key) {
 			continue
 		}
-		keys, lines = append(keys, n.Key), append(lines, s.say(acc.MailLang, n.Text))
+		line := s.say(acc.MailLang, n.Text)
+		if len(n.Services) > 0 {
+			line = s.say(acc.MailLang, m("%s (vos services concernés : %s)", line, serviceNames(n.Services)))
+		}
+		keys, lines = append(keys, n.Key), append(lines, line)
 	}
 	if len(keys) == 0 {
 		return nil

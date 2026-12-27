@@ -50,6 +50,7 @@ var eventLabels = map[string]string{
 	tenant.EventUninvite:      "Invitation annulée",
 	tenant.EventJoin:          "Invitation acceptée",
 	tenant.EventRevoke:        "Accès retiré",
+	tenant.EventMember:        "Droits d'un collaborateur changés",
 	tenant.EventToken:         "Jeton d'API créé",
 	tenant.EventTokenEnd:      "Jeton d'API révoqué",
 	tenant.EventRequest:       "Import d'un serveur demandé",

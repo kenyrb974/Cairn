@@ -34,5 +34,6 @@
   </form>
   <p class="muted small">{{t "Le lien sert une fois et expire après 14 jours."}}</p>
   {{else}}<div class="empty">{{icon "server"}}<p>{{t "Vous n'avez aucun service à céder."}}</p></div>{{end}}
+  {{with .Refused}}<p class="muted">{{t "Pas possible pour le moment :"}}</p><ul class="list">{{range .}}<li><span class="list-main"><strong>{{.Name}}</strong><span class="sub">{{t .Why}}</span></span></li>{{end}}</ul>{{end}}
 </section>
 {{end}}{{end}}

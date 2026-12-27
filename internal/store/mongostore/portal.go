@@ -60,6 +60,7 @@ func (s *Store) ensurePortalIndexes(ctx context.Context) error {
 		"portal_requests": {unique("id"), index("customer", "created_at"), index("state", "created_at")},
 		"portal_sessions": {{Keys: by("account", 1)}, {Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
 		"portal_usage":    {unique("customer", "service"), {Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
+		"portal_tickets":  {unique("customer", "source"), {Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
 		"portal_tokens":   {unique("id"), unique("hash"), index("access", "created_at")},
 	} {
 		if _, err := s.db.Collection(coll).Indexes().CreateMany(ctx, idx); err != nil {
@@ -466,6 +467,18 @@ func (s *Store) AccessesToCustomer(ctx context.Context, customer string) ([]tena
 
 func (s *Store) RevokeClientAccess(ctx context.Context, id string, at time.Time) error {
 	return closeOnce(ctx, s.accesses(), id, "revoked_at", at)
+}
+
+func (s *Store) SetClientAccessRights(ctx context.Context, id string, r tenant.Rights, until *time.Time) error {
+	set := bson.D{{Key: "$set", Value: by("rights", r)}, {Key: "$unset", Value: by("expires_at", "")}}
+	if until != nil {
+		set = by("$set", bson.D{{Key: "rights", Value: r}, {Key: "expires_at", Value: *until}})
+	}
+	res, err := s.accesses().UpdateOne(ctx, bson.D{{Key: "id", Value: id}, {Key: "rights.owner", Value: false}, {Key: "revoked_at", Value: nil}}, set)
+	if err == nil && res.MatchedCount == 0 {
+		return store.ErrNotFound
+	}
+	return err
 }
 
 func (s *Store) CreateClientInvite(ctx context.Context, i tenant.Invite) error {

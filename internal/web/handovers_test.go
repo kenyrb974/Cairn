@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tenant"
 )
@@ -79,6 +80,21 @@ func TestHandovers(t *testing.T) {
 		}
 		return q
 	}
+	// What Cairn checked, with one unpaid invoice then with none.
+	checked := func(when string, invoices []finance.OpenInvoice, want string) {
+		t.Helper()
+		if err := st.SaveReceivables(ctx, finance.Receivables{Source: sv.Ref.System + ":" + sv.Ref.Instance, ReadAt: s.Now(), Invoices: invoices}); err != nil {
+			t.Fatal(err)
+		}
+		if _, body := compta.get(handoversPath); !strings.Contains(body, want) {
+			t.Errorf("%s: missing %q", when, want)
+		}
+	}
+	if _, body := compta.get(handoversPath); !strings.Contains(body, "Cairn ne le sait pas") {
+		t.Error("never read, and not said")
+	}
+	checked("unpaid", []finance.OpenInvoice{{Services: []string{sv.Ref.String()}, Amount: 100}}, "Il reste une facture impayée")
+	checked("paid", []finance.OpenInvoice{{Services: []string{"clientxcms:main:other"}, Amount: 100}}, "Aucune facture impayée connue")
 	// Neither an empty answer nor a service that has not moved.
 	compta.post(handoversPath, refuse, url.Values{"answer": {" "}})
 	compta.post(handoversPath, done, url.Values{})

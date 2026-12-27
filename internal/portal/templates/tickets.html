@@ -1,0 +1,11 @@
+{{define "content"}}{{with .Data}}
+{{with .Desks}}<div class="toolbar">{{range .}}<a class="btn" href="{{.}}" rel="noopener noreferrer">{{icon "chat"}}{{t "Écrire au support"}}</a>{{end}}</div>{{end}}
+{{if .Unread}}<div class="banner banner-warn" role="status">{{icon "alert"}}<div>{{t "Vos tickets ne sont pas lisibles en ce moment."}}</div></div>{{end}}
+{{if .Rows}}<section class="card flush"><div class="table-wrap"><table class="table table-cards">
+<thead><tr><th>{{t "Sujet"}}</th><th>{{t "État"}}</th><th>{{t "Dernier message"}}</th></tr></thead>
+<tbody>{{range .Rows}}<tr><td class="strong"><a href="{{.URL}}" rel="noopener noreferrer">{{or .Subject .ID}}</a>{{with .ServiceName}}<span class="sub">{{.}}</span>{{end}}</td>
+<td data-label="{{t "État"}}"><span class="badge badge-{{.Tone}}">{{t .Label}}</span></td>
+<td data-label="{{t "Dernier message"}}">{{if not .UpdatedAt.IsZero}}{{datetime .UpdatedAt}}{{end}}</td></tr>{{end}}</tbody></table></div></section>
+{{else if not .Unread}}<section class="card"><div class="empty">{{icon "chat"}}<p>{{t "Aucun ticket."}}</p></div></section>{{end}}
+<p class="hint">{{icon "clock"}}{{t "Les messages se lisent et s'écrivent sur la page du support, qui peut vous demander de vous connecter. Cette liste suit avec quelques minutes de retard."}}</p>
+{{end}}{{end}}

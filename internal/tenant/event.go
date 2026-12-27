@@ -27,6 +27,7 @@ const (
 	EventUninvite      = "member.uninvite"
 	EventJoin          = "member.join"
 	EventRevoke        = "member.revoke"
+	EventMember        = "member.change"
 	EventToken         = "token.create"
 	EventTokenEnd      = "token.revoke"
 	EventRequest       = "request.send"

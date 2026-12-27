@@ -299,6 +299,8 @@ func (ix *index) machineBackups(d *impactData) {
 	}
 }
 
+const maxNoticeMachines = 100
+
 // noticeMachines reads the machines of a form or an address: known ones
 // only, for an account that may see them.
 func (s *Server) noticeMachines(r *http.Request, inv *core.Inventory, refs []string) []option {
@@ -308,8 +310,49 @@ func (s *Server) noticeMachines(r *http.Request, inv *core.Inventory, refs []str
 	ix := newIndex(inv)
 	var out []option
 	for _, ref := range refs {
-		if n, ok := ix.machine(ref); ok && len(out) < 20 && !slices.ContainsFunc(out, func(o option) bool { return o.Value == ref }) {
+		if n, ok := ix.machine(ref); ok && len(out) < maxNoticeMachines && !slices.ContainsFunc(out, func(o option) bool { return o.Value == ref }) {
 			out = append(out, option{Value: ref, Label: firstNonEmpty(n.Name, n.FQDN, n.Ref.ID), Selected: true})
+		}
+	}
+	return out
+}
+
+// otherMachines are those that can be added to a notice.
+func (s *Server) otherMachines(r *http.Request, inv *core.Inventory, chosen []option) []option {
+	if inv == nil || !viewerOf(r).CanRead(store.PermInfra) {
+		return nil
+	}
+	var out []option
+	add := func(ref core.SourceRef, name string) {
+		o := option{Value: ref.String(), Label: name + " · " + ref.Instance}
+		if !slices.ContainsFunc(chosen, func(c option) bool { return c.Value == o.Value }) {
+			out = append(out, o)
+		}
+	}
+	for _, n := range inv.Nodes {
+		add(n.Ref, firstNonEmpty(n.Name, n.FQDN, n.Ref.ID))
+	}
+	for _, v := range inv.VMs {
+		if !v.Template {
+			add(v.Ref, firstNonEmpty(v.Name, v.Ref.ID))
+		}
+	}
+	return out
+}
+
+// componentMachines are the machines that some lines of the status page
+// measure, by the ids of these lines.
+func componentMachines(inv *core.Inventory, list []status.Component, ids []string) []string {
+	if inv == nil {
+		return nil
+	}
+	ix := newIndex(inv)
+	var out []string
+	for _, c := range list {
+		if kind, ref, _ := strings.Cut(c.Target, ":"); (kind == "node" || kind == "vm") && slices.Contains(ids, c.ID) && !slices.Contains(out, ref) {
+			if _, ok := ix.machine(ref); ok {
+				out = append(out, ref)
+			}
 		}
 	}
 	return out

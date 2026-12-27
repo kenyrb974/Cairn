@@ -66,7 +66,9 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | Mes statistiques | Services actifs, échéances, sauvegardes ; processeur, mémoire, disque et réseau de ses serveurs, sur 24 heures, 7 jours, 30 jours ou un an ([plus bas](#mesures-des-serveurs)) | Joueurs : Cairn ne les mesure pas, la page le dit |
 | Mes sauvegardes | Liste, résultat, retard ; créer, télécharger et restaurer si tu l'as permis ([plus bas](#sauvegardes-en-libre-service)) | Lieu de stockage |
 | Mes protections | Nom masqué derrière Cloudflare ou adresse visible, sauvegardes à jour | Attaques : Cairn ne les mesure pas, la page le dit |
-| Mes collaborateurs | Inviter, limiter à des pages, des services ou une durée, retirer | Réservée au titulaire |
+| Incidents | Incidents et maintenances publics qui touchent ses services, avec leur suivi ([plus bas](#incidents-qui-touchent-un-service)) | Le nom des machines ; seulement si tu l'as permis |
+| Mes tickets | Titre, état et date de ses tickets, avec un lien pour répondre ([TICKETS.md](TICKETS.md#montrer-ses-tickets-à-un-client)) | Les messages. Réservée au titulaire, et seulement si tu l'as permis |
+| Mes collaborateurs | Inviter, limiter à des pages, des services ou une durée, changer ces droits, retirer | Réservée au titulaire. Décoche « Laisser les clients inviter des collaborateurs » pour fermer les invitations et les changements : ceux déjà invités restent |
 | Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Réservées au titulaire ; rien si aucune extension n'en propose |
 | Mes demandes | Demander la copie d'un serveur qu'il a ailleurs ([TRANSFERTS.md](TRANSFERTS.md#quand-un-client-le-demande)) | Réservée au titulaire, et seulement si tu l'as permis |
 | Céder un service | Donner un de ses services à un autre client ([plus bas](#céder-un-service)) | Réservée au titulaire, et seulement si tu l'as permis |
@@ -96,6 +98,20 @@ d'un serveur mesuré, chaque personne choisit alors un pourcentage de processeur
 - Sans mesure récente, rien ne change : Cairn n'annonce ni dépassement ni retour au calme.
 - L'équipe ne reçoit pas ces alertes, elle a les siennes ([PERFORMANCES.md](PERFORMANCES.md)).
 
+## Incidents qui touchent un service
+
+Désactivé au départ : coche « Dire aux clients quels services un incident touche » dans **Réglages > Espace client**. Il faut que la page de
+statut et l'incident soient publics ([STATUS.md](STATUS.md)).
+
+- Cairn part des machines de l'incident : celles choisies depuis leur page, et celles que mesurent les composants cochés. Un incident sans
+  machine reste une annonce pour tout le monde.
+- Un service est touché quand son serveur, le node, la machine virtuelle qui porte ce node ou son hôte est concerné. Un lien incertain
+  entre un service et un serveur ne compte pas.
+- Le client voit la page « Incidents », un bandeau sur la page du service et ses services dans la notification. Il peut demander un e-mail
+  pour ces incidents seulement, sans les autres annonces.
+- L'espace client ne lit que des empreintes des machines, jamais leur nom. Relis tout de même ton texte : il est montré tel quel.
+- Le calcul suit l'emplacement actuel : un serveur déplacé depuis suit les incidents de sa nouvelle machine.
+
 ## Redémarrer un serveur
 
 Désactivé au départ : coche « Laisser les clients redémarrer leurs serveurs » dans Réglages › Espace client. Il faut la clé qui permet déjà
@@ -105,7 +121,7 @@ Désactivé au départ : coche « Laisser les clients redémarrer leurs serveurs
   serveur, puis redémarre et vérifie. La demande apparaît dans Opérations et dans le journal d'audit, au nom de `client:…`.
 - Refusé : service qui n'est pas actif, serveur suspendu, lien non certain, ou serveur partagé avec un autre client.
 - Une fois toutes les cinq minutes par service, dix fois par heure par client.
-- Un collaborateur déjà invité ne reçoit pas ce droit : le titulaire l'invite de nouveau en cochant « Redémarrer les serveurs ».
+- Un collaborateur déjà invité ne reçoit pas ce droit : le titulaire le lui donne avec « Modifier », dans « Mes collaborateurs ».
 - Une demande que la console n'a pas prise en dix minutes est abandonnée. Interrompue en route, elle n'est jamais refaite toute seule.
 
 ## Sauvegardes en libre-service
@@ -131,12 +147,16 @@ Coche « Laisser les clients céder un service à un autre client » dans **Rég
 1. Le titulaire choisit un service et reçoit un lien, affiché une seule fois. Il l'envoie lui-même.
 2. L'autre client ouvre le lien avec son propre compte et accepte. Il ne voit que le nom du service et celui de la personne qui cède.
 3. Le premier voit le nom et l'adresse e-mail de cette personne, et confirme : un lien peut tomber entre de mauvaises mains.
-4. La cession arrive dans **Clients > Cessions de services** et sur l'accueil (permission `customers`). Tu changes le titulaire dans la facturation
+4. La cession arrive dans **Clients > Cessions de services** et sur l'accueil (permission `customers`). Cairn y dit ce qu'il a vérifié (plus bas). Tu changes le titulaire dans la facturation
    et le propriétaire dans le panel, puis tu la marques comme faite, ou tu la refuses avec une réponse que les deux lisent.
 
 - **Cairn ne change ni la facturation, ni le panel.** Le service reste au premier client tant que la facturation le dit. La page de l'équipe signale
   si la dernière lecture le donne au nouveau.
-- Pense aux factures impayées, aux collaborateurs et aux utilisateurs invités dans le panel : Cairn ne les vérifie pas.
+- Deux conditions facultatives, sous la case : un service actif dont l'échéance n'est pas passée, et un âge minimum. Elles sont vérifiées à la
+  création du lien, à l'acceptation et à la confirmation. Un service dont la facturation ne donne pas la date de création n'est pas refusé pour son âge.
+- Pour l'équipe, Cairn vérifie : facture impayée sur ce service, service actif et à jour, client qui reçoit dans la même facturation, serveur
+  partagé avec un autre service. Il ne bloque rien ici, et dit quand il ne sait pas.
+- Pense aux collaborateurs et aux utilisateurs invités dans le panel : Cairn ne les vérifie pas.
 - Les deux clients doivent déjà exister dans la facturation et avoir un accès à l'espace client.
 - Chacun peut annuler jusqu'à ce que l'équipe termine. Les clients ont 14 jours pour se mettre d'accord ; l'équipe n'a pas de limite.
 - Cinq cessions en cours par client, une par service, dix par jour.
@@ -193,7 +213,7 @@ d'essai n'est pas parti. L'espace client écrit alors dans trois cas :
 | --- | --- |
 | Invitation | Créée par l'équipe ou par un titulaire. Le lien reste affiché, au cas où le message n'arrive pas |
 | Mot de passe oublié | Demandé depuis la page de connexion. Le lien sert une fois, dans l'heure. La double authentification reste demandée |
-| Du nouveau | Seulement ce que le client a coché dans « Mon compte » : services, sauvegardes, annonces, alertes de consommation si tu les permets. Vérifié toutes les 5 minutes |
+| Du nouveau | Seulement ce que le client a coché dans « Mon compte » : services, sauvegardes, annonces, incidents qui touchent ses services et alertes de consommation si tu les permets. Vérifié toutes les 5 minutes |
 
 - Rien n'est coché au départ : ta facturation écrit souvent déjà aux clients pour leurs échéances.
 - Le serveur doit accepter TLS (port 465, ou STARTTLS), sauf s'il est sur la même machine.
@@ -389,6 +409,7 @@ curl -H "Authorization: Bearer cairnc_..." https://clients.example.com/api/v1/se
 | `GET /api/v1/services/{id}/usage?period=24h`, `7d`, `30d` ou `1y` | Statistiques |
 | `GET /api/v1/backups` | Sauvegardes. `id` est absent quand le client ne peut rien faire de la sauvegarde |
 | `GET /api/v1/protections` | Protections |
+| `GET /api/v1/incidents` | Incidents et maintenances qui touchent ses services, si tu l'as permis. Droit `services` |
 | `GET /api/v1/history?service={id}` | Historique, si tu l'as permis. `service` est facultatif |
 | `GET /api/v1/notifications` | Tous, limité à ce que le jeton ouvre. Sans `at` quand la date est inconnue |
 | `POST /api/v1/services/{id}/restart` | Redémarrer les serveurs, si tu l'as permis |

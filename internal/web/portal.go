@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -235,6 +236,7 @@ type portalData struct {
 	ThemeError string
 	Modes      []option
 	Panels     []tenant.Panel    // every known one, its address empty when not set
+	Desks      []tenant.Panel    // same, for the systems of tickets
 	Links      []tenant.Shortcut // with empty lines to fill
 }
 
@@ -310,7 +312,7 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 	for _, b := range billingSystems(inv) {
 		d.Billings = append(d.Billings, option{Value: b, Label: b, Selected: b == d.Site.Billing})
 	}
-	d.Panels = portalPanels(inv, d.Set.Panels)
+	d.Panels, d.Desks = portalPanels(inv, d.Set.Panels), s.ticketDesks(d.Set.Tickets)
 	s.render(w, r, code, "portal", view{Title: "Espace client", Nav: "portal", Snapshot: snap, Data: d})
 }
 
@@ -352,9 +354,17 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	set.Theme, set.Mode = r.PostFormValue("theme"), r.PostFormValue("mode")
 	set.Requests, set.Handovers = r.PostFormValue("requests") != "", r.PostFormValue("handovers") != ""
 	set.Restart = r.PostFormValue("restart") != ""
+	set.HandoverPaid = r.PostFormValue("handover_paid") != ""
+	days, daysErr := strconv.Atoi(cmp.Or(strings.TrimSpace(r.PostFormValue("handover_days")), "0"))
+	if daysErr != nil {
+		days = -1 // refused below
+	}
+	set.HandoverDays = days
 	set.UsageAlerts = r.PostFormValue("usage_alerts") != ""
 	watched, recorded := set.Security, set.History
 	set.History = r.PostFormValue("history") != ""
+	set.Incidents = r.PostFormValue("incidents") != ""
+	set.NoMembers = r.PostFormValue("members") == ""
 	set.Security = r.PostFormValue("security") != ""
 	set.BackupMake, set.BackupDownload, set.BackupRestore = r.PostFormValue("backup_make") != "", r.PostFormValue("backup_download") != "", r.PostFormValue("backup_restore") != ""
 	set.SecondFactor = r.PostFormValue("second_factor") != ""
@@ -367,6 +377,12 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	for i, p := range set.Panels {
 		if urls, sent := r.PostForm["panel:"+p.Source]; sent {
 			set.Panels[i].URL = urls[0]
+		}
+	}
+	set.Tickets = s.ticketDesks(set.Tickets)
+	for i, p := range set.Tickets {
+		if urls, sent := r.PostForm["tickets:"+p.Source]; sent {
+			set.Tickets[i].URL = urls[0]
 		}
 	}
 	if labels, urls := r.PostForm["link_label"], r.PostForm["link_url"]; len(labels) > 0 {
@@ -412,6 +428,13 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && recorded && !set.History {
 		err = ts.ForgetClientEvents(ctx)
+	}
+	if err == nil {
+		var keep []string
+		for _, p := range set.Tickets {
+			keep = append(keep, p.Source)
+		}
+		err = ts.ForgetClientTickets(ctx, keep)
 	}
 	if err != nil {
 		s.fail(w, r, err)

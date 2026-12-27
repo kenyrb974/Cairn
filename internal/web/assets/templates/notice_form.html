@@ -27,6 +27,13 @@
       {{range $d.Machines}}<label class="check"><input type="checkbox" name="machine" value="{{.Value}}" checked><span>{{print .Label}}<span class="sub">Visible dans la console seulement, jamais par tes clients.</span></span></label>{{end}}
     </fieldset>
     {{end}}
+    {{if $d.Others}}
+    <details class="field-full"><summary>{{if $d.Machines}}Ajouter d'autres machines{{else}}Choisir les machines concernées{{end}}</summary>
+      <fieldset class="checks"><legend class="sr-only">Machines</legend>
+      {{range $d.Others}}<label class="check"><input type="checkbox" name="machine" value="{{.Value}}"><span>{{print .Label}}</span></label>{{end}}
+      </fieldset>
+    </details>
+    {{end}}
     <label class="check field-full"><input type="checkbox" name="public" value="1"{{if $n.Public}} checked{{end}}><span>Montrer sur la page de statut<span class="sub">Sinon, seuls les comptes de la console le voient.</span></span></label>
     <label class="check field-full"><input type="checkbox" name="banner" value="1"{{if $n.Banner}} checked{{end}}><span>Afficher en bandeau<span class="sub">En haut de la console pour tous les comptes, et en haut de la page de statut pour une annonce publique.</span></span></label>
     <div class="toolbar field-full">

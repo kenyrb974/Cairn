@@ -454,3 +454,34 @@ func TestPanelSettings(t *testing.T) {
 		t.Errorf("%+v, %v", s.Panels, err)
 	}
 }
+
+func TestPlaces(t *testing.T) {
+	inv := inventory()
+	host := ref("proxmox", "qemu/7").String()
+	inv.Nodes = []core.Node{{Ref: ref("pterodactyl", "node-paris"), Name: "paris"}, {Ref: ref("proxmox", "node/pve"), Name: "pve"}}
+	inv.VMs = []core.VM{{Ref: ref("proxmox", "qemu/7"), Name: "Paris", NodeName: "pve"}, {Ref: ref("proxmox", "qemu/8"), Name: "alone", NodeName: "pve2"}}
+	inv.Services = append(inv.Services, core.Service{Ref: ref("clientxcms", "101"), CustomerID: "1", Name: "vps", Status: core.StatusActive, HostRef: ref("proxmox", "qemu/8").String()})
+	v, err := tenant.NewIndex(inv, nil, nil).View(owner("1"), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for on, want := range map[string]string{ref("pterodactyl", "10").String(): "mc-alice", ref("pterodactyl", "node-paris").String(): "mc-alice", host: "mc-alice",
+		ref("proxmox", "node/pve").String(): "mc-alice", ref("proxmox", "qemu/8").String(): "vps", ref("pterodactyl", "20").String(): "", "x": "", "": ""} {
+		got := ""
+		for _, s := range v.Hit([]string{on}, nil) {
+			got += s.Name
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", on, got, want)
+		}
+	}
+	b, err := tenant.NewIndex(inv, nil, nil).MarshalJSON()
+	if err != nil || strings.Contains(string(b), "paris") || strings.Contains(string(b), "qemu") || strings.Contains(string(b), "pve") {
+		t.Errorf("a machine is named in the index: %s %v", b, err)
+	}
+	// The link is only likely: nothing is said of this server.
+	bob, err := tenant.NewIndex(inv, nil, nil).View(owner("2"), now)
+	if err != nil || len(bob.Hit([]string{ref("pterodactyl", "20").String()}, nil)) != 0 {
+		t.Errorf("a likely link counts: %v", err)
+	}
+}

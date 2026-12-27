@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tenant"
 )
@@ -42,9 +41,13 @@ type handoverRow struct {
 type handoversData struct {
 	List     []handoverRow
 	Services []tenant.Service
+	Refused  []refusedService
 	Chosen   string
 	Error    msg
 }
+
+// refusedService does not meet the conditions of the hoster today.
+type refusedService struct{ Name, Why string }
 
 type handoverData struct {
 	tenant.Handover
@@ -82,15 +85,17 @@ func (s *Server) showHandovers(w http.ResponseWriter, r *http.Request, code int,
 		d.List = append(d.List, handoverRow{h, given, handoverLabels[st], given && st == tenant.HandoverAccepted, h.Open(s.Now())})
 	}
 	for _, sv := range v.list() {
-		if givable(sv) && !busy[sv.ID] {
+		if busy[sv.ID] {
+			continue
+		}
+		switch err := v.set.MayGive(sv, s.Now()); {
+		case err == nil:
 			d.Services = append(d.Services, sv)
+		case !errors.Is(err, tenant.ErrNotGivable):
+			d.Refused = append(d.Refused, refusedService{sv.Name, err.Error()})
 		}
 	}
 	s.render(w, r, code, "handovers", v, page{Title: "Céder un service", Desc: "Donner un de vos services à un autre client, avec son accord.", Nav: handoversKey, Data: d})
-}
-
-func givable(sv tenant.Service) bool {
-	return sv.Status == core.StatusActive || sv.Status == core.StatusSuspended
 }
 
 func (s *Server) handoverOffer(w http.ResponseWriter, r *http.Request, v *visit) {
@@ -113,8 +118,8 @@ func (s *Server) newHandover(r *http.Request, v *visit) (link string, err error)
 	if v.view != nil {
 		sv, _ = v.view.Service(r.PostFormValue("service"))
 	}
-	if !givable(sv) {
-		return "", errors.New("Choisissez un de vos services")
+	if err := v.set.MayGive(sv, s.Now()); err != nil {
+		return "", err
 	}
 	if r.PostFormValue("agree") == "" {
 		return "", errors.New("Cochez la case pour donner votre accord")
@@ -163,7 +168,7 @@ func (s *Server) offered(r *http.Request, v *visit) (h tenant.Handover, err erro
 	if err != nil {
 		return h, err
 	}
-	if sv, _ := view.Service(tenant.ID(h.Service)); !givable(sv) {
+	if sv, _ := view.Service(tenant.ID(h.Service)); v.set.MayGive(sv, s.Now()) != nil {
 		return h, store.ErrNotFound
 	}
 	return h, nil
@@ -260,9 +265,11 @@ func (s *Server) handoverConfirm(w http.ResponseWriter, r *http.Request, v *visi
 			sv, _ = v.view.Service(tenant.ID(h.Service))
 		}
 		// The person they saw, and not another who came in since.
-		if h.StateAt(s.Now()) != tenant.HandoverAccepted || h.ToBy != r.PostFormValue("to") || !givable(sv) {
+		if h.StateAt(s.Now()) != tenant.HandoverAccepted || h.ToBy != r.PostFormValue("to") {
 			err = errHandoverGone
-		} else {
+		} else if err = v.set.MayGive(sv, s.Now()); errors.Is(err, tenant.ErrNotGivable) {
+			err = errHandoverGone
+		} else if err == nil {
 			err = s.moveHandover(r, v, h.Confirm(s.Now()), "client.handover.confirm", h.From, tenant.HandoverAccepted)
 		}
 	}

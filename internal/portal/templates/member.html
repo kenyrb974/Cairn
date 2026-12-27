@@ -1,0 +1,18 @@
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<section class="card form-card">
+  <div class="card-head"><h2>{{.Email}}</h2></div>
+  {{template "problem" .Error}}
+  <form class="form" method="post" action="/collaborateurs/{{.ID}}">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <fieldset class="checks"><legend class="field-label">{{t "Pages"}}</legend>{{range .Sections}}<label class="check"><input type="checkbox" name="section" value="{{.Key}}" {{if .On}}checked{{end}}><span>{{t .Label}}</span></label>{{end}}</fieldset>
+    <fieldset class="checks"><legend class="field-label">{{t "Services"}}</legend>
+      <label class="check"><input type="radio" name="scope" value="some" {{if not .All}}checked{{end}}><span>{{t "Seulement ceux cochés ici"}}</span></label>
+      {{range .Services}}<label class="check check-in"><input type="checkbox" name="service" value="{{.Key}}" {{if .On}}checked{{end}}><span>{{.Label}}</span></label>{{end}}
+      <label class="check"><input type="radio" name="scope" value="all" {{if .All}}checked{{end}}><span>{{t "Tous, y compris les prochains"}}</span></label>
+    </fieldset>
+    <label class="field"><span class="field-label">{{t "Dernier jour de l'accès, vide pour ne pas le limiter"}}</span><input type="date" name="until" value="{{.Until}}" min="{{.Today}}"></label>
+    <p class="hint">{{icon "lock"}}{{t "Le changement est immédiat, aussi pour ses jetons d'API : un jeton n'ouvre jamais plus que l'accès."}}</p>
+    <div class="toolbar"><button class="btn" type="submit">{{t "Enregistrer"}}</button><a class="btn btn-ghost" href="/collaborateurs">{{t "Annuler"}}</a></div>
+  </form>
+</section>
+{{end}}{{end}}

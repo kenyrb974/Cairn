@@ -79,6 +79,10 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 - Fait : alertes de consommation choisies par les clients, et courbes sur 30 jours et un an (D100). Alerte de disque essayée sur un vrai Pterodactyl jetable ; processeur, mémoire et e-mail, par les tests automatiques ; courbes longues, avec des mesures fabriquées.
 - Fait : textes des e-mails aux clients modifiables dans la console ou par une distribution, en français et en anglais (D101).
 - Fait : historique des opérations des clients, page et API (D102). Relancer `deploy/mongo-portal.js` avant de l'activer.
+- Fait : droits et date de fin d'un collaborateur modifiables sans nouvelle invitation, et invitations que l'hébergeur peut fermer.
+- Fait : incidents et maintenances qui touchent les services d'un client, page, bandeau, e-mail et API (D103).
+- Fait : tickets ClientXCMS listés au titulaire, avec un lien pour répondre (D104). Relancer `deploy/mongo-portal.js` avant de l'activer. Essayé avec un faux ClientXCMS seulement.
+- Fait : conditions pour céder un service, et vérifications montrées à l'équipe avant de l'appliquer.
 - Fait avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), contrat v1.
 
 ## Extensions : prévu plus tard

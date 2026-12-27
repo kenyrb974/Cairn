@@ -8,7 +8,8 @@ dans son système d'origine. ClientXCMS et Discord sont facultatifs, ensemble ou
 
 La permission est `tickets`, donnée aux rôles CEO, Staff et Administrateur. Les comptables et les techniciens n'y ont pas accès.
 Un ticket contient des mots privés d'un client : il est lu quand une page le demande, gardé une minute en mémoire au plus, et
-**jamais enregistré** par Cairn. Il n'entre ni dans l'inventaire, ni dans les extensions, ni dans l'API, ni dans l'espace client.
+**jamais enregistré** par Cairn. Il n'entre ni dans l'inventaire, ni dans les extensions, ni dans l'API. L'espace client peut montrer
+au titulaire la liste des siens, sans les messages ([plus bas](#montrer-ses-tickets-à-un-client)).
 Seul le nombre de tickets ouverts d'une source Discord est enregistré avec l'inventaire.
 
 Toute personne qui a cette permission lit tous les tickets, même ceux d'un salon Discord ou d'un service ClientXCMS qu'elle ne
@@ -49,3 +50,17 @@ Limites :
 Discord ne connaît pas tes clients, et Cairn ne devine pas à partir d'un pseudo. Sur la page du ticket, choisis le client : le
 lien vaut pour tous les tickets de ce compte Discord. Quand plusieurs personnes ont été ajoutées au salon, ou pour un fil, Cairn
 ne sait pas qui demande : le lien ne vaut alors que pour ce ticket. Les liens sont inscrits dans l'historique et se retirent au même endroit.
+
+## Montrer ses tickets à un client
+
+Désactivé au départ. Dans **Réglages > Espace client**, remplis « Page où tes clients écrivent un ticket » : pour ClientXCMS, c'est
+`https://ton-site/client/support`. L'espace client gagne alors la page « Mes tickets ».
+
+- Elle montre le titre, l'état, le service et la date de chaque ticket, avec un lien pour lire et répondre dans ClientXCMS. Une réponse de
+  l'équipe apparaît aussi dans « Mes notifications ». Aucun e-mail ne part de Cairn : ClientXCMS les envoie déjà.
+- Seul le titulaire y a accès : ni ses collaborateurs, ni un jeton d'API.
+- La console prépare cette liste toutes les cinq minutes dans `portal_tickets`, 50 tickets au plus par client. Elle s'efface une heure après
+  la dernière lecture réussie, ou dès que tu vides le champ. Elle n'est pas dans les sauvegardes de Cairn. Les messages n'y sont jamais.
+- Seulement pour un système qui connaît lui-même ses clients. Les tickets Discord ne sont pas montrés : le client y est choisi à la main,
+  et une erreur montrerait à l'un les mots d'un autre.
+- Relance `deploy/mongo-portal.js` avant de remplir ce champ : l'espace client doit pouvoir lire cette nouvelle collection.

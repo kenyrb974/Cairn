@@ -89,6 +89,12 @@ func (a *Adapter) Tickets(ctx context.Context) (core.TicketList, error) {
 	return out, nil
 }
 
+// CustomerTicketURL follows the routes of ClientXCMS: desk is the page
+// /client/support of the customers.
+func (a *Adapter) CustomerTicketURL(desk string, t core.Ticket) string {
+	return desk + "/" + url.PathEscape(t.Ref.ID)
+}
+
 func ticketError(err error) error {
 	var se *httpx.StatusError
 	if errors.As(err, &se) && se.Code == http.StatusForbidden {

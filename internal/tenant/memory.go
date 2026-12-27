@@ -21,6 +21,7 @@ type MemoryStore struct {
 	tokens    []Token
 	pages     []Page
 	usage     []Usage
+	tickets   []Tickets
 	entries   []Entry
 	events    []Event
 	requests  []Request
@@ -256,6 +257,12 @@ func (m *MemoryStore) RevokeClientAccess(_ context.Context, id string, at time.T
 	})
 }
 
+func (m *MemoryStore) SetClientAccessRights(_ context.Context, id string, r Rights, until *time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return change(m.accesses, func(a Access) bool { return a.ID == id && !a.Owner && a.RevokedAt == nil }, func(a *Access) { a.Rights, a.ExpiresAt = r, until })
+}
+
 func (m *MemoryStore) CreateClientInvite(_ context.Context, i Invite) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -478,6 +485,26 @@ func (m *MemoryStore) ForgetClientEvents(context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.events = nil
+	return nil
+}
+
+func (m *MemoryStore) SaveClientTickets(_ context.Context, t Tickets) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.tickets = append(filter(m.tickets, func(x Tickets) bool { return x.Customer != t.Customer || x.Source != t.Source }), t)
+	return nil
+}
+
+func (m *MemoryStore) ClientTickets(_ context.Context, customer string) ([]Tickets, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return filter(m.tickets, func(t Tickets) bool { return t.Customer == customer }), nil
+}
+
+func (m *MemoryStore) ForgetClientTickets(_ context.Context, keep []string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.tickets = filter(m.tickets, func(t Tickets) bool { return slices.Contains(keep, t.Source) })
 	return nil
 }
 

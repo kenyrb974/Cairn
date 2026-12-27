@@ -231,6 +231,14 @@ func (r Rights) check() error {
 	return nil
 }
 
+// Check is for the rights given to a collaborator.
+func (r Rights) Check() error {
+	if r.Owner {
+		return errors.New("Un collaborateur ne peut pas être titulaire")
+	}
+	return r.check()
+}
+
 // Grant is the access an invite gives.
 func (i Invite) Grant(account string, now time.Time) Access {
 	return Access{ID: NewID(), Account: account, Customer: i.Customer, Rights: i.Rights, Parent: i.Parent,
@@ -316,6 +324,10 @@ type Settings struct {
 	// Handovers lets the owners give a service to another customer: see
 	// Handover.
 	Handovers bool `bson:"handovers,omitempty"`
+	// HandoverPaid refuses those of a suspended or overdue service, and
+	// HandoverDays those of a service younger than that.
+	HandoverPaid bool `bson:"handover_paid,omitempty"`
+	HandoverDays int  `bson:"handover_days,omitempty"`
 	// Restart lets the customers restart their servers: see ActionRestart.
 	Restart bool `bson:"restart,omitempty"`
 	// What the customers do of the backups their panel keeps.
@@ -333,6 +345,15 @@ type Settings struct {
 	UsageAlerts bool `bson:"usage_alerts,omitempty"`
 	// History keeps what customers do in the portal for a year: see Event.
 	History bool `bson:"history,omitempty"`
+	// NoMembers stops owners from inviting collaborators, or giving more to
+	// those they have.
+	NoMembers bool `bson:"no_members,omitempty"`
+	// Incidents tells customers which of their services a public incident or
+	// maintenance reaches.
+	Incidents bool `bson:"incidents,omitempty"`
+	// Tickets are the systems whose tickets are listed to the owners, with the
+	// address of the page where customers write there.
+	Tickets []Panel `bson:"tickets,omitempty"`
 	// Links lead to the other sites of the hoster. nil: never chosen, a
 	// distribution may have its own; empty: none is wanted.
 	Links []Shortcut `bson:"links"`
@@ -487,29 +508,42 @@ func (s *Settings) Validate() error {
 			return errors.New("Adresse publique : sans chemin, par exemple https://clients.example.com")
 		}
 	}
-	var panels []Panel
-	for _, p := range s.Panels {
-		if p.URL = strings.TrimRight(strings.TrimSpace(p.URL), "/"); p.URL == "" {
-			continue // no link to this one
-		}
-		if err := CheckURL(p.URL); err != nil {
-			return fmt.Errorf("Adresse du panel : %w", err)
-		}
-		if u, _ := url.Parse(p.URL); u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || len(p.URL) > 300 {
-			return errors.New("Adresse du panel : sans « ? » ni « # », par exemple https://panel.example.com")
-		}
-		panels = append(panels, p)
+	var err error
+	if s.Panels, err = cleanPanels(s.Panels, "Adresse du panel"); err != nil {
+		return err
 	}
-	s.Panels = panels
+	if s.Tickets, err = cleanPanels(s.Tickets, "Page des tickets"); err != nil {
+		return err
+	}
 	links, err := CleanShortcuts(s.Links)
 	if err != nil {
 		return err
 	}
 	s.Links = links
+	if s.HandoverDays < 0 || s.HandoverDays > 3650 {
+		return errors.New("Âge minimum d'un service cédé : entre 0 et 3650 jours")
+	}
 	if s.Open && s.PublicURL == "" {
 		return errors.New("Adresse publique : à remplir avant d'ouvrir l'espace client")
 	}
 	return nil
+}
+
+func cleanPanels(list []Panel, label string) ([]Panel, error) {
+	var out []Panel
+	for _, p := range list {
+		if p.URL = strings.TrimRight(strings.TrimSpace(p.URL), "/"); p.URL == "" {
+			continue // no link to this one
+		}
+		if err := CheckURL(p.URL); err != nil {
+			return nil, fmt.Errorf("%s : %w", label, err)
+		}
+		if u, _ := url.Parse(p.URL); u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || len(p.URL) > 300 {
+			return nil, errors.New(label + " : sans « ? » ni « # », par exemple https://panel.example.com")
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // CheckURL accepts https, and http on this machine only.

@@ -78,6 +78,8 @@ type apiNotice struct {
 	Text string    `json:"text"`
 	Body string    `json:"body,omitempty"`
 	At   time.Time `json:"at,omitzero"`
+	// Services an incident or a maintenance reaches.
+	Services []string `json:"services,omitempty"`
 }
 
 type apiStats struct {
@@ -127,6 +129,7 @@ func (s *Server) api() http.Handler {
 		}
 		reply(w, c, apiStats{st.Total, st.Active, st.NextDue, st.Backups, st.BackupBytes}, missing...)
 	}))
+	mux.Handle("GET /api/v1/incidents", s.token(tenant.SecServices, s.apiIncidents))
 	mux.Handle("GET /api/v1/history", s.token(tenant.SecHistory, s.apiHistory))
 	mux.Handle("GET /api/v1/services/{id}/usage", s.token(tenant.SecStatistics, s.apiServiceUsage))
 	mux.Handle("GET /api/v1/backups", s.token(tenant.SecBackups, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
@@ -151,7 +154,7 @@ func (s *Server) api() http.Handler {
 		reply(w, c, out, "attacks")
 	}))
 	mux.Handle("GET /api/v1/notifications", s.token("", func(w http.ResponseWriter, r *http.Request, c *apiCall) {
-		list, err := s.notices(r.Context(), &visit{access: c.access, view: c.view})
+		list, err := s.notices(r.Context(), &visit{set: c.set, access: c.access, view: c.view})
 		if err != nil {
 			s.Logf("portal api: notices: %v", err)
 			refuse(w, http.StatusServiceUnavailable, "unavailable", "try again later")
@@ -159,7 +162,7 @@ func (s *Server) api() http.Handler {
 		}
 		out := []apiNotice{}
 		for _, n := range list {
-			out = append(out, apiNotice{n.Kind, n.Tone, s.say(s.langOf(r), n.Text), n.Body, n.At})
+			out = append(out, apiNotice{n.Kind, n.Tone, s.say(s.langOf(r), n.Text), n.Body, n.At, serviceIDs(n.Services)})
 		}
 		reply(w, c, out)
 	}))

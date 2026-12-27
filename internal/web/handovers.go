@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tenant"
 )
@@ -36,6 +39,7 @@ type handoverRow struct {
 	Service        *serviceRow // nil: no longer in the inventory
 	ServiceURL     string
 	Applied        bool // the last inventory gives it to the new customer
+	Checks         []handoverCheck
 }
 
 type handoversData struct {
@@ -81,6 +85,73 @@ func (ix *index) handoverRow(s *Server, h tenant.Handover) handoverRow {
 	return row
 }
 
+// handoverCheck is something to know before applying a handover. Tone: ok,
+// bad, or muted when Cairn cannot tell.
+type handoverCheck struct{ Tone, Text, More string }
+
+const unpaidFresh = 26 * time.Hour // the invoices are read at least once a day
+
+func (ix *index) handoverChecks(h tenant.Handover, recv []finance.Receivables, now time.Time) []handoverCheck {
+	sv, ok := ix.services[h.Service]
+	if !ok {
+		return []handoverCheck{{"bad", "Ce service n'est plus dans la dernière lecture.", ""}}
+	}
+	var out []handoverCheck
+	add := func(tone, text, more string) { out = append(out, handoverCheck{tone, text, more}) }
+
+	billing := sv.Ref.System + ":" + sv.Ref.Instance
+	read, unpaid := false, 0
+	for _, r := range recv {
+		if r.Source == billing && r.Error == "" && now.Sub(r.ReadAt) < unpaidFresh {
+			read = true
+		}
+		for _, i := range r.Invoices {
+			if slices.Contains(i.Services, h.Service) {
+				unpaid++
+			}
+		}
+	}
+	switch {
+	case unpaid > 0:
+		add("bad", "Il reste une facture impayée sur ce service.", "")
+	case read:
+		add("ok", "Aucune facture impayée connue sur ce service.", "")
+	default:
+		add("muted", "Factures impayées : Cairn ne le sait pas.", "Regarde dans ta facturation.")
+	}
+	switch {
+	case sv.Status != core.StatusActive:
+		add("bad", "Le service n'est pas actif.", "")
+	case !sv.DueDate.IsZero() && sv.DueDate.Before(now):
+		add("bad", "L'échéance du service est passée.", "")
+	default:
+		add("ok", "Le service est actif et à jour.", "")
+	}
+	if to := ix.customerByRef(h.To); to == nil {
+		add("bad", "Le client qui reçoit n'est plus dans la dernière lecture.", "")
+	} else if to.Ref.System+":"+to.Ref.Instance != billing {
+		add("bad", "Le client qui reçoit est dans une autre facturation que le service.", "Il faudra y recréer le service.")
+	}
+	servers, others := map[string]bool{}, 0
+	for _, l := range ix.inv.Links {
+		if l.Service.String() == h.Service && l.Safe() {
+			servers[l.Server.String()] = true
+		}
+	}
+	for _, l := range ix.inv.Links {
+		if servers[l.Server.String()] && l.Service.String() != h.Service {
+			others++
+		}
+	}
+	switch {
+	case others > 0:
+		add("bad", "Son serveur sert aussi à un autre service.", "Le céder donnerait accès aux deux.")
+	case len(servers) == 0:
+		add("muted", "Aucun serveur n'est relié à ce service de façon certaine.", "")
+	}
+	return out
+}
+
 // waitingHandovers counts those the customers have both agreed to.
 func (s *Server) waitingHandovers(ctx context.Context) (int, error) {
 	ts, ok := s.portalStore()
@@ -117,10 +188,17 @@ func (s *Server) handoversPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	var recv []finance.Receivables
+	if bs, ok := s.billStore(); ok {
+		if recv, err = bs.Receivables(r.Context()); err != nil {
+			s.Logf("web: receivables: %v", err)
+		}
+	}
 	d := handoversData{On: set.Handovers}
 	for _, h := range list {
 		row := ix.handoverRow(s, h)
 		if h.State == tenant.HandoverConfirmed {
+			row.Checks = ix.handoverChecks(h, recv, s.Now())
 			d.Waiting = append([]handoverRow{row}, d.Waiting...)
 		} else if len(d.Others) < pageSize {
 			d.Others = append(d.Others, row)

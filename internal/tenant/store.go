@@ -53,6 +53,9 @@ type Store interface {
 	AccessesOfClient(ctx context.Context, account string) ([]Access, error) // oldest first
 	AccessesToCustomer(ctx context.Context, customer string) ([]Access, error)
 	RevokeClientAccess(ctx context.Context, id string, at time.Time) error
+	// SetClientAccessRights changes what a collaborator may open, and until
+	// when. store.ErrNotFound for an owner, or an access that ended.
+	SetClientAccessRights(ctx context.Context, id string, r Rights, until *time.Time) error
 
 	// OwnedCustomers lists, once each, the customers an owner can open now.
 	OwnedCustomers(ctx context.Context, now time.Time) ([]string, error)
@@ -88,6 +91,11 @@ type Store interface {
 	AddClientEvent(ctx context.Context, e Event) error
 	ClientEvents(ctx context.Context, customer string) ([]Event, error) // newest first, MaxEvents
 	ForgetClientEvents(ctx context.Context) error                       // all of them
+
+	SaveClientTickets(ctx context.Context, t Tickets) error // replaces those of its customer and source
+	ClientTickets(ctx context.Context, customer string) ([]Tickets, error)
+	// ForgetClientTickets deletes those of the systems not in keep.
+	ForgetClientTickets(ctx context.Context, keep []string) error
 
 	CreateClientInvite(ctx context.Context, i Invite) error
 	ClientInviteByHash(ctx context.Context, hash string) (Invite, error)

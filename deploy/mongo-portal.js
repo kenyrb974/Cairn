@@ -19,6 +19,7 @@ const privileges = [
   on("portal_settings", "find"),
   on("portal_pages", "find"),
   on("portal_usage", "find"),
+  on("portal_tickets", "find"),
   on("meta", "find"),
   on("audit", "insert"),
   on("portal_accounts", "find", "insert", "update"),
