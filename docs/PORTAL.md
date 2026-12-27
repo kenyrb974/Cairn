@@ -147,12 +147,16 @@ Coche « Laisser les clients céder un service à un autre client » dans **Rég
 1. Le titulaire choisit un service et reçoit un lien, affiché une seule fois. Il l'envoie lui-même.
 2. L'autre client ouvre le lien avec son propre compte et accepte. Il ne voit que le nom du service et celui de la personne qui cède.
 3. Le premier voit le nom et l'adresse e-mail de cette personne, et confirme : un lien peut tomber entre de mauvaises mains.
-4. La cession arrive dans **Clients > Cessions de services** et sur l'accueil (permission `customers`). Tu changes le titulaire dans la facturation
+4. La cession arrive dans **Clients > Cessions de services** et sur l'accueil (permission `customers`). Cairn y dit ce qu'il a vérifié (plus bas). Tu changes le titulaire dans la facturation
    et le propriétaire dans le panel, puis tu la marques comme faite, ou tu la refuses avec une réponse que les deux lisent.
 
 - **Cairn ne change ni la facturation, ni le panel.** Le service reste au premier client tant que la facturation le dit. La page de l'équipe signale
   si la dernière lecture le donne au nouveau.
-- Pense aux factures impayées, aux collaborateurs et aux utilisateurs invités dans le panel : Cairn ne les vérifie pas.
+- Deux conditions facultatives, sous la case : un service actif dont l'échéance n'est pas passée, et un âge minimum. Elles sont vérifiées à la
+  création du lien, à l'acceptation et à la confirmation. Un service dont la facturation ne donne pas la date de création n'est pas refusé pour son âge.
+- Pour l'équipe, Cairn vérifie : facture impayée sur ce service, service actif et à jour, client qui reçoit dans la même facturation, serveur
+  partagé avec un autre service. Il ne bloque rien ici, et dit quand il ne sait pas.
+- Pense aux collaborateurs et aux utilisateurs invités dans le panel : Cairn ne les vérifie pas.
 - Les deux clients doivent déjà exister dans la facturation et avoir un accès à l'espace client.
 - Chacun peut annuler jusqu'à ce que l'équipe termine. Les clients ont 14 jours pour se mettre d'accord ; l'équipe n'a pas de limite.
 - Cinq cessions en cours par client, une par service, dix par jour.

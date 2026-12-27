@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/webkit"
 )
 
@@ -62,7 +63,25 @@ const (
 var (
 	ErrTooManyHandovers = errors.New("Vous avez déjà plusieurs cessions en cours : terminez-en une, ou annulez-la")
 	ErrHandoverOpen     = errors.New("Une cession est déjà en cours pour ce service")
+	ErrNotGivable       = errors.New("Choisissez un de vos services")
+	ErrHandoverUnpaid   = errors.New("Ce service est suspendu ou son échéance est passée : régularisez-le avant de le céder")
+	ErrHandoverYoung    = errors.New("Ce service est trop récent pour être cédé")
 )
+
+// MayGive says why a service cannot be given now, nil when it can. A
+// service without a known date of creation is not refused for its age: the
+// staff sees it before it is applied.
+func (s Settings) MayGive(sv Service, now time.Time) error {
+	switch {
+	case sv.Status != core.StatusActive && sv.Status != core.StatusSuspended:
+		return ErrNotGivable
+	case s.HandoverPaid && (sv.Status == core.StatusSuspended || !sv.Due.IsZero() && sv.Due.Before(now)):
+		return ErrHandoverUnpaid
+	case s.HandoverDays > 0 && !sv.since.IsZero() && now.Before(sv.since.AddDate(0, 0, s.HandoverDays)):
+		return ErrHandoverYoung
+	}
+	return nil
+}
 
 // StateAt is the state to show and to rely on.
 func (h Handover) StateAt(now time.Time) string {

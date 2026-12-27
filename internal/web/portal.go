@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -353,6 +354,12 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	set.Theme, set.Mode = r.PostFormValue("theme"), r.PostFormValue("mode")
 	set.Requests, set.Handovers = r.PostFormValue("requests") != "", r.PostFormValue("handovers") != ""
 	set.Restart = r.PostFormValue("restart") != ""
+	set.HandoverPaid = r.PostFormValue("handover_paid") != ""
+	days, daysErr := strconv.Atoi(cmp.Or(strings.TrimSpace(r.PostFormValue("handover_days")), "0"))
+	if daysErr != nil {
+		days = -1 // refused below
+	}
+	set.HandoverDays = days
 	set.UsageAlerts = r.PostFormValue("usage_alerts") != ""
 	watched, recorded := set.Security, set.History
 	set.History = r.PostFormValue("history") != ""

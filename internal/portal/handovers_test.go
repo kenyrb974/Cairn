@@ -13,6 +13,61 @@ import (
 
 var handoverLink = regexp.MustCompile(`/cession/[^<"]+`)
 
+// The conditions of the hoster hold at each step, not only at the first.
+func TestHandoverConditions(t *testing.T) {
+	b := newBench(t)
+	ctx := context.Background()
+	alice := b.as("alice")
+	change := func(f func(*tenant.Settings)) {
+		t.Helper()
+		set, err := b.st.PortalSettings(ctx)
+		b.must(err)
+		set.Handovers = true
+		f(&set)
+		b.must(b.st.SavePortalSettings(ctx, set))
+	}
+	offer := func(service string) (int, string) {
+		t.Helper()
+		code, body, _ := alice.post("/cessions", url.Values{"service": {serviceID(service)}, "agree": {"1"}})
+		return code, body
+	}
+	change(func(set *tenant.Settings) { set.HandoverPaid = true })
+	if code, body := offer("101"); code != 422 || !strings.Contains(body, "régularisez-le") {
+		t.Errorf("suspended: %d", code)
+	}
+	inv := inventory(b.now())
+	inv.Services[0].CreatedAt = b.now().AddDate(0, 0, -10)
+	b.must(b.st.SaveInventory(ctx, inv))
+	b.later(indexTTL)
+	change(func(set *tenant.Settings) { set.HandoverDays = 30 })
+	if code, body := offer("100"); code != 422 || !strings.Contains(body, "trop récent") {
+		t.Errorf("young: %d", code)
+	}
+	change(func(set *tenant.Settings) { set.HandoverDays = 5 })
+	code, body := offer("100")
+	link := handoverLink.FindString(body)
+	if code != 200 || link == "" {
+		t.Fatalf("allowed: %d", code)
+	}
+	b.later(4 * 24 * time.Hour) // its due date has passed
+	alice = b.as("alice")
+	bob := b.as("bob")
+	if code, _, _ := bob.get(link); code != 404 {
+		t.Errorf("overdue, to receive: %d", code)
+	}
+	change(func(set *tenant.Settings) { set.HandoverPaid = false })
+	bob.post(link, url.Values{"access": {"access-bob"}, "agree": {"1"}})
+	list, err := b.st.Handovers(ctx, 1)
+	b.must(err)
+	if list[0].State != tenant.HandoverAccepted {
+		t.Fatalf("accept: %+v", list[0])
+	}
+	change(func(set *tenant.Settings) { set.HandoverPaid = true })
+	if code, body, _ := alice.post("/cessions/"+list[0].ID+"/confirmer", url.Values{"to": {list[0].ToBy}}); code != 409 || !strings.Contains(body, "régularisez-le") {
+		t.Errorf("overdue, to confirm: %d", code)
+	}
+}
+
 func TestHandover(t *testing.T) {
 	b := newBench(t)
 	ctx := context.Background()

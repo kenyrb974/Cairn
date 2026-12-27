@@ -12,9 +12,10 @@
     {{with .Server}}<div><dt>Serveur</dt><dd>{{print .Name}}</dd></div>{{end}}{{end}}
     <div><dt>Confirmée le</dt><dd>{{with .ConfirmedAt}}{{datetime .}}{{end}}</dd></div>
   </dl>
+  <h3>Vérifié par Cairn</h3>
+  <ul class="list">{{range .Checks}}<li><span class="dot dot-{{.Tone}}" aria-hidden="true"></span><span class="list-main">{{.Text}}{{with .More}}<span class="sub">{{.}}</span>{{end}}</span></li>{{end}}</ul>
   {{if $.Viewer.CanWrite "customers"}}
   <ol>
-    <li>Vérifie qu'il ne reste pas de facture impayée sur ce service.</li>
     <li>Change le client du service dans ta facturation.</li>
     <li>Change le propriétaire du serveur dans le panel et retire les accès de l'ancien.</li>
     <li>Rafraîchis les données de Cairn, puis termine ici.</li>

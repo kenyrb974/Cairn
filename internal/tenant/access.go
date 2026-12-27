@@ -324,6 +324,10 @@ type Settings struct {
 	// Handovers lets the owners give a service to another customer: see
 	// Handover.
 	Handovers bool `bson:"handovers,omitempty"`
+	// HandoverPaid refuses those of a suspended or overdue service, and
+	// HandoverDays those of a service younger than that.
+	HandoverPaid bool `bson:"handover_paid,omitempty"`
+	HandoverDays int  `bson:"handover_days,omitempty"`
 	// Restart lets the customers restart their servers: see ActionRestart.
 	Restart bool `bson:"restart,omitempty"`
 	// What the customers do of the backups their panel keeps.
@@ -516,6 +520,9 @@ func (s *Settings) Validate() error {
 		return err
 	}
 	s.Links = links
+	if s.HandoverDays < 0 || s.HandoverDays > 3650 {
+		return errors.New("Âge minimum d'un service cédé : entre 0 et 3650 jours")
+	}
 	if s.Open && s.PublicURL == "" {
 		return errors.New("Adresse publique : à remplir avant d'ouvrir l'espace client")
 	}
