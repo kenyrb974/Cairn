@@ -542,7 +542,7 @@ func (s *Server) ledger(w http.ResponseWriter, r *http.Request) {
 	if f.Kind == finance.Levy {
 		v.Title = "Cotisations et impôts"
 	}
-	all, err := ls.Entries(r.Context(), finance.EntryFilter{})
+	all, err := finance.StoredEntries(r.Context(), ls)
 	if err != nil {
 		s.fail(w, r, err)
 		return

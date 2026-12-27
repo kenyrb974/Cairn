@@ -7,7 +7,9 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -190,11 +192,19 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 	if err != nil {
 		return nil, fmt.Errorf("nodes: %w", err)
 	}
-	for _, n := range nodes {
-		allocs, err := fetchAll[allocation](ctx, a, "/api/application/nodes/"+strconv.Itoa(n.ID)+"/allocations", nil)
+	allocations, err := httpx.Each(ctx, len(nodes), func(ctx context.Context, i int) ([]allocation, error) {
+		id := nodes[i].ID
+		allocs, err := fetchAll[allocation](ctx, a, "/api/application/nodes/"+strconv.Itoa(id)+"/allocations", nil)
 		if err != nil {
-			return nil, fmt.Errorf("node %d allocations: %w", n.ID, err)
+			return nil, fmt.Errorf("node %d allocations: %w", id, err)
 		}
+		return allocs, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i, n := range nodes {
+		allocs := allocations[i]
 		cn := core.Node{Ref: a.ref(n.ID), Name: n.Name, FQDN: n.FQDN, AllocationsTotal: len(allocs),
 			Maintenance: n.Maintenance, Resources: n.resources(unlimited[n.ID])}
 		if n.Scheme == "https" {
@@ -260,23 +270,21 @@ func fetchAll[T any](ctx context.Context, a *Adapter, path string, q url.Values)
 		q = url.Values{}
 	}
 	q.Set("per_page", strconv.Itoa(perPage))
-	var out []T
-	for page := 1; ; page++ {
-		q.Set("page", strconv.Itoa(page))
+	out, err := httpx.Pages(ctx, func(ctx context.Context, n int) ([]T, int, error) {
+		q := maps.Clone(q)
+		q.Set("page", strconv.Itoa(n))
 		var l list[T]
 		if err := a.http.GetJSON(ctx, a.baseURL+path+"?"+q.Encode(), &l); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		for _, d := range l.Data {
-			out = append(out, d.Attributes)
+		items := make([]T, len(l.Data))
+		for i, d := range l.Data {
+			items[i] = d.Attributes
 		}
-		pg := l.Meta.Pagination
-		if pg.TotalPages <= page || len(l.Data) == 0 {
-			break
-		}
-		if page > 10000 {
-			return nil, fmt.Errorf("%s: too many pages", path)
-		}
+		return items, l.Meta.Pagination.TotalPages, nil
+	})
+	if errors.Is(err, httpx.ErrTooManyPages) {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	return out, nil
+	return out, err
 }
