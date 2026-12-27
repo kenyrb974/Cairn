@@ -75,7 +75,7 @@ func (g *Guard) rules() string {
 	line("set bridges { type ifname; }")
 	for _, v := range []string{"4", "6"} {
 		line("set pairs%s { type ipv%s_addr . ipv%s_addr . inet_proto . inet_service; flags timeout; }", v, v, v)
-		line("set private%s { type ipv%s_addr . inet_proto . inet_service; }", v, v) // published for the machine or its network only
+		line("set private%s { type ipv%s_addr . inet_proto . inet_service; }", v, v)                // published for the machine or its network only
 		line("set behind%s { type ipv%s_addr . ipv%s_addr . inet_proto . inet_service; }", v, v, v) // the same, once Docker gave the address of the container
 		line("set refused%s { type ipv%s_addr . ipv%s_addr . inet_proto . inet_service; flags dynamic,timeout; size 4096; timeout 1d; }", v, v, v)
 		line("set host%s { type ipv%s_addr . inet_service; flags dynamic,timeout; size 4096; timeout 1d; }", v, v)
