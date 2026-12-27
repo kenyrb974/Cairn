@@ -219,6 +219,7 @@ Domaines : dans la console, avec un faux Cloudflare ; pas avec un vrai compte. P
 Seulement avec des tests automatiques : l'alerte, les réglages lus chez un autre hébergeur.
 Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : 209 fichiers et 274 Mo, téléchargement coupé puis repris, même somme, suppression à la date (avancée pour l'essai). SFTP : 209 fichiers et 274 Mo lus par le vrai SFTP de Wings, identiques à l'arrivée ; empreinte et mauvais mot de passe compris. Pour cet essai, le refus des adresses privées était levé. Pas encore essayé : le panel ou le SFTP d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, la reprise d'une lecture sur un vrai S3.
 Gros serveur, avec Pterodactyl et Wings 1.13.6, un node, tout sur la même machine : 40 025 fichiers et 21 Go, dont un de 900 Mo et quatre de 3 Go qui se compressent bien. Copie en 1 min 30, contrôle en 1 min, tous les fichiers identiques, retour en arrière en 10 s ; 42 Mo de mémoire pour Cairn. Le même, Wings tué net en pleine copie puis relancé : la copie finit seule, tous les fichiers identiques. Pas encore essayé entre deux machines reliées par Internet, où c'est le réseau qui décide du temps.
+Avec de faux nodes sur la même machine : 200 480 fichiers et 120 Go que rien ne compresse, lecture coupée deux fois et envoi coupé une fois. Copie en 11 min, tous les fichiers identiques, 240 Mo de mémoire au plus, faux nodes compris.
 
 ## Ajouter un autre système
 
