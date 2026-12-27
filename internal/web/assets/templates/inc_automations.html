@@ -8,7 +8,7 @@
   <tr>
     <td class="nowrap">{{datetime .At}}</td>
     <td class="wrap"><span class="strong">{{print .RuleName}}</span>{{if .Over}}<span class="sub">Retour à la normale</span>{{else if .Reminder}}<span class="sub">Rappel : toujours en cours</span>{{end}}</td>
-    <td class="wrap">{{range .Lines}}<span class="sub">{{print .}}</span>{{end}}{{if .Use}}<span class="sub"><a href="/suivis/{{pathEsc .Use}}">{{icon "book"}}{{print .Runbook}}</a></span>{{end}}</td>
+    <td class="wrap">{{range .Lines}}<span class="sub">{{print .}}</span>{{end}}{{range .Said}}<span class="sub">{{print .}}</span>{{end}}{{if .Use}}<span class="sub"><a href="/suivis/{{pathEsc .Use}}">{{icon "book"}}{{print .Runbook}}</a></span>{{end}}</td>
     <td class="wrap small"><span class="badge badge-{{.Tone}}">{{.Label}}</span>{{if .NoChannel}}<span class="sub">Aucune alerte n'était réglée.</span>{{end}}{{with .To}}<span class="sub">Reçu par {{names .}}</span>{{end}}{{if and .Left (ne (print .Status) "pending")}}<span class="sub">Pas reçu par {{names .Left}}</span>{{end}}</td>
   </tr>
   {{end}}
@@ -18,4 +18,49 @@
 {{else}}
 <div class="empty">{{icon "history"}}<p>Rien pour l'instant.</p></div>
 {{end}}
+{{end}}
+{{define "stepWords"}}{{/* one step, read only */}}
+<span>{{.N}}. {{template "stepWhat" .}}</span>{{if .Acts}}<span class="sub">{{if .Auto}}Sans demander{{else}}Avec l'accord d'une personne{{end}}</span>{{end}}{{if .Gone}}<span class="badge badge-warn">Introuvable : la suite s'arrêterait ici</span>{{else if .Check}}<span class="sub">{{if .Bad}}<span class="badge badge-warn">À vérifier</span> {{end}}<span>{{.Check}}</span></span>{{end}}
+{{end}}
+{{define "stepWhat"}}{{if eq .Do "wait"}}<span>Attendre</span> {{num .Minutes}} min{{else if eq .Do "message"}}<span>Écrire</span> « {{print .Text}} »{{else}}<span>{{.Label}}</span>{{if .Acts}} <strong>{{if .Name}}{{print .Name}}{{else}}<span>concerné</span>{{end}}</strong>{{end}}{{end}}{{end}}
+{{define "stepBranch"}}{{/* one list of steps in the form: . is a branchForm */}}
+{{$b := .}}
+<input type="hidden" name="{{.Name}}_count" value="{{len .Steps}}">
+{{range $i, $s := .Steps}}
+<div class="step-box">
+  <input type="hidden" name="{{.Prefix}}do" value="{{.Do}}">
+  <div class="flow-head"><span class="strong">{{.N}}. <span>{{.Label}}</span></span>
+    <div class="row-actions push">{{if $i}}<button class="btn btn-ghost btn-sm" type="submit" name="steps" value="{{$b.Name}}_up {{$i}}" formnovalidate>Monter</button>{{end}}<button class="btn btn-ghost btn-sm" type="submit" name="steps" value="{{$b.Name}}_drop {{$i}}" formnovalidate>Retirer</button></div>
+  </div>
+  {{if eq .Do "message"}}<label class="field"><span class="field-label">Message</span><textarea name="{{.Prefix}}text" rows="2" maxlength="500" required>{{print .Text}}</textarea></label>{{end}}
+  {{if eq .Do "wait"}}<label class="field"><span class="field-label">Pendant (minutes)</span><input type="number" name="{{.Prefix}}minutes" value="{{.Minutes}}" min="1" max="1440" required></label>{{end}}
+  {{if eq .Do "check"}}<p class="muted small">Cairn attend une nouvelle mesure. Si tout est redevenu normal, la suite s'arrête là.</p>{{end}}
+  {{if .Acts}}
+  <label class="field"><span class="field-label">Sur quoi</span><select name="{{.Prefix}}target" required>{{if .Own}}<option value="">{{.Own}}</option>{{else}}<option value="" disabled{{if not .Target}} selected{{end}}>Choisir</option>{{end}}{{range .Targets}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
+  {{if eq .Do "job.run"}}<label class="field"><span class="field-label">Réglages transmis à l'extension, en JSON (facultatif)</span><input name="{{.Prefix}}args" value="{{print .Args}}" maxlength="2000"></label>{{end}}
+  {{if .MayAuto}}<label class="check"><input type="checkbox" name="{{.Prefix}}auto" value="1"{{if .Auto}} checked{{end}}><span>Sans demander l'accord d'une personne<span class="sub">Seul un administrateur peut l'activer, après un essai.</span></span></label>
+  {{else}}<p class="muted small">Demande toujours l'accord d'une personne.</p>{{end}}
+  {{end}}
+</div>
+{{end}}
+{{if .Kinds}}
+<div class="step-add"><label class="field"><span class="field-label">Étape à ajouter</span><select name="{{.Name}}_new">{{range .Kinds}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select></label>
+<button class="btn btn-ghost" type="submit" name="steps" value="{{.Name}}_add" formnovalidate>{{icon "plus"}}Ajouter l'étape</button></div>
+{{end}}
+{{end}}
+{{define "automationFlows"}}{{/* .Flows of the page, and its Viewer */}}
+<ul class="flows">
+{{range .Data.Flows}}
+<li>
+  <div class="flow-head"><span class="strong">{{print .RuleName}}</span><span class="badge badge-{{.Tone}}">{{.Label}}</span>{{if .Else}}<span class="badge badge-muted">Sinon</span>{{end}}
+    <span class="small muted push">{{datetime .At}}</span>
+    {{if .MayStop}}<form method="post" action="/systeme/automatisations/suites/{{pathEsc .ID}}/arreter"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Arrêter</button></form>{{end}}
+  </div>
+  <p class="small">{{print .Line}}{{with .Note}}<span class="sub">{{print .}}</span>{{end}}</p>
+  <ol class="steps small">
+    {{range .Steps}}<li>{{template "stepWhat" .}} {{if eq .State "done"}}<span class="badge badge-ok">Faite</span>{{else if eq .State "asked"}}<span class="badge badge-info">Attend un accord</span> <a href="/demandes">Voir les demandes</a>{{else if eq .State "running"}}<span class="badge badge-info">En cours</span>{{else if eq .State "failed"}}<span class="badge badge-bad">Échec</span>{{else if eq .State "unknown"}}<span class="badge badge-warn">Résultat à vérifier</span>{{else if eq .State "refused"}}<span class="badge badge-muted">Refusée</span>{{else if eq .State "held"}}<span class="badge badge-warn">Retenue</span>{{end}}{{with .At}} <span class="muted">{{datetime .}}</span>{{end}}</li>{{end}}
+  </ol>
+</li>
+{{end}}
+</ul>
 {{end}}

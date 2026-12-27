@@ -59,6 +59,7 @@ var CondKinds = []CondKind{
 	{ID: "ge:disk_percent", Group: groupMeasure, Label: "Disque, au moins", Unit: "%", Value: NumberValue},
 	{ID: "lt:disk_percent", Group: groupMeasure, Label: "Disque, moins de", Unit: "%", Value: NumberValue},
 
+	{ID: "hours", Group: groupOther, Label: "L'heure est entre (exemple : 22:00-07:00)", Value: TextValue},
 	{ID: "while:source_down", Group: groupOther, Label: "Un système ne répond plus", Perm: store.PermSources},
 	{ID: "unless:source_down", Group: groupOther, Label: "Tous les systèmes répondent", Perm: store.PermSources},
 	{ID: "while:node_down", Group: groupOther, Label: "Une machine est arrêtée", Perm: store.PermInfra},
@@ -83,10 +84,11 @@ func (k CondKind) Fits(t Trigger) bool {
 }
 
 const (
-	ErrCond     = UserError("Une des conditions n'existe pas pour ce déclencheur.")
-	ErrCondText = UserError("Écris le texte à chercher dans la condition (100 caractères au plus).")
-	ErrCondNum  = UserError("Une condition attend un nombre plus grand que zéro.")
-	ErrConds    = UserError("Six conditions au plus.")
+	ErrCond      = UserError("Une des conditions n'existe pas pour ce déclencheur.")
+	ErrCondText  = UserError("Écris le texte à chercher dans la condition (100 caractères au plus).")
+	ErrCondNum   = UserError("Une condition attend un nombre plus grand que zéro.")
+	ErrCondHours = UserError("Écris les heures de la condition ainsi : 22:00-07:00.")
+	ErrConds     = UserError("Six conditions au plus.")
 )
 
 func condNumber(s string) (float64, error) {
@@ -110,6 +112,9 @@ func (r *Rule) checkConds(t Trigger) error {
 		case TextValue:
 			if c.Value == "" || len([]rune(c.Value)) > 100 {
 				return ErrCondText
+			}
+			if from, to, ok := strings.Cut(c.Value, "-"); c.Kind == "hours" && !(ok && hourRe.MatchString(from) && hourRe.MatchString(to) && from != to) {
+				return ErrCondHours
 			}
 		case NumberValue:
 			if v, err := condNumber(c.Value); err != nil || !(v > 0 && v <= 1e6) {
@@ -142,6 +147,7 @@ type world struct {
 	inv     *core.Inventory
 	samples []Sample
 	now     time.Time
+	local   time.Time // now, in the time zone of the console
 }
 
 // holds judges the conditions for one object. text is its name, or the line
@@ -166,6 +172,9 @@ func (c Cond) met(w world, ref, text string, count int) bool {
 		return has()
 	case "name_not":
 		return !has()
+	case "hours":
+		from, to, _ := strings.Cut(c.Value, "-")
+		return (&Rule{From: from, To: to}).allowed(w.local)
 	case "while":
 		return happens(w, what)
 	case "unless":
@@ -181,7 +190,9 @@ func (c Cond) met(w world, ref, text string, count int) bool {
 	case "count_lt":
 		return float64(count) < limit
 	}
-	i := slices.IndexFunc(w.samples, func(s Sample) bool { return s.Ref == ref && s.Metric == what && w.now.Sub(s.At) <= maxAge })
+	i := slices.IndexFunc(w.samples, func(s Sample) bool {
+		return s.Ref == ref && strings.TrimPrefix(s.Metric, "server_") == what && w.now.Sub(s.At) <= maxAge
+	})
 	if i < 0 {
 		return false
 	}

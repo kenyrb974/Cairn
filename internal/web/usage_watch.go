@@ -22,11 +22,11 @@ func (s *Server) usageWatcher() *metrics.Watcher {
 	return s.watcher
 }
 
-func (s *Server) usageLimits() metrics.Limits {
+func (s *Server) usageLimits() metrics.LimitSet {
 	if s.Settings == nil {
-		return metrics.DefaultLimits
+		return metrics.LimitSet{All: metrics.DefaultLimits}
 	}
-	return s.Settings.State().UsageLimits
+	return s.Settings.State().LimitSet()
 }
 
 // usageWarnings are those a page shows. A failure hides them, not the
@@ -102,8 +102,16 @@ func (s *Server) AlertUsage(ctx context.Context) {
 			a, active := agents[ref]
 			return read && !(active && silentSince(a, s.Now())), active
 		}
+		if what == healthWhat {
+			id, key, _ := strings.Cut(ref, ":")
+			a, active := agents[id]
+			if !active {
+				return read, false
+			}
+			return healthOver(a, key, s.Now())
+		}
 		// A machine gone for good, or no longer watched, is dropped without a word.
-		watched := s.usageLimits().Of(what) > 0
+		watched := s.usageLimits().For(ref).Of(what) > 0
 		if what == metrics.CPUHot || what == metrics.DiskHot {
 			// The machine may still be measured, but not its temperature.
 			return read && (measured[key] || !hasAgent[ref] || !watched), measured[key] && watched
@@ -124,6 +132,10 @@ func (s *Server) warningText(w metrics.Warning) string {
 		return fmt.Sprintf("%s : disque à %s", name, celsiusText(w.Celsius))
 	case metrics.DiskFull:
 		return fmt.Sprintf("%s : disque plein vers le %s à ce rythme, %s aujourd'hui", name, s.fmtTime(w.FullAt, "02/01/2006"), v)
+	case metrics.CPUFull:
+		return fmt.Sprintf("%s : processeur à %d %% vers le %s à ce rythme, %s en moyenne cette semaine", name, w.Limit, s.fmtTime(w.FullAt, "02/01/2006"), v)
+	case metrics.MemoryFull:
+		return fmt.Sprintf("%s : mémoire à %d %% vers le %s à ce rythme, %s en moyenne cette semaine", name, w.Limit, s.fmtTime(w.FullAt, "02/01/2006"), v)
 	case metrics.DiskHigh:
 		return fmt.Sprintf("%s : disque rempli à %s", name, v)
 	case metrics.MemoryHigh:
