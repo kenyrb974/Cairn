@@ -556,6 +556,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   permission à part, décochée au départ, relue au moment d'agir. La liste est relue sur le panel dans la même réservation ; une sauvegarde protégée et la
   dernière réussie ne partent jamais. La nouvelle est faite avant, sauf si le panel est plein. Chaque suppression est dans le journal. Écartée : l'option du
   panel qui remplace la plus ancienne quand il est plein, car elle prend aussi celles du client.
+- **D140. Droits MongoDB d'une version à l'autre** (27/12/2026) : complète D68 et D133. Un espace client remis à son ancienne version ne refuse plus un droit sur une collection `portal_…` qu'il ne connaît pas : elle vient d'une version plus récente et il n'y range rien.
+  Tout le reste est refusé comme avant. `cairn update` ne lance pas les scripts MongoDB, car il faudrait lui confier le mot de passe de l'administrateur de la base : il dit lequel relancer, et à quel moment.
 
 Notes techniques sur les adaptateurs :
 

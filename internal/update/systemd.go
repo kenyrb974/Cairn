@@ -13,12 +13,13 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// Unit is how a service runs Cairn.
+// Unit is how a service runs Cairn. Args are as the program gets them.
 type Unit struct {
 	Name     string
 	Program  string
@@ -122,7 +123,19 @@ func (Systemd) Unit(ctx context.Context, name string) (*Unit, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseUnit(name, out)
+	u, err := parseUnit(name, out)
+	if err != nil || u == nil || !slices.ContainsFunc(u.Args, func(a string) bool { return strings.Contains(a, "$") }) {
+		return u, err
+	}
+	// The unit takes some from its environment (-listen ${CAIRN_LISTEN}):
+	// systemd itself replaces them, by its own rules.
+	var said, problem bytes.Buffer
+	x := Command{Program: "/usr/bin/printf", Args: append([]string{`%s\0`}, u.Args...), Out: &said, Err: &problem}
+	if err := transient(ctx, u, x); err != nil {
+		return nil, fmt.Errorf("service %s : variables de ExecStart illisibles : %w %s", name, err, strings.TrimSpace(problem.String()))
+	}
+	u.Args = strings.Split(strings.TrimSuffix(said.String(), "\x00"), "\x00")
+	return u, nil
 }
 
 func (Systemd) Start(ctx context.Context, name string) error {
@@ -157,6 +170,14 @@ func (Systemd) Active(ctx context.Context, name string) (bool, int, error) {
 // Run goes through systemd-run: it reads the environment files as root and
 // gives up its rights before the program starts, as for the service.
 func (Systemd) Run(ctx context.Context, u *Unit, x Command) error {
+	x.Args = slices.Clone(x.Args)
+	for i, a := range x.Args {
+		x.Args[i] = strings.ReplaceAll(a, "$", "$$") // nothing left to replace
+	}
+	return transient(ctx, u, x)
+}
+
+func transient(ctx context.Context, u *Unit, x Command) error {
 	args := []string{"--quiet", "--wait", "--collect", "-p", "UMask=0077"}
 	if x.Terminal {
 		args = append(args, "--pty")

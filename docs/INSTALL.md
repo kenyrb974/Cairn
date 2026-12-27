@@ -114,7 +114,7 @@ journalctl -u cairn -f
 L'unité fournie limite le service au strict nécessaire : système de fichiers en lecture seule, pas d'accès à `/home`,
 aucune capacité, appels système restreints, réseau IP seulement. `systemd-analyze security cairn` en donne le détail.
 
-Mettre à jour : `sudo cairn update apply` sauvegarde, remplace le programme, vérifie, et remet l'ancien en cas d'échec ; `sudo cairn update rollback` revient en arrière. Voir [MISE-A-JOUR.md](MISE-A-JOUR.md).
+Mettre à jour : `sudo cairn update apply` sauvegarde, remplace le programme, vérifie, et remet l'ancien en cas d'échec ; la commande affichée à la fin revient en arrière. Voir [MISE-A-JOUR.md](MISE-A-JOUR.md).
 À la main : remplace `/usr/local/bin/cairn` par le nouveau binaire puis `sudo systemctl restart cairn`.
 Pour utiliser les extensions sur une installation plus ancienne, il y a [deux réglages à ajouter](#extensions).
 Sauvegarde Cairn avant (`cairn selfbackup create`, Cairn arrêté, voir [RESTORE.md](RESTORE.md)) : elle est mise à jour au démarrage, et les prochaines versions de Cairn refuseront une base plus récente qu'elles.
