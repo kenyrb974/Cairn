@@ -270,6 +270,8 @@ var systemNames = map[string]string{
 	"dir":                 "Dossier",
 	"discord":             "Discord",
 	"cloudflare":          "Cloudflare",
+	"ovh":                 "OVHcloud",
+	"powerdns":            "PowerDNS",
 	"loki":                "Loki",
 	"plesk":               "Plesk",
 	"cpanel":              "cPanel",

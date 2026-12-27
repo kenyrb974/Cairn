@@ -28,6 +28,10 @@ type Outside struct {
 	SSHKey  string `json:"ssh_key,omitempty"`  // private key of the SFTP account
 	Folder  string `json:"folder,omitempty"`   // of the archive, or by SFTP: only what it holds
 	HostKey string `json:"host_key,omitempty"` // of the SFTP server: SHA256:…
+	// Databases are those a person described: the panel, if any, gives its own.
+	Databases []core.Database `json:"databases,omitempty"`
+	// Postgres goes with a server of ours too.
+	Postgres *PostgresCopy `json:"postgres,omitempty"`
 	// Backup is a file that one of our own sources lists, instead of Address.
 	Backup *core.SourceRef `json:"backup,omitempty"`
 }

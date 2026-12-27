@@ -32,8 +32,6 @@ const (
 	jobReturn      = "transfer.return"
 	// transferStep is for one step: hundreds of gigabytes take hours.
 	transferStep = 24 * time.Hour
-	// maxPiece when the target has no limit: it is written on this machine.
-	maxPiece = 512 << 20
 )
 
 func transferURL(id string) string { return transfersPath + "/" + url.PathEscape(id) }
@@ -319,7 +317,11 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 			if err != nil {
 				return err
 			}
-			m.report().Databases = src.Databases
+			rep := m.report()
+			rep.Databases = src.Databases
+			if m.t.Postgres != nil {
+				rep.Databases++ // no panel counts it
+			}
 			if n := src.Databases - len(m.t.Databases); n > 0 {
 				p.Note(fmt.Sprintf("%s, et %d base(s) de données à copier toi-même", transfer.Size(src.DiskUsed), n))
 			} else if src.DiskUsed > 0 { // else only known once read
@@ -346,6 +348,9 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 	}
 	if len(m.t.Databases) > 0 {
 		steps = append(steps, m.step(j, "databases", "Copier les bases de données (lignes)", m.copyDatabases))
+	}
+	if m.t.Postgres != nil {
+		steps = append(steps, m.step(j, "postgres", "Copier la base PostgreSQL (lignes)", m.copyPostgres))
 	}
 	return append(steps, m.step(j, "verify", "Comparer chaque fichier", m.verify)), nil
 }
@@ -392,15 +397,25 @@ func (m *moving) copy(ctx context.Context, p *jobs.Progress) error {
 	if err := transfer.Room(m.want, have, dst); err != nil {
 		return err
 	}
+	var early transfer.Copied
 	if m.t.Writing {
-		have = nil // cut halfway: what is there is not known
+		// What an earlier run sent is counted with the rest.
+		now := m.halfway(ctx)
+		for name, f := range m.want {
+			if now[name] == f && have[name] != f {
+				early.Sent++
+				early.Bytes += f.Size
+			}
+		}
+		have = now
 	}
 	m.t.Writing = true
 	if err := m.save(ctx); err != nil {
 		return err
 	}
 	total := int((m.want.Bytes() + mega - 1) / mega)
-	did, err := transfer.Copy(ctx, m.slowSrc, m.t.Copy, m.slowDst, m.want, have, m.skip(), pieceOf(dst), os.TempDir(), func(n int64) { p.Set(int(n/mega), total) })
+	did, err := transfer.Copy(ctx, m.slowSrc, m.t.Copy, m.slowDst, m.want, have, m.skip(), dst.MaxPiece, os.TempDir(), func(n int64) { p.Set(int(n/mega), total) })
+	did.Sent, did.Bytes, did.Same = did.Sent+early.Sent, did.Bytes+early.Bytes, max(did.Same-early.Sent, 0)
 	rep := m.report()
 	rep.Sent, rep.SentBytes, rep.Special = did.Sent, did.Bytes, did.Skipped
 	if err == nil {
@@ -408,6 +423,24 @@ func (m *moving) copy(ctx context.Context, p *jobs.Progress) error {
 	}
 	p.Note(fmt.Sprintf("%d fichier(s) envoyé(s), %d déjà identique(s)", did.Sent, did.Same))
 	return err
+}
+
+// bigCopy: above it, reading what a copy cut halfway already wrote costs less
+// than sending everything again.
+var bigCopy int64 = 5 << 30
+
+// halfway is what the target holds after a copy that was cut. Nil when it is
+// not known: everything is sent again.
+func (m *moving) halfway(ctx context.Context) transfer.Contents {
+	if m.want.Bytes() < bigCopy {
+		return nil // a panel makes few backups in ten minutes, the check needs one
+	}
+	got, err := m.arrived(ctx)
+	if err != nil {
+		m.s.Logf("web: transfert %s : tout est renvoyé : %v", m.t.ID, err)
+		return nil
+	}
+	return got
 }
 
 // verify compares, and sends once more what arrived different.
@@ -440,7 +473,7 @@ func (m *moving) verify(ctx context.Context, p *jobs.Progress) error {
 			return err
 		}
 		m.report().Again = len(wrong)
-		if _, err := transfer.Copy(ctx, m.slowSrc, m.t.Copy, m.slowDst, m.want, got, m.skip(), pieceOf(dst), os.TempDir(), nil); err != nil {
+		if _, err := transfer.Copy(ctx, m.slowSrc, m.t.Copy, m.slowDst, m.want, got, m.skip(), dst.MaxPiece, os.TempDir(), nil); err != nil {
 			return err
 		}
 	}
@@ -472,12 +505,12 @@ func (m *moving) dropCheck(ctx context.Context) {
 	}
 }
 
-// pieceOf is the biggest archive to send at once.
+// pieceOf is the archive sent at once, but for a file that is bigger alone.
 func pieceOf(dst core.PlaceState) int64 {
 	if dst.MaxPiece == 0 {
-		return maxPiece
+		return transfer.UsualPiece
 	}
-	return min(dst.MaxPiece, maxPiece)
+	return min(dst.MaxPiece, transfer.UsualPiece)
 }
 
 func (s *Server) planReturn(ctx context.Context, j store.Job) ([]jobs.Step, error) {
@@ -518,6 +551,7 @@ func (s *Server) planReturn(ctx context.Context, j store.Job) ([]jobs.Step, erro
 	return append(steps,
 		m.step(j, "end", "Terminer", func(ctx context.Context, _ *jobs.Progress) error {
 			m.forget(ctx)
+			m.keptPostgres()
 			s.settleRequest(ctx, m.t, tenant.RequestFailed)
 			m.t.State = store.TransferReturned
 			return m.save(ctx)
@@ -600,6 +634,7 @@ type transferForm struct {
 	Target   core.PlaceState
 	Setup    setupPlan
 	Options  copyOptions
+	Postgres postgresForm
 	Problem  string // the plan cannot work
 	Refused  string // it can, but what was sent was not accepted
 }
@@ -633,6 +668,9 @@ func (s *Server) transferForm(ctx context.Context, inv *core.Inventory, from, to
 		if d.To[i].Selected {
 			d.ToName, d.Confirm = x.Label, to[strings.LastIndex(to, ":")+1:]
 		}
+	}
+	if s.AccountBox != nil {
+		d.Postgres = postgresForm{Able: true}.typed(posted)
 	}
 	if from == "" || to == "" {
 		return d
@@ -716,6 +754,16 @@ func (s *Server) transferStart(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.Refused == "" {
 		if err := s.applyOptions(d.Options, &t); err != nil {
+			d.Refused = err.Error()
+		}
+	}
+	if d.Problem == "" && d.Refused == "" && d.Postgres.Able {
+		pg, err := s.postgresCopy(ctx, r.PostForm, nil, false)
+		if err == nil && pg != nil {
+			t.Postgres = postgresOf(pg)
+			t.Access, err = s.sealAccess(t.ID, transfer.Outside{Postgres: pg})
+		}
+		if err != nil {
 			d.Refused = err.Error()
 		}
 	}

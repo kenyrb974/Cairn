@@ -1,12 +1,16 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"io"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -206,6 +210,8 @@ type databasePanel struct {
 	closed map[string]error // cannot be entered
 	broken map[string]error // cannot be copied
 	filled map[string]string
+	mu     sync.Mutex         // the form tries several at once
+	last   core.Database      // tried
 	taken  string             // was there without the panel knowing
 	shut   error              // the target cannot be entered
 	cut    context.CancelFunc // called once, in the middle of a copy
@@ -231,7 +237,12 @@ func (x *movePlace) DeleteDatabase(_ context.Context, id string) error {
 	return nil
 }
 
-func (d *databasePanel) Try(_ context.Context, x core.Database) error { return d.closed[x.Name] }
+func (d *databasePanel) Try(_ context.Context, x core.Database) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.last = x
+	return d.closed[x.Name]
+}
 
 func (d *databasePanel) Empty(_ context.Context, x core.Database) (bool, error) {
 	return x.Name != d.taken, d.shut
@@ -250,6 +261,25 @@ func (d *databasePanel) Copy(ctx context.Context, src, dst core.Database, progre
 	}
 	d.filled[dst.ID] = src.Name
 	return dbcopy.Result{Tables: 2, Rows: 1234, Left: []dbcopy.Left{{Name: "clean", Why: "refused event"}}}, nil
+}
+
+func (d *databasePanel) Dump(_ context.Context, x core.Database, w io.Writer, cut func() error, progress func(int64)) (dbcopy.Result, error) {
+	if _, err := io.WriteString(w, "INSERT "+x.Name+";\n"); err != nil {
+		return dbcopy.Result{}, err
+	}
+	progress(1)
+	if err := cmp.Or(d.closed[x.Name], d.broken[x.Name], cut()); err != nil {
+		return dbcopy.Result{}, err
+	}
+	return dbcopy.Result{Tables: 2, Rows: 1234}, nil
+}
+
+func (x *movePlace) RemoveFolder(_ context.Context, name string) error {
+	x.p.mu.Lock()
+	defer x.p.mu.Unlock()
+	x.p.removed = append(x.p.removed, name)
+	maps.DeleteFunc(x.p.files[x.id], func(f, _ string) bool { return strings.HasPrefix(f, name+"/") })
+	return nil
 }
 
 func TestTransferCopiesDatabases(t *testing.T) {

@@ -107,7 +107,7 @@ go run ./cmd/cairn unsuspend -service clientxcms:main:1234
 go run ./cmd/cairn audit -since 24h
 ```
 
-Supported sources: Pterodactyl, Pelican, ClientXCMS, WHMCS (public HTTP API), Cloudflare and Proxmox VE (the last two read-only).
+Supported sources: Pterodactyl, Pelican, ClientXCMS, WHMCS (public HTTP API), Cloudflare, OVHcloud and PowerDNS (read-only, except the domains of a server that moved) and Proxmox VE (read-only).
 Minimum key rights:
 
 | System | Read (inventory, stats, drift) | Also for suspend / unsuspend |
@@ -115,7 +115,9 @@ Minimum key rights:
 | ClientXCMS | `customers:index`, `services:index`; `tickets:index`, `tickets:show` for tickets | `services:suspend`, `services:unsuspend` |
 | Pterodactyl / Pelican | Application key with read on servers, nodes, allocations, users | write on servers |
 | WHMCS | API role limited to `GetClients`, `GetClientsProducts`, restricted by IP | `ModuleSuspend`, `ModuleUnsuspend` |
-| Cloudflare | `Zone Read`, `DNS Read` and `Cloudflare Tunnel Read`; `account` is optional, the account is found from the zones | — (nothing is written to Cloudflare) |
+| Cloudflare | `Zone Read`, `DNS Read` and `Cloudflare Tunnel Read`; `account` is optional, the account is found from the zones | `DNS Edit`, optional, to change the domains of a server that moved |
+| OVHcloud (domains) | three keys with `GET` on `/domain/zone` and `/domain/zone/*`; type `ovh`, application key in `identifier_env`, secret in `token_env`, consumer key in `client_token_env` | `PUT` on `/domain/zone/*/record/*` and `POST` on `/domain/zone/*/refresh`, optional, to change the domains of a server that moved |
+| PowerDNS | the API key (type `powerdns`); it can do everything, keep it on a private network or behind an https proxy | the same key, for the domains of a server that moved |
 | Loki | None when it runs on the same machine; otherwise the password of the reverse proxy, read access. See [docs/LOGS.md](docs/LOGS.md) (in French) | — (read-only) |
 | Proxmox VE | API token with privilege separation, `PVEAuditor` role on `/`; variable in the form `user@realm!tokenid=secret` | — (no action in v1) |
 | MongoDB | — | dedicated user, `readWrite` role on the `cairn` database only; narrower with [docs/MONGODB.md](docs/MONGODB.md) |
@@ -313,7 +315,7 @@ To link an account: Technical › Cloudflare accounts, open the token creation l
 again. The key is in `cairn.key`, created next to `cairn.json`, or in `CAIRN_SECRET_KEY`: without it, the accounts
 have to be linked again. Keep it safe, apart from the database.
 
-Limits: Cairn changes nothing at Cloudflare. The routes of a tunnel configured on the server (`config.yml`) are not
+Limits: in a DNS (Cloudflare, OVHcloud, PowerDNS), Cairn only changes where a record leads, after a transfer, when you confirm it. The routes of a tunnel configured on the server (`config.yml`) are not
 visible through the API. `cairn stats`, `cairn drift` and `cairn inventory` without `-save` only read `cairn.json`,
 not the accounts linked in the console.
 

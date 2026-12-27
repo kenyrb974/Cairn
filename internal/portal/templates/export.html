@@ -1,0 +1,24 @@
+{{define "content"}}{{$d := .Data}}
+<p><a href="/sauvegardes#{{$d.Service.ID}}">{{t "Toutes les sauvegardes"}}</a></p>
+{{template "backupNow" $d.Now}}
+{{template "backupNow" $d.Fetch}}
+{{if $d.Ready}}
+<section class="card">
+  <div class="card-head"><h2>{{t "Télécharger"}}</h2></div>
+  <form class="form" method="post" action="/sauvegardes/{{$d.Service.ID}}/export/telecharger"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <p class="muted">{{t "Le fichier contient tout votre serveur, mots de passe compris : ne le donnez à personne."}} {{t "Il rejoint aussi la liste de vos sauvegardes."}}</p>
+    <div class="toolbar"><button class="btn" type="submit"{{if $d.Fetch.Busy}} disabled{{end}}>{{icon "download"}}{{t "Préparer le téléchargement"}}</button></div></form>
+</section>{{end}}
+<section class="card">
+  <div class="card-head"><h2>{{t "Exporter tout le serveur"}}</h2></div>
+  <p>{{t "Une seule archive avec tous vos fichiers et vos bases de données MySQL ou MariaDB, pour les garder ou les installer ailleurs."}}</p>
+  <ul class="muted">
+    <li>{{t "Votre serveur continue de tourner. Pour une copie exacte, arrêtez-le d'abord depuis son panneau."}}</li>
+    <li>{{t "Vos bases sont écrites dans un dossier du serveur le temps de faire l'archive, puis ce dossier est retiré. Rien d'autre n'est modifié."}}</li>
+    <li>{{t "L'archive prend la place d'une sauvegarde. Elle est supprimée toute seule après ce nombre de jours :"}} {{$d.Days}}</li>
+    <li>{{t "Ceux à qui vous laissez télécharger vos sauvegardes pourront aussi la télécharger."}}</li>
+  </ul>
+  <form class="form" method="post" action="/sauvegardes/{{$d.Service.ID}}/export"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <div class="toolbar"><button class="btn{{if $d.Ready}} btn-ghost{{end}}" type="submit"{{if or $d.Now.Busy $d.Ready}} disabled{{end}}>{{icon "archive"}}{{t "Faire l'export"}}</button></div></form>
+</section>
+{{end}}

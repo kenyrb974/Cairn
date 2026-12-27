@@ -1,10 +1,12 @@
 package transfer_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/kenyrb974/cairn/adapters/pterodactyl"
 	"github.com/kenyrb974/cairn/internal/core"
@@ -45,6 +47,11 @@ func TestOnARealPanel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	start := time.Now()
+	said := func(what string) { // how long each part of a big copy takes
+		t.Logf("%6s %s", time.Since(start).Round(time.Second), what)
+		start = time.Now()
+	}
 	dst := place(env("TO"))
 	var src core.Source
 	if page, err := url.Parse(env("PAGE")); env("PAGE") == "" {
@@ -63,6 +70,7 @@ func TestOnARealPanel(t *testing.T) {
 	copyOf, err := src.Snapshot(ctx, "cairn: test")
 	must(err)
 	defer src.DeleteSnapshot(ctx, copyOf)
+	said("backup of the source")
 	before, err := dst.Snapshot(ctx, "cairn: before")
 	must(err)
 	defer dst.DeleteSnapshot(ctx, before)
@@ -71,18 +79,23 @@ func TestOnARealPanel(t *testing.T) {
 	want, err := transfer.Read(ctx, src, copyOf, nil)
 	must(err)
 	must(transfer.Room(want, have, to))
+	t.Logf("%d files, %s", len(want), transfer.Size(want.Bytes()))
+	said("backup of the target, and both read")
 	did, err := transfer.Copy(ctx, src, copyOf, dst, want, have, nil, to.MaxPiece, t.TempDir(), nil)
 	must(err)
 	t.Logf("%+v", did)
+	said(fmt.Sprintf("copy %+v", did))
 	after, err := dst.Snapshot(ctx, "cairn: check")
 	must(err)
 	got, err := transfer.Read(ctx, dst, after, nil)
 	must(err)
 	must(dst.DeleteSnapshot(ctx, after))
+	said("backup of the target, and read")
 	if wrong, extra := transfer.Diff(want, got); len(wrong) > 0 || len(want) == 0 {
 		t.Fatalf("%d of %d files differ: %.20q, %d more", len(wrong), len(want), wrong, extra)
 	}
 	must(dst.RestoreSnapshot(ctx, before))
+	said("put back")
 	again, err := dst.Snapshot(ctx, "cairn: put back")
 	must(err)
 	defer dst.DeleteSnapshot(ctx, again)

@@ -22,7 +22,7 @@ const CloudflareAPI = "https://api.cloudflare.com/client/v4"
 // SourceTypes can be set in the console. A "dir" source only among the
 // folders of CAIRN_BACKUP_DIRS: an account of the console must not list any
 // folder of the machine.
-var SourceTypes = []string{"clientxcms", "whmcs", "pterodactyl", "pelican", "proxmox", "cloudflare", "discord", "loki",
+var SourceTypes = []string{"clientxcms", "whmcs", "pterodactyl", "pelican", "proxmox", "cloudflare", "ovh", "powerdns", "discord", "loki",
 	"pterodactyl-backups", "pelican-backups", "proxmox-backups", "pbs", "s3", "gdrive", "dir"}
 
 // fixedURL: these services have one address, the form does not ask for it.
@@ -127,10 +127,10 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 		nameSecrets(&in, sec)
 		return in, in.Resolve(sec.get)
 	}
-	if !in.CanRestart() {
+	if !in.TakesClientToken() {
 		in.ClientToken = ""
 	}
-	keep := in.Token == "" || in.NeedsIdentifier() && in.Identifier == "" || in.ClientToken == "" && old.ClientToken != ""
+	keep := in.Token == "" || in.NeedsIdentifier() && in.Identifier == "" || in.ClientToken == "" && (old.ClientToken != "" || in.NeedsClientToken())
 	if keep {
 		if !exists || old.Token == "" {
 			return none, ErrSecret
@@ -155,7 +155,7 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 	} else if !printable(in.Token) || !printable(in.Identifier) || !printable(in.ClientToken) {
 		return none, ErrSecretChars
 	}
-	if in.NeedsIdentifier() && in.Identifier == "" {
+	if in.NeedsIdentifier() && in.Identifier == "" || in.NeedsClientToken() && in.ClientToken == "" {
 		return none, ErrSecret
 	}
 	switch in.Type {

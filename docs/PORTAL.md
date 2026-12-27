@@ -145,6 +145,10 @@ sauvegardes, les **restaurer**. Il faut la clé client du panel, comme pour un r
 - Trois droits séparés pour un collaborateur ou un jeton : créer, restaurer, télécharger. Télécharger donne tous les fichiers du serveur,
   mots de passe compris.
 
+## Exporter tout un serveur
+
+Une case à part, décochée au départ, pour le titulaire seulement : voir [TRANSFERTS.md](TRANSFERTS.md#par-le-client-lui-même). Il n'y a pas de route d'API pour le lancer ; les téléchargements suivent les règles des sauvegardes.
+
 ## Céder un service
 
 Coche « Laisser les clients céder un service à un autre client » dans **Réglages > Espace client** (décoché au départ).

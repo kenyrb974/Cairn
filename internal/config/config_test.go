@@ -153,3 +153,16 @@ func TestDiscordSource(t *testing.T) {
 		}
 	}
 }
+
+func TestOVHSource(t *testing.T) {
+	env := func(k string) string { return map[string]string{"A": "app", "S": "secret", "C": "consumer"}[k] }
+	for _, c := range []struct {
+		app, secret, consumer string
+		ok                    bool
+	}{{"A", "S", "C", true}, {"", "S", "C", false}, {"A", "S", "", false}, {"A", "S", "EMPTY", false}} {
+		s := Source{Name: "d", Type: "ovh", URL: "https://api.example.com/1.0", IdentifierEnv: c.app, TokenEnv: c.secret, ClientTokenEnv: c.consumer}
+		if err := s.Resolve(env); (err == nil) != c.ok {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
+}

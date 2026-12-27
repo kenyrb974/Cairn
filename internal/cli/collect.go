@@ -21,7 +21,9 @@ import (
 	"github.com/kenyrb974/cairn/adapters/gdrive"
 	"github.com/kenyrb974/cairn/adapters/localdir"
 	"github.com/kenyrb974/cairn/adapters/loki"
+	"github.com/kenyrb974/cairn/adapters/ovh"
 	"github.com/kenyrb974/cairn/adapters/pbs"
+	"github.com/kenyrb974/cairn/adapters/powerdns"
 	"github.com/kenyrb974/cairn/adapters/proxmox"
 	"github.com/kenyrb974/cairn/adapters/pterodactyl"
 	"github.com/kenyrb974/cairn/adapters/s3"
@@ -296,6 +298,10 @@ func buildCollector(s config.Source) (core.Collector, error) {
 		return collector(proxmox.New(s.Name, s.URL, s.Token, s.CA()))
 	case "cloudflare":
 		return cloudflare.New(s.Name, s.URL, s.Token, s.Account), nil
+	case "ovh":
+		return ovh.New(s.Name, s.URL, s.Identifier, s.Token, s.ClientToken), nil
+	case "powerdns":
+		return collector(powerdns.New(s.Name, s.URL, s.Token, s.CA()))
 	case "discord":
 		return discord.New(s.Name, s.URL, s.Token, s.Guild, s.ChannelIDs()), nil
 	case "loki":

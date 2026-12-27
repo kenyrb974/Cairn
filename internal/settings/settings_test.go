@@ -125,6 +125,7 @@ func TestRefusedSources(t *testing.T) {
 		"gdrive path":   {config.Source{Name: "x", Type: "gdrive", Folder: "f", Token: "/etc/passwd"}, true, ErrGoogleKey},
 		"pve token":     {config.Source{Name: "x", Type: "proxmox", URL: "https://x.example.com", Token: "abc"}, true, ErrPVEToken},
 		"link":          {config.Source{Name: "x", Type: "pbs", URL: "https://x.example.com", Token: "a@b!c:d", Link: "nope"}, true, ErrLink},
+		"ovh, two keys": {config.Source{Name: "x", Type: "ovh", URL: "https://x.example.com", Token: "a", Identifier: "b"}, true, ErrSecret},
 		"unknown to me": {config.Source{Name: "ghost", URL: "https://x.example.com"}, false, ErrUnknown},
 	} {
 		if _, err := m.PrepareSource(ctx, c.in, c.new); !errors.Is(err, c.want) {
@@ -359,5 +360,20 @@ func TestCatchUp(t *testing.T) {
 	}
 	if changed, _ := m.CatchUp(t.Context()); changed {
 		t.Error("applied twice")
+	}
+}
+
+// OVHcloud signs in with three keys: all are sealed, and an empty field keeps
+// the saved one, except towards another address.
+func TestThreeKeys(t *testing.T) {
+	m, _ := newManager(t)
+	in := config.Source{Name: "dom", Type: "ovh", URL: "https://api.example.com/1.0", Identifier: "app", Token: token, ClientToken: "consumer-key"}
+	save(t, m, in, true, 0)
+	src, err := m.PrepareSource(ctx, config.Source{Name: "dom", URL: in.URL, Token: token + "2"}, false)
+	if err != nil || src.Identifier != "app" || src.ClientToken != "consumer-key" || src.Token != token+"2" {
+		t.Errorf("%+v, %v", src, err)
+	}
+	if src, err = m.PrepareSource(ctx, config.Source{Name: "dom", URL: "https://other.example.com", Token: token, Identifier: "app"}, false); err == nil {
+		t.Errorf("the consumer key goes to another address: %+v", src)
 	}
 }

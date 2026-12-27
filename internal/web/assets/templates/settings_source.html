@@ -56,6 +56,7 @@
     <p class="hint field-full">{{icon "refresh"}}<span>Clé client : crée-la sur le panel, dans ton compte administrateur (API Credentials). Elle donne accès à tous les serveurs. Sans elle, Cairn ne mesure et ne redémarre aucun serveur.</span></p>
     {{if $d.HasClient}}<label class="check field-full"><input type="checkbox" name="client_forget" value="1"><span>Retirer la clé client</span></label>{{end}}
     {{end}}
+    {{if $i.Has "consumer"}}<label class="field"><span class="field-label">Clé client (Consumer Key)</span><input type="password" name="client_token" autocomplete="new-password" maxlength="4000" {{if $d.HasClient}}placeholder="Enregistrée. Laisse vide pour la garder"{{else}}required{{end}}></label>{{end}}
     <p class="hint field-full">{{icon "key"}}<span>{{$i.Help}}</span></p>
     {{if $d.Force}}<label class="check field-full"><input type="checkbox" name="force" value="1"><span>Enregistrer quand même<span class="sub">Cairn réessaiera à chaque lecture.</span></span></label>{{end}}
     <div class="toolbar field-full">

@@ -47,6 +47,7 @@
     {{template "scheduleChoice" $d.Setup}}
     {{end}}
     {{template "databaseChoice" $d.Setup.Databases}}
+    {{template "postgresCopy" $d.Postgres}}
     {{template "copyOptions" $d.Options}}
     <label class="field"><span class="field-label">Retape l'identifiant du serveur de destination : <strong class="mono">{{$d.Confirm}}</strong></span>
       <input name="confirm" autocomplete="off" spellcheck="false" required></label>

@@ -200,7 +200,7 @@ func KindOf(typ string) core.Kind {
 		return core.KindPanel
 	case "proxmox":
 		return core.KindHypervisor
-	case "cloudflare":
+	case "cloudflare", "ovh", "powerdns":
 		return core.KindNetwork
 	case "discord":
 		return core.KindSupport

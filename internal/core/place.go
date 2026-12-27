@@ -63,6 +63,12 @@ type Place interface {
 	Unpack(ctx context.Context, size int64, r io.Reader) error
 }
 
+// FolderRemover is a Place where a folder Cairn wrote can be taken away again.
+type FolderRemover interface {
+	// RemoveFolder is not an error when it is already gone.
+	RemoveFolder(ctx context.Context, name string) error
+}
+
 // PlaceState is what the system says now.
 type PlaceState struct {
 	Power     string // running, starting, stopping, offline
