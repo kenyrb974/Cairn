@@ -72,12 +72,14 @@ func TestContainers(t *testing.T) {
 		}
 		return out
 	}
+	open := func(from, to string, port int) bool {
+		// Shut, it waits until the end. Open, it answers at once.
+		return exec.Command("docker", "exec", from, "wget", "-q", "-T", "2", "-O", "/dev/null", "http://"+net.JoinHostPort(to, fmt.Sprint(port))+"/").Run() == nil
+	}
 	reach := func(from, to string, port int, want bool) {
 		t.Helper()
-		// Shut, it waits until the end. Open, it answers at once.
-		err := exec.Command("docker", "exec", from, "wget", "-q", "-T", "2", "-O", "/dev/null", "http://"+net.JoinHostPort(to, fmt.Sprint(port))+"/").Run()
-		if (err == nil) != want {
-			t.Errorf("%s to %s port %d: open = %v, want %v", from, to, port, err == nil, want)
+		if got := open(from, to, port); got != want {
+			t.Errorf("%s to %s port %d: open = %v, want %v", from, to, port, got, want)
 		}
 	}
 	all := func(from, to string, port int, want bool) {
@@ -96,6 +98,13 @@ func TestContainers(t *testing.T) {
 	go http.Serve(l, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 
 	before := firewall()
+	// A published port is open to the Internet, so the guard leaves it to them
+	// as Docker does: through the gateway, that depends on its version.
+	published := map[string]bool{}
+	for _, gw := range gateways {
+		published[gw] = open("cng-b1", gw, 31251)
+	}
+	t.Logf("published ports, without the guard: %v", published)
 	dir := t.TempDir()
 	g := NewGuard(Settings{PlanFile: dir + "/plan.json", SeenFile: dir + "/seen.json", Protect: []uint16{31260}})
 	r := NewReader("/var/run/docker.sock", []string{games})
@@ -133,7 +142,7 @@ func TestContainers(t *testing.T) {
 	all("cng-b1", "cng-a2", 25565, false)
 	for _, gw := range gateways {
 		reach("cng-b1", gw, 31260, false)
-		reach("cng-b1", gw, 31251, true) // published to the Internet, so to them too
+		reach("cng-b1", gw, 31251, published[gw])
 	}
 	if c, err := net.DialTimeout("tcp", "127.0.0.1:31251", 2*time.Second); err != nil {
 		t.Errorf("the machine itself: %v", err)
