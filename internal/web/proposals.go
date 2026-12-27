@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/action"
@@ -12,7 +13,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
-// Actions proposed by extensions. Approving is running the ordinary action
+// Actions proposed by extensions and automations. Approving is running the ordinary action
 // from its ordinary page: same rights, plan read again, identifier typed,
 // audit log. The proposal only leads there. A long work of the extension
 // itself touches nothing of Cairn: it is approved from the list.
@@ -21,7 +22,7 @@ const (
 	proposalsPath  = "/demandes"
 	proposalsShown = 200
 	proposalField  = "demande"
-	proposalsDesc  = "Ce que tes extensions te proposent de faire. Rien ne se fait sans un accord, donné ici ou d'avance par un administrateur."
+	proposalsDesc  = "Ce que tes extensions et tes automatisations te proposent de faire. Rien ne se fait sans un accord, donné ici ou d'avance par un administrateur."
 )
 
 var proposalActions = map[string]struct {
@@ -74,21 +75,25 @@ func (s *Server) proposals(ctx context.Context, v *viewer) (open, past []proposa
 	}
 	for _, p := range list {
 		a, ok := proposalActions[p.Action]
-		e := from[p.Extension]
+		ext, _ := p.Job()
+		e := from[ext]
 		if !ok || !mayDecide(v, p, e) {
 			continue
 		}
 		row := proposalRow{Proposal: p, From: p.Extension, Label: a.label, State: p.Now(s.Now())}
+		if p.Rule != "" {
+			row.From = p.RuleName
+		}
 		if v.CanRead(store.PermCustomers) {
 			row.Client = p.Customer
 		}
 		if a.page != nil {
 			row.Review = a.page(url.PathEscape(p.Target)) + "?" + proposalField + "=" + url.QueryEscape(p.ID)
 		}
-		if m, err := extension.ManifestOf(e, e.Version); err == nil {
+		if m, err := extension.ManifestOf(e, e.Version); err == nil && p.Rule == "" {
 			row.From = m.Name
 		}
-		if row.State == store.ProposalOpen && !extension.MayPropose(e) {
+		if row.State == store.ProposalOpen && !stillAsked(p, e) {
 			row.State = store.ProposalExpired
 		}
 		if row.State == store.ProposalOpen {
@@ -100,10 +105,22 @@ func (s *Server) proposals(ctx context.Context, v *viewer) (open, past []proposa
 	return open, past, nil
 }
 
+// stillAsked: what an extension proposed before it was turned off cannot be
+// approved, nor a work it does not do any more.
+func stillAsked(p store.Proposal, e store.Extension) bool {
+	if p.Rule == "" {
+		return extension.MayPropose(e)
+	}
+	return p.Action != store.ProposeJob || extension.MayWork(e)
+}
+
 // mayDecide: who could do the action themselves. For a work of the
 // extension, who may send its forms.
 func mayDecide(v *viewer, p store.Proposal, e store.Extension) bool {
 	a, ok := proposalActions[p.Action]
+	if slices.ContainsFunc(p.Needs, func(x string) bool { return !v.CanRead(x) }) {
+		return false
+	}
 	if p.Action == store.ProposeJob {
 		return maySend(v, extension.Screen{Needs: extension.ConsolePerms(e.Granted)})
 	}
@@ -178,11 +195,23 @@ func (s *Server) settle(ctx context.Context, p *proposalRow, by, state string) {
 		}
 	}
 	s.proposalDecided(p.Proposal)
-	s.auditEvent(ctx, by, "proposal.approve", p.Target, store.StepDone, p.Extension+", "+p.Action)
+	s.auditEvent(ctx, by, "proposal.approve", p.Target, store.StepDone, askedBy(p.Proposal)+", "+p.Action)
 }
 
-// proposalDecided tells the customer who asked, on their page.
+func askedBy(p store.Proposal) string {
+	if p.Rule != "" {
+		return ruleActor(p.Rule)
+	}
+	return p.Extension
+}
+
+// proposalDecided tells the customer who asked, on their page, and the
+// automation that waits for the answer.
 func (s *Server) proposalDecided(p store.Proposal) {
+	if p.Rule != "" && s.Automations != nil {
+		s.Automations.Wake()
+		return
+	}
 	if s.Running != nil {
 		s.Running.Decided(p)
 	}
@@ -215,7 +244,9 @@ func (s *Server) openProposal(w http.ResponseWriter, r *http.Request) *store.Pro
 	p, err := st.ProposalByID(r.Context(), r.PathValue("id"))
 	var e store.Extension
 	if err == nil {
-		e, err = st.ExtensionByID(r.Context(), p.Extension)
+		if ext, _ := p.Job(); ext != "" {
+			e, err = st.ExtensionByID(r.Context(), ext)
+		}
 	}
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.fail(w, r, err)
@@ -247,7 +278,7 @@ func (s *Server) proposalApprove(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := s.detached(r)
 	defer cancel()
 	// Taken first, so that two people do not both start it.
-	err := s.audited(ctx, by, "proposal.approve", p.Target, p.Extension+", "+p.Action, func() error {
+	err := s.audited(ctx, by, "proposal.approve", p.Target, askedBy(*p)+", "+p.Action, func() error {
 		if err := s.Extensions.Store.DecideProposal(ctx, p.ID, store.ProposalDone, by, s.Now().UTC()); err != nil {
 			return err
 		}
@@ -274,7 +305,7 @@ func (s *Server) proposalRefuse(w http.ResponseWriter, r *http.Request) {
 	by := viewerOf(r).Name()
 	ctx, cancel := s.detached(r)
 	defer cancel()
-	err := s.audited(ctx, by, "proposal.refuse", p.Target, p.Extension+", "+p.Action, func() error {
+	err := s.audited(ctx, by, "proposal.refuse", p.Target, askedBy(*p)+", "+p.Action, func() error {
 		return s.Extensions.Store.DecideProposal(ctx, p.ID, store.ProposalRefused, by, s.Now().UTC())
 	})
 	s.proposalDecided(*p)
@@ -285,7 +316,7 @@ func (s *Server) proposalRefuse(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	default:
-		s.notify(r, &flash{Tone: "ok", Title: "Demande refusée. L'extension ne pourra pas la refaire avant demain."})
+		s.notify(r, &flash{Tone: "ok", Title: "Demande refusée. Elle ne pourra pas être refaite avant demain."})
 	}
 	http.Redirect(w, r, proposalsPath, http.StatusSeeOther)
 }

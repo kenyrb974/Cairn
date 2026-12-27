@@ -24,6 +24,22 @@ type Preview struct {
 	// Message is an example of what would be sent, nil when nothing matches.
 	Message  *Message
 	Channels []string
+	// Plans are the steps that would be done, for a few objects.
+	Plans []PreviewPlan
+}
+
+// PreviewPlan is what the steps would do for one object.
+type PreviewPlan struct {
+	For   string
+	Ref   string
+	Else  bool
+	Steps []Step
+}
+
+func (p *Preview) plan(steps []Step, n noticed, other bool) {
+	if len(steps) > 0 && len(p.Plans) < maxAtOnce {
+		p.Plans = append(p.Plans, PreviewPlan{n.line, n.ref, other, steps})
+	}
 }
 
 type PreviewObject struct {
@@ -74,16 +90,19 @@ func (e *Engine) Preview(ctx context.Context, r Rule, history store.InventoryHis
 				break
 			}
 			p.Days = day
-			name, w := Names(newer), world{inv: newer, now: newer.CollectedAt}
-			var seen []string
+			name, w := Names(newer), world{inv: newer, now: newer.CollectedAt, local: newer.CollectedAt.In(e.Loc)}
+			var seen []noticed
 			for _, ev := range diff(older, newer) {
-				if l, ok := r.matches(ev, name, e.issue); ok {
-					seen = append(seen, l)
+				if l, ref, ok := r.matches(ev, name, e.issue); ok {
+					seen = append(seen, noticed{ref, l})
 				}
 			}
-			for _, l := range seen {
-				if r.holds(w, "", l, len(seen)) {
-					p.Lines = append(p.Lines, PreviewLine{newer.CollectedAt, l})
+			for _, n := range seen {
+				if r.holds(w, "", n.line, len(seen)) {
+					p.Lines = append(p.Lines, PreviewLine{newer.CollectedAt, n.line})
+					p.plan(r.Then, n, false)
+				} else {
+					p.plan(r.Else, n, true)
 				}
 			}
 			newer = older
@@ -104,14 +123,16 @@ func (e *Engine) Preview(ctx context.Context, r Rule, history store.InventoryHis
 			p.At = inv.CollectedAt
 		}
 		list, _ := facts(&r, t, inv, samples, now)
-		w, many := world{inv, samples, now}, concerned(list)
+		w, many := world{inv, samples, now, now.In(e.Loc)}, concerned(list)
 		for _, f := range list {
 			o := PreviewObject{Name: f.name, Value: f.value, Match: f.on && !f.old, Old: f.old}
 			if o.Match && !r.holds(w, f.ref, f.name, many) {
 				o.Match, o.Unmet = false, true
+				p.plan(r.Else, noticed{f.ref, f.name}, true)
 			}
 			if o.Match {
 				p.Match++
+				p.plan(r.Then, noticed{f.ref, f.name}, false)
 				run.Lines = append(run.Lines, f.name+" : "+f.value)
 			}
 			p.Objects = append(p.Objects, o)

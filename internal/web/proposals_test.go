@@ -70,7 +70,7 @@ func TestProposalsFromConsole(t *testing.T) {
 	if !strings.Contains(body, "p-suspend") || !strings.Contains(body, "Veilleur &lt;b&gt;") || strings.Contains(body, "p-restart") || strings.Contains(body, "<i>") || strings.Contains(body, "Veilleur <b>") {
 		t.Errorf("billing: %s", body)
 	}
-	if _, body = ops.get("/"); !strings.Contains(body, "Une extension te propose une action.") {
+	if _, body = ops.get("/"); !strings.Contains(body, "Une action attend ton accord.") {
 		t.Error("the dashboard does not tell")
 	}
 	if res, _ := compta.post(proposalsPath, proposalsPath+"/p-restart/refuser", url.Values{}); res.StatusCode != http.StatusNotFound || state("p-restart") != store.ProposalOpen {

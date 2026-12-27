@@ -27,7 +27,26 @@ func agentCmd(fs *flag.FlagSet) func(Env) error {
 	caFile := fs.String("ca-file", "", "certificate authority of the console, when it is a private one (default: CAIRN_AGENT_CA_FILE)")
 	show := fs.Bool("print", false, "show what would be sent, and send nothing")
 	unit := fs.Bool("unit", false, "print the systemd service of the agent, and do nothing else")
+	smart := fs.Bool("smart", false, "ask the disks about their health with smartctl, as root, and leave the answer to the agent")
+	smartUnit := fs.Bool("smart-unit", false, "print the systemd service that runs -smart, and do nothing else")
+	smartTimer := fs.Bool("smart-timer", false, "print the systemd timer that starts it every hour, and do nothing else")
 	return func(env Env) error {
+		switch {
+		case *smart:
+			ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
+			defer stop()
+			n, err := agent.SaveDrives(ctx)
+			if err == nil {
+				fmt.Fprintf(env.Out, "%d disk(s) read\n", n)
+			}
+			return err
+		case *smartUnit:
+			_, err := fmt.Fprint(env.Out, agent.SmartUnit)
+			return err
+		case *smartTimer:
+			_, err := fmt.Fprint(env.Out, agent.SmartTimer)
+			return err
+		}
 		if *unit {
 			_, err := fmt.Fprint(env.Out, agent.Unit)
 			return err

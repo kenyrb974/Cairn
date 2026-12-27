@@ -341,35 +341,87 @@ func TestAlertsFromTheConsole(t *testing.T) {
 func TestUsageLimits(t *testing.T) {
 	s, st, b := settingsBrowser(t)
 	const p = "/systeme/reglages/alertes"
-	if s.usageLimits() != metrics.DefaultLimits {
-		t.Fatalf("by default: %+v", s.usageLimits())
+	if s.usageLimits().All != metrics.DefaultLimits {
+		t.Fatalf("by default: %+v", s.usageLimits().All)
 	}
 	if _, body := b.get(p); !strings.Contains(body, `name="full_days" min="1" max="180" step="1" value="30"`) {
 		t.Error("the page does not show the limits")
 	}
 	for _, v := range []url.Values{{"cpu": {"49"}}, {"disk": {"101"}}, {"full_days": {"181"}}, {"memory": {"0"}}, {"cpu": {"-90"}}, {"cpu": {"many"}}} {
 		b.post(p, limitsPath, v)
-		if s.usageLimits() != metrics.DefaultLimits {
-			t.Fatalf("%v accepted: %+v", v, s.usageLimits())
+		if s.usageLimits().All != metrics.DefaultLimits {
+			t.Fatalf("%v accepted: %+v", v, s.usageLimits().All)
 		}
 	}
 	v := url.Values{"cpu": {"75"}, "memory": {""}, "disk": {"80"}, "full_days": {"60"}, "version": {"0"}}
 	want := metrics.Limits{CPU: 75, Disk: 80, FullDays: 60}
-	if res, _ := b.post(p, limitsPath, v); res.StatusCode != 303 || s.usageLimits() != want {
-		t.Fatalf("saved: %+v", s.usageLimits())
+	if res, _ := b.post(p, limitsPath, v); res.StatusCode != 303 || s.usageLimits().All != want {
+		t.Fatalf("saved: %+v", s.usageLimits().All)
 	}
 	v.Set("cpu", "95") // typed on a page that is out of date
-	if b.post(p, limitsPath, v); s.usageLimits() != want {
+	if b.post(p, limitsPath, v); s.usageLimits().All != want {
 		t.Error("a change made in between was lost")
 	}
-	if !strings.Contains(auditText(t, st), "cpu=75 memory=0 disk=80 full_days=60") {
+	if !strings.Contains(auditText(t, st), "cpu=75 memory=0 disk=80 full_days=60 load_days=0") {
 		t.Error("not in the journal")
 	}
 	b2 := &browser{t: t, h: b.h}
 	b2.login("ops", testPassword)
 	v.Set("version", "1")
-	if res, _ := b2.post("/compte", limitsPath, v); res.StatusCode != 403 || s.usageLimits() != want {
+	if res, _ := b2.post("/compte", limitsPath, v); res.StatusCode != 403 || s.usageLimits().All != want {
 		t.Error("changed without the right")
+	}
+}
+
+func TestOwnLimits(t *testing.T) {
+	s, st, b := settingsBrowser(t)
+	ref := core.SourceRef{System: "proxmox", Instance: "pve", ID: "storage/pve1/slow"}
+	disk := 94.0
+	if err := st.SaveUsage(t.Context(), []metrics.Sample{{Ref: ref, Kind: core.UsageStorage, Name: "slow", At: s.Now(), Disk: &disk}}); err != nil {
+		t.Fatal(err)
+	}
+	page, save := performancePath+"/"+refURL(ref), limitsPath+"/"+refURL(ref)
+	if _, body := b.get(page); !strings.Contains(body, `name="disk"`) || strings.Contains(body, `name="cpu"`) {
+		t.Fatal("a storage has limits for its disk only")
+	}
+	b.post(page, save, url.Values{"disk": {"20"}, "version": {"0"}})
+	if len(s.usageLimits().Own) != 0 {
+		t.Fatal("a wrong limit was saved")
+	}
+	if len(s.usageWarnings(httptest.NewRequest("GET", "/", nil))) != 1 {
+		t.Fatal("no warning with the shared limits")
+	}
+	if res, _ := b.post(page, save, url.Values{"disk": {"100"}, "full_days": {""}, "version": {"0"}}); res.StatusCode != 303 {
+		t.Fatal(res.StatusCode)
+	}
+	want := metrics.DefaultLimits
+	want.Disk, want.FullDays = 100, 0
+	if got := s.usageLimits(); got.For(ref.String()) != want || got.For("another") != metrics.DefaultLimits {
+		t.Fatalf("%+v", got)
+	}
+	if len(s.usageWarnings(httptest.NewRequest("GET", "/", nil))) != 0 {
+		t.Error("still watched with the shared limits")
+	}
+	if _, body := b.get(page); !strings.Contains(body, "Cette machine a ses propres seuils.") || !strings.Contains(body, `value="100"`) {
+		t.Error("machine page")
+	}
+	if _, body := b.get(alertsPath); !strings.Contains(body, "slow</a>") || !strings.Contains(body, "Disque rempli (%) : 100") || strings.Contains(body, "Mémoire, moyenne d'une heure (%) : ") {
+		t.Error("alerts page")
+	}
+	if res, _ := b.post(page, limitsPath+"/nobody", url.Values{"disk": {"100"}}); res.StatusCode != 404 {
+		t.Errorf("unknown machine: %d", res.StatusCode)
+	}
+	b2 := &browser{t: t, h: b.h}
+	b2.login("ops", testPassword)
+	if res, _ := b2.post("/compte", save, url.Values{"disk": {"60"}, "version": {"1"}}); res.StatusCode != 403 {
+		t.Error("changed without the right")
+	}
+	if _, body := b2.get(page); strings.Contains(body, "Seuils de cette machine") {
+		t.Error("the form shows without the right")
+	}
+	b.post(alertsPath, save+"/retirer", url.Values{})
+	if len(s.usageLimits().Own) != 0 {
+		t.Error("not removed")
 	}
 }
 

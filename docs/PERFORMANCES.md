@@ -59,17 +59,22 @@ Si Cairn est arrêté, rien n'est mesuré : le graphique montre un trou.
 | Disque presque plein | 90 % | sous 85 % |
 | Processeur trop chaud, avec l'agent | 90 °C en moyenne sur un quart d'heure | sous 85 °C |
 | Disque trop chaud, avec l'agent | 70 °C en moyenne sur un quart d'heure | sous 65 °C |
+| Processeur ou mémoire bientôt au seuil | au rythme des quatre dernières semaines, le seuil est atteint dans 30 jours | dans plus de 45 jours |
 | Disque bientôt plein | rempli à 60 % ou plus, et plein dans 30 jours à son rythme | plein dans plus de 45 jours, ou sous 60 % |
 
 - Ce sont les valeurs de départ. Un administrateur les change dans **Réglages > Alertes > Machines à surveiller** ; un champ vide arrête cette surveillance.
   La fin suit le seuil : 5 points plus bas, ou la moitié de jours en plus. Un retour à une version plus ancienne ignore ces choix et reprend le tableau.
+- **Seuils d'une seule machine** : en bas de sa page, un administrateur lui donne les siens. Elle ne suit alors plus les seuils communs, jusqu'à
+  « Reprendre les seuils communs ». Ces machines sont listées dans **Réglages > Alertes**.
+- La prévision du processeur et de la mémoire compare les moyennes de chaque jour sur quatre semaines, et en demande deux. Elle se tait sous 40 % de moyenne
+  sur la semaine, et quand la charge monte et descend sans vraie tendance. Une prévision plus lointaine, jusqu'à un an, se lit sur la page de la machine sans rien envoyer.
 - Ces machines sont en haut de la page, et partent sur les canaux d'alerte qui reçoivent « Machine saturée ou disque bientôt plein »
   (événement `capacity`). Un canal sans choix d'événements les reçoit.
 - Le rythme d'un disque vient de ses 14 derniers jours et demande au moins 5 jours de mesures. C'est la médiane des écarts entre les jours :
   un nettoyage ou une grosse copie isolée ne la change pas. C'est une estimation, pas une promesse.
 - Un serveur de panel saturé le dit sur sa page et dans l'API, mais n'envoie pas d'alerte : utiliser tout ce qu'on a acheté n'est pas une panne.
   Sa mémoire n'est pas prise en compte, car un serveur Java prend dès le départ tout ce qu'on lui donne.
-- La mémoire d'une VM n'alerte jamais : Proxmox y compte souvent le cache du système, qui se libère au besoin.
+- La mémoire d'une VM n'alerte jamais, prévision comprise : Proxmox y compte souvent le cache du système, qui se libère au besoin.
 - Une machine qui ne répond plus n'est pas annoncée comme revenue à la normale.
 - Au redémarrage de Cairn, un problème encore présent est annoncé de nouveau.
 
@@ -96,5 +101,4 @@ Un client voit les mesures de ses propres serveurs dans son espace : [PORTAL.md]
 ## Limites
 
 - Essayé avec un vrai Pterodactyl jetable. Proxmox : seulement avec un faux serveur, qui répond comme sa documentation.
-- Les seuils sont les mêmes pour toutes les machines.
 - Températures : Proxmox ne les donne pas, il faut l'agent.

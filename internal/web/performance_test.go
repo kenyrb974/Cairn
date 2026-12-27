@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/agent"
 	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/metrics"
@@ -61,6 +62,9 @@ func demoUsage(t testing.TB, st *memory.Store, now time.Time) {
 				*x.Disk = m.disk - now.Sub(at).Hours()/24*0.4
 				x.DiskTotal, x.DiskUsed = m.diskTotal, int64(*x.Disk/100*float64(m.diskTotal))
 			}
+			if m.id == "pve1" { // customers keep coming
+				*x.Memory -= now.Sub(at).Hours() / 24 * 0.3
+			}
 			if x.Memory != nil {
 				x.MemoryTotal, x.MemoryUsed = m.memTotal, int64(*x.Memory/100*float64(m.memTotal))
 			}
@@ -78,6 +82,27 @@ func demoUsage(t testing.TB, st *memory.Store, now time.Time) {
 		add(at)
 	}
 	if err := st.SaveUsage(context.Background(), list); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// demoAgents gives a machine without Proxmox VE an agent, with a disk to
+// replace and a RAID that lost one.
+func demoAgents(t testing.TB, st *memory.Store, now time.Time) {
+	t.Helper()
+	_, a, err := store.NewAgent(core.SourceRef{System: "manual", Instance: "saisie", ID: "nas"}, core.UsageNode, "nas-sauvegardes", "demo", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateAgent(context.Background(), a); err != nil {
+		t.Fatal(err)
+	}
+	wear := 12
+	r := agent.Report{Version: "v0.2.0", Host: "nas", OS: "Debian GNU/Linux 13 (trixie)", Uptime: 86400 * 40,
+		Sensors: []agent.Sensor{{Kind: agent.SensorCPU, Name: "coretemp", Celsius: 51}, {Kind: agent.SensorDisk, Name: "sda", Celsius: 38}},
+		Pools:   []agent.Pool{{Kind: agent.PoolZFS, Name: "tank", State: agent.PoolOnline}, {Kind: agent.PoolRAID, Name: "md0", State: agent.PoolDegraded}},
+		Drives:  []agent.Drive{{Name: "sda", Model: "Exemple HDD 8 To", Failing: true}, {Name: "nvme0", Model: "Exemple SSD 1 To", Wear: &wear}}}
+	if err := st.SaveReport(context.Background(), a.ID, r, now); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -31,6 +31,8 @@ type Run struct {
 	Lines    []string  `json:"lines" bson:"lines"`
 	Over     bool      `json:"over,omitempty" bson:"over,omitempty"`         // back to normal
 	Reminder bool      `json:"reminder,omitempty" bson:"reminder,omitempty"` // it still lasts
+	Step     bool      `json:"step,omitempty" bson:"step,omitempty"`         // sent by a step
+	Said     []string  `json:"said,omitempty" bson:"said,omitempty"`         // about the steps
 	Note     string    `json:"note,omitempty" bson:"note,omitempty"`
 	Runbook  string    `json:"runbook,omitempty" bson:"runbook,omitempty"` // title of the one opened, empty when none was
 	Use      string    `json:"use,omitempty" bson:"use,omitempty"`         // where it is followed
@@ -78,6 +80,13 @@ type Store interface {
 	SaveAutomationRun(ctx context.Context, r Run) error // replaces the run of the same ID
 	// AutomationRuns lists the newest first; rule and status may be empty.
 	AutomationRuns(ctx context.Context, rule string, status Status, limit int) ([]Run, error)
+	// SaveAutomationFlow writes f if the stored version is still f.Version
+	// (0: it must not exist), as f.Version+1. store.ErrConflict otherwise.
+	SaveAutomationFlow(ctx context.Context, f Flow) error
+	// AutomationFlows lists the newest first; rule and state may be empty,
+	// since zero.
+	AutomationFlows(ctx context.Context, rule, state string, since time.Time, limit int) ([]Flow, error)
+	AutomationFlow(ctx context.Context, id string) (Flow, error) // store.ErrNotFound
 }
 
 // MemoryRules is a Store for tests; the zero value is ready.
@@ -86,6 +95,7 @@ type MemoryRules struct {
 	rules  []Rule
 	memory []Memory
 	runs   []Run
+	flows  []Flow
 }
 
 func (s *MemoryRules) AutomationRules(context.Context) ([]Rule, error) {
@@ -160,4 +170,50 @@ func (s *MemoryRules) AutomationRuns(_ context.Context, rule string, status Stat
 	}
 	slices.SortStableFunc(out, func(a, b Run) int { return b.At.Compare(a.At) })
 	return out, nil
+}
+
+func (s *MemoryRules) SaveAutomationFlow(_ context.Context, f Flow) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i, stored := slices.IndexFunc(s.flows, func(x Flow) bool { return x.ID == f.ID }), 0
+	if i >= 0 {
+		stored = s.flows[i].Version
+	}
+	if stored != f.Version {
+		return store.ErrConflict
+	}
+	f.Version++
+	f.Steps = slices.Clone(f.Steps)
+	if i < 0 {
+		s.flows = append(s.flows, f)
+	} else {
+		s.flows[i] = f
+	}
+	return nil
+}
+
+func (s *MemoryRules) AutomationFlows(_ context.Context, rule, state string, since time.Time, limit int) ([]Flow, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []Flow
+	for i := len(s.flows) - 1; i >= 0 && len(out) < limit; i-- {
+		if f := s.flows[i]; (rule == "" || f.Rule == rule) && (state == "" || f.State == state) && !f.At.Before(since) {
+			f.Steps = slices.Clone(f.Steps)
+			out = append(out, f)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Flow) int { return b.At.Compare(a.At) })
+	return out, nil
+}
+
+func (s *MemoryRules) AutomationFlow(_ context.Context, id string) (Flow, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, f := range s.flows {
+		if f.ID == id {
+			f.Steps = slices.Clone(f.Steps)
+			return f, nil
+		}
+	}
+	return Flow{}, store.ErrNotFound
 }

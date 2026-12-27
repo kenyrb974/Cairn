@@ -9,7 +9,8 @@ import (
 )
 
 // UsageMetrics are the values that FromUsage gives.
-var UsageMetrics = []string{"memory_percent", "cpu_percent", "disk_percent", "temperature_c", "disk_temperature_c"}
+var UsageMetrics = []string{"memory_percent", "cpu_percent", "disk_percent", "temperature_c", "disk_temperature_c",
+	"server_memory_percent", "server_cpu_percent"}
 
 // FromUsage reads the machines in the measures that Cairn keeps. One that
 // went silent stays in the list with its last, old measure: that is how its
@@ -22,10 +23,7 @@ func FromUsage(st metrics.Store, now func() time.Time) func(context.Context) ([]
 		}
 		var out []Sample
 		for _, u := range list {
-			if u.Kind == core.UsageServer {
-				continue // the server of a customer, not a machine
-			}
-			s := Sample{Ref: u.Ref.String(), Name: u.Name, At: u.At, Storage: u.Kind == core.UsageStorage}
+			s := Sample{Server: u.Kind == core.UsageServer, Ref: u.Ref.String(), Name: u.Name, At: u.At, Storage: u.Kind == core.UsageStorage}
 			if s.Name == "" {
 				s.Name = u.Ref.ID
 			}
@@ -37,6 +35,11 @@ func FromUsage(st metrics.Store, now func() time.Time) func(context.Context) ([]
 					s.Metric, s.Value = metric, *v
 					out = append(out, s)
 				}
+			}
+			if s.Server { // of a customer: apart from the machines
+				add("server_memory_percent", u.Memory)
+				add("server_cpu_percent", u.CPU)
+				continue
 			}
 			if u.Kind != core.UsageVM { // a hypervisor counts the cache of the guest as used
 				add("memory_percent", u.Memory)
