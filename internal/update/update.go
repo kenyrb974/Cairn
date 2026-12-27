@@ -285,6 +285,19 @@ type Back struct {
 	Terminal bool // someone can type the password
 }
 
+// Retry is the command that goes back the way b asks. data: the backup was
+// to be restored, even if nobody asked for it.
+func (u *Updater) Retry(b Back, data bool) string {
+	c := u.Again
+	if data || b.Data {
+		c += " -data"
+	}
+	if b.EnvFile != "" {
+		c += " -restore-env " + b.EnvFile
+	}
+	return c
+}
+
 // ErrNeedsData: only a person has the password of the backup.
 var ErrNeedsData = errors.New("la base a été transformée par la nouvelle version : l'ancienne a besoin de la sauvegarde d'avant, donc de son mot de passe")
 
@@ -325,7 +338,7 @@ func (u *Updater) back(ctx context.Context, unit *Unit, list []string, r *Record
 		}
 		c := Command{Program: unit.Program, Args: append(args, r.Backup), In: b.In, Out: b.Out, Err: b.Err, EnvFile: b.EnvFile, Terminal: b.Terminal}
 		if err := u.Machine.Run(ctx, unit, c); err != nil {
-			return fmt.Errorf("restauration non faite (%w). Cairn reste arrêté. Corrige, puis lance : %s", err, u.Again)
+			return fmt.Errorf("restauration non faite (%w). Cairn reste arrêté. Corrige, puis lance : %s", err, u.Retry(b, true))
 		}
 	}
 	if err := u.start(ctx, unit, list); err != nil {
