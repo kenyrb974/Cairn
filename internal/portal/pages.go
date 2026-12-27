@@ -70,6 +70,7 @@ type stats struct {
 	BackupBytes            int64
 	Rows                   []statRow
 	Usage                  []usageRow
+	Players                bool // counted on one of them
 }
 
 type usageRow struct {
@@ -115,6 +116,7 @@ func (s *Server) statistics(w http.ResponseWriter, r *http.Request, v *visit) {
 	for _, sv := range v.list() {
 		if u, ok := usage[sv.ID]; ok {
 			st.Usage = append(st.Usage, usageRow{sv, u})
+			st.Players = st.Players || u.CountsPlayers()
 		}
 	}
 	s.render(w, r, http.StatusOK, "statistics", v, page{Title: "Mes statistiques", Desc: "Vos services et vos sauvegardes en chiffres.", Nav: "statistics", Data: st})

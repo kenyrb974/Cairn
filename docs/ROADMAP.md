@@ -85,6 +85,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 - Fait : tickets ClientXCMS listés au titulaire, avec un lien pour répondre (D104). Relancer `deploy/mongo-portal.js` avant de l'activer. Essayé avec un faux ClientXCMS seulement.
 - Fait : connexion externe des clients qui suit le fournisseur : nom et adresse, groupe demandé, nouvelle vérification après quelques heures (D105). Essayé sur un vrai Keycloak ; Microsoft et Google : jamais essayés.
 - Fait : sauvegarde gardée sur S3 ou dans un dossier, remise sur un serveur par l'équipe ou à la demande d'un client (D106). Essayé avec un stockage Garage, un dossier et un vrai Pterodactyl jetable. Google Drive et archives chiffrées : pas pris en charge.
+- Fait : joueurs connectés, comptés par Cairn sur les serveurs de jeux et montrés au client si l'hébergeur le veut (D107). Essayé avec un vrai Counter-Strike 1.6, Minestom (Minecraft Java) et Dragonfly (Bedrock, deux joueurs connectés). Réponse d'un vrai FXServer (FiveM) lue pendant son démarrage, faute de clé de licence. Autres jeux Steam : tests automatiques seulement.
 - Fait : conditions pour céder un service, et vérifications montrées à l'équipe avant de l'appliquer.
 - Fait avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), contrat v1.
 
