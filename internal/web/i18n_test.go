@@ -99,7 +99,7 @@ func TestEnglishConsole(t *testing.T) {
 		simulationPath + "?offre=Minecraft+4+Go&clients=12&prix=9&actuels=1&remise=50&duree=2": {"Simulation", "Cost of the discount"},
 		cashPath:                           {"Cash flow", "Cautious version", "Next movements"},
 		cashPath + "?solde=100&perte=3":    {"This is a trial"},
-		controlsPath:                         {"Checks", "Incomplete check"},
+		controlsPath:                       {"Checks", "Incomplete check"},
 		"/facturation/prix":                {"Offers and prices", "After ACRE", "Machine not chosen", "2027-03-01"},
 		invoicesPath:                       {"Invoices", "Paid this month", "Refunded this year"},
 		"/facturation/cotisations":         {"Your declarations", "Contributions Q3 2026"},

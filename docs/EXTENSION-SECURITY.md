@@ -6,7 +6,7 @@ Une extension est du code écrit par quelqu'un d'autre. Cairn part du principe q
 
 La base MongoDB, les jetons des systèmes connectés, `cairn.env`, `cairn.key`, la lecture de la comptabilité, les comptes, les sessions, les jetons d'API,
 les réglages et les données d'une autre extension, le socket Docker, les droits root. Aucune permission ne les donne.
-Elle ne peut rien modifier par Cairn dans les systèmes qu'il connaît déjà. Avec `servers:restart` et `servers:backups`, elle exécute les ordres de Cairn sur les seuls serveurs qu'elle apporte. Avec `actions:propose`, elle peut seulement demander à une personne de suspendre, réactiver ou redémarrer. Un administrateur peut permettre d'avance les redémarrages : c'est alors Cairn qui les fait, comme d'habitude.
+Elle ne peut rien modifier par Cairn dans les systèmes qu'il connaît déjà. Avec `servers:restart` et `servers:backups`, elle exécute les ordres de Cairn sur les seuls serveurs qu'elle apporte. Avec `actions:propose`, elle peut seulement demander à une personne de suspendre, réactiver, redémarrer ou sauvegarder. Un administrateur peut permettre d'avance les redémarrages et les sauvegardes : c'est alors Cairn qui les fait, comme d'habitude.
 
 ## Les barrières
 
@@ -22,7 +22,7 @@ Elle ne peut rien modifier par Cairn dans les systèmes qu'il connaît déjà. A
 6. **Vers l'extérieur.** Cairn fait la requête et contrôle l'adresse réellement jointe : un nom public ne peut pas mener au réseau interne, et l'adresse des métadonnées des hébergeurs est toujours refusée.
 7. **À l'affichage.** Elle rend du texte, jamais du HTML. La console n'exécute aucun script.
 8. **Pour les personnes.** Une page ou une réponse d'API n'est montrée qu'à qui peut déjà lire les mêmes domaines.
-9. **Avant une action proposée.** Seuls ceux qui ont déjà le droit de faire l'action voient la demande. Approuver, c'est faire l'action soi-même : plan relu, identifiant retapé, journal d'audit. Permise d'avance, l'action passe par la même file, avec un nombre par heure et une pause de cinq minutes par serveur ; l'autorisation est relue juste avant. Un client ne peut viser que son serveur, et seulement en envoyant un formulaire.
+9. **Avant une action proposée.** Seuls ceux qui ont déjà le droit de faire l'action voient la demande. Approuver, c'est faire l'action soi-même : plan relu, identifiant retapé, journal d'audit. Permise d'avance, l'action passe par la même file, avec un nombre par heure et une pause de cinq minutes par serveur ; l'autorisation est relue juste avant. Un client ne peut viser que son serveur, en envoyant un formulaire ou par ce qu'il y a programmé ; le lien entre le client, le service et le serveur est vérifié à chaque demande.
 10. **Entre les clients.** La page de l'espace client est préparée par un programme lancé pour un seul client, qui ne reçoit que ses données et perd toutes les permissions sauf `network:...`. Avec `portal:form`, il garde un stockage limité aux clés de ce client. Un formulaire passe par la base : l'espace client l'y dépose, la console le relit, le contrôle avec la page de ce client et le donne une seule fois au programme. La page est enregistrée sous ce client par Cairn, jamais d'après ce que répond l'extension.
 11. **Pour les messages d'autres logiciels.** Une adresse n'existe que si un administrateur la crée. Son secret de 256 bits n'est gardé que sous forme d'empreinte ; adresse fausse, fermée ou inconnue donnent la même réponse. Taille et débit sont limités.
 12. **Entre extensions.** Un événement n'arrive qu'à une extension qui peut lire au moins les mêmes domaines que celle qui l'envoie, à la mise en file et encore à la livraison.
@@ -49,6 +49,7 @@ Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suit
 - **Avec `portal:page` et un `network:...`**, l'extension peut envoyer les données d'un client à ce nom et afficher ce qu'il répond : l'isolation entre clients dépend alors aussi de ce service. Sans isolation (`allow_unconfined`), le programme pourrait aussi lire ailleurs sur la machine.
 - L'isolation a été essayée sous Linux amd64, dont dans un conteneur Docker sans droits et en lecture seule. Elle a aussi été vérifiée sous l'unité systemd fournie (Debian 13, noyau 6.12, amd64). Pas encore sous arm64. Sous Windows, elle n'a été essayée que sur Windows Server 2025, par les tests automatiques de GitHub : fichiers, réseau, autres programmes, registre, Python et Node. Pas encore sur un poste Windows 10 ou 11, ni avec Cairn lancé comme service.
 - **Permettre les redémarrages d'avance, c'est laisser l'extension couper des serveurs**, dans la limite choisie. Commence par un petit nombre ; décocher la case ou révoquer l'extension l'arrête tout de suite.
+- **Permettre les sauvegardes d'avance, c'est la laisser remplir les emplacements d'un serveur** et charger ses disques, dans la limite choisie. Elle ne peut ni en supprimer, ni en restaurer, ni en lire le contenu.
 
 ## Vérifier
 

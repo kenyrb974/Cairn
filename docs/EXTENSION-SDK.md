@@ -597,26 +597,40 @@ p, err := c.Propose(ctx, protocol.ProposeParams{Action: protocol.ActionRestart, 
 |---|---|---|
 | `service.suspend`, `service.unsuspend` | `Service.Ref` | `inventory:customers` |
 | `server.restart` | `Server.Ref` | `inventory:infra` |
+| `server.backup` | `Server.Ref` | `inventory:infra` |
 | `job.run` | nom d'un [travail](#les-travaux-longs) de ton manifeste, avec `Key` et `Args` | `jobs:run` |
 
 - La personne voit ton motif (500 caractères au plus), relit le plan et confirme comme pour toute action de Cairn, avec ses propres droits.
 - `c.Proposals(ctx)` donne l'état de tes demandes : `open`, `running`, `refused`, `done`, `unknown`, `failed` ou `expired`. `unknown` : l'ordre est parti, mais le serveur n'est pas revenu ou s'est arrêté juste après ; ne l'annonce pas comme réussi. Rien ne dit qui a décidé. Pour `job.run`, `done` veut dire lancé.
 - La même demande, encore ouverte ou refusée depuis moins de 24 heures, rend l'ancienne. 20 demandes ouvertes au plus ; chacune se ferme après 7 jours.
 - Si l'extension est désactivée ou révoquée, ses demandes ne peuvent plus être approuvées.
+- `server.backup` crée une sauvegarde de plus, gardée par le panel du serveur, dans sa limite. Cairn n'en supprime aucune. Une fois `done`, `Proposal.Backup` est
+  son identifiant dans le panel, la fin de `Backup.Ref` au prochain inventaire. Sinon `Problem` dit pourquoi rien n'a été fait : `full` (le serveur a toutes celles
+  que son panel permet), `busy` (suspendu ou déjà occupé, réessaie plus tard), `unsupported`, ou rien quand il n'y a pas de raison simple. Elle peut rester
+  `running` pendant des heures.
 - `job.run` sert à faire approuver ce que ton extension fait elle-même ailleurs, par exemple une remise à zéro. La personne voit `Args` : pas de secret dedans.
 
 ### Sans approbation
 
-Dans la page de l'extension, un administrateur peut permettre d'avance `server.restart` et `job.run`, avec un nombre par heure (10 au départ, 60 au plus).
+Dans la page de l'extension, un administrateur peut permettre d'avance `server.restart`, `server.backup` et `job.run`, avec un nombre par heure (10 au départ, 60 au plus).
 Ton code ne change pas : `Propose` répond alors `running` au lieu de `open`. Au-delà du nombre, la demande attend une personne. La même cible ne passe
 qu'une fois en cinq minutes (`CodeRateLimited`). Une suspension ou une réactivation attend toujours une personne.
 
 ### Pour un client
 
 Dans `PortalForm`, `Propose` marche aussi, avec `portal:form` et `actions:propose` : `Target` est alors le `ID` d'un service de `p.Customer`, et seuls
-`server.restart` et `job.run` sont possibles. Cairn vérifie que le serveur est bien à ce client et à lui seul. Trois demandes en attente au plus par client.
+`server.restart`, `server.backup` et `job.run` sont possibles. Cairn vérifie que le serveur est bien à ce client et à lui seul. Trois demandes en attente au plus par client.
 Dans `Portal`, `c.Proposals` donne ce que ce client a demandé ; la page est refaite quand le résultat arrive. Dessiner une page ne peut rien demander.
 L'extension d'exemple montre un bouton de redémarrage complet.
+
+**Ce qu'un client a programmé** se demande plus tard, depuis ton programme principal. Donne `Customer`, la référence reçue dans le formulaire, et l'`ID` du service :
+
+```go
+c.Propose(ctx, protocol.ProposeParams{Action: protocol.ActionBackup, Customer: ref, Target: service, Reason: "Sauvegarde du jour."})
+```
+
+Il faut `portal:form`, pas `inventory:infra`. Les contrôles sont ceux du formulaire : le service doit être à ce client, et le serveur à lui seul.
+Au-delà du nombre par heure, la demande attend une personne : étale ce que tu lances.
 
 ## Garder des données
 

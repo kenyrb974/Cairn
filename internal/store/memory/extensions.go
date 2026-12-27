@@ -208,6 +208,17 @@ func (s *extensions) ProposalByID(_ context.Context, id string) (store.Proposal,
 	return *p, nil
 }
 
+func (s *extensions) NoteProposal(_ context.Context, id, backup, problem string) error {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	p, err := s.proposal(id)
+	if err != nil {
+		return err
+	}
+	p.Backup, p.Problem = backup, problem
+	return nil
+}
+
 func (s *extensions) DecideProposal(_ context.Context, id, state, by string, at time.Time) error {
 	s.extMu.Lock()
 	defer s.extMu.Unlock()

@@ -46,7 +46,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		machineProfitPath:                {ceo, accountant, billing}, needsPath: {ceo, staff, tech, infra},
 		churnPath: {ceo, accountant, staff, billing}, simulationPath: {ceo, accountant, billing},
 		cashPath:                          {ceo, accountant, billing},
-		controlsPath:                        {ceo, accountant, billing},
+		controlsPath:                      {ceo, accountant, billing},
 		invoicesPath:                      {ceo, accountant, billing},
 		"/facturation/cotisations":        {ceo, accountant, billing},
 		"/facturation/impayes":            {ceo, accountant, billing},

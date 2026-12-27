@@ -87,7 +87,7 @@ func TestEveryPageRenders(t *testing.T) {
 		simulationPath:                     {"Que veux-tu essayer", "Minecraft 4 Go"},
 		simulationPath + "?offre=Minecraft+4+Go&clients=12&prix=9&actuels=1&remise=50&duree=2": {"Coût de la remise", "Écart sur 12 mois"},
 		cashPath:                           {"Combien y a-t-il sur tes comptes", "Version prudente", "survie-alice", "Cotisations T4 2026"},
-		controlsPath:                         {"Contrôle incomplet"},
+		controlsPath:                       {"Contrôle incomplet"},
 		invoicesPath:                       {"FAC-2026-", "Payée", "Remboursé cette année"},
 		invoicesPath + "?q=fac-2026-001":   {"FAC-2026-001"},
 		"/facturation/cotisations":         {"Tes déclarations", "Cotisations T3 2026", "15,9 %"},

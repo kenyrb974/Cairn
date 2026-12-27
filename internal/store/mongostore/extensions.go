@@ -238,6 +238,14 @@ func (s *Store) ProposalByID(ctx context.Context, id string) (store.Proposal, er
 	return p, err
 }
 
+func (s *Store) NoteProposal(ctx context.Context, id, backup, problem string) error {
+	res, err := s.proposals().UpdateOne(ctx, byID(id), bson.D{{Key: "$set", Value: bson.D{{Key: "backup", Value: backup}, {Key: "problem", Value: problem}}}})
+	if err == nil && res.MatchedCount == 0 {
+		return store.ErrNotFound
+	}
+	return err
+}
+
 func (s *Store) DecideProposal(ctx context.Context, id, state, by string, at time.Time) error {
 	res, err := s.proposals().UpdateOne(ctx, append(byID(id), bson.E{Key: "state", Value: bson.D{{Key: "$in", Value: bson.A{store.ProposalOpen, store.ProposalRunning}}}}),
 		bson.D{{Key: "$set", Value: bson.D{{Key: "state", Value: state}, {Key: "decided_by", Value: by}, {Key: "decided_at", Value: at}}}})

@@ -11,6 +11,7 @@ const (
 	ProposeSuspend   = "service.suspend"
 	ProposeUnsuspend = "service.unsuspend"
 	ProposeRestart   = "server.restart"
+	ProposeBackup    = "server.backup"
 	ProposeJob       = "job.run" // a long work of the extension itself
 )
 
@@ -39,7 +40,8 @@ type Proposal struct {
 	// target.
 	Customer string `json:"customer,omitempty" bson:"customer,omitempty"`
 	Service  string `json:"-" bson:"service,omitempty"`
-	// Of ProposeJob, whose Target is the name of the work.
+	// Of ProposeJob, whose Target is the name of the work. Of ProposeBackup,
+	// Title alone: the name of the extension, given to the backup.
 	Title string `json:"title,omitempty" bson:"title,omitempty"`
 	Key   string `json:"key,omitempty" bson:"key,omitempty"`
 	Args  string `json:"args,omitempty" bson:"args,omitempty"` // JSON
@@ -49,13 +51,21 @@ type Proposal struct {
 	RuleName string   `json:"rule_name,omitempty" bson:"rule_name,omitempty"`
 	Needs    []string `json:"needs,omitempty" bson:"needs,omitempty"` // permissions to read, all of them, to see it
 	// Auto: no person decided on this one.
-	Auto      bool       `json:"auto,omitempty" bson:"auto,omitempty"`
+	Auto bool `json:"auto,omitempty" bson:"auto,omitempty"`
+	// Of ProposeBackup: the one that was made, as its panel names it, or what
+	// prevented it (protocol.Problem...).
+	Backup    string     `json:"backup,omitempty" bson:"backup,omitempty"`
+	Problem   string     `json:"problem,omitempty" bson:"problem,omitempty"`
 	DecidedAt *time.Time `json:"decided_at,omitempty" bson:"decided_at,omitempty"`
 	DecidedBy string     `json:"decided_by,omitempty" bson:"decided_by,omitempty"`
 }
 
-// RunningLimit: an action under way for longer was cut.
-const RunningLimit = time.Hour
+// RunningLimit: an action under way for longer was cut. BackupLimit is that of
+// a backup, which may take hours.
+const (
+	RunningLimit = time.Hour
+	BackupLimit  = 12 * time.Hour
+)
 
 // Job names the work of a ProposeJob, and its extension.
 func (p Proposal) Job() (ext, name string) {
@@ -71,7 +81,17 @@ func (p Proposal) Now(t time.Time) string {
 	if p.State == ProposalOpen && !t.Before(p.ExpiresAt) {
 		return ProposalExpired
 	}
-	if p.State == ProposalRunning && t.Sub(p.CreatedAt) > RunningLimit {
+	if p.State != ProposalRunning {
+		return p.State
+	}
+	since := p.CreatedAt
+	if p.DecidedAt != nil { // someone approved it, maybe days later
+		since = *p.DecidedAt
+	}
+	switch age := t.Sub(since); {
+	case p.Action == ProposeBackup && age > BackupLimit:
+		return ProposalUnknown // the panel may have ended it
+	case p.Action != ProposeBackup && age > RunningLimit:
 		return ProposalFailed
 	}
 	return p.State
@@ -83,6 +103,9 @@ type ProposalStore interface {
 	// Proposals gives the newest first; ext "" means every extension.
 	Proposals(ctx context.Context, ext string, limit int) ([]Proposal, error)
 	ProposalByID(ctx context.Context, id string) (Proposal, error) // ErrNotFound
-	// DecideProposal closes an open or running proposal, once: ErrConflict after that.
+	// DecideProposal closes an open or running proposal, once: ErrConflict after
+	// that. With ProposalRunning, it starts one that is approved.
 	DecideProposal(ctx context.Context, id, state, by string, at time.Time) error
+	// NoteProposal keeps what a running ProposeBackup gave, before it is closed.
+	NoteProposal(ctx context.Context, id, backup, problem string) error
 }

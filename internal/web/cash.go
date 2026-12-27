@@ -18,7 +18,7 @@ import (
 // The cash forecast. It reads what Cairn already knows, and writes nothing.
 
 const (
-	cashPath   = "/facturation/tresorerie"
+	cashPath     = "/facturation/tresorerie"
 	controlsPath = "/facturation/controles"
 
 	assumedLoss = 5.0 // percent a month, until two months were compared
