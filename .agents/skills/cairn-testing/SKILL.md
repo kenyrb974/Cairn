@@ -47,6 +47,9 @@ docker run -d --rm --name cairn-test-postgres -p 127.0.0.1:15432:5432 -e POSTGRE
 CAIRN_TEST_MYSQL=127.0.0.1:13308 CAIRN_TEST_MARIADB=127.0.0.1:13309 CAIRN_TEST_POSTGRES=127.0.0.1:15432 go test ./internal/dbcopy -count=1 -v
 ```
 
+Une page ou une lecture devient lente sur un grand parc : `TestLoad` la mesure avec des milliers de services inventés (`docs/CHARGE.md`).
+L'inventaire rendu par `LatestInventory` est partagé entre les pages : ne modifie jamais un élément de ses listes.
+
 ## Outils disponibles
 
 | Besoin | Où |

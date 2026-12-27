@@ -200,11 +200,11 @@ func TestAutomationsInEnglish(t *testing.T) {
 		_, body = b.post(p, automationsPath+"/nouvelle", url.Values{"quand": {tr.ID}, "name": {"x"}, "threshold": {"90"}, "mode": {"on"}, "where": {"all"}, "day": {"1"}, "try": {"1"}})
 		check(p+" (trial)", body)
 	}
-	for _, p := range []string{automationsPath, automationHistoryPath, automationsPath + "/regles/ram"} {
+	for _, p := range []string{automationsPath, automationHistoryPath, automationsPath + "/regles/ram", automationsPath + "/nouvelle?modele=surcharge"} {
 		_, body := b.get(p)
 		check(p, body)
 	}
-	for _, e := range []error{automate.ErrName, automate.ErrTrigger, automate.ErrMode, automate.ErrThreshold, automate.ErrMinutes, automate.ErrRepeat, automate.ErrHours, automate.ErrDays, automate.ErrSeverity, automate.ErrText, automate.ErrTooMany} {
+	for _, e := range []error{automate.ErrName, automate.ErrTrigger, automate.ErrMode, automate.ErrThreshold, automate.ErrMinutes, automate.ErrRepeat, automate.ErrHours, automate.ErrDays, automate.ErrSeverity, automate.ErrText, automate.ErrTooMany, automate.ErrCond, automate.ErrCondText, automate.ErrCondNum, automate.ErrConds} {
 		if isFrench(catalogs["en"].text(e.Error())) {
 			t.Errorf("no English for %q", e)
 		}
@@ -270,5 +270,83 @@ func TestAutomationsOnUsage(t *testing.T) {
 	_, body = b.post(p, automationsPath+"/nouvelle", url.Values{"quand": {"machine_memory"}, "name": {"RAM"}, "threshold": {"1"}, "mode": {"on"}, "where": {"all"}, "day": {"1"}, "try": {"1"}})
 	if !strings.Contains(body, "pve1 : mémoire") || !strings.Contains(body, "toutes les 5 minutes") || !strings.Contains(body, "machines saturées") {
 		t.Error("trial")
+	}
+}
+
+// Conditions are added line by line without a script, tried, kept and shown.
+func TestAutomationConditions(t *testing.T) {
+	s, st, _, h := liveServer(t)
+	withAutomations(t, s, st)
+	ctx := context.Background()
+	b := &browser{t: t, h: h}
+	b.login("keny", testPassword)
+	const post = automationsPath + "/nouvelle"
+	if _, body := b.get(post + "?modele=surcharge"); !strings.Contains(body, `value="ge:cpu_percent" selected`) || !strings.Contains(body, "Machine à bout de souffle") {
+		t.Error("the model does not fill the form")
+	}
+	in := automationInput(url.Values{"threshold": {"90"}, "cond": {"name_has", ""}, "cond_value": {"eu", ""}})
+	in.Set("more", "1")
+	res, body := b.post(post+"?quand=sold_memory", post, in)
+	if res.StatusCode != 200 || strings.Count(body, `name="cond"`) != 3 || !strings.Contains(body, `value="eu"`) || !strings.Contains(body, "Commander une machine") {
+		t.Errorf("one more line: %d", res.StatusCode)
+	}
+	in.Del("more")
+	in.Set("try", "1")
+	in["cond_value"] = []string{"us", ""}
+	if _, body = b.post(post+"?quand=sold_memory", post, in); !strings.Contains(body, "Conditions non remplies") || strings.Contains(body, "Exemple de message") {
+		t.Error("the trial ignores the conditions")
+	}
+	in.Del("try")
+	for _, bad := range [][2]string{{"ge:cpu_percent", "80"}, {"name_has", ""}, {"count_ge", "zut"}, {"", "seul"}, {"rm", "1"}} {
+		in["cond"], in["cond_value"] = []string{bad[0]}, []string{bad[1]}
+		if res, _ := b.post(post+"?quand=sold_memory", post, in); res.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("%v: %d", bad, res.StatusCode)
+		}
+	}
+	in["cond"], in["cond_value"], in["cond_any"] = []string{"name_has", "unless:tunnel_down"}, []string{"eu", ""}, []string{"1"}
+	if res, _ := b.post(post+"?quand=sold_memory", post, in); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save: %d", res.StatusCode)
+	}
+	rules, _ := st.AutomationRules(ctx)
+	x := rules[len(rules)-1]
+	if len(x.Conds) != 2 || !x.Any {
+		t.Fatalf("saved %+v", x)
+	}
+	if _, body = b.get(automationsPath); !strings.Contains(body, "« eu »") || !strings.Contains(body, "Aucun tunnel n&#39;est coupé") {
+		t.Error("the list does not show them")
+	}
+	if _, body = b.get(post + "?copie=" + x.ID); !strings.Contains(body, "Copie de Bientôt plein") || !strings.Contains(body, `value="unless:tunnel_down" selected`) || strings.Contains(body, "/retirer") {
+		t.Error("the copy is not a new rule with the same settings")
+	}
+}
+
+// A rule also belongs to the areas its conditions talk about.
+func TestAutomationConditionsFollowRoles(t *testing.T) {
+	s, st, _, h := liveServer(t)
+	withAutomations(t, s, st)
+	r := automate.Rule{ID: "tun", Name: "Copie sans tunnel", Trigger: protocol.EventBackupFailed, Mode: automate.On, Conds: []automate.Cond{{Kind: "unless:tunnel_down"}}}
+	if err := r.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveAutomationRule(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	addUser(t, st, "hyper", store.RoleInfra) // no right on the network
+	b := &browser{t: t, h: h}
+	b.login("hyper", testPassword)
+	if _, body := b.get(automationsPath); strings.Contains(body, "Copie sans tunnel") || !strings.Contains(body, "RAM trop haute") {
+		t.Error("the list ignores the area of the condition")
+	}
+	for _, p := range []string{"/regles/tun", "/nouvelle?copie=tun"} {
+		if res, _ := b.get(automationsPath + p); res.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: %d", p, res.StatusCode)
+		}
+	}
+	form := automationsPath + "/nouvelle?quand=" + protocol.EventBackupFailed
+	if _, body := b.get(form); strings.Contains(body, "tunnel_down") {
+		t.Error("condition offered")
+	}
+	if res, _ := b.post(form, automationsPath+"/nouvelle", automationInput(url.Values{"quand": {protocol.EventBackupFailed}, "cond": {"unless:tunnel_down"}, "cond_value": {""}})); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("condition accepted: %d", res.StatusCode)
 	}
 }
