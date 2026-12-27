@@ -170,6 +170,23 @@ func TestPortalStore(t *testing.T) {
 	list, err := s.AccessesToCustomer(ctx, a.Customer)
 	check("to customer", err)
 	same("to customer", list, []tenant.Access{a})
+	check("owner", s.CreateClientAccess(ctx, tenant.Access{ID: "a-own", Account: "nobody", Customer: "own", Rights: tenant.OwnerRights(), CreatedAt: now}))
+	if err := s.SetClientAccessRights(ctx, "a-own", tenant.Rights{}, nil); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("rights of an owner changed: %v", err)
+	}
+	check("collaborator", s.CreateClientAccess(ctx, tenant.Access{ID: "a-col", Account: "nobody", Customer: "col", Rights: tenant.Rights{AllServices: true, Sections: []string{tenant.SecServices}}, CreatedAt: now, ExpiresAt: &until}))
+	check("rights", s.SetClientAccessRights(ctx, "a-col", tenant.Rights{Services: []string{"x"}, Sections: []string{tenant.SecBackups}}, nil))
+	if c, err := s.ClientAccess(ctx, "a-col"); err != nil || c.AllServices || len(c.Services) != 1 || c.Sections[0] != tenant.SecBackups || c.ExpiresAt != nil {
+		t.Errorf("rights: %+v, %v", c, err)
+	}
+	check("rights until", s.SetClientAccessRights(ctx, "a-col", tenant.Rights{AllServices: true}, &until))
+	check("revoke the collaborator", s.RevokeClientAccess(ctx, "a-col", now))
+	if err := s.SetClientAccessRights(ctx, "a-col", tenant.Rights{}, nil); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("rights of an access that ended: %v", err)
+	}
+	if c, err := s.ClientAccess(ctx, "a-col"); err != nil || c.ExpiresAt == nil || !c.ExpiresAt.Equal(until) {
+		t.Errorf("until: %+v, %v", c, err)
+	}
 	check("revoke", s.RevokeClientAccess(ctx, "a1", now))
 	check("revoke twice", s.RevokeClientAccess(ctx, "a1", until))
 	list, err = s.AccessesOfClient(ctx, acc.ID)

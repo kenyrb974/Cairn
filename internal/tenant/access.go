@@ -231,6 +231,14 @@ func (r Rights) check() error {
 	return nil
 }
 
+// Check is for the rights given to a collaborator.
+func (r Rights) Check() error {
+	if r.Owner {
+		return errors.New("Un collaborateur ne peut pas être titulaire")
+	}
+	return r.check()
+}
+
 // Grant is the access an invite gives.
 func (i Invite) Grant(account string, now time.Time) Access {
 	return Access{ID: NewID(), Account: account, Customer: i.Customer, Rights: i.Rights, Parent: i.Parent,
@@ -333,6 +341,9 @@ type Settings struct {
 	UsageAlerts bool `bson:"usage_alerts,omitempty"`
 	// History keeps what customers do in the portal for a year: see Event.
 	History bool `bson:"history,omitempty"`
+	// NoMembers stops owners from inviting collaborators, or giving more to
+	// those they have.
+	NoMembers bool `bson:"no_members,omitempty"`
 	// Links lead to the other sites of the hoster. nil: never chosen, a
 	// distribution may have its own; empty: none is wanted.
 	Links []Shortcut `bson:"links"`

@@ -53,6 +53,9 @@ type Store interface {
 	AccessesOfClient(ctx context.Context, account string) ([]Access, error) // oldest first
 	AccessesToCustomer(ctx context.Context, customer string) ([]Access, error)
 	RevokeClientAccess(ctx context.Context, id string, at time.Time) error
+	// SetClientAccessRights changes what a collaborator may open, and until
+	// when. store.ErrNotFound for an owner, or an access that ended.
+	SetClientAccessRights(ctx context.Context, id string, r Rights, until *time.Time) error
 
 	// OwnedCustomers lists, once each, the customers an owner can open now.
 	OwnedCustomers(ctx context.Context, now time.Time) ([]string, error)

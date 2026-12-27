@@ -66,7 +66,7 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | Mes statistiques | Services actifs, échéances, sauvegardes ; processeur, mémoire, disque et réseau de ses serveurs, sur 24 heures, 7 jours, 30 jours ou un an ([plus bas](#mesures-des-serveurs)) | Joueurs : Cairn ne les mesure pas, la page le dit |
 | Mes sauvegardes | Liste, résultat, retard ; créer, télécharger et restaurer si tu l'as permis ([plus bas](#sauvegardes-en-libre-service)) | Lieu de stockage |
 | Mes protections | Nom masqué derrière Cloudflare ou adresse visible, sauvegardes à jour | Attaques : Cairn ne les mesure pas, la page le dit |
-| Mes collaborateurs | Inviter, limiter à des pages, des services ou une durée, retirer | Réservée au titulaire |
+| Mes collaborateurs | Inviter, limiter à des pages, des services ou une durée, changer ces droits, retirer | Réservée au titulaire. Décoche « Laisser les clients inviter des collaborateurs » pour fermer les invitations et les changements : ceux déjà invités restent |
 | Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Réservées au titulaire ; rien si aucune extension n'en propose |
 | Mes demandes | Demander la copie d'un serveur qu'il a ailleurs ([TRANSFERTS.md](TRANSFERTS.md#quand-un-client-le-demande)) | Réservée au titulaire, et seulement si tu l'as permis |
 | Céder un service | Donner un de ses services à un autre client ([plus bas](#céder-un-service)) | Réservée au titulaire, et seulement si tu l'as permis |
@@ -105,7 +105,7 @@ Désactivé au départ : coche « Laisser les clients redémarrer leurs serveurs
   serveur, puis redémarre et vérifie. La demande apparaît dans Opérations et dans le journal d'audit, au nom de `client:…`.
 - Refusé : service qui n'est pas actif, serveur suspendu, lien non certain, ou serveur partagé avec un autre client.
 - Une fois toutes les cinq minutes par service, dix fois par heure par client.
-- Un collaborateur déjà invité ne reçoit pas ce droit : le titulaire l'invite de nouveau en cochant « Redémarrer les serveurs ».
+- Un collaborateur déjà invité ne reçoit pas ce droit : le titulaire le lui donne avec « Modifier », dans « Mes collaborateurs ».
 - Une demande que la console n'a pas prise en dix minutes est abandonnée. Interrompue en route, elle n'est jamais refaite toute seule.
 
 ## Sauvegardes en libre-service

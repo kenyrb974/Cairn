@@ -256,6 +256,12 @@ func (m *MemoryStore) RevokeClientAccess(_ context.Context, id string, at time.T
 	})
 }
 
+func (m *MemoryStore) SetClientAccessRights(_ context.Context, id string, r Rights, until *time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return change(m.accesses, func(a Access) bool { return a.ID == id && !a.Owner && a.RevokedAt == nil }, func(a *Access) { a.Rights, a.ExpiresAt = r, until })
+}
+
 func (m *MemoryStore) CreateClientInvite(_ context.Context, i Invite) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

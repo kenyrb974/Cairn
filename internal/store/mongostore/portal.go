@@ -468,6 +468,18 @@ func (s *Store) RevokeClientAccess(ctx context.Context, id string, at time.Time)
 	return closeOnce(ctx, s.accesses(), id, "revoked_at", at)
 }
 
+func (s *Store) SetClientAccessRights(ctx context.Context, id string, r tenant.Rights, until *time.Time) error {
+	set := bson.D{{Key: "$set", Value: by("rights", r)}, {Key: "$unset", Value: by("expires_at", "")}}
+	if until != nil {
+		set = by("$set", bson.D{{Key: "rights", Value: r}, {Key: "expires_at", Value: *until}})
+	}
+	res, err := s.accesses().UpdateOne(ctx, bson.D{{Key: "id", Value: id}, {Key: "rights.owner", Value: false}, {Key: "revoked_at", Value: nil}}, set)
+	if err == nil && res.MatchedCount == 0 {
+		return store.ErrNotFound
+	}
+	return err
+}
+
 func (s *Store) CreateClientInvite(ctx context.Context, i tenant.Invite) error {
 	_, err := s.db.Collection("portal_invites").InsertOne(ctx, i)
 	return err

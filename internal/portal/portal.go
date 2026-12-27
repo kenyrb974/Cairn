@@ -173,6 +173,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /pages/{extension}/{path...}", s.member(ownerOnly, s.extensionSend))
 	mux.HandleFunc("GET /collaborateurs", s.member(ownerOnly, s.members))
 	mux.HandleFunc("POST /collaborateurs", s.member(ownerOnly, s.invite))
+	mux.HandleFunc("GET /collaborateurs/{id}", s.member(ownerOnly, s.memberPage))
+	mux.HandleFunc("POST /collaborateurs/{id}", s.member(ownerOnly, s.memberSave))
 	mux.HandleFunc("POST /collaborateurs/{id}/retirer", s.member(ownerOnly, s.memberRemove))
 	mux.HandleFunc("POST /collaborateurs/invitations/{id}/annuler", s.member(ownerOnly, s.inviteCancel))
 	mux.HandleFunc("GET /demandes", s.member(ownerOnly, s.requests))

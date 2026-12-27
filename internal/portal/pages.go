@@ -310,6 +310,7 @@ type membersData struct {
 	Sections [][2]string // key, label
 	Error    msg
 	Email    string
+	Closed   bool // the hoster stopped the invitations
 }
 
 // sectionChoices is what an owner can give: to act only where the hoster
@@ -351,7 +352,7 @@ func (s *Server) showMembers(w http.ResponseWriter, r *http.Request, code int, v
 		}
 		return m
 	}
-	d := membersData{Services: v.list(), Sections: sectionChoices(v.set, v.access.Rights), Email: r.PostFormValue("email")}
+	d := membersData{Services: v.list(), Sections: sectionChoices(v.set, v.access.Rights), Email: r.PostFormValue("email"), Closed: v.set.NoMembers}
 	if problem != nil {
 		d.Error = m(problem.Error())
 	}
@@ -369,18 +370,19 @@ func (s *Server) showMembers(w http.ResponseWriter, r *http.Request, code int, v
 }
 
 func (s *Server) invite(w http.ResponseWriter, r *http.Request, v *visit) {
+	if v.set.NoMembers {
+		s.after(w, r, v, "", msg{}, store.ErrNotFound)
+		return
+	}
 	if v.view == nil {
 		s.showMembers(w, r, http.StatusConflict, v, errors.New("Vos services ne sont pas lisibles en ce moment : réessayez plus tard"))
 		return
 	}
 	now := s.Now()
-	rights := tenant.Rights{AllServices: r.PostFormValue("scope") == "all", Sections: r.PostForm["section"]}
-	var ok bool
-	if !rights.AllServices {
-		if rights.Services, ok = v.view.ServiceRefs(r.PostForm["service"]); !ok {
-			s.showMembers(w, r, http.StatusUnprocessableEntity, v, errors.New("Services : choix inconnu"))
-			return
-		}
+	rights, err := rightsForm(r, v)
+	if err != nil {
+		s.showMembers(w, r, http.StatusUnprocessableEntity, v, err)
+		return
 	}
 	secret, i, err := tenant.NewInvite(r.PostFormValue("email"), v.access.Customer, rights, v.access.ID, "client:"+v.acc.ID, now)
 	if err == nil {
@@ -425,6 +427,18 @@ func accessUntil(days string, now time.Time) (*time.Time, error) {
 	}
 	t := now.UTC().Truncate(time.Millisecond).AddDate(0, 0, n)
 	return &t, nil
+}
+
+// rightsForm reads what is given to a collaborator.
+func rightsForm(r *http.Request, v *visit) (tenant.Rights, error) {
+	rights := tenant.Rights{AllServices: r.PostFormValue("scope") == "all", Sections: r.PostForm["section"]}
+	if !rights.AllServices {
+		var ok bool
+		if rights.Services, ok = v.view.ServiceRefs(r.PostForm["service"]); !ok {
+			return rights, errors.New("Services : choix inconnu")
+		}
+	}
+	return rights, nil
 }
 
 // memberRemove ends the access of a collaborator to this very customer.

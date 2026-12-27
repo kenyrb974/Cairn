@@ -59,6 +59,17 @@ var english = map[string]string{
 	"Connexion depuis un nouvel appareil": "Sign-in from a new device",
 	"Dernier usage":                       "Last use",
 
+	// rights of a collaborator
+	"Modifier": "Change",
+	"Les nouvelles invitations sont fermées pour le moment. Vous pouvez toujours retirer un accès.":       "New invitations are closed for now. You can still remove an access.",
+	"Dernier jour de l'accès, vide pour ne pas le limiter":                                                "Last day of the access, empty for no limit",
+	"Le changement est immédiat, aussi pour ses jetons d'API : un jeton n'ouvre jamais plus que l'accès.": "The change is immediate, for their API tokens too: a token never opens more than the access.",
+	"Droits d'un collaborateur":                         "Rights of a collaborator",
+	"Droits enregistrés, avec effet immédiat.":          "Rights saved, with immediate effect.",
+	"Dernier jour : une date à venir, dans les dix ans": "Last day: a date to come, within ten years",
+	"Un collaborateur ne peut pas être titulaire":       "A collaborator cannot be an owner",
+	"Droits d'un collaborateur changés":                 "Rights of a collaborator changed",
+
 	// history
 	"Historique": "History",
 	"Ce qui a été fait depuis cet espace, par qui, et avec quel résultat.": "What was done from this area, by whom, and how it ended.",
