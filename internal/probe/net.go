@@ -36,6 +36,9 @@ type Net struct {
 	Witnesses []string // default: witnesses
 }
 
+// wsaRefused is what Windows says instead of ECONNREFUSED.
+const wsaRefused = syscall.Errno(10061)
+
 var errHops = errors.New("too many redirects")
 
 func (n *Net) Probe(ctx context.Context, c Check) Reading {
@@ -80,7 +83,7 @@ func reasonOf(err error) string {
 		return ReasonDNS
 	case errors.As(err, &cert), errors.As(err, &record), errors.As(err, &alert), errors.Is(err, http.ErrSchemeMismatch):
 		return ReasonTLS
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, wsaRefused):
 		return ReasonRefused
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
 		return ReasonTimeout
