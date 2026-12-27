@@ -77,10 +77,13 @@ func TestPasskey(t *testing.T) {
 	// Not twice with one answer, nor with that of another phone.
 	b.later(3 * time.Hour)
 	c := alice.asked("/connexion")
-	f := signed(phone, c, b.where())
-	for name, x := range map[string]url.Values{"another phone": signed(passkeytest.New(t), c, b.where()), "same challenge again": f} {
-		if code, _, _ := alice.do("POST", unlockPath, x, nil); code != 401 {
-			t.Errorf("%s: %d", name, code)
+	// In this order: the refusal of the first uses the challenge up.
+	for _, x := range []struct {
+		name  string
+		phone *passkeytest.Phone
+	}{{"another phone", passkeytest.New(t)}, {"same challenge again", phone}} {
+		if code, _, _ := alice.do("POST", unlockPath, signed(x.phone, c, b.where()), nil); code != 401 {
+			t.Errorf("%s: %d", x.name, code)
 		}
 	}
 	if code, _, at := alice.open(phone); code != 200 || at != "/services" {

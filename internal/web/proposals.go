@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -256,14 +257,30 @@ func (s *Server) backupFor(ctx context.Context, p store.Proposal) (out extension
 	if err != nil {
 		return out, err
 	}
+	removed := ""
 	place, err := s.vault(ctx, inv, p.Target)
 	if err == nil {
 		run := action.BackupRunner{Server: p.Target, Place: place, Runner: action.Runner{Store: s.Store, Actor: by, Now: func() time.Time { return s.Now().UTC() }, Take: s.take()}}
-		out.Backup, err = run.Make(ctx, truncate(firstNonEmpty(p.Title, p.Extension), 100)+" "+s.Now().In(s.Loc).Format("02/01/2006 15:04"))
+		var gone int
+		var left error
+		var mine []string
+		if p.Keep > 0 {
+			if mine, err = s.Extensions.Store.ProposedBackups(ctx, p.Extension, p.Target, p.Customer); err != nil {
+				return out, err
+			}
+		}
+		out.Backup, gone, left, err = run.Rotate(ctx, truncate(firstNonEmpty(p.Title, p.Extension), 100)+" "+s.Now().In(s.Loc).Format("02/01/2006 15:04"), mine, p.Keep)
+		if gone > 0 {
+			removed = fmt.Sprintf(" Anciennes supprimées : %d.", gone)
+		}
+		if left != nil && p.Keep > 0 {
+			s.Logf("web: anciennes sauvegardes de %s : %v", p.Target, left)
+			removed += " Une ancienne n'a pas pu être supprimée."
+		}
 	}
 	switch {
 	case err == nil:
-		out.State, out.Note = store.ProposalDone, "Sauvegarde terminée."
+		out.State, out.Note = store.ProposalDone, "Sauvegarde terminée."+removed
 		return out, nil
 	case errors.Is(err, action.ErrFull):
 		out.Problem = protocol.ProblemFull

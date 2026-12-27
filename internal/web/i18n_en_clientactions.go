@@ -12,6 +12,8 @@ var clientActionsEN = map[string]string{
 	"Le lien vient du panel et ne marche que quelques minutes. Le fichier part directement de la machine du serveur, ou du stockage des sauvegardes.":                                               "The link comes from the panel and only works for a few minutes. The file comes straight from the machine of the server, or from where backups are stored.",
 	"Laisser les clients restaurer leurs sauvegardes":                                                                                                                                               "Let the customers restore their backups",
 	"Le serveur s'arrête et ses fichiers sont remplacés par ceux de la sauvegarde. Le client doit le confirmer.":                                                                                    "The server stops and its files are replaced with those of the backup. The customer must confirm it.",
+	"Supprimer pour de bon les plus anciennes sauvegardes qu'elle a faites, quand elle en demande une nouvelle":                                                                                     "Delete for good the oldest backups it made, when it asks for a new one",
+	"Supprime ensuite ses plus anciennes. Gardées :":                                                                                                                                                "Then deletes its oldest ones. Kept:",
 	"Sauvegarder le serveur":                                                   "Back up the server",
 	"Restaurer une sauvegarde":                                                 "Restore a backup",
 	"Préparer un téléchargement":                                               "Prepare a download",

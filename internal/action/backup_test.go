@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/httpx"
@@ -59,6 +62,84 @@ func TestLock(t *testing.T) {
 	ev, _ := mem.ListAudit(t.Context(), store.AuditFilter{})
 	if len(ev) != 4 || ev[0].Action != string(UnlockBackup) || ev[2].Action != string(LockBackup) {
 		t.Errorf("audit: %+v", ev)
+	}
+}
+
+type prunePlace struct {
+	fakePlace
+	list    []core.Snapshot
+	deleted []string
+	refuse  error
+}
+
+func (p *prunePlace) Snapshots(context.Context) ([]core.Snapshot, error) {
+	return slices.Clone(p.list), nil
+}
+func (p *prunePlace) Snapshot(context.Context, string) (string, error) {
+	if p.err != nil {
+		return "", p.err
+	}
+	p.list = append(p.list, core.Snapshot{ID: "new", At: time.Unix(1000, 0), Good: true})
+	return "new", nil
+}
+func (p *prunePlace) DeleteSnapshot(_ context.Context, id string) error {
+	if p.refuse != nil {
+		return p.refuse
+	}
+	p.deleted = append(p.deleted, id)
+	p.list = slices.DeleteFunc(p.list, func(s core.Snapshot) bool { return s.ID == id })
+	return nil
+}
+
+func TestRotate(t *testing.T) {
+	at := func(id string, sec int64, flags string) core.Snapshot {
+		return core.Snapshot{ID: id, At: time.Unix(sec, 0), Good: !strings.Contains(flags, "bad"), Locked: strings.Contains(flags, "locked")}
+	}
+	mine := []string{"m1", "m2", "m3", "gone"}
+	for name, c := range map[string]struct {
+		list    []core.Snapshot
+		room    int
+		keep    int
+		err     error // of the new one
+		refuse  error
+		want    error
+		deleted string
+		left    bool
+	}{
+		"nothing to delete":            {[]core.Snapshot{at("m1", 1, "")}, 1, 2, nil, nil, nil, "", false},
+		"the oldest of mine":           {[]core.Snapshot{at("m2", 2, ""), at("m1", 1, ""), at("m3", 3, "")}, 1, 2, nil, nil, nil, "m1 m2", false},
+		"never someone else's":         {[]core.Snapshot{at("client", 1, ""), at("m1", 2, "")}, 1, 1, nil, nil, nil, "m1", false},
+		"never a protected one":        {[]core.Snapshot{at("m1", 1, "locked"), at("m2", 2, "")}, 1, 1, nil, nil, nil, "m2", false},
+		"asked to delete nothing":      {[]core.Snapshot{at("m1", 1, ""), at("m2", 2, "")}, 1, 0, nil, nil, nil, "", false},
+		"full":                         {[]core.Snapshot{at("m1", 1, ""), at("m2", 2, "")}, 0, 2, nil, nil, nil, "m1", false},
+		"full of someone else's":       {[]core.Snapshot{at("client", 1, ""), at("m1", 2, "")}, 0, 2, nil, nil, ErrFull, "", false},
+		"full, only the last good one": {[]core.Snapshot{at("m1", 1, "")}, 0, 1, nil, nil, ErrFull, "", false},
+		"full, the newer one is bad":   {[]core.Snapshot{at("m1", 1, ""), at("m2", 2, "bad")}, 0, 1, nil, nil, ErrFull, "", false},
+		"full, protected":              {[]core.Snapshot{at("m1", 1, "locked"), at("m2", 2, "locked")}, 0, 1, nil, nil, ErrFull, "", false},
+		"the new one fails":            {[]core.Snapshot{at("m1", 1, ""), at("m2", 2, "")}, 1, 1, core.ErrFailedThere, nil, core.ErrFailedThere, "", false},
+		"the panel refuses to delete":  {[]core.Snapshot{at("m1", 1, ""), at("m2", 2, "")}, 1, 1, nil, &httpx.StatusError{Code: 400}, nil, "", true},
+	} {
+		mem := memory.New()
+		p := &prunePlace{fakePlace: fakePlace{st: core.PlaceState{Snapshots: c.room}, err: c.err}, list: c.list, refuse: c.refuse}
+		r := BackupRunner{Runner: *runner(mem), Server: "pterodactyl:eu:5", Place: p}
+		id, gone, left, err := r.Rotate(t.Context(), "n", mine, c.keep)
+		if !errors.Is(err, c.want) || (err == nil) != (id == "new") || strings.Join(p.deleted, " ") != c.deleted || gone != len(p.deleted) || (left != nil) != c.left {
+			t.Errorf("%s: %q, %d gone %v, %v, %v", name, id, gone, p.deleted, left, err)
+		}
+		ev, _ := mem.ListAudit(t.Context(), store.AuditFilter{})
+		n := 0
+		for _, e := range ev {
+			if e.Action == string(DeleteBackup) && e.Step == store.StepDone {
+				n++
+			}
+		}
+		if n != gone {
+			t.Errorf("%s: %d deletions in the audit log", name, n)
+		}
+	}
+	r := BackupRunner{Runner: *runner(memory.New()), Server: "s", Place: &fakePlace{st: core.PlaceState{Snapshots: 1}}}
+	if id, gone, left, err := r.Rotate(t.Context(), "n", mine, 1); id != "new" || gone != 0 || !errors.Is(left, ErrNotCapable) || err != nil {
+		t.Errorf("a system that cannot delete: %q %d %v %v", id, gone, left, err)
 	}
 }
 

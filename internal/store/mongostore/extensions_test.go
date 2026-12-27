@@ -162,6 +162,24 @@ func extensionContract(t *testing.T, s extensionStore) {
 	if l, _ := s.Proposals(ctx, "", 10); len(l) != 1 || l[0].ID != "p1" {
 		t.Errorf("requests left: %+v", l)
 	}
+	for i, customer := range []string{"", "", "c:m:1", "c:m:1"} {
+		p := store.Proposal{ID: fmt.Sprint("r", i), Extension: "org.r.x", Action: store.ProposeBackup, Target: "t", Customer: customer, State: store.ProposalRunning, CreatedAt: now.Add(-time.Minute)}
+		if i%2 == 0 {
+			p.Backup = fmt.Sprint("b", i)
+		}
+		if err := s.AddProposal(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for customer, want := range map[string]string{"": "[b0]", "c:m:1": "[b2]", "c:m:2": "[]"} {
+		if l, err := s.ProposedBackups(ctx, "org.r.x", "t", customer); err != nil || fmt.Sprint(l) != want {
+			t.Errorf("backups for %q: %v, %v", customer, l, err)
+		}
+	}
+	if l, _ := s.ProposedBackups(ctx, "org.a.x", "t", ""); len(l) != 0 {
+		t.Errorf("of another extension: %v", l)
+	}
+
 	if n, err := s.CountEvents(ctx, "org.a.x", store.EventWaiting); err != nil || n != 0 {
 		t.Errorf("events left: %d, %v", n, err)
 	}

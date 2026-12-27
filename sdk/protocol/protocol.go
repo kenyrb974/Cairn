@@ -1084,6 +1084,12 @@ type ProposeParams struct {
 	// asks for one of them, as PortalForm would: Target is then
 	// PortalService.ID. For what a customer planned and is due now.
 	Customer string `json:"customer,omitempty"`
+	// Keep, for ActionBackup: how many of the backups your extension had made
+	// of this server for this customer may stay, the new one included, 100 at
+	// most. The oldest are deleted for good, never one that is protected, made
+	// by someone else, or the last good one. Only once an administrator allowed
+	// it: Proposal.Keep says so.
+	Keep int `json:"keep,omitempty"`
 	// For ActionJob only, see JobStartParams. The person sees Args.
 	Key  string          `json:"key,omitempty"`
 	Args json.RawMessage `json:"args,omitempty"`
@@ -1107,6 +1113,8 @@ type Proposal struct {
 	// Problem is one of those below, or empty when there is no simple reason.
 	Backup  string `json:"backup,omitempty"`
 	Problem string `json:"problem,omitempty"`
+	// Keep is the one asked for, 0 when nothing will be deleted.
+	Keep int `json:"keep,omitempty"`
 }
 
 // Why a backup was not made. Nothing was done.
