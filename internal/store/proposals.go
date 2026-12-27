@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -42,6 +43,11 @@ type Proposal struct {
 	Title string `json:"title,omitempty" bson:"title,omitempty"`
 	Key   string `json:"key,omitempty" bson:"key,omitempty"`
 	Args  string `json:"args,omitempty" bson:"args,omitempty"` // JSON
+	// Rule asked for it instead of an extension: an automation. Extension
+	// is then empty, and the Target of ProposeJob is "extension/name".
+	Rule     string   `json:"rule,omitempty" bson:"rule,omitempty"`
+	RuleName string   `json:"rule_name,omitempty" bson:"rule_name,omitempty"`
+	Needs    []string `json:"needs,omitempty" bson:"needs,omitempty"` // permissions to read, all of them, to see it
 	// Auto: no person decided on this one.
 	Auto      bool       `json:"auto,omitempty" bson:"auto,omitempty"`
 	DecidedAt *time.Time `json:"decided_at,omitempty" bson:"decided_at,omitempty"`
@@ -50,6 +56,15 @@ type Proposal struct {
 
 // RunningLimit: an action under way for longer was cut.
 const RunningLimit = time.Hour
+
+// Job names the work of a ProposeJob, and its extension.
+func (p Proposal) Job() (ext, name string) {
+	if p.Rule == "" {
+		return p.Extension, p.Target
+	}
+	ext, name, _ = strings.Cut(p.Target, "/")
+	return ext, name
+}
 
 // Now is the state at a time: an open proposal ends by itself.
 func (p Proposal) Now(t time.Time) string {

@@ -477,7 +477,7 @@ go run ./cmd/cairn web -refresh 15m           # surveille en continu
 ## Automatisations
 
 Tes propres règles, écrites dans la console (Réglages, Automatisations) : « quand une sauvegarde échoue, écris sur Discord »,
-avec un seuil, une durée, des heures, un essai sans rien envoyer et un historique. Elles envoient des messages et rien d'autre.
+avec un seuil, une durée, des heures, un essai sans rien envoyer et un historique. Elles peuvent aussi enchaîner des étapes, comme redémarrer un serveur, avec l'accord d'une personne ou, si un administrateur le permet, sans attendre.
 Détails : [docs/AUTOMATIONS.md](docs/AUTOMATIONS.md).
 
 ## Licence
