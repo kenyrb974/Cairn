@@ -75,6 +75,7 @@ var menu = []navGroup{
 		{"Clients", "users", []navItem{
 			{"customers", "/facturation/clients", "users", "Clients", "Qui sont tes clients et ce qu'ils ont chez toi.", store.PermCustomers},
 			{"growth", "/facturation/croissance", "chart", "Croissance", "Qui arrive, qui part, et combien de temps tes clients restent.", store.PermCustomers},
+			{"churn", churnPath, "arrow", "Résiliations", "Quels services s'arrêtent, au bout de combien de temps, et dans quelles offres.", store.PermCustomers},
 		}},
 		single(navItem{"services", "/facturation/services", "receipt", "Services", "Ce que tu vends à chaque client : statut, échéance, suspension.", store.PermCustomers}),
 		single(navItem{"tickets", ticketsPath, "chat", "Tickets", "Les demandes de tes clients, avec leurs services à côté.", store.PermTickets}),
@@ -90,6 +91,7 @@ var menu = []navGroup{
 		{"Rentabilité et prix", "chart", []navItem{
 			{"finance", "/facturation/rentabilite", "chart", "Rentabilité", "Ce que tu gagnes et ce que tu dépenses, mois par mois.", store.PermFinance},
 			{"prices", "/facturation/prix", "receipt", "Offres et prix", "Ce que chaque offre te coûte, à quel prix la vendre et ce qu'il te reste.", store.PermFinance},
+			{"simulation", simulationPath, "bulb", "Simulation", "Essayer un nouveau prix ou une promotion avant de te lancer.", store.PermFinance},
 			{"cash", cashPath, "clock", "Trésorerie", "Ce qu'il devrait y avoir sur tes comptes dans les mois qui viennent.", store.PermFinance},
 		}},
 		{"Factures clients", "receipt", []navItem{

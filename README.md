@@ -165,6 +165,7 @@ Dans la console, six pages suivent qui paye, quand et avec quoi :
 - **Règlements** : tout ce qui est entré et sorti, par moyen de paiement et par compte.
 - **Banque** : import des relevés Shine (OFX) et Vivid Business (CAMT.053), comparés au livre ; ce qui manque s'inscrit en deux clics.
 - **Trésorerie** : solde attendu en fin de mois sur 3, 6 ou 12 mois, si tout est renouvelé et en version prudente.
+- **Résiliations et simulation** : quels services s'arrêtent, quand et dans quelles offres ; essai d'un nouveau prix ou d'une promotion, sans rien changer.
 - **Contrôles** : services jamais facturés, payés deux fois, suspendus alors qu'ils sont payés, vendus à un autre prix que l'offre.
 
 Cairn **note** les paiements, il n'envoie jamais d'argent. Les montants URSSAF et CFE sont des estimations.

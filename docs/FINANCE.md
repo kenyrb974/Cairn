@@ -219,7 +219,27 @@ rien : la facturation reste la référence. API : `GET /api/v1/finance/checks`.
 Une source dont les services n'ont pas pu être lus n'est pas contrôlée ; sans ses impayés, seuls F01, F05 et F08 le sont. La page le dit.
 F04 se tait si le livre a commencé après le service, ou si le client a des paiements sans service indiqué.
 
-## 11. Limites connues
+## 11. Résiliations et simulation
+
+**Clients › Résiliations** montre les services qui se sont arrêtés sur 6, 12 ou 24 mois : comment (résilié, non renouvelé, effacé), au bout
+de combien de temps, dans quelles offres, et ce qu'il reste des services commencés chaque mois. La page lit les relevés mensuels de
+Croissance. Un arrêt est donc connu au mois près, et les arrêts d'avant le premier relevé ne le sont pas. Le revenu perdu vient du dernier
+paiement connu ; il est réservé à la permission `finance`. La raison du client n'est pas connue.
+
+**Rentabilité et prix › Simulation** essaie un prix ou une promotion sur une offre, sans rien enregistrer. « Te laisse » : le prix moins les
+cotisations, les frais de paiement et le coût propre à l'offre, sans la machine ni les charges, qui ne changent pas avec un client de plus.
+
+| Résultat | Calcul |
+|---|---|
+| Clients que tu peux perdre, ou à gagner | nombre de clients pour lequel le nouveau prix laisse autant qu'aujourd'hui |
+| Coût de la remise | ce qu'un nouveau client laisse en moins pendant la promotion |
+| Nouveaux clients à gagner en plus | part à ajouter pour rembourser la remise, sur la durée moyenne d'un client (100 / perte par mois, 60 mois au plus) |
+| Mois par mois | clients actuels et nouveaux, moins la perte mensuelle, sur 12 mois |
+
+La perte mensuelle vient des relevés, les arrivées des trois derniers mois terminés. La réaction des clients au prix n'est jamais devinée :
+elle se saisit.
+
+## 12. Limites connues
 
 - Un remboursement partiel n'arrive pas tout seul : l'API de ClientXCMS ne donne pas les avoirs (vérifié dans le code de la version 2.17.2).
   Inscris-le avec « Rembourser », section 8.
@@ -232,7 +252,7 @@ F04 se tait si le livre a commencé après le service, ou si le client a des pai
 - Plafond micro (services) 83 600 € et franchise TVA services 37 500 € (seuil majoré 41 250 €),
   d'après economie.gouv.fr : valeurs à garder à jour dans `finance.json`.
 
-## 12. Hors périmètre
+## 13. Hors périmètre
 
 Émission de factures, TVA collectée et déclarations : ce sont les rôles de la facturation et
 de l'URSSAF. Les statuts au réel (EI, SASU, EURL) demandent un autre modèle de calcul et

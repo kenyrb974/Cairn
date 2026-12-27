@@ -22,8 +22,8 @@ const MaxLinks = 10
 // settings are not among them: one could not come back.
 var MenuKeys = []string{
 	"anomalies", "changes", "runbooks", "assistant", "search",
-	"customers", "growth", "services", "tickets", "status", "notices", "incidents", "sla", "portal",
-	"finance", "prices", "cash", "invoices", "debtors", "checks", "payables", "contributions", "ledger", "settlements", "bank",
+	"customers", "growth", "churn", "services", "tickets", "status", "notices", "incidents", "sla", "portal",
+	"finance", "prices", "simulation", "cash", "invoices", "debtors", "checks", "payables", "contributions", "ledger", "settlements", "bank",
 	"infrastructure", "capacity", "performance", "agents", "logs",
 	"servers", "transfers", "backups",
 	"network", "expiry", "cloudflare", "addresses",

@@ -1,0 +1,97 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if $d.None}}
+<div class="card empty">{{icon "chart"}}<p>Aucun relevé de clients pour l'instant.</p><p class="muted small">Cairn compte tes clients et tes services dès qu'il lit ta facturation, puis garde un relevé par mois.</p></div>
+{{else}}
+<form class="filters" method="get" action="/facturation/resiliations">
+  <label class="field"><span class="sr-only">Période</span><select name="months">{{template "options" $d.Periods}}</select></label>
+  <button class="btn" type="submit">Afficher</button>
+</form>
+{{if $d.Begins}}<div class="banner banner-info">{{icon "clock"}}<div><span>Cairn compte tes services depuis {{month $d.First}}. Les arrêts d'avant ne sont pas connus.</span></div></div>{{end}}
+{{if $d.Holes}}<div class="banner banner-warn">{{icon "alert"}}<div>Certains mois n'ont pas pu être relevés en entier : leurs arrêts sont comptés le mois suivant.</div></div>{{end}}
+<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>
+
+<section class="card">
+  <header class="card-head"><h2>Services arrêtés, par mois</h2></header>
+  {{if $d.Alone}}<div class="empty"><p>Il faut au moins deux mois relevés pour comparer.</p></div>
+  {{else if $d.Chart.Empty}}<div class="empty">{{icon "check"}}<p>Aucun arrêt relevé sur cette période.</p></div>
+  {{else}}{{template "bars" (dict "C" $d.Chart "Label" "Services arrêtés, par mois")}}{{end}}
+</section>
+
+{{if $d.Stops}}
+<div class="grid grid-1-1">
+  <section class="card flush">
+    <header class="card-head"><h2>Comment ils se sont arrêtés</h2></header>
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Fin</th><th class="num">Services</th><th class="num">Part</th></tr></thead>
+      <tbody>{{range $d.How}}<tr><td>{{.Label}}<span class="sub">{{.Hint}}</span></td><td class="num strong">{{num .Count}}</td><td class="num">{{.Pct}} %</td></tr>{{end}}</tbody>
+    </table>
+    </div>
+  </section>
+  <section class="card flush">
+    <header class="card-head"><h2>Au bout de combien de temps</h2>{{if ge $d.Median 0}}<span class="muted small">La moitié s'arrête avant {{stay $d.Median}}</span>{{end}}</header>
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Ancienneté</th><th class="num">Services</th><th class="num">Part</th><th></th></tr></thead>
+      <tbody>{{range $d.Bands}}<tr><td class="nowrap">{{.Label}}</td><td class="num strong">{{num .Count}}</td><td class="num">{{.Pct}} %</td><td class="growth-bar">{{template "bar" (dict "Pct" .Pct "Tone" "accent")}}</td></tr>{{end}}</tbody>
+    </table>
+    </div>
+    {{if $d.Undated}}<p class="hint growth-note">Sans date connue, donc non comptés ici : {{num $d.Undated}}</p>{{end}}
+  </section>
+</div>
+{{end}}
+
+<section class="card flush">
+  <header class="card-head"><h2>Offre par offre</h2></header>
+  <div class="table-wrap">
+  <table class="table table-num">
+    <thead><tr><th>Offre</th><th class="num">Services en cours</th><th class="num">Arrêtés</th><th class="num">Part perdue</th>{{if $d.Money}}<th class="num">Revenu perdu par mois</th>{{end}}</tr></thead>
+    <tbody>
+    {{range $d.Offers}}
+    <tr><td class="wrap">{{if .Offer}}{{print .Offer}}{{else}}<span class="muted">Offre inconnue</span>{{end}}</td><td class="num">{{num .Live}}</td><td class="num strong">{{num .Stops}}</td><td class="num">{{.Pct}} %</td>{{if $d.Money}}<td class="num">{{if .Lost}}{{money .Lost}}{{else}}—{{end}}</td>{{end}}</tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+{{if $d.Cohorts}}
+<section class="card flush">
+  <header class="card-head"><h2>Ce qu'il reste de chaque mois d'arrivée</h2><span class="muted small">Services commencés ce mois-là, et encore là ensuite</span></header>
+  <div class="table-wrap">
+  <table class="table table-num">
+    <thead><tr><th>Commencés en</th><th class="num">Services</th>{{range $d.Ages}}<th class="num">{{plural . "après 1 mois" (printf "après %d mois" .)}}</th>{{end}}</tr></thead>
+    <tbody>
+    {{range $c := $d.Cohorts}}
+    <tr><td class="nowrap">{{month $c.Month}}</td><td class="num strong">{{num $c.Size}}</td>{{range $i, $a := $d.Ages}}{{$p := $c.Pct $i}}<td class="num">{{if lt $p 0}}<span class="muted">—</span>{{else}}{{$p}} %{{end}}</td>{{end}}</tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+
+{{if $d.Stops}}
+<section class="card flush">
+  <header class="card-head"><h2>Derniers arrêts</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Service</th><th>Offre</th><th>Arrêté en</th><th>Fin</th><th class="num">Resté</th>{{if $d.Money}}<th class="num">Par mois</th>{{end}}</tr></thead>
+    <tbody>
+    {{range $d.Stops}}
+    <tr>
+      <td class="wrap">{{if .URL}}<a class="strong" href="{{.URL}}">{{print .Name}}</a>{{with .Customer}}<span class="sub">{{print .}}</span>{{end}}{{else}}<span class="muted">Service effacé de la facturation</span>{{end}}</td>
+      <td class="wrap">{{dash (print .Offer)}}</td><td class="nowrap">{{month .Month}}</td><td>{{.How}}</td><td class="num">{{stay .Stayed}}</td>
+      {{if $d.Money}}<td class="num">{{if .Amount}}{{money .Amount}}{{else}}—{{end}}</td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{if $d.More}}<p class="hint growth-note">Autres arrêts sur la période : {{num $d.More}}</p>{{end}}
+</section>
+{{end}}
+<p class="hint">Un service compte comme arrêté quand il n'est plus ni actif ni suspendu à la fin d'un mois. La raison donnée par le client n'est pas connue de Cairn : demande-la lui.</p>
+{{end}}
+{{end}}
