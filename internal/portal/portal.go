@@ -182,6 +182,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /cessions/{id}/annuler", s.member(ownerOnly, s.handoverCancel))
 	mux.HandleFunc("GET /cession/{secret}", s.member("", s.handoverPage))
 	mux.HandleFunc("POST /cession/{secret}", s.member("", s.handoverAccept))
+	mux.HandleFunc("GET /securite", s.member("", s.security))
+	mux.HandleFunc("POST /securite/sessions", s.member("", s.sessionEnd))
 	mux.HandleFunc("GET /compte", s.member("", s.account))
 	mux.HandleFunc("POST /compte/mot-de-passe", s.member("", s.changePassword))
 	mux.HandleFunc("POST /compte/mail", s.member("", s.mailChoice))
@@ -482,12 +484,13 @@ var menu = []menuItem{
 	{Key: "members", URL: "/collaborateurs", Icon: "users", Label: "Mes collaborateurs", Section: ownerOnly},
 	{Key: requestsKey, URL: "/demandes", Icon: "arrow", Label: "Mes demandes", Section: ownerOnly},
 	{Key: handoversKey, URL: "/cessions", Icon: "arrow", Label: "Céder un service", Section: ownerOnly},
+	{Key: securityKey, URL: "/securite", Icon: "lock", Label: "Sécurité", Section: ""},
 	{Key: "notifications", URL: "/notifications", Icon: "megaphone", Label: "Mes notifications", Section: ""},
 }
 
 func (v *visit) menu() []menuItem {
 	return slices.DeleteFunc(slices.Clone(menu), func(m menuItem) bool {
-		return m.Key == requestsKey && !v.set.Requests || m.Key == handoversKey && !v.set.Handovers || m.Section == ownerOnly && !v.access.Owner || m.Section != "" && m.Section != ownerOnly && !v.access.Can(m.Section)
+		return m.Key == securityKey && !v.set.Security || m.Key == requestsKey && !v.set.Requests || m.Key == handoversKey && !v.set.Handovers || m.Section == ownerOnly && !v.access.Owner || m.Section != "" && m.Section != ownerOnly && !v.access.Can(m.Section)
 	})
 }
 

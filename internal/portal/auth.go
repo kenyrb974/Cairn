@@ -66,18 +66,26 @@ const byPassword = "mot de passe" // as the audit log says it
 // start opens a session, always a new one. by is the external sign-in that
 // proved who it is, nil for a password.
 func (s *Server) start(w http.ResponseWriter, r *http.Request, a tenant.Account, by *tenant.Provider, providerSession string) *session {
-	how, key := byPassword, ""
+	how, key, kind := byPassword, "", tenant.LoginPassword
 	if by != nil {
-		how, key = "connexion "+by.ID, by.Key()
+		how, key, kind = "connexion "+by.ID, by.Key(), tenant.LoginExternal
 	}
-	return s.startAs(w, r, a, key, providerSession, how)
+	return s.startAs(w, r, a, key, providerSession, how, kind)
 }
 
-func (s *Server) startAs(w http.ResponseWriter, r *http.Request, a tenant.Account, key, providerSession, how string) *session {
+func (s *Server) startAs(w http.ResponseWriter, r *http.Request, a tenant.Account, key, providerSession, how, kind string) *session {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		s.forget(r, c.Value)
 	}
-	sess := s.sessions.create(r.Context(), a, key, providerSession, s.Now())
+	var from tenant.Login
+	set, err := s.Store.PortalSettings(r.Context())
+	if err != nil {
+		s.Logf("portal: sign-in not kept: %v", err)
+	} else if set.Security {
+		from = s.loginOf(r, kind, key)
+		s.remember(r, set, a, from)
+	}
+	sess := s.sessions.create(r.Context(), a, key, providerSession, from, s.Now())
 	http.SetCookie(w, s.cookie(r, sessionCookie, sess.id, sessionMax))
 	s.audit(r, a.ID, "client.login", "client:"+a.ID, store.StepDone, how+", ip "+s.clientIP(r))
 	return sess
@@ -120,6 +128,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, set tenant.Settin
 	if !s.password(r.Context(), acc, r.PostFormValue("password")) {
 		if known { // unknown addresses would let anyone fill the log
 			s.audit(r, acc.ID, "client.login", "client:"+acc.ID, store.StepFailed, "ip "+s.clientIP(r))
+			s.refused(r, set, acc, tenant.LoginPassword)
 		}
 		refuse(http.StatusUnauthorized, "Adresse ou mot de passe incorrect.")
 		return

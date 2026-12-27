@@ -180,6 +180,26 @@ func (m *MemoryStore) SetClientMailed(_ context.Context, id string, mailed []str
 	return m.changeAccount(id, func(a *Account) { a.MailedKeys = slices.Clone(mailed) })
 }
 
+func (m *MemoryStore) AddClientLogin(_ context.Context, id string, l Login) error {
+	return m.changeAccount(id, func(a *Account) {
+		if l.Refused {
+			a.RefusedLogins = recentLogins(a.RefusedLogins, l)
+		} else {
+			a.Logins = recentLogins(a.Logins, l)
+		}
+	})
+}
+
+func (m *MemoryStore) ForgetClientLogins(_ context.Context, before time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	keep := func(l Login) bool { return !l.At.Before(before) }
+	for i := range m.accounts {
+		m.accounts[i].Logins, m.accounts[i].RefusedLogins = filter(m.accounts[i].Logins, keep), filter(m.accounts[i].RefusedLogins, keep)
+	}
+	return nil
+}
+
 func (m *MemoryStore) ClientsToMail(context.Context) ([]Account, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -266,6 +286,12 @@ func (m *MemoryStore) TokensOfAccess(_ context.Context, access string) ([]Token,
 	return filter(m.tokens, func(t Token) bool { return t.Access == access }), nil
 }
 
+func (m *MemoryStore) SetClientTokenUsed(_ context.Context, id string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return change(m.tokens, func(t Token) bool { return t.ID == id }, func(t *Token) { t.UsedAt = &at })
+}
+
 func (m *MemoryStore) RevokeClientToken(_ context.Context, id string, at time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -341,6 +367,12 @@ func (m *MemoryStore) ClientSession(_ context.Context, hash string) (Session, er
 		return Session{}, store.ErrNotFound
 	}
 	return s, nil
+}
+
+func (m *MemoryStore) ClientSessions(_ context.Context, account string) ([]Session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return filter(slices.Collect(maps.Values(m.sessions)), func(s Session) bool { return s.Account == account }), nil
 }
 
 func (m *MemoryStore) UpdateClientSession(_ context.Context, s Session) error {

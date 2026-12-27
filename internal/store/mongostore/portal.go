@@ -56,7 +56,7 @@ func (s *Store) ensurePortalIndexes(ctx context.Context) error {
 		"portal_entries": {unique("id"), index("state", "created_at"), index("customer", "state"),
 			{Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
 		"portal_requests": {unique("id"), index("customer", "created_at"), index("state", "created_at")},
-		"portal_sessions": {{Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
+		"portal_sessions": {{Keys: by("account", 1)}, {Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
 		"portal_usage":    {unique("customer", "service"), {Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
 		"portal_tokens":   {unique("id"), unique("hash"), index("access", "created_at")},
 	} {
@@ -405,6 +405,28 @@ func (s *Store) SetClientMailed(ctx context.Context, id string, mailed []string)
 	return update(ctx, s.accounts(), id, by("$set", by("mailed_keys", mailed)))
 }
 
+// AddClientLogin forgets the old ones, then adds: MongoDB does not do both to
+// a list at once.
+func (s *Store) AddClientLogin(ctx context.Context, id string, l tenant.Login) error {
+	list, keep := "logins", tenant.MaxLogins
+	if l.Refused {
+		list, keep = "refused_logins", tenant.MaxRefused
+	}
+	old := by("$pull", by(list, by("at", by("$lt", l.At.Add(-tenant.LoginTTL)))))
+	add := by("$push", by(list, bson.D{{Key: "$each", Value: bson.A{l}}, {Key: "$slice", Value: -keep}}))
+	return errors.Join(update(ctx, s.accounts(), id, old), update(ctx, s.accounts(), id, add))
+}
+
+func (s *Store) ForgetClientLogins(ctx context.Context, before time.Time) error {
+	old := by("at", by("$lt", before))
+	for _, list := range []string{"logins", "refused_logins"} {
+		if _, err := s.accounts().UpdateMany(ctx, by(list+".at", by("$lt", before)), by("$pull", by(list, old))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Store) ClientsToMail(ctx context.Context) ([]tenant.Account, error) {
 	return many[tenant.Account](ctx, s.accounts(), by("mail_kinds.0", by("$exists", true)))
 }
@@ -464,6 +486,10 @@ func (s *Store) ClientTokenByHash(ctx context.Context, hash string) (tenant.Toke
 
 func (s *Store) TokensOfAccess(ctx context.Context, access string) ([]tenant.Token, error) {
 	return many[tenant.Token](ctx, s.db.Collection("portal_tokens"), by("access", access))
+}
+
+func (s *Store) SetClientTokenUsed(ctx context.Context, id string, at time.Time) error {
+	return update(ctx, s.db.Collection("portal_tokens"), id, by("$set", by("used_at", at)))
 }
 
 func (s *Store) RevokeClientToken(ctx context.Context, id string, at time.Time) error {
@@ -545,6 +571,11 @@ func (s *Store) CreateClientSession(ctx context.Context, v tenant.Session) error
 func (s *Store) ClientSession(ctx context.Context, hash string) (tenant.Session, error) {
 	v, err := one[tenant.Session](ctx, s.sessions(), by("_id", hash))
 	return v, sessionErr(err)
+}
+
+func (s *Store) ClientSessions(ctx context.Context, account string) ([]tenant.Session, error) {
+	list, err := many[tenant.Session](ctx, s.sessions(), by("account", account))
+	return list, sessionErr(err)
 }
 
 func (s *Store) UpdateClientSession(ctx context.Context, v tenant.Session) error {

@@ -16,6 +16,8 @@ type Session struct {
 	Provider string `bson:"provider,omitempty"` // Provider.Key of the external sign-in that opened it, "" for a password
 	// ProviderSession is the id of the session at this provider, when it gives one.
 	ProviderSession string    `bson:"provider_session,omitempty"`
+	IP              string    `bson:"ip,omitempty"` // where it was opened, see Settings.Security
+	Device          string    `bson:"device,omitempty"`
 	Created         time.Time `bson:"created_at"`
 	Seen            time.Time `bson:"seen_at"`
 	Expires         time.Time `bson:"expires_at"` // MongoDB deletes it then

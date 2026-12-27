@@ -38,6 +38,10 @@ type Store interface {
 	SetClientReadKeys(ctx context.Context, id string, keys []string) error
 	SetClientMail(ctx context.Context, id string, kinds []string, lang string, mailed []string) error
 	SetClientMailed(ctx context.Context, id string, mailed []string) error
+	// AddClientLogin keeps a sign-in among the last ones, see Login.
+	AddClientLogin(ctx context.Context, id string, l Login) error
+	// ForgetClientLogins erases those before a date, for everyone.
+	ForgetClientLogins(ctx context.Context, before time.Time) error
 	ClientsToMail(ctx context.Context) ([]Account, error) // those with MailKinds
 
 	CreateClientAccess(ctx context.Context, a Access) error
@@ -86,6 +90,7 @@ type Store interface {
 	ClientTokenByHash(ctx context.Context, hash string) (Token, error)
 	TokensOfAccess(ctx context.Context, access string) ([]Token, error)
 	RevokeClientToken(ctx context.Context, id string, at time.Time) error
+	SetClientTokenUsed(ctx context.Context, id string, at time.Time) error
 
 	// Requests of customers. CloseClientRequest replaces the one still in the
 	// state from; false when it no longer is.
@@ -107,6 +112,7 @@ type Store interface {
 	// Sessions, by hash. Each may answer ErrNoSessions.
 	CreateClientSession(ctx context.Context, s Session) error
 	ClientSession(ctx context.Context, hash string) (Session, error)
+	ClientSessions(ctx context.Context, account string) ([]Session, error)
 	UpdateClientSession(ctx context.Context, s Session) error // never brings back a deleted one: store.ErrNotFound
 	DeleteClientSession(ctx context.Context, hash string) error
 	EndClientSessions(ctx context.Context, e SessionEnd) error
