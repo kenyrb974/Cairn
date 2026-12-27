@@ -11,6 +11,19 @@ administrateur (`ptlc_…` ou `pacc_…`), la même que pour les redémarrer. Il
 
 Pour les températures, tous les disques, ou une machine sans Proxmox VE, installe l'agent, facultatif : [AGENT.md](AGENT.md).
 
+### Tu as déjà Prometheus
+
+**Réglages > Configuration > Systèmes**, groupe « Mesures » : donne l'adresse de ton Prometheus. Cairn y lit, toutes les 5 minutes, ce que `node_exporter`
+(Linux) et `windows_exporter` disent de chaque machine : processeur, mémoire, disques, réseau et, sous Linux, températures. Pas besoin de l'agent en plus.
+
+- Une machine déjà dans Cairn est reconnue par son nom ou son adresse, quand une seule correspond : ses mesures complètent alors les siennes, et celles de Proxmox
+  ou du panel passent avant. Les autres apparaissent sous le nom que leur donne Prometheus, dans Performances seulement.
+- Seuils, prévisions, alertes et automatisations s'y appliquent. Tes règles d'alerte de Prometheus restent chez lui.
+- Le débit attend que Prometheus suive la machine depuis 5 minutes : avant, il serait trop bas.
+- Interfaces comptées : les vraies. Ponts, tunnels, VLAN et interfaces de VM ou de conteneurs répètent le même trafic. Les systèmes de fichiers en réseau sont laissés de côté.
+- Prometheus n'a pas de mot de passe à lui : sur une autre machine, mets-le derrière un proxy en HTTPS. Dans `cairn.json` : `{"name": "mesures", "type": "prometheus", "url": "http://127.0.0.1:9090"}`,
+  avec `identifier_env`, `token_env` et `tenant` si besoin.
+
 ## Ce qui est mesuré
 
 | | Processeur | Mémoire | Disque | Réseau |
@@ -100,5 +113,6 @@ Un client voit les mesures de ses propres serveurs dans son espace : [PORTAL.md]
 
 ## Limites
 
+- Prometheus : essayé avec un vrai serveur et un vrai `node_exporter` jetables. `windows_exporter`, températures et ZFS : avec de fausses valeurs lues par ce vrai Prometheus. VictoriaMetrics, Mimir et Thanos parlent la même langue mais n'ont pas été essayés.
 - Essayé avec un vrai Pterodactyl jetable. Proxmox : seulement avec un faux serveur, qui répond comme sa documentation.
 - Températures : Proxmox ne les donne pas, il faut l'agent.

@@ -118,6 +118,7 @@ Droits minimaux des clés :
 | WHMCS | rôle API limité à `GetClients`, `GetClientsProducts`, restreint par IP | `ModuleSuspend`, `ModuleUnsuspend` |
 | Cloudflare | `Zone Read`, `DNS Read` et `Cloudflare Tunnel Read` ; `account` est facultatif, le compte se déduit des zones | `DNS Edit`, facultatif, pour changer les domaines d'un serveur transféré |
 | Loki | Aucun droit s'il est sur la même machine ; sinon le mot de passe du reverse proxy, en lecture. Voir [docs/LOGS.md](docs/LOGS.md) | — (lecture seule) |
+| Prometheus | Aucun droit s'il est sur la même machine ; sinon le mot de passe du reverse proxy, en lecture. Voir [docs/PERFORMANCES.md](docs/PERFORMANCES.md#tu-as-déjà-prometheus) | — (lecture seule) |
 | Proxmox VE | jeton API avec séparation des privilèges, rôle `PVEAuditor` sur `/` ; variable au format `user@realm!tokenid=secret` | — (aucune action en v1) |
 | MongoDB | — | utilisateur dédié, rôle `readWrite` sur la base `cairn` seulement |
 

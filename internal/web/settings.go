@@ -291,10 +291,11 @@ const (
 	groupSupport = "Support"
 	groupBackup  = "Sauvegardes"
 	groupLogs    = "Logs"
+	groupMetrics = "Mesures"
 )
 
 // groupSlugs name the groups in the address of the "add" buttons.
-var groupSlugs = map[string]string{"facturation": groupBilling, "machines": groupPanel, "sauvegardes": groupBackup, "logs": groupLogs}
+var groupSlugs = map[string]string{"facturation": groupBilling, "machines": groupPanel, "sauvegardes": groupBackup, "logs": groupLogs, "mesures": groupMetrics}
 
 var sourceInfos = []sourceInfo{
 	{Type: "clientxcms", Label: "ClientXCMS", Group: groupBilling, Adds: "Tes clients, leurs services, les échéances et les paiements.",
@@ -321,6 +322,9 @@ var sourceInfos = []sourceInfo{
 	{Type: "loki", Label: "Loki", Group: groupLogs, Adds: "La recherche dans les logs de tes machines. Cairn les lit dans Loki au moment de la recherche et n'en garde aucune copie.",
 		Example: "http://127.0.0.1:3100", Identifier: "Utilisateur (facultatif)", Secret: "Mot de passe ou jeton (facultatif)", Fields: []string{"loki", "ca"}, Optional: true,
 		Help: "Laisse l'utilisateur et le mot de passe vides si Loki est sur la même machine que Cairn. Ailleurs, l'adresse doit être en https, protégée par un mot de passe. Installation pas à pas : docs/LOGS.md."},
+	{Type: "prometheus", Label: "Prometheus", Group: groupMetrics, Adds: "Le processeur, la mémoire, les disques, le réseau et les températures des machines que ton Prometheus suit déjà avec node_exporter ou windows_exporter.",
+		Example: "http://127.0.0.1:9090", Identifier: "Utilisateur (facultatif)", Secret: "Mot de passe ou jeton (facultatif)", Fields: []string{"tenant", "ca"}, Optional: true,
+		Help: "Laisse l'utilisateur et le mot de passe vides si Prometheus est sur la même machine que Cairn. Ailleurs, l'adresse doit être en https, protégée par un mot de passe. Cairn ne fait que lire."},
 	{Type: "pterodactyl-backups", Label: "Sauvegardes Pterodactyl", Group: groupBackup, Adds: "Les sauvegardes faites par le panel pour chaque serveur.",
 		Example: "https://panel.example.com", Secret: "Clé client", Fields: []string{"backup", "ca"},
 		Help: "Clé « Client API » d'un compte administrateur du panel."},
@@ -671,6 +675,9 @@ func foundLines(x core.SourceStats) []string {
 	add(x.Tunnels, "%d tunnel(s) lu(s)")
 	add(x.Backups, "%d sauvegarde(s) lue(s)")
 	add(x.Tickets, "%d ticket(s) ouvert(s)")
+	if len(out) == 0 && x.System == "prometheus" {
+		return []string{"Prometheus répond : les mesures arrivent dans Mes machines › Performances sous cinq minutes."}
+	}
 	if len(out) == 0 && x.System == "loki" {
 		return []string{"Loki répond : la recherche est prête dans Technique › Logs."}
 	}
@@ -739,7 +746,7 @@ var pageNeeds = map[string]struct {
 	"ledger":         {[]core.Kind{core.KindBilling}, "Tu peux inscrire toi-même recettes et achats. Branche ClientXCMS ou WHMCS pour que les paiements arrivent seuls."},
 	"servers":        {[]core.Kind{core.KindPanel}, "Branche Pterodactyl ou Pelican pour voir ici les serveurs de tes clients."},
 	"infrastructure": {[]core.Kind{core.KindPanel, core.KindHypervisor, core.KindManual}, "Ajoute tes machines à la main, ou branche Pterodactyl, Pelican ou Proxmox VE pour voir aussi leur occupation."},
-	"performance":    {[]core.Kind{core.KindHypervisor, core.KindPanel, core.KindManual}, "Branche Proxmox VE, ou un panel avec sa clé client, ou installe l'agent de Cairn sur une machine, pour suivre ici le processeur, la mémoire, le disque et le réseau de tes machines."},
+	"performance":    {[]core.Kind{core.KindHypervisor, core.KindPanel, core.KindManual, core.KindMetrics}, "Branche Proxmox VE, Prometheus, ou un panel avec sa clé client, ou installe l'agent de Cairn sur une machine, pour suivre ici le processeur, la mémoire, le disque et le réseau de tes machines."},
 	"agents":         {[]core.Kind{core.KindHypervisor, core.KindPanel, core.KindManual}, "Ajoute d'abord tes machines à la main, ou branche Proxmox VE ou un panel : tu choisiras ensuite celles qui reçoivent un agent."},
 	"capacity":       {[]core.Kind{core.KindPanel}, "Branche Pterodactyl ou Pelican pour savoir ici combien tu peux encore vendre sur chaque machine."},
 	"backups":        {[]core.Kind{core.KindBackup}, "Branche Proxmox Backup Server, un stockage S3 ou Google Drive pour vérifier ici que tout est sauvegardé."},

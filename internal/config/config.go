@@ -340,10 +340,10 @@ func (s *Source) Resolve(getenv func(string) string) error {
 	if err := checkURL(s.URL); err != nil {
 		errs = append(errs, fmt.Errorf("source %q: %w", s.Name, err))
 	}
-	if s.Type == "loki" {
+	if s.OptionalSignIn() {
 		errs = append(errs, s.CheckLabels())
 		if s.TokenEnv == "" && s.IdentifierEnv == "" {
-			return errors.Join(errs...) // Loki itself has no sign-in
+			return errors.Join(errs...) // it has no sign-in of its own
 		}
 	}
 	if s.TokenEnv == "" {
@@ -360,7 +360,7 @@ func (s *Source) Resolve(getenv func(string) string) error {
 			errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.ClientTokenEnv))
 		}
 	}
-	if s.NeedsIdentifier() || s.Type == "loki" && s.IdentifierEnv != "" {
+	if s.NeedsIdentifier() || s.OptionalSignIn() && s.IdentifierEnv != "" {
 		if s.IdentifierEnv == "" {
 			errs = append(errs, fmt.Errorf("source %q: %s needs identifier_env", s.Name, s.Type))
 		} else if s.Identifier = getenv(s.IdentifierEnv); s.Identifier == "" {
@@ -372,6 +372,10 @@ func (s *Source) Resolve(getenv func(string) string) error {
 
 // NeedsIdentifier: this type signs in with two values, not one token.
 func (s *Source) NeedsIdentifier() bool { return s.Type == "whmcs" || s.Type == "s3" }
+
+// OptionalSignIn: this type has no sign-in of its own; a proxy in front of it
+// may ask for one.
+func (s *Source) OptionalSignIn() bool { return s.Type == "loki" || s.Type == "prometheus" }
 
 // ChannelIDs splits Channels.
 func (s *Source) ChannelIDs() []string {
@@ -391,7 +395,7 @@ func isSnowflake(id string) bool {
 
 var labelRe = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,99}$`)
 
-// CheckLabels validates what only a Loki source has.
+// CheckLabels validates what only Loki and Prometheus sources have.
 func (s *Source) CheckLabels() error {
 	var errs []error
 	for _, l := range []string{s.HostLabel, s.ServiceLabel} {

@@ -26,7 +26,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 7 undecies | Centre d'incidents et SLA | Pannes non déclarées, chronologie, clients touchés, bilan ; engagements, exclusions, rapports ([STATUS.md](STATUS.md), [SLA.md](SLA.md)) | Le temps non mesuré n'est jamais compté comme disponible | Testé |
 | 8 | B3. Sauvegarde de Cairn | Archive chiffrée (base, clés, fichiers, extensions), page de la console, tâche de nuit, restauration en ligne de commande ([RESTORE.md](RESTORE.md)) | Une restauration complète testée | Testé |
 | 8 bis | Assistant IA | Explication d'une panne ou d'un journal, en lecture seule, texte masqué et relu avant l'envoi ([ASSISTANT.md](ASSISTANT.md)) | Rien ne part sans confirmation ; essai sur un vrai modèle | Testé (fournisseur simulé) |
-| 9 | F1. Supervision | Métriques Prometheus, historique, seuils | | À faire |
+| 9 | F1. Supervision | Métriques Prometheus, historique, seuils ([PERFORMANCES.md](PERFORMANCES.md)) | Une machine suivie par Prometheus apparaît dans Performances | Testé |
 | 10 | F2. Adaptateurs | Autres panels, facturations, IPAM, sur de vraies réponses de test | | À faire |
 | 11 | F3. Continuité | RPO, RTO, tests de restauration | | À faire |
 

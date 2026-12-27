@@ -206,6 +206,8 @@ func KindOf(typ string) core.Kind {
 		return core.KindSupport
 	case "loki":
 		return core.KindLogs
+	case "prometheus":
+		return core.KindMetrics
 	}
 	return core.KindBackup
 }
