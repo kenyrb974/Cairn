@@ -499,6 +499,7 @@ type noticeFormData struct {
 	Starts, Ends string
 	Components   []status.Component
 	Machines     []option // the notice is about
+	Others       []option // machines that can be added
 	Stages       [][2]string
 	Error        string
 }
@@ -514,7 +515,10 @@ func stageOptions(stages []status.Stage) [][2]string {
 const formTime = "2006-01-02T15:04" // <input type="datetime-local">
 
 func (s *Server) showNoticeForm(w http.ResponseWriter, r *http.Request, code int, d noticeFormData) {
-	_, snap, _ := s.loadInventory(r.Context())
+	inv, snap, _ := s.loadInventory(r.Context())
+	if d.Notice.Kind != status.KindAnnouncement {
+		d.Others = s.otherMachines(r, inv, d.Machines)
+	}
 	b, err := s.board(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
@@ -539,8 +543,14 @@ func (s *Server) noticeForm(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		if d.Machines = s.noticeMachines(r, b.Inventory, refs); len(d.Machines) > 0 {
-			d.Notice.Components = componentsOf(b.Inventory, b.Components, d.Machines)
+		// Not the inventory of the board: it has none without a component.
+		inv, _, err := s.loadInventory(r.Context())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if d.Machines = s.noticeMachines(r, inv, refs); len(d.Machines) > 0 {
+			d.Notice.Components = componentsOf(inv, b.Components, d.Machines)
 		}
 	}
 	s.showNoticeForm(w, r, http.StatusOK, d)
@@ -605,6 +615,12 @@ func (s *Server) noticeCreate(w http.ResponseWriter, r *http.Request) {
 		for _, m := range d.Machines {
 			n.Machines = append(n.Machines, m.Value)
 		}
+		// What a component measures is concerned too.
+		for _, ref := range componentMachines(inv, components, n.Components) {
+			if !slices.Contains(n.Machines, ref) {
+				n.Machines = append(n.Machines, ref)
+			}
+		}
 	}
 	bad := firstError(serr, eerr, n.Validate(components, now))
 	if bad == nil && n.Public {
@@ -641,7 +657,7 @@ func (s *Server) notice(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) showNotice(w http.ResponseWriter, r *http.Request, code int, body, problem string) {
-	_, snap, _ := s.loadInventory(r.Context())
+	inv, snap, _ := s.loadInventory(r.Context())
 	b, err := s.board(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
@@ -652,7 +668,7 @@ func (s *Server) showNotice(w http.ResponseWriter, r *http.Request, code int, bo
 		s.notFound(w, r)
 		return
 	}
-	d := noticeData{Row: b.row(b.Notices[i], s.Now()), About: s.noticeMachines(r, b.Inventory, b.Notices[i].Machines), Stages: stageOptions(status.Stages), Body: body, Error: problem}
+	d := noticeData{Row: b.row(b.Notices[i], s.Now()), About: s.noticeMachines(r, inv, b.Notices[i].Machines), Stages: stageOptions(status.Stages), Body: body, Error: problem}
 	s.render(w, r, code, "notice", view{Title: d.Row.Title, Nav: "notices", Snapshot: snap, Crumbs: []crumb{{"Annonces et incidents", "/infra/annonces"}}, Data: d})
 }
 

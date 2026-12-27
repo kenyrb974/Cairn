@@ -344,6 +344,9 @@ type Settings struct {
 	// NoMembers stops owners from inviting collaborators, or giving more to
 	// those they have.
 	NoMembers bool `bson:"no_members,omitempty"`
+	// Incidents tells customers which of their services a public incident or
+	// maintenance reaches.
+	Incidents bool `bson:"incidents,omitempty"`
 	// Links lead to the other sites of the hoster. nil: never chosen, a
 	// distribution may have its own; empty: none is wanted.
 	Links []Shortcut `bson:"links"`

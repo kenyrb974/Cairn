@@ -66,6 +66,7 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | Mes statistiques | Services actifs, échéances, sauvegardes ; processeur, mémoire, disque et réseau de ses serveurs, sur 24 heures, 7 jours, 30 jours ou un an ([plus bas](#mesures-des-serveurs)) | Joueurs : Cairn ne les mesure pas, la page le dit |
 | Mes sauvegardes | Liste, résultat, retard ; créer, télécharger et restaurer si tu l'as permis ([plus bas](#sauvegardes-en-libre-service)) | Lieu de stockage |
 | Mes protections | Nom masqué derrière Cloudflare ou adresse visible, sauvegardes à jour | Attaques : Cairn ne les mesure pas, la page le dit |
+| Incidents | Incidents et maintenances publics qui touchent ses services, avec leur suivi ([plus bas](#incidents-qui-touchent-un-service)) | Le nom des machines ; seulement si tu l'as permis |
 | Mes collaborateurs | Inviter, limiter à des pages, des services ou une durée, changer ces droits, retirer | Réservée au titulaire. Décoche « Laisser les clients inviter des collaborateurs » pour fermer les invitations et les changements : ceux déjà invités restent |
 | Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Réservées au titulaire ; rien si aucune extension n'en propose |
 | Mes demandes | Demander la copie d'un serveur qu'il a ailleurs ([TRANSFERTS.md](TRANSFERTS.md#quand-un-client-le-demande)) | Réservée au titulaire, et seulement si tu l'as permis |
@@ -95,6 +96,20 @@ d'un serveur mesuré, chaque personne choisit alors un pourcentage de processeur
   « Mon compte ». Un seul message par dépassement.
 - Sans mesure récente, rien ne change : Cairn n'annonce ni dépassement ni retour au calme.
 - L'équipe ne reçoit pas ces alertes, elle a les siennes ([PERFORMANCES.md](PERFORMANCES.md)).
+
+## Incidents qui touchent un service
+
+Désactivé au départ : coche « Dire aux clients quels services un incident touche » dans **Réglages > Espace client**. Il faut que la page de
+statut et l'incident soient publics ([STATUS.md](STATUS.md)).
+
+- Cairn part des machines de l'incident : celles choisies depuis leur page, et celles que mesurent les composants cochés. Un incident sans
+  machine reste une annonce pour tout le monde.
+- Un service est touché quand son serveur, le node, la machine virtuelle qui porte ce node ou son hôte est concerné. Un lien incertain
+  entre un service et un serveur ne compte pas.
+- Le client voit la page « Incidents », un bandeau sur la page du service et ses services dans la notification. Il peut demander un e-mail
+  pour ces incidents seulement, sans les autres annonces.
+- L'espace client ne lit que des empreintes des machines, jamais leur nom. Relis tout de même ton texte : il est montré tel quel.
+- Le calcul suit l'emplacement actuel : un serveur déplacé depuis suit les incidents de sa nouvelle machine.
 
 ## Redémarrer un serveur
 
@@ -193,7 +208,7 @@ d'essai n'est pas parti. L'espace client écrit alors dans trois cas :
 | --- | --- |
 | Invitation | Créée par l'équipe ou par un titulaire. Le lien reste affiché, au cas où le message n'arrive pas |
 | Mot de passe oublié | Demandé depuis la page de connexion. Le lien sert une fois, dans l'heure. La double authentification reste demandée |
-| Du nouveau | Seulement ce que le client a coché dans « Mon compte » : services, sauvegardes, annonces, alertes de consommation si tu les permets. Vérifié toutes les 5 minutes |
+| Du nouveau | Seulement ce que le client a coché dans « Mon compte » : services, sauvegardes, annonces, incidents qui touchent ses services et alertes de consommation si tu les permets. Vérifié toutes les 5 minutes |
 
 - Rien n'est coché au départ : ta facturation écrit souvent déjà aux clients pour leurs échéances.
 - Le serveur doit accepter TLS (port 465, ou STARTTLS), sauf s'il est sur la même machine.
@@ -389,6 +404,7 @@ curl -H "Authorization: Bearer cairnc_..." https://clients.example.com/api/v1/se
 | `GET /api/v1/services/{id}/usage?period=24h`, `7d`, `30d` ou `1y` | Statistiques |
 | `GET /api/v1/backups` | Sauvegardes. `id` est absent quand le client ne peut rien faire de la sauvegarde |
 | `GET /api/v1/protections` | Protections |
+| `GET /api/v1/incidents` | Incidents et maintenances qui touchent ses services, si tu l'as permis. Droit `services` |
 | `GET /api/v1/history?service={id}` | Historique, si tu l'as permis. `service` est facultatif |
 | `GET /api/v1/notifications` | Tous, limité à ce que le jeton ouvre. Sans `at` quand la date est inconnue |
 | `POST /api/v1/services/{id}/restart` | Redémarrer les serveurs, si tu l'as permis |

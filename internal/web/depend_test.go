@@ -55,7 +55,7 @@ func TestDependencies(t *testing.T) {
 }
 
 func TestIncidentOnMachine(t *testing.T) {
-	_, st, _, h := liveServer(t)
+	s, st, _, h := liveServer(t)
 	demoStatus(t, st, demoNow, true)
 	ctx := context.Background()
 	if err := st.SaveStatusComponent(ctx, status.Component{ID: "vm1", Name: "Jeux 1", Target: "vm:proxmox:pve:100", Public: true}); err != nil {
@@ -87,6 +87,22 @@ func TestIncidentOnMachine(t *testing.T) {
 		if _, body := b.get(path); !strings.Contains(body, want) {
 			t.Errorf("%s: missing %q", path, want)
 		}
+	}
+	// A component is measured on a machine, which is then concerned.
+	b.post(form, "/infra/annonces", url.Values{"kind": {"incident"}, "title": {"Par composant"}, "body": {"On regarde."}, "impact": {"degraded"}, "stage": {"investigating"}, "component": {"vm1"}})
+	list, _ = st.Notices(ctx)
+	if i := slices.IndexFunc(list, func(n status.Notice) bool { return n.Title == "Par composant" }); i < 0 || !slices.Equal(list[i].Machines, []string{"proxmox:pve:100"}) {
+		t.Errorf("machine of a component: %+v", list)
+	}
+	// No component on the status page: the machine of the address stays.
+	for _, id := range []string{"vm1", "panel", "lille", "stock"} {
+		if err := st.SaveStatusComponent(ctx, status.Component{ID: id, Name: id, Target: "vm:proxmox:pve:100", RemovedAt: &demoNow}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.forgetBoard()
+	if _, body := b.get(form); !strings.Contains(body, `value="proxmox:pve:pve1" checked`) || !strings.Contains(body, `name="machine" value="proxmox:pve:100"`) {
+		t.Error("the machine is lost without a component")
 	}
 	// Public incident, private machine.
 	if _, body := (&browser{t: t, h: h}).get("/statut"); !strings.Contains(body, "Lenteurs") || strings.Contains(body, "pve1") {

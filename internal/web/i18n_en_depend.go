@@ -21,6 +21,8 @@ var dependEN = map[string]string{
 	"Ce qu'elle porte":                                           "What it carries",
 	"Un node de panel est reconnu quand sa VM porte le même nom": "A panel node is recognised when its VM has the same name",
 	"Aucun node de panel reconnu ici.":                           "No panel node recognised here.",
+	"Ajouter d'autres machines":                                  "Add other machines",
+	"Choisir les machines concernées":                            "Choose the machines involved",
 	"Machines concernées":                                        "Machines involved",
 	"Visible dans la console seulement, jamais par tes clients.": "Visible in the console only, never by your customers.",
 	"Disque à vérifier":                                          "Disk to check",

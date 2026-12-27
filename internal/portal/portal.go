@@ -158,6 +158,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /statistiques", s.member(tenant.SecStatistics, s.statistics))
 	mux.HandleFunc("GET /statistiques/{id}", s.member(tenant.SecStatistics, s.serviceUsage))
 	mux.HandleFunc("POST /statistiques/{id}/alertes", s.member(tenant.SecStatistics, s.alertsSave))
+	mux.HandleFunc("GET "+incidentsPath, s.member(tenant.SecServices, s.incidents))
 	mux.HandleFunc("GET /historique", s.member(tenant.SecHistory, s.history))
 	mux.HandleFunc("GET /sauvegardes", s.member(tenant.SecBackups, s.backups))
 	mux.HandleFunc("POST /sauvegardes/{id}", s.member(tenant.SecBackupMake, s.backupMake))
@@ -485,6 +486,7 @@ var menu = []menuItem{
 	{Key: "statistics", URL: "/statistiques", Icon: "chart", Label: "Mes statistiques", Section: tenant.SecStatistics},
 	{Key: "backups", URL: "/sauvegardes", Icon: "archive", Label: "Mes sauvegardes", Section: tenant.SecBackups},
 	{Key: "protections", URL: "/protections", Icon: "shield", Label: "Mes protections", Section: tenant.SecProtections},
+	{Key: incidentsKey, URL: incidentsPath, Icon: "alert", Label: "Incidents", Section: tenant.SecServices},
 	{Key: "members", URL: "/collaborateurs", Icon: "users", Label: "Mes collaborateurs", Section: ownerOnly},
 	{Key: requestsKey, URL: "/demandes", Icon: "arrow", Label: "Mes demandes", Section: ownerOnly},
 	{Key: handoversKey, URL: "/cessions", Icon: "arrow", Label: "Céder un service", Section: ownerOnly},
@@ -495,7 +497,7 @@ var menu = []menuItem{
 
 func (v *visit) menu() []menuItem {
 	return slices.DeleteFunc(slices.Clone(menu), func(m menuItem) bool {
-		return m.Key == securityKey && !v.set.Security || m.Key == historyKey && !v.set.History || m.Key == requestsKey && !v.set.Requests || m.Key == handoversKey && !v.set.Handovers || m.Section == ownerOnly && !v.access.Owner || m.Section != "" && m.Section != ownerOnly && !v.access.Can(m.Section)
+		return m.Key == securityKey && !v.set.Security || m.Key == historyKey && !v.set.History || m.Key == incidentsKey && !v.set.Incidents || m.Key == requestsKey && !v.set.Requests || m.Key == handoversKey && !v.set.Handovers || m.Section == ownerOnly && !v.access.Owner || m.Section != "" && m.Section != ownerOnly && !v.access.Can(m.Section)
 	})
 }
 

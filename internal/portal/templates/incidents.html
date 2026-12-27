@@ -1,0 +1,16 @@
+{{define "content"}}{{with .Data}}
+{{if not .Readable}}<div class="banner banner-warn" role="status">{{icon "alert"}}<div>{{t "Certaines informations manquent en ce moment : cette liste peut être incomplète."}}</div></div>{{end}}
+{{range .Rows}}<section class="card" id="{{.ID}}">
+  <div class="card-head"><h2>{{.Title}}</h2>{{template "incidentState" .}}</div>
+  <dl class="facts">
+    <div><dt>{{t .Kind}}</dt><dd>{{with .Impact}}{{t .}}{{else}}{{t "Maintenance"}}{{end}}</dd></div>
+    <div><dt>{{t "Début"}}</dt><dd>{{datetime .Start}}</dd></div>
+    {{if .End}}<div><dt>{{if .Open}}{{t "Fin prévue"}}{{else}}{{t "Fin"}}{{end}}</dt><dd>{{datetime .End}}</dd></div>{{end}}
+    <div><dt>{{t "Services"}}</dt><dd>{{range .Services}}<div><a href="/services/{{.ID}}">{{.Name}}</a></div>{{end}}</dd></div>
+  </dl>
+  {{with .Body}}<p class="prose">{{.}}</p>{{end}}
+  {{with .Updates}}<div class="card-head"><h3>{{t "Suivi"}}</h3></div><ul class="list">{{range .}}<li><span class="list-main">{{with .Stage}}<strong>{{t .}}</strong>{{end}}<span class="sub prose">{{.Body}}</span></span><time class="muted small nowrap" datetime="{{iso .At}}">{{datetime .At}}</time></li>{{end}}</ul>{{end}}
+</section>
+{{else}}{{if .Readable}}<section class="card"><div class="empty">{{icon "check"}}<p>{{t "Aucun incident connu ne touche vos services."}}</p></div></section>{{end}}{{end}}
+<p class="hint">{{icon "clock"}}{{t "D'après l'emplacement actuel de vos services. Gardé trois mois après la fin."}}</p>
+{{end}}{{end}}

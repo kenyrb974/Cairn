@@ -355,6 +355,7 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	set.UsageAlerts = r.PostFormValue("usage_alerts") != ""
 	watched, recorded := set.Security, set.History
 	set.History = r.PostFormValue("history") != ""
+	set.Incidents = r.PostFormValue("incidents") != ""
 	set.NoMembers = r.PostFormValue("members") == ""
 	set.Security = r.PostFormValue("security") != ""
 	set.BackupMake, set.BackupDownload, set.BackupRestore = r.PostFormValue("backup_make") != "", r.PostFormValue("backup_download") != "", r.PostFormValue("backup_restore") != ""

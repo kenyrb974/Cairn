@@ -45,6 +45,8 @@ type indexService struct {
 	Customer string        `json:"customer"`
 	Show     Service       `json:"show"` // ID and Backups.Late are left to View
 	MaxAge   time.Duration `json:"max_age,omitempty"`
+	Places   []string      `json:"places,omitempty"` // hashes, see places
+	Since    time.Time     `json:"since,omitzero"`
 }
 
 func (ix *Index) MarshalJSON() ([]byte, error) { return json.Marshal(ix.d) }
@@ -81,7 +83,7 @@ func NewIndex(inv *core.Inventory, manual map[string]string, panels []Panel) *In
 	for _, s := range inv.Services {
 		if owner := src.owner(s); owner != "" {
 			show, maxAge := src.service(s)
-			ix.d.Services = append(ix.d.Services, indexService{Ref: s.Ref.String(), Customer: owner, Show: show, MaxAge: maxAge})
+			ix.d.Services = append(ix.d.Services, indexService{Ref: s.Ref.String(), Customer: owner, Show: show, MaxAge: maxAge, Places: src.placesOf(s), Since: s.CreatedAt})
 		}
 	}
 	return ix
@@ -104,11 +106,12 @@ type source struct {
 	customers map[string]bool            // by reference
 	panels    map[string]string          // public address, by Panel.Source
 	emails    map[string][]core.Customer // by system, instance and address
+	places    places
 }
 
 func newSource(inv *core.Inventory, manual map[string]string) *source {
 	src := &source{hosts: map[string][]core.Host{}, backups: map[string][]core.Backup{}, coverage: map[string]core.BackupCoverage{},
-		servers: map[string]core.Server{}, links: map[string]core.Link{}, customers: map[string]bool{}, panels: map[string]string{}, emails: map[string][]core.Customer{}}
+		servers: map[string]core.Server{}, links: map[string]core.Link{}, customers: map[string]bool{}, panels: map[string]string{}, emails: map[string][]core.Customer{}, places: newPlaces(inv)}
 	for _, c := range inv.Customers {
 		src.customers[c.Ref.String()] = true
 		if h := emailHash(c.Email); h != "" {
@@ -190,6 +193,8 @@ type Service struct {
 	Hosts   []Host
 	Backups Backups
 	ref     string
+	places  []string
+	since   time.Time
 }
 
 type Server struct {
@@ -319,7 +324,7 @@ func (ix *Index) View(a Access, now time.Time) (*View, error) {
 // view is a copy: the index is shared by every request.
 func (s indexService) view(now time.Time) Service {
 	out := s.Show
-	out.ID, out.ref = ID(s.Ref), s.Ref
+	out.ID, out.ref, out.places, out.since = ID(s.Ref), s.Ref, s.Places, s.Since
 	out.Hosts, out.Backups.List = slices.Clone(out.Hosts), slices.Clone(out.Backups.List)
 	c := core.BackupCoverage{Covered: out.Backups.Known, MaxAge: s.MaxAge}
 	if out.Backups.LastOK != nil {
@@ -402,6 +407,20 @@ func (src *source) service(s core.Service) (out Service, maxAge time.Duration) {
 	}
 	slices.SortStableFunc(out.Backups.List, func(a, b Backup) int { return b.At.Compare(a.At) })
 	return out, c.MaxAge
+}
+
+func (src *source) placesOf(s core.Service) []string {
+	var server *core.Server
+	host := s.HostRef
+	if l, ok := src.links[s.Ref.String()]; ok {
+		if srv, ok := src.servers[l.Server.String()]; ok {
+			server = &srv
+		}
+	}
+	if srv, ok := src.servers[host]; ok && server == nil {
+		server, host = &srv, ""
+	}
+	return src.places.of(server, host)
 }
 
 var panelUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f-]{27}$`)
