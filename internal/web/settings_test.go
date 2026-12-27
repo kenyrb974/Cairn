@@ -521,7 +521,7 @@ func TestEnglishSettings(t *testing.T) {
 	withSelfBackup(t, s)
 	b := &browser{t: t, h: handler(t, s)}
 	b.login("keny", testPassword)
-	for _, p := range []string{selfBackupPath, settingsHome, sourcesPath, sourcesPath + "/main", tasksPath, alertsPath, alertsPath + "/nouveau?type=email", financePath, sourcesPath + "/nouveau?type=s3", sourcesPath + "/nouveau?type=loki", sourcesPath + "/nouveau?type=prometheus", logsPath} {
+	for _, p := range []string{selfBackupPath, settingsHome, sourcesPath, sourcesPath + "/main", tasksPath, alertsPath, alertsPath + "/nouveau?type=email", financePath, sourcesPath + "/nouveau?type=s3", sourcesPath + "/nouveau?type=loki", sourcesPath + "/nouveau?type=prometheus", sourcesPath + "/nouveau?type=redfish", sourcesPath + "/nouveau?type=ipmi", sourcesPath + "/nouveau?type=snmp", logsPath} {
 		res, body := b.get(p)
 		if res.StatusCode != 200 {
 			t.Errorf("%s: %d", p, res.StatusCode)

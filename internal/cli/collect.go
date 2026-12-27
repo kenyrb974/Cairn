@@ -19,13 +19,16 @@ import (
 	"github.com/kenyrb974/cairn/adapters/cloudflare"
 	"github.com/kenyrb974/cairn/adapters/discord"
 	"github.com/kenyrb974/cairn/adapters/gdrive"
+	"github.com/kenyrb974/cairn/adapters/ipmi"
 	"github.com/kenyrb974/cairn/adapters/localdir"
 	"github.com/kenyrb974/cairn/adapters/loki"
 	"github.com/kenyrb974/cairn/adapters/pbs"
 	"github.com/kenyrb974/cairn/adapters/prometheus"
 	"github.com/kenyrb974/cairn/adapters/proxmox"
 	"github.com/kenyrb974/cairn/adapters/pterodactyl"
+	"github.com/kenyrb974/cairn/adapters/redfish"
 	"github.com/kenyrb974/cairn/adapters/s3"
+	"github.com/kenyrb974/cairn/adapters/snmp"
 	"github.com/kenyrb974/cairn/adapters/whmcs"
 	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/cflink"
@@ -304,6 +307,12 @@ func buildCollector(s config.Source) (core.Collector, error) {
 			HostLabel: s.HostLabel, ServiceLabel: s.ServiceLabel, CA: s.CA()}))
 	case "prometheus":
 		return collector(prometheus.New(prometheus.Options{Name: s.Name, URL: s.URL, User: s.Identifier, Token: s.Token, Tenant: s.Tenant, CA: s.CA()}))
+	case "redfish":
+		return collector(redfish.New(redfish.Options{Name: s.Name, Hosts: s.HostList(), User: s.Identifier, Password: s.Token, CA: s.CA()}))
+	case "ipmi":
+		return collector(ipmi.New(ipmi.Options{Name: s.Name, Hosts: s.HostList(), User: s.Identifier, Password: s.Token}))
+	case "snmp":
+		return collector(snmp.New(snmp.Options{Name: s.Name, Hosts: s.HostList(), User: s.Identifier, Password: s.Token, Privacy: s.ClientToken}))
 	case "proxmox-backups":
 		return collector(proxmox.NewBackups(s.Name, s.URL, s.Token, s.CA(), s.Storage, s.Link, s.MaxAge))
 	case "pbs":

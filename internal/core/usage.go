@@ -12,6 +12,7 @@ const (
 	UsageContainer = "ct"
 	UsageStorage   = "storage"
 	UsageServer    = "server" // a server of a game panel
+	UsageDevice    = "device" // a power strip, a UPS, a switch
 )
 
 // Usage is what a machine consumes at one moment, as its system says.
@@ -38,6 +39,15 @@ type Usage struct {
 	// hottest disk.
 	CPUTemp, DiskTemp *float64
 
+	// Power is what it draws, in watts. For a power strip or a UPS, what it
+	// feeds: the same watts are also those of the machines behind it.
+	Power *float64
+
+	// Faults are what its hardware says is wrong. Checked tells that it was
+	// asked: without it, no fault means nothing.
+	Faults  []Fault
+	Checked bool
+
 	// Players connected to a game server, and its places (0: not said).
 	Players    *float64
 	PlayersMax int
@@ -50,6 +60,25 @@ type Usage struct {
 	// what that one lacks is taken.
 	Extra bool
 }
+
+// Fault is one thing wrong with the hardware of a machine.
+type Fault struct {
+	Kind string `json:"kind" bson:"kind"`
+	Part string `json:"part,omitempty" bson:"part,omitempty"` // as the machine names it
+}
+
+// Kinds of Fault.
+const (
+	FaultPower       = "power" // a power supply
+	FaultFan         = "fan"
+	FaultTemperature = "temperature"
+	FaultDisk        = "disk"
+	FaultMemory      = "memory"
+	FaultCPU         = "cpu"
+	FaultBattery     = "battery"    // of a UPS: worn out or nearly empty
+	FaultOutage      = "on_battery" // a UPS without mains
+	FaultHardware    = "hardware"   // the machine does not say what
+)
 
 // Meter is implemented by the adapters that measure machines. It only
 // reads, and is called every few minutes: it must stay cheap, and end within two minutes.

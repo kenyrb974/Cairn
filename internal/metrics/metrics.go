@@ -1,5 +1,5 @@
 // Package metrics keeps the history of what machines consume: processor,
-// memory, disk and network, and their temperature. It asks the systems that already measure it
+// memory, disk, network and electricity, and their temperature. It asks the systems that already measure it
 // (core.Meter): installing the agent of Cairn on a machine is a choice, for
 // what no other system says of it.
 package metrics
@@ -25,7 +25,7 @@ const (
 // that the system does not say.
 type Sample struct {
 	Ref  core.SourceRef `json:"ref" bson:"ref"`
-	Kind string         `json:"kind" bson:"kind"` // node, vm, ct, storage
+	Kind string         `json:"kind" bson:"kind"` // see core.Usage
 	Name string         `json:"name" bson:"name"`
 	Host string         `json:"host,omitempty" bson:"host,omitempty"`
 	At   time.Time      `json:"at" bson:"at"`
@@ -38,6 +38,12 @@ type Sample struct {
 
 	CPUTemp  *float64 `json:"cpu_celsius,omitempty" bson:"cpu_temp,omitempty"`
 	DiskTemp *float64 `json:"disk_celsius,omitempty" bson:"disk_temp,omitempty"`
+
+	Power *float64 `json:"power_watts,omitempty" bson:"power,omitempty"`
+
+	// Faults of the hardware; they only mean something when Checked.
+	Faults  []core.Fault `json:"faults,omitempty" bson:"faults,omitempty"`
+	Checked bool         `json:"hardware_checked,omitempty" bson:"checked,omitempty"`
 
 	Players    *float64 `json:"players,omitempty" bson:"players,omitempty"`
 	PlayersMax int      `json:"players_max,omitempty" bson:"players_max,omitempty"` // 0: not said
@@ -67,19 +73,20 @@ type Point struct {
 	DiskTemp *Value `json:"disk_celsius,omitempty"`
 
 	Players *Value `json:"players,omitempty"`
+	Power   *Value `json:"power_watts,omitempty"`
 }
 
 // Fields is how many values a measure may hold.
-const Fields = 8
+const Fields = 9
 
 // Values gives the fields in a fixed order, to treat them alike.
 func (p *Point) Values() [Fields]**Value {
-	return [Fields]**Value{&p.CPU, &p.Memory, &p.Disk, &p.NetIn, &p.NetOut, &p.CPUTemp, &p.DiskTemp, &p.Players}
+	return [Fields]**Value{&p.CPU, &p.Memory, &p.Disk, &p.NetIn, &p.NetOut, &p.CPUTemp, &p.DiskTemp, &p.Players, &p.Power}
 }
 
 // Values are in the order of Point.Values.
 func (s Sample) Values() [Fields]*float64 {
-	return [Fields]*float64{s.CPU, s.Memory, s.Disk, s.NetIn, s.NetOut, s.CPUTemp, s.DiskTemp, s.Players}
+	return [Fields]*float64{s.CPU, s.Memory, s.Disk, s.NetIn, s.NetOut, s.CPUTemp, s.DiskTemp, s.Players, s.Power}
 }
 
 // Point is the measure alone.

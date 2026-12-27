@@ -85,6 +85,8 @@ var (
 	ErrBucket      = UserError("Il manque le nom du bucket.")
 	ErrDir         = UserError("Ce dossier n'est pas dans la liste autorisée sur la machine de Cairn (variable CAIRN_BACKUP_DIRS).")
 	ErrFolder      = UserError("Il manque l'identifiant du dossier Google Drive.")
+	ErrDevices     = UserError("Liste d'appareils invalide : une adresse par ligne, sans https://, puis le nom de la machine si besoin. 60 lignes au plus.")
+	ErrSNMPShort   = UserError("En SNMP v3, chaque mot de passe a au moins 8 caractères.")
 	ErrDiscord     = UserError("Identifiants Discord invalides : colle les numéros du serveur et des catégories ou salons de tickets, pas leurs noms.")
 	ErrEvents      = UserError("Choisis au moins un type d'alerte.")
 	ErrChat        = UserError("Il manque l'identifiant de la conversation Telegram.")

@@ -86,6 +86,7 @@ type usageGroup struct {
 	Total   int // before the cut
 	Storage bool
 	Heat    bool // one of them gives a temperature
+	Power   bool // one of them gives its consumption
 	Players bool // one of them counts its players
 	Rows    []usageRow
 }
@@ -94,9 +95,17 @@ type usageGroup struct {
 // all, and the page of a server links to its measures.
 const usageRows = 100
 
+// faultRow is one thing that the hardware of a machine says is wrong.
+type faultRow struct {
+	Ref  core.SourceRef
+	Name string
+	core.Fault
+}
+
 type performanceData struct {
 	KPIs          []kpi
 	Watch         []metrics.Warning
+	Faults        []faultRow
 	Groups        []usageGroup
 	Online        *settings.Players // nil: this account may not change it
 	OnlineVersion int
@@ -125,10 +134,12 @@ func (s *Server) performance(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) performanceData(list []metrics.Sample) performanceData {
-	groups := []usageGroup{{Title: "Hôtes"}, {Title: "Machines virtuelles et conteneurs"}, {Title: "Stockages", Storage: true}, {Title: "Serveurs des clients"}}
+	groups := []usageGroup{{Title: "Hôtes"}, {Title: "Machines virtuelles et conteneurs"}, {Title: "Stockages", Storage: true}, {Title: "Serveurs des clients"},
+		{Title: "Onduleurs, prises et switchs"}}
 	var newest time.Time
 	var top usageRow
-	high := 0
+	high, watts, drawing := 0, 0.0, 0
+	var faults []faultRow
 	for _, x := range list {
 		row := s.usageRow(x)
 		i := 1
@@ -139,7 +150,10 @@ func (s *Server) performanceData(list []metrics.Sample) performanceData {
 			i = 2
 		case core.UsageServer:
 			i = 3
+		case core.UsageDevice:
+			i = 4
 		}
+		groups[i].Power = groups[i].Power || x.Power != nil
 		groups[i].Heat = groups[i].Heat || x.CPUTemp != nil || x.DiskTemp != nil
 		groups[i].Players = groups[i].Players || x.Players != nil
 		groups[i].Rows = append(groups[i].Rows, row)
@@ -149,6 +163,13 @@ func (s *Server) performanceData(list []metrics.Sample) performanceData {
 		if row.Stale || i == 3 { // the figures above are about your own machines
 			continue
 		}
+		for _, f := range x.Faults {
+			faults = append(faults, faultRow{x.Ref, x.Name, f})
+		}
+		if i == 0 && x.Power != nil { // a power strip counts the same watts again
+			watts += *x.Power
+			drawing++
+		}
 		if capacityTone(int(math.Round(row.worst))) == "bad" {
 			high++
 		}
@@ -156,7 +177,7 @@ func (s *Server) performanceData(list []metrics.Sample) performanceData {
 			top = row
 		}
 	}
-	var d performanceData
+	d := performanceData{Faults: faults}
 	for _, g := range groups {
 		if len(g.Rows) == 0 {
 			continue
@@ -185,6 +206,13 @@ func (s *Server) performanceData(list []metrics.Sample) performanceData {
 		{Label: "Mesurés", Value: num(len(list)), Sub: "hôtes, machines, stockages et serveurs", Icon: "cpu"},
 		{Label: "Presque pleins", Value: num(high), Sub: "à 90 % ou plus en ce moment", Icon: "alert", Tone: tone},
 		{Label: "Dernière mesure", Value: s.fmtTime(newest, "15:04"), Sub: "une mesure toutes les 5 minutes", Icon: "clock"},
+	}
+	if drawing > 0 {
+		sub := "l'hôte qui la donne, en ce moment"
+		if drawing > 1 {
+			sub = fmt.Sprintf("les %d hôtes qui la donnent, en ce moment", drawing)
+		}
+		d.KPIs = append(d.KPIs, kpi{Label: "Consommation", Value: wattsText(watts), Sub: sub, Icon: "pulse"})
 	}
 	if top.Name != "" {
 		d.KPIs = append(d.KPIs, kpi{Label: "Le plus chargé", Value: num(int(math.Round(top.worst))) + " %", Sub: top.Name, Icon: "chart",
@@ -307,6 +335,9 @@ func (s *Server) performanceOf(w http.ResponseWriter, r *http.Request) {
 				d.KPIs = append(d.KPIs, kpi{Label: v.label, Value: celsiusText(v.v.Avg), Sub: "en moyenne, " + celsiusText(v.v.Max) + " au plus haut", Icon: "pulse"})
 			}
 		}
+		if v := all[0].Power; v != nil {
+			d.KPIs = append(d.KPIs, kpi{Label: "Consommation", Value: wattsText(v.Avg), Sub: "en moyenne, " + kWhText(energy(points, p.Slice, s.Now())) + " sur les heures mesurées", Icon: "pulse"})
+		}
 		if v := all[0].Players; v != nil {
 			d.KPIs = append(d.KPIs, kpi{Label: "Joueurs", Value: decimalText(v.Avg), Sub: "en moyenne, " + countText(v.Max) + " au plus haut", Icon: "users"})
 		}
@@ -343,6 +374,8 @@ func (s *Server) performanceOf(w http.ResponseWriter, r *http.Request) {
 			{Name: "Envoyé", Class: "c", value: avg(func(p metrics.Point) *metrics.Value { return p.NetOut })}}},
 		{"Températures", inCelsius, []lineSeries{{Name: "Processeur", Class: "a", value: avg(func(p metrics.Point) *metrics.Value { return p.CPUTemp })},
 			{Name: "Disque le plus chaud", Class: "c", value: avg(func(p metrics.Point) *metrics.Value { return p.DiskTemp })}}},
+		{"Consommation électrique", inWatts, []lineSeries{{Name: "Pic", Class: "peak", value: peak(func(p metrics.Point) *metrics.Value { return p.Power })},
+			{Name: "Moyenne", Class: "a", value: avg(func(p metrics.Point) *metrics.Value { return p.Power })}}},
 		{"Joueurs", inCount, []lineSeries{{Name: "Pic", Class: "peak", value: peak(func(p metrics.Point) *metrics.Value { return p.Players })},
 			{Name: "Moyenne", Class: "a", value: avg(func(p metrics.Point) *metrics.Value { return p.Players })}}},
 	} {
@@ -355,6 +388,27 @@ func (s *Server) performanceOf(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, http.StatusOK, "performance_machine", view{Title: firstNonEmpty(m.Name, m.Ref.ID), Nav: "performance", Snapshot: snap,
 		Crumbs: []crumb{{"Performances", performancePath}}, Data: d})
+}
+
+// energy adds up the consumption in kilowatt-hours, over the slices that were
+// measured only.
+func energy(points []metrics.Point, slice time.Duration, now time.Time) float64 {
+	sum := 0.0
+	for _, p := range points {
+		if p.Power != nil {
+			sum += p.Power.Avg / 1000 * min(slice, max(now.Sub(p.At), 0)).Hours()
+		}
+	}
+	return sum
+}
+
+func wattsText(v float64) string { return num(int(math.Round(v))) + " W" }
+
+func kWhText(v float64) string {
+	if v >= 100 {
+		return num(int(math.Round(v))) + " kWh"
+	}
+	return decimalText(v) + " kWh"
 }
 
 func kpiTone(v float64) string {
@@ -399,6 +453,7 @@ const (
 	inBytes            // per second
 	inCelsius
 	inCount
+	inWatts
 )
 
 type lineSeries struct {
@@ -439,7 +494,7 @@ func (s *Server) drawLines(points []metrics.Point, list []lineSeries, start time
 		top = 120
 		label, text = func(v int64) string { return celsiusText(float64(v)) }, celsiusText
 	}
-	if unit == inBytes || unit == inCount {
+	if unit == inBytes || unit == inCount || unit == inWatts {
 		var hi float64
 		for _, pt := range points {
 			for _, l := range list {
@@ -448,7 +503,10 @@ func (s *Server) drawLines(points []metrics.Point, list []lineSeries, start time
 				}
 			}
 		}
-		if unit == inCount {
+		if unit == inWatts {
+			step = countStep(int64(math.Ceil(hi)))
+			label, text = func(v int64) string { return wattsText(float64(v)) }, wattsText
+		} else if unit == inCount {
 			step = countStep(int64(math.Ceil(hi)))
 			label, text = func(v int64) string { return num(int(v)) }, decimalText
 		} else {

@@ -16,7 +16,7 @@ func TestForbiddenAddresses(t *testing.T) {
 		"0.0.0.0": true, "::": true, "224.0.0.1": true, "255.255.255.255": true,
 		"192.168.1.10": false, "10.0.0.1": false, "127.0.0.1": false, "fd12::1": false, "203.0.113.9": false,
 	} {
-		if got := forbidden(netip.MustParseAddr(addr)); got != want {
+		if got := Forbidden(netip.MustParseAddr(addr)); got != want {
 			t.Errorf("%s: forbidden = %v", addr, got)
 		}
 	}
