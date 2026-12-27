@@ -19,6 +19,7 @@ type Sample struct {
 	At     time.Time
 	// Storage: a place to keep files, which never goes silent like a machine.
 	Storage bool
+	Server  bool // of a customer: idle or stopped, it is not a silent machine
 }
 
 const (
@@ -56,7 +57,7 @@ func facts(r *Rule, t Trigger, inv *core.Inventory, samples []Sample, now time.T
 	if t.Metric == anyMetric {
 		last := map[string]Sample{}
 		for _, s := range samples {
-			if s.Storage || removed(inv, s) {
+			if s.Storage || s.Server || removed(inv, s) {
 				continue
 			}
 			if was, ok := last[s.Ref]; !ok || s.At.After(was.At) {

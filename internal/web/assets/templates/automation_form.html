@@ -1,5 +1,6 @@
 {{define "content"}}
 {{$d := .Data}}{{$t := $d.Trigger}}{{$x := $d.Rule}}
+{{if $d.MustTry}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Pas encore enregistrée : cette automatisation agirait sans demander. Regarde ci-dessous ce qu'elle ferait, puis enregistre de nouveau pour l'activer.</div></div>{{end}}
 {{with $d.Preview}}
 <section class="card flush" id="essai">
   <header class="card-head"><h2>Résultat de l'essai</h2><span class="badge badge-info">Rien n'a été envoyé ni enregistré</span></header>
@@ -19,6 +20,8 @@
     {{if .Match}}<p class="card-foot muted">{{if $x.Minutes}}Le message partirait si cela dure encore au moins {{$x.Minutes}} min.{{else}}Le message partirait tout de suite.{{end}} Les heures choisies ne sont pas prises en compte ici.</p>{{end}}
     {{else}}<div class="empty">{{icon "search"}}<p>Cairn ne connaît rien de tel pour l'instant : cette automatisation n'aurait rien à regarder.</p></div>{{end}}
   {{end}}
+  {{range $d.Plans}}<div class="card-foot"><p class="field-label">{{if .Else}}<span>Conditions non remplies, suite « sinon » pour</span>{{else}}<span>Suite lancée pour</span>{{end}} {{print .For}}</p>
+    <ul class="step-list">{{range .Steps}}<li>{{template "stepWords" .}}</li>{{end}}</ul></div>{{end}}
   {{with $d.Sample}}<div class="card-foot"><p class="field-label">Exemple de message</p><p class="prose">{{print .}}</p>{{if $d.Preview.Channels}}<p class="muted small">Il partirait sur : {{names $d.Preview.Channels}}</p>{{else}}<p class="muted small">Aucune alerte n'est réglée : il ne partirait nulle part.</p>{{end}}</div>{{end}}
 </section>
 {{end}}
@@ -28,6 +31,7 @@
   <form class="form" method="post" action="{{$d.Action}}">
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
     <input type="hidden" name="version" value="{{$x.Version}}">
+    {{with $d.Mark}}<input type="hidden" name="tried" value="{{.}}">{{end}}
     <input type="hidden" name="quand" value="{{$t.ID}}">
     <label class="field"><span class="field-label">Nom de l'automatisation</span><input name="name" value="{{if and $d.New (eq $x.Name $t.Label)}}{{$x.Name}}{{else}}{{print $x.Name}}{{end}}" maxlength="80" required></label>
 
@@ -84,6 +88,20 @@
     <p class="hint">{{icon "book"}}<span>Cairn l'ouvre dans « Procédures » et le dit dans le message. Il ne fait aucune étape, et n'en ouvre pas une seconde tant que la première n'est pas terminée.</span></p>
     {{end}}
     </div>
+    {{range $d.Branches}}
+    <div class="flow-block"><h2>{{if eq .Name "then"}}Puis, étape par étape{{else}}Sinon{{end}}</h2>
+      <p class="muted small">{{if eq .Name "then"}}Facultatif. Cairn fait ces étapes l'une après l'autre, pour chaque élément concerné, et s'arrête si l'une d'elles échoue.{{else}}Facultatif. Ces étapes sont suivies à la place, sans le message ci-dessus, quand « Autres conditions » n'est pas rempli.{{end}}</p>
+      {{template "stepBranch" .}}
+    </div>
+    {{end}}
+    {{if $x.Acts}}
+    <h2>Limites</h2>
+    <div class="form-grid">
+      <label class="field"><span class="field-label">Pause entre deux actions sur la même cible (minutes)</span><input type="number" name="pause" value="{{or $x.Pause 60}}" min="5" max="1440"></label>
+      <label class="field"><span class="field-label">Actions par jour sur la même cible, au plus</span><input type="number" name="per_day" value="{{or $x.PerDay 3}}" min="1" max="20"></label>
+    </div>
+    <p class="hint">{{icon "alert"}}<span>Ces limites comptent les actions de toutes les automatisations. En plus : 10 actions par heure au plus, rien quand plus de 5 éléments sont concernés d'un coup, et après 3 échecs en un jour, Cairn redemande toujours un accord.</span></p>
+    {{end}}
 
     <h2>État</h2>
     <fieldset class="checks"><legend class="sr-only">État</legend>

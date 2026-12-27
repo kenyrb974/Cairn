@@ -5,12 +5,12 @@
   {{if $d.Open}}
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Action</th><th>Motif donné par l'extension</th><th>Demandée</th><th>Close le</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <thead><tr><th>Action</th><th>Motif</th><th>Demandée</th><th>Close le</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
     {{range $d.Open}}
     <tr>
       <td class="wrap"><span class="strong">{{.Label}}</span>{{with .Name}}<span class="sub">{{print .}}</span>{{end}}<span class="sub mono">{{print .Target}}</span></td>
-      <td class="wrap">{{print .Reason}}<span class="sub">{{print .From}}{{with .Client}} · <span>Demandé par le client</span> {{print .}}{{end}}</span>{{with .Args}}<details class="small"><summary class="muted">Ce que l'extension transmet</summary><pre class="wrap">{{print .}}</pre></details>{{end}}</td>
+      <td class="wrap">{{print .Reason}}<span class="sub">{{if .Rule}}<span>Automatisation :</span> {{end}}{{print .From}}{{with .Client}} · <span>Demandé par le client</span> {{print .}}{{end}}</span>{{with .Args}}<details class="small"><summary class="muted">Ce que l'extension transmet</summary><pre class="wrap">{{print .}}</pre></details>{{end}}</td>
       <td class="small">{{datetime .CreatedAt}}</td>
       <td class="small">{{date .ExpiresAt}}</td>
       <td><div class="toolbar">{{if .Review}}<a class="btn btn-sm" href="{{.Review}}">Examiner</a>{{else}}<form method="post" action="/demandes/{{pathEsc .ID}}/approuver"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-sm" type="submit">Approuver</button></form>{{end}}<form method="post" action="/demandes/{{pathEsc .ID}}/refuser"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Refuser</button></form></div></td>
@@ -19,7 +19,7 @@
     </tbody>
   </table>
   </div>
-  <p class="card-foot muted">Le motif vient d'un programme : vérifie-le avant d'approuver. « Examiner » ouvre la page habituelle de l'action, où tu confirmes toi-même.</p>
+  <p class="card-foot muted">Le motif d'une extension vient d'un programme : vérifie-le avant d'approuver. « Examiner » ouvre la page habituelle de l'action, où tu confirmes toi-même.</p>
   {{else}}<div class="empty">{{icon "check"}}<p>Aucune demande en attente.</p></div>{{end}}
 </section>
 {{if $d.Past}}
@@ -27,12 +27,12 @@
   <header class="card-head"><h2>Déjà traitées</h2></header>
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Action</th><th>Motif donné par l'extension</th><th>Demandée</th><th>Résultat</th></tr></thead>
+    <thead><tr><th>Action</th><th>Motif</th><th>Demandée</th><th>Résultat</th></tr></thead>
     <tbody>
     {{range $d.Past}}
     <tr>
       <td class="wrap"><span class="strong">{{.Label}}</span>{{with .Name}}<span class="sub">{{print .}}</span>{{end}}<span class="sub mono">{{print .Target}}</span></td>
-      <td class="wrap">{{print .Reason}}<span class="sub">{{print .From}}{{with .Client}} · <span>Demandé par le client</span> {{print .}}{{end}}</span>{{with .Args}}<details class="small"><summary class="muted">Ce que l'extension transmet</summary><pre class="wrap">{{print .}}</pre></details>{{end}}</td>
+      <td class="wrap">{{print .Reason}}<span class="sub">{{if .Rule}}<span>Automatisation :</span> {{end}}{{print .From}}{{with .Client}} · <span>Demandé par le client</span> {{print .}}{{end}}</span>{{with .Args}}<details class="small"><summary class="muted">Ce que l'extension transmet</summary><pre class="wrap">{{print .}}</pre></details>{{end}}</td>
       <td class="small">{{datetime .CreatedAt}}</td>
       <td>{{template "proposalState" .State}}{{if .Auto}}<span class="sub">Permise d'avance, sans approbation</span>{{end}}{{with .DecidedBy}}<span class="sub">{{print .}}</span>{{end}}</td>
     </tr>

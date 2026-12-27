@@ -1,9 +1,9 @@
 // Package automate runs the rules the team writes in the console: when
 // this happens, if this is true, tell these channels.
 //
-// A rule sends messages, and may open a runbook for a person to follow. It never acts on a customer, a server or a
-// source: such an action would need a human approval, which does not exist
-// yet (docs/AUTOMATIONS.md).
+// A rule sends messages, may open a runbook for a person to follow, and may
+// run steps one after the other (flow.go). A step that acts asks a person,
+// unless an administrator allowed it in advance (docs/AUTOMATIONS.md).
 //
 // Two families of triggers. An event happened once (a backup failed): it
 // comes from the bus of the extensions. A state lasts (memory above 90 %):
@@ -64,6 +64,19 @@ type Rule struct {
 	Note     string   `json:"note,omitempty" bson:"note,omitempty"`         // added to the message
 	Runbook  string   `json:"runbook,omitempty" bson:"runbook,omitempty"`   // opened for the team to follow
 
+	// Steps done after the message, for each object. Else: when the
+	// conditions are not met, instead of doing nothing.
+	Then []Step `json:"then,omitempty" bson:"then,omitempty"`
+	Else []Step `json:"else,omitempty" bson:"else,omitempty"`
+	// Limits of the steps that act, on one target: minutes between two of
+	// them, and how many in a day.
+	Pause  int `json:"pause,omitempty" bson:"pause,omitempty"`
+	PerDay int `json:"per_day,omitempty" bson:"per_day,omitempty"`
+
+	// Tried: these very steps were shown by a trial before being saved. The
+	// console asks for it before a rule may act without a person.
+	Tried bool `json:"tried,omitempty" bson:"tried,omitempty"`
+
 	Version   int       `json:"version" bson:"version"` // see Store.SaveRule
 	UpdatedAt time.Time `json:"updated_at" bson:"updated_at"`
 	UpdatedBy string    `json:"updated_by" bson:"updated_by"`
@@ -116,6 +129,8 @@ var Triggers = []Trigger{
 	{ID: "sold_disk", Group: groupRoom, Label: "Le disque vendu approche de la limite", Desc: "Ce que tu as promis à tes clients, comparé à la limite de la machine dans le panel.", Perm: store.PermInfra, What: "disque vendu", Unit: "%", Default: 90, Max: 1000},
 	{ID: "ports_used", Group: groupRoom, Label: "Il reste peu de ports libres", Desc: "Les ports déjà attribués sur une machine du panel.", Perm: store.PermInfra, What: "ports attribués", Unit: "%", Default: 90, Max: 100},
 
+	{ID: "server_memory", Group: groupClients, Label: "Un serveur de client utilise trop de mémoire", Desc: "Comparé à ce que le client a acheté. Un client qui utilise tout n'est pas une panne : choisis un serveur, ou une longue durée.", Perm: store.PermInfra, Metric: "server_memory_percent", What: "mémoire", Unit: "%", Default: 95, Max: 100, Minutes: 30},
+	{ID: "server_cpu", Group: groupClients, Label: "Un serveur de client utilise trop de processeur", Desc: "Comparé à ce que le client a acheté.", Perm: store.PermInfra, Metric: "server_cpu_percent", What: "processeur", Unit: "%", Default: 95, Max: 100, Minutes: 30},
 	{ID: protocol.EventBackupFailed, Group: groupClients, Label: "Une sauvegarde échoue", Desc: "Dans un des systèmes de sauvegarde que Cairn lit.", Perm: store.PermInfra, Event: true},
 	{ID: protocol.EventServerCreated, Group: groupClients, Label: "Un serveur est créé", Desc: "Un nouveau serveur apparaît dans un panel.", Perm: store.PermInfra, Event: true},
 	{ID: protocol.EventServerDeleted, Group: groupClients, Label: "Un serveur est supprimé", Desc: "Un serveur disparaît d'un panel.", Perm: store.PermInfra, Event: true},
@@ -195,6 +210,9 @@ func (r *Rule) Check() error {
 	if err := r.checkConds(t); err != nil {
 		return err
 	}
+	if err := r.checkSteps(t); err != nil {
+		return err
+	}
 	if r.Minutes < 0 || r.Minutes > 1440 {
 		return ErrMinutes
 	}
@@ -248,11 +266,11 @@ func (r *Rule) watchKey() string {
 }
 
 // matches reports whether an event concerns the rule, and describes it.
-// name gives the name of a reference, or the reference itself; issue the
+// ref is its object, "" when it has none. name gives the name of a reference, or the reference itself; issue the
 // plain words for the code of an anomaly, or "".
-func (r *Rule) matches(e protocol.Event, name, issue func(string) string) (line string, ok bool) {
+func (r *Rule) matches(e protocol.Event, name, issue func(string) string) (line, ref string, ok bool) {
 	if e.Type != r.Trigger {
-		return "", false
+		return "", "", false
 	}
 	var d struct {
 		Name      string `json:"name"`
@@ -265,13 +283,15 @@ func (r *Rule) matches(e protocol.Event, name, issue func(string) string) (line 
 		Message   string `json:"message"`
 	}
 	if json.Unmarshal(e.Data, &d) != nil {
-		return "", false
+		return "", "", false
 	}
 	if r.Severity != "" && slices.Index(Severities, d.Severity) > slices.Index(Severities, r.Severity) {
-		return "", false
+		return "", "", false
 	}
+	ref = d.Ref
 	switch e.Type {
 	case protocol.EventDriftDetected:
+		ref = d.Target
 		line = strings.TrimSpace(d.Code + " " + d.Message)
 		if text := issue(d.Code); text != "" {
 			line = text
@@ -280,12 +300,12 @@ func (r *Rule) matches(e protocol.Event, name, issue func(string) string) (line 
 			}
 		}
 	case protocol.EventBackupFailed:
-		line = name(d.Ref)
+		line, ref = name(d.Ref), d.Target
 		if d.Target != "" {
 			line = name(d.Target) + " : " + line
 		}
 	case protocol.EventExtensionFailed:
-		line = d.Extension
+		line, ref = d.Extension, d.Extension
 	default:
 		line = d.Name
 		if d.Product != "" {
@@ -296,9 +316,9 @@ func (r *Rule) matches(e protocol.Event, name, issue func(string) string) (line 
 		}
 	}
 	if r.NameHas != "" && !strings.Contains(strings.ToLower(line), strings.ToLower(r.NameHas)) {
-		return "", false
+		return "", "", false
 	}
-	return line, true
+	return line, ref, true
 }
 
 // number writes 92 or 92,4.

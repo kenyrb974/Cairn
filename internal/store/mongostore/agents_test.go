@@ -48,12 +48,13 @@ func TestAgents(t *testing.T) {
 		t.Errorf("%+v %v", got, err)
 	}
 	half := 0.5
-	rep := agent.Report{Host: "nas", CPU: &half, Disks: []agent.Disk{{Mount: "/", Used: 1, Total: 2}}, Sensors: []agent.Sensor{{Kind: "cpu", Name: "x", Celsius: 50.5}}}
+	rep := agent.Report{Host: "nas", CPU: &half, Disks: []agent.Disk{{Mount: "/", Used: 1, Total: 2}}, Sensors: []agent.Sensor{{Kind: "cpu", Name: "x", Celsius: 50.5}},
+		Pools: []agent.Pool{{Kind: agent.PoolZFS, Name: "tank", State: agent.PoolDegraded}}, Drives: []agent.Drive{{Name: "sda", Failing: true}}}
 	if err := s.SaveReport(ctx, a.ID, rep, now); err != nil {
 		t.Fatal(err)
 	}
 	list, err := s.Agents(ctx)
-	if err != nil || len(list) != 1 || !list[0].SeenAt.Equal(now) || *list[0].Report.CPU != half || list[0].Report.Disks[0] != rep.Disks[0] || list[0].Report.Sensors[0] != rep.Sensors[0] {
+	if err != nil || len(list) != 1 || !list[0].SeenAt.Equal(now) || *list[0].Report.CPU != half || list[0].Report.Disks[0] != rep.Disks[0] || list[0].Report.Sensors[0] != rep.Sensors[0] || list[0].Report.Pools[0] != rep.Pools[0] || list[0].Report.Drives[0] != rep.Drives[0] {
 		t.Errorf("%+v %v", list, err)
 	}
 	if err := s.RevokeAgent(ctx, a.ID, now); err != nil {
