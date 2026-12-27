@@ -213,6 +213,78 @@ func TestAfterACrash(t *testing.T) {
 	})
 }
 
+// away is a store that does not answer for a while.
+type away struct {
+	*memory.Store
+	down atomic.Bool
+}
+
+func (a *away) SaveJob(ctx context.Context, j store.Job) (string, error) {
+	if a.down.Load() {
+		return "", errors.New("no answer")
+	}
+	return a.Store.SaveJob(ctx, j)
+}
+
+// The store is away when the job ends: its end is written later, unless
+// Cairn stops before.
+func TestEndIsNotLost(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		st := &away{Store: memory.New()}
+		runs := 0
+		r := newRunner(st.Store, Kind{Name: "a", AutoResume: true, Plan: plan(step("1", func(context.Context, *Progress) error {
+			runs++
+			st.down.Store(true)
+			return nil
+		}))})
+		r.Store = st
+		id := add(t, r, "a")
+		stop := start(t, r)
+		time.Sleep(time.Minute)
+		if j := get(t, st.Store, id); j.State != store.JobRunning {
+			t.Fatalf("written without a store: %s", states(j))
+		}
+		st.down.Store(false)
+		time.Sleep(2 * saveAgain)
+		if j := get(t, st.Store, id); states(j) != "done done" || j.EndedAt == nil || runs != 1 {
+			t.Errorf("%s after %d runs", states(j), runs)
+		}
+
+		id = add(t, r, "a")
+		time.Sleep(time.Minute)
+		stop() // does not wait for the store
+		st.down.Store(false)
+		if !r.recover(t.Context()) || get(t, st.Store, id).State != store.JobQueued {
+			t.Error("not back in the queue")
+		}
+	})
+}
+
+func TestStopAll(t *testing.T) {
+	st := memory.New()
+	r := newRunner(st, Kind{Name: "a", AutoResume: true, Plan: plan(step("1", ok))}, Kind{Name: "b", Plan: plan(step("1", ok))})
+	waiting, running := add(t, r, "a"), add(t, r, "b")
+	if _, err := st.StartJob(t.Context(), running, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // a restore cut halfway starts over
+		if _, err := StopAll(t.Context(), st, "keny", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !r.recover(t.Context()) {
+		t.Fatal("not recovered")
+	}
+	for _, id := range []string{waiting, running} {
+		if j := get(t, st, id); j.State != store.JobCanceled || j.CancelBy != "keny" {
+			t.Errorf("%+v", j)
+		}
+		if err := st.ResumeJob(t.Context(), id, "bob", time.Now()); err != nil {
+			t.Errorf("a person cannot resume it: %v", err)
+		}
+	}
+}
+
 // The systems are free between two steps, and an action under way is waited for.
 func TestLockIsHeldForOneStep(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

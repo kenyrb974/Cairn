@@ -78,6 +78,8 @@ cairn selfbackup restore cairn-20270101-033000.cairnbak    # montre ce qui va ch
 
 - Comptes, mots de passe, rôles et jetons sont ceux de la sauvegarde. **Un compte désactivé ou un jeton révoqué depuis est de nouveau actif** : refais-le.
 - La suspension des impayés réglée dans la console revient en simulation, pour qu'une copie d'essai ne suspende personne. Réactive-la quand tout est vérifié.
+- Les opérations qui attendaient ou tournaient au moment de la sauvegarde sont arrêtées : une vieille copie de serveur ne repart pas toute seule.
+  Reprends dans la page **Opérations** celles qui servent encore.
 - Un `cairn.json` ou `finance.json` différent n'est jamais écrasé : celui de la sauvegarde est écrit à côté, en `.restaure`. L'ancienne clé et les anciennes
   extensions restent à côté, en `.avant-<date>` : supprime-les quand tout marche.
 - Le dossier d'une distribution personnalisée (`CAIRN_DISTRIBUTION`) n'est pas dans la sauvegarde : recopie-le sur une machine neuve.
