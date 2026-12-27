@@ -67,6 +67,8 @@ func (s *Server) settingsRoutes(mux *http.ServeMux) {
 	post(alertsPath+"/{name}/retirer", s.channelRemove)
 
 	post(limitsPath, s.usageLimitsSave)
+	post(limitsPath+"/{ref}", s.ownLimitsSave)
+	post(limitsPath+"/{ref}/retirer", s.ownLimitsRemove)
 
 	read(financePath, s.financeSettings)
 	post(financePath, s.financeSettingsSave)

@@ -59,6 +59,14 @@
     {{end}}<button class="btn" type="submit">Enregistrer</button>
   </form>
   <p class="hint">Une machine qui dépasse un seuil passe en haut de la page Performances et part sur tes canaux d'alerte. Laisse un champ vide pour ne pas le surveiller.</p>
+  {{if $d.Own}}
+  <h3>Machines avec leurs propres seuils</h3>
+  <ul class="list">{{range $d.Own}}
+    <li><form method="post" action="/systeme/reglages/seuils/{{.URL}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><a class="strong" href="/infra/performances/{{.URL}}">{{print .Name}}</a>
+      {{range .Fields}}<span class="sub">{{.Label}} : {{if .Value}}{{.Value}}{{else}}pas surveillé{{end}}</span>{{else}}<span class="sub">Mêmes valeurs que les autres pour l'instant</span>{{end}}
+      <button class="btn btn-ghost btn-sm" type="submit">Reprendre les seuils communs</button></form></li>{{end}}
+  </ul>
+  {{else}}<p class="hint">Pour une machine à part, règle ses seuils en bas de sa page dans <a href="/infra/performances">Performances</a>.</p>{{end}}
 </section>
 {{end}}
 {{end}}

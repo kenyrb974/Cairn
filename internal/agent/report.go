@@ -6,6 +6,7 @@ package agent
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -23,7 +24,7 @@ const (
 	// MaxBytes bounds a report on the wire.
 	MaxBytes = 64 << 10
 
-	maxDisks, maxSensors, maxText = 32, 64, 120
+	maxDisks, maxSensors, maxPools, maxText = 32, 64, 32, 120
 )
 
 // Kinds of Sensor.
@@ -50,6 +51,8 @@ type Report struct {
 
 	Disks   []Disk   `json:"disks,omitempty" bson:"disks,omitempty"`
 	Sensors []Sensor `json:"sensors,omitempty" bson:"sensors,omitempty"`
+	Pools   []Pool   `json:"pools,omitempty" bson:"pools,omitempty"`
+	Drives  []Drive  `json:"drives,omitempty" bson:"drives,omitempty"`
 }
 
 // Disk is a file system, "/" for the one of the system.
@@ -63,6 +66,41 @@ type Sensor struct {
 	Kind    string  `json:"kind" bson:"kind"`
 	Name    string  `json:"name" bson:"name"`
 	Celsius float64 `json:"celsius" bson:"celsius"`
+}
+
+// Pool is a ZFS pool or a software RAID of Linux, with its state in the
+// words of ZFS.
+type Pool struct {
+	Kind  string `json:"kind" bson:"kind"`
+	Name  string `json:"name" bson:"name"`
+	State string `json:"state" bson:"state"`
+}
+
+// Kinds of Pool.
+const (
+	PoolZFS  = "zfs"
+	PoolRAID = "raid"
+)
+
+// States of a Pool. Any other means that it does not work.
+const (
+	PoolOnline   = "ONLINE"
+	PoolDegraded = "DEGRADED"      // it works, with a disk less
+	PoolMoving   = "TRANSITIONING" // being imported or exported
+	PoolFaulted  = "FAULTED"
+)
+
+var poolStates = []string{PoolOnline, PoolDegraded, PoolMoving, PoolFaulted, "OFFLINE", "REMOVED", "SPLIT", "SUSPENDED", "UNAVAIL"}
+
+// Failing tells a pool that needs someone.
+func (p Pool) Failing() bool { return p.State != PoolOnline && p.State != PoolMoving }
+
+// Drive is the health of a physical disk, as it says itself (SMART).
+type Drive struct {
+	Name    string `json:"name" bson:"name"` // sda
+	Model   string `json:"model,omitempty" bson:"model,omitempty"`
+	Failing bool   `json:"failing,omitempty" bson:"failing,omitempty"`
+	Wear    *int   `json:"wear_pct,omitempty" bson:"wear,omitempty"` // of an SSD, 100 at the end of the life its maker planned
 }
 
 // Hottest gives the highest temperature of a kind of sensor.
@@ -111,7 +149,28 @@ func (r Report) Clean() Report {
 			sensors = append(sensors, s)
 		}
 	}
-	r.Disks, r.Sensors = disks, sensors
+	var pools []Pool
+	named := map[string]bool{}
+	var drives []Drive
+	for _, d := range r.Drives {
+		d.Name, d.Model = text(d.Name), text(d.Model)
+		if d.Wear != nil && (*d.Wear < 0 || *d.Wear > 255) {
+			d.Wear = nil
+		}
+		if len(drives) < maxDisks && d.Name != "" && !named[d.Name] {
+			named[d.Name] = true
+			drives = append(drives, d)
+		}
+	}
+	clear(named)
+	for _, p := range r.Pools {
+		p.Name = text(p.Name)
+		if len(pools) < maxPools && p.Name != "" && !named[p.Kind+p.Name] && (p.Kind == PoolZFS || p.Kind == PoolRAID) && slices.Contains(poolStates, p.State) {
+			named[p.Kind+p.Name] = true
+			pools = append(pools, p)
+		}
+	}
+	r.Disks, r.Sensors, r.Pools, r.Drives = disks, sensors, pools, drives
 	return r
 }
 

@@ -30,5 +30,26 @@
 {{else}}
 <div class="card empty"><p>Aucune mesure sur cette période.</p></div>
 {{end}}
+{{if $d.Soon}}
+<section class="card">
+  <header class="card-head"><h2>Prévisions</h2></header>
+  <ul class="list">{{range $d.Soon}}<li>{{if eq .What "disk_full"}}Disque plein vers le{{else if eq .What "cpu_full"}}Processeur à {{.Limit}} % vers le{{else}}Mémoire à {{.Limit}} % vers le{{end}} <span class="strong">{{date .At}}</span></li>{{end}}</ul>
+  <p class="hint">Une estimation d'après le rythme des dernières semaines, pas une promesse.</p>
+</section>
+{{end}}
+{{with $d.Limits}}
+<section class="card" id="seuils">
+  <header class="card-head"><h2>Seuils de cette machine</h2></header>
+  <p class="muted">{{if .Own}}Cette machine a ses propres seuils.{{else}}Cette machine suit les seuils communs. Les enregistrer ici lui donne les siens, sans changer les autres.{{end}}</p>
+  <form class="filters" method="post" action="/systeme/reglages/seuils/{{refURL $d.Machine.Ref}}">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="version" value="{{.Version}}">
+    {{range .Fields}}<label class="field"><span class="field-label">{{.Label}}</span><input type="number" name="{{.Name}}" min="{{.Min}}" max="{{.Max}}" step="1"{{if .Value}} value="{{.Value}}"{{end}}></label>
+    {{end}}<button class="btn" type="submit">Enregistrer</button>
+  </form>
+  <p class="hint">Laisse un champ vide pour ne pas le surveiller.</p>
+  {{if .Own}}<form method="post" action="/systeme/reglages/seuils/{{refURL $d.Machine.Ref}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Reprendre les seuils communs</button></form>{{end}}
+</section>
+{{end}}
 <p class="hint">Un trou dans une courbe veut dire que rien n'a été mesuré à ce moment. Cairn garde chaque mesure 8 jours, puis la moyenne et le pic de chaque heure pendant 400 jours.</p>
 {{end}}
