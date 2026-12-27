@@ -376,11 +376,28 @@ func TestPortalPagesStore(t *testing.T) {
 	if list, err := s.ActionsOf(ctx, "z"); err != nil || len(list) != 2 || list[0].ID != "act2" || list[1].State != tenant.EntryFailed {
 		t.Errorf("actions: %+v %v", list, err)
 	}
+	for _, e := range []tenant.Event{{ID: "e1", Customer: "z", Kind: tenant.EventForm, State: tenant.EntryWaiting, At: now, ExpiresAt: later}, {ID: "e2", Customer: "z", State: tenant.EntryWaiting, At: now.Add(time.Second), ExpiresAt: later}, {ID: "other", Customer: "y", At: now, ExpiresAt: later}} {
+		if err := s.AddClientEvent(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func() {
+		list, err := s.ClientEvents(ctx, "z")
+		if err != nil || len(list) != 2 || list[0].ID != "e2" || list[0].State != tenant.EntryFailed || list[1].State != tenant.EntryDone || list[1].Message != "ok" || list[1].EndedAt == nil {
+			t.Errorf("history: %+v %v", list, err)
+		}
+		if err := s.ForgetClientEvents(ctx); err != nil {
+			t.Error(err)
+		}
+		if list, err := s.ClientEvents(ctx, "y"); err != nil || len(list) != 0 {
+			t.Errorf("history erased: %+v %v", list, err)
+		}
+	}()
 	one, err := s.TakeEntry(ctx, false, now)
 	if err != nil || one.ID != "e1" || one.Values["k"] != "typed" || one.State != tenant.EntryRunning {
 		t.Fatalf("taken: %+v %v", one, err)
 	}
-	one.State, one.Errors, one.EndedAt = tenant.EntryDone, map[string]string{"k": "no"}, &now
+	one.State, one.Message, one.Errors, one.EndedAt = tenant.EntryDone, "ok", map[string]string{"k": "no"}, &now
 	if err := s.EndEntry(ctx, one); err != nil {
 		t.Fatal(err)
 	}

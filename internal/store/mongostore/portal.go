@@ -55,6 +55,8 @@ func (s *Store) ensurePortalIndexes(ctx context.Context) error {
 		"portal_handovers": {unique("id"), unique("hash"), index("from", "created_at"), index("to", "created_at"), index("created_at")},
 		"portal_entries": {unique("id"), index("state", "created_at"), index("customer", "state"),
 			{Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
+		"portal_events": {unique("id"), index("customer", "at"),
+			{Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
 		"portal_requests": {unique("id"), index("customer", "created_at"), index("state", "created_at")},
 		"portal_sessions": {{Keys: by("account", 1)}, {Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
 		"portal_usage":    {unique("customer", "service"), {Keys: bson.D{{Key: "expires_at", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},

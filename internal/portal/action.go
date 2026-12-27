@@ -111,6 +111,11 @@ func (s *Server) sendAction(r *http.Request, set tenant.Settings, a tenant.Acces
 		s.Logf("portal: %s (are the rights of deploy/mongo-portal.js up to date?): %v", action, err)
 		return e, http.StatusServiceUnavailable, errEntries
 	}
+	about := ""
+	if b, ok := sv.Backup(backup); ok {
+		about = b.Name
+	}
+	s.record(r, set, tenant.Event{ID: e.ID, Customer: e.Customer, Account: e.Account, API: by != "", Kind: action, Service: sv.ID, Name: sv.Name, About: about, State: e.State})
 	return e, 0, nil
 }
 

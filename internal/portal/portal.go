@@ -158,6 +158,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /statistiques", s.member(tenant.SecStatistics, s.statistics))
 	mux.HandleFunc("GET /statistiques/{id}", s.member(tenant.SecStatistics, s.serviceUsage))
 	mux.HandleFunc("POST /statistiques/{id}/alertes", s.member(tenant.SecStatistics, s.alertsSave))
+	mux.HandleFunc("GET /historique", s.member(tenant.SecHistory, s.history))
 	mux.HandleFunc("GET /sauvegardes", s.member(tenant.SecBackups, s.backups))
 	mux.HandleFunc("POST /sauvegardes/{id}", s.member(tenant.SecBackupMake, s.backupMake))
 	mux.HandleFunc("GET /sauvegardes/{id}/{backup}", s.member(tenant.SecBackups, s.backupPage))
@@ -485,13 +486,14 @@ var menu = []menuItem{
 	{Key: "members", URL: "/collaborateurs", Icon: "users", Label: "Mes collaborateurs", Section: ownerOnly},
 	{Key: requestsKey, URL: "/demandes", Icon: "arrow", Label: "Mes demandes", Section: ownerOnly},
 	{Key: handoversKey, URL: "/cessions", Icon: "arrow", Label: "Céder un service", Section: ownerOnly},
+	{Key: historyKey, URL: "/historique", Icon: "clock", Label: "Historique", Section: tenant.SecHistory},
 	{Key: securityKey, URL: "/securite", Icon: "lock", Label: "Sécurité", Section: ""},
 	{Key: "notifications", URL: "/notifications", Icon: "megaphone", Label: "Mes notifications", Section: ""},
 }
 
 func (v *visit) menu() []menuItem {
 	return slices.DeleteFunc(slices.Clone(menu), func(m menuItem) bool {
-		return m.Key == securityKey && !v.set.Security || m.Key == requestsKey && !v.set.Requests || m.Key == handoversKey && !v.set.Handovers || m.Section == ownerOnly && !v.access.Owner || m.Section != "" && m.Section != ownerOnly && !v.access.Can(m.Section)
+		return m.Key == securityKey && !v.set.Security || m.Key == historyKey && !v.set.History || m.Key == requestsKey && !v.set.Requests || m.Key == handoversKey && !v.set.Handovers || m.Section == ownerOnly && !v.access.Owner || m.Section != "" && m.Section != ownerOnly && !v.access.Can(m.Section)
 	})
 }
 

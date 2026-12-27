@@ -289,6 +289,7 @@ func (s *Server) accept(w http.ResponseWriter, r *http.Request, set tenant.Setti
 		s.refuseInvite(w, r, set, i, err)
 		return
 	}
+	s.record(r, set, tenant.Event{Customer: i.Customer, Account: acc.ID, Kind: tenant.EventJoin})
 	s.keep(r, sess.id, func(x *session) { x.access = a.ID })
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
@@ -303,6 +304,7 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request, set tenant.Setting
 		s.refuseInvite(w, r, set, i, err)
 		return
 	}
+	s.record(r, set, tenant.Event{Customer: i.Customer, Account: acc.ID, Kind: tenant.EventJoin})
 	s.start(w, r, acc, by, providerSession)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }

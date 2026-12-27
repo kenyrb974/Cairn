@@ -260,6 +260,7 @@ func (s *Server) sendForm(r *http.Request, v *visit, d *extensionData, in sentFo
 		s.Logf("portal: form of an extension: %v", err)
 		return refuse(http.StatusServiceUnavailable, m(errEntries.Error()))
 	}
+	s.record(r, v.set, tenant.Event{ID: e.ID, Customer: e.Customer, Account: v.access.Account, API: in.by != "", Kind: tenant.EventForm, About: d.Page.LabelIn(e.Lang), State: e.State})
 	return e, 0
 }
 

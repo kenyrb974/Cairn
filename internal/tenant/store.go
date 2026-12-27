@@ -83,6 +83,12 @@ type Store interface {
 	// extension may have done its work.
 	InterruptEntries(ctx context.Context, actions bool, now time.Time) error
 
+	// The history, see Event. EndEntry and InterruptEntries also write there
+	// how an action ended.
+	AddClientEvent(ctx context.Context, e Event) error
+	ClientEvents(ctx context.Context, customer string) ([]Event, error) // newest first, MaxEvents
+	ForgetClientEvents(ctx context.Context) error                       // all of them
+
 	CreateClientInvite(ctx context.Context, i Invite) error
 	ClientInviteByHash(ctx context.Context, hash string) (Invite, error)
 	InvitesToCustomer(ctx context.Context, customer string) ([]Invite, error)

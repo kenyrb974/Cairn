@@ -119,9 +119,11 @@ func (s *Server) newRequest(r *http.Request, v *visit) error {
 		s.Logf("portal: request: %v", err)
 		return errors.New("Les demandes ne sont pas disponibles pour le moment : contactez-nous")
 	}
-	return s.audited(r, v.acc.ID, "client.request", v.access.Customer, "demande "+q.ID, func(ctx context.Context) error {
+	err = s.audited(r, v.acc.ID, "client.request", v.access.Customer, "demande "+q.ID, func(ctx context.Context) error {
 		return tenant.SendRequest(ctx, s.Store, q, s.Now())
 	})
+	s.did(r, v, err, tenant.EventRequest, q.Name)
+	return err
 }
 
 func (s *Server) requestCancel(w http.ResponseWriter, r *http.Request, v *visit) {
@@ -138,6 +140,7 @@ func (s *Server) requestCancel(w http.ResponseWriter, r *http.Request, v *visit)
 			}
 			return err
 		})
+		s.did(r, v, err, tenant.EventRequestEnd, q.Name)
 	}
 	s.after(w, r, v, "/demandes", m("Demande annulée."), err)
 }
