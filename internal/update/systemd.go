@@ -12,7 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -49,14 +49,14 @@ func parseUnit(name, show string) (*Unit, error) {
 		case "Environment":
 			u.Env = v
 		case "EnvironmentFiles":
-			path, options, _ := strings.Cut(v, " (")
-			if path == "" {
+			file, options, _ := strings.Cut(v, " (")
+			if file == "" {
 				continue
 			}
 			if strings.Contains(options, "ignore_errors=yes") {
-				path = "-" + path
+				file = "-" + file
 			}
-			u.EnvFiles = append(u.EnvFiles, path)
+			u.EnvFiles = append(u.EnvFiles, file)
 		case "ExecStart":
 			_, rest, ok := strings.Cut(v, "argv[]=")
 			if !ok {
@@ -70,7 +70,7 @@ func parseUnit(name, show string) (*Unit, error) {
 			u.Program, u.Args = f[0], f[1:]
 		}
 	}
-	if !filepath.IsAbs(u.Program) {
+	if !path.IsAbs(u.Program) {
 		return nil, fmt.Errorf("service %s : programme introuvable dans ExecStart", name)
 	}
 	return u, nil
@@ -232,8 +232,8 @@ func (u *Unit) address() (string, *tls.Config, error) {
 	if file == "" {
 		return "http://" + at, nil, nil
 	}
-	if !filepath.IsAbs(file) {
-		file = filepath.Join(u.WorkDir, file)
+	if !path.IsAbs(file) {
+		file = path.Join(u.WorkDir, file)
 	}
 	raw, err := os.ReadFile(file)
 	if err != nil {

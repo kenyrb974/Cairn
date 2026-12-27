@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -157,7 +158,7 @@ func (u *Updater) backup(ctx context.Context, unit *Unit, actor string) (string,
 	if name == nil || dir == nil {
 		return "", fmt.Errorf("sauvegarde : réponse inattendue, rien n'a été changé : %q", out.String())
 	}
-	return filepath.Join(dir[1], name[1]), nil
+	return path.Join(dir[1], name[1]), nil // of the service: always Linux
 }
 
 // services are the ones to stop, the portal first.
