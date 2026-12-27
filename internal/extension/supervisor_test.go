@@ -358,7 +358,7 @@ func TestPermissionsAreEnforced(t *testing.T) {
 	}
 	for _, call := range []string{
 		`inventory.list {"kind":"customers"}`, `inventory.list {"kind":"services"}`, `inventory.list {"kind":"domains"}`,
-		`sources.list {}`, `issues.list {}`, `alerts.publish {"title":"x"}`, `actions.propose {"action":"server.restart","target":"pterodactyl:eu:1","reason":"x"}`, `actions.list {}`, `network.fetch {"url":"https://example.org/"}`,
+		`sources.list {}`, `issues.list {}`, `transfers.list {}`, `alerts.publish {"title":"x"}`, `actions.propose {"action":"server.restart","target":"pterodactyl:eu:1","reason":"x"}`, `actions.list {}`, `network.fetch {"url":"https://example.org/"}`,
 	} {
 		if got := b.ask(probeID, "call", call); !strings.Contains(got, "-32002") {
 			t.Errorf("%s: %s", call, got)
@@ -380,6 +380,34 @@ func TestPermissionsAreEnforced(t *testing.T) {
 	}
 	if _, err := b.sup.Page(t.Context(), probeID, protocol.PageParams{Path: "bad"}); err == nil {
 		t.Error("unknown block accepted")
+	}
+}
+
+// Each part of a transfer needs the permission that shows it elsewhere.
+func TestTransfersAreRead(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	for _, c := range []struct {
+		perms      []string
+		want, hide []string
+	}{
+		{nil, []string{`"state":"copying"`, `"remaining":540`, `"state":"waiting"`}, []string{"pterodactyl:", "clientxcms:"}},
+		{[]string{PermInfra}, []string{"pterodactyl:panel:11"}, []string{"clientxcms:"}},
+		{[]string{PermCustomers}, []string{"clientxcms:facturation:101", "clientxcms:facturation:2"}, []string{"pterodactyl:"}},
+	} {
+		b := newBench(t, fast)
+		b.running("", perms(append(c.perms, PermTransfers)...))
+		got := b.ask(probeID, "call", "transfers.list {}")
+		for _, x := range c.want {
+			if !strings.Contains(got, x) {
+				t.Errorf("%v: no %s in %s", c.perms, x, got)
+			}
+		}
+		for _, x := range c.hide {
+			if strings.Contains(got, x) {
+				t.Errorf("%v: %s in %s", c.perms, x, got)
+			}
+		}
 	}
 }
 

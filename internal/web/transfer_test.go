@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +23,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
 	"github.com/kenyrb974/cairn/internal/turn"
+	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
 // movePanel keeps the files of its servers in memory.
@@ -227,6 +229,24 @@ func TestTransfer(t *testing.T) {
 		t.Fatalf("%d %s", res.StatusCode, page)
 	}
 	wait(page)
+	told := func(state, step string) protocol.Transfer {
+		t.Helper()
+		got, err := s.tellTransfers(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		x := got.Transfers[0]
+		if x.State != state || x.Step != step || x.Server != to.Ref.String() || x.External {
+			t.Errorf("told %+v, want %s %q", x, state, step)
+		}
+		if raw, _ := json.Marshal(got); strings.Contains(string(raw), "node down") || strings.Contains(string(raw), "ops") || strings.Contains(string(raw), from.Ref.String()) {
+			t.Errorf("told too much: %s", raw)
+		}
+		return x
+	}
+	if x := told(protocol.TransferStopped, "copy"); x.StepAt != 4 || x.StepsOf != 5 {
+		t.Errorf("%+v", x)
+	}
 	_, body := ops.get(page)
 	if !strings.Contains(body, "node down") || strings.Contains(body, "/garder") || !strings.Contains(body, "/revenir") {
 		t.Error("the page of a failed copy")
@@ -239,6 +259,9 @@ func TestTransfer(t *testing.T) {
 	wait(page)
 	if _, body = ops.get(page); !strings.Contains(body, "À valider") || !strings.Contains(body, "2 fichier(s) identique(s), 1 autre(s)") {
 		t.Error("not ready after resuming")
+	}
+	if x := told(protocol.TransferReady, ""); x.Report == nil || !x.Report.Checked || x.Report.Files != 2 {
+		t.Errorf("%+v", x.Report)
 	}
 	if !maps.Equal(p.files[to.Ref.ID], merged) || !maps.Equal(p.files[from.Ref.ID], source) {
 		t.Errorf("files: %v", p.files)
@@ -257,6 +280,7 @@ func TestTransfer(t *testing.T) {
 	if !maps.Equal(p.files[to.Ref.ID], before) || len(p.snaps) != 1 {
 		t.Errorf("not as before: %v, %d snapshots", p.files[to.Ref.ID], len(p.snaps))
 	}
+	told(protocol.TransferReturned, "")
 	if x, _ := st.Transfers(t.Context(), 1); x[0].State != store.TransferReturned {
 		t.Errorf("%+v", x[0])
 	}
@@ -266,6 +290,7 @@ func TestTransfer(t *testing.T) {
 	page = res.Header.Get("Location")
 	wait(page)
 	ops.post(page, page+"/garder", url.Values{})
+	told(protocol.TransferKept, "")
 	if x, _ := st.Transfers(t.Context(), 1); x[0].State != store.TransferAccepted || x[0].DecidedBy != "ops" || x[0].Copy != "" {
 		t.Errorf("%+v", x[0])
 	}

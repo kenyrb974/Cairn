@@ -541,6 +541,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   l'état avant et le relit après. Même droit que créer une sauvegarde, car c'est la même place qui est prise. Écarté : une action proposée par une
   extension, car le client le fait déjà lui-même, sans approbation. La page d'une extension reçoit la liste des sauvegardes de son client, sans le lieu de
   stockage ; le programme principal ne voit le serveur d'un service qu'avec les deux permissions, clients et infrastructure.
+- **D137. Une extension lit les transferts** (27/12/2026) : complète D54. Lecture seule, avec sa permission (`transfers:read`) et le droit de console « infrastructure ». La console prépare une forme réduite, sans adresse extérieure, message de panel ni nom de l'équipe : ces textes sont écrits pour l'équipe, et une extension peut les montrer à un client.
+  Le programme lancé pour un client n'y a pas droit : c'est le programme principal qui choisit ce qu'il lui donne. Écartés : lancer ou garder un transfert depuis une extension, dont la confirmation reste sur la page de Cairn, et un événement à chaque pas, qui remplirait la file pour une valeur déjà fausse à l'arrivée.
 
 Notes techniques sur les adaptateurs :
 

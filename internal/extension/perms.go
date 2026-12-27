@@ -21,6 +21,7 @@ const (
 	PermNetwork   = "inventory:network"
 	PermSources   = "sources:read"
 	PermIssues    = "issues:read"
+	PermTransfers = "transfers:read"
 	PermEvents    = "events:subscribe"
 	PermAlerts    = "alerts:publish"
 	PermTasks     = "tasks:schedule"
@@ -79,6 +80,7 @@ var permInfos = []PermInfo{
 	{PermFiles, "Lire les fichiers des serveurs qu'elle ajoute, et y écrire ceux d'un autre serveur, quand ton équipe lance une copie, un import ou un export", true},
 	{PermSources, "Voir l'état des systèmes connectés, sans leurs jetons", false},
 	{PermIssues, "Voir les anomalies", false},
+	{PermTransfers, "Voir où en sont les transferts de serveurs et les demandes des clients, sans adresse, clé ni message d'erreur", false},
 	{PermEvents, "Être prévenue de ce qui change, dans les domaines qu'elle peut voir", false},
 	{PermPublish, "Prévenir d'autres extensions. Seules celles qui peuvent lire au moins les mêmes choses qu'elle reçoivent ses messages", false},
 	{PermWebhook, "Recevoir des messages d'autres logiciels, à une adresse secrète que tu crées", true},
@@ -102,7 +104,7 @@ var permInfos = []PermInfo{
 // extension that reads an area. Without it, the page would leak the area.
 var consolePerms = map[string]string{
 	PermInfra: store.PermInfra, PermCustomers: store.PermCustomers, PermNetwork: store.PermNetwork,
-	PermSources: store.PermSources, PermIssues: store.PermIssues,
+	PermSources: store.PermSources, PermIssues: store.PermIssues, PermTransfers: store.PermInfra,
 }
 
 // ConsolePerms lists the console permissions needed to see what an

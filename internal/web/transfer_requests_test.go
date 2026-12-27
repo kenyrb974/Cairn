@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/internal/transfer"
+	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
 func TestCustomerRequests(t *testing.T) {
@@ -75,6 +77,16 @@ func TestCustomerRequests(t *testing.T) {
 	page := start("one")
 	if q, _ := st.ClientRequest(ctx, "one"); q.State != tenant.RequestAccepted || q.Access != "" || opened.Key != "k3y" || !strings.Contains(opened.Address, "panel.example.net") {
 		t.Errorf("%+v, %+v", q, opened)
+	}
+	told, err := s.tellTransfers(ctx)
+	if err != nil || len(told.Transfers) != 1 || len(told.Requests) != 1 {
+		t.Fatalf("%+v, %v", told, err)
+	}
+	if x, q := told.Transfers[0], told.Requests[0]; x.Request != "one" || !x.External || x.State != protocol.TransferReady || q.ID != "one" || q.State != tenant.RequestAccepted || q.Service != "clientxcms:main:1" || q.Customer != "clientxcms:main:1" {
+		t.Errorf("%+v", told)
+	}
+	if raw, _ := json.Marshal(told); strings.Contains(string(raw), "example.net") || strings.Contains(string(raw), "k3y") || strings.Contains(string(raw), "vite") {
+		t.Errorf("told too much: %s", raw)
 	}
 	ops.post(page, page+"/garder", url.Values{})
 	if q, _ := st.ClientRequest(ctx, "one"); q.State != tenant.RequestDone {

@@ -45,6 +45,7 @@ var methodPerm = map[string]string{
 	protocol.MethodNotify:        PermNotify,
 	protocol.MethodProbe:         PermProbe,
 	protocol.MethodProposals:     PermPropose,
+	protocol.MethodTransfers:     PermTransfers,
 	protocol.MethodJobStart:      PermJobs,
 	protocol.MethodJobList:       PermJobs,
 	protocol.MethodJobCancel:     PermJobs,
@@ -146,6 +147,8 @@ func (ses *session) handle(ctx context.Context, m *protocol.Message) (any, *prot
 		return ses.propose(ctx, p)
 	case protocol.MethodProposals:
 		return ses.proposals(ctx)
+	case protocol.MethodTransfers:
+		return ses.transfers(ctx)
 	case protocol.MethodJobStart:
 		var p protocol.JobStartParams
 		if err := decode(&p); err != nil {
@@ -178,6 +181,32 @@ func (ses *session) handle(ctx context.Context, m *protocol.Message) (any, *prot
 		return nil, err
 	}
 	return ses.store(ctx, m.Method, p)
+}
+
+// transfers hides what the extension may not read elsewhere either.
+func (ses *session) transfers(ctx context.Context) (any, *protocol.Error) {
+	out := protocol.Transfers{}
+	if f := ses.r.s.Transfers; f != nil {
+		var err error
+		if out, err = f(ctx); err != nil {
+			return nil, ses.unavailable(err)
+		}
+	}
+	out.Transfers, out.Requests = append([]protocol.Transfer{}, out.Transfers...), append([]protocol.TransferRequest{}, out.Requests...)
+	for i := range out.Transfers {
+		if !ses.can(PermInfra) {
+			out.Transfers[i].Server = ""
+		}
+		if !ses.can(PermCustomers) {
+			out.Transfers[i].Service = ""
+		}
+	}
+	for i := range out.Requests {
+		if !ses.can(PermCustomers) {
+			out.Requests[i].Customer, out.Requests[i].Service = "", ""
+		}
+	}
+	return out, nil
 }
 
 func (ses *session) unavailable(err error) *protocol.Error {
