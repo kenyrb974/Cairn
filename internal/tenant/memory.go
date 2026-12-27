@@ -238,6 +238,28 @@ func (m *MemoryStore) ClientsToMail(context.Context) ([]Account, error) {
 	return filter(m.accounts, func(a Account) bool { return len(a.MailKinds) > 0 }), nil
 }
 
+func (m *MemoryStore) SaveClientDevice(_ context.Context, id string, d PushDevice) error {
+	return m.changeAccount(id, func(a *Account) { a.Devices = AddDevice(a.Devices, d) })
+}
+
+func (m *MemoryStore) RemoveClientDevice(_ context.Context, id, device string) error {
+	return m.changeAccount(id, func(a *Account) { a.Devices = filter(a.Devices, func(d PushDevice) bool { return d.ID != device }) })
+}
+
+func (m *MemoryStore) SetClientPushOff(_ context.Context, id string, kinds []string) error {
+	return m.changeAccount(id, func(a *Account) { a.PushOff = slices.Clone(kinds) })
+}
+
+func (m *MemoryStore) SetClientPushed(_ context.Context, id string, keys []string) error {
+	return m.changeAccount(id, func(a *Account) { a.PushedKeys = slices.Clone(keys) })
+}
+
+func (m *MemoryStore) ClientsToPush(context.Context) ([]Account, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return filter(m.accounts, func(a Account) bool { return len(a.Devices) > 0 }), nil
+}
+
 func (m *MemoryStore) CreateClientAccess(_ context.Context, a Access) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

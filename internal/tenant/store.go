@@ -50,6 +50,13 @@ type Store interface {
 	// ClientsToAlert are those with UsageAlerts, or an alarm to close.
 	ClientsToAlert(ctx context.Context) ([]Account, error)
 	ClientsToMail(ctx context.Context) ([]Account, error) // those with MailKinds
+	// SaveClientDevice adds a device, or replaces the one with its id or its
+	// address. MaxDevices are kept.
+	SaveClientDevice(ctx context.Context, id string, d PushDevice) error
+	RemoveClientDevice(ctx context.Context, id, device string) error
+	SetClientPushOff(ctx context.Context, id string, kinds []string) error
+	SetClientPushed(ctx context.Context, id string, keys []string) error
+	ClientsToPush(ctx context.Context) ([]Account, error) // those with Devices
 
 	CreateClientAccess(ctx context.Context, a Access) error
 	ClientAccess(ctx context.Context, id string) (Access, error)

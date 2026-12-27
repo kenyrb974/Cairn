@@ -4,7 +4,7 @@
 <title>{{if .Literal}}{{.Title}}{{else}}{{t .Title}}{{end}} · {{.Brand}}</title>
 {{template "head" .}}
 </head>
-<body>
+<body{{if .App}} data-unread="{{.Unread}}"{{end}}>
 <a class="skip" href="#contenu">{{t "Aller au contenu"}}</a>
 <div class="app portal">
   <aside class="sidebar">
@@ -56,5 +56,6 @@
     <footer class="footer">{{with .View}}{{t "Informations relevées le"}} <time datetime="{{iso .At}}">{{datetime .At}}</time>{{end}}{{if and .View .Support}} · {{end}}{{template "support" .Support}}</footer>
   </div>
 </div>
-</body>
+{{with .App}}<script src="{{.Script}}" defer></script>
+{{end}}</body>
 </html>

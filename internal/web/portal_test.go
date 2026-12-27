@@ -45,6 +45,48 @@ func TestPortalSecondFactorRequired(t *testing.T) {
 	}
 }
 
+// The console makes the key of the notifications, once, and again only when
+// it can no longer be read.
+func TestPortalApp(t *testing.T) {
+	s, st, _, h := liveServer(t)
+	s.PortalBox = &secret.Box{Path: filepath.Join(t.TempDir(), "portal.key")}
+	set := func() tenant.Settings {
+		t.Helper()
+		v, err := st.PortalSettings(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	b := &browser{t: t, h: h}
+	b.login("keny", testPassword)
+	if _, body := b.post(portalSet, portalSet, url.Values{"title": {"T"}, "app": {"1"}}); !strings.Contains(body, "adresse publique") || set().App {
+		t.Error("accepted without a public address")
+	}
+	form := url.Values{"title": {"T"}, "app": {"1"}, "public_url": {"https://clients.example.com"}}
+	b.post(portalSet, portalSet, form)
+	first := set()
+	if !first.App || first.PushKey == nil {
+		t.Fatalf("%+v", first)
+	}
+	if _, err := first.PushKey.Open(s.PortalBox); err != nil {
+		t.Fatal(err)
+	}
+	b.post(portalSet, portalSet, url.Values{"title": {"T"}, "public_url": {"https://clients.example.com"}})
+	if off := set(); off.App || off.PushKey == nil || *off.PushKey != *first.PushKey {
+		t.Errorf("off: %+v", off)
+	}
+	b.post(portalSet, portalSet, form)
+	if on := set(); !on.App || *on.PushKey != *first.PushKey {
+		t.Error("the key changed: every customer would have to start again")
+	}
+	s.PortalBox = &secret.Box{Path: filepath.Join(t.TempDir(), "other.key")}
+	b.post(portalSet, portalSet, form)
+	if on := set(); *on.PushKey == *first.PushKey {
+		t.Error("a key nobody can open was kept")
+	}
+}
+
 func TestPortalSettings(t *testing.T) {
 	s, st, _, h := liveServer(t)
 	s.PortalBox = &secret.Box{Env: strings.Repeat("p", 40)}

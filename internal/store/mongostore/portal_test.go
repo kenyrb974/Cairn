@@ -20,6 +20,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/metrics"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tenant"
+	"github.com/kenyrb974/cairn/internal/webpush"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
@@ -134,6 +135,39 @@ func TestPortalStore(t *testing.T) {
 	check("alarms", s.SetClientAlarms(ctx, acc.ID, nil))
 	if l, err := s.ClientsToAlert(ctx); err != nil || len(l) != 0 {
 		t.Errorf("to alert, after: %+v, %v", l, err)
+	}
+	phone := tenant.PushDevice{ID: "d1", Subscription: webpush.Subscription{Endpoint: "https://web.push.apple.com/1", P256dh: "p", Auth: "a"}, Key: "k", Name: "iPhone", Lang: "fr", Stamp: "s", Since: now, Proven: now}
+	check("device", s.SaveClientDevice(ctx, acc.ID, phone))
+	moved := phone
+	moved.Endpoint = "https://web.push.apple.com/2"
+	check("device moved", s.SaveClientDevice(ctx, acc.ID, moved))
+	again := moved
+	again.ID = "d2"
+	check("same endpoint", s.SaveClientDevice(ctx, acc.ID, again))
+	check("push off", s.SetClientPushOff(ctx, acc.ID, []string{tenant.MailNews}))
+	check("pushed", s.SetClientPushed(ctx, acc.ID, []string{"n1"}))
+	if l, err := s.ClientsToPush(ctx); err != nil || len(l) != 1 {
+		t.Errorf("to push: %+v, %v", l, err)
+	} else {
+		same("devices", l[0].Devices, []tenant.PushDevice{again})
+		same("push off", l[0].PushOff, []string{tenant.MailNews})
+		same("pushed", l[0].PushedKeys, []string{"n1"})
+	}
+	for i := range tenant.MaxDevices {
+		more := phone
+		more.ID, more.Endpoint = fmt.Sprint("m", i), fmt.Sprint("https://web.push.apple.com/m", i)
+		check("one more device", s.SaveClientDevice(ctx, acc.ID, more))
+	}
+	if a, err := s.ClientByID(ctx, acc.ID); err != nil || len(a.Devices) != tenant.MaxDevices || a.Devices[0].ID != "m0" {
+		t.Errorf("devices kept: %+v, %v", a.Devices, err)
+	}
+	for i := range tenant.MaxDevices {
+		check("remove device", s.RemoveClientDevice(ctx, acc.ID, fmt.Sprint("m", i)))
+	}
+	check("push off", s.SetClientPushOff(ctx, acc.ID, nil))
+	check("pushed", s.SetClientPushed(ctx, acc.ID, nil))
+	if l, err := s.ClientsToPush(ctx); err != nil || len(l) != 0 {
+		t.Errorf("to push, after: %+v, %v", l, err)
 	}
 	check("2fa", s.SetClientTOTP(ctx, acc.ID, "v1:x", &now, []string{"r1", "r2"}))
 	for n, c := range []struct {

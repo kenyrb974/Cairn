@@ -557,7 +557,7 @@ func (s *Server) showAccount(w http.ResponseWriter, r *http.Request, code int, v
 	}
 	if s.mails(v.set) {
 		for _, k := range tenant.MailKinds {
-			if k == tenant.MailSecurity && !v.set.Security || k == tenant.MailUsage && !v.set.UsageAlerts || k == tenant.MailIncidents && !v.set.Incidents {
+			if !v.set.Offered(k) {
 				continue
 			}
 			d.Mails = append(d.Mails, mailRow{k, mailLabels[k], slices.Contains(v.acc.MailKinds, k)})

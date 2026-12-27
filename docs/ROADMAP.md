@@ -85,6 +85,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 - Fait : tickets ClientXCMS listés au titulaire, avec un lien pour répondre (D104). Relancer `deploy/mongo-portal.js` avant de l'activer. Essayé avec un faux ClientXCMS seulement.
 - Fait : connexion externe des clients qui suit le fournisseur : nom et adresse, groupe demandé, nouvelle vérification après quelques heures (D105). Essayé sur un vrai Keycloak ; Microsoft et Google : jamais essayés.
 - Fait : sauvegarde gardée sur S3 ou dans un dossier, remise sur un serveur par l'équipe ou à la demande d'un client (D106). Essayé avec un stockage Garage, un dossier et un vrai Pterodactyl jetable. Google Drive et archives chiffrées : pas pris en charge.
+- Fait : espace client installable sur iPhone et Android, avec notifications (D109). Chiffrement vérifié avec l'exemple de la RFC 8291, pages et affichage d'une notification essayés dans Chromium avec un faux service d'envoi ; jamais essayé sur un vrai téléphone, ni avec les services d'Apple, Google, Mozilla et Microsoft.
 - Fait : conditions pour céder un service, et vérifications montrées à l'équipe avant de l'appliquer.
 - Fait avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), contrat v1.
 
