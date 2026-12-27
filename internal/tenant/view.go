@@ -228,6 +228,7 @@ type Backups struct {
 
 type Backup struct {
 	ID       string `json:",omitempty"` // "" when only the hoster can use it
+	Stored   string `json:",omitempty"` // public identifier of one kept elsewhere, that the hoster can put back
 	Name     string
 	At       time.Time
 	Size     int64
@@ -238,6 +239,15 @@ type Backup struct {
 // Backup finds one the customer may restore or download.
 func (s Service) Backup(id string) (Backup, bool) {
 	i := slices.IndexFunc(s.Backups.List, func(b Backup) bool { return id != "" && b.ID == id })
+	if i < 0 {
+		return Backup{}, false
+	}
+	return s.Backups.List[i], true
+}
+
+// StoredBackup finds one the customer may ask to put back.
+func (s Service) StoredBackup(id string) (Backup, bool) {
+	i := slices.IndexFunc(s.Backups.List, func(b Backup) bool { return id != "" && b.Stored == id })
 	if i < 0 {
 		return Backup{}, false
 	}
@@ -402,6 +412,8 @@ func (src *source) service(s core.Service) (out Service, maxAge time.Duration) {
 		own := b.Ref.System == srv.Ref.System+"-backups" || srv.Ref.System == core.SystemExtension && b.Ref.System == srv.Ref.System && b.Ref.Instance == srv.Ref.Instance+core.ExtensionBackups
 		if own && !show.Failed() && b.Status == core.BackupOK {
 			show.ID = BackupID(b.Ref)
+		} else if b.Stored() {
+			show.Stored = BackupID(b.Ref)
 		}
 		out.Backups.List = append(out.Backups.List, show)
 	}

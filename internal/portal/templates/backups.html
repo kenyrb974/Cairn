@@ -11,7 +11,7 @@
   {{if .List}}
   <div class="table-wrap"><table class="table table-cards">
   <thead><tr><th>{{t "Date"}}</th><th>{{t "Nom"}}</th><th>{{t "Résultat"}}</th><th class="num">{{t "Taille"}}</th></tr></thead>
-  <tbody>{{range .List}}<tr><td>{{if .Open}}{{$can = true}}<a href="/sauvegardes/{{$s.ID}}/{{.ID}}">{{datetime .At}}</a>{{else}}{{datetime .At}}{{end}}</td><td data-label="{{t "Nom"}}">{{.Name}}</td>
+  <tbody>{{range .List}}<tr><td>{{if .Open}}{{$can = true}}<a href="/sauvegardes/{{$s.ID}}/{{.Page}}">{{datetime .At}}</a>{{else}}{{datetime .At}}{{end}}</td><td data-label="{{t "Nom"}}">{{.Name}}</td>
   <td data-label="{{t "Résultat"}}">{{template "backupState" .Backup}}</td>
   <td data-label="{{t "Taille"}}" class="num">{{if .Size}}{{size .Size}}{{end}}</td></tr>{{end}}</tbody></table></div>
   {{if .More}}<p class="card-foot muted">{{t "Les plus récentes seulement."}}</p>{{end}}

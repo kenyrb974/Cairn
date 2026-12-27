@@ -1,12 +1,14 @@
 // Package localdir lists backup files in a local or mounted folder: a
 // network share, an SFTP or rclone mount (Google Drive, OneDrive, Dropbox,
-// SFTP...), an NFS export. Read-only: files are listed, never opened.
+// SFTP...), an NFS export. Read-only: a file is only opened to put a server
+// back from it.
 package localdir
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -99,4 +101,45 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 		return nil, fmt.Errorf("folder %s: more than %d files, point path at the backup folder itself", a.root, MaxFiles)
 	}
 	return p, nil
+}
+
+// OpenBackup never leaves the folder, even by a link.
+func (a *Adapter) OpenBackup(_ context.Context, id string, from, to int64) (core.BackupPart, error) {
+	var none core.BackupPart
+	root, err := os.OpenRoot(a.root)
+	if err != nil {
+		return none, err
+	}
+	defer root.Close()
+	// A pipe would wait for ever once opened.
+	st, err := root.Lstat(filepath.FromSlash(id))
+	if errors.Is(err, fs.ErrNotExist) {
+		return none, core.ErrBackupGone
+	}
+	if err == nil && !st.Mode().IsRegular() {
+		err = fmt.Errorf("%s: not a plain file", id)
+	}
+	if err != nil {
+		return none, err
+	}
+	f, err := root.Open(filepath.FromSlash(id))
+	if err != nil {
+		return none, err
+	}
+	st, err = f.Stat()
+	if err == nil {
+		_, err = f.Seek(from, io.SeekStart)
+	}
+	if err != nil {
+		f.Close()
+		return none, err
+	}
+	var r io.Reader = f
+	if to > 0 {
+		r = io.LimitReader(f, to-from)
+	}
+	return core.BackupPart{Body: struct {
+		io.Reader
+		io.Closer
+	}{r, f}, Size: st.Size(), Mark: fmt.Sprintf("%d %d", st.Size(), st.ModTime().UnixNano())}, nil
 }

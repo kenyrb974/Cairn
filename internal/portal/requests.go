@@ -37,6 +37,7 @@ type requestRow struct {
 
 type requestsData struct {
 	List     []requestRow
+	Import   bool             // the form
 	Services []tenant.Service // those with a server
 	Chosen   string
 	Note     string
@@ -48,7 +49,7 @@ func (s *Server) requests(w http.ResponseWriter, r *http.Request, v *visit) {
 }
 
 func (s *Server) showRequests(w http.ResponseWriter, r *http.Request, code int, v *visit, problem error) {
-	if !v.set.Requests {
+	if !v.set.Requests && !v.set.BackupRequests {
 		s.after(w, r, v, "", msg{}, store.ErrNotFound)
 		return
 	}
@@ -57,7 +58,7 @@ func (s *Server) showRequests(w http.ResponseWriter, r *http.Request, code int, 
 		s.fail(w, r, v.set, err)
 		return
 	}
-	d := requestsData{Chosen: r.FormValue("service"), Note: r.PostFormValue("note")}
+	d := requestsData{Import: v.set.Requests, Chosen: r.FormValue("service"), Note: r.PostFormValue("note")}
 	if problem != nil {
 		d.Error = m(problem.Error())
 	}
@@ -71,7 +72,11 @@ func (s *Server) showRequests(w http.ResponseWriter, r *http.Request, code int, 
 			d.Services = append(d.Services, sv)
 		}
 	}
-	s.render(w, r, code, "requests", v, page{Title: "Mes demandes", Desc: "Faire copier un serveur que vous avez ailleurs sur un de vos serveurs ici.", Nav: requestsKey, Data: d})
+	desc := "Faire copier un serveur que vous avez ailleurs sur un de vos serveurs ici."
+	if !d.Import {
+		desc = "Ce que vous avez demandé à notre équipe, et sa réponse."
+	}
+	s.render(w, r, code, "requests", v, page{Title: "Mes demandes", Desc: desc, Nav: requestsKey, Data: d})
 }
 
 func (s *Server) requestSend(w http.ResponseWriter, r *http.Request, v *visit) {
@@ -125,6 +130,51 @@ func (s *Server) newRequest(r *http.Request, v *visit) error {
 	s.did(r, v, err, tenant.EventRequest, q.Name)
 	return err
 }
+
+// backupAsk asks for a backup kept elsewhere to be put back: the staff
+// starts it, or refuses.
+func (s *Server) backupAsk(w http.ResponseWriter, r *http.Request, v *visit) {
+	d := aBackup(v, r)
+	if d == nil || !d.Ask {
+		s.noBackup(w, r, v)
+		return
+	}
+	at := "/sauvegardes/" + d.Service.ID + "/" + d.Backup.Stored
+	note, err := tenant.CleanNote(r.PostFormValue("note"))
+	if err == nil && r.PostFormValue("confirmation") == "" {
+		err = errors.New("Cochez la case pour donner votre accord")
+	}
+	if err == nil {
+		err = s.sameBackup(r.Context(), v, d.Backup.Stored)
+	}
+	if err == nil {
+		refs, _ := v.view.ServiceRefs([]string{d.Service.ID})
+		q := tenant.Request{ID: tenant.NewID(), Customer: v.access.Customer, Service: refs[0], Name: d.Service.Name, Account: v.acc.ID, From: d.Backup.Name, Backup: d.Backup.Stored, Note: note}
+		err = s.audited(r, v.acc.ID, "client.request", v.access.Customer, "sauvegarde, demande "+q.ID, func(ctx context.Context) error {
+			return tenant.SendRequest(ctx, s.Store, q, s.Now())
+		})
+		s.did(r, v, err, tenant.EventRequest, q.Name)
+	}
+	switch {
+	case err == nil:
+		s.redirect(w, r, v, "/demandes", &flash{Tone: "ok", Text: m("Demande envoyée. Notre équipe vous répond ici.")})
+	case !known(err):
+		s.fail(w, r, v.set, err)
+	default:
+		s.redirect(w, r, v, at, &flash{Tone: "bad", Text: m(err.Error())})
+	}
+}
+
+// sameBackup refuses a second request for a backup already asked.
+func (s *Server) sameBackup(ctx context.Context, v *visit, id string) error {
+	list, err := s.Store.RequestsOfCustomer(ctx, v.access.Customer)
+	if err == nil && slices.ContainsFunc(list, func(x tenant.Request) bool { return x.Backup == id && x.Waiting(s.Now()) }) {
+		err = errAsked
+	}
+	return err
+}
+
+var errAsked = errors.New("Vous avez déjà demandé cette sauvegarde : la réponse arrivera dans Mes demandes")
 
 func (s *Server) requestCancel(w http.ResponseWriter, r *http.Request, v *visit) {
 	// Theirs, or it does not exist.

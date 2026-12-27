@@ -428,10 +428,10 @@ var settingsEN = map[string]string{
 	"Aucune machine déclarée dans la configuration des finances.": "No machine declared in the finance configuration.",
 	"Estimations à partir de ton livre de recettes et de la configuration des finances : elles ne remplacent ni la déclaration URSSAF ni l'avis de CFE. Taux 2026 vérifiés sur service-public.fr.": "Estimates from your receipts ledger and the finance configuration: they replace neither the URSSAF return nor the CFE notice. 2026 rates checked on service-public.fr.",
 	"Déclarées dans la configuration des finances, hors inventaire (Plesk, cPanel, DirectAdmin…)":                                                                                                  "Declared in the finance configuration, outside the inventory (Plesk, cPanel, DirectAdmin…)",
-	"Aucun système de sauvegarde n'est branché.":                                           "No backup system is connected.",
-	"Cairn ne fait que lister : il ne crée, ne restaure et ne supprime aucune sauvegarde.": "Cairn only lists: it never creates, restores or deletes a backup.",
-	"Âge maximal toléré de la dernière sauvegarde réussie, réglable pour chaque système":   "Maximum accepted age of the last successful backup, set for each system",
-	". Active la tâche « Relire les systèmes » pour suivre la disponibilité.":              ". Turn on the “Read the systems” task to follow availability.",
+	"Aucun système de sauvegarde n'est branché.":                                                              "No backup system is connected.",
+	"La lecture ne touche à rien : aucune sauvegarde n'est créée, remise ni supprimée sans qu'on le demande.": "Reading touches nothing: no backup is made, put back or deleted unless someone asks.",
+	"Âge maximal toléré de la dernière sauvegarde réussie, réglable pour chaque système":                      "Maximum accepted age of the last successful backup, set for each system",
+	". Active la tâche « Relire les systèmes » pour suivre la disponibilité.":                                 ". Turn on the “Read the systems” task to follow availability.",
 }
 
 var _ = func() bool { maps.Copy(catalogEN, settingsEN); return true }()

@@ -355,6 +355,7 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 	set.PublicURL, set.Support = r.PostFormValue("public_url"), r.PostFormValue("support")
 	set.Theme, set.Mode = r.PostFormValue("theme"), r.PostFormValue("mode")
 	set.Requests, set.Handovers = r.PostFormValue("requests") != "", r.PostFormValue("handovers") != ""
+	set.BackupRequests = r.PostFormValue("backup_requests") != ""
 	set.Restart = r.PostFormValue("restart") != ""
 	set.HandoverPaid = r.PostFormValue("handover_paid") != ""
 	days, daysErr := strconv.Atoi(cmp.Or(strings.TrimSpace(r.PostFormValue("handover_days")), "0"))
@@ -404,6 +405,9 @@ func (s *Server) portalSave(w http.ResponseWriter, r *http.Request) {
 		} else if _, sealErr := s.PortalBox.Seal("", "portal-request"); sealErr != nil {
 			err = sealErr
 		}
+	}
+	if err == nil && set.BackupRequests && !s.canAnswer() {
+		err = errors.New("Demandes de restauration : elles ne sont pas disponibles sur cette installation")
 	}
 	if err == nil && set.SecondFactor {
 		if s.PortalBox == nil {

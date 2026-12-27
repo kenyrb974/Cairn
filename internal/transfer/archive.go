@@ -27,6 +27,8 @@ type Outside struct {
 	Key     string `json:"key,omitempty"`      // client key of the panel, or password
 	Folder  string `json:"folder,omitempty"`   // of the archive, or by SFTP: only what it holds
 	HostKey string `json:"host_key,omitempty"` // of the SFTP server: SHA256:…
+	// Backup is a file that one of our own sources lists, instead of Address.
+	Backup *core.SourceRef `json:"backup,omitempty"`
 }
 
 // PublicTransport only reaches the public Internet, and without a proxy:
@@ -38,110 +40,141 @@ func PublicTransport() http.RoundTripper {
 	return tr
 }
 
-// ErrArchive: what the address gives cannot be used.
-var ErrArchive = errors.New("cette adresse ne donne pas une archive .zip ou .tar.gz")
+// What was named cannot be used.
+var (
+	ErrArchive = errors.New("cette adresse ne donne pas une archive .zip ou .tar.gz")
+	ErrBackup  = errors.New("cette sauvegarde n'est pas une archive .zip ou .tar.gz lisible : elle est peut-être chiffrée")
+)
 
-// webArchive is a .zip or a .tar.gz that a web server gives. Nothing is kept
-// on this machine: it is read again each time.
-type webArchive struct {
-	address string
-	folder  string
-	http    *http.Client
+// keptArchive is a .zip or a .tar.gz kept somewhere. Nothing of it stays on this
+// machine: it is read again each time.
+type keptArchive struct {
+	folder string
+	// open gives the bytes from..to, or everything after from when to is 0.
+	open func(ctx context.Context, from, to int64) (piece, error)
+	// noPieces explains a .zip that cannot be read by pieces.
+	noPieces string
+	unusable error
 }
 
-// NewArchive reads the archive at address. folder: only what it holds, as
-// if it were the whole archive.
+type piece struct {
+	io.ReadCloser
+	size int64  // of the whole file, 0 when nobody says
+	cut  bool   // these are the bytes asked, not the whole file
+	mark string // changes with the file
+}
+
+func newArchive(folder string) *keptArchive {
+	return &keptArchive{folder: strings.Trim(path.Clean("/"+strings.ReplaceAll(folder, `\`, "/")), "/"), unusable: ErrArchive,
+		noPieces: "ce site ne permet pas de lire un .zip par morceaux : donne un .tar.gz, ou dépose l'archive ailleurs"}
+}
+
+// NewArchive reads the archive a web server gives at address. folder: only
+// what it holds, as if it were the whole archive.
 func NewArchive(address, folder string, tr http.RoundTripper) core.Source {
-	return &webArchive{address: address, folder: strings.Trim(path.Clean("/"+strings.ReplaceAll(folder, `\`, "/")), "/"), http: &http.Client{Transport: tr, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	a := newArchive(folder)
+	a.open = webFile(address, &http.Client{Transport: tr, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) > 5 || req.URL.Scheme != "https" && via[0].URL.Scheme == "https" {
 			return errors.New("redirection refusée")
 		}
 		return nil
-	}}}
+	}})
+	return a
 }
 
-// get asks for the bytes from..to, or for everything when to is 0. The
-// address may hold a token: it must not reach an error.
-func (a *webArchive) get(ctx context.Context, from, to int64) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.address, nil)
-	if err != nil {
-		return nil, errors.New("adresse de l'archive invalide")
+// NewBackup reads an archive that one of our own sources keeps.
+func NewBackup(from core.BackupReader, id, folder string) core.Source {
+	a := newArchive(folder)
+	a.unusable = ErrBackup
+	a.open = func(ctx context.Context, from64, to int64) (piece, error) {
+		p, err := from.OpenBackup(ctx, id, from64, to)
+		return piece{ReadCloser: p.Body, size: p.Size, cut: true, mark: p.Mark}, err
 	}
-	req.Header.Set("Accept-Encoding", "identity")
-	if to > 0 {
-		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", from, to-1))
-	}
-	resp, err := a.http.Do(req)
-	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
+	return a
+}
+
+// webFile: the address may hold a token, it must not reach an error.
+func webFile(address string, client *http.Client) func(ctx context.Context, from, to int64) (piece, error) {
+	return func(ctx context.Context, from, to int64) (piece, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+		if err != nil {
+			return piece{}, errors.New("adresse de l'archive invalide")
 		}
-		return nil, fmt.Errorf("archive, %s : %w", req.URL.Host, err)
+		req.Header.Set("Accept-Encoding", "identity")
+		if to > 0 {
+			req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", from, to-1))
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			var ue *url.Error
+			if errors.As(err, &ue) {
+				err = ue.Err
+			}
+			return piece{}, fmt.Errorf("archive, %s : %w", req.URL.Host, err)
+		}
+		if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
+			resp.Body.Close()
+			return piece{}, fmt.Errorf("l'adresse de l'archive répond « HTTP %d » : le lien a peut-être expiré", resp.StatusCode)
+		}
+		p := piece{ReadCloser: resp.Body, size: max(resp.ContentLength, 0)}
+		if resp.StatusCode == http.StatusPartialContent {
+			got, total, _ := strings.Cut(resp.Header.Get("Content-Range"), "/")
+			p.cut = strings.HasPrefix(got, fmt.Sprintf("bytes %d-", from))
+			p.size, _ = strconv.ParseInt(total, 10, 64)
+		}
+		p.mark = fmt.Sprintf("%d %s %s", p.size, resp.Header.Get("Etag"), resp.Header.Get("Last-Modified"))
+		return p, nil
 	}
-	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
-		resp.Body.Close()
-		return nil, fmt.Errorf("l'adresse de l'archive répond « HTTP %d » : le lien a peut-être expiré", resp.StatusCode)
-	}
-	return resp, nil
 }
 
 type archiveInfo struct {
-	zip    bool
-	size   int64 // 0 when the server does not say
-	ranges bool
-	mark   string // changes with the file
+	zip  bool
+	size int64
+	mark string
 }
 
-func (a *webArchive) info(ctx context.Context) (archiveInfo, error) {
+func (a *keptArchive) info(ctx context.Context) (archiveInfo, error) {
 	var i archiveInfo
-	resp, err := a.get(ctx, 0, 4)
+	p, err := a.open(ctx, 0, 4)
 	if err != nil {
 		return i, err
 	}
-	defer resp.Body.Close()
+	defer p.Close()
 	magic := make([]byte, 4)
-	if _, err := io.ReadFull(resp.Body, magic); err != nil {
-		return i, ErrArchive
+	if _, err := io.ReadFull(p, magic); err != nil {
+		return i, a.unusable
 	}
 	switch {
 	case bytes.HasPrefix(magic, []byte("PK\x03\x04")):
 		i.zip = true
 	case !bytes.HasPrefix(magic, []byte{0x1f, 0x8b}):
-		return i, ErrArchive
+		return i, a.unusable
 	}
-	if i.ranges = resp.StatusCode == http.StatusPartialContent; i.ranges {
-		_, total, _ := strings.Cut(resp.Header.Get("Content-Range"), "/")
-		i.size, _ = strconv.ParseInt(total, 10, 64)
-	} else {
-		i.size = max(resp.ContentLength, 0)
+	if i.size, i.mark = p.size, p.mark; i.zip && (!p.cut || i.size <= 0) {
+		return i, errors.New(a.noPieces)
 	}
-	if i.zip && (!i.ranges || i.size <= 0) {
-		return i, errors.New("ce site ne permet pas de lire un .zip par morceaux : donne un .tar.gz, ou dépose l'archive ailleurs")
-	}
-	i.mark = fmt.Sprintf("%d %s %s", i.size, resp.Header.Get("Etag"), resp.Header.Get("Last-Modified"))
 	return i, nil
 }
 
-func (a *webArchive) State(ctx context.Context) (core.PlaceState, error) {
+func (a *keptArchive) State(ctx context.Context) (core.PlaceState, error) {
 	i, err := a.info(ctx)
 	return core.PlaceState{Power: "offline", DiskUsed: i.size, Snapshots: NeedSource}, err
 }
 
 // Snapshot makes nothing: the archive is already a copy.
-func (a *webArchive) Snapshot(ctx context.Context, _ string) (string, error) {
+func (a *keptArchive) Snapshot(ctx context.Context, _ string) (string, error) {
 	i, err := a.info(ctx)
 	return i.mark, err
 }
 
-func (a *webArchive) HasSnapshot(ctx context.Context, id string) (bool, error) {
+func (a *keptArchive) HasSnapshot(ctx context.Context, id string) (bool, error) {
 	i, err := a.info(ctx)
 	return err == nil && i.mark == id, err
 }
 
-func (a *webArchive) DeleteSnapshot(context.Context, string) error { return nil }
+func (a *keptArchive) DeleteSnapshot(context.Context, string) error { return nil }
 
-func (a *webArchive) OpenSnapshot(ctx context.Context, id string) (io.ReadCloser, error) {
+func (a *keptArchive) OpenSnapshot(ctx context.Context, id string) (io.ReadCloser, error) {
 	i, err := a.info(ctx)
 	if err != nil {
 		return nil, err
@@ -150,16 +183,16 @@ func (a *webArchive) OpenSnapshot(ctx context.Context, id string) (io.ReadCloser
 		return nil, errors.New("l'archive a changé depuis le début du transfert")
 	}
 	if !i.zip {
-		resp, err := a.get(ctx, 0, 0)
-		if err != nil || a.folder == "" {
-			if err != nil {
-				return nil, err
-			}
-			return resp.Body, nil
+		p, err := a.open(ctx, 0, 0)
+		if err != nil {
+			return nil, err
+		}
+		if a.folder == "" {
+			return p, nil
 		}
 		return a.rewrite(func(add adder) error {
-			defer resp.Body.Close()
-			return fromTar(resp.Body, add)
+			defer p.Close()
+			return fromTar(p, add)
 		}), nil
 	}
 	zr, err := zip.NewReader(&ranged{ctx: ctx, a: a, size: i.size}, i.size)
@@ -172,7 +205,7 @@ func (a *webArchive) OpenSnapshot(ctx context.Context, id string) (io.ReadCloser
 type adder func(h *tar.Header, r io.Reader) error
 
 // rewrite gives as a tar.gz what fill adds, without a.folder.
-func (a *webArchive) rewrite(fill func(add adder) error) io.ReadCloser {
+func (a *keptArchive) rewrite(fill func(add adder) error) io.ReadCloser {
 	pr, pw := io.Pipe()
 	go func() {
 		gz, _ := gzip.NewWriterLevel(pw, gzip.NoCompression)
@@ -276,11 +309,11 @@ func zipped(f *zip.File, h *tar.Header, add adder) error {
 	return add(h, r) // the reader checks the size and the checksum
 }
 
-// ranged reads a file of a web server at any place. A .zip is read almost
+// ranged reads the file at any place. A .zip is read almost
 // in order: one open answer serves many reads.
 type ranged struct {
 	ctx  context.Context
-	a    *webArchive
+	a    *keptArchive
 	size int64
 	at   int64 // where buf starts
 	buf  []byte
@@ -307,16 +340,16 @@ func (r *ranged) ReadAt(p []byte, off int64) (int, error) {
 
 func (r *ranged) fill(pos int64) error {
 	end := min(pos+rangeSize, r.size)
-	resp, err := r.a.get(r.ctx, pos, end)
+	p, err := r.a.open(r.ctx, pos, end)
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusPartialContent || !strings.HasPrefix(resp.Header.Get("Content-Range"), fmt.Sprintf("bytes %d-", pos)) {
+	defer p.Close()
+	if !p.cut {
 		return errors.New("le site n'a pas donné le morceau demandé")
 	}
 	buf := make([]byte, end-pos)
-	if _, err := io.ReadFull(resp.Body, buf); err != nil {
+	if _, err := io.ReadFull(p, buf); err != nil {
 		return err
 	}
 	r.at, r.buf = pos, buf

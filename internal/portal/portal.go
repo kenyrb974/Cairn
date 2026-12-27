@@ -166,6 +166,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /sauvegardes/{id}/{backup}", s.member(tenant.SecBackups, s.backupPage))
 	mux.HandleFunc("POST /sauvegardes/{id}/{backup}/restaurer", s.member(tenant.SecBackupRestore, s.backupAct(tenant.ActionRestore)))
 	mux.HandleFunc("POST /sauvegardes/{id}/{backup}/telecharger", s.member(tenant.SecBackupDownload, s.backupAct(tenant.ActionDownload)))
+	mux.HandleFunc("POST /sauvegardes/{id}/{backup}/demander", s.member(ownerOnly, s.backupAsk))
 	mux.HandleFunc("GET /protections", s.member(tenant.SecProtections, s.protections))
 	mux.HandleFunc("GET /notifications", s.member("", s.notifications))
 	mux.HandleFunc("POST /notifications", s.member("", s.markRead))
@@ -499,7 +500,7 @@ var menu = []menuItem{
 
 func (v *visit) menu() []menuItem {
 	return slices.DeleteFunc(slices.Clone(menu), func(m menuItem) bool {
-		return m.Key == securityKey && !v.set.Security || m.Key == historyKey && !v.set.History || m.Key == ticketsKey && len(v.set.Tickets) == 0 || m.Key == incidentsKey && !v.set.Incidents || m.Key == requestsKey && !v.set.Requests || m.Key == handoversKey && !v.set.Handovers || m.Section == ownerOnly && !v.access.Owner || m.Section != "" && m.Section != ownerOnly && !v.access.Can(m.Section)
+		return m.Key == securityKey && !v.set.Security || m.Key == historyKey && !v.set.History || m.Key == ticketsKey && len(v.set.Tickets) == 0 || m.Key == incidentsKey && !v.set.Incidents || m.Key == requestsKey && !v.set.Requests && !v.set.BackupRequests || m.Key == handoversKey && !v.set.Handovers || m.Section == ownerOnly && !v.access.Owner || m.Section != "" && m.Section != ownerOnly && !v.access.Can(m.Section)
 	})
 }
 

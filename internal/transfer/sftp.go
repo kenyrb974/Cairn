@@ -57,7 +57,7 @@ type sftpSource struct {
 // ReadAsIs tells a source that makes no snapshot.
 func ReadAsIs(s core.Source) bool {
 	switch s.(type) {
-	case *sftpSource, *webArchive:
+	case *sftpSource, *keptArchive:
 		return true
 	}
 	return false
@@ -180,7 +180,7 @@ func (s *sftpSource) OpenSnapshot(ctx context.Context, _ string) (io.ReadCloser,
 		cancel()
 		return nil, err
 	}
-	body := (&webArchive{}).rewrite(func(add adder) error {
+	body := (&keptArchive{}).rewrite(func(add adder) error {
 		defer end()
 		defer cancel()
 		return readSFTP(ctx, c, s.folder, add)

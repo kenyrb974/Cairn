@@ -1,6 +1,9 @@
 package core
 
 import (
+	"context"
+	"errors"
+	"io"
 	"regexp"
 	"strings"
 	"time"
@@ -35,6 +38,33 @@ type Backup struct {
 	// turns it into Target.
 	Hint   BackupHint `json:"hint,omitzero"`
 	Target *SourceRef `json:"target,omitempty"`
+}
+
+// BackupReader is a source that can give the files it lists, to put them
+// back on a server.
+type BackupReader interface {
+	// OpenBackup gives the bytes from..to of a file, or everything after from
+	// when to is 0. id is the one of its reference.
+	OpenBackup(ctx context.Context, id string, from, to int64) (BackupPart, error)
+}
+
+// ErrBackupGone: listed at the last inventory, deleted since.
+var ErrBackupGone = errors.New("cette sauvegarde n'est plus dans son stockage")
+
+type BackupPart struct {
+	Body io.ReadCloser
+	Size int64  // of the whole file
+	Mark string // changes with the file
+}
+
+// Stored reports whether the files of a server can be put back from it,
+// though its panel does not know it: a whole archive that Cairn can read.
+func (b Backup) Stored() bool {
+	if b.Ref.System != "s3" && b.Ref.System != "dir" || b.Status != BackupOK || b.Failed() || b.Encrypted {
+		return false
+	}
+	name := strings.ToLower(b.Name)
+	return !vzdumpName.MatchString(b.Name) && (strings.HasSuffix(name, ".tar.gz") || strings.HasSuffix(name, ".tgz") || strings.HasSuffix(name, ".zip"))
 }
 
 // Failed reports whether the backup is unusable: failed, or verified bad.

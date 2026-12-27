@@ -25,5 +25,16 @@
     <div class="toolbar"><button class="btn btn-danger" type="submit"{{if $d.Now.Busy}} disabled{{end}}>{{icon "refresh"}}{{t "Restaurer cette sauvegarde"}}</button></div>
   </form>
 </section>{{end}}
-{{if not (or $d.Download $d.Restore)}}<p class="hint">{{icon "archive"}}{{t "Pour restaurer ou télécharger une sauvegarde, passez par le panneau de votre serveur ou contactez-nous."}}</p>{{end}}
+{{if $d.Ask}}
+<section class="card">
+  <div class="card-head"><h2>{{t "Demander sa restauration"}}</h2></div>
+  <p class="muted">{{t "Cette sauvegarde est gardée à part : notre équipe la remet en place, vous n'avez rien à télécharger."}}</p>
+  <form class="form" method="post" action="/sauvegardes/{{$d.Service.ID}}/{{$d.Backup.Stored}}/demander">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <label class="field"><span class="field-label">{{t "Message pour notre équipe (facultatif)"}}</span><textarea name="note" rows="3" maxlength="1000"></textarea></label>
+    <label class="check"><input type="checkbox" name="confirmation" value="oui" required><span>{{t "J'accepte que les fichiers de cette sauvegarde remplacent ceux du même nom"}}<span class="sub">{{t "Le serveur sera arrêté. Les fichiers ajoutés depuis restent, et les bases de données ne reviennent pas en arrière."}}</span></span></label>
+    <div class="toolbar"><button class="btn" type="submit">{{icon "arrow"}}{{t "Envoyer la demande"}}</button></div>
+  </form>
+</section>{{end}}
+{{if not (or $d.Download $d.Restore $d.Ask)}}<p class="hint">{{icon "archive"}}{{t "Pour restaurer ou télécharger une sauvegarde, passez par le panneau de votre serveur ou contactez-nous."}}</p>{{end}}
 {{end}}

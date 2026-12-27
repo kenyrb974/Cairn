@@ -50,11 +50,39 @@ func (s *Server) outside(t store.Transfer) (core.Source, error) {
 	if err := json.Unmarshal([]byte(raw), &o); err != nil {
 		return nil, err
 	}
-	src, _, err := s.Outside(o)
-	if err != nil {
-		return nil, err
+	src, _, err := s.openOutside(o)
+	return src, err
+}
+
+// openOutside opens another provider, or one of our own backups.
+func (s *Server) openOutside(o transfer.Outside) (core.Source, string, error) {
+	if o.Backup == nil {
+		src, name, err := s.Outside(o)
+		if err != nil {
+			return nil, "", err
+		}
+		return outsideSource{src}, name, nil
 	}
-	return outsideSource{src}, nil
+	ref := *o.Backup
+	if s.Operator == nil {
+		return nil, "", errNoOperator
+	}
+	a, _ := s.Operator.Adapter(ref.Instance)
+	from, ok := a.(core.BackupReader)
+	if !ok {
+		return nil, "", errors.New("cette source de sauvegardes n'est plus là, ou ne permet pas de lire ses fichiers")
+	}
+	return transfer.NewBackup(from, ref.ID, o.Folder), "Sauvegarde · " + ref.ID[strings.LastIndex(ref.ID, "/")+1:], nil
+}
+
+// storedBackup finds a backup that Cairn can put back.
+func storedBackup(inv *core.Inventory, is func(core.Backup) bool) *core.Backup {
+	for i := range inv.Backups {
+		if b := &inv.Backups[i]; b.Stored() && is(*b) {
+			return b
+		}
+	}
+	return nil
 }
 
 // outsideSource explains what the other provider refuses: the sentences
@@ -97,9 +125,12 @@ func (o outsideSource) OpenSnapshot(ctx context.Context, id string) (io.ReadClos
 	return r, outsideError(err)
 }
 
+const gone = "Cette sauvegarde n'existe plus, ou n'est plus rattachée au serveur de ce client."
+
 type importForm struct {
 	To      []option
 	Request *requestRow // nil: the staff gives the address itself
+	Backup  *backupRow  // to put back, instead of an address
 	Folder  string
 	Address string // of an SFTP server only: the others may hold a token
 	HostKey string // of an SFTP server, to compare then send again
@@ -112,9 +143,16 @@ func (s *Server) renderImport(w http.ResponseWriter, r *http.Request, status int
 	if d.Request != nil && target == "" {
 		target = d.Request.Target
 	}
+	title := "Importer un serveur"
+	if d.Backup != nil {
+		title = "Restaurer une sauvegarde"
+		if target == "" && d.Backup.Target != nil {
+			target = d.Backup.Target.String()
+		}
+	}
 	d.To = s.movable(inv, target)
 	_, snap, _ := s.loadInventory(r.Context())
-	s.render(w, r, status, "transfer_import", view{Title: "Importer un serveur", Nav: "transfers", Snapshot: snap, Back: transfersPath, Crumbs: []crumb{{"Transferts", transfersPath}}, Data: d})
+	s.render(w, r, status, "transfer_import", view{Title: title, Nav: "transfers", Snapshot: snap, Back: transfersPath, Crumbs: []crumb{{"Transferts", transfersPath}}, Data: d})
 }
 
 func (s *Server) importNew(w http.ResponseWriter, r *http.Request) {
@@ -124,9 +162,40 @@ func (s *Server) importNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q, ok := s.askedFor(w, r, inv)
-	if ok {
-		s.renderImport(w, r, http.StatusOK, inv, importForm{Request: q})
+	if !ok {
+		return
 	}
+	b, ok := s.toRestore(w, r, inv, q)
+	if ok {
+		s.renderImport(w, r, http.StatusOK, inv, importForm{Request: q, Backup: b})
+	}
+}
+
+// toRestore finds the backup a form is about, nil without one. The one a
+// customer asks for must still be of the server of their service. false: the
+// answer is already written.
+func (s *Server) toRestore(w http.ResponseWriter, r *http.Request, inv *core.Inventory, q *requestRow) (*backupRow, bool) {
+	var b *core.Backup
+	switch ref := r.FormValue("sauvegarde"); {
+	case q != nil && q.Backup == "", q == nil && ref == "":
+		return nil, true
+	case q != nil:
+		if q.Target != "" {
+			b = storedBackup(inv, func(b core.Backup) bool {
+				return tenant.BackupID(b.Ref) == q.Backup && b.Target != nil && b.Target.String() == q.Target
+			})
+		}
+		if b == nil {
+			return nil, true // the form explains, and lets refuse
+		}
+	default:
+		if b = storedBackup(inv, func(b core.Backup) bool { return b.Ref.String() == ref }); b == nil {
+			s.notFound(w, r)
+			return nil, false
+		}
+	}
+	row := newIndex(inv).backupRow(*b)
+	return &row, true
 }
 
 // importStart checks both sides before it writes anything. The key is not
@@ -143,6 +212,10 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	b, ok := s.toRestore(w, r, inv, q)
+	if !ok {
+		return
+	}
 	o := transfer.Outside{Address: strings.TrimSpace(r.PostFormValue("address")), Key: strings.TrimSpace(r.PostFormValue("key")), Folder: strings.TrimSpace(r.PostFormValue("folder"))}
 	if o.HostKey = strings.TrimSpace(r.PostFormValue("host_key")); !transfer.IsSFTP(o.Address) {
 		o.HostKey = ""
@@ -150,10 +223,16 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 	shown := importForm{HostKey: o.HostKey}
 	refuse := func(status int, problem string) {
 		d := shown
-		d.Folder, d.Options, d.Problem, d.Request = o.Folder, typedOptions(r.PostForm), problem, q
+		d.Folder, d.Options, d.Problem, d.Request, d.Backup = o.Folder, typedOptions(r.PostForm), problem, q, b
 		s.renderImport(w, r, status, inv, d)
 	}
-	if q != nil {
+	switch {
+	case b != nil:
+		o = transfer.Outside{Backup: &b.Ref, Folder: o.Folder}
+	case q != nil && q.Backup != "":
+		refuse(http.StatusUnprocessableEntity, gone)
+		return
+	case q != nil:
 		asked, err := s.requestAccess(q.Request)
 		if err != nil {
 			refuse(http.StatusUnprocessableEntity, transferError(err))
@@ -179,6 +258,7 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 	}
 	u, err := url.Parse(o.Address)
 	switch {
+	case b != nil:
 	case err == nil && u.Host != "" && transfer.IsSFTP(o.Address) && q == nil:
 		if _, secret := u.User.Password(); !secret {
 			shown.Address = o.Address
@@ -196,12 +276,12 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = func() error {
-		src, name, err := s.Outside(o)
+		src, name, err := s.openOutside(o)
 		if err != nil {
 			return err
 		}
 		t.FromName = name
-		from, err := outsideSource{src}.State(ctx)
+		from, err := src.State(ctx)
 		if err != nil {
 			return err
 		}
