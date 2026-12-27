@@ -216,6 +216,7 @@ Fichier `tasks.json` (modèle `tasks.example.json`, ignoré par git), séparé d
 | `inventory` | relit les sources et enregistre l'inventaire (faite toutes les 15 minutes par `cairn web`, sauf autre réglage) |
 | `finance_sync` | importe les factures payées dans le livre des recettes, sans doublon |
 | `self_backup` | copie chiffrée de Cairn lui-même, relue, puis suppression des plus anciennes (voir RESTORE.md) |
+| `restore_test` | sauvegarde de Cairn, restaurée à côté des vraies données, relue, puis effacée (voir RESTORE.md) |
 | `dues_reminder` | échéances à payer et clients en retard, écrits dans `reports_dir` ; rappel (`due`) à 7, 3, 1 et 0 jours, puis chaque semaine de retard |
 | `expiry` | dates de fin des domaines et des certificats (5.6), sur le dernier inventaire enregistré ; faite chaque jour à 07:30 par `cairn web`, sauf autre réglage |
 | `drift_report` | inventaire puis rapport d'écarts, écrit dans `reports_dir` |
@@ -486,6 +487,10 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
 - **D107. Compter les joueurs** (27/12/2026) : la console interroge les serveurs de jeux elle-même, avec les demandes publiques des listes de serveurs, et cherche seule celle qui répond. Pas de réglage par jeu : le nom d'un œuf ne dit rien de sûr. Désactivé au départ, car Cairn parle alors aux serveurs des clients et plus seulement aux panels. Garde-fous : jamais l'adresse d'une extension, de la machine elle-même ou d'un lien local ; réponses bornées ; aucun nom de joueur gardé. Un serveur muet n'a pas de mesure, plutôt qu'un zéro.
 - **D108. Centre d'incidents et SLA** (27/12/2026) : un incident reste une annonce (`status_notices`) ; son dossier interne (notes, bilan, suites) est à part (`incident_files`), pour que la page publique ne puisse pas le lire. Une panne finie et non déclarée ouvre un incident interne déjà fermé, aux heures mesurées : la déclarer après coup compterait une fausse panne. Les machines, même ajoutées après coup, restent dans l'annonce : la page d'une machine et l'espace client (D103) les lisent là. L'alerte ne va qu'à l'équipe ; un client n'est prévenu que par l'annonce publique. `internal/sla` compte sur les périodes de la page de statut, sans autre mesure : le temps non mesuré n'est ni disponible ni en panne, et « tenu » ou « non tenu » n'est dit que si aucun temps non mesuré ne peut changer le résultat. Une exclusion ne s'efface pas, elle se retire. Une nouvelle sonde s'ajoute comme cible dans `status.Measure` ; les incidents et le SLA suivent.
 - **D112. Grands parcs** (27/12/2026) : le dernier inventaire et le livre restent décodés en mémoire, dans `mongostore/cache.go`, car les relire faisait l'essentiel du temps d'une page. Chaque lecture demande quand même à MongoDB si c'est toujours le dernier : une commande ou un autre Cairn peut avoir écrit. Vérifier le livre ne passe jamais par cette copie (`finance.StoredEntries`), sinon une ligne modifiée dans la base resterait invisible. Les pages d'une même liste sont lues par quatre (`httpx.Pages`) ; une page qui manque fait échouer la liste, car un trou ressemblerait à des suppressions. Mesures : [CHARGE.md](CHARGE.md).
+- **D114. Essais de restauration** (27/12/2026) : l'essai recharge une sauvegarde dans la base de Cairn, sous un préfixe, et non dans une autre base,
+  parce que le compte MongoDB conseillé n'a de droits que sur la sienne. Il part d'une sauvegarde faite à l'instant : sa clé est encore en mémoire,
+  donc la tâche tourne seule sans que le mot de passe soit gardé nulle part. Le résultat va dans `restore_tests`. Ce qui empêche l'essai de commencer
+  (autre essai en cours, mauvais mot de passe) n'est pas gardé comme un échec de la sauvegarde.
 
 Notes techniques sur les adaptateurs :
 

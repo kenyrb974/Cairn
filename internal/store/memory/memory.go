@@ -36,6 +36,7 @@ type Store struct {
 	runbooks
 	brands
 	agents
+	restoreTests
 	mu     sync.Mutex
 	invs   []*core.Inventory
 	audit  []store.AuditEvent

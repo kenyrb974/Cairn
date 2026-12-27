@@ -189,6 +189,7 @@ La restauration vérifie le fichier, montre ce qui change et garde une copie de 
 ```sh
 go run ./cmd/cairn selfbackup create               # sauvegarde maintenant
 go run ./cmd/cairn selfbackup verify  <fichier>    # relit tout, ne change rien
+go run ./cmd/cairn selfbackup test                 # sauvegarde, restaure à côté, relit, efface
 go run ./cmd/cairn selfbackup restore <fichier>    # Cairn arrêté ; montre le plan puis demande
 ```
 

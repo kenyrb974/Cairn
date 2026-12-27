@@ -4,7 +4,7 @@
 <div class="banner banner-warn inline">{{icon "alert"}}<div>Ce Cairn ne peut pas se sauvegarder lui-même : il faut une base MongoDB.</div></div>
 {{else}}
 {{with $d.Problem}}<div class="banner banner-bad">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
-{{if $d.Late}}<div class="banner banner-bad">{{icon "alert"}}<div>Aucune sauvegarde réussie depuis plus de deux jours.</div></div>{{end}}
+{{if $d.Late}}<div class="banner banner-bad">{{icon "alert"}}<div>Aucune sauvegarde réussie depuis plus de {{lasting $d.RPO}} : c'est plus que la perte que tu acceptes.</div></div>{{end}}
 <div class="grid grid-1-1">
   <section class="card">
     <header class="card-head"><h2>État</h2>
@@ -36,6 +36,45 @@
     </form>
     {{end}}
     <p class="hint">{{icon "lock"}}<span>Note ce mot de passe hors de ce serveur. Cairn ne le garde pas : sans lui, aucune sauvegarde ne peut être rouverte, par personne.</span></p>
+  </section>
+</div>
+
+<div class="grid grid-1-1">
+  <section class="card">
+    <header class="card-head"><h2>Essais de restauration</h2>
+      {{if $d.Tests}}{{with index $d.Tests 0}}<span class="badge badge-{{if .OK}}ok{{else}}bad{{end}}">{{if .OK}}Le dernier a réussi{{else}}Le dernier a échoué{{end}}</span>{{end}}{{else}}<span class="badge badge-warn">Jamais essayé</span>{{end}}</header>
+    <p>Cairn fait une sauvegarde, la recharge à côté des vraies données, la relit comme au démarrage, puis efface cette copie. Tes données ne changent pas.</p>
+    {{if $d.Tests}}
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Date</th><th>Résultat</th><th class="num">Durée</th></tr></thead>
+      <tbody>{{range $d.Tests}}<tr>
+        <td>{{datetime .At}}</td>
+        <td class="wrap"><span class="badge badge-{{if .OK}}ok{{else}}bad{{end}}">{{if .OK}}Réussi{{else}}Échec{{end}}</span>{{if .OK}}<span class="sub">{{num .Documents}} documents</span>{{else}}<span class="sub">{{print .Detail}}</span>{{end}}</td>
+        <td class="num">{{lasting .Took}}</td></tr>{{end}}</tbody>
+    </table></div>
+    {{end}}
+    {{if and $write $d.Set $d.CanTest}}<form method="post" action="/systeme/sauvegarde/essayer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><div class="toolbar"><button class="btn" type="submit" {{if $d.Running}}disabled{{end}}>{{icon "refresh"}}Essayer maintenant</button></div></form>{{end}}
+    <p class="hint">{{icon "clock"}}<span>{{if $d.AutoTest}}Un essai est prévu dans <a href="/systeme/reglages/taches">Tâches automatiques</a>.{{else}}Pour un essai chaque semaine, active « Essayer une restauration » dans <a href="/systeme/reglages/taches">Tâches automatiques</a>.{{end}} Il faut assez de place pour une deuxième copie de la base.</span></p>
+  </section>
+
+  <section class="card">
+    <header class="card-head"><h2>Objectifs</h2></header>
+    {{if $d.Set}}
+    <dl class="facts">
+      <div><dt>Ce que tu perdrais maintenant</dt><dd>{{if $d.List}}<span class="badge badge-{{if gt $d.Age $d.RPO}}bad{{else}}ok{{end}}">{{lasting $d.Age}}</span> de changements, pour {{lasting $d.RPO}} acceptées{{else}}Tout : aucune sauvegarde{{end}}</dd></div>
+      <div><dt>Durée de restauration</dt><dd>{{if $d.Tests}}{{with index $d.Tests 0}}{{if .OK}}<span class="badge badge-{{if and $d.RTO (gt .Took $d.RTO)}}bad{{else}}ok{{end}}">{{lasting .Took}}</span> au dernier essai{{if $d.RTO}}, pour {{lasting $d.RTO}} acceptées{{end}}{{else}}Inconnue : le dernier essai a échoué{{end}}{{end}}{{else}}Inconnue : fais un essai{{end}}</dd></div>
+    </dl>
+    {{if $write}}
+    <form class="form" method="post" action="/systeme/sauvegarde/objectifs">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <input type="hidden" name="version" value="{{$d.Version}}">
+      <label class="field"><span class="field-label">Perte acceptée, en heures (RPO)</span><input type="number" name="rpo" value="{{$d.RPOHours}}" min="1" max="744" required></label>
+      <label class="field"><span class="field-label">Durée de restauration acceptée, en minutes (RTO, vide : aucune limite)</span><input type="number" name="rto" value="{{with $d.Set.RTOMinutes}}{{.}}{{end}}" min="1" max="1440"></label>
+      <div class="toolbar"><button class="btn btn-ghost" type="submit">{{icon "check"}}Enregistrer</button></div>
+    </form>
+    {{end}}
+    <p class="hint">{{icon "alert"}}<span>La durée mesurée compte le chargement et la vérification des données. Elle ne compte pas le temps de réinstaller une machine et d'y copier le fichier.</span></p>
+    {{else}}<div class="empty"><p>Choisis d'abord un mot de passe pour les sauvegardes.</p></div>{{end}}
   </section>
 </div>
 

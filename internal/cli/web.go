@@ -145,6 +145,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			deps := sessionDeps(sess, st, alerts, *financePath, 3*time.Second)
 			if saver != nil {
 				deps.SelfBackup = saver.Run
+				deps.RestoreTest = func(ctx context.Context) (string, error) { return saver.Test(ctx, nil) }
 			}
 			list, err := tasks.Build(state.Tasks, deps)
 			if err != nil {

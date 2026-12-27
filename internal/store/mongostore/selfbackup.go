@@ -23,7 +23,7 @@ var collections = []string{
 	"extension_data", "extension_objects", "extension_proposals", "extension_status", "extensions", "growth_marks", "host_links", "incident_files", "inventories", "jobs", "ledger",
 	"metrics_hours", "metrics_now", "metrics_recent",
 	"portal_accesses", "portal_accounts", "portal_events", "portal_handovers", "portal_index", "portal_invites", "portal_pages", "portal_requests", "portal_settings", "portal_tokens",
-	"receivables", "runbook_uses", "runbooks", "settings", "sla_commitments", "sla_exclusions", "status_components", "status_notices", "status_page", "status_periods",
+	"receivables", "restore_tests", "runbook_uses", "runbooks", "settings", "sla_commitments", "sla_exclusions", "status_components", "status_notices", "status_page", "status_periods",
 	"task_reports", "task_runs", "transfers", "users",
 }
 

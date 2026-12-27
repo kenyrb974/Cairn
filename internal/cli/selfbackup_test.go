@@ -3,7 +3,9 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,7 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+
 	"github.com/kenyrb974/cairn/internal/secret"
+	"github.com/kenyrb974/cairn/internal/selfbackup"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/mongostore"
@@ -74,7 +81,7 @@ func (m *machine) run(input string, args ...string) error {
 	m.out.Reset()
 	m.err.Reset()
 	args = append([]string{"selfbackup", args[0], "-password-stdin"}, args[1:]...)
-	if args[1] == "create" || args[1] == "restore" {
+	if args[1] == "create" || args[1] == "restore" || args[1] == "test" {
 		args = append(args, "-config", m.path("cairn.json"), "-finance", m.path("finance.json"), "-tasks", m.path("tasks.json"))
 	}
 	return Run(args, Env{In: strings.NewReader(input), Out: &m.out, Err: &m.err, Getenv: func(k string) string { return m.vars[k] }})
@@ -159,6 +166,32 @@ func (m *machine) backup() string {
 	return list[len(list)-1]
 }
 
+// trials returns the results kept, and fails when a trial left data behind.
+func (m *machine) trials() []store.RestoreTest {
+	m.t.Helper()
+	st := m.open(false)
+	defer st.Close(context.Background())
+	list, err := st.RestoreTests(context.Background(), 20)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	client, err := mongo.Connect(options.Client().ApplyURI(m.uri))
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	defer client.Disconnect(context.Background())
+	names, err := client.Database(m.db).ListCollectionNames(context.Background(), bson.D{})
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	for _, n := range names {
+		if strings.HasPrefix(n, "essai_restauration_") {
+			m.t.Errorf("%s was not erased", n)
+		}
+	}
+	return list
+}
+
 func (m *machine) setting(key string) store.Setting {
 	st := m.open(false)
 	defer st.Close(context.Background())
@@ -172,6 +205,116 @@ func (m *machine) setting(key string) store.Setting {
 		}
 	}
 	return store.Setting{}
+}
+
+// TestRestoreTest tries good and bad backups while the real data stays.
+func TestRestoreTest(t *testing.T) {
+	m := newMachine(t, "trial")
+	m.fill()
+	good := m.backup()
+	m.addUser("marie") // after the backup
+
+	if err := m.run(backupPassword+"\n", "test", good); err != nil {
+		t.Fatalf("%v\n%s", err, m.err.String())
+	}
+	if !strings.Contains(m.out.String(), "restaurée à l'essai") {
+		t.Errorf("output: %s", m.out.String())
+	}
+	if l := m.trials(); len(l) != 1 || !l[0].OK || l[0].Documents == 0 || l[0].Took <= 0 || l[0].Backup != filepath.Base(good) {
+		t.Fatalf("%+v", l)
+	}
+	if got := m.users(); got != "keny,marie" {
+		t.Errorf("the real accounts changed: %s", got)
+	}
+	st := m.open(false)
+	if j, err := st.JobByID(t.Context(), "waiting"); err != nil || j.State != store.JobQueued {
+		t.Errorf("the real jobs changed: %+v %v", j, err)
+	}
+	st.Close(context.Background())
+
+	// A wrong password says nothing about the backup.
+	if err := m.run("not the password\n", "test", good); !errors.Is(err, selfbackup.ErrPassword) {
+		t.Errorf("wrong password: %v", err)
+	}
+	if l := m.trials(); len(l) != 1 {
+		t.Errorf("a wrong password was kept as a result: %+v", l)
+	}
+
+	// The key that was saved does not open the tokens that were saved.
+	key := m.read("cairn.key")
+	m.write("cairn.key", base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	time.Sleep(1100 * time.Millisecond) // the name of a backup has its second
+	lost := m.backup()
+	m.write("cairn.key", key)
+	if err := m.run(backupPassword+"\n", "test", lost); err == nil || !strings.Contains(err.Error(), "ne s'ouvrent pas") {
+		t.Errorf("backup without its key: %v", err)
+	}
+	if l := m.trials(); len(l) != 2 || l[0].OK || l[0].Detail == "" {
+		t.Errorf("%+v", l)
+	}
+
+	// A cut file.
+	raw, err := os.ReadFile(good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.write("cut.cairnbak", string(raw[:len(raw)-200]))
+	if err := m.run(backupPassword+"\n", "test", m.path("cut.cairnbak")); err == nil {
+		t.Error("a cut backup was restored")
+	}
+	if l := m.trials(); len(l) != 3 || l[0].OK {
+		t.Errorf("%+v", l)
+	}
+
+	// Another trial is running: refused, and its data left alone.
+	st = m.open(false)
+	defer st.Close(context.Background())
+	other, err := st.NewTrial(t.Context(), "someone", "elsewhere")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.run(backupPassword+"\n", "test", good); !errors.Is(err, mongostore.ErrTrialHeld) {
+		t.Errorf("two trials at once: %v", err)
+	}
+	if err := other.End(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if l := m.trials(); len(l) != 3 {
+		t.Errorf("a trial that did not start was kept: %+v", l)
+	}
+}
+
+// TestRestoreTestMakesItsBackup is what the weekly task does: no password.
+func TestRestoreTestMakesItsBackup(t *testing.T) {
+	m := newMachine(t, "weekly")
+	m.fill()
+	if err := m.run("", "test"); !errors.Is(err, selfbackup.ErrNoPassword) {
+		t.Fatalf("without a backup password: %v", err)
+	}
+	recipient, err := selfbackup.NewRecipient(backupPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	save := func(set selfbackup.Setting) {
+		t.Helper()
+		st := m.open(false)
+		defer st.Close(context.Background())
+		old := m.setting(settings.KeySelfBackup)
+		raw, _ := json.Marshal(set)
+		if err := st.SaveSetting(t.Context(), store.Setting{Key: settings.KeySelfBackup, Value: string(raw), Version: old.Version}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(selfbackup.Setting{Recipient: recipient, Keep: 14, Since: time.Now()})
+	if err := m.run("", "test"); err != nil {
+		t.Fatalf("%v\n%s", err, m.err.String())
+	}
+	if l := m.trials(); len(l) != 1 || !l[0].OK {
+		t.Fatalf("%+v", l)
+	}
+	if list, _ := filepath.Glob(m.path("backups/*.cairnbak")); len(list) != 1 {
+		t.Errorf("backups: %v", list)
+	}
 }
 
 func TestRestoreOnTheSameMachine(t *testing.T) {

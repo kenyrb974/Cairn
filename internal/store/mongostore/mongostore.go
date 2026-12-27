@@ -35,10 +35,21 @@ import (
 
 type Store struct {
 	client *mongo.Client
-	db     *mongo.Database
+	db     database
 
 	inventory inventoryCache
 	ledger    ledgerCache
+}
+
+// database gives the collections of Cairn. With a prefix, it is a second,
+// complete Cairn in the same database: see trial.go.
+type database struct {
+	*mongo.Database
+	prefix string
+}
+
+func (d database) Collection(name string) *mongo.Collection {
+	return d.Database.Collection(d.prefix + name)
 }
 
 // Options for Open.
@@ -102,7 +113,7 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("mongo connect: %w", err)
 	}
-	s := &Store{client: client, db: client.Database(o.Database)}
+	s := &Store{client: client, db: database{Database: client.Database(o.Database)}}
 	if err := firstPing(ctx, client, o.ConnectTimeout); err != nil {
 		_ = client.Disconnect(ctx)
 		return nil, fmt.Errorf("mongo ping: %w", err)
@@ -120,9 +131,18 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 		}
 		return s, nil
 	}
-	err = s.migrate(ctx)
+	if err := s.prepare(ctx, o.InventoryTTL); err != nil {
+		_ = client.Disconnect(ctx)
+		return nil, err
+	}
+	return s, nil
+}
+
+// prepare brings the database to this version: migrations, then indexes.
+func (s *Store) prepare(ctx context.Context, ttl time.Duration) error {
+	err := s.migrate(ctx)
 	if err == nil {
-		err = s.ensureIndexes(ctx, o.InventoryTTL)
+		err = s.ensureIndexes(ctx, ttl)
 	}
 	if err == nil {
 		err = s.ensureLedgerIndexes(ctx)
@@ -187,11 +207,10 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	if err == nil {
 		err = s.ensureRunbookIndexes(ctx)
 	}
-	if err != nil {
-		_ = client.Disconnect(ctx)
-		return nil, err
+	if err == nil {
+		err = s.ensureRestoreTestIndexes(ctx)
 	}
-	return s, nil
+	return err
 }
 
 func (s *Store) ensureIndexes(ctx context.Context, ttl time.Duration) error {

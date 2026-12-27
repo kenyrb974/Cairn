@@ -29,6 +29,7 @@ var taskInfos = []taskInfo{
 	{tasks.NameDuesReminder, "Rappels d'échéances", "Envoie sur tes alertes ce que tu dois payer bientôt.", "daily 08:00"},
 	{tasks.NameExpiry, "Surveiller les expirations", "Lit la date de fin de tes noms de domaine et de tes certificats, et te prévient avant.", tasks.DefaultExpiry},
 	{tasks.NameSelfBackup, "Sauvegarder Cairn", "Garde une copie chiffrée de tout Cairn. Demande d'abord un mot de passe, page Sauvegarde de Cairn.", "daily 03:30"},
+	{tasks.NameRestoreTest, "Essayer une restauration", "Sauvegarde Cairn, recharge cette sauvegarde à côté des vraies données, la relit, puis l'efface. Te prévient si elle ne se restaure pas.", "weekly sun 04:30"},
 	{tasks.NameOverdue, "Suspension des impayés", "Repère les services en retard de paiement et, seulement si tu le demandes, les suspend.", "daily 09:00"},
 }
 
@@ -127,6 +128,8 @@ func specOf(c *tasks.Config, name string) *tasks.Spec {
 		}
 	case tasks.NameSelfBackup:
 		return c.SelfBackup
+	case tasks.NameRestoreTest:
+		return c.RestoreTest
 	case tasks.NameOverdue:
 		if c.Overdue != nil {
 			return &c.Overdue.Spec
@@ -156,6 +159,8 @@ func setSpec(c *tasks.Config, name string, sp tasks.Spec) {
 		c.Expiry = &e
 	case tasks.NameSelfBackup:
 		c.SelfBackup = &sp
+	case tasks.NameRestoreTest:
+		c.RestoreTest = &sp
 	case tasks.NameOverdue:
 		o := tasks.OverdueSpec{Mode: tasks.ModeSimulation}
 		if c.Overdue != nil {
@@ -326,7 +331,7 @@ func (s *Server) tasksRecommended(w http.ResponseWriter, r *http.Request) {
 	})
 	for _, t := range taskInfos {
 		if t.Name == tasks.NameOverdue || t.Name == tasks.NameFinanceSync && (fin == nil || !billing) ||
-			t.Name == tasks.NameSelfBackup && st.SelfBackup == nil {
+			(t.Name == tasks.NameSelfBackup || t.Name == tasks.NameRestoreTest) && st.SelfBackup == nil {
 			continue
 		}
 		sp := tasks.Spec{Schedule: t.Default}

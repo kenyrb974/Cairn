@@ -25,6 +25,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/mongostore"
 	"github.com/kenyrb974/cairn/internal/tasks"
+	"github.com/kenyrb974/cairn/internal/webkit"
 )
 
 func init() {
@@ -36,6 +37,7 @@ func init() {
 			"list":    {name: "list", summary: "list the backups kept on this machine", setup: selfBackupList},
 			"verify":  {name: "verify", args: "<file>", summary: "read a whole backup with its password, change nothing", setup: selfBackupVerify},
 			"restore": {name: "restore", args: "<file>", summary: "replace this Cairn by a backup (Cairn stopped; shows the plan, then asks)", setup: selfBackupRestore},
+			"test":    {name: "test", args: "[file]", summary: "restore a backup next to the real data, check it, then erase it; without a file, makes a new backup first", setup: selfBackupTest},
 			"extract": {name: "extract", args: "<file>", summary: "write the files and keys of a backup in a new folder", setup: selfBackupExtract},
 		},
 	})
@@ -103,8 +105,56 @@ func (s *session) selfBackupService(env Env, st store.Store, f selfBackupFlags) 
 	if abs, err := filepath.Abs(dir); err == nil {
 		dir = abs // shown in the console
 	}
-	return &selfbackup.Service{Folder: &selfbackup.Folder{Dir: dir}, Content: content,
+	svc := &selfbackup.Service{Folder: &selfbackup.Folder{Dir: dir}, Content: content,
 		Setting: func() *selfbackup.Setting { return s.settings.State().SelfBackup }}
+	if ms, ok := st.(*mongostore.Store); ok {
+		host, _ := os.Hostname()
+		svc.Trial = func(ctx context.Context) (selfbackup.Trial, error) {
+			t, err := ms.NewTrial(ctx, webkit.Token()[:16], host)
+			if err != nil {
+				return nil, err
+			}
+			return &restoreTrial{Trial: t, live: ms, box: s.settings.Box}, nil
+		}
+		svc.Tested = func(ctx context.Context, r selfbackup.Tested) error {
+			x := store.RestoreTest{At: r.At, Backup: r.Backup, OK: r.Err == nil, Documents: int(r.Documents), Took: r.Took}
+			if r.Err != nil {
+				x.Detail = r.Err.Error()
+			}
+			return ms.SaveRestoreTest(ctx, x)
+		}
+	}
+	return svc
+}
+
+// restoreTrial also checks that the key of the backup opens its secrets.
+type restoreTrial struct {
+	*mongostore.Trial
+	live *mongostore.Store
+	box  *secret.Box
+}
+
+func (t *restoreTrial) Check(ctx context.Context, files map[string][]byte) error {
+	if err := t.Trial.Check(ctx); err != nil {
+		return err
+	}
+	list, err := t.Store.Settings(ctx)
+	if err != nil {
+		return fmt.Errorf("réglages : %w", err)
+	}
+	lost := settings.Unreadable(list, &secret.Box{Raw: append([]byte{}, files[selfbackup.FileKey]...)})
+	if lost == 0 {
+		return nil
+	}
+	// Some may not open in the real Cairn either: not the fault of the backup.
+	now, err := t.live.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	if lost > settings.Unreadable(now, t.box) {
+		return fmt.Errorf("%d jeton(s) enregistré(s) ne s'ouvrent pas avec la clé de la sauvegarde", lost)
+	}
+	return nil
 }
 
 // keepBeat tells, while Cairn runs, that its database is in use: a restore
@@ -289,6 +339,54 @@ func selfBackupVerify(fs *flag.FlagSet) func(Env) error {
 		describe(env.Out, sum)
 		fmt.Fprintln(env.Out, "Sauvegarde complète et lisible.")
 		return nil
+	}
+}
+
+// selfBackupTest works while Cairn runs: the real data is only read.
+func selfBackupTest(fs *flag.FlagSet) func(Env) error {
+	var f selfBackupFlags
+	f.bind(fs)
+	stdin := stdinFlag(fs)
+	return func(env Env) error {
+		if err := wantArgs(env, 0, 1); err != nil {
+			return err
+		}
+		s, err := (&collectFlags{config: f.config}).open(env)
+		if err != nil {
+			return err
+		}
+		ctx, cancel := f.context()
+		defer cancel()
+		st, err := openStore(ctx, env, s.cfg)
+		if err != nil {
+			return err
+		}
+		defer st.Close(context.Background())
+		if err := s.attach(ctx, st, env, settingsFiles{}); err != nil {
+			return err
+		}
+		svc := s.selfBackupService(env, st, f)
+		if svc == nil {
+			return selfbackup.ErrNoTrial
+		}
+		var done string
+		if len(env.Args) == 0 {
+			done, err = svc.Test(ctx, nil)
+		} else {
+			file := env.Args[0]
+			if _, serr := os.Stat(file); errors.Is(serr, os.ErrNotExist) && filepath.Base(file) == file {
+				file = filepath.Join(svc.Folder.Dir, file) // a name of the list
+			}
+			password, perr := newAsker(env, *stdin).line("Mot de passe de la sauvegarde : ", true)
+			if perr != nil {
+				return perr
+			}
+			done, err = svc.TestFile(ctx, file, password)
+		}
+		if done != "" {
+			fmt.Fprintln(env.Out, done)
+		}
+		return err
 	}
 }
 
