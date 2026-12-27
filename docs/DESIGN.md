@@ -551,7 +551,7 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   Le programme lancé pour un client n'y a pas droit : c'est le programme principal qui choisit ce qu'il lui donne. Écartés : lancer ou garder un transfert depuis une extension, dont la confirmation reste sur la page de Cairn, et un événement à chaque pas, qui remplirait la file pour une valeur déjà fausse à l'arrivée.
 - **D138. Polices d'une distribution** (27/12/2026) : complète D20. Une distribution apporte ses polices, par rôle (titres, texte, chasse fixe) et non par nom : la feuille de style ne connaît que des rôles, donc aucune page ne change.
   Elles ne se déposent pas dans la console : la licence d'une police se vérifie une fois, par la personne qui prépare la distribution. Les fichiers sont servis par Cairn, comme les siens : aucun service de polices n'apprend qui visite une page.
-- **D139. Droits MongoDB d'une version à l'autre** (27/12/2026) : complète D68 et D133. Un espace client remis à son ancienne version ne refuse plus un droit sur une collection `portal_…` qu'il ne connaît pas : elle vient d'une version plus récente et il n'y range rien.
+- **D140. Droits MongoDB d'une version à l'autre** (27/12/2026) : complète D68 et D133. Un espace client remis à son ancienne version ne refuse plus un droit sur une collection `portal_…` qu'il ne connaît pas : elle vient d'une version plus récente et il n'y range rien.
   Tout le reste est refusé comme avant. `cairn update` ne lance pas les scripts MongoDB, car il faudrait lui confier le mot de passe de l'administrateur de la base : il dit lequel relancer, et à quel moment.
 
 Notes techniques sur les adaptateurs :
