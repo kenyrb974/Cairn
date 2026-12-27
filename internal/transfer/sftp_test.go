@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"encoding/pem"
 	"errors"
 	"io"
 	"net"
@@ -21,7 +22,7 @@ import (
 
 // sftpServer serves dir to the account "joueur.1a2b", password "essai". It
 // says how many passwords it saw.
-func sftpServer(t *testing.T, dir string) (address, fingerprint string, asked *int) {
+func sftpServer(t *testing.T, dir string, keys ...ssh.PublicKey) (address, fingerprint string, asked *int) {
 	t.Helper()
 	_, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
@@ -38,6 +39,13 @@ func sftpServer(t *testing.T, dir string) (address, fingerprint string, asked *i
 			return nil, errors.New("no")
 		}
 		return nil, nil
+	}, PublicKeyCallback: func(c ssh.ConnMetadata, k ssh.PublicKey) (*ssh.Permissions, error) {
+		for _, x := range keys {
+			if c.User() == "joueur.1a2b" && bytes.Equal(x.Marshal(), k.Marshal()) {
+				return nil, nil
+			}
+		}
+		return nil, errors.New("no")
 	}}
 	cfg.AddHostKey(signer)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -169,6 +177,83 @@ func TestSFTP(t *testing.T) {
 		t.Error("stuck after the end")
 	}
 	body.Close()
+}
+
+// sshKey makes a private key as people have it, protected or not.
+func sshKey(t *testing.T, passphrase string) (string, ssh.PublicKey) {
+	t.Helper()
+	_, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := ssh.MarshalPrivateKey(key, "")
+	if passphrase != "" {
+		block, err = ssh.MarshalPrivateKeyWithPassphrase(key, "", []byte(passphrase))
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(block)), signer.PublicKey()
+}
+
+func TestSFTPKey(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("the server of this test serves a Unix folder")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a"), []byte("1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	open, openPublic := sshKey(t, "")
+	locked, lockedPublic := sshKey(t, "phrase")
+	other, _ := sshKey(t, "")
+	address, print, asked := sftpServer(t, dir, openPublic, lockedPublic)
+	try := func(o Outside) error {
+		o.Address = address
+		src, _, err := newSFTP(o, (&net.Dialer{}).DialContext)
+		if err != nil {
+			return err
+		}
+		_, err = src.State(t.Context())
+		return err
+	}
+	var key *HostKeyError
+	if err := try(Outside{SSHKey: open}); !errors.As(err, &key) {
+		t.Errorf("the fingerprint comes first: %v", err)
+	}
+	for _, o := range []Outside{{SSHKey: open}, {SSHKey: strings.ReplaceAll(open, "\n", "\r\n")}, {SSHKey: locked, Key: "phrase"}} {
+		o.HostKey = print
+		if err := try(o); err != nil {
+			t.Error(err)
+		}
+	}
+	if *asked != 0 {
+		t.Errorf("%d passwords sent, a passphrase must stay here", *asked)
+	}
+	for _, c := range []struct {
+		o    Outside
+		want error
+	}{
+		{Outside{SSHKey: locked}, ErrKeyLocked}, {Outside{SSHKey: locked, Key: "wrong"}, ErrKeyLocked},
+		{Outside{SSHKey: "ssh-ed25519 AAAA me"}, ErrKeyFormat}, {Outside{SSHKey: "PuTTY-User-Key-File-3: ssh-ed25519"}, ErrKeyPuTTY},
+	} {
+		c.o.HostKey = print
+		if err := try(c.o); !errors.Is(err, c.want) {
+			t.Errorf("%v, not %v", err, c.want)
+		}
+	}
+	if err := try(Outside{SSHKey: other, HostKey: print}); err == nil || !strings.Contains(err.Error(), "refuse le compte") {
+		t.Errorf("an unknown key: %v", err)
+	}
+	// An open key and a password: the second serves when the first does not.
+	if err := try(Outside{SSHKey: other, Key: "essai", HostKey: print}); err != nil {
+		t.Error(err)
+	}
 }
 
 func TestSFTPAddress(t *testing.T) {
