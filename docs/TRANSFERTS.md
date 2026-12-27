@@ -125,11 +125,11 @@ Pas pris en charge : CNAME, tunnels, DNS hors de Cloudflare, serveur importé d'
 
 - **Son panel est Pterodactyl ou Pelican** : l'adresse de la page du serveur (`https://panel…/server/1a2b3c4d`) et une clé API créée dans le compte du client. Une sauvegarde est créée là-bas, puis supprimée à la fin : il faut qu'il en reste une de libre.
 - **Un autre panel** : un lien `https` direct vers une archive `.zip` ou `.tar.gz`. Le site doit permettre la lecture par morceaux pour un `.zip` (la plupart le font). Si les fichiers sont rangés dans un dossier de l'archive, indique-le : son contenu arrive à la racine du serveur.
-- **Seulement un accès SFTP** : `sftp://compte@serveur:port`, son mot de passe, et le dossier à prendre (vide : celui où le compte arrive).
-  - La première fois, Cairn montre l'empreinte du serveur sans envoyer le mot de passe. Compare-la avec celle que donne l'autre hébergeur, puis relance. Si elle change ensuite, la copie s'arrête.
+- **Seulement un accès SFTP** : `sftp://compte@serveur:port`, son mot de passe ou sa clé SSH privée, et le dossier à prendre (vide : celui où le compte arrive).
+  - La première fois, Cairn montre l'empreinte du serveur sans rien envoyer de secret. Compare-la avec celle que donne l'autre hébergeur, puis relance. Si elle change ensuite, la copie s'arrête.
   - Arrête d'abord le serveur là-bas : sans panel, Cairn ne peut ni l'arrêter ni en faire une sauvegarde. Un fichier qui change pendant la lecture arrête la copie, ou fait échouer la comparaison.
   - Chaque fichier est relu une deuxième fois pour la comparaison : compte deux lectures complètes.
-  - Les clés SSH ne sont pas acceptées, et un client ne peut pas demander un import par SFTP.
+  - La clé SSH se colle en entier, au format OpenSSH ou PEM. Si elle a une phrase secrète, écris-la à la place du mot de passe. Une clé PuTTY (`.ppk`) s'exporte d'abord au format OpenSSH, avec PuTTYgen.
 
 La clé et l'adresse sont chiffrées avec `cairn.key`, jamais réaffichées, et effacées quand le transfert est gardé ou annulé. Supprime ensuite la clé chez l'autre hébergeur.
 Cairn ne joint que des adresses publiques, sans passer par un proxy. Un ancien serveur dans ton propre réseau s'ajoute comme une source, puis se copie normalement.
@@ -152,9 +152,10 @@ Pas de FTP : ni le mot de passe ni les fichiers n'y sont chiffrés. Fais une arc
 ## Quand un client le demande
 
 Coche « Laisser les clients demander l'import d'un serveur » dans **Réglages > Espace client** (décoché au départ). Le titulaire d'un compte trouve alors
-« Mes demandes » dans son espace : l'adresse de son ancien serveur, sa clé, et lequel de ses services doit le recevoir.
+« Mes demandes » dans son espace : l'adresse de son ancien serveur, sa clé, et lequel de ses services doit le recevoir. Un accès SFTP convient aussi, avec un mot de passe ou une clé SSH.
 
 - La demande arrive en haut de **Transferts** et sur le tableau de bord. Rien ne démarre tout seul : tu choisis la destination et tu confirmes, ou tu refuses avec une réponse.
+- Pour un accès SFTP, le client peut donner l'empreinte du serveur : si celle que voit Cairn est différente, la copie ne démarre pas. S'il ne l'a pas donnée, Cairn te la montre et tu la compares avant de relancer.
 - Le client voit où en est sa demande : en attente, en cours, terminée, annulée ou refusée.
 - L'adresse et la clé sont chiffrées avec `portal.key`, jamais affichées à l'équipe, et effacées dès que la demande est traitée. Sans réponse, au bout de 14 jours.
 - Trois demandes en attente par client, dix par jour.

@@ -35,6 +35,12 @@ const (
 	sftpID      = "sftp" // what stands for a snapshot
 )
 
+// SFTPLabel comes before the name of a server, for people.
+const SFTPLabel = "SFTP · "
+
+// MaxSSHKey is far more than a private key takes.
+const MaxSSHKey = 20_000
+
 // HostKeyError says which key a server showed: a person compares it with the
 // one their provider gives.
 type HostKeyError struct {
@@ -50,8 +56,9 @@ func (e *HostKeyError) Error() string {
 }
 
 type sftpSource struct {
-	addr, user, password, hostKey, folder string
-	dial                                  func(ctx context.Context, network, addr string) (net.Conn, error)
+	addr, user, hostKey, folder string
+	auth                        []ssh.AuthMethod
+	dial                        func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 // ReadAsIs tells a source that makes no snapshot.
@@ -76,14 +83,17 @@ func NewSFTP(o Outside) (core.Source, string, error) {
 
 func newSFTP(o Outside, dial func(ctx context.Context, network, addr string) (net.Conn, error)) (core.Source, string, error) {
 	u, err := url.Parse(o.Address)
-	if err != nil || !strings.EqualFold(u.Scheme, "sftp") || u.Hostname() == "" || u.User.Username() == "" || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" {
+	if err == nil {
+		if _, ok := u.User.Password(); ok {
+			return nil, "", errors.New("Écris le mot de passe SFTP dans son champ, pas dans l'adresse.")
+		}
+	}
+	if err != nil || SFTPHost(o.Address) == "" {
 		return nil, "", errors.New("Donne l'adresse SFTP sous la forme sftp://compte@serveur:port.") // the error would show it
 	}
-	if _, ok := u.User.Password(); ok {
-		return nil, "", errors.New("Écris le mot de passe SFTP dans son champ, pas dans l'adresse.")
-	}
-	if o.Key == "" {
-		return nil, "", errors.New("Il faut le mot de passe du compte SFTP.")
+	auth, err := sftpAuth(o)
+	if err != nil {
+		return nil, "", err
 	}
 	port := u.Port()
 	if port == "" {
@@ -93,7 +103,85 @@ func newSFTP(o Outside, dial func(ctx context.Context, network, addr string) (ne
 	if f := strings.TrimSpace(o.Folder); f != "" {
 		folder = path.Clean(strings.ReplaceAll(f, `\`, "/"))
 	}
-	return &sftpSource{addr: net.JoinHostPort(u.Hostname(), port), user: u.User.Username(), password: o.Key, hostKey: o.HostKey, folder: folder, dial: dial}, "SFTP · " + u.Hostname(), nil
+	return &sftpSource{addr: net.JoinHostPort(u.Hostname(), port), user: u.User.Username(), auth: auth, hostKey: o.HostKey, folder: folder, dial: dial}, SFTPLabel + u.Hostname(), nil
+}
+
+// Errors of a private key: true wherever it was typed.
+var (
+	ErrKeyFormat = errors.New("cette clé SSH n'est pas lisible : il faut la clé privée entière, au format OpenSSH ou PEM")
+	ErrKeyPuTTY  = errors.New("cette clé SSH est au format PuTTY : exporte-la au format OpenSSH, dans le menu Conversions de PuTTYgen")
+	ErrKeyLocked = errors.New("cette clé SSH est protégée : il faut sa phrase secrète, et c'est peut-être une autre")
+)
+
+// CheckSSHKey says what is wrong with a private key. It connects to nothing.
+func CheckSSHKey(key, passphrase string) error {
+	_, _, err := parseSSHKey(key, passphrase)
+	return err
+}
+
+// parseSSHKey also tells whether the passphrase served to open the key.
+func parseSSHKey(key, passphrase string) (signer ssh.Signer, locked bool, err error) {
+	raw := []byte(strings.TrimSpace(strings.ReplaceAll(key, "\r\n", "\n")) + "\n")
+	if bytes.HasPrefix(raw, []byte("PuTTY-User-Key-File")) {
+		return nil, false, ErrKeyPuTTY
+	}
+	signer, err = ssh.ParsePrivateKey(raw)
+	var missing *ssh.PassphraseMissingError
+	switch {
+	case err == nil:
+		return signer, false, nil
+	case !errors.As(err, &missing):
+		return nil, false, ErrKeyFormat
+	}
+	if signer, err = ssh.ParsePrivateKeyWithPassphrase(raw, []byte(passphrase)); err != nil {
+		return nil, true, ErrKeyLocked
+	}
+	return signer, true, nil
+}
+
+// sftpAuth gives the ways in. A server may ask for the key, then for a
+// password: o.Key is one when the key opens without it.
+func sftpAuth(o Outside) ([]ssh.AuthMethod, error) {
+	var out []ssh.AuthMethod
+	password := o.Key
+	if o.SSHKey != "" {
+		signer, locked, err := parseSSHKey(o.SSHKey, o.Key)
+		if err != nil {
+			return nil, err
+		}
+		if locked {
+			password = ""
+		}
+		out = append(out, ssh.PublicKeys(signer))
+	}
+	if password != "" {
+		out = append(out, ssh.Password(password), ssh.KeyboardInteractive(func(_, _ string, questions []string, echos []bool) ([]string, error) {
+			answers := make([]string, len(questions))
+			for i := range questions {
+				if !echos[i] {
+					answers[i] = password
+				}
+			}
+			return answers, nil
+		}))
+	}
+	if len(out) == 0 {
+		return nil, errors.New("Il faut le mot de passe du compte SFTP, ou sa clé SSH.")
+	}
+	return out, nil
+}
+
+// SFTPHost is the server an sftp:// address leads to, "" when it is not a
+// full one: an account, a server, and neither a password nor a folder.
+func SFTPHost(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || !strings.EqualFold(u.Scheme, "sftp") || u.Hostname() == "" || u.User.Username() == "" || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" {
+		return ""
+	}
+	if _, ok := u.User.Password(); ok {
+		return ""
+	}
+	return u.Host
 }
 
 // open connects, and gives what ends the connection.
@@ -108,18 +196,10 @@ func (s *sftpSource) open(ctx context.Context) (*sftp.Client, func(), error) {
 	cfg := &ssh.ClientConfig{User: s.user, Timeout: sftpTimeout, HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
 		if got := ssh.FingerprintSHA256(k); got != s.hostKey {
 			key = &HostKeyError{Shown: got, Expected: s.hostKey}
-			return key // before the password is sent
+			return key // before the password is sent, or the key used
 		}
 		return nil
-	}, Auth: []ssh.AuthMethod{ssh.Password(s.password), ssh.KeyboardInteractive(func(_, _ string, questions []string, echos []bool) ([]string, error) {
-		out := make([]string, len(questions))
-		for i := range questions {
-			if !echos[i] {
-				out[i] = s.password
-			}
-		}
-		return out, nil
-	})}}
+	}, Auth: s.auth}
 	_ = conn.SetDeadline(time.Now().Add(sftpTimeout))
 	c, chans, reqs, err := ssh.NewClientConn(conn, s.addr, cfg)
 	if err != nil {
@@ -130,7 +210,7 @@ func (s *sftpSource) open(ctx context.Context) (*sftp.Client, func(), error) {
 		case key != nil:
 			return nil, nil, key
 		case strings.Contains(err.Error(), "unable to authenticate"):
-			return nil, nil, errors.New("le serveur SFTP refuse le compte ou le mot de passe")
+			return nil, nil, errors.New("le serveur SFTP refuse le compte, le mot de passe ou la clé")
 		}
 		return nil, nil, fmt.Errorf("connexion SFTP refusée : %w", err)
 	}
