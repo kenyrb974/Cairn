@@ -83,6 +83,8 @@ type Supervisor struct {
 	entries turn.Keys    // customers whose form is being handled
 	stale   sync.Map     // pages of customers to draw again: [extension, customer]
 	reports sync.Map     // jobs under way: id -> *jobReport
+	probes  sync.Map     // [extension, customer] -> *bucket
+	askGame askGame      // nil outside of the tests
 
 	wake    chan struct{}
 	initOne sync.Once
@@ -559,7 +561,7 @@ func (r *runner) once(ctx context.Context) error {
 // Anything else could show what belongs to others. With PermEntries, the
 // storage it sees is only that of this customer.
 func portalPerm(p string, granted []string) bool {
-	return p == PermPortal || p == PermEntries || strings.HasPrefix(p, netPrefix) || p == PermPropose && slices.Contains(granted, PermEntries)
+	return p == PermPortal || p == PermEntries || strings.HasPrefix(p, netPrefix) || (p == PermPropose || p == PermProbe) && slices.Contains(granted, PermEntries)
 }
 
 // launch checks the package, starts the program and introduces it. The

@@ -144,6 +144,10 @@ func (s *Supervisor) runEntry(ctx context.Context, e tenant.Entry) (*protocol.Fo
 	if err != nil {
 		return nil, err
 	}
+	about, err := s.customerOf(ctx, ext, view, e.Customer)
+	if err != nil {
+		return nil, err
+	}
 	release, err := s.reserve(ctx, e.Extension, e.Customer)
 	if err != nil {
 		return nil, err
@@ -156,7 +160,7 @@ func (s *Supervisor) runEntry(ctx context.Context, e tenant.Entry) (*protocol.Fo
 		one.acting.Store(true)
 		first, cancel := context.WithTimeout(c, s.Timing.Call)
 		defer cancel()
-		if err := one.conn.call(first, protocol.MethodPortalForm, formParams(e, rights, view, values), &res); err != nil {
+		if err := one.conn.call(first, protocol.MethodPortalForm, formParams(e, rights, about, values), &res); err != nil {
 			return err
 		}
 		one.acting.Store(false)
@@ -202,8 +206,8 @@ func (s *Supervisor) senderOf(ctx context.Context, e tenant.Entry) (tenant.Right
 	return a.Rights, nil
 }
 
-func formParams(e tenant.Entry, rights tenant.Rights, view *tenant.View, values map[string]string) protocol.PortalFormParams {
-	p := protocol.PortalFormParams{Path: e.Path, Lang: e.Lang, Customer: view.Protocol(e.Customer), Form: e.Form, Values: values}
+func formParams(e tenant.Entry, rights tenant.Rights, about protocol.PortalCustomer, values map[string]string) protocol.PortalFormParams {
+	p := protocol.PortalFormParams{Path: e.Path, Lang: e.Lang, Customer: about, Form: e.Form, Values: values}
 	if !rights.Owner {
 		p.Collaborator = true
 		for _, x := range tenant.Sections {

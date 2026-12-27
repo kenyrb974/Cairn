@@ -779,6 +779,14 @@ func (c *Cairn) Notify(ctx context.Context, n protocol.CustomerNotice) (bool, er
 	return out.New, err
 }
 
+// Probe asks whether a server answers its players, within a few seconds. It
+// needs servers:probe, and in PortalForm only works for the services of the
+// customer who sent the form.
+func (c *Cairn) Probe(ctx context.Context, p protocol.ProbeParams) (out protocol.ProbeResult, err error) {
+	err = c.Call(ctx, protocol.MethodProbe, p, &out)
+	return out, err
+}
+
 // StartJob starts a long work of the manifest, in the background. While one
 // with the same name and key waits or runs, it gives that one back.
 func (c *Cairn) StartJob(ctx context.Context, name, key string, args any) (out protocol.Job, err error) {

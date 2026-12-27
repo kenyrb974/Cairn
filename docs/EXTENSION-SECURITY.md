@@ -29,6 +29,7 @@ Elle ne peut rien modifier par Cairn dans les systèmes qu'il connaît déjà. A
 13. **Pendant un travail long.** Il tourne dans le même programme isolé, sans permission de plus. Un à la fois par extension, trois en tout, 20 en attente, 2 heures au plus : les opérations de Cairn gardent leurs places. Une extension ne voit et n'arrête que les siens.
 14. **Avant un ordre sur un serveur qu'elle apporte.** Le chemin est celui d'un panel : droit de la personne ou du client relu, serveur réservé, intention écrite avant, ordre donné une fois. La permission est relue à chaque ordre. L'adresse de téléchargement donnée à un client doit être chez un hôte approuvé.
 15. **Avant de prévenir un client.** L'extension donne un texte, jamais une adresse ni un canal : elle n'apprend pas si le client l'a reçu. Texte simple, liens vers l'espace client seulement, 20 par jour et par client. Le client garde le choix de ses e-mails et de son téléphone.
+16. **Avant de tester un serveur.** L'extension nomme un serveur de tes panels et un de ses ports, jamais une adresse. Un client n'atteint que le serveur qui est à lui seul. La machine de Cairn, les adresses locales et les serveurs apportés par une extension sont refusés, le nombre d'essais est limité, et la réponse ne contient aucune adresse.
 
 Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suite puis arrête le programme. Depuis la ligne de commande, `cairn web` le voit en deux secondes.
 
@@ -49,6 +50,7 @@ Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suit
 - **Avec `portal:page` et un `network:...`**, l'extension peut envoyer les données d'un client à ce nom et afficher ce qu'il répond : l'isolation entre clients dépend alors aussi de ce service. Sans isolation (`allow_unconfined`), le programme pourrait aussi lire ailleurs sur la machine.
 - L'isolation a été essayée sous Linux amd64, dont dans un conteneur Docker sans droits et en lecture seule. Elle a aussi été vérifiée sous l'unité systemd fournie (Debian 13, noyau 6.12, amd64). Pas encore sous arm64. Sous Windows, elle n'a été essayée que sur Windows Server 2025, par les tests automatiques de GitHub : fichiers, réseau, autres programmes, registre, Python et Node. Pas encore sur un poste Windows 10 ou 11, ni avec Cairn lancé comme service.
 - **Avec `portal:notify`, elle écrit à tes clients en ton nom.** Cairn borne la longueur et le nombre, pas le sens : un texte trompeur reste possible, et la ligne ne nomme pas l'extension.
+- **Une plage privée permise montre ton réseau interne** aux clients dont le serveur s'y trouve. Donne la plus petite plage utile. Que ces adresses soient joignables ou non dépend de ton réseau : Cairn ne le règle pas et ne le vérifie pas.
 - **Permettre les redémarrages d'avance, c'est laisser l'extension couper des serveurs**, dans la limite choisie. Commence par un petit nombre ; décocher la case ou révoquer l'extension l'arrête tout de suite.
 
 ## Vérifier
@@ -82,6 +84,7 @@ CAIRN_TEST_SANDBOX=required go test ./internal/extension/...   # avec un compte 
 | 16 ter | Action d'un client, permise d'avance ou non | `TestCustomersAct`, `TestActionsInAdvance` |
 | 16 quater | Collaborateur avec ou sans le droit de voir et d'envoyer | `TestCollaboratorForms`, `TestSharedPages`, `TestGivingPages` |
 | 16 quinquies | Client prévenu, limites et refus | `TestNotify`, `TestNotifyForbidden`, `TestExtensionNotices` |
+| 16 sexies | Test de connexion, ports et adresses privées | `TestProbe`, `TestProbeForbidden`, `TestCustomersProbe`, `TestPortsAndPrivateAddresses` |
 | 17 | Événements | `TestEventsAndTasks`, `TestDiff`, `TestExample` |
 | 18 | Secrets hors d'atteinte | `TestConfinement`, `TestConfigure` |
 | 19 | Fonctions existantes intactes | la suite complète, `TestRolesOnEveryPage` |

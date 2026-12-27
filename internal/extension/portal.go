@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/store"
@@ -138,7 +139,7 @@ func (s *Supervisor) drawExtension(ctx context.Context, e store.Extension, ix *t
 	if ses == nil || ses.r.key != runKey(e) {
 		return // not running well: neither would its page
 	}
-	r, key := ses.r, runKey(e)+at.String()
+	r, key := ses.r, runKey(e)+at.String()+strings.Join(e.Networks, " ")
 	fresh := func(d drawnPage) bool { return d.key == key && s.Now().Sub(d.at) < s.Timing.PortalEvery }
 	if fresh(s.pages.paused[e.ID]) {
 		return
@@ -280,6 +281,10 @@ func checkPortalView(v *protocol.View, forms bool, paths []string) error {
 // drawViews asks for the page in each language, then saves it. The answers
 // have until c ends, saving until ctx does.
 func (s *Supervisor) drawViews(ctx, c context.Context, ses *session, e store.Extension, customer string, view *tenant.View) error {
+	about, err := s.customerOf(ctx, e, view, customer)
+	if err != nil {
+		return err
+	}
 	ses.view.Store(view)
 	page := tenant.Page{Extension: e.ID, Customer: customer, Shared: ses.m.UI.PortalShared, Forms: ses.can(PermEntries), Label: portalLabel(e, ""), Labels: map[string]string{}}
 	pages := portalPagesOf(ses.m)
@@ -288,7 +293,7 @@ func (s *Supervisor) drawViews(ctx, c context.Context, ses *session, e store.Ext
 		views := map[string]protocol.View{}
 		for _, lang := range portalLangs {
 			var v protocol.View
-			if err := ses.conn.call(c, protocol.MethodPortal, protocol.PortalParams{Path: path, Lang: lang, Customer: view.Protocol(customer), Widget: widget}, &v); err != nil {
+			if err := ses.conn.call(c, protocol.MethodPortal, protocol.PortalParams{Path: path, Lang: lang, Customer: about, Widget: widget}, &v); err != nil {
 				return nil, err
 			}
 			if err := checkPortalView(&v, ses.can(PermEntries) && !widget, paths); err != nil {
@@ -305,7 +310,6 @@ func (s *Supervisor) drawViews(ctx, c context.Context, ses *session, e store.Ext
 		}
 		return views, nil
 	}
-	var err error
 	if page.Views, err = draw("", false); err != nil {
 		return err
 	}

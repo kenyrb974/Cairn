@@ -208,6 +208,34 @@ func TestActionsInAdvance(t *testing.T) {
 	if _, body := admin.get(page); !strings.Contains(body, `value="server.restart" checked`) {
 		t.Error("the choice is not shown")
 	}
+
+	// The private ranges, for an extension that may show them.
+	networks := func() []string { e, _ := st.ExtensionByID(t.Context(), "org.a.x"); return e.Networks }
+	if _, body := admin.get(page); strings.Contains(body, `name="plages"`) {
+		t.Error("ranges offered to an extension that did not ask")
+	}
+	e, err := st.ExtensionByID(t.Context(), "org.a.x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Granted = append(e.Granted, extension.PermPrivate)
+	if _, err := st.SaveExtension(t.Context(), e); err != nil {
+		t.Fatal(err)
+	}
+	ranges := url.Values{"plages": {"10.20.0.0/16\r\nfd00::/8"}}
+	if res, _ := ops.post(proposalsPath, page+"/plages", ranges); res.StatusCode != http.StatusForbidden || len(networks()) != 0 {
+		t.Errorf("ranges by someone else: %d %v", res.StatusCode, networks())
+	}
+	if admin.post(page, page+"/plages", url.Values{"plages": {"0.0.0.0/0"}}); len(networks()) != 0 {
+		t.Errorf("the whole Internet: %v", networks())
+	}
+	if admin.post(page, page+"/plages", ranges); len(networks()) != 2 {
+		t.Errorf("ranges: %v", networks())
+	}
+	if _, body := admin.get(page); !strings.Contains(body, "10.20.0.0/16\nfd00::/8") {
+		t.Error("the ranges are not shown")
+	}
+
 	if _, _, err := s.actFor(t.Context(), store.Proposal{Extension: "org.a.x", Action: store.ProposeSuspend, Target: "clientxcms:main:101"}); err == nil || len(f.calls) != 0 {
 		t.Errorf("a suspension: %v", f.calls)
 	}

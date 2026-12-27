@@ -116,7 +116,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 
 | Permission | Donne |
 |---|---|
-| `inventory:infra` | `Servers`, `Nodes`, `Backups`, sans adresse e-mail |
+| `inventory:infra` | `Servers`, `Nodes`, `Backups`, sans adresse e-mail. `Endpoints` donne les adresses et les ports d'un serveur |
 | `inventory:customers` | `Customers`, `Services`, avec noms et adresses e-mail |
 | `inventory:network` | `Domains`, `Tunnels` |
 | `inventory:provide` | `Collect` : ajouter les serveurs et les machines d'un autre système, voir [plus bas](#apporter-des-données) |
@@ -145,6 +145,8 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `portal:page` | une page par client dans l'espace client, voir [plus bas](#la-page-dun-client) |
 | `portal:form` | des formulaires dans cette page, et un stockage à part pour chaque client, voir [plus bas](#un-formulaire-pour-tes-clients) |
 | `portal:notify` | `Notify` : prévenir un client, voir [plus bas](#prévenir-un-client) |
+| `portal:private-addresses` | les [adresses privées](#ports-et-adresses-privées) du serveur d'un client, dans les plages choisies par l'administrateur |
+| `servers:probe` | `Probe` : savoir si un serveur répond, voir [plus bas](#tester-une-connexion) |
 | `api:serve` | répondre sous `/api/v1/extensions/<id>/data/` |
 | `network:api.exemple.org` | `Fetch` en HTTPS vers ce nom, s'il mène à une adresse publique |
 
@@ -535,6 +537,7 @@ Portal: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*proto
 - `p.Customer` contient la référence et le nom du client, puis ses services : nom, formule, état, échéance, serveur, adresses publiques, noms de
   domaine, dernière sauvegarde. C'est tout ce que tu reçois. La première adresse est la principale. `Names` dit comment chaque nom mène au
   service : `Direct`, `Web` (par un relais web : un jeu n'y passe pas) et le port de ses enregistrements SRV.
+- `Ports` donne tous les ports de son serveur, le principal d'abord, si personne d'autre n'a de service dessus.
 - Seuls marchent les réglages (`c.Config`) et `c.Fetch`, si une permission `network:...` est approuvée. Inventaire, stockage (sans `portal:form`), anomalies et alertes
   répondent « permission absente », même si ton extension les a ailleurs.
 - `Start` et `Stop` n'y sont pas appelées. Sans le kit, `initialize` porte alors `"portal": true`, puis vient la méthode `portal`.
@@ -589,6 +592,28 @@ les pages de ton extension, et envoyer ses formulaires. Personne ne les a d'offi
 `notifications` ou `account`. `Service` ne va qu'avec `services`. Cairn cache le lien à qui ne peut pas ouvrir la page, par exemple si l'hébergeur ne l'a pas permise :
 ne compte pas dessus pour la suite de ta page. Ces liens ne marchent pas dans la console.
 
+### Ports et adresses privées
+
+`p.Customer` ne contient que des adresses publiques. Avec `portal:private-addresses`, chaque service porte aussi `Private`, ses adresses privées avec leur port, par exemple
+pour le fichier d'un proxy de jeu. Rien n'arrive tant que l'administrateur n'a pas écrit, dans la page de l'extension, les plages permises : dis-le dans ta page quand `Private` est vide.
+Un serveur partagé avec un autre client n'en donne aucune.
+
+### Tester une connexion
+
+Avec `servers:probe`, Cairn pose la question à ta place, comme une liste de serveurs le ferait :
+
+```go
+got, err := c.Probe(ctx, protocol.ProbeParams{Target: service.ID, Port: 25565, Protocol: protocol.ProbeMinecraft})
+```
+
+- Dans `PortalForm`, `Target` est le `ID` d'un service de ce client, avec `portal:form` en plus. Le serveur doit être à lui seul. Dans le programme principal, c'est un `Server.Ref`, avec `inventory:infra`.
+- Tu nommes un port de ce serveur, jamais une adresse. `Port` vide : le principal. `Protocol` vaut `minecraft` (aussi pour Velocity ou BungeeCord), `bedrock`, `source`, `fivem` ou `tcp`, qui ouvre seulement une connexion.
+- `Up` dit s'il a répondu, avec le délai et le nombre de joueurs. Sinon `Why` vaut `refused`, `timeout`, `unreachable` ou `answer` (quelque chose répond, mais pas dans ce protocole).
+- **Cairn regarde depuis sa propre machine.** Un pare-feu ou une protection peut répondre autre chose à un joueur : écris « répond depuis nos serveurs », pas « tout marche ».
+- La réponse vient en 3 secondes au plus. Garde-la avec `c.Set` pour la montrer dans la page. Dessiner une page ne peut rien tester.
+- Six essais à la suite par client, puis un toutes les 10 secondes ; 30, puis un par seconde, pour le programme principal (`CodeRateLimited`).
+- Un serveur apporté par une extension répond `CodeNotFound`, et la démonstration `CodeUnavailable`.
+
 ### Prévenir un client
 
 Avec `portal:notify`, ton programme principal ajoute une ligne à « Mes notifications » d'un client :
@@ -612,7 +637,7 @@ new, err := c.Notify(ctx, protocol.CustomerNotice{
 - Une ligne reste 30 jours. Désactiver ou révoquer l'extension les retire toutes.
 - `Notify` est refusé dans `Portal` et `PortalForm` : le client est déjà devant sa page.
 
-`portal_shared`, `owner_only`, `portal:notify`, le bloc `code` et les liens `Portal` sont inconnus de la v0.1.0. Indique dans `compatibility.cairn` une version qui les a.
+`portal_shared`, `owner_only`, `portal:notify`, `servers:probe`, `portal:private-addresses`, le bloc `code` et les liens `Portal` sont inconnus de la v0.1.0. Indique dans `compatibility.cairn` une version qui les a.
 
 ## Proposer une action
 
@@ -723,7 +748,7 @@ extension  {"jsonrpc":"2.0","id":2,"result":{"title":"Compteur","blocks":[{"type
 
 - Chaque côté numérote ses propres questions. Chaque question de l'extension porte le `token` reçu dans `initialize`.
 - À traiter : `initialize`, `health` (réponds `{"ok":true}`), `shutdown` (réponds puis quitte), et ce que le manifeste annonce : `event`, `task`, `job` (réponds à la fin du travail) et `job.stop`, `command`, `page`, `widget`, `api`, `portal`.
-- À appeler : `inventory.list`, `sources.list`, `issues.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `jobs.start`, `jobs.progress`, `jobs.list`, `jobs.cancel`, `actions.propose`, `actions.list`, `customers.notify`, `network.fetch`.
+- À appeler : `inventory.list`, `sources.list`, `issues.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `jobs.start`, `jobs.progress`, `jobs.list`, `jobs.cancel`, `actions.propose`, `actions.list`, `customers.notify`, `servers.probe`, `network.fetch`.
 - Pour le reste, réponds l'erreur `-32601`.
 
 | Code | Sens |

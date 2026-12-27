@@ -124,6 +124,7 @@ const (
 	MethodJobProgress   = "jobs.progress" // JobProgressParams, one under way
 
 	MethodNotify = "customers.notify" // CustomerNotice -> NotifyResult
+	MethodProbe  = "servers.probe"    // ProbeParams -> ProbeResult
 )
 
 // JobStartParams asks for a job of the manifest. While one with the same name
@@ -347,6 +348,36 @@ type CustomerNotice struct {
 	Link *Link `json:"link,omitempty"`
 }
 
+// ProbeParams asks whether a server answers its players. Cairn does it, on
+// a port the panel gave this server: never on an address of your own.
+type ProbeParams struct {
+	// Target is a Server.Ref or, in the form of a customer, the
+	// PortalService.ID of one of their services.
+	Target   string `json:"target"`
+	Port     uint16 `json:"port,omitempty"` // 0: the main one
+	Protocol string `json:"protocol"`       // one of the Probe constants
+}
+
+// Ways to ask. ProbeTCP only opens a connection.
+const (
+	ProbeMinecraft = "minecraft" // Java Edition, and proxies such as Velocity
+	ProbeBedrock   = "bedrock"
+	ProbeSource    = "source" // Steam query
+	ProbeFiveM     = "fivem"
+	ProbeTCP       = "tcp"
+)
+
+// ProbeResult is what Cairn saw from its own machine: a player elsewhere may
+// see something else.
+type ProbeResult struct {
+	Up           bool   `json:"up"`
+	Why          string `json:"why,omitempty"` // when not Up: refused, timeout, unreachable, answer (not this protocol)
+	Port         uint16 `json:"port"`
+	Milliseconds int64  `json:"milliseconds,omitempty"`
+	Players      int    `json:"players,omitempty"`
+	MaxPlayers   int    `json:"max_players,omitempty"` // 0: not said
+}
+
 // NotifyResult: New is false when this key was already told.
 type NotifyResult struct {
 	New bool `json:"new"`
@@ -376,6 +407,12 @@ type PortalService struct {
 	Addresses  []string  `json:"addresses,omitempty"` // public ones, the main one first
 	Hosts      []string  `json:"hosts,omitempty"`
 	LastBackup time.Time `json:"last_backup,omitzero"` // last good one
+	// Ports are all those of its server, the main one first, when nobody else
+	// has a service on it.
+	Ports []uint16 `json:"ports,omitempty"`
+	// Private are its private addresses with their port, in the ranges an
+	// administrator chose for this extension. With portal:private-addresses.
+	Private []string `json:"private,omitempty"`
 	// Names says how each of Hosts leads to the service.
 	Names []PortalName `json:"names,omitempty"`
 }
@@ -801,6 +838,7 @@ type Server struct {
 	NodeID    string   `json:"node_id,omitempty"`
 	Suspended bool     `json:"suspended"`
 	IPs       []string `json:"ips,omitempty"`
+	Endpoints []string `json:"endpoints,omitempty"` // address:port, the main one first
 }
 
 type Node struct {
