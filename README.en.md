@@ -118,7 +118,7 @@ Minimum key rights:
 | Cloudflare | `Zone Read`, `DNS Read` and `Cloudflare Tunnel Read`; `account` is optional, the account is found from the zones | — (nothing is written to Cloudflare) |
 | Loki | None when it runs on the same machine; otherwise the password of the reverse proxy, read access. See [docs/LOGS.md](docs/LOGS.md) (in French) | — (read-only) |
 | Proxmox VE | API token with privilege separation, `PVEAuditor` role on `/`; variable in the form `user@realm!tokenid=secret` | — (no action in v1) |
-| MongoDB | — | dedicated user, `readWrite` role on the `cairn` database only |
+| MongoDB | — | dedicated user, `readWrite` role on the `cairn` database only; narrower with [docs/MONGODB.md](docs/MONGODB.md) |
 
 Proxmox often uses a self-signed certificate: copy `/etc/pve/pve-root-ca.pem` from the server and set it in `ca_file`. TLS verification is never disabled.
 

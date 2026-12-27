@@ -19,6 +19,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/drift"
 	"github.com/kenyrb974/cairn/internal/expiry"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/httpx"
 	"github.com/kenyrb974/cairn/internal/overdue"
 	"github.com/kenyrb974/cairn/internal/store"
 )
@@ -43,10 +44,12 @@ type Deps struct {
 	OneShot bool
 	// SelfBackup saves Cairn itself (nil: this process cannot).
 	SelfBackup func(ctx context.Context) (string, error)
-	Expiry     expiry.Prober                                                          // reads the expiry dates; nil: the real registries and servers
-	Settle     time.Duration                                                          // wait before checking that a panel followed
-	Take       func(ctx context.Context, names ...string) (release func(), err error) // reserves a server, see action.Runner
-	Now        func() time.Time
+	// RestoreTest saves Cairn, then restores it for a try (nil: it cannot).
+	RestoreTest func(ctx context.Context) (string, error)
+	Expiry      expiry.Prober                                                          // reads the expiry dates; nil: the real registries and servers
+	Settle      time.Duration                                                          // wait before checking that a panel followed
+	Take        func(ctx context.Context, names ...string) (release func(), err error) // reserves a server, see action.Runner
+	Now         func() time.Time
 }
 
 func (d Deps) finance() (*finance.Settings, error) {
@@ -144,6 +147,7 @@ func Build(c *Config, d Deps) ([]Task, error) {
 		NameWeeklyReport: b.weeklyReport,
 		NameDuesReminder: b.duesReminder,
 		NameSelfBackup:   b.selfBackup,
+		NameRestoreTest:  b.restoreTest,
 	}
 	if c.Expiry != nil {
 		opts := c.Expiry.Options
@@ -184,7 +188,7 @@ func (b builder) collectAndSave(ctx context.Context) (*core.Inventory, error) {
 }
 
 func (b builder) inventory(ctx context.Context) (string, error) {
-	inv, err := b.collectAndSave(ctx)
+	inv, err := b.collectAndSave(httpx.Routine(ctx))
 	if err != nil {
 		return "", err
 	}
@@ -334,6 +338,13 @@ func (b builder) selfBackup(ctx context.Context) (string, error) {
 		return "", errors.New("la base de ce Cairn ne sait pas être sauvegardée ainsi")
 	}
 	return b.d.SelfBackup(ctx)
+}
+
+func (b builder) restoreTest(ctx context.Context) (string, error) {
+	if b.d.RestoreTest == nil {
+		return "", errors.New("la base de ce Cairn ne permet pas d'essayer une restauration")
+	}
+	return b.d.RestoreTest(ctx)
 }
 
 func (b builder) driftReport(ctx context.Context) (string, error) {

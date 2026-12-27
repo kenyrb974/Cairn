@@ -77,111 +77,7 @@ func viewerOf(r *http.Request) *viewer {
 	return v
 }
 
-type session struct {
-	id      string
-	user    string
-	csrf    string
-	created time.Time
-	seen    time.Time
-	flash   *flash
-	stamp   string // a password or second factor change ends the session
-	// pendingTOTP is the secret shown while the account turns on
-	// two-factor login, kept here until a first code confirms it.
-	pendingTOTP string
-	from        proof // provider that opened the session, zero for a password
-}
-
-type sessions struct {
-	mu sync.Mutex
-	m  map[string]*session
-}
-
 func randomToken() string { return webkit.Token() }
-
-func (ss *sessions) create(user, stamp string, now time.Time) *session {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	if ss.m == nil {
-		ss.m = map[string]*session{}
-	}
-	for id, s := range ss.m { // drop expired sessions
-		if now.Sub(s.seen) > sessionIdle || now.Sub(s.created) > sessionMax {
-			delete(ss.m, id)
-		}
-	}
-	s := &session{id: randomToken(), user: user, csrf: randomToken(), created: now, seen: now, stamp: stamp}
-	ss.m[s.id] = s
-	return s
-}
-
-func (ss *sessions) get(id string, now time.Time) (*session, bool) {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	s, ok := ss.m[id]
-	if !ok {
-		return nil, false
-	}
-	if now.Sub(s.seen) > sessionIdle || now.Sub(s.created) > sessionMax {
-		delete(ss.m, id)
-		return nil, false
-	}
-	s.seen = now
-	return s, true
-}
-
-func (ss *sessions) drop(id string) {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	delete(ss.m, id)
-}
-
-func (ss *sessions) setFlash(id string, f *flash) {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	if s, ok := ss.m[id]; ok {
-		s.flash = f
-	}
-}
-
-func (ss *sessions) takeFlash(id string) *flash {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	s, ok := ss.m[id]
-	if !ok {
-		return nil
-	}
-	f := s.flash
-	s.flash = nil
-	return f
-}
-
-func (ss *sessions) setPendingTOTP(id, secret string) {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	if s, ok := ss.m[id]; ok {
-		s.pendingTOTP = secret
-	}
-}
-
-func (ss *sessions) pendingTOTP(id string) string {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	if s, ok := ss.m[id]; ok {
-		return s.pendingTOTP
-	}
-	return ""
-}
-
-// dropUser ends every session of an account (disabled, password changed).
-func (ss *sessions) dropUser(name string) {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	for id, s := range ss.m {
-		if s.user == name {
-			delete(ss.m, id)
-		}
-	}
-}
 
 func (s *Server) userStore() (store.UserStore, bool) {
 	us, ok := s.Store.(store.UserStore)
@@ -286,9 +182,9 @@ func (s *Server) sessionViewer(r *http.Request) (*viewer, error) {
 	if err != nil {
 		return nil, nil
 	}
-	sess, ok := s.sessions.get(c.Value, s.Now())
-	if !ok {
-		return nil, nil
+	sess, err := s.sessions.get(r.Context(), c.Value, s.Now())
+	if err != nil || sess == nil {
+		return nil, err
 	}
 	us, ok := s.userStore()
 	if !ok {
@@ -298,9 +194,8 @@ func (s *Server) sessionViewer(r *http.Request) (*viewer, error) {
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
-	if err != nil || u.DisabledAt != nil || subtle.ConstantTimeCompare([]byte(u.SessionStamp()), []byte(sess.stamp)) != 1 {
-		s.sessions.drop(sess.id)
-		return nil, nil
+	if err != nil || u.DisabledAt != nil || subtle.ConstantTimeCompare([]byte(stampOf(u)), []byte(sess.stamp)) != 1 {
+		return nil, s.sessions.drop(r.Context(), sess.id)
 	}
 	return &viewer{User: u, CSRF: sess.csrf, sessionID: sess.id}, nil
 }
@@ -447,7 +342,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditEvent(r.Context(), u.Name, "login", "user:"+u.Name, store.StepDone, "ip "+ip)
-	s.startSession(w, r, u)
+	if s.startSession(w, r, u, proof{}) == nil {
+		return
+	}
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
@@ -509,8 +406,10 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
 	}
 	s.challenges.drop(id)
 	s.auditEvent(r.Context(), u.Name, "login", "user:"+u.Name, store.StepDone, how+", ip "+ip)
-	sess := s.startSession(w, r, u)
-	s.sessions.setProof(sess.id, ch.from)
+	sess := s.startSession(w, r, u, ch.from)
+	if sess == nil {
+		return
+	}
 	if how == "code de secours" {
 		left := len(u.RecoveryCodes) - 1
 		s.sessions.setFlash(sess.id, &flash{Tone: "warn", Title: fmt.Sprintf("Connexion avec un code de secours : il t'en reste %d. Pense à en générer de nouveaux dans Mon compte.", left)})
@@ -617,8 +516,14 @@ func (cs *challenges) drop(id string) {
 	delete(cs.m, id)
 }
 
-func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u store.User) *session {
-	sess := s.sessions.create(u.Name, u.SessionStamp(), s.Now())
+// startSession returns nil when the session could not be opened: the
+// answer is then written.
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u store.User, from proof) *session {
+	sess, err := s.sessions.create(r.Context(), u, from, s.Now())
+	if err != nil {
+		s.fail(w, r, err)
+		return nil
+	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: sess.id, Path: "/", HttpOnly: true, Secure: s.secure(r),
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionMax.Seconds())})
 	return sess
@@ -635,7 +540,10 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "jeton de formulaire invalide : recharge la page", http.StatusForbidden)
 			return
 		}
-		s.sessions.drop(v.sessionID)
+		if err := s.sessions.drop(r.Context(), v.sessionID); err != nil {
+			s.fail(w, r, err) // still open: say so
+			return
+		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", HttpOnly: true, Secure: s.secure(r), SameSite: http.SameSiteStrictMode, MaxAge: -1})
 	http.Redirect(w, r, "/connexion", http.StatusSeeOther)

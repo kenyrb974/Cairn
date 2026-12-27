@@ -13,6 +13,7 @@ package settings
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -114,6 +115,8 @@ type Channel struct {
 
 // State is the effective configuration. It is never changed once built.
 type State struct {
+	mark string // of what was read, see markOf
+
 	Sources  []Source
 	Channels []Channel
 
@@ -247,6 +250,46 @@ func (m *Manager) reload(ctx context.Context) error {
 	return nil
 }
 
+// markOf changes with any setting, whoever wrote it.
+func markOf(list []store.Setting) string {
+	h := sha256.New()
+	for _, v := range list {
+		fmt.Fprintf(h, "%q %d %d %q %q\n", v.Key, v.Version, v.UpdatedAt.UnixNano(), v.Value, v.Sealed)
+	}
+	return string(h.Sum(nil))
+}
+
+// Follow applies what another Cairn, or a command, wrote in the database,
+// and tells each change and failure.
+func (m *Manager) Follow(ctx context.Context, every time.Duration, tell func(error)) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if changed, err := m.CatchUp(ctx); ctx.Err() == nil && (changed || err != nil) {
+			tell(err)
+		}
+	}
+}
+
+// CatchUp reads the settings again if they changed.
+func (m *Manager) CatchUp(ctx context.Context) (changed bool, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	list, err := m.Store.Settings(ctx)
+	if err != nil {
+		return false, err
+	}
+	if st := m.state.Load(); st != nil && st.mark == markOf(list) {
+		return false, nil
+	}
+	return true, m.reload(ctx)
+}
+
 type secrets map[string]string
 
 func (s secrets) get(k string) string { return s[k] }
@@ -275,7 +318,7 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 	for _, v := range list {
 		set[v.Key] = v
 	}
-	st := &State{RepeatOrigin: Default, RepeatEvery: 6 * time.Hour, Repeat: "6h"}
+	st := &State{mark: markOf(list), RepeatOrigin: Default, RepeatEvery: 6 * time.Hour, Repeat: "6h"}
 	bad := func(what string, err error) {
 		st.Problems = append(st.Problems, what+" : "+err.Error())
 	}

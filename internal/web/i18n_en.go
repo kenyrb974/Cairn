@@ -602,6 +602,7 @@ var catalogEN = map[string]string{
 
 	// --- system: audit, sources, tokens, accounts, account -----------------------
 	"Journal des actions": "Audit log",
+	"MongoDB refuse au compte de Cairn d'en changer une ligne.":                                                          "MongoDB does not let Cairn's account change a line of it.",
 	"L'historique est en ajout seul : chaque action écrit son intention avant de toucher un système, puis son résultat.": "The audit log is append-only: each action writes its intent before touching a system, then its result.",
 	"Lue":                 "Read",
 	"Erreurs de collecte": "Collection errors",

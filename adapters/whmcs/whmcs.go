@@ -19,6 +19,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +40,8 @@ type Adapter struct {
 	secret     string
 	panelType  string
 	http       *httpx.Client
+
+	clients httpx.Kept[client]
 }
 
 // New builds the adapter. panelType ("pterodactyl", "pelican" or "")
@@ -83,13 +86,7 @@ type clientsResp struct {
 	TotalResults flexInt `json:"totalresults"`
 	NumReturned  flexInt `json:"numreturned"`
 	Clients      struct {
-		Client []struct {
-			ID        flexInt `json:"id"`
-			Firstname string  `json:"firstname"`
-			Lastname  string  `json:"lastname"`
-			Company   string  `json:"companyname"`
-			Email     string  `json:"email"`
-		} `json:"client"`
+		Client []client `json:"client"`
 	} `json:"clients"`
 }
 
@@ -175,43 +172,85 @@ func (s status) err() error {
 	return nil
 }
 
+type client struct {
+	ID        flexInt `json:"id"`
+	Firstname string  `json:"firstname"`
+	Lastname  string  `json:"lastname"`
+	Company   string  `json:"companyname"`
+	Email     string  `json:"email"`
+}
+
 func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 	p := &core.Partial{}
-	emails := map[int]string{}
-	for start := 0; ; start += pageSize {
-		var r clientsResp
-		if err := a.read(ctx, "GetClients", url.Values{"limitstart": {strconv.Itoa(start)}, "limitnum": {strconv.Itoa(pageSize)}}, &r); err != nil {
+	clients, kept, err := a.allClients(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("clients: %w", err)
+	}
+	products, err := pages(ctx, func(ctx context.Context, start, num int) ([]product, int, error) {
+		var r productsResp
+		err := a.read(ctx, "GetClientsProducts", url.Values{"limitstart": {strconv.Itoa(start)}, "limitnum": {strconv.Itoa(num)}}, &r)
+		return r.Products.Product, int(r.TotalResults), err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("services: %w", err)
+	}
+	emails := emailsOf(clients)
+	if kept && slices.ContainsFunc(products, func(p product) bool { _, ok := emails[int(p.ClientID)]; return !ok && p.ClientID > 0 }) {
+		// One gone and one new leave the same number.
+		a.clients.Forget()
+		if clients, _, err = a.allClients(ctx); err != nil {
 			return nil, fmt.Errorf("clients: %w", err)
 		}
-		for _, c := range r.Clients.Client {
-			emails[int(c.ID)] = c.Email
-			name := strings.TrimSpace(c.Firstname + " " + c.Lastname)
-			if name == "" {
-				name = c.Company
-			}
-			p.Customers = append(p.Customers, core.Customer{Ref: a.ref(int(c.ID)), Email: c.Email, Name: name})
-		}
-		if len(r.Clients.Client) == 0 || start+len(r.Clients.Client) >= int(r.TotalResults) {
-			break
-		}
+		emails = emailsOf(clients)
 	}
-	for start := 0; ; start += pageSize {
-		var r productsResp
-		if err := a.read(ctx, "GetClientsProducts", url.Values{"limitstart": {strconv.Itoa(start)}, "limitnum": {strconv.Itoa(pageSize)}}, &r); err != nil {
-			return nil, fmt.Errorf("services: %w", err)
+	for _, c := range clients {
+		name := strings.TrimSpace(c.Firstname + " " + c.Lastname)
+		if name == "" {
+			name = c.Company
 		}
-		for _, pr := range r.Products.Product {
-			s, err := a.toService(pr, emails)
-			if err != nil {
-				return nil, fmt.Errorf("service %d: %w", pr.ID, err)
-			}
-			p.Services = append(p.Services, s)
+		p.Customers = append(p.Customers, core.Customer{Ref: a.ref(int(c.ID)), Email: c.Email, Name: name})
+	}
+	for _, pr := range products {
+		s, err := a.toService(pr, emails)
+		if err != nil {
+			return nil, fmt.Errorf("service %d: %w", pr.ID, err)
 		}
-		if len(r.Products.Product) == 0 || start+len(r.Products.Product) >= int(r.TotalResults) {
-			break
-		}
+		p.Services = append(p.Services, s)
 	}
 	return p, nil
+}
+
+func emailsOf(list []client) map[int]string {
+	out := make(map[int]string, len(list))
+	for _, c := range list {
+		out[int(c.ID)] = c.Email
+	}
+	return out
+}
+
+func (a *Adapter) allClients(ctx context.Context) ([]client, bool, error) {
+	get := func(ctx context.Context, start, num int) ([]client, int, error) {
+		var r clientsResp
+		err := a.read(ctx, "GetClients", url.Values{"limitstart": {strconv.Itoa(start)}, "limitnum": {strconv.Itoa(num)}, "orderby": {"id"}}, &r)
+		return r.Clients.Client, int(r.TotalResults), err
+	}
+	return a.clients.Get(ctx, func(ctx context.Context) (int, error) {
+		_, n, err := get(ctx, 0, 1)
+		return n, err
+	}, func(ctx context.Context) ([]client, error) { return pages(ctx, get) })
+}
+
+// pages reads a list by offset. Some installations give fewer objects than
+// asked: the size of the first answer is then the step.
+func pages[T any](ctx context.Context, get func(ctx context.Context, start, num int) ([]T, int, error)) ([]T, error) {
+	step := pageSize
+	return httpx.Pages(ctx, func(ctx context.Context, n int) ([]T, int, error) {
+		items, total, err := get(ctx, (n-1)*step, step)
+		if n == 1 && len(items) > 0 && len(items) < step && len(items) < total {
+			step = len(items)
+		}
+		return items, (total + step - 1) / step, err
+	})
 }
 
 func (a *Adapter) ref(id int) core.SourceRef {

@@ -42,6 +42,7 @@ type Box struct {
 	Env  string // value of KeyEnv; wins over Path
 	Path string // key file
 	Name string // variable to name in errors, KeyEnv when empty
+	Raw  []byte // content of a key file that is not at Path: that of a backup
 	mu   sync.Mutex
 }
 
@@ -117,6 +118,9 @@ func (b *Box) aead(create bool) (cipher.AEAD, error) {
 }
 
 func (b *Box) key(create bool) ([]byte, error) {
+	if b.Raw != nil {
+		return parseKey(b.Raw, "la clé de la sauvegarde")
+	}
 	if b.Env != "" {
 		if len(b.Env) < minEnvKey {
 			return nil, fmt.Errorf("%s est trop courte : %d caractères aléatoires au moins", b.name(), minEnvKey)
@@ -136,9 +140,13 @@ func (b *Box) key(create bool) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("clé de chiffrement illisible : %w", err)
 	}
+	return parseKey(raw, b.Path)
+}
+
+func parseKey(raw []byte, from string) ([]byte, error) {
 	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
 	if err != nil || len(key) != 32 {
-		return nil, fmt.Errorf("%s n'est pas une clé de chiffrement Cairn", b.Path)
+		return nil, fmt.Errorf("%s n'est pas une clé de chiffrement Cairn", from)
 	}
 	return key, nil
 }

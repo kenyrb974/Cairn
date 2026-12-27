@@ -128,7 +128,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		tasksPath: {}, tasksPath + "/conseil": {}, tasksPath + "/fichier": {}, tasksPath + "/inventory/lancer": {},
 		alertsPath: {}, alertsPath + "/nouveau": {}, alertsPath + "/x": {}, alertsPath + "/x/retirer": {}, financePath: {}, financePath + "/fichier": {}, appearancePath: {},
 		signInPath: {}, signInPath + "/fournisseurs": {}, signInPath + "/fournisseurs/x/retirer": {}, "/systeme/comptes/ops/externe/retirer": {},
-		selfBackupPath: {}, selfBackupPath + "/lancer": {}, selfBackupPath + "/verifier": {},
+		selfBackupPath: {}, selfBackupPath + "/lancer": {}, selfBackupPath + "/verifier": {}, selfBackupPath + "/essayer": {}, selfBackupPath + "/objectifs": {},
 		automationsPath + "/nouvelle": {ceo, tech, infra}, automationsPath + "/regles/x": {ceo, tech, infra},
 		automationsPath + "/regles/x/mode": {ceo, tech, infra}, automationsPath + "/regles/x/retirer": {ceo, tech, infra},
 		assistantPath: {ceo, staff, tech}, assistantPath + "/x/masquer": {ceo, staff, tech}, assistantPath + "/x/envoyer": {ceo, staff, tech}, assistantPath + "/x/effacer": {ceo, staff, tech},
