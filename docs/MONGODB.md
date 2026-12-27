@@ -42,12 +42,14 @@ un défaut du programme, ou quelqu'un qui aurait volé son mot de passe, pourrai
    ```sh
    docker compose -f deploy/compose.yaml up -d
    read -rsp 'Nouveau mot de passe de cairn_restore : ' CAIRN_RESTORE_MONGO_PASSWORD; export CAIRN_RESTORE_MONGO_PASSWORD
+   docker compose -f deploy/compose.yaml cp deploy/mongo-console.js mongo:/tmp/mongo-console.js
    docker compose -f deploy/compose.yaml exec -e CAIRN_RESTORE_MONGO_PASSWORD mongo \
-     sh -c 'mongosh "mongodb://root:$MONGO_INITDB_ROOT_PASSWORD@localhost/admin" /mongo-console.js'
+     sh -c 'mongosh "mongodb://root:$MONGO_INITDB_ROOT_PASSWORD@localhost/admin" /tmp/mongo-console.js'
    unset CAIRN_RESTORE_MONGO_PASSWORD
    ```
 
    `-e NOM` sans valeur, pour que le mot de passe n'apparaisse pas dans la liste des processus.
+   La ligne `cp` compte : un conteneur déjà lancé garde l'ancien script quand une mise à jour remplace le fichier.
 
 3. Redémarre Cairn. Le bas de la page **Historique des actions** dit alors « MongoDB refuse au compte de Cairn d'en changer une ligne ».
 

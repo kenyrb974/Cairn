@@ -42,9 +42,12 @@ Avec systemd : `deploy/systemd/cairn-portal.service`. Avec Docker Compose : remp
 
 ```sh
 docker compose -f deploy/compose.yaml up -d
-docker compose -f deploy/compose.yaml exec mongo sh -c 'mongosh "mongodb://root:$MONGO_INITDB_ROOT_PASSWORD@localhost/admin" /mongo-portal.js'
+docker compose -f deploy/compose.yaml cp deploy/mongo-portal.js mongo:/tmp/mongo-portal.js
+docker compose -f deploy/compose.yaml exec mongo sh -c 'mongosh "mongodb://root:$MONGO_INITDB_ROOT_PASSWORD@localhost/admin" /tmp/mongo-portal.js'
 docker compose -f deploy/compose.yaml --profile portal up -d
 ```
+
+Pour relancer le script après une mise à jour, garde la ligne `cp` : un conteneur MongoDB déjà lancé garde l'ancien script quand le fichier est remplacé.
 
 ### Ce que Cairn refuse en production
 
