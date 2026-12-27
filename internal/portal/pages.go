@@ -399,7 +399,7 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request, v *visit) {
 	}
 	link := v.set.PublicURL + "/invitation/" + secret
 	if s.mails(v.set) && s.invites.Allow(v.acc.ID, now) {
-		letter := tenant.InviteLetter(s.langOf(r), s.brand(v.set), link, s.date(i.ExpiresAt))
+		letter := v.set.Letter(tenant.LetterInvite, s.langOf(r), s.brand(v.set), map[string]string{"lien": link, "fin": s.date(i.ExpiresAt)})
 		if err := v.set.Mail.Send(r.Context(), s.Box, s.brand(v.set), i.Email, letter, now); err == nil {
 			s.redirect(w, r, v, "/collaborateurs", &flash{Tone: "ok", Secret: link,
 				Text: m("Invitation envoyée à %s. Voici le même lien, si le message n'arrive pas : il sert une fois et expire dans 7 jours.", i.Email)})

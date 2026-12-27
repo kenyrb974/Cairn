@@ -52,6 +52,8 @@ type Defaults struct {
 	Themes []brand.ThemeFile `json:"themes,omitempty"`
 	Mode   string            `json:"mode,omitempty"` // brand.Modes
 	Links  []Shortcut        `json:"links,omitempty"`
+	// Letters replace the texts of the e-mails to customers.
+	Letters []CustomLetter `json:"letters,omitempty"`
 }
 
 // Validate cleans and checks what a distribution says.
@@ -67,6 +69,9 @@ func (d *Defaults) Validate() error {
 	if d.Mode != "" && !slices.Contains(brand.Modes, d.Mode) {
 		return fmt.Errorf("mode %q inconnu : %s", d.Mode, strings.Join(brand.Modes, ", "))
 	}
+	if d.Letters, err = CleanLetters(d.Letters); err != nil {
+		return err
+	}
 	links, err := CleanShortcuts(d.Links)
 	d.Links = links
 	return err
@@ -81,6 +86,12 @@ func (s Settings) With(d Defaults) Settings {
 	for _, t := range d.Themes {
 		if !slices.ContainsFunc(s.Themes, func(o brand.ThemeFile) bool { return o.ID == t.ID }) {
 			s.Themes = append(s.Themes, t)
+		}
+	}
+	s.Letters = slices.Clone(s.Letters)
+	for _, l := range d.Letters {
+		if !slices.ContainsFunc(s.Letters, l.same) {
+			s.Letters = append(s.Letters, l)
 		}
 	}
 	if s.Mode == "" {
@@ -99,6 +110,7 @@ func (s Settings) Without(d Defaults) Settings {
 		s.Theme = ""
 	}
 	s.Themes = slices.DeleteFunc(slices.Clone(s.Themes), func(t brand.ThemeFile) bool { return slices.Contains(d.Themes, t) })
+	s.Letters = slices.DeleteFunc(slices.Clone(s.Letters), func(l CustomLetter) bool { return slices.Contains(d.Letters, l) })
 	if s.Mode == d.Mode {
 		s.Mode = ""
 	}

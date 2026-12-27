@@ -85,13 +85,13 @@ func (s *Server) sendReset(ctx context.Context, r *http.Request, set tenant.Sett
 	if err != nil {
 		return err
 	}
-	letter := tenant.NoPasswordLetter(lang, s.brand(set), set.PublicURL+"/connexion")
+	letter := set.Letter(tenant.LetterExternal, lang, s.brand(set), map[string]string{"lien": set.PublicURL + "/connexion"})
 	if acc.PasswordHash != "" {
 		key, err := s.resetKey(acc)
 		if err != nil {
 			return err
 		}
-		letter = tenant.ResetLetter(lang, s.brand(set), set.PublicURL+"/nouveau-mot-de-passe/"+key)
+		letter = set.Letter(tenant.LetterReset, lang, s.brand(set), map[string]string{"lien": set.PublicURL + "/nouveau-mot-de-passe/" + key})
 	}
 	step := store.StepDone
 	if err = set.Mail.Send(ctx, s.Box, s.brand(set), acc.Email, letter, s.Now()); err != nil {
@@ -257,6 +257,7 @@ func (s *Server) MailNews(ctx context.Context) error {
 	if err != nil || !set.Open || !s.mails(set) {
 		return err
 	}
+	set = set.With(s.Defaults)
 	list, err := s.Store.ClientsToMail(ctx)
 	if err != nil {
 		return err
@@ -293,7 +294,8 @@ func (s *Server) mailNewsTo(ctx context.Context, set tenant.Settings, acc tenant
 	if err := s.Store.SetClientMailed(ctx, acc.ID, mailed(acc.MailedKeys, keys)); err != nil {
 		return err
 	}
-	err = set.Mail.Send(ctx, s.Box, s.brand(set), acc.Email, tenant.NewsLetter(acc.MailLang, s.brand(set), set.PublicURL+"/notifications", set.PublicURL+"/compte", lines), s.Now())
+	letter := set.Letter(tenant.LetterNews, acc.MailLang, s.brand(set), map[string]string{"lien": set.PublicURL + "/notifications", "compte": set.PublicURL + "/compte"}, lines...)
+	err = set.Mail.Send(ctx, s.Box, s.brand(set), acc.Email, letter, s.Now())
 	if err != nil { // not sent: next time
 		back, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
