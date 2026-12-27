@@ -770,6 +770,15 @@ func (c *Cairn) Proposals(ctx context.Context) ([]protocol.Proposal, error) {
 	return out.Proposals, err
 }
 
+// Notify tells a customer something, in their portal and as they chose to be
+// told. It is false when this key was already told to them. It needs
+// portal:notify, and is not for the pages of the customers.
+func (c *Cairn) Notify(ctx context.Context, n protocol.CustomerNotice) (bool, error) {
+	var out protocol.NotifyResult
+	err := c.Call(ctx, protocol.MethodNotify, n, &out)
+	return out.New, err
+}
+
 // StartJob starts a long work of the manifest, in the background. While one
 // with the same name and key waits or runs, it gives that one back.
 func (c *Cairn) StartJob(ctx context.Context, name, key string, args any) (out protocol.Job, err error) {

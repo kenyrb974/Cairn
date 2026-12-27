@@ -122,7 +122,12 @@ func (s *Supervisor) runEntry(ctx context.Context, e tenant.Entry) (*protocol.Fo
 	if i < 0 {
 		return nil, errEntryChanged
 	}
-	page, ok := pages[i].Open(e.Path)
+	rights, err := s.senderOf(ctx, e)
+	if err != nil {
+		return nil, err
+	}
+	theirs, _ := pages[i].For(rights) // without the forms they may not send
+	page, ok := theirs.Open(e.Path)
 	if !ok {
 		return nil, errEntryChanged
 	}
@@ -147,10 +152,11 @@ func (s *Supervisor) runEntry(ctx context.Context, e tenant.Entry) (*protocol.Fo
 	var res protocol.FormResult
 	err = s.forCustomer(ctx, ses.r, ext, e.Customer, s.Timing.Call+s.drawTime(ext), func(c context.Context, one *session) error {
 		one.view.Store(view)
+		one.sender = rights
 		one.acting.Store(true)
 		first, cancel := context.WithTimeout(c, s.Timing.Call)
 		defer cancel()
-		if err := one.conn.call(first, protocol.MethodPortalForm, protocol.PortalFormParams{Path: e.Path, Lang: e.Lang, Customer: view.Protocol(e.Customer), Form: e.Form, Values: values}, &res); err != nil {
+		if err := one.conn.call(first, protocol.MethodPortalForm, formParams(e, rights, view, values), &res); err != nil {
 			return err
 		}
 		one.acting.Store(false)
@@ -172,13 +178,41 @@ func (s *Supervisor) runEntry(ctx context.Context, e tenant.Entry) (*protocol.Fo
 		return nil, err
 	}
 	if m := receives(ext); len(res.Errors) == 0 && m != nil && wantsEvent(m, ext.Granted, protocol.EventPortalForm) {
-		data, _ := json.Marshal(protocol.PortalFormEvent{Customer: e.Customer, Path: e.Path, Form: e.Form})
+		data, _ := json.Marshal(protocol.PortalFormEvent{Customer: e.Customer, Path: e.Path, Form: e.Form, Collaborator: !rights.Owner})
 		ev := protocol.Event{ID: "entry-" + e.ID, Type: protocol.EventPortalForm, Time: s.Now().UTC(), SchemaVersion: 1, Data: data}
 		if err := s.queue(ctx, []store.ExtensionEvent{s.envelope(e.Extension, ev, nil)}); err != nil {
 			s.note(e.Extension, "événement portal.form perdu : "+err.Error())
 		}
 	}
 	return &res, nil
+}
+
+// senderOf reads again what the person who sent a form may do now.
+func (s *Supervisor) senderOf(ctx context.Context, e tenant.Entry) (tenant.Rights, error) {
+	if e.Access == "" {
+		return tenant.OwnerRights(), nil // a portal of before: owners only
+	}
+	a, err := s.Portal.ClientAccess(ctx, e.Access)
+	if err != nil {
+		return tenant.Rights{}, err
+	}
+	if ok, err := tenant.Valid(ctx, s.Portal, a, s.Now()); err != nil || !ok || a.Customer != e.Customer || a.Account != e.Account {
+		return tenant.Rights{}, errors.Join(errors.New("cette personne n'a plus accès à ce client"), err)
+	}
+	return a.Rights, nil
+}
+
+func formParams(e tenant.Entry, rights tenant.Rights, view *tenant.View, values map[string]string) protocol.PortalFormParams {
+	p := protocol.PortalFormParams{Path: e.Path, Lang: e.Lang, Customer: view.Protocol(e.Customer), Form: e.Form, Values: values}
+	if !rights.Owner {
+		p.Collaborator = true
+		for _, x := range tenant.Sections {
+			if rights.Can(x) {
+				p.Sections = append(p.Sections, x)
+			}
+		}
+	}
+	return p
 }
 
 // reserve waits until nothing else draws or changes the page of a customer:

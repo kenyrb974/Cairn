@@ -23,11 +23,12 @@ Elle ne peut rien modifier par Cairn dans les systèmes qu'il connaît déjà. A
 7. **À l'affichage.** Elle rend du texte, jamais du HTML. La console n'exécute aucun script.
 8. **Pour les personnes.** Une page ou une réponse d'API n'est montrée qu'à qui peut déjà lire les mêmes domaines.
 9. **Avant une action proposée.** Seuls ceux qui ont déjà le droit de faire l'action voient la demande. Approuver, c'est faire l'action soi-même : plan relu, identifiant retapé, journal d'audit. Permise d'avance, l'action passe par la même file, avec un nombre par heure et une pause de cinq minutes par serveur ; l'autorisation est relue juste avant. Un client ne peut viser que son serveur, et seulement en envoyant un formulaire.
-10. **Entre les clients.** La page de l'espace client est préparée par un programme lancé pour un seul client, qui ne reçoit que ses données et perd toutes les permissions sauf `network:...`. Avec `portal:form`, il garde un stockage limité aux clés de ce client. Un formulaire passe par la base : l'espace client l'y dépose, la console le relit, le contrôle avec la page de ce client et le donne une seule fois au programme. La page est enregistrée sous ce client par Cairn, jamais d'après ce que répond l'extension.
+10. **Entre les clients.** La page de l'espace client est préparée par un programme lancé pour un seul client, qui ne reçoit que ses données et perd toutes les permissions sauf `network:...`. Avec `portal:form`, il garde un stockage limité aux clés de ce client. Un formulaire passe par la base : l'espace client l'y dépose, la console le relit, le contrôle avec la page de ce client et le donne une seule fois au programme. La page est enregistrée sous ce client par Cairn, jamais d'après ce que répond l'extension. Un collaborateur ne la voit que si l'extension le permet, que le titulaire lui en a donné le droit et qu'il a accès à tous les services ; ses droits sont relus à chaque envoi.
 11. **Pour les messages d'autres logiciels.** Une adresse n'existe que si un administrateur la crée. Son secret de 256 bits n'est gardé que sous forme d'empreinte ; adresse fausse, fermée ou inconnue donnent la même réponse. Taille et débit sont limités.
 12. **Entre extensions.** Un événement n'arrive qu'à une extension qui peut lire au moins les mêmes domaines que celle qui l'envoie, à la mise en file et encore à la livraison.
 13. **Pendant un travail long.** Il tourne dans le même programme isolé, sans permission de plus. Un à la fois par extension, trois en tout, 20 en attente, 2 heures au plus : les opérations de Cairn gardent leurs places. Une extension ne voit et n'arrête que les siens.
 14. **Avant un ordre sur un serveur qu'elle apporte.** Le chemin est celui d'un panel : droit de la personne ou du client relu, serveur réservé, intention écrite avant, ordre donné une fois. La permission est relue à chaque ordre. L'adresse de téléchargement donnée à un client doit être chez un hôte approuvé.
+15. **Avant de prévenir un client.** L'extension donne un texte, jamais une adresse ni un canal : elle n'apprend pas si le client l'a reçu. Texte simple, liens vers l'espace client seulement, 20 par jour et par client. Le client garde le choix de ses e-mails et de son téléphone.
 
 Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suite puis arrête le programme. Depuis la ligne de commande, `cairn web` le voit en deux secondes.
 
@@ -47,6 +48,7 @@ Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suit
 - **Ce qu'un client envoie n'est pas sûr**, même contrôlé : une extension qui s'en sert dans son programme principal doit le traiter comme un texte écrit par un inconnu.
 - **Avec `portal:page` et un `network:...`**, l'extension peut envoyer les données d'un client à ce nom et afficher ce qu'il répond : l'isolation entre clients dépend alors aussi de ce service. Sans isolation (`allow_unconfined`), le programme pourrait aussi lire ailleurs sur la machine.
 - L'isolation a été essayée sous Linux amd64, dont dans un conteneur Docker sans droits et en lecture seule. Elle a aussi été vérifiée sous l'unité systemd fournie (Debian 13, noyau 6.12, amd64). Pas encore sous arm64. Sous Windows, elle n'a été essayée que sur Windows Server 2025, par les tests automatiques de GitHub : fichiers, réseau, autres programmes, registre, Python et Node. Pas encore sur un poste Windows 10 ou 11, ni avec Cairn lancé comme service.
+- **Avec `portal:notify`, elle écrit à tes clients en ton nom.** Cairn borne la longueur et le nombre, pas le sens : un texte trompeur reste possible, et la ligne ne nomme pas l'extension.
 - **Permettre les redémarrages d'avance, c'est laisser l'extension couper des serveurs**, dans la limite choisie. Commence par un petit nombre ; décocher la case ou révoquer l'extension l'arrête tout de suite.
 
 ## Vérifier
@@ -78,6 +80,8 @@ CAIRN_TEST_SANDBOX=required go test ./internal/extension/...   # avec un compte 
 | 16 | Isolation entre deux extensions | `TestStorageIsIsolated`, `TestConfinement` |
 | 16 bis | Isolation entre deux clients | `TestPortalPagesAreApart`, `TestPortalForms` |
 | 16 ter | Action d'un client, permise d'avance ou non | `TestCustomersAct`, `TestActionsInAdvance` |
+| 16 quater | Collaborateur avec ou sans le droit de voir et d'envoyer | `TestCollaboratorForms`, `TestSharedPages`, `TestGivingPages` |
+| 16 quinquies | Client prévenu, limites et refus | `TestNotify`, `TestNotifyForbidden`, `TestExtensionNotices` |
 | 17 | Événements | `TestEventsAndTasks`, `TestDiff`, `TestExample` |
 | 18 | Secrets hors d'atteinte | `TestConfinement`, `TestConfigure` |
 | 19 | Fonctions existantes intactes | la suite complète, `TestRolesOnEveryPage` |

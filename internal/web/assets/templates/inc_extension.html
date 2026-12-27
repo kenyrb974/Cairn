@@ -4,6 +4,7 @@
 {{if and (eq .Type "section") $root.Page}}</section><section class="card"><header class="card-head"><h2>{{print .Text}}</h2></header>
 {{else if or (eq .Type "heading") (eq .Type "section")}}<h3 class="sub-title">{{print .Text}}</h3>
 {{else if eq .Type "text"}}<p class="prose">{{print .Text}}</p>
+{{else if eq .Type "code"}}<figure class="ext-code">{{with .Title}}<figcaption class="sub-title">{{print .}}</figcaption>{{end}}<pre class="code-block" tabindex="0">{{print .Text}}</pre></figure>
 {{else if eq .Type "notice"}}<div class="banner banner-{{extTone .Tone}} inline">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>{{print .Text}}</div></div>
 {{else if eq .Type "stats"}}<dl class="facts">{{range .Stats}}<div><dt>{{print .Label}}</dt><dd class="big{{with .Tone}} tone-{{extTone .}}{{end}}">{{print .Value}}</dd></div>{{end}}</dl>
 {{else if eq .Type "list"}}<ul class="list">{{range .Items}}<li><span class="list-main">{{print .}}</span></li>{{end}}</ul>

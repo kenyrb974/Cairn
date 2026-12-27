@@ -109,7 +109,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `conflicts` | `{"id": "org.exemple.jumelle", "version": "<2.0.0", "reason": "elles dessinent la même page"}` : les deux ne tournent jamais ensemble, quelle que soit celle qui le déclare. Sans `version`, toutes les versions. Champ inconnu de la v0.1.0, qui refuse le manifeste, comme `optional`. |
 | `rights` | droits à donner par rôle dans l'extension, 20 au plus : `{"name": "orders", "label": "Gérer les commandes"}`, voir [plus bas](#les-droits-de-léquipe) |
 | `config` | réglages remplis par l'administrateur : `string`, `secret`, `number`, `bool`, `url` |
-| `ui` | `menu`, nom de la page ; `pages`, six autres entrées du menu au plus : `{"path": "notes", "label": "Notes"}`, avec un `right` si elle est réservée ; `widget`, titre du bloc du tableau de bord ; `portal`, nom de la page dans l'espace client ; `portal_pages`, six autres au plus. [Onglets](#ranger-ses-pages-en-onglets) (`under`), [blocs sur les fiches](#blocs-dans-les-fiches-et-chez-les-clients) (`widgets`) et sur l'accueil des clients (`portal_widget`) |
+| `ui` | `menu`, nom de la page ; `pages`, six autres entrées du menu au plus : `{"path": "notes", "label": "Notes"}`, avec un `right` si elle est réservée ; `widget`, titre du bloc du tableau de bord ; `portal`, nom de la page dans l'espace client ; `portal_pages`, six autres au plus. [Onglets](#ranger-ses-pages-en-onglets) (`under`), [blocs sur les fiches](#blocs-dans-les-fiches-et-chez-les-clients) (`widgets`) et sur l'accueil des clients (`portal_widget`). `portal_shared` et `owner_only` : [collaborateurs](#ouvrir-la-page-aux-collaborateurs) |
 | `translations` | les textes du manifeste dans une autre langue : `{"en": {"Boutique": "Shop"}}`. Un texte sans traduction reste tel quel ; une traduction dont le texte n'existe pas est refusée. |
 
 ## Les permissions
@@ -144,6 +144,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `ui:form` | des formulaires dans ses pages, voir [plus bas](#les-formulaires) |
 | `portal:page` | une page par client dans l'espace client, voir [plus bas](#la-page-dun-client) |
 | `portal:form` | des formulaires dans cette page, et un stockage à part pour chaque client, voir [plus bas](#un-formulaire-pour-tes-clients) |
+| `portal:notify` | `Notify` : prévenir un client, voir [plus bas](#prévenir-un-client) |
 | `api:serve` | répondre sous `/api/v1/extensions/<id>/data/` |
 | `network:api.exemple.org` | `Fetch` en HTTPS vers ce nom, s'il mène à une adresse publique |
 
@@ -195,6 +196,7 @@ Une vue est une liste de blocs :
 | `chart` | `Chart` : `Kind` (`bars`, `lines`), `Title`, `Unit`, `Labels`, `Series`. Une valeur `nil` est un trou ; `protocol.Values(1, 2)` remplit une série |
 | `progress` | `Text`, `Done`, `Total`, `Tone` |
 | `job` | `Job`, l'`ID` rendu par `StartJob` : état, avancement et résultat, à jour toutes les 3 s si la page n'a rien à remplir |
+| `code` | `Text` montré tel quel, 16 Kio au plus, avec `Title` facultatif, par exemple `velocity.toml`. Un clic sélectionne tout. Pas de secret dedans |
 
 `PageParams.Path` vaut `""` pour la page principale, sinon ce qui suit ; `Query` porte les paramètres, `Lang` vaut `fr` ou `en`.
 Au plus 50 blocs, 500 lignes et 12 colonnes par tableau, 4 séries et 120 valeurs par graphique.
@@ -488,7 +490,7 @@ Modèle à copier : [`examples/cairn-extension-docker`](../examples/cairn-extens
 
 - `on` vaut `dashboard`, `server`, `service` ou `customer` : six blocs au plus, avec un `right` si besoin. `server` demande `inventory:infra` ; `service` et `customer` demandent `inventory:customers`.
 - Cairn appelle `Widget` avec `p.Widget`, le nom du bloc (vide pour celui de `ui.widget`), et `p.Target`, la référence de la fiche ouverte. Réponds en moins de 2 secondes, sinon la fiche s'affiche sans ton bloc.
-- `portal_widget` met un bloc sur l'accueil de l'espace client. `PortalWidget` le prépare comme `Portal` : à l'avance, dans un programme qui ne connaît que ce client. Il demande `ui.portal`, et seul le titulaire le voit.
+- `portal_widget` met un bloc sur l'accueil de l'espace client. `PortalWidget` le prépare comme `Portal` : à l'avance, dans un programme qui ne connaît que ce client. Il demande `ui.portal`. Le voient ceux qui voient la première page.
 - Pas de formulaire dans un bloc : mets un lien vers une page.
 - Un Cairn qui ne connaît pas ces champs refuse d'installer l'extension : indique la version voulue dans `compatibility.cairn`.
 
@@ -538,7 +540,7 @@ Portal: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*proto
 - `Start` et `Stop` n'y sont pas appelées. Sans le kit, `initialize` porte alors `"portal": true`, puis vient la méthode `portal`.
 - **Plusieurs pages** : `"portal_pages": [{"path": "commandes", "label": "Commandes"}]` dans `ui`, six au plus, sous la première dans le menu. `Portal` est
   appelée pour chacune avec `p.Path`, vide pour la première. Toutes sont préparées et gardées ensemble, 8 Mio en tout : si l'une échoue, aucune n'est changée.
-- Les blocs sont ceux des autres pages, sauf `job` et les liens de tableau. `links` et `tabs` ne mènent qu'aux pages du manifeste, ou à la première avec un chemin vide.
+- Les blocs sont ceux des autres pages, sauf `job` et les liens de tableau. `links` et `tabs` ne mènent qu'aux pages du manifeste, ou à la première avec un chemin vide. `links` mène aussi [aux pages de l'espace client](#mener-à-une-page-de-lespace-client).
 - Si tu interroges ton propre service, c'est à lui de ne répondre que pour `p.Customer.Ref`.
 
 ### Un formulaire pour tes clients
@@ -560,7 +562,57 @@ PortalForm: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalFormParams)
 - **Une seule fois** : un envoi n'est jamais rejoué. Si ton programme s'arrête en route, le client lit de vérifier la page avant de recommencer.
 - `p.Path` dit sur quelle page est le formulaire. Les pages sont refaites juste après, sauf si tu réponds avec `Errors`. `Path` n'a pas d'effet, et `Right` est refusé : les droits de l'équipe ne valent pas pour un client.
 - Réponds vite : au bout de 8 secondes, le client voit « en cours de traitement » et actualise la page.
-- Trois envois en attente au plus par client, dix à la suite, puis un toutes les 30 secondes. Seul le titulaire peut envoyer.
+- Trois envois en attente au plus par client, dix à la suite, puis un toutes les 30 secondes. Seul le titulaire peut envoyer, sauf si tu ouvres tes pages [aux collaborateurs](#ouvrir-la-page-aux-collaborateurs).
+
+### Ouvrir la page aux collaborateurs
+
+Sans rien faire, seul le titulaire voit tes pages. Avec `"portal_shared": true` dans `ui`, il peut donner à un collaborateur deux droits séparés : voir
+les pages de ton extension, et envoyer ses formulaires. Personne ne les a d'office.
+
+- Seul un collaborateur qui a accès à **tous les services** peut les recevoir : tes pages parlent du client entier.
+- Garde une page pour le titulaire avec `"owner_only": true` dans `portal_pages`. La page principale, elle, se partage toujours.
+- **Une page partagée est la même pour tous.** N'y mets pas ce que seul le titulaire doit lire, par exemple une clé : c'est le rôle d'une page `owner_only`.
+- Dans `PortalForm`, `p.Collaborator` dit que ce n'est pas le titulaire qui envoie, et `p.Sections` donne ses autres droits dans l'espace client, comme
+  `restart` ou `backups.restore`. Vérifie-les avant de faire ce que l'espace client lui refuserait. Cairn vérifie déjà `restart` pour `server.restart`.
+- La réponse à un envoi n'est montrée qu'à celui qui a envoyé, et au titulaire. L'événement `portal.form` porte aussi `collaborator`.
+
+### Mener à une page de l'espace client
+
+```go
+{Type: "links", Links: []protocol.Link{
+	{Label: "Mes demandes", Portal: protocol.PlaceRequests},
+	{Label: "Ce serveur", Portal: protocol.PlaceServices, Service: p.Customer.Services[0].ID},
+}}
+```
+
+`Portal` vaut `home`, `services`, `statistics`, `backups`, `protections`, `incidents`, `tickets`, `members`, `requests`, `handovers`, `history`,
+`notifications` ou `account`. `Service` ne va qu'avec `services`. Cairn cache le lien à qui ne peut pas ouvrir la page, par exemple si l'hébergeur ne l'a pas permise :
+ne compte pas dessus pour la suite de ta page. Ces liens ne marchent pas dans la console.
+
+### Prévenir un client
+
+Avec `portal:notify`, ton programme principal ajoute une ligne à « Mes notifications » d'un client :
+
+```go
+new, err := c.Notify(ctx, protocol.CustomerNotice{
+	Customer: ref, Key: "copie-42-finie", Tone: "ok",
+	Title: map[string]string{"fr": "Copie terminée", "en": "Copy finished"},
+	Body:  map[string]string{"fr": "Vérifie ton serveur.", "en": "Check your server."},
+})
+```
+
+- **Tu ne choisis ni l'adresse ni le canal.** L'espace client envoie l'e-mail si ce client l'a coché, et la notification sur son téléphone s'il les a activées
+  et n'a pas décoché ce sujet. Ne promets donc pas qu'un message est parti : `Notify` dit seulement que la ligne est enregistrée.
+- `Key` nomme ce qui s'est passé : la même clé pour le même client n'est dite qu'une fois, et `new` vaut alors `false`. Appelle donc `Notify` sans crainte après un redémarrage.
+- `Service`, le `ID` d'un service de ce client, rattache la ligne à ce service : elle disparaît avec lui. `Link` mène à une de tes pages ou à une page de l'espace client, sans `Label`.
+  Sans lui, la ligne mène au service, ou à ta première page.
+- Un collaborateur ne la reçoit que s'il peut ouvrir ce à quoi elle mène.
+- 120 caractères pour le titre, 500 pour le texte, texte simple. Une seule langue suffit : elle sert alors pour les deux. Pas de secret : le texte part par e-mail.
+- 20 par jour et par client, 600 par heure en tout (`CodeRateLimited`). Un client sans accès à l'espace client répond `CodeNotFound` ; un espace fermé, `CodeUnavailable`.
+- Une ligne reste 30 jours. Désactiver ou révoquer l'extension les retire toutes.
+- `Notify` est refusé dans `Portal` et `PortalForm` : le client est déjà devant sa page.
+
+`portal_shared`, `owner_only`, `portal:notify`, le bloc `code` et les liens `Portal` sont inconnus de la v0.1.0. Indique dans `compatibility.cairn` une version qui les a.
 
 ## Proposer une action
 
@@ -649,6 +701,9 @@ cairn extensions pack dist -key ma-cle
 
 Mets l'archive et son `.sig` dans une version publiée (release) du dépôt GitHub, étiquetée `v1.0.0`. Une archive par plateforme est possible
 si son nom finit par `-linux-amd64.tar.gz`. Une version `1.1.0-beta.1` ou `1.1.0-dev.1`, cochée « pre-release » sur GitHub, n'est proposée qu'à ceux qui ont choisi ce [canal](EXTENSIONS.md#canaux).
+**Plusieurs extensions dans un dépôt** : donne à chacune son préfixe d'étiquette, terminé par `/`, par exemple `transfert/v1.0.0` et `sauvegarde/v0.3.1`. Chaque
+version publiée ne contient que les archives d'une extension. Elle s'installe avec `proprietaire/depot@transfert/`, ou depuis un catalogue avec `tag_prefix`, puis se
+met à jour dans son préfixe seulement. Installée depuis une archive, elle n'a pas de préfixe connu et suit la dernière version du dépôt, quelle qu'elle soit : installe-la depuis GitHub.
 Publie aussi l'empreinte de ta clé dans le README du dépôt : c'est elle que l'administrateur compare.
 Perdre la clé, c'est ne plus pouvoir mettre à jour : il faudra désinstaller puis réinstaller.
 
@@ -668,7 +723,7 @@ extension  {"jsonrpc":"2.0","id":2,"result":{"title":"Compteur","blocks":[{"type
 
 - Chaque côté numérote ses propres questions. Chaque question de l'extension porte le `token` reçu dans `initialize`.
 - À traiter : `initialize`, `health` (réponds `{"ok":true}`), `shutdown` (réponds puis quitte), et ce que le manifeste annonce : `event`, `task`, `job` (réponds à la fin du travail) et `job.stop`, `command`, `page`, `widget`, `api`, `portal`.
-- À appeler : `inventory.list`, `sources.list`, `issues.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `jobs.start`, `jobs.progress`, `jobs.list`, `jobs.cancel`, `actions.propose`, `actions.list`, `network.fetch`.
+- À appeler : `inventory.list`, `sources.list`, `issues.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `jobs.start`, `jobs.progress`, `jobs.list`, `jobs.cancel`, `actions.propose`, `actions.list`, `customers.notify`, `network.fetch`.
 - Pour le reste, réponds l'erreur `-32601`.
 
 | Code | Sens |

@@ -27,6 +27,10 @@ type PortalStore interface {
 	PortalPages(ctx context.Context, customer string) ([]tenant.Page, error)
 	TakeEntry(ctx context.Context, actions bool, now time.Time) (tenant.Entry, error)
 	EndEntry(ctx context.Context, e tenant.Entry) error
+	ClientAccess(ctx context.Context, id string) (tenant.Access, error)
+	AddPortalNotice(ctx context.Context, n tenant.Notice) (bool, error)
+	PortalNotices(ctx context.Context, customer string) ([]tenant.Notice, error)
+	PrunePortalNotices(ctx context.Context, keep []string) error
 	InterruptEntries(ctx context.Context, actions bool, now time.Time) error
 	PrunePortalPages(ctx context.Context, keep []string, before time.Time) error
 	HostLinks(ctx context.Context) ([]store.HostLink, error)
@@ -85,6 +89,15 @@ func portalLabel(e store.Extension, lang string) string {
 func (s *Supervisor) drawPortal(ctx context.Context) error {
 	list, err := s.Store.Extensions(ctx)
 	if err != nil {
+		return err
+	}
+	var speaking []string // the others said nothing, or are gone
+	for _, e := range list {
+		if mayNotify(e) {
+			speaking = append(speaking, e.ID)
+		}
+	}
+	if err := s.Portal.PrunePortalNotices(ctx, speaking); err != nil {
 		return err
 	}
 	list = slices.DeleteFunc(list, func(e store.Extension) bool { return portalLabel(e, "") == "" })
@@ -242,6 +255,15 @@ func checkPortalView(v *protocol.View, forms bool, paths []string) error {
 			return fmt.Errorf("bloc %q refusé : ni travail ni lien de tableau dans l'espace client", b.Type)
 		case b.Type == "links" || b.Type == "tabs":
 			for _, l := range b.Links {
+				if l.Portal != "" || l.Service != "" {
+					if b.Type == "tabs" {
+						return errors.New("onglet refusé : il mène à une page de l'extension")
+					}
+					if err := checkPlace(l); err != nil {
+						return err
+					}
+					continue
+				}
 				if !slices.Contains(paths, l.Path) {
 					return fmt.Errorf("lien %q refusé : attendu \"\" ou une page de ui.portal_pages", cut(l.Path, 60))
 				}
@@ -252,19 +274,16 @@ func checkPortalView(v *protocol.View, forms bool, paths []string) error {
 			return errors.New("formulaire refusé : les droits de l'équipe ne valent pas pour un client")
 		}
 	}
-	return checkView(v)
+	return checkBlocks(v)
 }
 
 // drawViews asks for the page in each language, then saves it. The answers
 // have until c ends, saving until ctx does.
 func (s *Supervisor) drawViews(ctx, c context.Context, ses *session, e store.Extension, customer string, view *tenant.View) error {
 	ses.view.Store(view)
-	page := tenant.Page{Extension: e.ID, Customer: customer, Label: portalLabel(e, ""), Labels: map[string]string{}}
+	page := tenant.Page{Extension: e.ID, Customer: customer, Shared: ses.m.UI.PortalShared, Forms: ses.can(PermEntries), Label: portalLabel(e, ""), Labels: map[string]string{}}
 	pages := portalPagesOf(ses.m)
-	paths, size := []string{""}, 0
-	for _, p := range pages {
-		paths = append(paths, p.Path)
-	}
+	paths, size := portalPaths(ses.m), 0
 	draw := func(path string, widget bool) (map[string]protocol.View, error) {
 		views := map[string]protocol.View{}
 		for _, lang := range portalLangs {
@@ -291,7 +310,7 @@ func (s *Supervisor) drawViews(ctx, c context.Context, ses *session, e store.Ext
 		return err
 	}
 	for i, p := range pages {
-		sub := tenant.SubPage{Path: p.Path, Under: p.Under, Label: p.Label, Labels: map[string]string{}}
+		sub := tenant.SubPage{Path: p.Path, Under: p.Under, OwnerOnly: p.OwnerOnly, Label: p.Label, Labels: map[string]string{}}
 		if sub.Views, err = draw(p.Path, false); err != nil {
 			return fmt.Errorf("page %q : %w", p.Path, err)
 		}

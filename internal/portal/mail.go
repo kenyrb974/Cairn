@@ -191,6 +191,8 @@ func mailKind(n notice) string {
 		return "" // the system that holds it writes already
 	case strings.HasPrefix(n.Kind, "usage."):
 		return tenant.MailUsage
+	case n.Kind == extensionNotice:
+		return tenant.MailPages
 	}
 	return tenant.MailNews
 }
@@ -226,6 +228,9 @@ func (s *Server) everything(ctx context.Context, set tenant.Settings, acc tenant
 
 func (s *Server) mailChoice(w http.ResponseWriter, r *http.Request, v *visit) {
 	kinds := tenant.CleanMailKinds(r.PostForm["kind"])
+	if slices.Contains(v.acc.MailKinds, tenant.MailPages) && !slices.Contains(kinds, tenant.MailPages) && !s.offers(r.Context(), v, tenant.MailPages) {
+		kinds = append(kinds, tenant.MailPages) // it was not asked: the pages may come back
+	}
 	list, _, err := s.everything(r.Context(), v.set, v.acc)
 	if err != nil {
 		s.fail(w, r, v.set, err)

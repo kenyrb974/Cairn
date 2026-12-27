@@ -26,6 +26,7 @@ const (
 	maxCols   = 12
 	maxText   = webkit.MaxText
 	maxCell   = 500
+	maxCode   = 16 << 10
 
 	maxLongRows = 2000 // of a table cut into pages
 	maxSeries   = 4
@@ -146,9 +147,27 @@ func checkLink(p string) error {
 	return nil
 }
 
-// checkView keeps a page to a reasonable size and to known blocks. The
-// console escapes every text: nothing here is HTML.
+// checkView is for the pages of the team.
 func checkView(v *protocol.View) error {
+	for _, b := range v.Blocks {
+		if slices.ContainsFunc(b.Links, func(l protocol.Link) bool { return l.Portal != "" || l.Service != "" }) {
+			return errors.New("lien refusé : les pages de l'espace client ne s'ouvrent que depuis l'espace client")
+		}
+	}
+	return checkBlocks(v)
+}
+
+// checkPlace is for a link to a page of the customer portal.
+func checkPlace(l protocol.Link) error {
+	if l.Path != "" || !slices.Contains(protocol.PortalPlaces, l.Portal) || len(l.Service) > 100 || l.Service != "" && l.Portal != protocol.PlaceServices {
+		return fmt.Errorf("lien vers la page %q de l'espace client refusé : page inconnue, path en trop, ou service ailleurs que dans services", cut(l.Portal, 40))
+	}
+	return nil
+}
+
+// checkBlocks keeps a page to a reasonable size and to known blocks. The
+// console escapes every text: nothing here is HTML.
+func checkBlocks(v *protocol.View) error {
 	if len(v.Blocks) > maxBlocks {
 		return fmt.Errorf("page de plus de %d blocs", maxBlocks)
 	}
@@ -160,8 +179,15 @@ func checkView(v *protocol.View) error {
 		if !slices.Contains(tones, b.Tone) {
 			return fmt.Errorf("ton %q inconnu", cut(b.Tone, 40))
 		}
-		b.Text = cut(b.Text, maxText)
+		if b.Type != "code" { // half a file would be worse than none
+			b.Text = cut(b.Text, maxText)
+		}
 		switch b.Type {
+		case "code":
+			if strings.TrimSpace(b.Text) == "" || len(b.Text) > maxCode {
+				return fmt.Errorf("code : vide, ou de plus de %d Kio", maxCode>>10)
+			}
+			b.Title = cut(b.Title, 120)
 		case "heading", "text", "notice", "section":
 		case "stats":
 			if len(b.Stats) > maxCols {

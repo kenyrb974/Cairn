@@ -96,8 +96,8 @@ func (s *Server) apiActions(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/pages/{extension}/forms/{form}", s.token(tenant.SecPages, s.apiForm))
 }
 
-// visit is this call as a page of the portal sees one. Pages of extensions
-// ask for an owner: the token must also have been given SecPages.
+// visit is this call as a page of the portal sees one: the pages of extensions
+// are those of the access itself, once the token was given SecPages.
 func (c *apiCall) visit() *visit { return &visit{access: c.full, view: c.view, set: c.set} }
 
 func (c *apiCall) by() string { return ", jeton d'API " + c.token }
@@ -177,7 +177,7 @@ func (c *apiCall) follows(e tenant.Entry) bool {
 		return false
 	}
 	if e.Extension != "" {
-		return c.full.Owner && c.access.Can(tenant.SecPages)
+		return c.full.Sees(e.Extension) && (c.full.Owner || e.Account == c.full.Account) && c.access.Can(tenant.SecPages)
 	}
 	_, ok := c.view.Service(e.Service)
 	return ok && c.access.Can(tenant.Actions[e.Form].Section)

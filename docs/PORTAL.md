@@ -69,7 +69,7 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | Incidents | Incidents et maintenances publics qui touchent ses services, avec leur suivi ([plus bas](#incidents-qui-touchent-un-service)) | Le nom des machines ; seulement si tu l'as permis |
 | Mes tickets | Titre, état et date de ses tickets, avec un lien pour répondre ([TICKETS.md](TICKETS.md#montrer-ses-tickets-à-un-client)) | Les messages. Réservée au titulaire, et seulement si tu l'as permis |
 | Mes collaborateurs | Inviter, limiter à des pages, des services ou une durée, changer ces droits, retirer | Réservée au titulaire. Décoche « Laisser les clients inviter des collaborateurs » pour fermer les invitations et les changements : ceux déjà invités restent |
-| Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Réservées au titulaire ; rien si aucune extension n'en propose |
+| Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Titulaire, et collaborateurs à qui il en donne le droit si l'extension le permet ; rien si aucune extension n'en propose |
 | Mes demandes | Demander la copie d'un serveur qu'il a ailleurs ([TRANSFERTS.md](TRANSFERTS.md#quand-un-client-le-demande)) | Réservée au titulaire, et seulement si tu l'as permis |
 | Céder un service | Donner un de ses services à un autre client ([plus bas](#céder-un-service)) | Réservée au titulaire, et seulement si tu l'as permis |
 | Mes notifications | Suspension, échéance, sauvegarde en échec ou en retard, annonces publiques | Par e-mail ou sur son téléphone seulement si le client le demande |
@@ -218,7 +218,7 @@ d'essai n'est pas parti. L'espace client écrit alors dans trois cas :
 | --- | --- |
 | Invitation | Créée par l'équipe ou par un titulaire. Le lien reste affiché, au cas où le message n'arrive pas |
 | Mot de passe oublié | Demandé depuis la page de connexion. Le lien sert une fois, dans l'heure. La double authentification reste demandée |
-| Du nouveau | Seulement ce que le client a coché dans « Mon compte » : services, sauvegardes, annonces, incidents qui touchent ses services et alertes de consommation si tu les permets. Vérifié toutes les 5 minutes |
+| Du nouveau | Seulement ce que le client a coché dans « Mon compte » : services, sauvegardes, annonces, incidents qui touchent ses services et alertes de consommation si tu les permets, messages des extensions s'il en a. Vérifié toutes les 5 minutes |
 
 - Rien n'est coché au départ : ta facturation écrit souvent déjà aux clients pour leurs échéances.
 - Le serveur doit accepter TLS (port 465, ou STARTTLS), sauf s'il est sur la même machine.
@@ -305,7 +305,7 @@ change `id`, `label` et les couleurs, puis envoie le fichier. Il apparaît ensui
 
 ## Pages ajoutées par des extensions
 
-Une extension qui demande la permission `portal:page` ajoute une page au menu des titulaires, et six autres en dessous au plus. La console les prépare toutes les 15 minutes
+Une extension qui demande la permission `portal:page` ajoute une page au menu, et six autres en dessous au plus. La console les prépare toutes les 15 minutes
 environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas de la page.
 
 - Pour chaque client, la console lance le programme une fois de plus, à part. Il ne reçoit que ce que ce client voit déjà et n'a accès ni à
@@ -315,8 +315,10 @@ environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas 
   console le donne à l'extension en une seconde environ. Ce qui a été écrit est effacé dès la réponse ; la réponse disparaît après 24 heures.
   Une extension peut y proposer le redémarrage du serveur de ce client : l'équipe l'approuve, ou un administrateur l'a permis d'avance.
   Chaque envoi est dans le journal d'audit (`client.form`), sans son contenu. Si la console est arrêtée, l'envoi attend 10 minutes puis est abandonné.
-- Seuls les clients qui ont un accès ont une page. Un collaborateur n'en voit aucune : son accès peut être limité à certains services, la
-  page ne l'est pas.
+- Seuls les clients qui ont un accès ont une page. Un collaborateur n'en voit aucune au départ. Si l'extension le permet, le titulaire peut lui donner, dans
+  « Mes collaborateurs », le droit de voir ses pages et celui d'envoyer ses formulaires. Il faut qu'il ait accès à tous les services : la page parle du client entier.
+- Avec la permission `portal:notify`, une extension ajoute des lignes à « Mes notifications ». Elles partent par e-mail ou sur le téléphone selon ce que
+  chaque personne a choisi, et restent 30 jours. L'éteindre les retire.
 - Éteindre, révoquer ou désinstaller l'extension retire ses pages en quelques secondes. Une page qui n'a pas pu être refaite depuis 24 heures
   disparaît aussi. Les échecs sont dans le journal de l'extension.
 
@@ -324,7 +326,7 @@ environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas 
 
 1. Mets à jour la console et démarre-la une fois : elle prépare `portal_index`, ce que l'espace client lit de l'inventaire.
 2. Mets à jour l'espace client.
-3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index`, de `portal_pages` et de `portal_usage`, l'usage de `portal_sessions`, de `portal_entries`, de `portal_events`, de `portal_requests` et de `portal_handovers`,
+3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index`, de `portal_pages`, de `portal_notices` et de `portal_usage`, l'usage de `portal_sessions`, de `portal_entries`, de `portal_events`, de `portal_requests` et de `portal_handovers`,
    et perd la lecture des inventaires entiers.
 
 **Depuis la v0.1.0** : l'espace client refuse maintenant de démarrer avec des réglages dangereux ([la liste](#ce-que-cairn-refuse-en-production)).
@@ -462,7 +464,7 @@ curl -H "Authorization: Bearer cairnc_..." https://clients.example.com/api/v1/se
 | `POST /api/v1/services/{id}/backups` | Créer des sauvegardes, si tu l'as permis |
 | `POST /api/v1/services/{id}/backups/{sauvegarde}/download` | Télécharger des sauvegardes, si tu l'as permis. L'action donne ensuite `url` et `url_until` |
 | `POST /api/v1/services/{id}/backups/{sauvegarde}/restore` | Restaurer des sauvegardes, si tu l'as permis. Envoie `{"confirm": true}` |
-| `GET /api/v1/pages`, `GET /api/v1/pages/{extension}` | Pages supplémentaires, jeton du titulaire seulement. `pages` liste les autres pages d'une extension : ajoute `?path=` pour en lire une ou envoyer son formulaire |
+| `GET /api/v1/pages`, `GET /api/v1/pages/{extension}` | Pages supplémentaires, jeton du titulaire seulement, même si un collaborateur voit ces pages. `pages` liste les autres pages d'une extension : ajoute `?path=` pour en lire une ou envoyer son formulaire |
 | `POST /api/v1/pages/{extension}/forms/{formulaire}` | Pages supplémentaires, jeton du titulaire seulement |
 | `GET /api/v1/actions/{id}` | Celui de l'action demandée. Gardée 24 heures |
 

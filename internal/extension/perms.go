@@ -30,6 +30,7 @@ const (
 	PermAPI       = "api:serve"
 	PermPortal    = "portal:page"
 	PermEntries   = "portal:form"
+	PermNotify    = "portal:notify"
 	PermPropose   = "actions:propose"
 	PermWebhook   = "webhooks:receive"
 	PermProvide   = "inventory:provide"
@@ -87,6 +88,7 @@ var permInfos = []PermInfo{
 	{PermAPI, "Répondre à d'autres logiciels par l'API de Cairn, avec un jeton qui a les mêmes droits de lecture", false},
 	{PermPortal, "Afficher une page à tes clients, dans l'espace client. Elle est préparée à part pour chacun, avec ses seuls services", true},
 	{PermEntries, "Recevoir ce que tes clients envoient depuis cette page, et le garder", true},
+	{PermNotify, "Écrire à tes clients dans « Mes notifications ». Ils le reçoivent aussi par e-mail ou sur leur téléphone, selon leurs choix", true},
 	{PermPropose, "Te proposer de suspendre ou réactiver un service, ou de redémarrer un serveur, parmi ce qu'elle peut voir. Rien ne se fait sans l'accord d'une personne", true},
 }
 

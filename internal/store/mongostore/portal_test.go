@@ -406,6 +406,36 @@ func TestPortalPagesStore(t *testing.T) {
 		t.Errorf("no extension left: %+v", got)
 	}
 
+	// Notices: once each, the newest first, for one customer.
+	notice := func(ext, customer, key string, at time.Time) tenant.Notice {
+		return tenant.Notice{ID: tenant.NoticeID(ext, customer, key), Extension: ext, Customer: customer, Title: map[string]string{"fr": key, "en": key}, Tone: "ok",
+			Link: &protocol.Link{Portal: "services", Service: "s"}, At: at, ExpiresAt: later}
+	}
+	newest := notice("x", "a", "new", now)
+	for _, n := range []tenant.Notice{notice("x", "a", "old", past), newest, notice("y", "a", "y", now.Add(-time.Second)), notice("x", "b", "new", now)} {
+		if added, err := s.AddPortalNotice(ctx, n); err != nil || !added {
+			t.Fatalf("%v %v", added, err)
+		}
+	}
+	if added, err := s.AddPortalNotice(ctx, newest); err != nil || added {
+		t.Errorf("told twice: %v %v", added, err)
+	}
+	if list, err := s.PortalNotices(ctx, "a"); err != nil || len(list) != 3 || !reflect.DeepEqual(list[0], newest) || list[2].Title["fr"] != "old" {
+		t.Errorf("notices: %+v %v", list, err)
+	}
+	if err := s.PrunePortalNotices(ctx, []string{"x"}); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.PortalNotices(ctx, "a"); len(list) != 2 {
+		t.Errorf("notices of y stay: %+v", list)
+	}
+	if err := s.PrunePortalNotices(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.PortalNotices(ctx, "b"); len(list) != 0 {
+		t.Errorf("notices without an extension: %+v", list)
+	}
+
 	// Forms: taken once, oldest first, and what was typed is erased.
 	entry := func(id, customer string, at time.Time) tenant.Entry {
 		return tenant.Entry{ID: id, Extension: "x", Customer: customer, Form: "f", Lang: "fr", Values: map[string]string{"k": "typed"}, State: tenant.EntryWaiting, CreatedAt: at, ExpiresAt: later}

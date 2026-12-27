@@ -216,7 +216,7 @@ func (s *Server) appPage(w http.ResponseWriter, r *http.Request, v *visit) {
 		d.Devices = append(d.Devices, row)
 	}
 	for _, k := range tenant.PushKinds {
-		if v.set.Offered(k) {
+		if s.offers(r.Context(), v, k) {
 			d.Kinds = append(d.Kinds, mailRow{k, cmp.Or(mailLabels[k], "Réponse à un de mes tickets"), !slices.Contains(v.acc.PushOff, k)})
 		}
 	}
@@ -316,7 +316,8 @@ func (s *Server) pushChoice(w http.ResponseWriter, r *http.Request, v *visit) {
 	}
 	var off []string
 	for _, k := range tenant.PushKinds {
-		if v.set.Offered(k) && !slices.Contains(r.PostForm["kind"], k) || !v.set.Offered(k) && slices.Contains(v.acc.PushOff, k) {
+		offered := s.offers(r.Context(), v, k)
+		if offered && !slices.Contains(r.PostForm["kind"], k) || !offered && slices.Contains(v.acc.PushOff, k) {
 			off = append(off, k)
 		}
 	}
@@ -524,8 +525,8 @@ func (s *Server) pushText(lang string, n notice) string {
 	if len(n.Services) > 0 {
 		line = s.say(lang, m("%s (vos services concernés : %s)", line, serviceNames(n.Services)))
 	}
-	if n.Body != "" && utf8.RuneCountInString(line) < maxPushRun {
-		line += "\n" + n.Body
+	if body := s.say(lang, n.Body); body != "" && utf8.RuneCountInString(line) < maxPushRun {
+		line += "\n" + body
 	}
 	return line
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
@@ -163,6 +164,9 @@ func (ses *session) target(ctx context.Context, n *store.Proposal, p protocol.Pr
 		}
 		if view == nil {
 			return "", gone
+		}
+		if !ses.sender.Can(tenant.SecRestart) {
+			return "", fail(protocol.CodeForbidden, "this collaborator may not restart the servers of the customer")
 		}
 		n.Service = p.Target
 		if n.Target = view.ServerOf(inv, p.Target); n.Target == "" {

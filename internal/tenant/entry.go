@@ -22,9 +22,11 @@ type Entry struct {
 	Values    map[string]string `bson:"values,omitempty"`
 	State     string            `bson:"state"`
 
-	// Of an action: who asks, by which access, and for which service.
+	// Who asks, and by which access. A form without them comes from a portal of
+	// before, which only let owners send one.
 	Account string `bson:"account,omitempty"`
 	Access  string `bson:"access,omitempty"`
+	// Of an action.
 	Service string `bson:"service,omitempty"` // Service.ID
 	Backup  string `bson:"backup,omitempty"`  // Backup.ID, to restore or download
 	// Link opens the files to whoever holds it, until LinkUntil: it is shown

@@ -629,7 +629,8 @@ func (r *runner) launch(ctx context.Context, e store.Extension, customer string,
 	}
 	plain := base64.RawURLEncoding.EncodeToString(token)
 	ses := &session{r: r, m: m, proc: proc, customer: customer, granted: granted, config: config, tokenHash: sha256.Sum256([]byte(plain)),
-		alerts: newBucket(alertRate, alertBurst), events: newBucket(publishRate, publishBurst), hooks: newBucket(hookRate, hookBurst), starts: newBucket(jobRate, jobBurst)}
+		alerts: newBucket(alertRate, alertBurst), events: newBucket(publishRate, publishBurst), hooks: newBucket(hookRate, hookBurst), starts: newBucket(jobRate, jobBurst),
+		notices: newBucket(noticeRate, noticeBurst)}
 	if customer == "" {
 		r.mu.Lock()
 		r.ses = ses

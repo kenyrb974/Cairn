@@ -52,6 +52,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P2 | Canaux stable, bêta et développement pour les mises à jour d'une extension : fait, tests automatiques avec un faux GitHub | |
 | P2 | Commandes `cairn` apportées par une extension : fait, essayé avec l'extension d'exemple | |
 | P2 | Plusieurs pages par extension dans l'espace client, avec onglets et liens : fait, essayé avec des données fictives | |
+| P2 | Extensions et clients : prévenir un client, page ouverte à un collaborateur, liens vers l'espace client, bloc de code, plusieurs extensions dans un dépôt GitHub (D125) : fait, tests automatiques seulement | Un vrai téléphone, un vrai dépôt |
 | P2 | Extension comme source de données : fait pour les serveurs, les machines, les sauvegardes et les domaines, essayé avec un faux système | Un vrai système à relier |
 | P2 | Distribution : pages visibles et raccourcis du menu : fait. Connexion externe : elle se règle sur chaque installation, car elle a besoin d'un secret | |
 | P2 | Tâches longues : file, progression, reprise, annulation, historique : fait, utilisé par l'import des paiements et les sauvegardes de Cairn lancées à la main | |
