@@ -250,6 +250,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 				}
 			}
 			loops.Go(func() { srv.WatchStatus(ctx) }) // availability shown on the status page
+			loops.Go(func() { srv.WatchChecks(ctx) })
 			loops.Go(func() { srv.WatchGrowth(ctx) })
 			if ms, ok := st.(metrics.Store); ok {
 				players := srv.PlayerMeter()
@@ -261,6 +262,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 					if m := srv.AgentMeter(); m != nil {
 						all["agents (machines)"] = m
 					}
+					maps.Copy(all, srv.PlaceMeters(all))
 					all["joueurs (serveurs de jeux)"] = players
 					return all
 				}, Now: time.Now, Logf: logf, After: func(ctx context.Context) {

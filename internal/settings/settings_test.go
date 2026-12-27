@@ -17,6 +17,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/alert"
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/gear"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
@@ -375,5 +376,51 @@ func TestThreeKeys(t *testing.T) {
 	}
 	if src, err = m.PrepareSource(ctx, config.Source{Name: "dom", URL: "https://other.example.com", Token: token, Identifier: "app"}, false); err == nil {
 		t.Errorf("the consumer key goes to another address: %+v", src)
+	}
+}
+
+// The password of a list of devices only goes to those it was typed for.
+func TestDeviceSecrets(t *testing.T) {
+	m, _ := newManager(t)
+	in := config.Source{Name: "rack", Type: "redfish", Hosts: []string{"192.0.2.5 pve1", "192.0.2.6"}, Identifier: "cairn", Token: token}
+	save(t, m, in, true, 0)
+	pin := " sha256:" + strings.Repeat("ab", 32)
+	for hosts, want := range map[string]error{
+		"192.0.2.6":                  nil,
+		"192.0.2.5 pve2\n192.0.2.6":  nil,
+		"192.0.2.5\n192.0.2.7":       ErrSecretAgain,
+		"192.0.2.5:8443":             ErrSecretAgain,
+		"192.0.2.5 pve1" + pin:       ErrSecretAgain,
+		"":                           ErrDevices,
+		"https://192.0.2.5/redfish/": ErrDevices,
+	} {
+		src, err := m.PrepareSource(ctx, config.Source{Name: "rack", Hosts: strings.Split(hosts, "\n")}, false)
+		if !errors.Is(err, want) || want == nil && (src.Token != token || src.Identifier != "cairn" || src.URL != "") {
+			t.Errorf("%q: %+v %v, want %v", hosts, src, err, want)
+		}
+	}
+	for name, c := range map[string]struct {
+		in   config.Source
+		want error
+	}{
+		"v2c":            {config.Source{Token: "public"}, nil},
+		"v3":             {config.Source{Identifier: "cairn", Token: "longenough", ClientToken: "alsolongenough"}, nil},
+		"v3, one":        {config.Source{Identifier: "cairn", Token: "longenough"}, nil},
+		"v3, too short":  {config.Source{Identifier: "cairn", Token: "short"}, ErrSNMPShort},
+		"no community":   {config.Source{}, ErrSecret},
+		"ipmi, no user":  {config.Source{Type: "ipmi", Token: "secret"}, ErrSecret},
+		"ipmi, stripped": {config.Source{Type: "ipmi", Identifier: "u", Token: "secret", ClientToken: "useless"}, nil},
+	} {
+		c.in.Name, c.in.Hosts = "dev", []string{"192.0.2.9"}
+		if c.in.Type == "" {
+			c.in.Type = "snmp"
+		}
+		src, err := m.PrepareSource(ctx, c.in, true)
+		if !errors.Is(err, c.want) || c.in.Type == "ipmi" && src.ClientToken != "" {
+			t.Errorf("%s: %+v %v", name, src, err)
+		}
+	}
+	if err := Explain(&gear.CertError{Print: "ab"}); !strings.Contains(err.Error(), "Certificat inconnu") || !strings.HasSuffix(err.Error(), "sha256:ab") {
+		t.Error(err)
 	}
 }

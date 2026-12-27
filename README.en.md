@@ -119,6 +119,7 @@ Minimum key rights:
 | OVHcloud (domains) | three keys with `GET` on `/domain/zone` and `/domain/zone/*`; type `ovh`, application key in `identifier_env`, secret in `token_env`, consumer key in `client_token_env` | `PUT` on `/domain/zone/*/record/*` and `POST` on `/domain/zone/*/refresh`, optional, to change the domains of a server that moved |
 | PowerDNS | the API key (type `powerdns`); it can do everything, keep it on a private network or behind an https proxy | the same key, for the domains of a server that moved |
 | Loki | None when it runs on the same machine; otherwise the password of the reverse proxy, read access. See [docs/LOGS.md](docs/LOGS.md) (in French) | — (read-only) |
+| Prometheus | None when it runs on the same machine; otherwise the password of the reverse proxy, read access. See [docs/PERFORMANCES.md](docs/PERFORMANCES.md) (in French) | — (read-only) |
 | Proxmox VE | API token with privilege separation, `PVEAuditor` role on `/`; variable in the form `user@realm!tokenid=secret` | — (no action in v1) |
 | MongoDB | — | dedicated user, `readWrite` role on the `cairn` database only; narrower with [docs/MONGODB.md](docs/MONGODB.md) |
 
@@ -359,7 +360,7 @@ The audit log names the author `api:<token name>/<id>`. API error messages are i
 ## Alerts
 
 Cairn warns you on Discord, Telegram, by email or on any webhook when a serious issue appears (`drift`), a source stops
-answering (`source`), an action or scheduled task fails (`action`), a bill of yours is due soon or late (`due`), a domain name or certificate is about to expire (`expiry`), a server copy waits for your decision (`transfer`), or a machine is saturated or a disk soon full (`capacity`), and again when issues and sources are back to normal.
+answering (`source`), an action or scheduled task fails (`action`), a bill of yours is due soon or late (`due`), a domain name or certificate is about to expire (`expiry`), a server copy waits for your decision (`transfer`), a machine is saturated or a disk soon full (`capacity`), or a watched site, port or DNS name stops answering (`check`), and again when issues and sources are back to normal.
 Channels are set in the console, or declared in the `alerts` section of `cairn.json` (see `cairn.example.json`); secrets stay in environment variables.
 A problem is sent once, then again every `repeat` (6 h by default, `"0"` for never). Messages are in French for now.
 

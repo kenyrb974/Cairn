@@ -200,11 +200,12 @@ func TestExtraCompletes(t *testing.T) {
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 	known, alone := core.SourceRef{ID: "known"}, core.SourceRef{ID: "alone"}
 	extra := func(r core.SourceRef) core.Usage {
-		return core.Usage{Ref: r, Kind: core.UsageNode, Name: "agent", CPU: ptr(0.9), MemUsed: 9, MemTotal: 10, DiskUsed: 1, DiskTotal: 4, CPUTemp: ptr(61.0), Extra: true}
+		return core.Usage{Ref: r, Kind: core.UsageNode, Name: "agent", CPU: ptr(0.9), MemUsed: 9, MemTotal: 10, DiskUsed: 1, DiskTotal: 4, CPUTemp: ptr(61.0), Power: ptr(200.0), Faults: []core.Fault{{Kind: core.FaultFan}}, Checked: true, Extra: true}
 	}
 	r := metrics.Recorder{Store: st, Now: func() time.Time { return now }, Logf: t.Logf, Meters: func() map[string]core.Meter {
 		return map[string]core.Meter{
 			"a": fixedMeter{extra(known), extra(alone)}, // read first, still second
+			"b": fixedMeter{extra(known)},               // another card on the same machine
 			"z": fixedMeter{{Ref: known, Kind: core.UsageNode, Name: "hypervisor", CPU: ptr(0.1), MemUsed: 5, MemTotal: 10}},
 		}
 	}}
@@ -216,7 +217,7 @@ func TestExtraCompletes(t *testing.T) {
 		t.Fatalf("%+v", list)
 	}
 	a, k := list[0], list[1]
-	if k.Name != "hypervisor" || *k.CPU != 10 || *k.Memory != 50 || *k.Disk != 25 || k.DiskTotal != 4 || *k.CPUTemp != 61 {
+	if k.Name != "hypervisor" || *k.CPU != 10 || *k.Memory != 50 || *k.Disk != 25 || k.DiskTotal != 4 || *k.CPUTemp != 61 || *k.Power != 200 || !k.Checked || len(k.Faults) != 1 {
 		t.Errorf("known: %+v", k)
 	}
 	if a.Name != "agent" || *a.CPU != 90 || *a.CPUTemp != 61 {

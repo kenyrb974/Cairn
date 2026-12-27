@@ -11,6 +11,47 @@ administrateur (`ptlc_…` ou `pacc_…`), la même que pour les redémarrer. Il
 
 Pour les températures, tous les disques, ou une machine sans Proxmox VE, installe l'agent, facultatif : [AGENT.md](AGENT.md).
 
+### Tu as déjà Prometheus
+
+**Réglages > Configuration > Systèmes**, groupe « Mesures » : donne l'adresse de ton Prometheus. Cairn y lit, toutes les 5 minutes, ce que `node_exporter`
+(Linux) et `windows_exporter` disent de chaque machine : processeur, mémoire, disques, réseau et, sous Linux, températures. Pas besoin de l'agent en plus.
+
+- Une machine déjà dans Cairn est reconnue par son nom ou son adresse, quand une seule correspond : ses mesures complètent alors les siennes, et celles de Proxmox
+  ou du panel passent avant. Les autres apparaissent sous le nom que leur donne Prometheus, dans Performances seulement.
+- Seuils, prévisions, alertes et automatisations s'y appliquent. Tes règles d'alerte de Prometheus restent chez lui.
+- Le débit attend que Prometheus suive la machine depuis 5 minutes : avant, il serait trop bas.
+- Interfaces comptées : les vraies. Ponts, tunnels, VLAN et interfaces de VM ou de conteneurs répètent le même trafic. Les systèmes de fichiers en réseau sont laissés de côté.
+- Prometheus n'a pas de mot de passe à lui : sur une autre machine, mets-le derrière un proxy en HTTPS. Dans `cairn.json` : `{"name": "mesures", "type": "prometheus", "url": "http://127.0.0.1:9090"}`,
+  avec `identifier_env`, `token_env` et `tenant` si besoin.
+
+### Watts, pannes matérielles, onduleurs et switchs
+
+Trois types de système du même groupe « Mesures » lisent le matériel lui-même. Chacun prend une **liste d'appareils** (60 au plus) qui partagent un compte.
+
+| Type | Pour | Compte à créer |
+| --- | --- | --- |
+| **iLO, iDRAC et Redfish** | Les serveurs physiques avec une carte de gestion qui parle Redfish : iLO 4 ou plus, iDRAC, XClarity, Supermicro récents. Watts, température du processeur, pannes d'alimentation, de ventilateur, de mémoire | Lecture seule (sur iLO : le seul droit « Login ») |
+| **IPMI** | Les cartes trop anciennes pour Redfish. Watts et température si la carte connaît DCMI, pannes d'alimentation, de ventilateur et de disque | Niveau « User ». Certaines cartes, dont des Supermicro, refusent les watts à ce niveau : Cairn le dit au test |
+| **SNMP** | Onduleurs (norme UPS-MIB, APC), prises mesurées APC, switchs, NAS, Linux avec `snmpd`. Watts, passage sur batterie, trafic, processeur, mémoire, disque | v3 signée et chiffrée (SHA et AES), ou une communauté v2c en lecture seule |
+
+Une ligne par appareil : son adresse, puis si besoin le nom de la machine dans Cairn.
+
+```
+192.168.1.50 pve1
+192.168.1.51:8443 pve2 sha256:3f1c…
+```
+
+- Avec un nom, les mesures rejoignent celles que la machine a déjà : les watts d'une carte iLO s'affichent sur la page de l'hôte Proxmox. Sans nom, Cairn essaie avec celui que donne l'appareil, sinon il lui fait une ligne à part.
+- **Certificat.** Ces cartes fabriquent le leur, que rien ne garantit. Le test affiche alors son empreinte : vérifie que c'est la bonne, puis ajoute-la au bout de la ligne. Si le certificat change, Cairn n'envoie plus le mot de passe et le signale. Une autorité à toi se colle dans « Certificat ».
+- **Réseau.** Garde ces cartes sur un réseau séparé. IPMI laisse n'importe qui sur ce réseau récupérer de quoi deviner un mot de passe faible, et SNMP v2c circule en clair.
+- La **consommation** d'une période, en kWh, n'additionne que les heures mesurées. Celle d'un onduleur ou d'une prise est celle de ce qui est branché dessus : elle n'est pas ajoutée au total des hôtes.
+- Une panne matérielle passe en haut de Performances et part sur tes canaux d'alerte (« Machine saturée ou disque bientôt plein »). Elle finit quand l'appareil la dit réparée, pas quand il se tait. L'automatisation « Une machine consomme trop d'électricité » réagit aux watts.
+- Une carte de gestion répond même quand le système de la machine est arrêté : pour savoir si elle tourne, garde Proxmox ou l'agent.
+- Dans `cairn.json` : `{"name": "baie", "type": "redfish", "hosts": ["192.168.1.50 pve1"], "identifier_env": "CAIRN_ILO_USER", "token_env": "CAIRN_ILO_PASSWORD"}`. Pour `snmp` v2c, `token_env` seul contient la communauté ;
+  en v3, `identifier_env` est l'utilisateur, `token_env` le mot de passe d'authentification et `client_token_env` celui de chiffrement.
+
+Essayé sur des serveurs simulés : un vrai `snmpd` en v2c et v3, le simulateur `ipmi_sim`, et des réponses Redfish écrites d'après la norme. **Pas encore sur une vraie carte iLO, iDRAC, un onduleur ou une prise.**
+
 ## Ce qui est mesuré
 
 | | Processeur | Mémoire | Disque | Réseau |
@@ -100,5 +141,6 @@ Un client voit les mesures de ses propres serveurs dans son espace : [PORTAL.md]
 
 ## Limites
 
+- Prometheus : essayé avec un vrai serveur et un vrai `node_exporter` jetables. `windows_exporter`, températures et ZFS : avec de fausses valeurs lues par ce vrai Prometheus. VictoriaMetrics, Mimir et Thanos parlent la même langue mais n'ont pas été essayés.
 - Essayé avec un vrai Pterodactyl jetable. Proxmox : seulement avec un faux serveur, qui répond comme sa documentation.
 - Températures : Proxmox ne les donne pas, il faut l'agent.

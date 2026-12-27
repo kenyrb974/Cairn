@@ -3,6 +3,18 @@
 {{$d := .Data}}
 {{if $d.Groups}}
 {{template "kpis" $d.KPIs}}
+{{if $d.Faults}}
+<section class="card flush">
+  <header class="card-head"><h2>Pannes matérielles</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Nom</th><th>Constat</th></tr></thead>
+    <tbody>{{range $d.Faults}}<tr><td><a class="strong" href="/infra/performances/{{refURL .Ref}}">{{print (or .Name .Ref.ID)}}</a></td><td><span class="badge badge-bad">{{fault .Kind}}</span>{{with .Part}} {{print .}}{{end}}</td></tr>
+    {{end}}</tbody>
+  </table>
+  </div>
+</section>
+{{end}}
 {{if $d.Watch}}
 <section class="card flush">
   <header class="card-head"><h2>À surveiller</h2>{{if .Viewer.CanWrite "settings"}}<a class="btn btn-ghost btn-sm" href="/systeme/reglages/alertes#seuils">Régler les seuils</a>{{end}}</header>
@@ -27,7 +39,7 @@
   <header class="card-head"><h2>{{.Title}}</h2>{{if gt .Total (len .Rows)}}<span class="muted small">Les {{len .Rows}} plus chargés sur {{.Total}}</span>{{else}}<span class="muted small">Les plus chargés d'abord</span>{{end}}</header>
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Nom</th>{{if not .Storage}}<th>Processeur</th><th>Mémoire</th>{{end}}<th>Disque</th>{{if not .Storage}}<th class="num">Reçu</th><th class="num">Envoyé</th>{{end}}{{if .Heat}}<th class="num">Température</th>{{end}}{{if .Players}}<th class="num">Joueurs</th>{{end}}</tr></thead>
+    <thead><tr><th>Nom</th>{{if not .Storage}}<th>Processeur</th><th>Mémoire</th>{{end}}<th>Disque</th>{{if not .Storage}}<th class="num">Reçu</th><th class="num">Envoyé</th>{{end}}{{if .Heat}}<th class="num">Température</th>{{end}}{{if .Power}}<th class="num">Consommation</th>{{end}}{{if .Players}}<th class="num">Joueurs</th>{{end}}</tr></thead>
     <tbody>
     {{range .Rows}}
     <tr>
@@ -36,6 +48,7 @@
       <td>{{template "usage" .DiskGauge}}</td>
       {{if not $g.Storage}}<td class="num nowrap">{{if .NetIn}}{{byteRate .NetIn}}{{else}}—{{end}}</td><td class="num nowrap">{{if .NetOut}}{{byteRate .NetOut}}{{else}}—{{end}}</td>{{end}}
       {{if $g.Heat}}<td class="num nowrap">{{if .CPUTemp}}{{celsius .CPUTemp}}{{else if .DiskTemp}}{{celsius .DiskTemp}}{{else}}—{{end}}</td>{{end}}
+      {{if $g.Power}}<td class="num nowrap">{{if .Power}}{{watts .Power}}{{else}}—{{end}}</td>{{end}}
       {{if $g.Players}}<td class="num nowrap">{{count .Players}}{{if and .Players .PlayersMax}} / {{.PlayersMax}}{{end}}</td>{{end}}
     </tr>
     {{end}}
@@ -44,7 +57,7 @@
   </div>
 </section>
 {{end}}
-<p class="hint">Mesures données par Proxmox VE, tes panels, tes extensions et les agents. Un tiret veut dire que ce chiffre n'est pas donné, comme le disque d'une VM, ou qu'aucune limite n'est réglée. Le disque d'un hôte est celui de son système ; les autres sont dans « Stockages ».</p>
+<p class="hint">Mesures données par Proxmox VE, tes panels, tes extensions, les agents et tes appareils. La consommation d'un onduleur ou d'une prise est celle de ce qui est branché dessus : elle n'est pas ajoutée à celle des hôtes. Un tiret veut dire que ce chiffre n'est pas donné, comme le disque d'une VM, ou qu'aucune limite n'est réglée. Le disque d'un hôte est celui de son système ; les autres sont dans « Stockages ».</p>
 {{else}}
 <div class="card empty">{{icon "chart"}}<p>Aucune mesure pour l'instant.</p><p class="muted small">Cairn mesure toutes les 5 minutes les machines Proxmox VE, et les serveurs des panels qui ont une clé client, tant que cairn web tourne. Pour une autre machine, installe un agent. Les premières mesures apparaissent quelques minutes après son démarrage.</p></div>
 {{end}}

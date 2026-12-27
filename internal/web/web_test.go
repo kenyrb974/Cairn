@@ -387,6 +387,8 @@ func TestDemoServe(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	demoStatus(t, st, now, true) // the status page is on /statut
 	demoSLA(t, st, now)
+	demoChecks(t, s)
+	go s.WatchChecks(context.Background())
 	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {
 		for name, role := range map[string]string{"demo": store.RoleAdmin, "ceo": store.RoleCEO, "comptable": store.RoleAccountant,

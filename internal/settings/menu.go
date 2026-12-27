@@ -26,7 +26,7 @@ var MenuKeys = []string{
 	"finance", "prices", "invoices", "debtors", "payables", "contributions", "ledger", "settlements", "bank",
 	"infrastructure", "capacity", "performance", "agents", "logs",
 	"servers", "transfers", "backups",
-	"network", "expiry", "cloudflare", "addresses",
+	"network", "expiry", "checks", "cloudflare", "addresses",
 	"automations", "users", "audit", "sources", "extensions", "tokens", "api", "selfbackup",
 }
 

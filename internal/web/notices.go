@@ -97,8 +97,19 @@ func groupTargets(list []targetOption) []targetGroup {
 	return out
 }
 
-// targetOptions lists what can be measured in the inventory, group by group.
-func targetOptions(inv *core.Inventory) []targetOption {
+// targetOptions lists what can be measured.
+func (s *Server) targetOptions(inv *core.Inventory) []targetOption {
+	out := targetsIn(inv)
+	if s.Settings != nil {
+		for _, c := range s.Settings.State().Checks {
+			out = append(out, targetOption{"Adresses surveillées", checkTarget + c.ID, c.Name + " (" + checkWhat(c.Check) + ") : répond"})
+		}
+	}
+	return out
+}
+
+// targetsIn lists what can be measured in the inventory, group by group.
+func targetsIn(inv *core.Inventory) []targetOption {
 	out := []targetOption{{"", status.TargetManual, "Rien : je déclare les incidents moi-même"}}
 	if inv == nil {
 		return out
@@ -149,7 +160,7 @@ func (s *Server) showStatusAdmin(w http.ResponseWriter, r *http.Request, code in
 	if d.PageError == "" {
 		d.Page = b.Page
 	}
-	targets := targetOptions(inv)
+	targets := s.targetOptions(inv)
 	for _, c := range b.Components {
 		label := c.Target + " (absent de l'inventaire)"
 		if i := slices.IndexFunc(targets, func(t targetOption) bool { return t.Value == c.Target }); i >= 0 {
@@ -260,7 +271,7 @@ func (s *Server) showComponent(w http.ResponseWriter, r *http.Request, code int,
 		s.fail(w, r, err)
 		return
 	}
-	targets := targetOptions(inv)
+	targets := s.targetOptions(inv)
 	if !slices.ContainsFunc(targets, func(t targetOption) bool { return t.Value == c.Target }) {
 		targets = slices.Insert(targets, 1, targetOption{"", c.Target, c.Target + " (absent de l'inventaire)"})
 	}

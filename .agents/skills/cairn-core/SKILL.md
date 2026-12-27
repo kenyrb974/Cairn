@@ -71,7 +71,7 @@ Base `/api/v1`, en-tête `Authorization: Bearer cairn_…`. Contrat complet : `G
 - Il ne paie rien et ne se connecte à aucune banque : il enregistre les paiements et importe des relevés exportés à la main.
 - Il ne crée ni tunnel ni enregistrement DNS : la page Réseau et les comptes Cloudflare liés servent à lire. Seule la destination d'un enregistrement existant change, après un transfert confirmé.
 - La collecte ne touche à aucune sauvegarde de client : en créer une ou la remettre est une action, demandée par une personne.
-- La page de statut ne sonde pas les machines : son état vient de l'inventaire et des incidents déclarés (`docs/STATUS.md`).
+- La page de statut ne sonde pas les machines : son état vient de l'inventaire, des adresses surveillées (`internal/probe`) et des incidents déclarés (`docs/STATUS.md`).
 
 Pas encore codés : règle `D06`, commande `cairn check`, adaptateur IPAM externe, pare-feu, métriques Prometheus. Vérifie avec `grep` et
 `docs/ROADMAP.md` : cette liste peut avoir vieilli.

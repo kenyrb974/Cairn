@@ -855,8 +855,8 @@ func (s *Server) watchOutages(ctx context.Context, st status.Store, components [
 		w.told = map[string]time.Time{}
 	}
 	for _, c := range components {
-		if c.Target == status.TargetManual || strings.HasPrefix(c.Target, "source:") {
-			continue
+		if c.Target == status.TargetManual || strings.HasPrefix(c.Target, "source:") || strings.HasPrefix(c.Target, checkTarget) {
+			continue // the last two have an alert of their own
 		}
 		last, err := st.LastPeriod(ctx, c.ID)
 		if err != nil {

@@ -279,6 +279,7 @@ type sourceInfo struct {
 	Identifier         string // label of the second value, "" when there is none
 	Fields             []string
 	Optional           bool   // the sign-in may be left empty
+	IdentifierOptional bool   // only the second value may
 	Page               string // where it is connected, when it has its own page
 }
 
@@ -291,10 +292,11 @@ const (
 	groupSupport = "Support"
 	groupBackup  = "Sauvegardes"
 	groupLogs    = "Logs"
+	groupMetrics = "Mesures"
 )
 
 // groupSlugs name the groups in the address of the "add" buttons.
-var groupSlugs = map[string]string{"facturation": groupBilling, "machines": groupPanel, "sauvegardes": groupBackup, "logs": groupLogs}
+var groupSlugs = map[string]string{"facturation": groupBilling, "machines": groupPanel, "sauvegardes": groupBackup, "logs": groupLogs, "mesures": groupMetrics}
 
 var sourceInfos = []sourceInfo{
 	{Type: "clientxcms", Label: "ClientXCMS", Group: groupBilling, Adds: "Tes clients, leurs services, les échéances et les paiements.",
@@ -327,6 +329,18 @@ var sourceInfos = []sourceInfo{
 	{Type: "loki", Label: "Loki", Group: groupLogs, Adds: "La recherche dans les logs de tes machines. Cairn les lit dans Loki au moment de la recherche et n'en garde aucune copie.",
 		Example: "http://127.0.0.1:3100", Identifier: "Utilisateur (facultatif)", Secret: "Mot de passe ou jeton (facultatif)", Fields: []string{"loki", "ca"}, Optional: true,
 		Help: "Laisse l'utilisateur et le mot de passe vides si Loki est sur la même machine que Cairn. Ailleurs, l'adresse doit être en https, protégée par un mot de passe. Installation pas à pas : docs/LOGS.md."},
+	{Type: "prometheus", Label: "Prometheus", Group: groupMetrics, Adds: "Le processeur, la mémoire, les disques, le réseau et les températures des machines que ton Prometheus suit déjà avec node_exporter ou windows_exporter.",
+		Example: "http://127.0.0.1:9090", Identifier: "Utilisateur (facultatif)", Secret: "Mot de passe ou jeton (facultatif)", Fields: []string{"tenant", "ca"}, Optional: true,
+		Help: "Laisse l'utilisateur et le mot de passe vides si Prometheus est sur la même machine que Cairn. Ailleurs, l'adresse doit être en https, protégée par un mot de passe. Cairn ne fait que lire."},
+	{Type: "redfish", Label: "iLO, iDRAC et Redfish", Group: groupMetrics, Adds: "La consommation électrique, la température du processeur et les pannes de tes serveurs physiques : alimentations, ventilateurs, mémoire. Lues dans leur carte de gestion : iLO 4 ou plus, iDRAC, XClarity, Supermicro.",
+		Identifier: "Utilisateur", Secret: "Mot de passe", Fields: []string{"devices", "ca"},
+		Help: "Crée sur chaque carte un compte en lecture seule, le même partout (sur iLO, le seul droit « Login »). Cairn ne fait que lire."},
+	{Type: "ipmi", Label: "IPMI", Group: groupMetrics, Adds: "La consommation électrique, la température du processeur et les pannes d'alimentation, de ventilateur et de disque des serveurs physiques trop anciens pour Redfish.",
+		Identifier: "Utilisateur", Secret: "Mot de passe", Fields: []string{"devices"},
+		Help: "Un compte de niveau « User » suffit. IPMI laisse n'importe qui sur ce réseau récupérer de quoi deviner un mot de passe faible : choisis-en un long, qui ne sert nulle part ailleurs, et garde ces cartes sur un réseau séparé."},
+	{Type: "snmp", Label: "SNMP", Group: groupMetrics, Adds: "Les onduleurs, les prises électriques, les switchs et les NAS : watts, passage sur batterie, trafic, et selon l'appareil processeur, mémoire et disque.",
+		Identifier: "Utilisateur SNMP v3 (vide : v2c)", Secret: "Mot de passe v3, ou communauté v2c", Fields: []string{"devices", "snmp"}, IdentifierOptional: true,
+		Help: "En lecture seule. SNMP v2c circule en clair : préfère la version 3, signée et chiffrée (SHA et AES)."},
 	{Type: "pterodactyl-backups", Label: "Sauvegardes Pterodactyl", Group: groupBackup, Adds: "Les sauvegardes faites par le panel pour chaque serveur.",
 		Example: "https://panel.example.com", Secret: "Clé client", Fields: []string{"backup", "ca"},
 		Help: "Clé « Client API » d'un compte administrateur du panel."},
@@ -400,7 +414,7 @@ func (s *Server) sourceList(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, src := range s.Settings.State().Sources {
 		info, _ := sourceInfoOf(src.Type)
-		l := sourceLine{Name: src.Name, Label: info.Label, Address: src.URL, Origin: originLabels[src.Origin], Paused: src.Paused,
+		l := sourceLine{Name: src.Name, Label: info.Label, Address: addressOf(src.Source), Origin: originLabels[src.Origin], Paused: src.Paused,
 			Pausable: true, Removable: src.Origin == settings.Console}
 		if src.Type != "dir" || src.Origin == settings.Console {
 			l.URL = sourcesPath + "/" + url.PathEscape(src.Name)
@@ -459,7 +473,7 @@ func (s *Server) sourceProblem(err error) string {
 
 func sourceGroups() []sourceGroup {
 	var out []sourceGroup
-	for _, g := range []string{groupBilling, groupPanel, groupNetwork, groupSupport, groupLogs, groupBackup} {
+	for _, g := range []string{groupBilling, groupPanel, groupNetwork, groupSupport, groupMetrics, groupLogs, groupBackup} {
 		sg := sourceGroup{Label: g}
 		for _, i := range sourceInfos {
 			if i.Group == g {
@@ -565,13 +579,19 @@ func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request) {
 	if d.New {
 		d.In.Name = v("name")
 	}
-	stored := d.In.URL
+	stored := addressOf(d.In)
 	d.In.URL, d.CA = v("url"), v("ca")
 	d.In.PanelType, d.In.Account = v("panel_type"), v("account")
 	d.In.Bucket, d.In.Prefix, d.In.Region, d.In.Addressing = v("bucket"), v("prefix"), v("region"), v("addressing")
 	d.In.Folder, d.In.Drive, d.In.Datastore, d.In.Storage = v("folder"), v("drive"), v("datastore"), v("storage")
 	d.In.Guild, d.In.Channels = v("guild"), v("channels")
 	d.In.Tenant, d.In.HostLabel, d.In.ServiceLabel = v("tenant"), v("host_label"), v("service_label")
+	d.In.Hosts = nil
+	for line := range strings.Lines(v("hosts")) {
+		if line = strings.Join(strings.Fields(line), " "); line != "" {
+			d.In.Hosts = append(d.In.Hosts, line)
+		}
+	}
 	d.In.Link, d.In.MaxAgeRaw, d.In.Path = v("link"), v("max_age"), v("path")
 	in := d.In
 	in.CAPEM, in.Token, in.Identifier = d.CA, r.PostFormValue("token"), r.PostFormValue("identifier")
@@ -603,7 +623,7 @@ func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request) {
 	var stats core.SourceStats
 	var notes []string
 	var shown error
-	err = s.audited(ctx, actor, "settings.test", target, src.Type+" "+src.URL, func() error {
+	err = s.audited(ctx, actor, "settings.test", target, src.Type+" "+addressOf(src), func() error {
 		c, stop := context.WithTimeout(ctx, testTimeout)
 		defer stop()
 		var raw error
@@ -634,7 +654,7 @@ func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, d.Action, http.StatusSeeOther)
 		return
 	}
-	detail := src.Type + " " + src.URL
+	detail := src.Type + " " + addressOf(src)
 	if strings.TrimSpace(in.Token) != "" {
 		detail += ", secret remplacé"
 	}
@@ -643,7 +663,7 @@ func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request) {
 	} else if v("client_token") != "" && src.ClientToken != "" {
 		detail += ", clé client remplacée"
 	}
-	if !d.New && stored != src.URL {
+	if !d.New && stored != addressOf(src) {
 		detail += ", avant : " + stored
 	}
 	if err := s.audited(ctx, actor, "settings.source", target, detail, func() error {
@@ -658,6 +678,23 @@ func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request) {
 	s.collectAfter(ctx, actor, f)
 	s.notify(r, f)
 	http.Redirect(w, r, backParam(r, sourcesPath), http.StatusSeeOther)
+}
+
+// addressOf is where a source is, in one line.
+func addressOf(s config.Source) string {
+	if !s.HasDevices() {
+		return s.URL
+	}
+	const shown = 5
+	var out []string
+	for _, h := range s.Hosts[:min(len(s.Hosts), shown)] {
+		host, _, _ := strings.Cut(h, " ")
+		out = append(out, host)
+	}
+	if more := len(s.Hosts) - shown; more > 0 {
+		out = append(out, fmt.Sprintf("+ %d", more))
+	}
+	return strings.Join(out, ", ")
 }
 
 // foundLines tells what a test could read.
@@ -677,6 +714,12 @@ func foundLines(x core.SourceStats) []string {
 	add(x.Tunnels, "%d tunnel(s) lu(s)")
 	add(x.Backups, "%d sauvegarde(s) lue(s)")
 	add(x.Tickets, "%d ticket(s) ouvert(s)")
+	if len(out) == 0 && x.System == "prometheus" {
+		return []string{"Prometheus répond : les mesures arrivent dans Mes machines › Performances sous cinq minutes."}
+	}
+	if (&config.Source{Type: x.System}).HasDevices() && len(out) == 0 {
+		return []string{"Les appareils répondent : les mesures arrivent dans Mes machines › Performances sous cinq minutes."}
+	}
 	if len(out) == 0 && x.System == "loki" {
 		return []string{"Loki répond : la recherche est prête dans Technique › Logs."}
 	}
@@ -745,7 +788,7 @@ var pageNeeds = map[string]struct {
 	"ledger":         {[]core.Kind{core.KindBilling}, "Tu peux inscrire toi-même recettes et achats. Branche ClientXCMS ou WHMCS pour que les paiements arrivent seuls."},
 	"servers":        {[]core.Kind{core.KindPanel}, "Branche Pterodactyl ou Pelican pour voir ici les serveurs de tes clients."},
 	"infrastructure": {[]core.Kind{core.KindPanel, core.KindHypervisor, core.KindManual}, "Ajoute tes machines à la main, ou branche Pterodactyl, Pelican ou Proxmox VE pour voir aussi leur occupation."},
-	"performance":    {[]core.Kind{core.KindHypervisor, core.KindPanel, core.KindManual}, "Branche Proxmox VE, ou un panel avec sa clé client, ou installe l'agent de Cairn sur une machine, pour suivre ici le processeur, la mémoire, le disque et le réseau de tes machines."},
+	"performance":    {[]core.Kind{core.KindHypervisor, core.KindPanel, core.KindManual, core.KindMetrics}, "Branche Proxmox VE, Prometheus, une carte iLO, un appareil SNMP ou un panel avec sa clé client, ou installe l'agent de Cairn sur une machine, pour suivre ici le processeur, la mémoire, le disque et le réseau de tes machines."},
 	"agents":         {[]core.Kind{core.KindHypervisor, core.KindPanel, core.KindManual}, "Ajoute d'abord tes machines à la main, ou branche Proxmox VE ou un panel : tu choisiras ensuite celles qui reçoivent un agent."},
 	"capacity":       {[]core.Kind{core.KindPanel}, "Branche Pterodactyl ou Pelican pour savoir ici combien tu peux encore vendre sur chaque machine."},
 	"backups":        {[]core.Kind{core.KindBackup}, "Branche Proxmox Backup Server, un stockage S3 ou Google Drive pour vérifier ici que tout est sauvegardé."},
