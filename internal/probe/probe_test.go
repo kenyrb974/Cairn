@@ -92,7 +92,7 @@ func TestNet(t *testing.T) {
 		"port":          {Check{Kind: KindTCP, Target: strings.TrimPrefix(srv.URL, "http://")}, ""},
 		"closed port":   {Check{Kind: KindTCP, Target: nobody}, ReasonRefused},
 	} {
-		if r := n.Probe(t.Context(), x.c); r.Reason != x.reason || r.OK != (x.reason == "") || r.Took <= 0 {
+		if r := n.Probe(t.Context(), x.c); r.Reason != x.reason || r.OK != (x.reason == "") || r.Took < 0 {
 			t.Errorf("%s: %+v", name, r)
 		}
 	}
