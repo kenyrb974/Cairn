@@ -72,6 +72,7 @@ func TestIsolationSweep(t *testing.T) {
 	b.must(err)
 	set.Requests, set.Handovers, set.Restart, set.UsageAlerts, set.Incidents, set.BackupRequests = true, true, true, true, true, true
 	set.BackupMake, set.BackupRestore, set.BackupDownload = true, true, true
+	set.App = true
 	b.must(b.st.SavePortalSettings(ctx, set))
 	inv := inventory(b.now())
 	target := ref("pterodactyl", "10")

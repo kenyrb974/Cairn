@@ -459,6 +459,31 @@ func (s *Store) ClientsToMail(ctx context.Context) ([]tenant.Account, error) {
 	return many[tenant.Account](ctx, s.accounts(), by("mail_kinds.0", by("$exists", true)))
 }
 
+// SaveClientDevice takes the old one away, then adds: see AddClientLogin.
+func (s *Store) SaveClientDevice(ctx context.Context, id string, d tenant.PushDevice) error {
+	same := by("$or", bson.A{by("id", d.ID), by("sub.endpoint", d.Endpoint)})
+	if err := update(ctx, s.accounts(), id, by("$pull", by("devices", same))); err != nil {
+		return err
+	}
+	return update(ctx, s.accounts(), id, by("$push", by("devices", bson.D{{Key: "$each", Value: bson.A{d}}, {Key: "$slice", Value: -tenant.MaxDevices}})))
+}
+
+func (s *Store) RemoveClientDevice(ctx context.Context, id, device string) error {
+	return update(ctx, s.accounts(), id, by("$pull", by("devices", by("id", device))))
+}
+
+func (s *Store) SetClientPushOff(ctx context.Context, id string, kinds []string) error {
+	return update(ctx, s.accounts(), id, by("$set", by("push_off", kinds)))
+}
+
+func (s *Store) SetClientPushed(ctx context.Context, id string, keys []string) error {
+	return update(ctx, s.accounts(), id, by("$set", by("pushed_keys", keys)))
+}
+
+func (s *Store) ClientsToPush(ctx context.Context) ([]tenant.Account, error) {
+	return many[tenant.Account](ctx, s.accounts(), by("devices.0", by("$exists", true)))
+}
+
 func (s *Store) accesses() *mongo.Collection { return s.db.Collection("portal_accesses") }
 
 func (s *Store) CreateClientAccess(ctx context.Context, a tenant.Access) error {

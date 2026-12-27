@@ -6,4 +6,5 @@
 {{end}}</ul></section>
 {{else}}<section class="card"><div class="empty">{{icon "check"}}<p>{{t "Rien à signaler."}}</p></div></section>{{end}}
 <p class="hint">{{icon "megaphone"}}{{if .Data.Mail}}{{t "Pour les recevoir aussi par e-mail, faites votre choix dans"}} <a href="/compte">{{t "Mon compte"}}</a>.{{else}}{{t "Ces notifications s'affichent ici seulement : aucun e-mail n'est envoyé."}}{{end}}</p>
+{{if .App}}<p class="hint">{{icon "phone"}}<span>{{t "Pour les recevoir sur votre téléphone :"}} <a href="/application">{{t "Application mobile"}}</a>.</span></p>{{end}}
 {{end}}

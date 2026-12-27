@@ -306,6 +306,7 @@ func (s *Server) factorEnable(w http.ResponseWriter, r *http.Request, v *visit) 
 // restamp keeps this session open through a change that ends the others.
 func (s *Server) restamp(r *http.Request, v *visit) {
 	s.keep(r, v.sess.id, func(x *session) { x.stamp = v.acc.Stamp() })
+	s.dropOtherDevices(r, v)
 }
 
 // proven asks for the password and a code before the second factor is
