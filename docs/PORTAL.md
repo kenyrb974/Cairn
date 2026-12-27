@@ -61,7 +61,7 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | Page | Contenu | Ce qui n'y est pas |
 | --- | --- | --- |
 | Accueil | Services actifs, prochaine échéance, dernière sauvegarde, ce qui est à regarder, puis six services au plus | Rien de plus que les autres pages que cet accès ouvre |
-| Mes services | État, échéance, formule, adresses publiques, noms de domaine | Machines, identifiants internes, adresses privées |
+| Mes services | État, échéance, formule, adresse : le nom de domaine du client puis l'adresse IP principale, avec son port sauf 25565. Les autres sont sur la page du service | Machines, identifiants internes, adresses privées |
 | Redémarrer un serveur | Sur la page du service, avec le résultat ([plus bas](#redémarrer-un-serveur)) | Titulaire, et collaborateurs à qui il en donne le droit ; seulement si tu l'as permis |
 | Mes statistiques | Services actifs, échéances, sauvegardes ; processeur, mémoire, disque et réseau de ses serveurs, sur 24 heures, 7 jours, 30 jours ou un an ([plus bas](#mesures-des-serveurs)) | Joueurs : Cairn ne les mesure pas, la page le dit |
 | Mes sauvegardes | Liste, résultat, retard ; créer, télécharger et restaurer si tu l'as permis ([plus bas](#sauvegardes-en-libre-service)) | Lieu de stockage |

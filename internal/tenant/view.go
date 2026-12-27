@@ -468,6 +468,41 @@ func publicAddresses(s core.Server) []string {
 	return out
 }
 
+// usualPort is that of Minecraft, which players need not type.
+const usualPort = 25565
+
+// Main is where to find the service, in short: the customer's own name that
+// fits best, then the main address of the server. A port stays when it has to
+// be typed. Server.Addresses and Hosts have them all.
+func (s Service) Main() (out []string) {
+	var main netip.AddrPort
+	if s.Server != nil && len(s.Server.Addresses) > 0 {
+		first := s.Server.Addresses[0] // panels give the main one first
+		main, _ = netip.ParseAddrPort(first)
+		if main.Port() == usualPort {
+			first = main.Addr().String()
+		}
+		out = []string{first}
+	}
+	best, rank := "", 0
+	for _, h := range s.Hosts {
+		r := 1 // behind Cloudflare or outside: for a browser
+		switch {
+		case main.IsValid() && slices.ContainsFunc(h.Ports, func(p HostPort) bool { return p.Port == main.Port() }):
+			r = 3
+		case h.Direct:
+			r = 2
+		}
+		if r > rank {
+			best, rank = h.Name, r
+		}
+	}
+	if best != "" {
+		out = append([]string{best}, out...)
+	}
+	return out
+}
+
 // sharedSpace (RFC 6598) is not public, though IsPrivate says nothing of it.
 var sharedSpace = netip.MustParsePrefix("100.64.0.0/10")
 

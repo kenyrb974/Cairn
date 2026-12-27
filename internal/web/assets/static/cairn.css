@@ -120,6 +120,7 @@ code {
 .code-block { margin: 12px 0; padding: 12px 14px; overflow-x: auto; font: 11.5px/1.7 var(--mono); background: var(--surface-2); border: 0; border-radius: var(--radius-sm); white-space: pre; }
 .card > p + p, .card > pre + p { margin-top: 8px; }
 .mono { font-family: var(--mono); font-size: 11.5px; }
+.addr { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .muted { color: var(--muted); }
 .small { font-size: 12.5px; }
 .strong { font-weight: 600; color: var(--text); }
@@ -737,6 +738,12 @@ div.theme, form.theme { cursor: default; }
   .portal .table-cards thead { display: none; }
   .portal .table-cards tr { display: block; padding: 10px 16px; }
   .portal .table-cards tr + tr { border-top: 1px solid var(--border); }
+  /* Alone in its card, each row becomes a card of its own. */
+  .portal .card.flush:has(> .table-wrap:only-child > .table-cards) { background: none; border: 0; overflow: visible; }
+  .portal .card.flush > .table-wrap:only-child > .table-cards tbody { display: grid; gap: 12px; }
+  .portal .card.flush > .table-wrap:only-child > .table-cards tr { padding: 12px 16px; border: 0; border-radius: var(--radius); background: var(--surface); }
+  .portal .card.flush > .table-wrap:only-child > .table-cards td:first-child { margin-bottom: 6px; padding-bottom: 9px; border-bottom: 1px solid var(--border); }
+  .portal .card.flush > .table-wrap:only-child > .table-cards tbody tr:hover td { background: none; }
   .portal .table-cards td, .portal .table-cards td.num { display: block; padding: 3px 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; font: inherit; letter-spacing: normal; }
   .portal .table-cards td:first-child { font-weight: 600; }
   .portal .table-cards td[data-label] { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 0 12px; }

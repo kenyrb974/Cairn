@@ -24,7 +24,7 @@
   <dl class="facts">
     {{if and .Product (ne .Product .Name)}}<div><dt>{{t "Formule"}}</dt><dd>{{.Product}}</dd></div>{{end}}
     <div><dt>{{t "Échéance"}}</dt><dd>{{if .Due.IsZero}}{{t "Aucune"}}{{else}}{{date .Due}}{{end}}</dd></div>
-    {{with .Server}}{{with .Addresses}}<div><dt>{{t "Adresse"}}</dt><dd class="mono">{{index . 0}}</dd></div>{{end}}{{end}}
+    {{with .Main}}<div><dt>{{t "Adresse"}}</dt><dd>{{range .}}<div class="addr">{{.}}</div>{{end}}</dd></div>{{end}}
   </dl>
   <div class="toolbar">{{with .Server}}{{with .PanelURL}}<a class="btn btn-sm" href="{{.}}" rel="noopener noreferrer">{{icon "server"}}{{t "Gérer le serveur"}}</a>{{end}}{{end}}<a class="btn btn-ghost btn-sm" href="/services/{{.ID}}" aria-label="{{t "Détails de"}} {{.Name}}">{{t "Détails"}}</a></div>
 </article>

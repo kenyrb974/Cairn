@@ -485,3 +485,31 @@ func TestPlaces(t *testing.T) {
 		t.Errorf("a likely link counts: %v", err)
 	}
 }
+
+func TestMainAddress(t *testing.T) {
+	server := func(list ...string) *tenant.Server { return &tenant.Server{Addresses: list} }
+	host := func(name string, direct bool, ports ...uint16) tenant.Host {
+		h := tenant.Host{Name: name, Direct: direct, Hidden: !direct}
+		for _, p := range ports {
+			h.Ports = append(h.Ports, tenant.HostPort{Service: "_minecraft._tcp", Port: p})
+		}
+		return h
+	}
+	map1, play, other := host("map.example.org", false), host("play.example.org", true), host("srv.example.org", true, 25570)
+	for name, tc := range map[string]struct {
+		s    tenant.Service
+		want string
+	}{
+		"nothing":            {tenant.Service{}, ""},
+		"name then address":  {tenant.Service{Server: server("1.1.1.1:25565", "1.1.1.1:8123"), Hosts: []tenant.Host{map1, play}}, "play.example.org 1.1.1.1"},
+		"port to type":       {tenant.Service{Server: server("1.1.1.1:25570"), Hosts: []tenant.Host{map1}}, "map.example.org 1.1.1.1:25570"},
+		"name with the port": {tenant.Service{Server: server("1.1.1.1:25570"), Hosts: []tenant.Host{play, other}}, "srv.example.org 1.1.1.1:25570"},
+		"address alone":      {tenant.Service{Server: server("1.1.1.1")}, "1.1.1.1"},
+		"IPv6":               {tenant.Service{Server: server("[2606:4700::1111]:25565")}, "2606:4700::1111"},
+		"website":            {tenant.Service{Hosts: []tenant.Host{map1}}, "map.example.org"},
+	} {
+		if got := strings.Join(tc.s.Main(), " "); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+}

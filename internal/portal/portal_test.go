@@ -259,8 +259,8 @@ func TestPages(t *testing.T) {
 	b := newBench(t)
 	alice := b.as("alice")
 	want := map[string][]string{
-		"/":               {"mc-alice", "web-alice", "8.8.4.4:25565", "À regarder", "mc-alice : la dernière sauvegarde a échoué"},
-		"/services":       {"mc-alice", "web-alice", "Suspendu", "8.8.4.4:25565"},
+		"/":               {"mc-alice", "web-alice", "8.8.4.4<", "À regarder", "mc-alice : la dernière sauvegarde a échoué"},
+		"/services":       {"mc-alice", "web-alice", "Suspendu", "8.8.4.4<"},
 		"/statistiques":   {"mc-alice", "3,0 Mio", "ne sont pas mesurés"},
 		"/sauvegardes":    {"save-alice-old", "save-alice-new", "Échouée"},
 		"/protections":    {"mc-alice", "ne sont pas mesurées"},
