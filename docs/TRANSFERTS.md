@@ -166,9 +166,23 @@ Pas de FTP : ni le mot de passe ni les fichiers n'y sont chiffrés. Fais une arc
 4. Tu la supprimes, ou Cairn le fait à la date choisie au départ : 1, 7 ou 30 jours après qu'elle est prête. Sans date, **elle ne se supprime pas toute seule** et occupe la place d'une sauvegarde. La suppression prévue se voit dans **Opérations**, où tu peux l'arrêter.
 
 - L'archive n'est pas chiffrée et peut contenir des mots de passe. Il faut le droit d'agir sur l'infrastructure, et chaque téléchargement est dans l'historique.
-- Les bases de données, le démarrage, les ports et les tâches du panel n'y sont pas.
+- **Bases de données MySQL et MariaDB** : coche « Ajouter les bases de données ». Cairn les écrit en SQL dans un dossier `cairn-bases-…` du serveur, fait l'archive, puis retire ce dossier. C'est le seul moment où un export écrit sur le serveur, et rien d'autre n'y change.
+  - Cairn doit pouvoir joindre leur serveur, [comme pour une copie](#bases-de-données-mysql-et-mariadb). Une base qu'il ne peut pas lire est listée avec la raison, sans arrêter l'export.
+  - Le disque du serveur doit avoir la place de les recevoir, compressées.
+  - `LISEZMOI.txt`, dans ce dossier, donne la commande pour les remettre : `gunzip -c NOM/*.sql.gz | mysql …`.
+  - Un export arrêté en route laisse le dossier : la page le dit, et reprendre l'opération ou supprimer l'archive le retire.
+- Le démarrage, les ports et les tâches du panel n'y sont pas.
 - Un téléchargement a douze heures. Coupé, il reprend où il s'était arrêté : Cairn relit alors le début de l'archive chez le panel sans te le renvoyer. La page donne la somme SHA-256 du fichier, pour vérifier ce que tu as reçu. Une archive faite avant cette version se recommence du début. Un proxy devant Cairn peut avoir une limite plus courte.
 - Une archive à la fois par serveur.
+
+### Par le client lui-même
+
+Coche « Laisser les titulaires exporter tout leur serveur » dans **Réglages > Espace client** (décoché au départ ; il faut aussi les laisser télécharger leurs sauvegardes).
+Le titulaire trouve alors « Exporter tout le serveur » dans « Mes sauvegardes » : fichiers et bases de données dans une seule archive, sans passer par l'équipe.
+
+- L'export est le même que le tien, et apparaît dans **Transferts** au nom de `client:…`. Il est supprimé après sept jours, ce que la page annonce au client.
+- Le lien de téléchargement vient du panel et marche quatre minutes ; le client en redemande un autant de fois qu'il veut. L'archive rejoint aussi la liste de ses sauvegardes : un collaborateur qui peut les télécharger peut la prendre.
+- Le client lit s'il manque des bases. Si l'export échoue, Cairn retire ce qu'il a écrit, et l'équipe reçoit l'alerte habituelle.
 
 ## Quand un client le demande
 

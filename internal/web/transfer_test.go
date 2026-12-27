@@ -26,19 +26,21 @@ import (
 
 // movePanel keeps the files of its servers in memory.
 type movePanel struct {
-	data   *databasePanel
-	room   int // databases it still accepts
-	mu     sync.Mutex
-	files  map[string]map[string]string // by server
-	snaps  map[string]map[string]string
-	power  map[string]string
-	fail   error  // of the next Unpack
-	damage string // a file that arrives different, hurt times
-	hurt   int
-	n      int
-	dbs    int
-	setups map[string]core.Setup
-	meet   *sync.WaitGroup // when set, Unpack waits for the other copies there
+	data    *databasePanel
+	room    int // databases it still accepts
+	mu      sync.Mutex
+	files   map[string]map[string]string // by server
+	snaps   map[string]map[string]string
+	power   map[string]string
+	fail    error  // of the next Unpack
+	damage  string // a file that arrives different, hurt times
+	hurt    int
+	n       int
+	dbs     int
+	setups  map[string]core.Setup
+	removed []string        // folders
+	ignore  string          // a folder its archives leave out
+	meet    *sync.WaitGroup // when set, Unpack waits for the other copies there
 }
 
 type moveOperator struct {
@@ -69,6 +71,7 @@ func (x *movePlace) Snapshot(context.Context, string) (string, error) {
 	x.p.n++
 	id := fmt.Sprintf("%s-%d", x.id, x.p.n)
 	x.p.snaps[id] = maps.Clone(x.p.files[x.id])
+	maps.DeleteFunc(x.p.snaps[id], func(f, _ string) bool { return x.p.ignore != "" && strings.HasPrefix(f, x.p.ignore) })
 	return id, nil
 }
 

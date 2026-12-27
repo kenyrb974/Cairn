@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -66,63 +67,191 @@ func (s *Server) planExport(ctx context.Context, j store.Job) ([]jobs.Step, erro
 	if err != nil {
 		return nil, err
 	}
-	save := func(ctx context.Context) error {
-		// What was just made on a panel must not be forgotten.
-		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		saved, err := s.transferStore().SaveExport(c, e)
-		if err == nil {
-			e = saved
-		}
-		return err
-	}
+	x := &exporting{s: s, e: e, src: src}
 	step := func(key, label string, fn func(ctx context.Context, p *jobs.Progress) error) jobs.Step {
 		return s.exportStep(j, e.Server, key, label, fn)
 	}
+	archive := step("archive", "Faire l'archive sur le panel", func(ctx context.Context, _ *jobs.Progress) error { return x.archive(ctx) })
+	read := step("read", "Relire toute l'archive (Mo)", func(ctx context.Context, p *jobs.Progress) error {
+		if err := x.read(ctx, func(n int64) { p.Set(int(n/mega), 0) }); err != nil {
+			return err
+		}
+		p.Note(fmt.Sprintf("%d fichier(s), %s", x.e.Files, transfer.Size(x.e.Bytes)))
+		return nil
+	})
+	if !e.WithDatabases {
+		return []jobs.Step{archive, read}, nil
+	}
 	return []jobs.Step{
-		step("archive", "Faire l'archive sur le panel", func(ctx context.Context, p *jobs.Progress) error {
-			if e.Snapshot != "" {
-				if ok, err := src.HasSnapshot(ctx, e.Snapshot); err != nil || ok {
-					return err
-				}
-			}
-			st, err := src.State(ctx)
-			if err != nil {
-				return err
-			}
-			if err := exportable(st); err != nil {
-				return err
-			}
-			if e.Snapshot, err = src.Snapshot(ctx, "Cairn : export "+e.ID[:6]); err != nil {
-				return err
-			}
-			e.Databases = st.Databases
-			return save(ctx)
+		step("databases", "Écrire les bases de données sur le serveur (lignes)", func(ctx context.Context, p *jobs.Progress) error {
+			err := x.dump(ctx, func(rows int64) { p.Set(int(rows), 0) })
+			p.Note(strings.Join(x.told(), " ; "))
+			return err
 		}),
-		step("read", "Relire toute l'archive (Mo)", func(ctx context.Context, p *jobs.Progress) error {
-			m := &measured{Source: src}
-			got, err := transfer.Read(ctx, m, e.Snapshot, func(n int64) { p.Set(int(n/mega), 0) })
-			if err != nil {
-				return err
-			}
-			if len(got) == 0 {
-				return errors.New("l'archive ne contient aucun fichier")
-			}
-			e.Files, e.Bytes, e.State = len(got), got.Bytes(), store.ExportReady
-			e.Size, e.Sum = m.size, m.sum
-			p.Note(fmt.Sprintf("%d fichier(s), %s", e.Files, transfer.Size(e.Bytes)))
-			if e.Keep == 0 {
-				return save(ctx)
-			}
-			at := s.Now().UTC().AddDate(0, 0, e.Keep)
-			e.ExpiresAt = &at
-			// Asked for first: a date on the page that nothing follows would be worse.
-			if _, _, err := s.Jobs.Put(ctx, store.Job{Kind: jobExpire, Subject: e.ID, By: "Cairn", NotBefore: &at}); err != nil {
-				return err
-			}
-			return save(ctx)
-		}),
+		archive,
+		step("clean", "Retirer du serveur les fichiers des bases", func(ctx context.Context, _ *jobs.Progress) error { return x.clean(ctx) }),
+		read,
 	}, nil
+}
+
+// exporting is an export under way, shared by its steps.
+type exporting struct {
+	s   *Server
+	e   store.Export
+	src core.Source
+}
+
+func (x *exporting) save(ctx context.Context) error {
+	// What was just made on a panel must not be forgotten.
+	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	saved, err := x.s.transferStore().SaveExport(c, x.e)
+	if err == nil {
+		x.e = saved
+	}
+	return err
+}
+
+// made tells whether the archive is already there: the steps before it are
+// then over.
+func (x *exporting) made(ctx context.Context) (bool, error) {
+	if x.e.Snapshot == "" {
+		return false, nil
+	}
+	return x.src.HasSnapshot(ctx, x.e.Snapshot)
+}
+
+// baseFolder is where the databases are written, new for each export: what
+// Cairn removes there is only what it wrote.
+func baseFolder(e store.Export) string { return "cairn-bases-" + e.ID }
+
+// dump writes the databases among the files of the server. One that cannot be
+// read does not stop the export: it is told.
+func (x *exporting) dump(ctx context.Context, progress func(rows int64)) error {
+	if ok, err := x.made(ctx); err != nil || ok {
+		return err
+	}
+	st, err := x.src.State(ctx)
+	if err != nil {
+		return err
+	}
+	if err := exportable(st); err != nil { // before anything is written
+		return err
+	}
+	dst, ok := x.src.(core.Place)
+	if !ok {
+		return errors.New("le système de ce serveur ne permet pas d'y écrire ses bases de données")
+	}
+	if err := x.clean(ctx); err != nil { // of a run that was cut
+		return err
+	}
+	x.e.Folder = baseFolder(x.e)
+	if err := x.save(ctx); err != nil {
+		return err
+	}
+	want, done, err := transfer.Dump(ctx, dst, x.s.copier(transfer.NewLimiter(0)), x.e.Folder, os.TempDir(), progress)
+	if err != nil {
+		return err
+	}
+	x.e.DumpSum, x.e.Dumps = want.Fingerprint(), nil
+	for _, d := range done {
+		b := store.ExportedBase{Name: d.Name, Tables: d.Tables, Rows: d.Rows, Problem: d.Problem}
+		for i, l := range d.Left {
+			if i > 0 {
+				b.Left += " ; "
+			}
+			b.Left += l.Name + " : " + l.Why
+		}
+		x.e.Dumps = append(x.e.Dumps, b)
+	}
+	return x.save(ctx)
+}
+
+func (x *exporting) told() (out []string) {
+	for _, d := range x.e.Dumps {
+		if d.Problem != "" {
+			out = append(out, d.Name+" : "+d.Problem)
+			continue
+		}
+		out = append(out, fmt.Sprintf("%s : %d table(s), %d ligne(s)", d.Name, d.Tables, d.Rows))
+	}
+	return out
+}
+
+func (x *exporting) archive(ctx context.Context) error {
+	if ok, err := x.made(ctx); err != nil || ok {
+		return err
+	}
+	st, err := x.src.State(ctx)
+	if err != nil {
+		return err
+	}
+	if err := exportable(st); err != nil {
+		return err
+	}
+	if x.e.Snapshot, err = x.src.Snapshot(ctx, "Cairn : export "+x.e.ID[:min(6, len(x.e.ID))]); err != nil {
+		return err
+	}
+	x.e.Databases = st.Databases
+	return x.save(ctx)
+}
+
+// clean removes from the server the files of the databases.
+func (x *exporting) clean(ctx context.Context) error {
+	if x.e.Folder == "" {
+		return nil
+	}
+	if err := removeBases(ctx, x.src, x.e); err != nil {
+		return err
+	}
+	x.e.Folder = ""
+	return x.save(ctx)
+}
+
+func removeBases(ctx context.Context, src core.Source, e store.Export) error {
+	p, ok := src.(core.FolderRemover)
+	if !ok || e.Folder != baseFolder(e) {
+		return errors.New("Cairn ne peut pas retirer ce dossier du serveur")
+	}
+	return p.RemoveFolder(ctx, e.Folder)
+}
+
+func (x *exporting) read(ctx context.Context, progress func(bytes int64)) error {
+	m := &measured{Source: x.src}
+	got, err := transfer.Read(ctx, m, x.e.Snapshot, progress)
+	if err != nil {
+		return err
+	}
+	if len(got) == 0 {
+		return errors.New("l'archive ne contient aucun fichier")
+	}
+	x.e.Files, x.e.Bytes, x.e.State = len(got), got.Bytes(), store.ExportReady
+	x.e.Size, x.e.Sum = m.size, m.sum
+	if x.e.DumpSum != "" {
+		there := got.Under(baseFolder(x.e)).Fingerprint() == x.e.DumpSum
+		for i := range x.e.Dumps {
+			if d := &x.e.Dumps[i]; d.Problem == "" && !there {
+				d.Problem = "absente de l'archive, ou différente"
+			}
+		}
+		good := 0
+		for _, d := range x.e.Dumps {
+			if d.Problem == "" {
+				good++
+			}
+		}
+		x.e.Databases = max(len(x.e.Dumps), x.e.Databases) - good
+	}
+	if x.e.Keep == 0 {
+		return x.save(ctx)
+	}
+	at := x.s.Now().UTC().AddDate(0, 0, x.e.Keep)
+	x.e.ExpiresAt = &at
+	// Asked for first: a date on the page that nothing follows would be worse.
+	if _, _, err := x.s.Jobs.Put(ctx, store.Job{Kind: jobExpire, Subject: x.e.ID, By: "Cairn", NotBefore: &at}); err != nil {
+		return err
+	}
+	return x.save(ctx)
 }
 
 func (s *Server) exportStep(j store.Job, server, key, label string, fn func(ctx context.Context, p *jobs.Progress) error) jobs.Step {
@@ -204,6 +333,8 @@ type exportForm struct {
 	Keeps   []int
 	Keep    int
 	Problem string
+	// CanBases: the databases can be put in the archive. Bases: they are asked for.
+	CanBases, Bases bool
 }
 
 func (s *Server) exportForm(ctx context.Context, inv *core.Inventory, ref string) exportForm {
@@ -231,8 +362,18 @@ func (s *Server) exportForm(ctx context.Context, inv *core.Inventory, ref string
 		d.Problem = transferError(err)
 	default:
 		d.Plan = true
+		d.CanBases = d.State.Databases > 0 && takesBases(src)
+		d.Bases = d.CanBases
 	}
 	return d
+}
+
+// takesBases: the databases of this server can be written among its files.
+func takesBases(src core.Source) bool {
+	_, place := src.(core.Place)
+	_, list := src.(core.DatabaseSource)
+	_, clean := src.(core.FolderRemover)
+	return place && list && clean
 }
 
 func (s *Server) renderExportForm(w http.ResponseWriter, r *http.Request, status int, d exportForm) {
@@ -271,6 +412,8 @@ func (s *Server) exportStart(w http.ResponseWriter, r *http.Request) {
 	if n, _ := strconv.Atoi(r.PostFormValue("keep")); slices.Contains(exportKeeps, n) {
 		d.Keep, e.Keep = n, n
 	}
+	d.Bases = d.CanBases && r.PostFormValue("databases") != ""
+	e.WithDatabases = d.Bases
 	err = s.audited(ctx, e.By, "export.start", e.Server, "export="+e.ID, func() error {
 		if err := s.Jobs.Room(ctx, e.By); err != nil {
 			return err
@@ -500,7 +643,7 @@ func (s *Server) exportDelete(w http.ResponseWriter, r *http.Request) {
 // closeExport deletes the archive, then notes it. anyway: even if its panel
 // cannot do it.
 func (s *Server) closeExport(ctx context.Context, e store.Export, by string, anyway bool) error {
-	if e.Snapshot != "" {
+	if e.Snapshot != "" || e.Folder != "" {
 		if err := s.dropExport(ctx, e); err != nil && !anyway {
 			return err
 		}
@@ -525,11 +668,20 @@ func (s *Server) forgetExpiry(ctx context.Context, id, by string) {
 	}
 }
 
-// dropExport deletes the archive on the panel, if it is still there.
+// dropExport deletes the archive on the panel, and what an export that was cut
+// left on the server.
 func (s *Server) dropExport(ctx context.Context, e store.Export) error {
 	src, err := s.exportSource(ctx, e)
 	if err != nil {
 		return err
+	}
+	if e.Folder != "" {
+		if err := removeBases(ctx, src, e); err != nil {
+			return err
+		}
+	}
+	if e.Snapshot == "" {
+		return nil
 	}
 	ok, err := src.HasSnapshot(ctx, e.Snapshot)
 	if err != nil || !ok {

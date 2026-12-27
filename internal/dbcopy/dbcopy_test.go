@@ -170,7 +170,7 @@ func TestLiteral(t *testing.T) {
 		want string
 	}{
 		{number, "-12.50", "-12.50"}, {number, "1e+300", "1e+300"}, {number, "1); DROP TABLE a; --", "'1); DROP TABLE a; --'"}, {number, "nan", "'nan'"},
-		{text, `a'b\c` + "\x00", `'a\'b\\c\0'`}, {text, "", "''"}, {raw, "\x00'", "0x0027"}, {raw, "", "''"},
+		{text, `a'b\c` + "\x00", `'a\'b\\c\0'`}, {text, "a\r\n", `'a\r\n'`}, {text, "", "''"}, {raw, "\x00'", "0x0027"}, {raw, "", "''"},
 	} {
 		if got := string(literal(nil, c.kind, sql.RawBytes(c.in))); got != c.want {
 			t.Errorf("%q: %s", c.in, got)

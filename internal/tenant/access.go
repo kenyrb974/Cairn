@@ -339,6 +339,9 @@ type Settings struct {
 	BackupMake     bool `bson:"backup_make,omitempty"`
 	BackupRestore  bool `bson:"backup_restore,omitempty"`
 	BackupDownload bool `bson:"backup_download,omitempty"`
+	// Export lets the owners have their whole server in one archive, databases
+	// included. It needs BackupDownload.
+	Export bool `bson:"export,omitempty"`
 	// SecondFactor asks every account that signs in by password to have one.
 	// An external sign-in follows the rules of its provider.
 	SecondFactor bool `bson:"second_factor,omitempty"`

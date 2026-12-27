@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -319,6 +320,13 @@ func (p *place) restored(ctx context.Context) error {
 		}
 	}
 	return end
+}
+
+func (p *place) RemoveFolder(ctx context.Context, name string) error {
+	if name = strings.Trim(path.Clean("/"+name), "/"); name == "" {
+		return errors.New("refusing to empty the server")
+	}
+	return p.a.power.Post(ctx, p.url("/files/delete"), map[string]any{"root": "/", "files": []string{name}}, nil)
 }
 
 func (p *place) Unpack(ctx context.Context, size int64, r io.Reader) error {

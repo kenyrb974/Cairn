@@ -3,6 +3,7 @@ package transfer
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -175,13 +176,15 @@ type limitedConn struct {
 
 func (c limitedConn) Read(p []byte) (int, error) { return c.in.Read(p) }
 
-// DatabaseCopier copies one database into another, which is empty.
+// DatabaseCopier copies one database into another, which is empty, or into files.
 type DatabaseCopier interface {
 	// Try says why Cairn cannot enter d.
 	Try(ctx context.Context, d core.Database) error
 	// Empty tells whether d holds nothing yet.
 	Empty(ctx context.Context, d core.Database) (bool, error)
 	Copy(ctx context.Context, src, dst core.Database, progress func(done, total int64)) (dbcopy.Result, error)
+	// Dump writes d as SQL. cut is called after each statement.
+	Dump(ctx context.Context, d core.Database, w io.Writer, cut func() error, progress func(rows int64)) (dbcopy.Result, error)
 }
 
 func (l *Limiter) Try(ctx context.Context, d core.Database) error {
