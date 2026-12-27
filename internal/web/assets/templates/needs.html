@@ -1,0 +1,62 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "refresh" .}}
+{{if $d.None}}
+<div class="card empty">{{icon "cpu"}}<p>Aucun panel ne dit ce qui est vendu sur ses nodes.</p><p class="muted small">Branche Pterodactyl ou Pelican, ou actualise l'inventaire.</p></div>
+{{else}}
+{{template "formError" $d.Error}}
+<form class="filters" method="get" action="/infra/besoins">
+  <label class="field"><span class="field-label">Prévoir pour</span><select name="months">{{template "options" $d.Months}}</select></label>
+  <label class="field"><span class="field-label">Place à garder libre (%)</span><input name="reserve" type="number" min="0" max="50" value="{{print $d.Reserve}}"></label>
+  <label class="field"><span class="field-label">Jours pour avoir une machine</span><input name="delai" type="number" min="0" max="365" value="{{print $d.Delay}}"></label>
+  {{if $d.Models}}<label class="field"><span class="field-label">Machine à ajouter, comme</span><select name="modele">{{template "options" $d.Models}}</select></label>{{end}}
+  <button class="btn" type="submit">Calculer</button>
+</form>
+{{if $d.Early}}<div class="banner banner-info">{{icon "clock"}}<div>Cairn relève ce qui est vendu chaque semaine. Il lui en faut quatre pour prévoir, il en a {{num $d.Weeks}}.</div></div>{{end}}
+{{template "kpis" $d.KPIs}}
+{{if not $d.Early}}
+<section class="card">
+  <header class="card-head"><h2>Ce qu'il te faut</h2><span class="muted small">Sur la période choisie, si tu continues à vendre au même rythme</span></header>
+  {{if $d.Enough}}<p>{{icon "check"}} Tes machines suffisent.</p>
+  {{else}}
+  <dl class="facts">
+    <div><dt>Mémoire à ajouter</dt><dd><strong>{{$d.MemoryMissing}} Go</strong></dd></div>
+    <div><dt>Disque à ajouter</dt><dd><strong>{{$d.DiskMissing}} Go</strong></dd></div>
+    {{if $d.Count}}<div><dt>Machines à commander</dt><dd><strong>{{num $d.Count}}</strong><span class="sub">comme {{print $d.Model}}</span><span class="sub">{{print $d.ModelSize}}</span></dd></div>{{end}}
+    {{if $d.Cost}}<div><dt>Coût en plus</dt><dd><strong>{{money $d.Cost}}</strong><span class="sub">par mois</span></dd></div>{{end}}
+  </dl>
+  {{end}}
+</section>
+{{end}}
+<section class="card flush">
+  <header class="card-head"><h2>Node par node</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Node</th><th>Mémoire vendue</th><th>Disque vendu</th><th class="num">Mémoire par semaine</th><th class="num">Disque par semaine</th><th>Plein vers le</th></tr></thead>
+    <tbody>
+    {{range $d.Rows}}
+    <tr>
+      <td>{{print (or .Node.Name .Node.FQDN)}}{{if .Node.Maintenance}} <span class="badge badge-warn">Node en maintenance</span>{{end}}<span class="sub">{{.Node.Ref.Instance}}</span></td>
+      <td>{{template "gauge" .Memory}}</td><td>{{template "gauge" .Disk}}</td>
+      <td class="num">{{print .MemoryPace}}</td><td class="num">{{print .DiskPace}}</td>
+      <td class="nowrap">{{if .Now}}<span class="badge badge-bad">Déjà plein</span>{{else if not .FullAt.IsZero}}{{date .FullAt}}{{else if .Known}}<span class="muted">Pas avant deux ans</span>{{else}}<span class="muted">Trop tôt</span>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{if not $d.Early}}
+<section class="card">
+  <header class="card-head">
+    <h2>Mémoire vendue, semaine après semaine</h2>
+    <ul class="legend"><li><span class="swatch swatch-turnover"></span>Vendue</li><li><span class="swatch swatch-first"></span>Vendable</li></ul>
+  </header>
+  {{template "trend" (dict "C" $d.Chart "Label" "Mémoire vendue, semaine après semaine")}}
+</section>
+{{end}}
+{{if $d.Closed}}<p class="hint">Un node en maintenance ne reçoit plus de serveur : sa place libre n'est pas comptée.</p>{{end}}
+{{if $d.Unknown}}<p class="hint">Un panel ne dit pas ce qui est vendu sur un de ses nodes : il manque ici.</p>{{end}}
+<p class="hint">{{icon "clock"}}<span>Une estimation, pas une promesse : le rythme est celui des 26 dernières semaines, sans compter les à-coups. « Vendu » additionne les limites données aux serveurs dans le panel.</span></p>
+{{end}}
+{{end}}

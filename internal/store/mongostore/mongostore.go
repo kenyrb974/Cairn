@@ -167,6 +167,9 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 		err = s.ensureGrowthIndexes(ctx)
 	}
 	if err == nil {
+		err = s.ensureRoomIndexes(ctx)
+	}
+	if err == nil {
 		err = s.ensureMetricsIndexes(ctx)
 	}
 	if err == nil {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/automate"
+	"github.com/kenyrb974/cairn/internal/capacity"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/growth"
@@ -30,6 +31,7 @@ type Store struct {
 	tenant.MemoryStore
 	automate.MemoryRules
 	growth.Memory
+	capacity.MemoryMarks
 	extensions
 	transfers
 	exports

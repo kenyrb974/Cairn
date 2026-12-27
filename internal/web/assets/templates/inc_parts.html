@@ -144,3 +144,5 @@
     {{range $s := $c.Slots}}<g class="month"><title>{{$s.Title}}</title><rect class="hit" x="{{$s.X}}" y="{{$c.Top}}" width="{{$s.W}}" height="{{$c.PlotH}}"/>{{range $s.Dots}}<circle class="dot-{{.Class}}" cx="{{$s.Mid}}" cy="{{.Y}}" r="3"/>{{end}}<text class="axis" x="{{$s.Mid}}" y="{{$c.LabelY}}" text-anchor="middle">{{$s.Label}}</text></g>{{end}}
   </svg></div>
 {{end}}
+
+{{define "gauge"}}<span class="cap-head"><span class="small nowrap">{{.Label}}</span><span class="cap-pct tone-{{.Bar.Tone}}">{{.Pct}} %</span></span>{{template "bar" .Bar}}{{end}}

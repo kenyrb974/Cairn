@@ -90,6 +90,7 @@ var menu = []navGroup{
 	{"Comptabilité", "L'argent qui entre et qui sort.", []navEntry{
 		{"Rentabilité et prix", "chart", []navItem{
 			{"finance", "/facturation/rentabilite", "chart", "Rentabilité", "Ce que tu gagnes et ce que tu dépenses, mois par mois.", store.PermFinance},
+			{"machines", machineProfitPath, "cpu", "Par machine", "Ce que chaque machine rapporte, ce qu'elle coûte, et combien de clients il lui manque.", store.PermFinance},
 			{"prices", "/facturation/prix", "receipt", "Offres et prix", "Ce que chaque offre te coûte, à quel prix la vendre et ce qu'il te reste.", store.PermFinance},
 			{"simulation", simulationPath, "bulb", "Simulation", "Essayer un nouveau prix ou une promotion avant de te lancer.", store.PermFinance},
 			{"cash", cashPath, "clock", "Trésorerie", "Ce qu'il devrait y avoir sur tes comptes dans les mois qui viennent.", store.PermFinance},
@@ -113,6 +114,7 @@ var menu = []navGroup{
 		{"Machines et place", "cpu", []navItem{
 			{"infrastructure", "/infra/nodes", "cpu", "Machines", "Tes propres machines, celles que tu possèdes ou loues : les serveurs des clients tournent dessus.", store.PermInfra},
 			{"capacity", "/infra/capacite", "chart", "Place restante", "Ce que tu peux encore vendre sur chaque machine.", store.PermInfra},
+			{"needs", needsPath, "clock", "Besoins à venir", "Quand il n'y aura plus de place, et combien de machines commander.", store.PermInfra},
 		}},
 		{"Performances et logs", "pulse", []navItem{
 			{"performance", performancePath, "pulse", "Performances", "Ce que tes machines consomment, maintenant et depuis un an.", store.PermInfra},
