@@ -1,0 +1,192 @@
+// Package netguard keeps the containers of a node apart. By default no
+// container reaches another one of the same Docker network; the links of a
+// Plan are the exceptions.
+//
+// Two programs share the work, so that neither holds much. The reader asks
+// Docker for names and addresses, and writes them in a file: it has the
+// Docker socket, and no network. The guard reads that file and writes the
+// firewall: it has the right to change the network, and no Docker socket.
+package netguard
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Link lets one container open connections to a port of another one. The
+// answers come back; the other way needs a link of its own.
+type Link struct {
+	From     string `json:"from"` // name of a container
+	To       string `json:"to"`
+	Port     uint16 `json:"port"`               // the one inside the container
+	Protocol string `json:"protocol,omitempty"` // tcp (default) or udp
+}
+
+// Plan is all that is allowed. Whoever writes it answers for who owns the
+// containers: the guard does not know.
+type Plan struct {
+	Links []Link `json:"links"`
+}
+
+// Container is what the reader tells of one.
+type Container struct {
+	Name      string       `json:"name"`
+	Addresses []netip.Addr `json:"addresses"` // on the guarded networks
+}
+
+// Seen is the file of the reader.
+type Seen struct {
+	At         time.Time   `json:"at"`
+	Bridges    []string    `json:"bridges"` // interfaces of the guarded networks
+	Containers []Container `json:"containers"`
+}
+
+const (
+	maxFile  = 8 << 20
+	maxLinks = 20000
+	// SeenFor: with an older file, addresses may belong to somebody else.
+	SeenFor = 2 * time.Minute
+)
+
+var (
+	nameRE   = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
+	bridgeRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}$`) // what goes in a rule
+)
+
+// Check refuses a plan the guard could not apply as it is written.
+func (p *Plan) Check() error {
+	if len(p.Links) > maxLinks {
+		return fmt.Errorf("%d links, %d at most", len(p.Links), maxLinks)
+	}
+	for i := range p.Links {
+		l := &p.Links[i]
+		if l.Protocol == "" {
+			l.Protocol = "tcp"
+		}
+		if !nameRE.MatchString(l.From) || !nameRE.MatchString(l.To) || l.From == l.To || l.Port == 0 || l.Protocol != "tcp" && l.Protocol != "udp" {
+			return fmt.Errorf("link %d: it needs two different containers, a port, and tcp or udp", i+1)
+		}
+	}
+	return nil
+}
+
+func (s *Seen) bridgesOK() bool {
+	return len(s.Bridges) > 0 && !slices.ContainsFunc(s.Bridges, func(b string) bool { return !bridgeRE.MatchString(b) })
+}
+
+func (s *Seen) check(now time.Time) error {
+	if age := now.Sub(s.At); age > SeenFor || age < -SeenFor {
+		return fmt.Errorf("the list of containers dates from %s: is the reader running?", s.At.Format(time.RFC3339))
+	}
+	if !s.bridgesOK() {
+		return errors.New("the list of containers names no usable network")
+	}
+	owner := map[netip.Addr]string{}
+	names := map[string]bool{}
+	for _, c := range s.Containers {
+		if !nameRE.MatchString(c.Name) || names[c.Name] {
+			return fmt.Errorf("container name refused: %q", c.Name)
+		}
+		names[c.Name] = true
+		for _, a := range c.Addresses {
+			if !a.IsValid() || a.Is4In6() || a.Zone() != "" || owner[a] != "" {
+				return fmt.Errorf("address %s of %s refused: not usable, or given twice", a, c.Name)
+			}
+			owner[a] = c.Name
+		}
+	}
+	return nil
+}
+
+func readJSON(path string, v any) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, maxFile+1))
+	if err != nil {
+		return err
+	}
+	if len(raw) > maxFile {
+		return fmt.Errorf("%s: too big", path)
+	}
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields() // a misspelt field must not pass for "nothing allowed"
+	if err := dec.Decode(v); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+// writeJSON replaces a file at once: its reader never sees half of it.
+func writeJSON(path string, v any) error {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".new-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(raw)
+	if err == nil {
+		err = f.Chmod(0o644)
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
+}
+
+// pair is a link once names are addresses.
+type pair struct {
+	from, to netip.Addr
+	proto    string
+	port     uint16
+}
+
+// resolve gives the addresses of the links. A container that does not run has
+// none: missing counts those links, which wait for it.
+func resolve(p Plan, s Seen) (out []pair, missing int) {
+	at := map[string][]netip.Addr{}
+	for _, c := range s.Containers {
+		at[c.Name] = c.Addresses
+	}
+	have := map[pair]bool{}
+	for _, l := range p.Links {
+		found := false
+		for _, from := range at[l.From] {
+			for _, to := range at[l.To] {
+				if from.Is4() != to.Is4() {
+					continue
+				}
+				found = true
+				if x := (pair{from, to, l.Protocol, l.Port}); !have[x] {
+					have[x] = true
+					out = append(out, x)
+				}
+			}
+		}
+		if !found {
+			missing++
+		}
+	}
+	slices.SortFunc(out, func(a, b pair) int { return strings.Compare(a.String(), b.String()) })
+	return out, missing
+}
+
+func (p pair) String() string { return fmt.Sprintf("%s . %s . %s . %d", p.from, p.to, p.proto, p.port) }

@@ -1,0 +1,47 @@
+# Cairn netguard, second half: writes the firewall of the containers.
+# Written by `cairn netguard -unit`. See docs/NETGUARD.md.
+# /etc/cairn-netguard/netguard.env holds CAIRN_NETGUARD_OPTIONS: nothing to
+# observe only, -enforce to block.
+[Unit]
+Description=Cairn netguard
+Documentation=https://github.com/kenyrb974/Cairn
+After=cairn-netguard-reader.service
+Wants=cairn-netguard-reader.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+# The right to change the network, and nothing else: no socket of Docker, no
+# connection to anywhere.
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
+RestrictAddressFamilies=AF_NETLINK
+# The list of the other half: its folder is closed to everybody but root.
+BindReadOnlyPaths=/var/lib/private/cairn-netguard-reader:/run/cairn-netguard
+EnvironmentFile=/etc/cairn-netguard/netguard.env
+ExecStart=/usr/local/bin/cairn netguard -seen /run/cairn-netguard/seen.json -plan /etc/cairn-netguard/plan.json $CAIRN_NETGUARD_OPTIONS
+Restart=on-failure
+RestartSec=5s
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

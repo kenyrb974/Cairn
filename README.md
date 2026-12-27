@@ -313,6 +313,9 @@ dans Réglages › Configuration › Systèmes, ou dans une variable d'environne
 Proxmox VE, et des serveurs Pterodactyl et Pelican (avec une clé client), sur un an. Rien à installer sur les machines ; un agent facultatif
 ajoute les températures, tous les disques et les machines sans Proxmox VE. Voir [docs/PERFORMANCES.md](docs/PERFORMANCES.md) et [docs/AGENT.md](docs/AGENT.md).
 
+**Séparer les clients d'un node.** `cairn netguard`, facultatif, s'installe sur un node et empêche les conteneurs de se joindre entre eux, sauf les liens que tu écris,
+par exemple un proxy et ses serveurs. Il observe d'abord sans rien bloquer. Voir [docs/NETGUARD.md](docs/NETGUARD.md).
+
 **Transférer un serveur.** « Copier sur un autre serveur… » envoie les fichiers d'un serveur Pterodactyl ou Pelican sur un autre, d'un node ou d'un panel à l'autre,
 compare chaque fichier, puis te laisse garder ou revenir en arrière. Il peut reprendre les variables de démarrage et les tâches planifiées, copier les bases MySQL, MariaDB et PostgreSQL, puis relier le service au nouveau serveur. Le serveur de départ n'est jamais modifié. Un serveur d'un autre hébergeur s'importe depuis son panel, une archive ou un accès SFTP. Voir [docs/TRANSFERTS.md](docs/TRANSFERTS.md).
 

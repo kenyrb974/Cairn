@@ -556,6 +556,12 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   permission à part, décochée au départ, relue au moment d'agir. La liste est relue sur le panel dans la même réservation ; une sauvegarde protégée et la
   dernière réussie ne partent jamais. La nouvelle est faite avant, sauf si le panel est plein. Chaque suppression est dans le journal. Écartée : l'option du
   panel qui remplace la plus ancienne quand il est plein, car elle prend aussi celles du client.
+- **D141. Séparer les conteneurs d'un node** (27/12/2026) : un programme sur le node ([NETGUARD.md](NETGUARD.md)), car le trafic entre deux conteneurs d'un même réseau Docker ne sort pas de la
+  machine : un pare-feu placé devant ne le voit pas. L'agent de mesure reste comme il est, sans aucun droit. Deux processus : lire Docker vaut root et changer le
+  pare-feu est un gros droit, aucun n'a les deux. Le plan ne contient que des liens entre deux noms, jamais une règle ni une commande : le programme écrit les règles lui-même.
+  Une table nftables à part plutôt que la chaîne `DOCKER-USER` : elle survit au redémarrage de Docker, se remplace d'un coup et s'efface sans trace. Les
+  liens expirent sans nouvelles, car une adresse peut changer de client ; ce qui est fermé le reste. Bloquer se décide sur la machine, pas à distance.
+  Écartés : un réseau Docker par client, que Wings ne sait pas faire, et couper tout échange (`enable_icc`), qui interdit aussi un proxy et ses serveurs.
 
 Notes techniques sur les adaptateurs :
 

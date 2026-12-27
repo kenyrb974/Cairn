@@ -79,6 +79,23 @@ jobs:
           /tmp/cairn extensions new /tmp/new-python -id org.example.new -author CI -portal -lang python
           /tmp/cairn extensions try /tmp/new-python/extension
 
+  netguard:
+    name: Séparation des conteneurs, avec de vrais conteneurs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - run: |
+          set -euo pipefail
+          sudo modprobe br_netfilter
+          sudo sysctl -w net.bridge.bridge-nf-call-iptables=1 net.bridge.bridge-nf-call-ip6tables=1
+          docker pull -q busybox
+          go test -c -o /tmp/netguard.test ./internal/netguard
+          sudo CAIRN_TEST_NETGUARD=1 /tmp/netguard.test -test.v -test.run TestContainers | tee /tmp/netguard.log
+          grep -q "IPv6: true" /tmp/netguard.log # half of the trial would be missing
+
   windows:
     runs-on: windows-latest
     env:

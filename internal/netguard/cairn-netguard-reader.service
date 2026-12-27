@@ -1,0 +1,47 @@
+# Cairn netguard, first half: lists the containers of Docker into a file.
+# Written by `cairn netguard -read-unit`. See docs/NETGUARD.md.
+# /etc/cairn-netguard/netguard.env holds CAIRN_NETGUARD_NETWORKS.
+[Unit]
+Description=Cairn netguard, list of containers
+Documentation=https://github.com/kenyrb974/Cairn
+After=docker.service
+Wants=docker.service
+
+[Service]
+# The folder of the list exists once this is started: the guard waits for it.
+Type=exec
+DynamicUser=yes
+# The socket of Docker is worth root. This half holds it, so it has no network
+# and listens to nobody.
+SupplementaryGroups=docker
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+EnvironmentFile=/etc/cairn-netguard/netguard.env
+StateDirectory=cairn-netguard-reader
+ExecStart=/usr/local/bin/cairn netguard -read -networks ${CAIRN_NETGUARD_NETWORKS}
+Restart=on-failure
+RestartSec=5s
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target
