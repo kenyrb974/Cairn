@@ -23,6 +23,9 @@ const table = "cairn_netguard"
 // not leave an address open to the next container that gets it.
 const Permit = 5 * time.Minute
 
+// refusedFor is how long a refusal is kept, from the last time it happened.
+const refusedFor = 24 * time.Hour // "timeout 1d" in the rules
+
 // Settings of a guard. The console never decides Enforce: the person who runs
 // the machine does.
 type Settings struct {
@@ -37,10 +40,12 @@ type Guard struct {
 	Settings
 	nft  func(ctx context.Context, script string, args ...string) ([]byte, error)
 	proc string // /proc, or a copy in the tests
-
+	now  func() time.Time
 }
 
-func NewGuard(s Settings) *Guard { return &Guard{Settings: s, nft: runNft, proc: "/proc"} }
+func NewGuard(s Settings) *Guard {
+	return &Guard{Settings: s, nft: runNft, proc: "/proc", now: time.Now}
+}
 
 func runNft(ctx context.Context, script string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -299,32 +304,15 @@ type Refusal struct {
 	Protocol string `json:"protocol" bson:"protocol"`
 }
 
-// Refusals lists those of the last day.
+// Refusals lists those of the last day, with the names of that moment: an
+// address may belong to somebody else since. It stays an address when nobody
+// can tell whose it was.
 func (g *Guard) Refusals(ctx context.Context) ([]Refusal, error) {
 	var s Seen
 	if err := readJSON(g.SeenFile, &s); err != nil {
 		return nil, err
 	}
-	names := map[string]string{}
-	published := map[string]Refusal{} // on a private address of the machine
-	for _, c := range s.Containers {
-		for _, p := range c.Ports {
-			published[p.key()] = Refusal{To: c.Name, Port: p.Inside}
-		}
-		for _, a := range c.Addresses {
-			names[a.String()] = c.Name
-		}
-	}
-	name := func(v any) string {
-		a := fmt.Sprint(v)
-		if n := names[a]; n != "" {
-			return n
-		}
-		if ip, err := netip.ParseAddr(a); err == nil {
-			return ip.String() // it left since
-		}
-		return "?"
-	}
+	had := s.holders()
 	raw, err := g.nft(ctx, "", "-j", "-n", "list", "table", "inet", table)
 	if err != nil {
 		return nil, err
@@ -333,6 +321,7 @@ func (g *Guard) Refusals(ctx context.Context) ([]Refusal, error) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, fmt.Errorf("nft: %w", err)
 	}
+	now := g.now()
 	var out []Refusal
 	for _, x := range doc.Nftables {
 		if x.Set == nil {
@@ -345,13 +334,28 @@ func (g *Guard) Refusals(ctx context.Context) ([]Refusal, error) {
 		for _, e := range x.Set.Elem {
 			var el struct {
 				Elem struct {
-					Val struct{ Concat []any }
+					Val     struct{ Concat []any }
+					Expires *int64 // seconds; each refusal puts it back to refusedFor
 				}
 			}
 			if json.Unmarshal(e, &el) != nil {
 				continue
 			}
 			c := el.Elem.Val.Concat
+			var at time.Time // unknown: no name is sure
+			if x := el.Elem.Expires; x != nil {
+				at = now.Add(time.Duration(*x)*time.Second - refusedFor)
+			}
+			name := func(v any) string {
+				ip, err := netip.ParseAddr(fmt.Sprint(v))
+				if err != nil {
+					return "?"
+				}
+				if h, ok := had.at(ip.String(), at); ok {
+					return h.Name
+				}
+				return ip.String()
+			}
 			r := Refusal{Protocol: "tcp"}
 			switch {
 			case between && len(c) == 4:
@@ -367,8 +371,8 @@ func (g *Guard) Refusals(ctx context.Context) ([]Refusal, error) {
 			}
 			r.Port = uint16(port)
 			if between {
-				if p, ok := published[fmt.Sprintf("%v . %s . %d", c[1], r.Protocol, r.Port)]; ok {
-					r.To, r.Port = p.To, p.Port
+				if h, ok := had.at(fmt.Sprintf("%v . %s . %d", c[1], r.Protocol, r.Port), at); ok {
+					r.To, r.Port = h.Name, h.Inside
 				}
 			}
 			out = append(out, r)

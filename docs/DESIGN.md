@@ -567,6 +567,7 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   La console envoie les liens, jamais l'ordre de bloquer. Elle vérifie le propriétaire à chaque échange, car le node ne connaît que des noms ; dans le doute elle ne donne
   aucun plan, et le node garde le sien. Un troisième processus fait l'échange, pour que celui qui a le réseau n'ait aucun droit.
   Une extension peut demander un lien (`servers:link`), sans approbation de chaque lien : il ne rouvre qu'un passage entre deux serveurs d'un même client.
+  Un refus garde le nom du moment où il a eu lieu : le lecteur note qui a eu chaque adresse depuis un jour, et dans le doute l'adresse reste sans nom.
   Écartés : un réseau Docker par client, que Wings ne sait pas faire, et couper tout échange (`enable_icc`), qui interdit aussi un proxy et ses serveurs.
 
 Notes techniques sur les adaptateurs :
