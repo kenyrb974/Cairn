@@ -123,7 +123,7 @@
       {{if .Site}}<p>Si ton site a seulement changé d'adresse ou de clé, ne le retire pas : change-la ci-dessous, les comptes restent liés.</p>{{end}}
       <form class="form" method="post" action="/systeme/espace-client/connexions/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
         <label class="check"><input type="checkbox" name="confirm" value="1" required><span>Retirer quand même et bloquer ces clients</span></label>
-        <div><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></div>
+        <div><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer</button></div>
       </form></div></div>{{end}}
     {{with .Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
     <form class="form" method="post" action="/systeme/espace-client/connexions/{{pathEsc .ID}}#connexion-{{print .ID}}" autocomplete="off">

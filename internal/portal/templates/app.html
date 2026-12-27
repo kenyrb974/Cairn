@@ -53,7 +53,7 @@
   </div>
   {{end}}
   {{if .Devices}}<ul class="list">{{range .Devices}}<li><span class="list-main"><strong>{{.Name}}</strong><span class="sub">{{if .Closed}}{{t "En pause : connectez-vous normalement dessus"}}{{else}}{{t "Depuis le"}} {{date .Since}}{{end}}</span></span>{{if .Here}}<span class="badge badge-muted">{{t "Cet appareil"}}</span>{{end}}
-  <form method="post" action="/application/deverrouillage/retirer"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="passkey" value="{{.ID}}"><button class="btn btn-ghost btn-sm" type="submit">{{t "Retirer"}}<span class="sr-only"> {{.Name}}</span></button></form></li>{{end}}</ul>
+  <form method="post" action="/application/deverrouillage/retirer"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="passkey" value="{{.ID}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}{{t "Retirer"}}<span class="sr-only"> {{.Name}}</span></button></form></li>{{end}}</ul>
   <p class="muted small">{{t "Téléphone perdu ? Retirez-le ici, depuis un autre appareil."}}</p>{{end}}
 </section>{{end}}
 {{if .Devices}}<div class="grid grid-1-1">

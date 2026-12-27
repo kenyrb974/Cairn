@@ -5,7 +5,7 @@
 {{else}}
 <form class="filters" method="get" action="/facturation/resiliations">
   <label class="field"><span class="sr-only">Période</span><select name="months">{{template "options" $d.Periods}}</select></label>
-  <button class="btn" type="submit">Afficher</button>
+  <button class="btn" type="submit">{{icon "filter"}}Afficher</button>
 </form>
 {{if $d.Begins}}<div class="banner banner-info">{{icon "clock"}}<div><span>Cairn compte tes services depuis {{month $d.First}}. Les arrêts d'avant ne sont pas connus.</span></div></div>{{end}}
 {{if $d.Holes}}<div class="banner banner-warn">{{icon "alert"}}<div>Certains mois n'ont pas pu être relevés en entier : leurs arrêts sont comptés le mois suivant.</div></div>{{end}}

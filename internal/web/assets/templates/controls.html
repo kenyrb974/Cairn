@@ -5,7 +5,7 @@
   {{icon "search"}}
   <h2>{{$d.Problem}}</h2>
   {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
-  {{if and $d.Setup $set}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/controles">Régler les finances</a></p>{{end}}
+  {{if and $d.Setup $set}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/controles">{{icon "sliders"}}Régler les finances</a></p>{{end}}
 </section>
 {{else}}
 {{if and $d.CanRead (.Viewer.CanWrite "finance")}}

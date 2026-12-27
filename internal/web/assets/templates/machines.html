@@ -5,7 +5,7 @@
   {{icon "cpu"}}
   <h2>{{$d.Problem}}</h2>
   {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
-  {{if and $d.Setup (.Viewer.CanWrite "settings")}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/machines">Régler les finances</a></p>{{end}}
+  {{if and $d.Setup (.Viewer.CanWrite "settings")}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/machines">{{icon "sliders"}}Régler les finances</a></p>{{end}}
 </section>
 {{else if $d.One}}
 {{$m := $d.One}}

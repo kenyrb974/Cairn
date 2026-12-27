@@ -5,7 +5,7 @@
   {{icon "clock"}}
   <h2>{{$d.Problem}}</h2>
   {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
-  {{if and $d.Setup $set}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/tresorerie">Régler les finances</a></p>{{end}}
+  {{if and $d.Setup $set}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/tresorerie">{{icon "sliders"}}Régler les finances</a></p>{{end}}
 </section>
 {{else}}
 {{template "formError" $d.Error}}
@@ -18,7 +18,7 @@
   <label class="field"><span class="field-label">Période</span><select name="months">{{template "options" $d.Periods}}</select></label>
   <label class="field"><span class="field-label">Essayer un solde (€)</span><input name="solde" value="{{print $d.Balance}}" inputmode="decimal" placeholder="1250,40" maxlength="20"></label>
   <label class="field"><span class="field-label">Services perdus par mois (%)</span><input name="perte" value="{{print $d.Loss}}" inputmode="decimal" placeholder="5" maxlength="10"></label>
-  <button class="btn" type="submit">Afficher</button>
+  <button class="btn" type="submit">{{icon "filter"}}Afficher</button>
 </form>
 
 <section class="card">
