@@ -328,6 +328,7 @@ environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas 
 2. Mets à jour l'espace client.
 3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index`, de `portal_pages`, de `portal_notices` et de `portal_usage`, l'usage de `portal_sessions`, de `portal_entries`, de `portal_events`, de `portal_requests` et de `portal_handovers`,
    et perd la lecture des inventaires entiers.
+   Si tu as aussi lancé `deploy/mongo-console.js` ([MONGODB.md](MONGODB.md)), relance-le avant de mettre à jour la console : elle écrit dans `portal_notices`.
 
 **Depuis la v0.1.0** : l'espace client refuse maintenant de démarrer avec des réglages dangereux ([la liste](#ce-que-cairn-refuse-en-production)).
 Vérifie-les avant de le mettre à jour. La console enregistre aussi un document par client. Relance le script de l'étape 3 : il permet aussi les formulaires, les redémarrages et les mesures des serveurs.
