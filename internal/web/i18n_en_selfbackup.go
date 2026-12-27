@@ -87,6 +87,14 @@ var selfBackupEN = map[string]string{
 	"Essayer une restauration":                            "Try a restore",
 	"Objectifs enregistrés.":                              "Goals saved.",
 
+	// Two Cairn on one database.
+	"Cairn reliés à cette base": "Cairns using this database",
+	"En secours":                "Standby",
+	"Rôle":                      "Role",
+	"Démarré":                   "Started",
+	"Fait les tâches, les alertes et les extensions": "Runs the tasks, the alerts and the extensions",
+	"Prend le relais si l'autre s'arrête":            "Takes over if the other one stops",
+
 	// Task.
 	"Sauvegarder Cairn": "Back up Cairn",
 	"Garde une copie chiffrée de tout Cairn. Demande d'abord un mot de passe, page Sauvegarde de Cairn.": "Keeps an encrypted copy of all of Cairn. It first needs a password, on the Cairn backup page.",

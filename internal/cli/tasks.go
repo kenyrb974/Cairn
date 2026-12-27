@@ -241,8 +241,8 @@ func tasksServe(fs *flag.FlagSet) func(Env) error {
 		if len(s.Tasks) == 0 {
 			return fmt.Errorf("no enabled task in %s", f.tasks)
 		}
-		defer keepBeat(st, s.Logf)()
 		turn := newDuty(st, s.Logf)
+		defer keepBeat(st, turn, s.Logf)()
 		defer turn.release()
 		if !turn.take(ctx) {
 			return nil

@@ -67,16 +67,17 @@ type overdueForm struct {
 }
 
 type taskListData struct {
-	Rows     []taskRow
-	Overdue  overdueForm
-	Expiry   expiryForm
-	TimeZone string
-	Version  int
-	Origin   settings.Origin
-	InFile   bool
-	Error    string
-	Files    string // folder where reports are also written
-	Channels bool
+	Instances []store.Instance // that use this database
+	Rows      []taskRow
+	Overdue   overdueForm
+	Expiry    expiryForm
+	TimeZone  string
+	Version   int
+	Origin    settings.Origin
+	InFile    bool
+	Error     string
+	Files     string // folder where reports are also written
+	Channels  bool
 }
 
 func rhythms(schedule string) ([]option, string) {
@@ -178,6 +179,12 @@ func (s *Server) taskData(ctx context.Context, cfg *tasks.Config, version int, p
 		Channels: len(st.AlertConfig().Channels) > 0}
 	if !cfg.NoFiles {
 		d.Files = cfg.ReportsDir
+	}
+	if is, ok := s.Store.(store.InstanceStore); ok {
+		var err error
+		if d.Instances, err = is.Instances(ctx); err != nil {
+			return d, err
+		}
 	}
 	last := map[string]store.TaskRun{}
 	reports := map[string]bool{}

@@ -429,7 +429,7 @@ func TestRestoreSafeguards(t *testing.T) {
 	defer st.Close(ctx)
 
 	// A running console.
-	stop := keepBeat(st, t.Logf)
+	stop := keepBeat(st, newDuty(st, t.Logf), t.Logf)
 	if err := m.restore(file); err == nil || !strings.Contains(m.out.String(), "arrête-le") {
 		t.Fatalf("under a running Cairn: %v", err)
 	}

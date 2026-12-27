@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/store"
@@ -25,6 +26,10 @@ type duty struct {
 	// lost is closed when another Cairn took the place, after this one
 	// could not reach the database for a while.
 	lost chan struct{}
+	held atomic.Bool
+	// after is the machine that had the place before, when this Cairn waited
+	// for it.
+	after string
 }
 
 // errDutyLost ends the program: a service manager starts it again, and it
@@ -48,6 +53,9 @@ func (d *duty) hold(ctx context.Context) (bool, string, error) {
 	return d.st.Hold(ctx, d.who, d.host)
 }
 
+// Active tells whether the background work is done here.
+func (d *duty) Active() bool { return d.held.Load() }
+
 // take waits for the place; false when ctx ended first.
 func (d *duty) take(ctx context.Context) bool {
 	if d.st == nil {
@@ -61,13 +69,14 @@ func (d *duty) take(ctx context.Context) bool {
 			if told {
 				d.logf("les tâches de fond commencent ici")
 			}
+			d.held.Store(true)
 			return true
 		case ctx.Err() != nil:
 			return false
 		case err != nil:
 			d.logf("tâches de fond en attente, base illisible : %v", err)
 		case !told:
-			told = true
+			told, d.after = true, host
 			d.logf("un autre Cairn (%s) utilise cette base, ou vient d'être coupé : les tâches, extensions et automatisations attendent ici qu'il s'arrête, %s au plus après une coupure",
 				host, mongostore.HoldFor)
 		}
@@ -103,6 +112,7 @@ func (d *duty) keep(ctx context.Context) {
 		}
 		if !ok {
 			d.logf("un autre Cairn (%s) a repris les tâches de fond pendant que la base ne répondait pas ici", host)
+			d.held.Store(false)
 			close(d.lost)
 			return
 		}
@@ -111,6 +121,7 @@ func (d *duty) keep(ctx context.Context) {
 
 // release lets another Cairn start at once. Call it once the work ended.
 func (d *duty) release() {
+	d.held.Store(false)
 	if d.st == nil {
 		return
 	}

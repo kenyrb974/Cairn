@@ -210,6 +210,9 @@ func (s *Store) prepare(ctx context.Context, ttl time.Duration) error {
 	if err == nil {
 		err = s.ensureRestoreTestIndexes(ctx)
 	}
+	if err == nil {
+		err = s.ensureSessionIndexes(ctx)
+	}
 	return err
 }
 

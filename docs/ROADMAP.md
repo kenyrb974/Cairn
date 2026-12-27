@@ -29,6 +29,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 9 | F1. Supervision | Métriques Prometheus, historique, seuils | | À faire |
 | 10 | F2. Adaptateurs | Autres panels, facturations, IPAM, sur de vraies réponses de test | | À faire |
 | 11 | F3. Continuité | RPO, RTO, tests de restauration | Pour Cairn lui-même (D114). Pour les serveurs des clients : âge maximal seulement, aucun essai de restauration | Testé |
+| 11 bis | F3. Haute disponibilité | Deux Cairn sur une base : relais, sessions partagées, réglages suivis | L'actif et la base principale tués : personne n'est déconnecté, relais en 2 minutes | Testé |
 
 SBOM, signature et licences des dépendances : publiés avec la v0.1.0. La vérification par `gh attestation verify` n'a pas encore été essayée.
 

@@ -335,3 +335,29 @@ func TestJobLimits(t *testing.T) {
 		t.Errorf("%v, %+v", err, m.State().JobLimits)
 	}
 }
+
+// TestCatchUp: a second Cairn, or a command, writes in the same database.
+func TestCatchUp(t *testing.T) {
+	m, st := newManager(t)
+	if err := m.Reload(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	applied := 0
+	m.OnChange = func(context.Context, *State) error { applied++; return nil }
+	if changed, err := m.CatchUp(t.Context()); changed || err != nil || applied != 0 {
+		t.Errorf("nothing changed: %v %v", changed, err)
+	}
+	other := &Manager{Store: st, Box: m.Box, File: m.File, FinancePath: m.FinancePath, Build: m.Build}
+	if err := other.Reload(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.SaveRepeat(t.Context(), "12h", 0, "marie"); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := m.CatchUp(t.Context()); !changed || err != nil || applied != 1 || m.State().RepeatEvery != 12*time.Hour {
+		t.Errorf("a change made elsewhere: %v %v, applied %d times", changed, err, applied)
+	}
+	if changed, _ := m.CatchUp(t.Context()); changed {
+		t.Error("applied twice")
+	}
+}

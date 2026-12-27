@@ -160,17 +160,27 @@ func (t *restoreTrial) Check(ctx context.Context, files map[string][]byte) error
 
 // keepBeat tells, while Cairn runs, that its database is in use: a restore
 // refuses to work under a running Cairn.
-func keepBeat(st store.Store, logf func(string, ...any)) (stop func()) {
+// It also signs who, so that two Cairn on one database are both seen.
+func keepBeat(st store.Store, who *duty, logf func(string, ...any)) (stop func()) {
 	b, ok := st.(interface {
 		Beat(ctx context.Context, on bool) error
+		SignInstance(ctx context.Context, x store.Instance) error
+		LeaveInstance(ctx context.Context, id string) error
 	})
 	if !ok {
 		return func() {}
 	}
+	me := store.Instance{ID: who.who, Host: who.host, Version: Version, Started: time.Now()}
 	beat := func(on bool) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if err := b.Beat(ctx, on); err != nil {
+		err := b.Beat(ctx, on)
+		if on {
+			err = errors.Join(err, b.SignInstance(ctx, me))
+		} else {
+			err = errors.Join(err, b.LeaveInstance(ctx, me.ID))
+		}
+		if err != nil {
 			logf("signe de vie non écrit : %v", err)
 		}
 	}

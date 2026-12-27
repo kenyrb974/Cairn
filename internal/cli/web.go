@@ -209,22 +209,39 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		if err := checkListen(*listen, useTLS || *tlsProxy, hasAccounts); err != nil {
 			return err
 		}
+		turn := newDuty(st, logf)
+		srv.Active = turn.Active
 		h, err := srv.Handler()
 		if err != nil {
 			return err
 		}
 
-		defer keepBeat(st, logf)()
-		turn := newDuty(st, logf)
+		defer keepBeat(st, turn, logf)()
 		defer turn.release() // the loops below have ended
 		ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 		defer stop()
 		var loops sync.WaitGroup
 		loops.Go(func() {
+			sess.settings.Follow(ctx, followEvery, func(err error) {
+				if err != nil {
+					logf("réglages : changements non lus : %v", err)
+					return
+				}
+				logf("réglages : changement fait ailleurs, appliqué ici")
+			})
+		})
+		loops.Go(func() {
 			if !turn.take(ctx) {
 				return
 			}
 			loops.Go(func() { turn.keep(ctx) })
+			// What was set on the other one a moment ago counts here too.
+			if _, err := sess.settings.CatchUp(ctx); err != nil && ctx.Err() == nil {
+				logf("réglages : changements non lus : %v", err)
+			}
+			if turn.after != "" && turn.after != turn.host {
+				srv.Alerts.Takeover(ctx, turn.after, turn.host)
+			}
 			reportInterrupted(st, srv.Alerts, logf)
 			if ps, ok := st.(interface{ PublishPortal(context.Context) error }); ok { // an update may change what the portal reads
 				if err := ps.PublishPortal(ctx); err != nil && ctx.Err() == nil {
@@ -339,6 +356,9 @@ const (
 	stopGrace = 10 * time.Second
 	stopMax   = 60 * time.Second
 )
+
+// followEvery is how long a setting changed on another Cairn may wait.
+const followEvery = 15 * time.Second
 
 // reportInterrupted tells which actions a brutal stop left without a result.
 func reportInterrupted(st store.Store, alerts *alert.Monitor, logf func(string, ...any)) {

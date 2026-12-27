@@ -113,7 +113,7 @@ func (s *Server) signInRemove(w http.ResponseWriter, r *http.Request) {
 		signInPath, false, func(ctx context.Context, actor string) error {
 			err := s.Settings.RemoveProvider(ctx, id, formVersion(r), actor)
 			if err == nil && issuer != "" {
-				s.sessions.dropIssuer(issuer)
+				err = s.sessions.dropIssuer(ctx, issuer)
 			}
 			return err
 		})
