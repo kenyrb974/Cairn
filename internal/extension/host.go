@@ -15,6 +15,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/drift"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
 
@@ -194,19 +195,31 @@ func (ses *session) transfers(ctx context.Context) (any, *protocol.Error) {
 	}
 	out.Transfers, out.Requests = append([]protocol.Transfer{}, out.Transfers...), append([]protocol.TransferRequest{}, out.Requests...)
 	for i := range out.Transfers {
+		t := &out.Transfers[i]
 		if !ses.can(PermInfra) {
-			out.Transfers[i].Server = ""
+			t.Server = ""
 		}
 		if !ses.can(PermCustomers) {
-			out.Transfers[i].Service = ""
+			t.Service = ""
 		}
+		t.PortalService = portalService(t.Service)
 	}
 	for i := range out.Requests {
+		q := &out.Requests[i]
 		if !ses.can(PermCustomers) {
-			out.Requests[i].Customer, out.Requests[i].Service = "", ""
+			q.Customer, q.Service = "", ""
 		}
+		q.PortalService = portalService(q.Service)
 	}
 	return out, nil
+}
+
+// portalService is the identifier the pages of a customer have for a service.
+func portalService(ref string) string {
+	if ref == "" {
+		return ""
+	}
+	return tenant.ID(ref)
 }
 
 func (ses *session) unavailable(err error) *protocol.Error {
