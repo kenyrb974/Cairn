@@ -95,9 +95,6 @@ func (s *Service) verdict(r Tested) (string, error) {
 		return "", fmt.Errorf("%s ne se restaure pas : %w", r.Backup, r.Err)
 	}
 	took := r.Took.Round(time.Second)
-	if took == 0 {
-		took = time.Second
-	}
 	done := fmt.Sprintf("%s restaurée à l'essai en %s, relue, puis effacée : %d documents", r.Backup, took, r.Documents)
 	if set := s.Setting(); set != nil && set.RTO() > 0 && r.Took > set.RTO() {
 		return done, fmt.Errorf("%w : %s au lieu de %s", ErrTooLong, took, set.RTO())
@@ -154,7 +151,7 @@ func (s *Service) try(ctx context.Context, file *os.File, name, password string,
 	if err := t.Check(ctx, files); err != nil {
 		return fail(err)
 	}
-	res.Took = time.Since(start)
+	res.Took = max(time.Since(start), time.Second) // shown in seconds: never 0
 	return res, nil
 }
 
