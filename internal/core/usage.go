@@ -38,6 +38,10 @@ type Usage struct {
 	// hottest disk.
 	CPUTemp, DiskTemp *float64
 
+	// Players connected to a game server, and its places (0: not said).
+	Players    *float64
+	PlayersMax int
+
 	// Extra completes what another source says of the same machine: only
 	// what that one lacks is taken.
 	Extra bool

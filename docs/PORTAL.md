@@ -63,7 +63,7 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | Accueil | Services actifs, prochaine échéance, dernière sauvegarde, ce qui est à regarder, puis six services au plus | Rien de plus que les autres pages que cet accès ouvre |
 | Mes services | État, échéance, formule, adresses publiques, noms de domaine | Machines, identifiants internes, adresses privées |
 | Redémarrer un serveur | Sur la page du service, avec le résultat ([plus bas](#redémarrer-un-serveur)) | Titulaire, et collaborateurs à qui il en donne le droit ; seulement si tu l'as permis |
-| Mes statistiques | Services actifs, échéances, sauvegardes ; processeur, mémoire, disque et réseau de ses serveurs, sur 24 heures, 7 jours, 30 jours ou un an ([plus bas](#mesures-des-serveurs)) | Joueurs : Cairn ne les mesure pas, la page le dit |
+| Mes statistiques | Services actifs, échéances, sauvegardes ; processeur, mémoire, disque et réseau de ses serveurs, sur 24 heures, 7 jours, 30 jours ou un an ([plus bas](#mesures-des-serveurs)) | Joueurs : seulement si l'hébergeur les compte et les montre, sinon la page le dit |
 | Mes sauvegardes | Liste, résultat, retard ; créer, télécharger et restaurer si tu l'as permis ([plus bas](#sauvegardes-en-libre-service)) | Lieu de stockage |
 | Mes protections | Nom masqué derrière Cloudflare ou adresse visible, sauvegardes à jour | Attaques : Cairn ne les mesure pas, la page le dit |
 | Incidents | Incidents et maintenances publics qui touchent ses services, avec leur suivi ([plus bas](#incidents-qui-touchent-un-service)) | Le nom des machines ; seulement si tu l'as permis |
@@ -81,6 +81,7 @@ sur le panel, la page dit que rien n'est mesuré.
 
 - Après chaque passage, toutes les 5 minutes, la console enregistre à part (`portal_usage`) les courbes de chaque service d'un client qui a un
   accès. L'espace client ne lit pas les mesures elles-mêmes, qui citent toutes les machines.
+- Les joueurs connectés s'ajoutent si les deux cases de la page Performances sont cochées ([PERFORMANCES.md](PERFORMANCES.md#joueurs-connectés)).
 - Un serveur partagé avec un autre client, ou relié sans certitude, n'est pas montré.
 - Un collaborateur a besoin du droit « Statistiques » et ne voit que ses services. Sans mesure depuis 24 heures, la courbe disparaît.
 - Les courbes sur 30 jours (un point par demi-journée) et un an (un point par semaine) sont refaites une fois par heure. Elles ne remontent

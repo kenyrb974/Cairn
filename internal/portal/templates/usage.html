@@ -4,7 +4,8 @@
   <div class="kpi"><span class="kpi-value">{{share .CPU}}</span><span class="kpi-label">{{t "Processeur"}}</span></div>
   <div class="kpi"><span class="kpi-value">{{share .Memory}}</span><span class="kpi-label">{{t "Mémoire"}}</span>{{if .MemoryUsed}}<span class="kpi-sub">{{size .MemoryUsed}}{{if .MemoryTotal}} / {{size .MemoryTotal}}{{end}}</span>{{end}}</div>
   <div class="kpi"><span class="kpi-value">{{share .Disk}}</span><span class="kpi-label">{{t "Disque"}}</span>{{if .DiskUsed}}<span class="kpi-sub">{{size .DiskUsed}}{{if .DiskTotal}} / {{size .DiskTotal}}{{end}}</span>{{end}}</div>
-</section>
+{{if .CountsPlayers}}  <div class="kpi"><span class="kpi-value">{{count .Players}}</span><span class="kpi-label">{{t "Joueurs connectés"}}</span>{{if and .Players .PlayersMax}}<span class="kpi-sub">{{t "sur"}} {{.PlayersMax}}</span>{{end}}</div>
+{{end}}</section>
 <p class="muted">{{t "Dernière mesure :"}} {{datetime .At}}</p>
 <div class="toolbar">{{range .Periods}}<a class="btn btn-sm{{if ne . $d.Period}} btn-ghost{{end}}" href="?periode={{.}}" {{if eq . $d.Period}}aria-current="true"{{end}}>{{if eq . "24h"}}{{t "24 heures"}}{{else if eq . "7d"}}{{t "7 jours"}}{{else if eq . "30d"}}{{t "30 jours"}}{{else}}{{t "Un an"}}{{end}}</a>{{end}}</div>
 {{range .Charts}}<section class="card"><div class="card-head"><h2>{{.Title}}</h2></div>

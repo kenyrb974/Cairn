@@ -52,6 +52,12 @@ func (s *Server) funcs() template.FuncMap {
 		"pathEsc":     url.PathEscape,
 		"machineType": machineTypeLabel,
 		"celsius":     celsius,
+		"count": func(v *float64) string {
+			if v == nil {
+				return "—"
+			}
+			return countText(*v)
+		},
 		"dict": func(kv ...any) map[string]any {
 			m := map[string]any{}
 			for i := 0; i+1 < len(kv); i += 2 {

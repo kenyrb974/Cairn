@@ -140,9 +140,11 @@ func (s *Server) usageCharts(u tenant.Usage, period, lang string) []*protocol.Ch
 		unit, scale = translate(lang, "Mo/s"), 1<<20
 	}
 	cpu := func(p *metrics.Point) *metrics.Value { return p.CPU }
+	players := func(p *metrics.Point) *metrics.Value { return p.Players }
 	charts := []*protocol.Chart{
 		draw("Processeur", "%", 1, line{"Moyenne", cpu, false}, line{"Pic", cpu, true}),
 		draw("Mémoire et disque", "%", 1, line{"Mémoire", func(p *metrics.Point) *metrics.Value { return p.Memory }, false}, line{"Disque", func(p *metrics.Point) *metrics.Value { return p.Disk }, false}),
+		draw("Joueurs", "", 1, line{"Pic", players, true}, line{"Moyenne", players, false}),
 		draw("Réseau", unit, scale, line{"Reçu", in, false}, line{"Envoyé", out, false}),
 	}
 	return slices.DeleteFunc(charts, func(c *protocol.Chart) bool { return len(c.Series) == 0 })
@@ -160,6 +162,8 @@ type apiUsage struct {
 	MemoryTotal  int64           `json:"memory_total_bytes,omitempty"`
 	DiskUsed     int64           `json:"disk_used_bytes,omitempty"`
 	DiskTotal    int64           `json:"disk_total_bytes,omitempty"`
+	Players      *float64        `json:"players"`
+	PlayersMax   int             `json:"players_max,omitempty"`
 	From         time.Time       `json:"from"`
 	SliceSeconds int             `json:"slice_seconds"`
 	Points       []metrics.Point `json:"points"`
@@ -181,6 +185,15 @@ func (s *Server) apiServiceUsage(w http.ResponseWriter, r *http.Request, c *apiC
 		refuse(w, http.StatusNotFound, "not_found", "unknown service, or no measure of its server")
 		return
 	}
-	reply(w, c, apiUsage{u.Service, u.At, u.CPU, u.Memory, u.Disk, u.MemoryUsed, u.MemoryTotal, u.DiskUsed, u.DiskTotal,
-		curve.Start, int(tenant.UsagePeriods[i].Slice / time.Second), append([]metrics.Point{}, curve.Points...)}, "players")
+	reply(w, c, apiUsage{u.Service, u.At, u.CPU, u.Memory, u.Disk, u.MemoryUsed, u.MemoryTotal, u.DiskUsed, u.DiskTotal, u.Players, u.PlayersMax,
+		curve.Start, int(tenant.UsagePeriods[i].Slice / time.Second), append([]metrics.Point{}, curve.Points...)}, withoutCount(u)...)
+}
+
+// withoutCount names the players among what is not measured, unless one of
+// these servers has its own counted.
+func withoutCount(list ...tenant.Usage) []string {
+	if slices.ContainsFunc(list, tenant.Usage.CountsPlayers) {
+		return nil
+	}
+	return []string{"players"}
 }

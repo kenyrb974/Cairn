@@ -33,6 +33,7 @@ cairn.json (facultatif) + variables d'environnement
 | `internal/expiry` | fin des domaines (RDAP) et des certificats, rappels |
 | `internal/finance` | livre, achats, cotisations, rentabilité, échéances, impayés, relevés bancaires |
 | `internal/metrics` | mesures des machines toutes les 5 minutes (`core.Meter`) et leur historique |
+| `internal/gamequery` | nombre de joueurs demandé aux serveurs de jeux (D107) |
 | `internal/growth` | relevés mensuels des clients et services, arrivées, départs, ancienneté, revenu récurrent |
 | `internal/status` | page de statut, mesures, annonces, incidents |
 | `internal/settings` | sources, tâches, alertes, finances et fiches saisies dans la console |
