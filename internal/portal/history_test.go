@@ -16,7 +16,7 @@ func TestHistory(t *testing.T) {
 	ctx := context.Background()
 	hers := ref("clientxcms", "1").String()
 	b.allowRestart(true)
-	alice, bob := b.as("alice"), b.as("bob")
+	alice := b.as("alice")
 	restart := "/services/" + serviceID("100") + "/redemarrer"
 	yes := url.Values{"confirmation": {"oui"}}
 
@@ -35,7 +35,8 @@ func TestHistory(t *testing.T) {
 	set.History = true
 	b.must(b.st.SavePortalSettings(ctx, set))
 	b.later(tenant.EntryTTL)
-	alice, bob = b.as("alice"), b.as("bob")
+	alice = b.as("alice")
+	bob := b.as("bob")
 
 	alice.post(restart, yes)
 	_, body, _ := alice.get("/historique")
