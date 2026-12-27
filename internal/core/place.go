@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"time"
 )
 
 var (
@@ -50,6 +51,19 @@ type Linker interface {
 type Locker interface {
 	// SetSnapshotLock changes nothing when it is already so.
 	SetSnapshotLock(ctx context.Context, id string, locked bool) error
+}
+
+// Pruner is a Vault that lists its snapshots as they are now, and deletes one.
+type Pruner interface {
+	Snapshots(ctx context.Context) ([]Snapshot, error)
+	DeleteSnapshot(ctx context.Context, id string) error
+}
+
+type Snapshot struct {
+	ID     string
+	At     time.Time
+	Good   bool // ended, and its system says that it worked
+	Locked bool // see Locker
 }
 
 // Vault is the snapshots a system keeps of one server.

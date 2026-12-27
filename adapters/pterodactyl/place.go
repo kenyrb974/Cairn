@@ -130,6 +130,19 @@ func (p *place) backups(ctx context.Context) ([]backup, error) {
 	return fetchAll[backup](ctx, &b, "/api/client/servers/"+url.PathEscape(p.srv.UUID)+"/backups", nil)
 }
 
+// Snapshots are read now: the inventory may be an hour old.
+func (p *place) Snapshots(ctx context.Context) ([]core.Snapshot, error) {
+	list, err := p.backups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]core.Snapshot, 0, len(list))
+	for _, b := range list {
+		out = append(out, core.Snapshot{ID: b.UUID, At: b.CreatedAt, Good: b.CompletedAt != nil && b.IsSuccessful, Locked: b.IsLocked})
+	}
+	return out, nil
+}
+
 type oneBackup struct {
 	Attributes backup `json:"attributes"`
 }

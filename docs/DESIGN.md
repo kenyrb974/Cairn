@@ -502,6 +502,11 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   l'état avant et le relit après. Même droit que créer une sauvegarde, car c'est la même place qui est prise. Écarté : une action proposée par une
   extension, car le client le fait déjà lui-même, sans approbation. La page d'une extension reçoit la liste des sauvegardes de son client, sans le lieu de
   stockage ; le programme principal ne voit le serveur d'un service qu'avec les deux permissions, clients et infrastructure.
+- **D126. Suppression des anciennes sauvegardes d'une extension** (27/12/2026) : complète D124. `Keep` ne vaut que pour les sauvegardes que cette extension a
+  fait faire, pour le même serveur et le même client, d'après les demandes enregistrées et non d'après leur nom, que n'importe qui peut choisir. Une
+  permission à part, décochée au départ, relue au moment d'agir. La liste est relue sur le panel dans la même réservation ; une sauvegarde protégée et la
+  dernière réussie ne partent jamais. La nouvelle est faite avant, sauf si le panel est plein. Chaque suppression est dans le journal. Écartée : l'option du
+  panel qui remplace la plus ancienne quand il est plein, car elle prend aussi celles du client.
 
 Notes techniques sur les adaptateurs :
 

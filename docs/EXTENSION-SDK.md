@@ -613,6 +613,15 @@ c.Propose(ctx, protocol.ProposeParams{Action: protocol.ActionBackup, Customer: r
 Il faut `portal:form`, pas `inventory:infra`. Les contrôles sont ceux du formulaire : le service doit être à ce client, et le serveur à lui seul.
 Au-delà du nombre par heure, la demande attend une personne : étale ce que tu lances.
 
+**Garder un nombre de sauvegardes** : avec `Keep: 7`, Cairn supprime ensuite les plus anciennes que ton extension a fait faire pour ce serveur et ce client,
+et en laisse sept, la nouvelle comprise. C'est définitif, donc rien ne se supprime tant qu'un administrateur n'a pas coché cette permission dans la page de
+l'extension : `Proposal.Keep` vaut alors 0. Quand le panel n'a plus de place, la plus ancienne part avant, si le nombre est déjà atteint.
+
+- Jamais supprimées : celles que quelqu'un d'autre a faites, celles qui sont protégées, et la dernière réussie du serveur.
+- Cairn retient pendant 90 jours lesquelles sont à toi. Une plus ancienne reste, et compte dans la limite du panel.
+- Dis-le à ton client avant qu'il programme, et montre-lui comment protéger une sauvegarde.
+- Pterodactyl et Pelican seulement : pour les autres systèmes, la sauvegarde se fait et rien n'est supprimé.
+
 ## Garder des données
 
 `c.Set(ctx, "clé", valeur)`, `c.Get`, `c.Delete`, `c.Keys(ctx, "préfixe")`. En JSON, 64 Kio par valeur, 10 Mio en tout, visibles de cette extension seule.

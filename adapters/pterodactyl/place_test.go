@@ -64,6 +64,19 @@ func fakePlace(base string) *place {
 	return &place{a: &Adapter{baseURL: base, power: c}, srv: core.Server{UUID: "u"}, slow: c, raw: http.DefaultClient, wait: time.Millisecond}
 }
 
+func TestSnapshots(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[{"attributes":{"uuid":"a","is_successful":true,"is_locked":true,"created_at":"2026-12-26T10:00:00+00:00","completed_at":"2026-12-26T10:01:00+00:00"}},
+			{"attributes":{"uuid":"b","is_successful":true,"created_at":"2026-12-26T11:00:00+00:00","completed_at":null}},
+			{"attributes":{"uuid":"c","is_successful":false,"created_at":"2026-12-26T12:00:00+00:00","completed_at":"2026-12-26T12:01:00+00:00"}}],"meta":{"pagination":{"total_pages":1}}}`))
+	}))
+	defer srv.Close()
+	l, err := fakePlace(srv.URL).Snapshots(t.Context())
+	if err != nil || len(l) != 3 || !l[0].Good || !l[0].Locked || l[0].At.Hour() != 10 || l[1].Good || l[2].Good || l[1].Locked {
+		t.Errorf("%+v, %v", l, err)
+	}
+}
+
 // The panel only toggles.
 func TestSetSnapshotLock(t *testing.T) {
 	for name, c := range map[string]struct {

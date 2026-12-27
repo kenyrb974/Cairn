@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -15,6 +16,7 @@ const (
 	DownloadBackup Op = "backup.download"
 	LockBackup     Op = "backup.lock"
 	UnlockBackup   Op = "backup.unlock"
+	DeleteBackup   Op = "backup.delete"
 )
 
 var (
@@ -44,6 +46,101 @@ func (r *BackupRunner) Make(ctx context.Context, name string) (id string, err er
 		return err
 	})
 	return id, err
+}
+
+// Rotate makes a new backup, then deletes the oldest of mine beyond keep, the
+// new one included. mine are the ones whoever asks made before: no other is
+// ever deleted, nor one that is protected, nor the last good one. When the
+// panel has no room left, the oldest goes first, if keep are already there.
+// left says why some that should be gone are not.
+func (r *BackupRunner) Rotate(ctx context.Context, name string, mine []string, keep int) (id string, gone int, left, err error) {
+	pr, ok := r.Place.(core.Pruner)
+	if !ok || keep < 1 {
+		id, err = r.Make(ctx, name)
+		if !ok && err == nil {
+			left = ErrNotCapable
+		}
+		return id, 0, left, err
+	}
+	first := ""
+	err = r.run(ctx, MakeBackup, name, func(st core.PlaceState) error {
+		if st.Snapshots > 0 {
+			return nil
+		}
+		list, err := pr.Snapshots(ctx)
+		if err != nil {
+			return err
+		}
+		if old := surplus(list, mine, keep-1); len(old) > 0 {
+			first = old[0]
+			return nil
+		}
+		return ErrFull
+	}, func(ctx context.Context) error {
+		if first != "" {
+			if err := r.remove(ctx, pr, first); err != nil {
+				return err
+			}
+			gone++
+		}
+		if id, err = r.Place.Snapshot(ctx, name); err != nil {
+			return err
+		}
+		// The new one is made whatever happens next.
+		list, err := pr.Snapshots(ctx)
+		if err != nil {
+			left = err
+			return nil
+		}
+		if !slices.ContainsFunc(list, func(s core.Snapshot) bool { return s.ID == id && s.Good }) {
+			left = errors.New("the new backup is not in the list of the panel")
+			return nil
+		}
+		for _, old := range surplus(list, append([]string{id}, mine...), keep) {
+			if old == id {
+				continue
+			}
+			if left = r.remove(ctx, pr, old); left != nil {
+				return nil
+			}
+			gone++
+		}
+		return nil
+	})
+	return id, gone, left, err
+}
+
+// surplus gives the oldest of mine beyond keep, oldest first. The last good
+// backup of the server is never one, whoever made it.
+func surplus(list []core.Snapshot, mine []string, keep int) (out []string) {
+	list = slices.DeleteFunc(slices.Clone(list), func(s core.Snapshot) bool { return !s.Good })
+	slices.SortStableFunc(list, func(a, b core.Snapshot) int { return b.At.Compare(a.At) })
+	for i, s := range list {
+		if s.Locked || !slices.Contains(mine, s.ID) {
+			continue
+		}
+		if keep--; keep < 0 && i > 0 {
+			out = append(out, s.ID)
+		}
+	}
+	slices.Reverse(out)
+	return out
+}
+
+func (r *BackupRunner) remove(ctx context.Context, pr core.Pruner, id string) error {
+	op := newOpID()
+	if err := r.audit(ctx, op, r.Server, DeleteBackup, store.StepIntent, id); err != nil {
+		return &core.Refusal{Reason: "audit log unavailable: " + err.Error()}
+	}
+	if err := pr.DeleteSnapshot(ctx, id); err != nil {
+		step := store.StepUnknown
+		if refused(err) {
+			step = store.StepFailed
+		}
+		r.audit(ctx, op, r.Server, DeleteBackup, step, err.Error())
+		return err
+	}
+	return r.audit(ctx, op, r.Server, DeleteBackup, store.StepDone, id)
 }
 
 // Restore puts the server back as it was in this backup, and waits. up says

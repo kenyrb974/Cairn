@@ -30,6 +30,7 @@ const (
 	customerOpen   = 3              // of these, for each customer
 	proposalsRead  = 100
 	maxReason      = 500
+	maxKeep        = 100
 	autoPause      = 5 * time.Minute // between two actions on the same target
 	// MaxAutoPerHour is the most an administrator can allow.
 	MaxAutoPerHour     = 60
@@ -69,6 +70,9 @@ func (ses *session) propose(ctx context.Context, p protocol.ProposeParams) (any,
 	if p.Reason == "" || !utf8.ValidString(p.Reason) || utf8.RuneCountInString(p.Reason) > maxReason {
 		return nil, fail(protocol.CodeInvalidParams, "reason: 1 to 500 characters")
 	}
+	if p.Keep < 0 || p.Keep > maxKeep || p.Keep > 0 && p.Action != store.ProposeBackup {
+		return nil, fail(protocol.CodeInvalidParams, "keep: for server.backup, 100 at most")
+	}
 	st, id, now := ses.r.s.Store, ses.r.ext.ID, ses.r.s.Now().UTC().Truncate(time.Millisecond)
 	n := store.Proposal{ID: rand.Text(), Extension: id, Action: p.Action, Target: p.Target, Reason: p.Reason, State: store.ProposalOpen, CreatedAt: now, ExpiresAt: now.Add(proposalLife), Customer: customer}
 	name, bad := ses.target(ctx, &n, p)
@@ -78,6 +82,10 @@ func (ses *session) propose(ctx context.Context, p protocol.ProposeParams) (any,
 	ext, err := st.ExtensionByID(ctx, id) // what is allowed may have changed since it started
 	if err != nil {
 		return nil, ses.unavailable(err)
+	}
+
+	if slices.Contains(ext.Auto, store.AllowRotate) {
+		n.Keep = p.Keep
 	}
 
 	ses.r.asking.Lock()
@@ -332,6 +340,9 @@ func (s *Supervisor) runAction(ctx context.Context, id string, note func(string)
 	if err == nil && (!MayPropose(e) || !approved || s.Act == nil) {
 		err = errors.New("cette extension n'a plus le droit d'agir sans approbation")
 	}
+	if !slices.Contains(e.Auto, store.AllowRotate) {
+		p.Keep = 0
+	}
 	out := Outcome{State: store.ProposalFailed}
 	if err == nil {
 		out, err = s.Act(ctx, p)
@@ -362,6 +373,9 @@ func Automatic(e store.Extension) [][2]string {
 	for _, a := range []string{store.ProposeRestart, store.ProposeBackup, store.ProposeJob} {
 		if slices.Contains(e.Granted, PermPropose) && (slices.Contains(e.Granted, proposable[a].perm) || a != store.ProposeJob && slices.Contains(e.Granted, PermEntries)) {
 			out = append(out, [2]string{a, proposable[a].label})
+			if a == store.ProposeBackup {
+				out = append(out, [2]string{store.AllowRotate, "Supprimer pour de bon les plus anciennes sauvegardes qu'elle a faites, quand elle en demande une nouvelle"})
+			}
 		}
 	}
 	return out
@@ -422,7 +436,7 @@ func (ses *session) proposals(ctx context.Context) (any, *protocol.Error) {
 // proposalOf does not say who decided. A customer reads the name they know
 // the target by.
 func (ses *session) proposalOf(p store.Proposal, now time.Time) protocol.Proposal {
-	out := protocol.Proposal{ID: p.ID, Action: p.Action, Target: p.Target, Reason: p.Reason, State: p.Now(now), CreatedAt: p.CreatedAt, ExpiresAt: p.ExpiresAt, DecidedAt: p.DecidedAt, Customer: p.Customer, Backup: p.Backup, Problem: p.Problem}
+	out := protocol.Proposal{ID: p.ID, Action: p.Action, Target: p.Target, Reason: p.Reason, State: p.Now(now), CreatedAt: p.CreatedAt, ExpiresAt: p.ExpiresAt, DecidedAt: p.DecidedAt, Customer: p.Customer, Backup: p.Backup, Problem: p.Problem, Keep: p.Keep}
 	if ses.customer != "" && p.Service != "" {
 		out.Target = p.Service
 	}
