@@ -143,6 +143,10 @@ func TestContainers(t *testing.T) {
 	for _, gw := range gateways {
 		reach("cng-b1", gw, 31260, false)
 		reach("cng-b1", gw, 31251, published[gw])
+		// The machine answers to all but TCP, which IPv6 cannot do without.
+		if out, err := exec.Command("docker", "exec", "cng-b1", "ping", "-c", "1", "-W", "2", gw).CombinedOutput(); err != nil {
+			t.Errorf("ping %s: %v\n%s", gw, err, out)
+		}
 	}
 	if c, err := net.DialTimeout("tcp", "127.0.0.1:31251", 2*time.Second); err != nil {
 		t.Errorf("the machine itself: %v", err)

@@ -98,6 +98,7 @@ func (g *Guard) rules() string {
 		line("type filter hook input priority filter - 5; policy accept;")
 		line("iifname != @bridges accept")
 		line("ct direction reply accept")
+		line("meta l4proto != tcp accept") // IPv6 finds its neighbours with ICMP: without it, the machine loses the containers
 		line("tcp dport != { %s } accept", strings.Join(ports, ", "))
 		line("ct state new update @host4 { ip saddr . tcp dport }")
 		line("ct state new update @host6 { ip6 saddr . tcp dport }")
