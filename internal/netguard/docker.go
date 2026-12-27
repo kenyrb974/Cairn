@@ -3,12 +3,14 @@ package netguard
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -20,6 +22,7 @@ import (
 type Reader struct {
 	client   *http.Client
 	networks []string
+	last     Seen // so that it knows who had an address before
 }
 
 func NewReader(socket string, networks []string) *Reader {
@@ -124,6 +127,8 @@ func (r *Reader) Read(ctx context.Context) (Seen, error) {
 		}
 	}
 	slices.SortFunc(s.Containers, func(a, b Container) int { return strings.Compare(a.Name, b.Name) })
+	s.remember(r.last)
+	r.last = s
 	return s, nil
 }
 
@@ -133,6 +138,12 @@ func (r *Reader) Follow(ctx context.Context, path string, logf func(string, ...a
 	wake := make(chan struct{}, 1)
 	go r.events(ctx, wake)
 	failing := false
+	if err := readJSON(path, &r.last); err != nil {
+		r.last = Seen{}
+		if !errors.Is(err, os.ErrNotExist) {
+			logf("who had each address before is forgotten: %v", err)
+		}
+	}
 	for ctx.Err() == nil {
 		s, err := r.Read(ctx)
 		if err == nil {

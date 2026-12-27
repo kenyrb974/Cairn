@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -191,21 +193,115 @@ func TestReader(t *testing.T) {
 	}
 }
 
+// refusedAt is the set of nft, with refusals of that long ago.
+func refusedAt(set string, ago time.Duration, concat string) string {
+	return fmt.Sprintf(`{"set":{"name":%q,"elem":[{"elem":{"val":{"concat":[%s]},"timeout":86400,"expires":%d}}]}}`, set, concat, int((refusedFor-ago)/time.Second))
+}
+
 func TestRefusals(t *testing.T) {
 	g, _ := guard(t, Settings{})
-	write(t, g.SeenFile, seenOf(now))
+	g.now = func() time.Time { return now }
+	s, before := seenOf(now), seenOf(now.Add(-time.Minute))
+	before.remember(Seen{})
+	s.remember(before)
+	write(t, g.SeenFile, s)
+	sets := []string{
+		refusedAt("pairs4", 0, `"172.18.0.2","172.18.0.3",6,1`),
+		refusedAt("refused4", 0, `"172.18.0.4","172.18.0.3",6,25565`),
+		refusedAt("refused4", 0, `"172.18.0.9","172.18.0.3","udp",19132`),
+		refusedAt("refused4", 0, `"172.18.0.4","10.0.0.1","tcp",25570`),
+		refusedAt("host4", 0, `"172.18.0.4",22`)}
 	g.nft = func(context.Context, string, ...string) ([]byte, error) {
-		return []byte(`{"nftables":[{"set":{"name":"pairs4","elem":[{"elem":{"val":{"concat":["172.18.0.2","172.18.0.3",6,1]}}}]}},
-			{"set":{"name":"refused4","elem":[{"elem":{"val":{"concat":["172.18.0.4","172.18.0.3",6,25565]},"timeout":86400}},{"elem":{"val":{"concat":["172.18.0.9","172.18.0.3","udp",19132]}}},{"elem":{"val":{"concat":["172.18.0.4","10.0.0.1","tcp",25570]}}}]}},
-			{"set":{"name":"host4","elem":[{"elem":{"val":{"concat":["172.18.0.4",22]}}}]}}]}`), nil
+		return []byte(`{"nftables":[` + strings.Join(sets, ",") + `]}`), nil
 	}
 	got, err := g.Refusals(context.Background())
 	want := []Refusal{{"172.18.0.9", "lobby", 19132, "udp"}, {"other", "", 22, "tcp"}, {"other", "lobby", 25565, "tcp"}}
-	if err != nil || len(got) != 3 || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("%+v %v", got, err)
 	}
 	g.nft = func(context.Context, string, ...string) ([]byte, error) { return nil, errors.New("no such table") }
 	if _, err := g.Refusals(context.Background()); err == nil {
 		t.Error("nothing guarded passes for nothing refused")
+	}
+}
+
+// An address goes from one container to another: each refusal keeps the name of
+// its moment, and none is guessed.
+func TestRefusalsKeepNames(t *testing.T) {
+	port := netip.MustParseAddr("10.0.0.1")
+	list := func(at time.Duration, names ...string) Seen { // the first one has the address and the port
+		s := Seen{At: now.Add(at), Bridges: []string{"br0"}}
+		for i, n := range names {
+			if n == "" {
+				continue
+			}
+			c := Container{Name: n, Addresses: ips(fmt.Sprintf("172.18.0.%d", 5+i))}
+			if i == 0 {
+				c.Ports = []Published{{port, 25570, 25565, "tcp"}}
+			}
+			s.Containers = append(s.Containers, c)
+		}
+		return s
+	}
+	var last Seen
+	for _, s := range []Seen{
+		list(-60*time.Minute, "old", "from"),
+		list(-59*time.Minute, "old", "from"),
+		list(-58*time.Minute, "", "from"), // it stops
+		list(-57*time.Minute, "new", "from"),
+		list(-56*time.Minute, "new", "from"),
+		list(-55*time.Minute, "third", "from"), // at once: whose it was in between, nobody knows
+		list(-54*time.Minute, "third", "from"),
+		list(-10*time.Minute, "third", "from"), // the reader was stopped
+		list(-9*time.Minute, "", "from", "third"),
+		list(-90*time.Second, "", "from", "third"),
+		list(0, "", "from", "third"),
+	} {
+		s.remember(last)
+		raw, _ := json.Marshal(s) // through the file, as the reader does when it restarts
+		last = Seen{}
+		if err := json.Unmarshal(raw, &last); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g, _ := guard(t, Settings{})
+	g.now = func() time.Time { return now }
+	write(t, g.SeenFile, last)
+	for _, x := range []struct {
+		ago time.Duration
+		to  string
+	}{
+		{23 * time.Hour, ""}, // before the first list
+		{59*time.Minute + 30*time.Second, "old"},
+		{58*time.Minute + 30*time.Second, "old"},
+		{58 * time.Minute, ""}, // one left and the other came
+		{57*time.Minute + 30*time.Second, "new"},
+		{56*time.Minute + 30*time.Second, "new"},
+		{55*time.Minute + 30*time.Second, ""},
+		{54*time.Minute + 30*time.Second, "third"},
+		{30 * time.Minute, ""},
+		{9*time.Minute + 30*time.Second, "third"},
+		{time.Minute, ""}, // it runs, with another address
+	} {
+		g.nft = func(context.Context, string, ...string) ([]byte, error) {
+			return []byte(`{"nftables":[` + refusedAt("refused4", x.ago, `"172.18.0.6","172.18.0.5",6,25565`) + `,` + refusedAt("refused4", x.ago, `"172.18.0.6","10.0.0.1",6,25570`) + `]}`), nil
+		}
+		from := "from"
+		if x.ago > time.Hour || x.ago == 30*time.Minute {
+			from = "172.18.0.6"
+		}
+		want := []Refusal{{from, x.to, 25565, "tcp"}}
+		if x.to == "" {
+			want = []Refusal{{from, "10.0.0.1", 25570, "tcp"}, {from, "172.18.0.5", 25565, "tcp"}}
+		}
+		if got, err := g.Refusals(context.Background()); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s ago: %+v %v, want %+v", x.ago, got, err, want)
+		}
+	}
+	// What is too old goes.
+	s := Seen{At: now.Add(48 * time.Hour)}
+	s.remember(last)
+	if len(s.Held) != 0 {
+		t.Errorf("kept: %+v", s.Held)
 	}
 }

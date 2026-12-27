@@ -72,6 +72,7 @@ type Seen struct {
 	At         time.Time   `json:"at"`
 	Bridges    []string    `json:"bridges"` // interfaces of the guarded networks
 	Containers []Container `json:"containers"`
+	Held       []Hold      `json:"held,omitempty"` // of the last day
 }
 
 const (

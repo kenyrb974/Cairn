@@ -12,6 +12,8 @@ dans un plan. C'est le même programme que la console, lancé autrement.
 - **Vers la machine elle-même** : les ports donnés par `-protect` (SSH, le démon du panel…) sont fermés aux conteneurs. Les autres ne changent pas.
 - **Rien d'autre ne change** : les joueurs arrivent par les ports publiés, les serveurs sortent sur Internet, et un serveur joint toujours un autre par
   son adresse publique, comme n'importe qui sur Internet. Un port publié sur toutes les adresses (`0.0.0.0`) compte comme public.
+- **Un node derrière une box ou un routeur** a souvent ses allocations sur une adresse privée (`192.168.1.50`…). Tous ses ports de jeu comptent alors comme
+  privés : entre conteneurs, `-enforce` les ferme, sauf les liens du plan. Les joueurs qui arrivent de l'extérieur ou du réseau local ne passent pas par cette règle.
 - Il commence par **observer** : il note ce qu'il fermerait, sans rien fermer. Bloquer demande l'option `-enforce`, posée sur la machine.
 - Il ne vérifie pas à qui sont les conteneurs : celui qui écrit le plan en répond.
 
@@ -52,7 +54,8 @@ rien. Il agit sur tous les ponts de la machine : sur un hôte Proxmox VE, qui a 
 
 ### Passer de l'observation au blocage
 
-1. Laisse-le observer au moins une journée, puis lis `cairn netguard -refused` : chaque ligne serait fermée.
+1. Laisse-le observer au moins une journée, puis lis `cairn netguard -refused` : chaque ligne serait fermée. Les noms sont ceux du moment du refus, même si
+   l'adresse a changé de conteneur depuis. Une adresse sans nom veut dire que rien ne prouve à qui elle était : n'en fais pas un lien.
 2. Un lien voulu, par exemple un proxy et son serveur, va dans le plan. Le nom est celui du conteneur ; chez Pterodactyl et Pelican, l'UUID du serveur.
 
    ```json
@@ -66,6 +69,9 @@ rien. Il agit sur tous les ponts de la machine : sur un hôte Proxmox VE, qui a 
 
 `cairn netguard -print` montre les règles sans les écrire.
 
+Un autre pare-feu tourne sur le node ? Sa table reste à lui, et un paquet passe seulement si toutes les tables l'acceptent : ce que l'un ferme, l'autre ne le
+rouvre pas. Avant `-enforce`, regarde avec `nft list ruleset` ce qu'il fait du trafic entre conteneurs, et s'il efface toutes les tables en se rechargeant.
+
 ### Retirer
 
 ```sh
@@ -73,7 +79,10 @@ systemctl disable --now cairn-netguard cairn-netguard-reader
 cairn netguard -remove                   # sa table, et rien d'autre
 userdel cairn-netguard; userdel cairn-netguard-reader
 rm -r /var/lib/cairn-netguard-reader /etc/cairn-netguard /etc/systemd/system/cairn-netguard*.service /etc/modules-load.d/cairn-netguard.conf /etc/sysctl.d/90-cairn-netguard.conf
+systemctl daemon-reload
 ```
+
+`br_netfilter` et ses deux réglages restent actifs jusqu'au prochain redémarrage. Ne les retire pas à la main : Docker, ou un autre pare-feu, peut s'en servir.
 
 ## Quand quelque chose s'arrête
 
@@ -98,4 +107,5 @@ Les liens ont une durée de vie exprès : sans personne pour suivre les adresses
 - Le plan s'écrit à la main pour l'instant. Le recevoir de la console est prévu.
 
 Essayé avec de vrais conteneurs (Docker 29) et les deux services sous systemd 255 dans un conteneur Ubuntu 24.04. La CI refait l'essai à chaque changement
-(`TestContainers`). Pas essayé : un vrai node Wings, une machine qui redémarre, un node chargé.
+(`TestContainers`). Essayé aussi le 27/12/2026 sur un vrai node Wings (Debian 13, Docker 26.1, nftables 1.1.3), en observation seulement, puis retiré. Pas
+essayé : `-enforce` sur un vrai node, une machine qui redémarre, un node chargé, un vrai jeu avec des joueurs.

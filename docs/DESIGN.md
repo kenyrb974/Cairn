@@ -564,6 +564,7 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   Une table nftables à part plutôt que la chaîne `DOCKER-USER` : elle survit au redémarrage de Docker, se remplace d'un coup et s'efface sans trace. Les
   liens expirent sans nouvelles, car une adresse peut changer de client ; ce qui est fermé le reste. Un port publié sur une
   adresse privée se ferme comme le reste, car il n'est pas ouvert à Internet. Bloquer se décide sur la machine, pas à distance.
+  Un refus garde le nom du moment où il a eu lieu : le lecteur note qui a eu chaque adresse depuis un jour, et dans le doute l'adresse reste sans nom.
   Écartés : un réseau Docker par client, que Wings ne sait pas faire, et couper tout échange (`enable_icc`), qui interdit aussi un proxy et ses serveurs.
 
 Notes techniques sur les adaptateurs :
