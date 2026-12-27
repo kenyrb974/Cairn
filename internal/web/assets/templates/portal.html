@@ -101,7 +101,7 @@
       <td class="strong">{{print .Label}}<span class="sub">{{print .ID}}</span></td>
       <td>{{print .Issuer}}</td>
       <td>{{if .Site}}<span class="sub">Bouton à mettre sur ton site</span><code>{{print .Start}}</code><span class="sub">Où son serveur demande le lien</span><code>{{print .Ticket}}</code>{{else}}<span class="sub">Retour après la connexion</span><code>{{print .Callback}}</code>{{if not .OAuth}}<span class="sub">Déconnexion (back-channel), facultative</span><code>{{print .Logout}}</code>{{end}}{{end}}</td>
-      <td>{{if .Site}}Par leur numéro de client<span class="sub">{{print .Billing}}</span>{{else if .MatchEmail}}Par leur adresse vérifiée{{else}}Sur invitation{{end}}</td>
+      <td>{{if .Site}}Par leur numéro de client<span class="sub">{{print .Billing}}</span>{{else if .MatchEmail}}Par leur adresse vérifiée{{else}}Sur invitation{{end}}{{with .Group}}<span class="sub">Groupe demandé</span><code>{{print .}}</code>{{end}}</td>
       <td>{{if $write}}<form method="post" action="/systeme/espace-client/connexions/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{{end}}</td>
     </tr>{{end}}
     </tbody>
@@ -109,6 +109,31 @@
   </div>
   {{else}}<div class="empty">{{icon "key"}}<p>Aucun fournisseur : les clients se connectent avec leur adresse e-mail et un mot de passe.</p></div>{{end}}
 </section>
+
+{{if and $write $d.Providers}}
+<section class="card form-card">
+  <header class="card-head"><h2>Régler un fournisseur</h2></header>
+  {{range $d.Providers}}  <details id="connexion-{{print .ID}}" {{if .Error}}open{{end}}>
+    <summary>{{print .Label}}<span class="sub">{{print .ID}}</span></summary>
+    {{with .Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+    <form class="form" method="post" action="/systeme/espace-client/connexions/{{pathEsc .ID}}#connexion-{{print .ID}}" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <div class="form-grid">
+        <label class="field"><span class="field-label">Nom affiché</span><input name="label" value="{{print .Label}}" maxlength="40" required></label>
+        <label class="field"><span class="field-label">Redemander au fournisseur après (heures)</span><input type="number" name="recheck" value="{{.Recheck}}" min="0" max="12"><span class="sub">0 : jamais avant la fin de la session, 12 heures au plus.</span></label>
+        {{if .Groups}}
+        <label class="field"><span class="field-label">Groupe demandé, facultatif</span><input name="group" value="{{print .Group}}" maxlength="200"><span class="sub">Seuls ses membres entrent par ce fournisseur. Vide : tous.</span></label>
+        <label class="field"><span class="field-label">Champ où le fournisseur donne les groupes</span><input name="group_claim" value="{{print .GroupClaim}}" maxlength="200" placeholder="groups"></label>
+        {{end}}
+        {{if and (not .Site) $d.CanSeal}}<label class="field"><span class="field-label">Nouveau secret client, vide pour garder l'ancien</span><input type="password" name="client_secret" autocomplete="off"></label>{{end}}
+      </div>
+      <label class="check"><input type="checkbox" name="follow" value="1" {{if .Follow}}checked{{end}}><span>Suivre le nom et l'adresse e-mail<span class="sub">À chaque connexion, le compte reprend ceux du fournisseur. L'adresse ne change que si elle est vérifiée, libre, et si c'était déjà celle du compte.</span></span></label>
+      {{if and (not .Site) .CanMatch}}<label class="check"><input type="checkbox" name="match_email" value="1" {{if .MatchEmail}}checked{{end}}><span>Reconnaître les clients par leur adresse e-mail, sans invitation<span class="sub">Seulement si ce fournisseur vérifie lui-même les adresses. L'adresse doit être celle d'un seul client dans la facturation.</span></span></label>{{end}}
+      <div><button class="btn" type="submit">Enregistrer</button></div>
+    </form>
+  </details>{{end}}
+</section>
+{{end}}
 
 {{if and $write $d.CanSeal}}
 <section class="card form-card" id="emails">

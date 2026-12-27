@@ -43,7 +43,7 @@ func (s *Server) signedIn(r *http.Request, set tenant.Settings) (*session, tenan
 		return nil, tenant.Account{}, err
 	}
 	if err != nil || subtle.ConstantTimeCompare([]byte(acc.Stamp()), []byte(sess.stamp)) != 1 ||
-		sess.provider != "" && !(set.Offers(sess.provider) && hasProvider(acc, sess.provider)) {
+		sess.provider != "" && !stillVouched(set, acc, sess.provider, sess.created, s.Now()) {
 		s.forget(r, sess.id)
 		return nil, tenant.Account{}, nil
 	}
@@ -377,7 +377,7 @@ func (s *Server) oidcConfig(set tenant.Settings, p tenant.Provider) (oidc.Config
 		return oidc.Config{}, errors.New("no key to open the client secret")
 	}
 	secret, err := s.Box.Open(p.SealedSecret, p.SecretContext())
-	return oidc.Config{Issuer: p.Issuer, ClientID: p.ClientID, ClientSecret: secret, RedirectURL: set.CallbackURL(p.ID), OAuth: p.OAuth}, err
+	return oidc.Config{Issuer: p.Issuer, ClientID: p.ClientID, ClientSecret: secret, RedirectURL: set.CallbackURL(p.ID), OAuth: p.OAuth, GroupClaim: p.Claim()}, err
 }
 
 func (s *Server) externalStart(w http.ResponseWriter, r *http.Request, set tenant.Settings) {
@@ -471,13 +471,20 @@ func (s *Server) externalReturn(w http.ResponseWriter, r *http.Request, set tena
 		return
 	}
 	linked := err == nil
+	if !p.Admits(who.Groups) {
+		s.outsider(w, r, set, p, acc)
+		return
+	}
 	switch {
 	case f.link != "":
 		s.finishLink(w, r, set, p, f, id, nil)
 	case f.invite != "":
 		s.finishInvite(w, r, set, p, f, id, who.Name, acc, linked)
 	case linked:
-		s.start(w, r, acc, &p, f.session)
+		if !who.EmailVerified {
+			id.Email = ""
+		}
+		s.start(w, r, s.follow(r, p, acc, id, who.Name), &p, f.session)
 		http.Redirect(w, r, f.next, http.StatusSeeOther)
 	case p.MatchEmail && who.EmailVerified:
 		s.matchEmail(w, r, set, p, f, id, who)

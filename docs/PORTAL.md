@@ -339,6 +339,19 @@ jamais à entrer dans un compte qui existe déjà.
 `https://clients.example.com/connexion/externe/NOM/deconnexion`. Quand un client se déconnecte chez lui, les sessions qu'il avait ouvertes ici
 se ferment. Son serveur doit pouvoir joindre l'espace client. Une session ouverte avec le mot de passe reste ouverte.
 
+**Rester d'accord avec le fournisseur.** Dans **Réglages > Espace client > Régler un fournisseur**. Tout est désactivé au départ.
+
+| Réglage | Effet |
+| --- | --- |
+| Suivre le nom et l'adresse e-mail | À chaque connexion, le compte reprend ceux du fournisseur ou de ton site. L'adresse ne change que si elle est vérifiée, libre, et si le compte avait déjà celle du fournisseur : une connexion personnelle liée à un compte d'entreprise n'en change pas l'adresse. |
+| Groupe demandé | Seuls ses membres entrent par ce fournisseur (OpenID Connect seulement). Changer le groupe ferme les sessions déjà ouvertes par lui. |
+| Champ des groupes | `groups` par défaut, ou un chemin comme `realm_access.roles`. Le fournisseur doit le mettre dans son jeton ou dans « userinfo » : chez Keycloak, ajoute un « mapper » de groupes. Microsoft donne des identifiants, pas des noms. |
+| Redemander après N heures | La session se ferme et repasse par le fournisseur. Quelqu'un retiré chez lui perd donc l'accès au plus tard à ce moment. Sans ce réglage, une session dure 12 heures au plus. |
+| Nouveau secret client | Remplace l'ancien sans retirer le fournisseur. |
+
+Un groupe ne donne aucun droit dans Cairn : il ne fait que fermer la porte. Il ne concerne ni le mot de passe, ni les jetons d'API d'un client.
+Pour couper tout accès, retire-le sur la fiche du client.
+
 ### Depuis ton propre site
 
 Pour un site où tes clients ont déjà un compte, comme ClientXCMS ou WHMCS, et qui n'est pas un fournisseur OpenID Connect. Le client

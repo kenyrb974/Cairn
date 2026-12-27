@@ -169,7 +169,7 @@ func (ss *sessions) list(ctx context.Context, account string) ([]tenant.Session,
 func (ss *sessions) of(ctx context.Context, set tenant.Settings, a tenant.Account, now time.Time) ([]tenant.Session, error) {
 	list, err := ss.list(ctx, a.ID)
 	list = slices.DeleteFunc(list, func(x tenant.Session) bool {
-		return !now.Before(x.Expires) || x.Stamp != a.Stamp() || x.Provider != "" && !(set.Offers(x.Provider) && hasProvider(a, x.Provider))
+		return !now.Before(x.Expires) || x.Stamp != a.Stamp() || x.Provider != "" && !stillVouched(set, a, x.Provider, x.Created, now)
 	})
 	slices.SortFunc(list, func(a, b tenant.Session) int { return b.Seen.Compare(a.Seen) })
 	return list, err

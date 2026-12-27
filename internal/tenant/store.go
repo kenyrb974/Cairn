@@ -34,6 +34,9 @@ type Store interface {
 	UseClientTOTPStep(ctx context.Context, id string, step int64) (bool, error)
 	UseClientRecoveryCode(ctx context.Context, id, hash string) (bool, error)
 	AddClientIdentity(ctx context.Context, id string, i Identity) error // ErrIdentityTaken
+	// FollowClientIdentity writes the name and the address of an account, and
+	// the address its identity now has. ErrEmailTaken.
+	FollowClientIdentity(ctx context.Context, id, name, email string, i Identity) error
 	RemoveClientIdentity(ctx context.Context, id, provider string) error
 	SetClientReadKeys(ctx context.Context, id string, keys []string) error
 	SetClientMail(ctx context.Context, id string, kinds []string, lang string, mailed []string) error

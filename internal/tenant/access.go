@@ -5,6 +5,7 @@
 package tenant
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/kenyrb974/cairn/internal/brand"
@@ -391,6 +393,17 @@ type Provider struct {
 	// address the provider has verified and that is the one of exactly one
 	// customer. Only for a provider that checks addresses itself.
 	MatchEmail bool `bson:"match_email"`
+	// Follow copies the name and the address of the provider into the account
+	// at each sign-in.
+	Follow bool `bson:"follow,omitempty"`
+	// Group lets in only its members, as told by GroupClaim. OpenID Connect
+	// only. Sessions opened before GroupSince did not go through this rule.
+	Group      string    `bson:"group,omitempty"`
+	GroupClaim string    `bson:"group_claim,omitempty"`
+	GroupSince time.Time `bson:"group_since,omitempty"`
+	// Recheck is after how many hours a session goes back to the provider, 0
+	// for never.
+	Recheck int `bson:"recheck,omitempty"`
 	// OAuth, for a provider without OpenID Connect. It is a copy: the
 	// extension that described it cannot change it afterwards.
 	OAuth *oidc.OAuth `bson:"oauth,omitempty"`
@@ -416,6 +429,25 @@ func (p Provider) Key() string {
 	return p.ID + "@" + Hash(from)[:16]
 }
 
+// Claim is where the provider says the groups, "" when nobody asks.
+func (p Provider) Claim() string {
+	if p.Group == "" {
+		return ""
+	}
+	return cmp.Or(p.GroupClaim, DefaultGroupClaim)
+}
+
+// Admits reports whether someone in these groups may come in.
+func (p Provider) Admits(groups []string) bool {
+	return p.Group == "" || slices.Contains(groups, p.Group)
+}
+
+// Keeps reports whether a session it opened may go on without asking it
+// again.
+func (p Provider) Keeps(created, now time.Time) bool {
+	return !created.Before(p.GroupSince) && (p.Recheck == 0 || now.Before(created.Add(time.Duration(p.Recheck)*time.Hour)))
+}
+
 // Provider finds a provider by id.
 func (s Settings) Provider(id string) (Provider, bool) {
 	for _, p := range s.Providers {
@@ -426,9 +458,20 @@ func (s Settings) Provider(id string) (Provider, bool) {
 	return Provider{}, false
 }
 
+// ProviderByKey finds a provider that is still there, by Provider.Key.
+func (s Settings) ProviderByKey(key string) (Provider, bool) {
+	for _, p := range s.Providers {
+		if p.Key() == key {
+			return p, true
+		}
+	}
+	return Provider{}, false
+}
+
 // Offers reports whether a provider is still there, by Provider.Key.
 func (s Settings) Offers(key string) bool {
-	return slices.ContainsFunc(s.Providers, func(p Provider) bool { return p.Key() == key })
+	_, ok := s.ProviderByKey(key)
+	return ok
 }
 
 // TicketURL is where the server of a site asks for the way in.
@@ -451,11 +494,17 @@ func (s Settings) LogoutURL(provider string) string {
 	return s.PublicURL + "/connexion/externe/" + url.PathEscape(provider) + "/deconnexion"
 }
 
+const (
+	DefaultGroupClaim = "groups"
+	MaxRecheck        = 12 // hours: a session lasts no longer anyway
+)
+
 var providerID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
 // Check cleans and checks a provider made in a form, but its secret.
 func (p *Provider) Check() error {
 	p.ID, p.Label, p.Issuer, p.ClientID = strings.TrimSpace(p.ID), strings.TrimSpace(p.Label), strings.TrimSpace(p.Issuer), strings.TrimSpace(p.ClientID)
+	p.Group, p.GroupClaim = strings.TrimSpace(p.Group), strings.TrimSpace(p.GroupClaim)
 	switch {
 	case !providerID.MatchString(p.ID):
 		return errors.New("Nom court : 32 caractères au plus, en minuscules, chiffres ou tirets")
@@ -465,6 +514,14 @@ func (p *Provider) Check() error {
 		return errors.New("Facturation : choix inconnu")
 	case p.Kind != KindSite && (p.ClientID == "" || len(p.ClientID) > 256):
 		return errors.New("Identifiant client : à remplir")
+	case p.Group != "" && (p.Kind == KindSite || p.OAuth != nil):
+		return errors.New("Groupe : ce fournisseur n'en donne pas")
+	case utf8.RuneCountInString(p.Group) > 200 || strings.ContainsFunc(p.Group, unicode.IsControl):
+		return errors.New("Groupe : 200 caractères au plus, sur une ligne")
+	case len(p.GroupClaim) > 200 || strings.ContainsFunc(p.GroupClaim, unicode.IsSpace):
+		return errors.New("Champ du groupe : sans espace, 200 caractères au plus")
+	case p.Recheck < 0 || p.Recheck > MaxRecheck:
+		return errors.New("Redemander au fournisseur : de 0 à 12 heures")
 	}
 	if p.Kind == KindSite {
 		if u, err := url.Parse(p.Issuer); err != nil || u.RawQuery != "" || u.Fragment != "" {

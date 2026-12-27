@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -53,7 +54,7 @@ func TestSignIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if who != (oidc.Claims{Subject: "s-1", Email: "alice@example.net", EmailVerified: true, Name: "Alice"}) {
+	if !reflect.DeepEqual(who, oidc.Claims{Subject: "s-1", Email: "alice@example.net", EmailVerified: true, Name: "Alice"}) {
 		t.Fatalf("claims: %+v", who)
 	}
 	if _, err := c.Exchange(context.Background(), cfg, code, "n1", verifier); err == nil {
