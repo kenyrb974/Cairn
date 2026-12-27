@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"html/template"
 	"image"
 	"image/png"
 	"net/http"
@@ -221,5 +222,46 @@ func TestMarkFollowsTheMode(t *testing.T) {
 	day, night, auto := string(l.Mark(ModeLight)), string(l.Mark(ModeDark)), string(l.Mark(ModeAuto))
 	if strings.Contains(day, "sombre") || !strings.Contains(night, "logo-sombre") || !strings.Contains(auto, "<picture>") {
 		t.Errorf("%s\n%s\n%s", day, night, auto)
+	}
+}
+
+func TestFonts(t *testing.T) {
+	title, err := NewFont([]byte("wOF2 title"), "300 900")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mono, err := NewFont([]byte("wOF2 mono"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What the console sets never drops the fonts of the distribution.
+	l := &Live{Base: Brand{Fonts: Fonts{Title: []Font{title}, Mono: []Font{mono}}}, Store: &fakeStore{b: Brand{Name: "Console"}}}
+	head := string(l.Funcs()["brandHead"].(func() template.HTML)())
+	if l.Name() != "Console" || !strings.Contains(head, Prefix+"polices.css?v=") {
+		t.Fatalf("head: %s", head)
+	}
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		l.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		return w
+	}
+	css := get(Prefix + "polices.css").Body.String()
+	for _, want := range []string{"font-weight:300 900", Prefix + "titres-1.woff2?v=", "--font-title:\"Brand Title\"", "--font-address:var(--mono)"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("%q missing from %s", want, css)
+		}
+	}
+	if strings.Contains(css, "--font:") {
+		t.Error("a family that was not brought must stay Cairn's")
+	}
+	if w := get(Prefix + "titres-1.woff2"); w.Code != 200 || w.Header().Get("Content-Type") != "font/woff2" || w.Body.String() != "wOF2 title" {
+		t.Errorf("font: %d %v", w.Code, w.Header())
+	}
+	if w := get(Prefix + "texte-1.woff2"); w.Code != 404 {
+		t.Errorf("a font nobody brought: %d", w.Code)
+	}
+	// A theme comes after the fonts and must not put Cairn's back.
+	if css := ThemeOf("arcade").CSS(ModeDark, ""); strings.Contains(css, "--font") || strings.Contains(css, "--mono") || strings.Contains(css, "--line") {
+		t.Errorf("the theme sets the fonts: %s", css)
 	}
 }

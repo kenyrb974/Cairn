@@ -12,7 +12,7 @@
   {{if $.Viewer.CanWrite "customers"}}<div class="toolbar">
     <a class="btn" href="/facturation/services/nouveau?client={{$c.Ref}}&amp;retour={{$.Back}}">{{icon "plus"}}Ajouter un service</a>
     {{if $.Viewer.CanWrite "infra"}}<a class="btn btn-ghost" href="/infra/nodes/nouvelle?client={{$c.Ref}}&amp;retour={{$.Back}}">{{icon "plus"}}Ajouter un VPS ou une machine</a>{{end}}
-    {{if $c.Ref.Manual}}<a class="btn btn-ghost" href="/facturation/clients/{{refURL $c.Ref}}/modifier">Modifier</a>{{end}}
+    {{if $c.Ref.Manual}}<a class="btn btn-ghost" href="/facturation/clients/{{refURL $c.Ref}}/modifier">{{icon "pencil"}}Modifier</a>{{end}}
   </div>{{end}}
 </section>
 
@@ -47,12 +47,12 @@
   <ul class="list">
     {{range .Members}}<li><span class="list-main"><strong>{{print .Name}}</strong><span class="sub">{{print .Email}} · {{if .Owner}}Titulaire{{else}}Collaborateur{{end}}{{with .Until}} · jusqu'au {{date .}}{{end}}</span></span>
       {{if $.Viewer.CanWrite "customers"}}
-      <form method="post" action="/facturation/clients/{{pathEsc $c.Ref.String}}/espace/{{.ID}}/mot-de-passe"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Nouveau mot de passe</button></form>
-      {{if .TOTP}}<details><summary class="btn btn-ghost btn-sm">Retirer la double authentification</summary><form method="post" action="/facturation/clients/{{pathEsc $c.Ref.String}}/espace/{{.ID}}/2fa/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><p class="muted small">Vérifie d'abord que la demande vient bien du client.</p><button class="btn btn-danger btn-sm" type="submit">Retirer</button></form></details>{{end}}
-      <form method="post" action="/facturation/clients/{{pathEsc $c.Ref.String}}/espace/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-danger btn-sm" type="submit">Retirer l'accès</button></form>
+      <form method="post" action="/facturation/clients/{{pathEsc $c.Ref.String}}/espace/{{.ID}}/mot-de-passe"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "key"}}Nouveau mot de passe</button></form>
+      {{if .TOTP}}<details><summary class="btn btn-ghost btn-sm">{{icon "x"}}Retirer la double authentification</summary><form method="post" action="/facturation/clients/{{pathEsc $c.Ref.String}}/espace/{{.ID}}/2fa/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><p class="muted small">Vérifie d'abord que la demande vient bien du client.</p><button class="btn btn-danger btn-sm" type="submit">{{icon "x"}}Retirer</button></form></details>{{end}}
+      <form method="post" action="/facturation/clients/{{pathEsc $c.Ref.String}}/espace/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-danger btn-sm" type="submit">{{icon "x"}}Retirer l'accès</button></form>
       {{end}}</li>{{end}}
     {{range .Pending}}<li><span class="list-main"><strong>{{print .Email}}</strong><span class="sub">Invitation en attente, valable jusqu'au {{date .ExpiresAt}}</span></span>
-      {{if $.Viewer.CanWrite "customers"}}<form method="post" action="/facturation/clients/{{pathEsc $c.Ref.String}}/espace/{{.ID}}/annuler"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Annuler l'invitation</button></form>{{end}}</li>{{end}}
+      {{if $.Viewer.CanWrite "customers"}}<form method="post" action="/facturation/clients/{{pathEsc $c.Ref.String}}/espace/{{.ID}}/annuler"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Annuler l'invitation</button></form>{{end}}</li>{{end}}
   </ul>
   {{else}}<p class="muted">Ce client n'a pas encore d'accès à l'espace client.</p>{{end}}
   {{if and (not .HasOwner) (not .Pending) ($.Viewer.CanWrite "customers")}}

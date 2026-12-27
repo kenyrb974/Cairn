@@ -57,8 +57,8 @@
     <label class="field"><span class="sr-only">État</span><select name="state">{{template "options" $d.StateOpt}}</select></label>
     <label class="field"><span class="sr-only">Rattachement</span><select name="target">{{template "options" $d.TargetOpt}}</select></label>
     <label class="field"><span class="sr-only">Date</span><select name="age">{{template "options" $d.AgeOpt}}</select></label>
-    <button class="btn" type="submit">Filtrer</button>
-    <a class="btn btn-ghost" href="/infra/sauvegardes">Réinitialiser</a>
+    <button class="btn" type="submit">{{icon "filter"}}Filtrer</button>
+    <a class="btn btn-ghost" href="/infra/sauvegardes">{{icon "refresh"}}Réinitialiser</a>
   </form>
   <div class="card flush">
   {{if $d.Rows}}
@@ -74,7 +74,7 @@
       <td>{{if .Target}}{{if .TargetURL}}<a href="{{.TargetURL}}">{{.TargetName}}</a>{{else}}{{.TargetName}}{{end}}{{else}}<span class="muted">—</span>{{end}}</td>
       <td class="num">{{size .Size}}</td>
       <td>{{template "backupState" .}}</td>
-      {{if $d.CanRestore}}<td>{{if .Stored}}<a class="btn btn-ghost btn-sm" href="/infra/transferts/importer?sauvegarde={{urlquery .Ref}}">Restaurer…</a>{{end}}</td>{{end}}
+      {{if $d.CanRestore}}<td>{{if .Stored}}<a class="btn btn-ghost btn-sm" href="/infra/transferts/importer?sauvegarde={{urlquery .Ref}}">{{icon "history"}}Restaurer…</a>{{end}}</td>{{end}}
     </tr>
     {{end}}
     </tbody>

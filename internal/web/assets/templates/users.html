@@ -14,14 +14,14 @@
         <td class="small">{{date .CreatedAt}}<span class="sub">{{.CreatedBy}}</span></td>
         <td>{{if .HasTOTP}}<span class="badge badge-ok">Oui</span>{{else}}<span class="badge badge-muted">Non</span>{{end}}</td>
         {{if $d.External}}<td>{{range .External}}<span class="badge badge-info">{{print .}}</span> {{else}}<span class="badge badge-muted">Non</span>{{end}}
-          {{if and .External $write (not .Self)}}<form method="post" action="/systeme/comptes/{{.Name}}/externe/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit" aria-label="Retirer la connexion externe">Retirer</button></form>{{end}}</td>{{end}}
+          {{if and .External $write (not .Self)}}<form method="post" action="/systeme/comptes/{{.Name}}/externe/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit" aria-label="Retirer la connexion externe">{{icon "x"}}Retirer</button></form>{{end}}</td>{{end}}
         <td>{{if .DisabledAt}}<span class="badge badge-muted">Désactivé</span>{{else}}<span class="badge badge-ok">Actif</span>{{end}}</td>
         <td>{{if and $write (not .Self) (not .DisabledAt)}}
           <div class="row-actions">
-            <a class="btn btn-ghost btn-sm" href="/systeme/comptes/{{.Name}}/roles">Changer le rôle</a>
-            <form method="post" action="/systeme/comptes/{{.Name}}/mot-de-passe"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Nouveau mot de passe</button></form>
-            {{if .HasTOTP}}<form method="post" action="/systeme/comptes/{{.Name}}/2fa/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer la 2FA</button></form>{{end}}
-            <form method="post" action="/systeme/comptes/{{.Name}}/desactiver"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Désactiver</button></form>
+            <a class="btn btn-ghost btn-sm" href="/systeme/comptes/{{.Name}}/roles">{{icon "users"}}Changer le rôle</a>
+            <form method="post" action="/systeme/comptes/{{.Name}}/mot-de-passe"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "key"}}Nouveau mot de passe</button></form>
+            {{if .HasTOTP}}<form method="post" action="/systeme/comptes/{{.Name}}/2fa/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer la 2FA</button></form>{{end}}
+            <form method="post" action="/systeme/comptes/{{.Name}}/desactiver"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "pause"}}Désactiver</button></form>
           </div>
         {{end}}</td>
       </tr>

@@ -7,7 +7,7 @@
     <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
     <label class="field"><span class="field-label">Objet</span><input name="subject" value="{{print $d.Text.Subject}}" maxlength="150" required></label>
     <label class="field"><span class="field-label">Message, en texte simple</span><textarea name="text" rows="14" maxlength="5000" required>{{print $d.Text.Text}}</textarea></label>
-    <div class="toolbar"><button class="btn" type="submit">Enregistrer</button><button class="btn btn-ghost" type="submit" name="do" value="preview">Voir l'aperçu</button>{{if $d.Own}}<button class="btn btn-ghost" type="submit" name="do" value="reset" formnovalidate>Remettre le texte de départ</button>{{end}}</div>
+    <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button><button class="btn btn-ghost" type="submit" name="do" value="preview">{{icon "eye"}}Voir l'aperçu</button>{{if $d.Own}}<button class="btn btn-ghost" type="submit" name="do" value="reset" formnovalidate>{{icon "refresh"}}Remettre le texte de départ</button>{{end}}</div>
   </form>
 </section>
 

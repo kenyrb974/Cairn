@@ -128,7 +128,7 @@
   <p class="hint">{{icon "plus"}}Trois lignes vides sont toujours proposées : enregistre pour en avoir d'autres. Pour retirer une ligne, vide toutes ses cases.</p>
   {{if $write}}<div class="toolbar">
     <button class="btn" type="submit">{{icon "check"}}Enregistrer</button>
-    {{if eq $d.Origin "console"}}<button class="btn btn-ghost" type="submit" formnovalidate formaction="/systeme/reglages/finances/fichier">Retirer les réglages de la console</button>{{end}}
+    {{if eq $d.Origin "console"}}<button class="btn btn-ghost" type="submit" formnovalidate formaction="/systeme/reglages/finances/fichier">{{icon "x"}}Retirer les réglages de la console</button>{{end}}
   </div>{{end}}
 </form>
 {{end}}

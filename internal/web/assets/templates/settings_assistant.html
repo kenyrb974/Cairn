@@ -18,7 +18,7 @@
     <label class="field field-full"><span class="field-label">Budget de jetons par mois, toute l'équipe (vide : sans limite)</span><input name="monthly" inputmode="numeric" value="{{if gt $in.Monthly 0}}{{num $in.Monthly}}{{end}}" maxlength="20" placeholder="500 000"></label>
     <p class="hint field-full">{{icon "book"}}<span>{{$i.Help}}</span></p>
     <label class="check field-full"><input type="checkbox" name="accept" value="1" required><span>J'accepte que les textes confirmés par l'équipe soient envoyés à ce service : questions, extraits de journaux, et ce que Cairn sait de l'objet choisi. Les secrets et données personnelles reconnus sont masqués, mais un oubli reste possible.</span></label>
-    <div class="toolbar field-full"><button class="btn" type="submit">{{icon "check"}}Tester et enregistrer</button><a class="btn btn-ghost" href="/systeme/reglages/assistant">Annuler</a></div>
+    <div class="toolbar field-full"><button class="btn" type="submit">{{icon "check"}}Tester et enregistrer</button><a class="btn btn-ghost" href="/systeme/reglages/assistant">{{icon "x"}}Annuler</a></div>
   </form>
   <p class="hint">{{icon "lock"}}La clé est chiffrée avant d'être enregistrée, et n'est plus jamais affichée. Le test envoie une phrase sans aucune donnée.</p>
 </section>
@@ -36,8 +36,8 @@
   </dl>
   <div class="toolbar">
     <a class="btn btn-ghost" href="/systeme/reglages/assistant?fournisseur={{$d.On.Provider}}">{{icon "sliders"}}Régler</a>
-    <a class="btn btn-ghost" href="/systeme/reglages/assistant/consommation">Voir la consommation</a>
-    <form method="post" action="/systeme/reglages/assistant/desactiver"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost" type="submit">Éteindre et effacer la clé</button></form>
+    <a class="btn btn-ghost" href="/systeme/reglages/assistant/consommation">{{icon "chart"}}Voir la consommation</a>
+    <form method="post" action="/systeme/reglages/assistant/desactiver"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost" type="submit">{{icon "trash"}}Éteindre et effacer la clé</button></form>
   </div>
   {{else}}
   <header class="card-head"><h2>L'assistant est éteint</h2><span class="badge badge-muted">Éteint</span></header>
@@ -48,7 +48,7 @@
   <header class="card-head"><h2>{{if $d.On}}Changer de fournisseur{{else}}Choisir un fournisseur{{end}}</h2></header>
   <div class="table-wrap">
   <table class="table"><tbody>
-    {{range $d.Providers}}<tr><td><span class="strong">{{.Label}}</span></td><td class="wrap">{{.Desc}}</td><td><div class="row-actions"><a class="btn btn-ghost btn-sm push" href="/systeme/reglages/assistant?fournisseur={{.Type}}">Choisir</a></div></td></tr>
+    {{range $d.Providers}}<tr><td><span class="strong">{{.Label}}</span></td><td class="wrap">{{.Desc}}</td><td><div class="row-actions"><a class="btn btn-ghost btn-sm push" href="/systeme/reglages/assistant?fournisseur={{.Type}}">{{icon "check"}}Choisir</a></div></td></tr>
     {{end}}
   </tbody></table>
   </div>

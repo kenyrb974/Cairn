@@ -549,6 +549,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   stockage ; le programme principal ne voit le serveur d'un service qu'avec les deux permissions, clients et infrastructure.
 - **D137. Une extension lit les transferts** (27/12/2026) : complète D54. Lecture seule, avec sa permission (`transfers:read`) et le droit de console « infrastructure ». La console prépare une forme réduite, sans adresse extérieure, message de panel ni nom de l'équipe : ces textes sont écrits pour l'équipe, et une extension peut les montrer à un client.
   Le programme lancé pour un client n'y a pas droit : c'est le programme principal qui choisit ce qu'il lui donne. Écartés : lancer ou garder un transfert depuis une extension, dont la confirmation reste sur la page de Cairn, et un événement à chaque pas, qui remplirait la file pour une valeur déjà fausse à l'arrivée.
+- **D138. Polices d'une distribution** (27/12/2026) : complète D20. Une distribution apporte ses polices, par rôle (titres, texte, chasse fixe) et non par nom : la feuille de style ne connaît que des rôles, donc aucune page ne change.
+  Elles ne se déposent pas dans la console : la licence d'une police se vérifie une fois, par la personne qui prépare la distribution. Les fichiers sont servis par Cairn, comme les siens : aucun service de polices n'apprend qui visite une page.
 
 Notes techniques sur les adaptateurs :
 

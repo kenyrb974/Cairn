@@ -39,8 +39,8 @@
         <td class="wrap small">{{if .Running}}<span class="badge badge-info">En cours</span>{{else}}{{with .Last}}<span class="badge badge-{{if .OK}}ok{{else}}bad{{end}}">{{if .OK}}Réussi{{else}}Échec{{end}}</span> {{datetime .End}}{{with .Summary}}<span class="sub">{{.}}</span>{{end}}{{else}}<span class="muted">Jamais</span>{{end}}{{end}}</td>
         <td class="small">{{if .Next.IsZero}}—{{else}}{{datetime .Next}}{{end}}</td>
         <td><div class="row-actions">
-          {{if and $write .Runnable}}<button class="btn btn-ghost btn-sm" type="submit" formnovalidate formaction="/systeme/reglages/taches/{{.Name}}/lancer">Lancer</button>{{end}}
-          {{if .Report}}<a class="btn btn-ghost btn-sm" href="/systeme/reglages/taches/{{.Name}}/rapport">Rapport</a>{{end}}
+          {{if and $write .Runnable}}<button class="btn btn-ghost btn-sm" type="submit" formnovalidate formaction="/systeme/reglages/taches/{{.Name}}/lancer">{{icon "play"}}Lancer</button>{{end}}
+          {{if .Report}}<a class="btn btn-ghost btn-sm" href="/systeme/reglages/taches/{{.Name}}/rapport">{{icon "chart"}}Rapport</a>{{end}}
         </div></td>
       </tr>
       {{end}}
@@ -89,7 +89,7 @@
     <div class="form-grid"><label class="field"><span class="field-label">Fuseau horaire</span><input name="time_zone" value="{{print $d.TimeZone}}" maxlength="60" required></label></div>
     {{if $write}}<div class="toolbar">
       <button class="btn" type="submit">{{icon "check"}}Enregistrer</button>
-      {{if eq $d.Origin "console"}}<button class="btn btn-ghost" type="submit" formnovalidate formaction="/systeme/reglages/taches/fichier">{{if $d.InFile}}Revenir à tasks.json{{else}}Revenir aux réglages par défaut{{end}}</button>{{end}}
+      {{if eq $d.Origin "console"}}<button class="btn btn-ghost" type="submit" formnovalidate formaction="/systeme/reglages/taches/fichier">{{icon "refresh"}}{{if $d.InFile}}Revenir à tasks.json{{else}}Revenir aux réglages par défaut{{end}}</button>{{end}}
     </div>{{end}}
     {{with $d.Files}}<p class="hint">{{icon "book"}}<span>Les rapports sont aussi écrits dans le dossier {{print .}}.</span></p>{{end}}
     {{if not $d.Channels}}<p class="hint">{{icon "megaphone"}}<span>Aucune alerte n'est réglée : <a href="/systeme/reglages/alertes">choisis où Cairn doit te prévenir</a>.</span></p>{{end}}

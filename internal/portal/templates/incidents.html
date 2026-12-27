@@ -1,7 +1,7 @@
 {{define "content"}}{{with .Data}}
 {{if not .Readable}}<div class="banner banner-warn" role="status">{{icon "alert"}}<div>{{t "Certaines informations manquent en ce moment : cette liste peut être incomplète."}}</div></div>{{end}}
 {{range .Rows}}<section class="card" id="{{.ID}}">
-  <div class="card-head"><h2>{{.Title}}</h2>{{template "incidentState" .}}</div>
+  <div class="card-head"><h2>{{icon "pulse"}}{{.Title}}</h2>{{template "incidentState" .}}</div>
   <dl class="facts">
     <div><dt>{{t .Kind}}</dt><dd>{{with .Impact}}{{t .}}{{else}}{{t "Maintenance"}}{{end}}</dd></div>
     <div><dt>{{t "Début"}}</dt><dd>{{datetime .Start}}</dd></div>

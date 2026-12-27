@@ -3,7 +3,7 @@
 <form class="filters" method="get" action="/facturation/reglements">
   <label class="field"><span class="field-label">Année</span><select name="year">{{template "options" $d.Years}}</select></label>
   <label class="field"><span class="field-label">Sens</span><select name="sens">{{template "options" $d.Flows}}</select></label>
-  <button class="btn" type="submit">Filtrer</button>
+  <button class="btn" type="submit">{{icon "filter"}}Filtrer</button>
 </form>
 <section class="card flush">
   <header class="card-head"><h2>Par moyen de paiement</h2></header>

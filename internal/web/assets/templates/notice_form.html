@@ -39,7 +39,7 @@
     {{if and (eq $n.Kind "incident") $d.Alerts}}<label class="check field-full"><input type="checkbox" name="alert" value="1"{{if $d.Alert}} checked{{end}}><span>Prévenir l'équipe<span class="sub">Sur les canaux d'alerte réglés pour les incidents. Tes clients ne reçoivent rien.</span></span></label>{{end}}
     <div class="toolbar field-full">
       <button class="btn" type="submit">{{icon "megaphone"}}Publier</button>
-      <a class="btn btn-ghost" href="/infra/annonces">Annuler</a>
+      <a class="btn btn-ghost" href="/infra/annonces">{{icon "x"}}Annuler</a>
     </div>
   </form>
   <p class="hint">{{icon "lock"}}Le texte publié ne se modifie plus : la suite s'écrit dans le suivi. N'y mets ni adresse IP, ni nom de node, ni donnée d'un client.</p>

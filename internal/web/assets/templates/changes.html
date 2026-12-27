@@ -4,7 +4,7 @@
   <label class="field"><span class="sr-only">Période</span><select name="since">{{template "options" $d.Since}}</select></label>
   <label class="field"><span class="sr-only">Type</span><select name="kind">{{template "options" $d.Kinds}}</select></label>
   <label class="field"><span class="sr-only">Changement</span><select name="what">{{template "options" $d.Whats}}</select></label>
-  <button class="btn" type="submit">Comparer</button>
+  <button class="btn" type="submit">{{icon "search"}}Comparer</button>
 </form>
 {{if $d.History}}
 {{if $d.Short}}<div class="banner banner-info">{{icon "clock"}}<div>L'historique ne remonte pas aussi loin : la comparaison part du plus ancien inventaire gardé.</div></div>{{end}}

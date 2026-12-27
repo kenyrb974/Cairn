@@ -116,8 +116,8 @@
     <div class="toolbar">
       <button class="btn" type="submit">{{icon "check"}}Enregistrer</button>
       <button class="btn btn-ghost" type="submit" name="try" value="1">{{icon "search"}}Essayer sans rien envoyer</button>
-      <a class="btn btn-ghost" href="/systeme/automatisations">Annuler</a>
-      {{if not $d.New}}<button class="btn btn-ghost push" type="submit" formnovalidate formaction="/systeme/automatisations/regles/{{$x.ID}}/retirer">Retirer</button>{{end}}
+      <a class="btn btn-ghost" href="/systeme/automatisations">{{icon "x"}}Annuler</a>
+      {{if not $d.New}}<button class="btn btn-ghost push" type="submit" formnovalidate formaction="/systeme/automatisations/regles/{{$x.ID}}/retirer">{{icon "x"}}Retirer</button>{{end}}
     </div>
   </form>
 </section>

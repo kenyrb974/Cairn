@@ -26,7 +26,7 @@
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
     <input type="hidden" name="version" value="{{.Version}}">
     <label class="field"><span class="field-label">Copies de serveurs</span><input type="number" name="copies" min="1" max="{{.MaxCopies}}" step="1" value="{{.Copies}}" required></label>
-    <button class="btn" type="submit">Enregistrer</button>
+    <button class="btn" type="submit">{{icon "check"}}Enregistrer</button>
   </form>
   <p class="hint">Transferts, exports et retours en arrière. Chaque copie occupe le disque des machines et le réseau de Cairn. Deux opérations ne touchent jamais le même serveur en même temps.</p>
 </section>

@@ -22,7 +22,7 @@
       <label class="field"><span class="field-label">Mot de passe actuel</span><input type="password" name="current" autocomplete="current-password" required></label>
       <label class="field"><span class="field-label">Nouveau (12 caractères au moins)</span><input type="password" name="new" minlength="12" autocomplete="new-password" required></label>
       <label class="field"><span class="field-label">Nouveau, une seconde fois</span><input type="password" name="again" minlength="12" autocomplete="new-password" required></label>
-      <div class="toolbar"><button class="btn" type="submit">Enregistrer</button></div>
+      <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>
     </form>
     <p class="hint">{{icon "lock"}}Tes autres sessions seront fermées.</p>
   </section>
@@ -41,7 +41,7 @@
       <label class="field"><span class="field-label">Code de l'application (ou code de secours)</span><input name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="32" required></label>
       <div class="toolbar">
         <button class="btn" type="submit">{{icon "key"}}Nouveaux codes de secours</button>
-        {{if not $d.Required}}<button class="btn btn-ghost" type="submit" formaction="/compte/2fa/desactiver">Désactiver</button>{{end}}
+        {{if not $d.Required}}<button class="btn btn-ghost" type="submit" formaction="/compte/2fa/desactiver">{{icon "pause"}}Désactiver</button>{{end}}
       </div>
     </form>
     <p class="hint">{{icon "shield"}}Téléphone perdu et plus de code de secours : un autre administrateur la retire dans Réglages › Équipe et rôles, ou « cairn user 2fa-off -name {{$d.User.Name}} » sur le serveur.</p>
@@ -62,7 +62,7 @@
     <dl class="facts"><div><dt>{{print .Label}}</dt><dd>{{if .Email}}{{print .Email}}, {{end}}{{date .Since}}</dd></div></dl>
     <form method="post" action="/compte/externe/retirer">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="issuer" value="{{print .Issuer}}">
-      <button class="btn btn-ghost btn-sm" type="submit">Retirer {{print .Label}}</button>
+      <button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer {{print .Label}}</button>
     </form>
     {{else}}
     <form class="form" method="post" action="/compte/externe/lier">

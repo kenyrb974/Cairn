@@ -7,8 +7,8 @@
   <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{$d.Q}}" placeholder="Texte, service ou serveur"></label>
   <label class="field"><span class="sr-only">Gravité</span><select name="severity">{{template "options" $d.Sev}}</select></label>
   <label class="field"><span class="sr-only">Règle</span><select name="code">{{template "options" $d.Codes}}</select></label>
-  <button class="btn" type="submit">Filtrer</button>
-  <a class="btn btn-ghost" href="/anomalies">Réinitialiser</a>
+  <button class="btn" type="submit">{{icon "filter"}}Filtrer</button>
+  <a class="btn btn-ghost" href="/anomalies">{{icon "refresh"}}Réinitialiser</a>
 </form>
 {{with $d.Runbooks}}<p class="hint">{{icon "book"}}<span>Quoi faire : {{range $i, $r := .}}{{if $i}}, {{end}}<a href="/procedures/{{pathEsc $r.ID}}">{{print $r.Title}}</a>{{end}}</span></p>{{else}}{{if $d.NewRunbook}}<p class="hint">{{icon "book"}}<a href="{{$d.NewRunbook}}">Écrire une procédure pour cette anomalie</a></p>{{end}}{{end}}
 <section class="card flush">

@@ -49,7 +49,7 @@
   <form class="form" method="post" action="/infra/transferts/exports/{{pathEsc $d.ID}}/supprimer">
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
     <label class="check"><input type="checkbox" name="anyway" value="1"><span>Fermer cet export même si le panel ne répond pas ou si le serveur n'existe plus</span></label>
-    <div class="toolbar"><button class="btn btn-danger" type="submit">Supprimer l'archive</button></div>
+    <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "trash"}}Supprimer l'archive</button></div>
   </form>
 </section>
 {{end}}

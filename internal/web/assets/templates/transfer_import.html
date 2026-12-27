@@ -64,7 +64,7 @@
       <label class="field"><span class="field-label">Retape l'identifiant de ce serveur (son n°)</span>
         <input name="confirm" autocomplete="off" spellcheck="false" required></label>
       <p class="hint">{{icon "server"}}Le serveur de destination doit déjà exister : crée-le sur son panel, avec le même type de jeu et la même version.</p>
-      <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "arrow"}}{{if $d.Backup}}Lancer la restauration{{else}}Lancer l'import{{end}}</button><a class="btn btn-ghost" href="/infra/transferts">Annuler</a></div>
+      <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "play"}}{{if $d.Backup}}Lancer la restauration{{else}}Lancer l'import{{end}}</button><a class="btn btn-ghost" href="/infra/transferts">{{icon "x"}}Annuler</a></div>
     </form>
   </section>
   <section class="card">
@@ -90,7 +90,7 @@
   <form class="form" method="post" action="/infra/transferts/demandes/{{pathEsc .ID}}/refuser">
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
     <label class="field"><span class="field-label">Réponse, que le client lira</span><textarea name="answer" rows="3" maxlength="1000" required></textarea></label>
-    <div class="toolbar"><button class="btn btn-ghost" type="submit">Refuser la demande</button></div>
+    <div class="toolbar"><button class="btn btn-ghost" type="submit">{{icon "x"}}Refuser la demande</button></div>
   </form>
 </section>
 {{end}}
