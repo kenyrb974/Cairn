@@ -251,7 +251,7 @@ func dnsError(err error) string {
 	case errors.Is(err, core.ErrRecordChanged):
 		return "Cet enregistrement a changé depuis la dernière collecte : relance une collecte, puis recommence."
 	case errors.As(err, &refused) && (refused.Code == http.StatusForbidden || refused.Code == http.StatusUnauthorized):
-		return "Le jeton Cloudflare ne peut que lire : ajoute-lui le droit DNS, en écriture (Edit), chez Cloudflare."
+		return "La clé de ce DNS ne peut que lire. Chez Cloudflare, ajoute au jeton le droit DNS en écriture (Edit) ; chez OVHcloud, PUT sur les enregistrements et POST sur refresh."
 	}
 	return truncateRunes(err.Error(), 300)
 }

@@ -313,6 +313,12 @@ var sourceInfos = []sourceInfo{
 	{Type: "cloudflare", Label: "Cloudflare", Group: groupNetwork, Adds: "Tes noms de domaine, leurs adresses et tes tunnels.",
 		Secret: "Jeton d'API", Fields: []string{"account"},
 		Help: "Trois droits en lecture : Zone, DNS et Cloudflare Tunnel.", Page: cloudflarePath},
+	{Type: "ovh", Label: "Domaines OVHcloud", Group: groupNetwork, Adds: "Tes noms de domaine gérés chez OVHcloud, et leurs adresses.",
+		Example: "https://api.eu.ovhcloud.com/1.0", Identifier: "Clé d'application (Application Key)", Secret: "Secret d'application (Application Secret)", Fields: []string{"consumer"},
+		Help: "Crée les trois clés sur https://api.eu.ovhcloud.com/createToken/ avec le droit GET sur /domain/zone et /domain/zone/*. Pour changer les domaines d'un serveur transféré, ajoute PUT sur /domain/zone/*/record/* et POST sur /domain/zone/*/refresh."},
+	{Type: "powerdns", Label: "PowerDNS", Group: groupNetwork, Adds: "Les zones de ton propre serveur DNS, et leurs adresses.",
+		Example: "https://dns.example.com", Secret: "Clé d'API (api-key)", Fields: []string{"ca"},
+		Help: "Active l'API dans pdns.conf : api=yes, api-key, webserver-address et webserver-allow-from avec l'adresse de Cairn. Ailleurs que sur la machine de Cairn, mets un proxy en https devant. Cette clé peut tout changer : Cairn ne change que la destination d'un domaine, quand tu le confirmes."},
 	{Type: "discord", Label: "Discord", Group: groupSupport, Adds: "Les tickets de support ouverts sur ton serveur Discord, quel que soit le bot qui les crée.",
 		Secret: "Jeton du bot", Fields: []string{"discord"},
 		Help: "Crée une application sur le portail développeur de Discord, active « Message Content Intent » dans la page Bot et copie le jeton. Invite ce bot sur ton serveur, puis donne-lui « Voir les salons » et « Voir les anciens messages » dans les catégories de tickets, et « Gérer les fils » si tes tickets sont des fils privés. Cairn ne fait que lire."},
@@ -580,7 +586,7 @@ func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request) {
 		refuse(s.settingError(err))
 		return
 	}
-	forget := src.ClientToken != "" && v("client_forget") != "" && v("client_token") == ""
+	forget := src.CanRestart() && src.ClientToken != "" && v("client_forget") != "" && v("client_token") == ""
 	if forget {
 		src.ClientToken = ""
 	}
@@ -741,7 +747,7 @@ var pageNeeds = map[string]struct {
 	"agents":         {[]core.Kind{core.KindHypervisor, core.KindPanel, core.KindManual}, "Ajoute d'abord tes machines à la main, ou branche Proxmox VE ou un panel : tu choisiras ensuite celles qui reçoivent un agent."},
 	"capacity":       {[]core.Kind{core.KindPanel}, "Branche Pterodactyl ou Pelican pour savoir ici combien tu peux encore vendre sur chaque machine."},
 	"backups":        {[]core.Kind{core.KindBackup}, "Branche Proxmox Backup Server, un stockage S3 ou Google Drive pour vérifier ici que tout est sauvegardé."},
-	"network":        {[]core.Kind{core.KindNetwork}, "Branche Cloudflare pour voir ici tes domaines, leurs adresses et tes tunnels."},
+	"network":        {[]core.Kind{core.KindNetwork}, "Branche Cloudflare, OVHcloud ou PowerDNS pour voir ici tes domaines et leurs adresses."},
 	"logs":           {[]core.Kind{core.KindLogs}, "Branche Loki, l'outil libre qui rassemble les logs de tes machines, pour chercher dedans ici."},
 	"anomalies":      {[]core.Kind{core.KindBilling, core.KindPanel, core.KindHypervisor, core.KindNetwork, core.KindBackup}, "Branche ta facturation et ton panel : Cairn les compare et montre ici ce qui ne colle pas."},
 	"status":         {[]core.Kind{core.KindBilling, core.KindPanel, core.KindHypervisor, core.KindNetwork}, "Tu peux publier la page et tes annonces dès maintenant. Branche un système pour que son état soit mesuré tout seul."},

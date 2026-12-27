@@ -108,7 +108,7 @@ go run ./cmd/cairn unsuspend -service clientxcms:main:1234
 go run ./cmd/cairn audit -since 24h
 ```
 
-Sources prises en charge : Pterodactyl, Pelican, ClientXCMS, WHMCS (API HTTP publique), Cloudflare (en lecture, sauf les domaines d'un serveur transféré) et Proxmox VE (en lecture seule).
+Sources prises en charge : Pterodactyl, Pelican, ClientXCMS, WHMCS (API HTTP publique), Cloudflare, OVHcloud et PowerDNS (en lecture, sauf les domaines d'un serveur transféré) et Proxmox VE (en lecture seule).
 Droits minimaux des clés :
 
 | Système | Lecture (inventory, stats, drift) | En plus pour suspend / unsuspend |
@@ -117,6 +117,8 @@ Droits minimaux des clés :
 | Pterodactyl / Pelican | clé Application en lecture sur servers, nodes, allocations, users | écriture sur servers, aussi pour cloner un serveur |
 | WHMCS | rôle API limité à `GetClients`, `GetClientsProducts`, restreint par IP | `ModuleSuspend`, `ModuleUnsuspend` |
 | Cloudflare | `Zone Read`, `DNS Read` et `Cloudflare Tunnel Read` ; `account` est facultatif, le compte se déduit des zones | `DNS Edit`, facultatif, pour changer les domaines d'un serveur transféré |
+| OVHcloud (domaines) | trois clés avec `GET` sur `/domain/zone` et `/domain/zone/*` ; type `ovh`, clé d'application dans `identifier_env`, secret dans `token_env`, clé client dans `client_token_env` | `PUT` sur `/domain/zone/*/record/*` et `POST` sur `/domain/zone/*/refresh`, facultatifs, pour changer les domaines d'un serveur transféré |
+| PowerDNS | la clé de l'API (type `powerdns`) ; elle peut tout, à garder sur un réseau privé ou derrière un proxy en https | la même clé, pour les domaines d'un serveur transféré |
 | Loki | Aucun droit s'il est sur la même machine ; sinon le mot de passe du reverse proxy, en lecture. Voir [docs/LOGS.md](docs/LOGS.md) | — (lecture seule) |
 | Proxmox VE | jeton API avec séparation des privilèges, rôle `PVEAuditor` sur `/` ; variable au format `user@realm!tokenid=secret` | — (aucune action en v1) |
 | MongoDB | — | utilisateur dédié, rôle `readWrite` sur la base `cairn` seulement |
@@ -384,7 +386,7 @@ lecture (`Zone`, `DNS`, `Cloudflare Tunnel`), puis colle le jeton. Il est vérif
 jamais affiché. La clé est dans `cairn.key`, créé à côté de `cairn.json`, ou dans `CAIRN_SECRET_KEY` : sans elle, il
 faut lier les comptes à nouveau. Garde-la en lieu sûr, à part de la base.
 
-Limites : Cairn ne change chez Cloudflare que la destination d'un enregistrement, après un transfert, quand tu le confirmes. Les routes d'un tunnel réglé sur le serveur (`config.yml`) ne sont pas
+Limites : Cairn ne change dans un DNS (Cloudflare, OVHcloud, PowerDNS) que la destination d'un enregistrement, après un transfert, quand tu le confirmes. Les routes d'un tunnel réglé sur le serveur (`config.yml`) ne sont pas
 visibles par l'API. `cairn stats`, `cairn drift` et `cairn inventory` sans `-save` lisent seulement `cairn.json`,
 pas les comptes liés dans la console.
 

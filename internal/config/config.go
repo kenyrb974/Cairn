@@ -30,6 +30,7 @@ type Source struct {
 	// ClientTokenEnv names the variable with a client key (ptlc_, pacc_) of
 	// a panel administrator: Pterodactyl and Pelican only restart servers
 	// through their Client API. Optional; without it Cairn cannot restart.
+	// For ovh, the consumer key (identifier_env: the application key).
 	ClientTokenEnv string `json:"client_token_env,omitempty"`
 	// Account is the Cloudflare account id, needed to list tunnels.
 	Account string `json:"account,omitempty"`
@@ -354,11 +355,14 @@ func (s *Source) Resolve(getenv func(string) string) error {
 		errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.TokenEnv))
 	}
 	if s.ClientTokenEnv != "" {
-		if !s.CanRestart() {
-			errs = append(errs, fmt.Errorf("source %q: client_token_env is only for pterodactyl and pelican", s.Name))
+		if !s.TakesClientToken() {
+			errs = append(errs, fmt.Errorf("source %q: client_token_env is only for pterodactyl, pelican and ovh", s.Name))
 		} else if s.ClientToken = getenv(s.ClientTokenEnv); s.ClientToken == "" {
 			errs = append(errs, fmt.Errorf("source %q: environment variable %s is empty", s.Name, s.ClientTokenEnv))
 		}
+	}
+	if s.NeedsClientToken() && s.ClientTokenEnv == "" {
+		errs = append(errs, fmt.Errorf("source %q: %s needs client_token_env", s.Name, s.Type))
 	}
 	if s.NeedsIdentifier() || s.Type == "loki" && s.IdentifierEnv != "" {
 		if s.IdentifierEnv == "" {
@@ -371,7 +375,15 @@ func (s *Source) Resolve(getenv func(string) string) error {
 }
 
 // NeedsIdentifier: this type signs in with two values, not one token.
-func (s *Source) NeedsIdentifier() bool { return s.Type == "whmcs" || s.Type == "s3" }
+func (s *Source) NeedsIdentifier() bool {
+	return s.Type == "whmcs" || s.Type == "s3" || s.Type == "ovh"
+}
+
+// NeedsClientToken: this type signs in with a third value, the consumer key.
+func (s *Source) NeedsClientToken() bool { return s.Type == "ovh" }
+
+// TakesClientToken: ClientToken has a use for this type.
+func (s *Source) TakesClientToken() bool { return s.CanRestart() || s.NeedsClientToken() }
 
 // ChannelIDs splits Channels.
 func (s *Source) ChannelIDs() []string {

@@ -128,9 +128,12 @@ Une fois la copie gardée, « Voir et changer les domaines » montre les enregis
 - **SRV** (`_minecraft._tcp…`) : quand l'adresse et le port sont ceux de l'ancien serveur. Priorité et poids sont gardés. Si son nom ne mène pas à la nouvelle machine, Cairn prend le nom de celle-ci.
 - La nouvelle adresse n'est choisie d'avance que si elle est sûre. Rien n'est écrit avant ta confirmation, et Cairn relit l'enregistrement juste avant : s'il a changé, il n'y touche pas.
 - « Remettre les domaines » les ramène à l'ancien serveur.
-- Le jeton Cloudflare doit avoir le droit `DNS Edit` sur ces zones. Avec `DNS Read`, rien ne peut changer.
+- Les domaines gérés chez **Cloudflare**, chez **OVHcloud** et sur un serveur **PowerDNS** peuvent changer. La clé doit pouvoir écrire ; avec une clé en lecture, Cairn montre les domaines mais n'y touche pas.
+  - Cloudflare : droit `DNS Edit` sur ces zones.
+  - OVHcloud : `PUT` sur `/domain/zone/*/record/*` et `POST` sur `/domain/zone/*/refresh`, en plus de la lecture. Si l'enregistrement est écrit mais que la zone n'a pas pu être publiée, recommence : Cairn finit sans rien écrire deux fois.
+  - PowerDNS : la clé de l'API peut tout. Sur une zone copiée d'un autre serveur (« Slave »), Cairn refuse : branche le serveur principal.
 
-Pas pris en charge : CNAME, tunnels, DNS hors de Cloudflare, serveur importé d'un autre hébergeur (Cairn ne connaît pas son ancienne adresse).
+Pas pris en charge : CNAME, tunnels, les autres DNS, serveur importé d'un autre hébergeur (Cairn ne connaît pas son ancienne adresse).
 
 ## Importer depuis un autre hébergeur
 
@@ -203,7 +206,7 @@ Avec Pterodactyl 1.15.3 et Wings 1.13.6, deux nodes, 409 fichiers et 189 Mo : co
 deuxième copie qui n'envoie que ce qui a changé.
 Avec le même panel, un node, 206 fichiers et 251 Mo : variables et tâches reprises, puis remises comme avant, puis gardées et activées ; service relié, et le client voit le nouveau serveur.
 Le même jour, 207 fichiers et 269 Mo : départ une minute plus tard, vitesse limitée à 4 puis à 40 Mo/s, temps restant, dossiers laissés de côté, bilan.
-Domaines : dans la console, avec un faux Cloudflare ; pas avec un vrai compte.
+Domaines : dans la console, avec un faux Cloudflare ; pas avec un vrai compte. PowerDNS : lecture, changement et retour en arrière sur un vrai serveur 4.9. OVHcloud : tests automatiques seulement, écrits d'après la documentation de son API ; pas avec un vrai compte.
 Seulement avec des tests automatiques : l'alerte, les réglages lus chez un autre hébergeur.
 Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : 209 fichiers et 274 Mo, téléchargement coupé puis repris, même somme, suppression à la date (avancée pour l'essai). SFTP : 209 fichiers et 274 Mo lus par le vrai SFTP de Wings, identiques à l'arrivée ; empreinte et mauvais mot de passe compris. Pour cet essai, le refus des adresses privées était levé. Pas encore essayé : le panel ou le SFTP d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, un serveur de plusieurs dizaines de Go.
 
