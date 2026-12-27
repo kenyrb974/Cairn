@@ -45,6 +45,16 @@ type Settings struct {
 
 	// Dues adds the URSSAF and CFE deadlines to the bills to pay.
 	Dues *DuesSettings `json:"dues,omitempty"`
+
+	// Cash is where the forecast starts from.
+	Cash *CashPoint `json:"cash,omitempty"`
+}
+
+// CashPoint is what was on the accounts at the end of a day.
+type CashPoint struct {
+	Balance Cents `json:"balance"`
+	On      Date  `json:"on"`
+	Floor   Cents `json:"floor,omitempty"` // warn when the forecast goes under it
 }
 
 // DuesSettings: which official deadlines to follow, and from when.
@@ -169,6 +179,9 @@ func (s *Settings) Validate() error {
 		if d.Since.IsZero() {
 			errs = append(errs, errors.New("dues.since is required: the first period to follow"))
 		}
+	}
+	if s.Cash != nil && s.Cash.On.IsZero() {
+		errs = append(errs, errors.New("cash.on is required: the day of the balance"))
 	}
 	seen := map[string]bool{}
 	for _, n := range s.Nodes {

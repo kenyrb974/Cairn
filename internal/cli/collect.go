@@ -38,6 +38,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/distribution"
 	"github.com/kenyrb974/cairn/internal/extension"
+	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -67,6 +68,9 @@ type session struct {
 	linker *cflink.Linker
 	// exts holds what the extensions bring, nil until attach.
 	exts store.ExtensionStore
+	// books are the invoices given by extensions. Nil out of cairn web, the
+	// only one that runs them.
+	books func() []finance.PaymentSource
 	// settings are those of the console, nil until attach.
 	settings *settings.Manager
 	// dist is the distribution in use, nil without one; brand is the look

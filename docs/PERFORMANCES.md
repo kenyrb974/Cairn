@@ -131,6 +131,19 @@ un SSD usé à 90 % ou plus donne `D17`.
 - Derrière une carte RAID, Proxmox voit souvent le volume et pas les disques : leur santé est alors inconnue.
 - Si Proxmox refuse ou ne répond pas à temps, les deux règles sont marquées « non évaluées » et le reste de l'inventaire est lu.
 
+## Besoins à venir
+
+**Machines et place › Besoins à venir** dit quand il n'y aura plus de place à vendre, et combien de machines commander.
+
+- Cairn garde un relevé par semaine et par node de la mémoire et du disque vendus dans le panel (`room_marks`), repris au premier
+  lancement des inventaires encore gardés. Il en faut quatre pour prévoir.
+- Le rythme est la médiane des pentes entre les 26 dernières semaines : un gros client ou un ménage ne le fausse pas.
+- Tu choisis la période (3, 6 ou 12 mois), la place à garder libre (10 % par défaut), le délai pour avoir une machine (14 jours par défaut)
+  et une de tes machines comme modèle. Son coût s'affiche avec la permission `finance`.
+- Un node en maintenance ne compte pas dans la place libre. Un serveur sans limite n'est pas compté dans ce qui est vendu.
+- « Ce que disent les mesures » reprend les prévisions de processeur, de mémoire et de disque décrites plus haut : une machine peut manquer de
+  processeur bien avant d'être vendue en entier.
+
 ## API
 
 Droit `infra` : `GET /api/v1/usage` (dernière mesure de chaque machine, avec `warnings` pour celles à surveiller) et `GET /api/v1/usage/{ref}?period=24h|7d|30d|1y`. Les joueurs sont dans `players` et `players_max`.

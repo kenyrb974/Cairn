@@ -954,7 +954,7 @@ func TestExtensionPages(t *testing.T) {
 // customer of the current access, and its answer is shown to them only.
 func TestExtensionForms(t *testing.T) {
 	b := newBench(t)
-	b.srv.patience = 300 * time.Millisecond
+	b.srv.patience = 10 * time.Second // the answers below come at once, even on a slow machine
 	ctx := context.Background()
 	const address = "/pages/org.exemple.stats"
 	save := func(customer, id string) {
@@ -1032,6 +1032,7 @@ func TestExtensionForms(t *testing.T) {
 	contains(t, "failed", body, "disponible pour le moment", "banner-bad")
 
 	// Nobody answers: they come back, and cannot pile up forms.
+	b.srv.patience = 300 * time.Millisecond
 	for range tenant.MaxEntriesOpen {
 		_, body, _ = alice.post(address, form())
 	}

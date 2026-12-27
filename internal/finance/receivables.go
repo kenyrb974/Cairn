@@ -2,6 +2,7 @@ package finance
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"time"
 )
@@ -30,6 +31,12 @@ type Receivables struct {
 	ReadAt   time.Time     `json:"read_at" bson:"read_at"` // last successful reading
 	Invoices []OpenInvoice `json:"invoices" bson:"invoices"`
 	Error    string        `json:"error,omitempty" bson:"error,omitempty"`
+}
+
+// Of tells if this is the reading of a source: it is kept under the name of
+// its adapter, "main", while references say "clientxcms:main".
+func (r Receivables) Of(system, name string) bool {
+	return r.Source == name || r.Source == system+":"+name
 }
 
 // SyncUnpaid reads the unpaid invoices of each source that has them, and
@@ -61,6 +68,23 @@ func SyncUnpaid(ctx context.Context, st BillStore, sources []PaymentSource, now 
 		}
 	}
 	return errs
+}
+
+// ForgetGone drops what was read from a source that is no longer there: its
+// invoices would stay to be paid for ever. sources must be all of them.
+func ForgetGone(ctx context.Context, st BillStore, sources []PaymentSource) error {
+	list, err := st.Receivables(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range list {
+		if !slices.ContainsFunc(sources, func(s PaymentSource) bool { return s.Name() == r.Source }) {
+			if err := st.DeleteReceivables(ctx, r.Source); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Debt is one expected payment of a customer.
