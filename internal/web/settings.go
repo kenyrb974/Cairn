@@ -457,7 +457,7 @@ func (s *Server) sourceProblem(err error) string {
 
 func sourceGroups() []sourceGroup {
 	var out []sourceGroup
-	for _, g := range []string{groupBilling, groupPanel, groupNetwork, groupSupport, groupLogs, groupBackup} {
+	for _, g := range []string{groupBilling, groupPanel, groupNetwork, groupSupport, groupMetrics, groupLogs, groupBackup} {
 		sg := sourceGroup{Label: g}
 		for _, i := range sourceInfos {
 			if i.Group == g {

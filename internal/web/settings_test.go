@@ -583,3 +583,14 @@ func TestEveryAlertKindHasALabel(t *testing.T) {
 		}
 	}
 }
+
+// Every kind of system can be added from the page that lists them.
+func TestSourceGroupsAreComplete(t *testing.T) {
+	n := 0
+	for _, g := range sourceGroups() {
+		n += len(g.Types)
+	}
+	if n != len(sourceInfos) {
+		t.Errorf("%d of %d types are offered", n, len(sourceInfos))
+	}
+}
