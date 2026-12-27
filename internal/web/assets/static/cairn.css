@@ -120,6 +120,7 @@ code {
 .code-block { margin: 12px 0; padding: 12px 14px; overflow-x: auto; font: 11.5px/1.7 var(--mono); background: var(--surface-2); border: 0; border-radius: var(--radius-sm); white-space: pre; }
 .card > p + p, .card > pre + p { margin-top: 8px; }
 .mono { font-family: var(--mono); font-size: 11.5px; }
+.addr { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .muted { color: var(--muted); }
 .small { font-size: 12.5px; }
 .strong { font-weight: 600; color: var(--text); }
