@@ -1,0 +1,10 @@
+{{define "content"}}
+{{$d := .Data}}
+<p class="muted">Ce que ton espace client écrit à tes clients. Chacun reçoit son message dans la langue qu'il a choisie.</p>
+{{if not $d.Mail}}<p class="hint">{{icon "alert"}}<span>Aucun serveur d'envoi n'est réglé : rien ne part pour le moment. <a href="/systeme/espace-client#emails">Régler l'envoi</a></span></p>{{end}}
+<section class="card flush"><div class="table-wrap"><table class="table table-cards">
+  <thead><tr><th>E-mail</th><th>Français</th><th>Anglais</th></tr></thead>
+  <tbody>{{range $d.Rows}}<tr><td class="strong">{{.Label}}</td>
+  {{range .Langs}}<td data-label="{{if eq .Lang "en"}}Anglais{{else}}Français{{end}}"><a href="{{.URL}}">{{print .Subject}}</a><span class="sub">{{if .Own}}Texte modifié{{else}}Texte de Cairn{{end}}</span></td>{{end}}</tr>{{end}}</tbody>
+</table></div></section>
+{{end}}

@@ -102,10 +102,10 @@
 </section>
 
 {{if and $write $d.CanSeal}}
-<section class="card form-card">
+<section class="card form-card" id="emails">
   <header class="card-head"><h2>E-mails aux clients</h2>{{if $d.Set.Mail}}<span class="badge badge-ok">Activés</span>{{else}}<span class="badge badge-muted">Désactivés</span>{{end}}</header>
   {{with $d.MailError}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
-  <p class="muted">Pour les invitations, les mots de passe oubliés, et les notifications des clients qui les demandent dans leur compte.</p>
+  <p class="muted">Pour les invitations, les mots de passe oubliés, et les notifications des clients qui les demandent dans leur compte. <a href="/systeme/espace-client/emails">Changer les textes</a></p>
   <form class="form" method="post" action="/systeme/espace-client/mail" autocomplete="off">
     <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
     <div class="form-grid">

@@ -190,6 +190,11 @@ d'essai n'est pas parti. L'espace client écrit alors dans trois cas :
   toutes les 10 minutes.
 - C'est `cairn portal` qui envoie les notifications : elles attendent s'il est arrêté.
 
+**Changer les textes** : lien « Changer les textes » de la même carte, un texte par e-mail et par langue, avec un aperçu. Des mots entre
+accolades sont remplacés à l'envoi, comme `{nom}` ou `{lien}` ; la page en donne la liste. Cairn refuse un mot inconnu, et un texte où il manque
+un mot obligatoire : un message « mot de passe oublié » sans son lien ne servirait à rien. Texte simple seulement, sans HTML ni image.
+Une [distribution](DISTRIBUTION.md#lespace-client) peut donner ses propres textes de départ.
+
 ## Double authentification
 
 Chaque client peut l'activer dans « Mon compte », avec une application d'authentification. Un code est alors demandé après le mot de passe, et

@@ -113,8 +113,9 @@ func (s *Server) portalInvite(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		if set.Mail != nil {
-			err := set.Mail.Send(ctx, s.PortalBox, cmp.Or(set.Title, s.Brand.Current().Name, tenant.DefaultTitle), c.Email,
-				tenant.InviteLetter(s.lang(), cmp.Or(set.Title, s.Brand.Current().Name, tenant.DefaultTitle), set.PublicURL+"/invitation/"+link, i.ExpiresAt.In(s.Loc).Format("02/01/2006")), s.Now())
+			name := cmp.Or(set.Title, s.Brand.Current().Name, tenant.DefaultTitle)
+			err := set.Mail.Send(ctx, s.PortalBox, name, c.Email, set.With(s.Distribution.Portal()).Letter(tenant.LetterInvite, s.lang(), name,
+				map[string]string{"lien": set.PublicURL + "/invitation/" + link, "fin": i.ExpiresAt.In(s.Loc).Format("02/01/2006")}), s.Now())
 			if err == nil {
 				return &flash{Tone: "ok", Title: "Invitation envoyée au client par e-mail. Voici le même lien, si le message n'arrive pas :", Secret: set.PublicURL + "/invitation/" + link,
 					Lines: []string{"Il ne sera plus affiché. Il sert une fois et expire dans 7 jours."}}, nil

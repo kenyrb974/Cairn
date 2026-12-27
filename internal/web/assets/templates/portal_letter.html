@@ -1,0 +1,24 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="card form-card">
+  <header class="card-head"><h2>{{if eq $d.Lang "en"}}En anglais{{else}}En français{{end}}</h2>{{if $d.Own}}<span class="badge badge-info">Texte modifié</span>{{end}}</header>
+  {{template "formError" $d.Error}}
+  <form class="form" method="post">
+    <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
+    <label class="field"><span class="field-label">Objet</span><input name="subject" value="{{print $d.Text.Subject}}" maxlength="150" required></label>
+    <label class="field"><span class="field-label">Message, en texte simple</span><textarea name="text" rows="14" maxlength="5000" required>{{print $d.Text.Text}}</textarea></label>
+    <div class="toolbar"><button class="btn" type="submit">Enregistrer</button><button class="btn btn-ghost" type="submit" name="do" value="preview">Voir l'aperçu</button>{{if $d.Own}}<button class="btn btn-ghost" type="submit" name="do" value="reset" formnovalidate>Remettre le texte de départ</button>{{end}}</div>
+  </form>
+</section>
+
+<section class="card form-card">
+  <header class="card-head"><h2>Mots remplacés à l'envoi</h2></header>
+  {{range $d.Kind.Vars}}<p><code>{{print .Mark}}</code> <span>{{.Help}}</span>{{if .Needed}} <span class="badge badge-info">Obligatoire</span>{{end}}</p>{{end}}
+</section>
+
+{{with $d.Preview}}<section class="card form-card" id="apercu">
+  <header class="card-head"><h2>Aperçu, avec des exemples</h2></header>
+  <p><strong>{{print .Subject}}</strong></p>
+  <pre class="code-block code-wrap" tabindex="0">{{print .Text}}</pre>
+</section>{{end}}
+{{end}}

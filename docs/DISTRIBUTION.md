@@ -93,6 +93,10 @@ Un administrateur peut les changer dans **Configuration › Menu** ; son choix r
 des clients. Chacun est remplacé à part par ce qui est choisi dans **Réglages > Espace client**. Enregistrer cette page sans les changer
 garde ceux de la distribution. Un Cairn plus ancien refuse le champ `portal`.
 
+`letters` : tes textes pour les [e-mails aux clients](PORTAL.md#e-mails), chacun avec `kind`, `lang` (`fr` ou `en`), `subject` et `text`.
+`kind` : `invite`, `reset`, `external`, `news` ou `signin`. Le plus simple est de les écrire dans la console, puis de télécharger la distribution
+depuis **Configuration > Apparence** : elle les contient.
+
 La console et l'espace client lisent tous les deux la distribution : donne `CAIRN_DISTRIBUTION` aux deux.
 
 ## Extensions livrées

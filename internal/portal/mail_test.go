@@ -199,7 +199,7 @@ func TestNewsByMail(t *testing.T) {
 }
 
 func TestLettersHoldTheirLines(t *testing.T) {
-	l := tenant.NewsLetter("fr", "Chez\nMoi", "https://p", "https://c", []string{"a\nhttps://evil.example"})
+	l := tenant.Settings{}.Letter(tenant.LetterNews, "fr", "Chez\nMoi", map[string]string{"lien": "https://p", "compte": "https://c"}, "a\nhttps://evil.example")
 	if strings.Contains(l.Subject, "\n") || strings.Contains(l.Text, "\nhttps://evil.example") {
 		t.Errorf("%q", l)
 	}
