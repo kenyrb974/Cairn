@@ -30,16 +30,24 @@ un défaut du programme, ou quelqu'un qui aurait volé son mot de passe, pourrai
 2. Lance le script, en administrateur de la base :
 
    ```sh
-   CAIRN_RESTORE_MONGO_PASSWORD=... mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-console.js
+   read -rsp 'Nouveau mot de passe de cairn_restore : ' CAIRN_RESTORE_MONGO_PASSWORD; export CAIRN_RESTORE_MONGO_PASSWORD
+   mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-console.js
+   unset CAIRN_RESTORE_MONGO_PASSWORD
    ```
+
+   Tapé ainsi, dans bash, le mot de passe ne reste pas dans l'historique du terminal. Ne l'écris pas dans la commande.
 
    Avec Docker Compose :
 
    ```sh
    docker compose -f deploy/compose.yaml up -d
-   docker compose -f deploy/compose.yaml exec -e CAIRN_RESTORE_MONGO_PASSWORD=... mongo \
+   read -rsp 'Nouveau mot de passe de cairn_restore : ' CAIRN_RESTORE_MONGO_PASSWORD; export CAIRN_RESTORE_MONGO_PASSWORD
+   docker compose -f deploy/compose.yaml exec -e CAIRN_RESTORE_MONGO_PASSWORD mongo \
      sh -c 'mongosh "mongodb://root:$MONGO_INITDB_ROOT_PASSWORD@localhost/admin" /mongo-console.js'
+   unset CAIRN_RESTORE_MONGO_PASSWORD
    ```
+
+   `-e NOM` sans valeur, pour que le mot de passe n'apparaisse pas dans la liste des processus.
 
 3. Redémarre Cairn. Le bas de la page **Historique des actions** dit alors « MongoDB refuse au compte de Cairn d'en changer une ligne ».
 
@@ -49,7 +57,9 @@ Il garde tous ses droits sur les autres. Une autre base que `cairn` se donne ave
 **Restaurer** remplace toute la base, donc demande un autre compte, que le script crée : `cairn_restore`. Garde son mot de passe hors du serveur de Cairn, avec celui des sauvegardes.
 
 ```sh
-CAIRN_MONGO_URI='mongodb://cairn_restore:...@127.0.0.1:27017/cairn?authSource=cairn' cairn selfbackup restore fichier.cairnbak
+read -rsp 'Adresse avec cairn_restore : ' CAIRN_MONGO_URI; export CAIRN_MONGO_URI   # mongodb://cairn_restore:...@127.0.0.1:27017/cairn?authSource=cairn
+cairn selfbackup restore fichier.cairnbak
+unset CAIRN_MONGO_URI
 ```
 
 Avec le compte habituel, la restauration s'arrête avant de toucher à quoi que ce soit et le dit. Les sauvegardes et les essais de restauration marchent sans changement.

@@ -27,9 +27,9 @@ const (
 	jobsPath  = "/operations"
 	jobsShown = 100
 	jobImport = "finance.import"
-	jobBackup = "selfbackup"
+	JobBackup = "selfbackup"
 
-	jobRestoreTest = "selfbackup.test"
+	JobRestoreTest = "selfbackup.test"
 
 	poolCopy = "copy" // whole servers, on the disks and the network of the panels
 )
@@ -65,8 +65,8 @@ func (s *Server) RegisterJobs() {
 		s.registerRuleActions()
 	}
 	if s.SelfBackup != nil {
-		s.Jobs.Register(jobs.Kind{Name: jobBackup, Label: "Sauvegarde de Cairn", Perm: store.PermSettings, Pool: jobBackup, Plan: s.planBackup})
-		s.Jobs.Register(jobs.Kind{Name: jobRestoreTest, Label: "Essai de restauration de Cairn", Perm: store.PermSettings, Pool: jobBackup, Plan: s.planRestoreTest})
+		s.Jobs.Register(jobs.Kind{Name: JobBackup, Label: "Sauvegarde de Cairn", Perm: store.PermSettings, Pool: JobBackup, Plan: s.planBackup})
+		s.Jobs.Register(jobs.Kind{Name: JobRestoreTest, Label: "Essai de restauration de Cairn", Perm: store.PermSettings, Pool: JobBackup, Plan: s.planRestoreTest})
 	}
 }
 
@@ -279,7 +279,7 @@ func (s *Server) jobPage(w http.ResponseWriter, r *http.Request) {
 	}
 	nav, title := "ledger", row.Label
 	switch row.Kind {
-	case jobBackup:
+	case JobBackup:
 		nav = "selfbackup"
 	case jobCopy, jobReturn:
 		nav, row.About = "transfers", transferURL(row.Subject)

@@ -5,7 +5,8 @@
 // Run this again when a new version asks for it: it may have new collections.
 //
 // Run it as a MongoDB administrator (docs/MONGODB.md):
-//   CAIRN_RESTORE_MONGO_PASSWORD=... mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-console.js
+//   read -rs CAIRN_RESTORE_MONGO_PASSWORD; export CAIRN_RESTORE_MONGO_PASSWORD   # not in the history of the shell
+//   mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-console.js
 // Restoring a backup replaces everything, these two included: it needs the
 // other user made here, "cairn_restore", whose password stays off this server.
 const name = process.env.CAIRN_MONGO_DATABASE || "cairn";
