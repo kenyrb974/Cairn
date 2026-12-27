@@ -7,9 +7,11 @@ dans un plan. C'est le même programme que la console, lancé autrement.
 ## Ce qu'il fait, et ne fait pas
 
 - **Entre deux conteneurs** des réseaux surveillés : fermé, sauf les liens du plan (de tel conteneur, vers tel conteneur, sur tel port).
+- **Vers un port publié sur une adresse privée du node** (`172.18.0.1`, `10.0.0.5`…), comme on le fait pour un serveur caché derrière un proxy : fermé aussi,
+  sauf les liens du plan. Le même lien ouvre les deux chemins.
 - **Vers la machine elle-même** : les ports donnés par `-protect` (SSH, le démon du panel…) sont fermés aux conteneurs. Les autres ne changent pas.
 - **Rien d'autre ne change** : les joueurs arrivent par les ports publiés, les serveurs sortent sur Internet, et un serveur joint toujours un autre par
-  son adresse publique, comme n'importe qui sur Internet.
+  son adresse publique, comme n'importe qui sur Internet. Un port publié sur toutes les adresses (`0.0.0.0`) compte comme public.
 - Il commence par **observer** : il note ce qu'il fermerait, sans rien fermer. Bloquer demande l'option `-enforce`, posée sur la machine.
 - Il ne vérifie pas à qui sont les conteneurs : celui qui écrit le plan en répond. Quand le plan vient de la console, c'est elle qui vérifie.
 
@@ -27,7 +29,7 @@ Les règles sont dans une table nftables à part, `cairn_netguard`. Celles de Do
 
 ## Installation
 
-Il faut Linux avec systemd 247, nftables 0.9.7 (Debian 11, Ubuntu 22.04) ou plus récents, et Docker. En root, sur le node :
+Il faut Linux avec systemd 247, nftables 1.0.2 (Ubuntu 22.04, Debian 12) ou plus récents, et Docker. En root, sur le node :
 
 ```sh
 apt install nftables
@@ -121,6 +123,8 @@ Les liens ont une durée de vie exprès : sans personne pour suivre les adresses
 - Une adresse rendue par un conteneur et reprise par un autre dans la même seconde garde ses liens le temps de la lecture suivante.
 - Un conteneur qui a `CAP_NET_RAW` ou `CAP_NET_ADMIN` peut se faire passer pour un autre. Wings retire le premier et ne donne pas le second.
 - Seuls les réseaux Docker de type `bridge` se surveillent, pas `macvlan` ni `ipvlan`.
+- Un port privé d'un conteneur qui vient de démarrer se ferme une ou deux secondes après, le temps de le lire. L'adresse privée d'une **autre** machine n'est pas
+  surveillée : un serveur caché y reste joignable depuis ce node, si le réseau entre les machines le permet.
 - Un lien va d'un conteneur à l'autre sur le même node. Entre deux nodes, ou deux hébergeurs, passe par les adresses publiques.
 - Un lien retiré dans la console se ferme sur le node en une minute au plus, mais une connexion déjà ouverte n'est refusée qu'à son prochain paquet.
 
