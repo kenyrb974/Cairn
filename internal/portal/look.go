@@ -22,8 +22,16 @@ const (
 
 // look is what a page needs to be dressed.
 type look struct {
-	Mode     string // one of branding.Modes
-	ThemeURL string // "" when cairn.css is enough
+	Mode     string   // one of branding.Modes
+	ThemeURL string   // "" when cairn.css is enough
+	App      *appHead // nil when the portal is not offered as an application
+}
+
+// allow lets the pages run the scripts of the application, and only those.
+func (l look) allow(w http.ResponseWriter) {
+	if l.App != nil {
+		w.Header().Set("Content-Security-Policy", policy+"; script-src 'self'; worker-src 'self'; manifest-src 'self'")
+	}
 }
 
 func (s *Server) look(r *http.Request, set tenant.Settings) look {
@@ -32,6 +40,7 @@ func (s *Server) look(r *http.Request, set tenant.Settings) look {
 		mode = c.Value
 	}
 	theme, l := branding.ThemeOf(set.Theme, set.Themes...), look{Mode: mode}
+	l.App = s.appHead(set, theme, mode)
 	if mode != branding.ModeAuto || theme.ID != branding.Themes[0].ID {
 		// The mark makes browsers take the new sheet after a change.
 		l.ThemeURL = themePrefix + theme.ID + "/" + mode + "?v=" + tenant.Hash(s.Version + theme.CSS(mode, s.Brand.Current().Color))[:12]

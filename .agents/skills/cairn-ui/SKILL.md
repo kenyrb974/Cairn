@@ -62,7 +62,7 @@ Gabarit à part : `internal/web/assets/public/status.html`, sans menu ni compte.
 
 ## Espace client
 
-Pages dans `internal/portal/pages.go` et `internal/portal/templates`, anglais dans `internal/portal/english.go`. Même feuille de style, aucun script.
+Pages dans `internal/portal/pages.go` et `internal/portal/templates`, anglais dans `internal/portal/english.go`. Même feuille de style, aucun script hors de ceux de l'application mobile (`internal/portal/app`, D109).
 Ce que Cairn ne mesure pas est annoncé comme tel, jamais simulé. Règles d'affichage : `docs/PORTAL.md`.
 
 ## Vérifier
