@@ -34,6 +34,7 @@ func (s *Server) automationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+automationsPath+"/regles/{id}", s.writer(p, s.automationForm))
 	mux.HandleFunc("POST "+automationsPath+"/regles/{id}", s.writer(p, s.automationSave))
 	mux.HandleFunc("POST "+automationsPath+"/regles/{id}/mode", s.writer(p, s.automationMode))
+	mux.HandleFunc("POST "+automationsPath+"/suites/{id}/arreter", s.writer(p, s.flowStop))
 	mux.HandleFunc("POST "+automationsPath+"/regles/{id}/retirer", s.writer(p, s.automationRemove))
 }
 
@@ -60,7 +61,8 @@ type automationRow struct {
 	Any         bool
 	Channels    []string // empty: all of them
 	Runbook     string   // its title
-	RunbookGone bool     // it was deleted
+	Then, Else  []stepRow
+	RunbookGone bool // it was deleted
 	Label, Tone string
 	Mode        automate.Mode
 	Last        time.Time
@@ -85,6 +87,7 @@ type automationsData struct {
 	Groups   []triggerGroup
 	Models   []automate.Model
 	Runs     []runRow
+	Flows    []flowRow
 	Channels bool // at least one alert channel works
 	Measured bool
 	Reads    bool
@@ -239,8 +242,14 @@ func (s *Server) automations(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	name := func(ref string) string { return ref }
-	if inv, _, err := s.loadInventory(r.Context()); err == nil {
+	inv, _, err := s.loadInventory(r.Context())
+	if err == nil {
 		name = automate.Names(inv)
+	}
+	works, err := s.extensionWorks(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	books, err := s.runbookTitles(r)
 	if err != nil {
@@ -254,7 +263,7 @@ func (s *Server) automations(w http.ResponseWriter, r *http.Request) {
 		}
 		t, _ := automate.TriggerByID(x.Trigger)
 		l := modeLabels[x.Mode]
-		row := automationRow{ID: x.ID, Name: x.Name, When: t.Label, Conditions: conditions(x, t, name), Conds: condTexts(x), Any: x.Any, Channels: x.Channels,
+		row := automationRow{ID: x.ID, Name: x.Name, When: t.Label, Conditions: conditions(x, t, name), Conds: condTexts(x), Any: x.Any, Then: s.stepRows(x.Then, "", inv, works), Else: s.stepRows(x.Else, "", inv, works), Channels: x.Channels,
 			Label: l[0], Tone: l[1], Mode: x.Mode, Version: x.Version}
 		if x.Runbook != "" && books != nil {
 			row.Runbook = books[x.Runbook]
@@ -274,6 +283,10 @@ func (s *Server) automations(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if d.Flows, err = s.flowRows(r.Context(), v, "", 10); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	s.render(w, r, http.StatusOK, "automations", s.automationsView(r, "Automatisations", d))
 }
 
@@ -287,7 +300,12 @@ func (s *Server) automationHistory(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	d := automationsData{Runs: runs}
+	flows, err := s.flowRows(r.Context(), viewerOf(r), id, 100)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	d := automationsData{Runs: runs, Flows: flows}
 	if id != "" && len(runs) > 0 {
 		d.Filter = runs[0].RuleName
 	}
@@ -330,6 +348,11 @@ type automationFormData struct {
 	Error      string
 	Preview    *automate.Preview
 	Sample     string
+	Branches   []branchForm
+	Plans      []planRow
+	Mark       string // of the steps just tried
+	MustTry    bool   // refused until its trial is seen
+	Admin      bool
 }
 
 type condChoice struct {
@@ -487,6 +510,11 @@ func (s *Server) renderAutomation(w http.ResponseWriter, r *http.Request, status
 			d.Runbooks = append(d.Runbooks, option{Value: id, Label: books[id], Selected: id == x.Runbook})
 		}
 	}
+	if d.Branches, err = s.branches(r, x, d.Trigger); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	d.Admin = viewerOf(r).CanWrite(store.PermSettings)
 	// Alerts that Cairn sends by itself for the same thing.
 	d.Own = d.Trigger.ID == "source_down" || d.Trigger.Severity
 	d.Measured = d.Trigger.Metric != ""
@@ -556,6 +584,10 @@ func (s *Server) automationSave(w http.ResponseWriter, r *http.Request) {
 			orphan = true
 		}
 	}
+	var thenChanged, elseChanged bool
+	x.Then, thenChanged = postedSteps(r, "then")
+	x.Else, elseChanged = postedSteps(r, "else")
+	x.Pause, x.PerDay = num("pause"), num("per_day")
 	d := automationFormData{Trigger: t, Threshold: v("threshold")}
 	refuse := func(msg string) {
 		d.Rule, d.Error = x, msg
@@ -591,6 +623,11 @@ func (s *Server) automationSave(w http.ResponseWriter, r *http.Request) {
 		s.renderAutomation(w, r, http.StatusOK, d)
 		return
 	}
+	if thenChanged || elseChanged {
+		d.Rule = x
+		s.renderAutomation(w, r, http.StatusOK, d)
+		return
+	}
 	if orphan {
 		refuse("Choisis la condition qui va avec la valeur écrite, ou efface la valeur.")
 		return
@@ -611,14 +648,24 @@ func (s *Server) automationSave(w http.ResponseWriter, r *http.Request) {
 		refuse(automate.ErrCond.Error())
 		return
 	}
-	if v("try") != "" {
+	if msg, err := s.refuseSteps(r, x); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if msg != "" {
+		refuse(msg)
+		return
+	}
+	mark := stepsMark(x)
+	x.Tried = v("tried") == mark
+	d.MustTry = v("try") == "" && x.Mode == automate.On && x.Auto() && !x.Tried
+	if v("try") != "" || d.MustTry {
 		history, _ := s.Store.(store.InventoryHistory)
 		p, err := s.Automations.Preview(r.Context(), x, history, func(old, now *core.Inventory) []protocol.Event { return extension.Diff(old, now) })
 		if err != nil {
 			s.fail(w, r, err)
 			return
 		}
-		d.Rule, d.Preview = x, &p
+		d.Rule, d.Preview, d.Plans, d.Mark = x, &p, s.planRows(r.Context(), p.Plans), mark
 		s.renderAutomation(w, r, http.StatusOK, d)
 		return
 	}
@@ -682,6 +729,30 @@ func (s *Server) automationMode(w http.ResponseWriter, r *http.Request) {
 	act, done, mode := "automation.pause", "Automatisation en pause : elle ne regarde plus rien.", automate.Off
 	if r.PostFormValue("on") != "" {
 		act, done, mode = "automation.resume", "Automatisation active.", automate.On
+	}
+	if mode == automate.On {
+		st, ok := s.automationStore(w, r)
+		if !ok {
+			return
+		}
+		x, _, err := s.automationOf(r, st)
+		if err != nil {
+			s.automationMissing(w, r, err)
+			return
+		}
+		msg, err := s.refuseSteps(r, x)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if msg == "" && x.Auto() && !x.Tried {
+			msg = "Regarde d'abord ce qu'elle ferait : choisis « Active » ici, puis enregistre."
+		}
+		if msg != "" {
+			s.notify(r, &flash{Tone: "warn", Title: msg})
+			http.Redirect(w, r, automationsPath+"/regles/"+x.ID, http.StatusSeeOther)
+			return
+		}
 	}
 	s.automationChange(w, r, act, done, func(ctx context.Context, st automate.Store, x automate.Rule, actor string) error {
 		x.Mode, x.Version, x.UpdatedAt, x.UpdatedBy = mode, formVersion(r), s.Now().UTC(), actor

@@ -1,11 +1,11 @@
 {{define "proposalNote"}}{{/* on the page of an action that an extension proposed */}}
 <section class="card">
-  <header class="card-head"><h2>Demande d'une extension</h2><a class="muted small" href="/demandes">Voir les demandes</a></header>
+  <header class="card-head"><h2>{{if .Rule}}Demande d'une automatisation{{else}}Demande d'une extension{{end}}</h2><a class="muted small" href="/demandes">Voir les demandes</a></header>
   <dl class="facts facts-wide">
-    <div><dt>Extension</dt><dd>{{print .From}}</dd></div>
+    <div><dt>{{if .Rule}}Automatisation{{else}}Extension{{end}}</dt><dd>{{print .From}}</dd></div>
     {{with .Client}}<div><dt>Demandé par le client</dt><dd class="mono">{{print .}}</dd></div>{{end}}
     <div><dt>Demandée</dt><dd>{{datetime .CreatedAt}}</dd></div>
-    <div><dt>Motif donné par l'extension</dt><dd>{{print .Reason}}</dd></div>
+    <div><dt>Motif</dt><dd>{{print .Reason}}</dd></div>
   </dl>
 </section>
 {{end}}

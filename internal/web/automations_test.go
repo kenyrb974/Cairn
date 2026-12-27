@@ -231,6 +231,9 @@ func demoAutomations(t testing.TB, s *Server, st *memory.Store) {
 		{ID: "ram", Name: "RAM trop haute", Trigger: "machine_memory", Threshold: 90, Minutes: 10, Mode: automate.On, Resolved: true, Repeat: 6, Note: "Regarder quel serveur a grossi, puis en déplacer un."},
 		{ID: "copie", Name: "Sauvegarde ratée", Trigger: protocol.EventBackupFailed, Mode: automate.On},
 		{ID: "place", Name: "Bientôt plus de place à vendre", Trigger: "sold_memory", Threshold: 85, Mode: automate.Observe, From: "09:00", To: "19:00", Days: []int{1, 2, 3, 4, 5}},
+		{ID: "gel", Name: "Serveur bloqué", Trigger: "server_cpu", Threshold: 95, Minutes: 15, Mode: automate.Observe, Conds: []automate.Cond{{Kind: "hours", Value: "22:00-07:00"}},
+			Then: []automate.Step{{Do: automate.DoRestart}, {Do: automate.DoWait, Minutes: 10}, {Do: automate.DoCheck}, {Do: automate.DoMessage, Text: "Le redémarrage n'a pas suffi : regarde les logs."}},
+			Else: []automate.Step{{Do: automate.DoMessage, Text: "En journée, l'équipe s'en occupe."}}},
 	} {
 		r.UpdatedAt, r.UpdatedBy = now, "demo"
 		if err := r.Check(); err != nil {
@@ -249,6 +252,11 @@ func demoAutomations(t testing.TB, s *Server, st *memory.Store) {
 		if err := st.SaveAutomationRun(ctx, r); err != nil {
 			t.Fatal(err)
 		}
+	}
+	at, end := now.Add(-3*time.Hour), now.Add(-3*time.Hour+4*time.Minute)
+	if err := st.SaveAutomationFlow(ctx, automate.Flow{ID: "demo-suite", Rule: "gel", RuleName: "Serveur bloqué", Trigger: "server_cpu", At: at, Line: "alice-smp : processeur 99 % (seuil 95 %)", State: automate.FlowDone, Note: "le problème n'est plus là", EndedAt: &end,
+		Steps: []automate.FlowStep{{Step: automate.Step{Do: automate.DoRestart}, State: automate.StepDone, Name: "alice-smp", Asked: true, At: &at, End: &end}, {Step: automate.Step{Do: automate.DoWait, Minutes: 10}, State: automate.StepDone, At: &at, End: &end}, {Step: automate.Step{Do: automate.DoCheck}}}}); err != nil {
+		t.Fatal(err)
 	}
 	go s.Automations.Run(ctx)
 }
