@@ -1,6 +1,7 @@
 package tenant
 
 import (
+	"slices"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/metrics"
@@ -24,11 +25,22 @@ type Usage struct {
 	DiskUsed    int64    `bson:"disk_used,omitempty"`
 	DiskTotal   int64    `bson:"disk_total,omitempty"`
 
+	// Players are nil unless the hoster counts them and shows it.
+	Players    *float64 `bson:"players,omitempty"`
+	PlayersMax int      `bson:"players_max,omitempty"`
+
 	// Server is a hash of the one measured: curves of another are never
 	// kept from one round to the next.
 	Server    string       `bson:"server,omitempty"`
 	Curves    []UsageCurve `bson:"curves"` // one for each of UsagePeriods
 	ExpiresAt time.Time    `bson:"expires_at"`
+}
+
+// CountsPlayers is true when they were counted now, or over a period.
+func (u Usage) CountsPlayers() bool {
+	return u.Players != nil || slices.ContainsFunc(u.Curves, func(c UsageCurve) bool {
+		return slices.ContainsFunc(c.Points, func(p metrics.Point) bool { return p.Players != nil })
+	})
 }
 
 // UsageCurve is a stretch of time, without a point where nothing was measured.

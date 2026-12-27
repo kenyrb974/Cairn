@@ -3,7 +3,9 @@ package portal
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -124,8 +126,8 @@ func (s *Server) api() http.Handler {
 	mux.Handle("GET /api/v1/statistics", s.token(tenant.SecStatistics, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
 		st := statsOf(c.view.Services, s.Now())
 		missing := unmeasured
-		if len(s.usageOf(r.Context(), c.access.Customer, c.view)) > 0 {
-			missing = []string{"players"} // the rest is on /services/{id}/usage
+		if usage := s.usageOf(r.Context(), c.access.Customer, c.view); len(usage) > 0 {
+			missing = withoutCount(slices.Collect(maps.Values(usage))...) // the rest is on /services/{id}/usage
 		}
 		reply(w, c, apiStats{st.Total, st.Active, st.NextDue, st.Backups, st.BackupBytes}, missing...)
 	}))

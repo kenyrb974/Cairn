@@ -164,6 +164,12 @@ func (s *Server) funcs(lang string) template.FuncMap {
 			}
 			return fmt.Sprintf("%.0f %%", *v)
 		},
+		"count": func(v *float64) string {
+			if v == nil {
+				return "—"
+			}
+			return fmt.Sprintf("%.0f", *v)
+		},
 		"extChart":  webkit.Chart,
 		"chartRows": webkit.ChartRows,
 		"percent":   func(done, total int) int { return done * 100 / max(total, 1) },

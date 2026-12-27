@@ -27,7 +27,7 @@
   <header class="card-head"><h2>{{.Title}}</h2>{{if gt .Total (len .Rows)}}<span class="muted small">Les {{len .Rows}} plus chargés sur {{.Total}}</span>{{else}}<span class="muted small">Les plus chargés d'abord</span>{{end}}</header>
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Nom</th>{{if not .Storage}}<th>Processeur</th><th>Mémoire</th>{{end}}<th>Disque</th>{{if not .Storage}}<th class="num">Reçu</th><th class="num">Envoyé</th>{{end}}{{if .Heat}}<th class="num">Température</th>{{end}}</tr></thead>
+    <thead><tr><th>Nom</th>{{if not .Storage}}<th>Processeur</th><th>Mémoire</th>{{end}}<th>Disque</th>{{if not .Storage}}<th class="num">Reçu</th><th class="num">Envoyé</th>{{end}}{{if .Heat}}<th class="num">Température</th>{{end}}{{if .Players}}<th class="num">Joueurs</th>{{end}}</tr></thead>
     <tbody>
     {{range .Rows}}
     <tr>
@@ -36,6 +36,7 @@
       <td>{{template "usage" .DiskGauge}}</td>
       {{if not $g.Storage}}<td class="num nowrap">{{if .NetIn}}{{byteRate .NetIn}}{{else}}—{{end}}</td><td class="num nowrap">{{if .NetOut}}{{byteRate .NetOut}}{{else}}—{{end}}</td>{{end}}
       {{if $g.Heat}}<td class="num nowrap">{{if .CPUTemp}}{{celsius .CPUTemp}}{{else if .DiskTemp}}{{celsius .DiskTemp}}{{else}}—{{end}}</td>{{end}}
+      {{if $g.Players}}<td class="num nowrap">{{count .Players}}{{if and .Players .PlayersMax}} / {{.PlayersMax}}{{end}}</td>{{end}}
     </tr>
     {{end}}
     </tbody>
@@ -46,5 +47,17 @@
 <p class="hint">Mesures données par Proxmox VE, tes panels, tes extensions et les agents. Un tiret veut dire que ce chiffre n'est pas donné, comme le disque d'une VM, ou qu'aucune limite n'est réglée. Le disque d'un hôte est celui de son système ; les autres sont dans « Stockages ».</p>
 {{else}}
 <div class="card empty">{{icon "chart"}}<p>Aucune mesure pour l'instant.</p><p class="muted small">Cairn mesure toutes les 5 minutes les machines Proxmox VE, et les serveurs des panels qui ont une clé client, tant que cairn web tourne. Pour une autre machine, installe un agent. Les premières mesures apparaissent quelques minutes après son démarrage.</p></div>
+{{end}}
+{{with $d.Online}}
+<section class="card" id="joueurs">
+  <header class="card-head"><h2>Joueurs connectés</h2></header>
+  <form class="form" method="post" action="/systeme/reglages/joueurs">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <input type="hidden" name="version" value="{{$d.OnlineVersion}}">
+    <label class="check"><input type="checkbox" name="count" value="1" {{if .Count}}checked{{end}}><span>Compter les joueurs des serveurs de jeux<span class="sub">Toutes les 5 minutes, Cairn demande leur nombre aux serveurs de tes panels, comme une liste de serveurs. Il ne garde aucun nom. Minecraft, FiveM, RedM et les jeux Steam qui y répondent.</span></span></label>
+    <label class="check"><input type="checkbox" name="show" value="1" {{if .Show}}checked{{end}}><span>Montrer ce nombre aux clients<span class="sub">Dans leur espace, pour leurs propres serveurs.</span></span></label>
+    <div><button class="btn" type="submit">Enregistrer</button></div>
+  </form>
+</section>
 {{end}}
 {{end}}

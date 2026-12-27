@@ -32,6 +32,17 @@ func lastCurve(before []tenant.Usage, u tenant.Usage, p tenant.UsagePeriod, star
 	return c
 }
 
+// withoutPlayers takes out what the hoster does not show.
+func withoutPlayers(c tenant.UsageCurve, hide bool) tenant.UsageCurve {
+	if hide {
+		c.Points = slices.Clone(c.Points)
+		for i := range c.Points {
+			c.Points[i].Players = nil
+		}
+	}
+	return c
+}
+
 func (s *Server) publishUsage(ctx context.Context) error {
 	ts, ok := s.portalStore()
 	ms, measured := s.Store.(metrics.Store)
@@ -63,6 +74,8 @@ func (s *Server) publishUsage(ctx context.Context) error {
 	for _, sv := range inv.Services {
 		born[tenant.ID(sv.Ref.String())] = sv.CreatedAt
 	}
+	players := s.countsPlayers()
+	show := players.Count && players.Show
 	ix := tenant.NewIndex(inv, nil, nil)
 	for _, c := range customers {
 		view, err := ix.View(tenant.Access{Customer: c, Rights: tenant.OwnerRights()}, now)
@@ -84,10 +97,13 @@ func (s *Server) publishUsage(ctx context.Context) error {
 			}
 			u := tenant.Usage{Customer: c, Server: tenant.Hash(server), Service: sv.ID, At: x.At, CPU: x.CPU, Memory: x.Memory, Disk: x.Disk,
 				MemoryUsed: x.MemoryUsed, MemoryTotal: x.MemoryTotal, DiskUsed: x.DiskUsed, DiskTotal: x.DiskTotal, ExpiresAt: x.At.Add(tenant.UsageTTL)}
+			if show {
+				u.Players, u.PlayersMax = x.Players, x.PlayersMax
+			}
 			for _, p := range tenant.UsagePeriods {
 				start := p.Start(now)
 				if c := lastCurve(before, u, p, start, now); c != nil {
-					u.Curves = append(u.Curves, *c)
+					u.Curves = append(u.Curves, withoutPlayers(*c, !show))
 					continue
 				}
 				points, err := ms.UsageHistory(ctx, server, start, p.Hourly)
@@ -96,7 +112,7 @@ func (s *Server) publishUsage(ctx context.Context) error {
 				}
 				// The server may have been someone else's before this service.
 				points = slices.DeleteFunc(points, func(x metrics.Point) bool { return x.At.Before(born[sv.ID]) })
-				u.Curves = append(u.Curves, tenant.UsageCurve{Period: p.Key, Start: start, Points: metrics.Reduce(points, start, p.Slice), Made: now})
+				u.Curves = append(u.Curves, withoutPlayers(tenant.UsageCurve{Period: p.Key, Start: start, Points: metrics.Reduce(points, start, p.Slice), Made: now}, !show))
 			}
 			if err := ts.SaveClientUsage(ctx, u); err != nil {
 				return err
