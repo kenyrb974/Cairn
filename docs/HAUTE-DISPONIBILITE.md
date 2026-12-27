@@ -10,7 +10,7 @@ C'est utile seulement si la base survit aussi à la perte d'une machine. Avec un
 1. **MongoDB en « replica set »** sur trois machines (ou deux et un arbitre léger). Mets toutes les adresses dans `CAIRN_MONGO_URI` :
    `mongodb://cairn:...@m1:27017,m2:27017,m3:27017/cairn?replicaSet=rs&authSource=cairn&w=majority`
    Garde `w=majority` : sans lui, une écriture toute récente peut disparaître au changement de machine.
-2. **La même clé de chiffrement** sur les deux Cairn : la même variable `CAIRN_KEY`, ou le même fichier `cairn.key`. Sinon le second ne peut pas ouvrir les jetons enregistrés.
+2. **La même clé de chiffrement** sur les deux Cairn : la même variable `CAIRN_SECRET_KEY`, ou le même fichier `cairn.key`. Sinon le second ne peut pas ouvrir les jetons enregistrés.
    `CAIRN_PORTAL_KEY` est aussi la même partout.
 3. **Les mêmes fichiers** `cairn.json` et `finance.json`, le même dossier d'extensions, et la même version de Cairn.
 4. **Un dossier de sauvegardes propre à chaque machine.** Deux Cairn dans le même dossier supprimeraient chacun les fichiers de l'autre. Celui qui prend le relais commence avec un dossier vide.
