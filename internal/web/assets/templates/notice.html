@@ -30,7 +30,7 @@
       {{if eq $n.Kind "maintenance"}}<label class="field"><span class="field-label">Nouvelle fin (vide : inchangée)</span><input type="datetime-local" name="ends"></label>{{end}}
       {{if ne $n.Kind "incident"}}<label class="check"><input type="checkbox" name="close" value="1"><span>{{if eq $n.Kind "maintenance"}}Terminer ou annuler la maintenance{{else}}Retirer l'annonce{{end}}</span></label>{{end}}
       {{if $d.Alerts}}<label class="check"><input type="checkbox" name="alert" value="1" checked><span>Prévenir l'équipe<span class="sub">Sur les canaux d'alerte. Tes clients ne reçoivent rien.</span></span></label>{{end}}
-      <div class="toolbar"><button class="btn" type="submit">Enregistrer</button></div>
+      <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>
     </form>
   </section>
   {{else if $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{$d.Error}}</div></div>

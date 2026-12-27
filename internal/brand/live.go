@@ -59,6 +59,7 @@ const (
 	fileLogoDark = "logo-sombre"
 	fileIcon     = "icone"
 	fileCSS      = "couleurs.css"
+	fileFonts    = "polices.css"
 )
 
 func newView(b Brand) *view {
@@ -78,6 +79,14 @@ func newView(b Brand) *view {
 	}
 	if b.Color != "" {
 		add(fileCSS, "text/css; charset=utf-8", []byte(stylesheet(b.Color)))
+	}
+	if !b.Fonts.empty() {
+		for _, x := range b.Fonts.families() {
+			for i, f := range x.fonts {
+				add(fontFile(x.name, i), "font/woff2", f.Data)
+			}
+		}
+		add(fileFonts, "text/css; charset=utf-8", []byte(b.Fonts.stylesheet(func(name string) string { return v.urls[name] })))
 	}
 	return v
 }
@@ -147,8 +156,10 @@ func (l *Live) Funcs() template.FuncMap {
 			if u := v.urls[fileIcon]; u != "" {
 				icon = `<link rel="icon" href="` + u + `" type="` + v.files[fileIcon].mime + `">`
 			}
-			if u := v.urls[fileCSS]; u != "" {
-				icon = `<link rel="stylesheet" href="` + u + `">` + "\n" + icon
+			for _, css := range []string{fileCSS, fileFonts} {
+				if u := v.urls[css]; u != "" {
+					icon = `<link rel="stylesheet" href="` + u + `">` + "\n" + icon
+				}
 			}
 			return template.HTML(icon) // fixed names, a hash and a known type
 		},
@@ -176,7 +187,7 @@ func (l *Live) Mark(mode string) template.HTML {
 
 const cairnMark template.HTML = `<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="25" rx="11" ry="4.5"/><ellipse cx="16" cy="16.5" rx="8" ry="3.8"/><ellipse cx="16" cy="9" rx="5" ry="3"/></svg>`
 
-// Handler serves the images and the colours. They are public: the sign-in
+// Handler serves the images, the fonts and the colours. They are public: the sign-in
 // page shows them.
 func (l *Live) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

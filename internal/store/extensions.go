@@ -58,6 +58,9 @@ type Extension struct {
 	// AutoPerHour in an hour. The others, and those above, wait for one.
 	Auto        []string `json:"auto,omitempty" bson:"auto,omitempty"`
 	AutoPerHour int      `json:"auto_per_hour,omitempty" bson:"auto_per_hour,omitempty"`
+	// Networks are the private ranges whose addresses it may show to the
+	// customer of a server.
+	Networks []string `json:"networks,omitempty" bson:"networks,omitempty"`
 
 	Rev int64 `json:"rev" bson:"rev"` // grows at each save, see SaveExtension
 }

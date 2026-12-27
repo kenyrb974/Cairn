@@ -29,6 +29,39 @@ func (p *fakePlace) Snapshot(context.Context, string) (string, error) {
 }
 func (p *fakePlace) RestoreSnapshot(context.Context, string) error { p.calls++; return p.err }
 
+type lockPlace struct {
+	fakePlace
+	locked bool
+}
+
+func (p *lockPlace) SetSnapshotLock(_ context.Context, _ string, locked bool) error {
+	p.calls++
+	p.locked = locked
+	return p.err
+}
+
+func TestLock(t *testing.T) {
+	mem, p := memory.New(), &lockPlace{}
+	r := BackupRunner{Runner: *runner(mem), Server: "pterodactyl:eu:5", Place: p}
+	if err := r.Lock(t.Context(), "elsewhere", true); !errors.Is(err, ErrNoBackup) || p.calls != 0 {
+		t.Errorf("of another server: %v", err)
+	}
+	if err := r.Lock(t.Context(), "here", true); err != nil || !p.locked {
+		t.Errorf("protected: %v", err)
+	}
+	if err := r.Lock(t.Context(), "here", false); err != nil || p.locked {
+		t.Errorf("open: %v", err)
+	}
+	r.Place = &fakePlace{}
+	if err := r.Lock(t.Context(), "here", true); !errors.Is(err, ErrNotCapable) {
+		t.Errorf("a system without locks: %v", err)
+	}
+	ev, _ := mem.ListAudit(t.Context(), store.AuditFilter{})
+	if len(ev) != 4 || ev[0].Action != string(UnlockBackup) || ev[2].Action != string(LockBackup) {
+		t.Errorf("audit: %+v", ev)
+	}
+}
+
 func TestBackups(t *testing.T) {
 	ok := core.PlaceState{Power: "running", Snapshots: 1}
 	refusal := &httpx.StatusError{Code: 400}

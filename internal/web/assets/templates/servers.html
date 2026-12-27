@@ -5,8 +5,8 @@
   <label class="field"><span class="sr-only">État</span><select name="state">{{template "options" $d.States}}</select></label>
   <label class="field"><span class="sr-only">Node</span><select name="node">{{template "options" $d.Nodes}}</select></label>
   <label class="field"><span class="sr-only">Source</span><select name="source">{{template "options" $d.Sources}}</select></label>
-  <button class="btn" type="submit">Filtrer</button>
-  <a class="btn btn-ghost" href="/infra/serveurs">Réinitialiser</a>
+  <button class="btn" type="submit">{{icon "filter"}}Filtrer</button>
+  <a class="btn btn-ghost" href="/infra/serveurs">{{icon "refresh"}}Réinitialiser</a>
 </form>
 <section class="card flush">
   {{template "serverTable" $d.Rows}}

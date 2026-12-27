@@ -12,7 +12,7 @@
     <fieldset class="checks"><legend class="field-label">Proposer cette procédure sur ces anomalies</legend>
       {{range $d.Rules}}<label class="check"><input type="checkbox" name="code" value="{{.Value}}"{{if .Selected}} checked{{end}}><span>{{.Label}}<span class="sub">{{.Value}}</span></span></label>{{end}}
     </fieldset>
-    <div class="toolbar"><button class="btn" type="submit">Enregistrer</button><a class="btn btn-ghost" href="/procedures">Annuler</a></div>
+    <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button><a class="btn btn-ghost" href="/procedures">{{icon "x"}}Annuler</a></div>
   </form>
 </section>
 {{end}}

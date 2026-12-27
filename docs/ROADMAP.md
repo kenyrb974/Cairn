@@ -35,6 +35,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 11 | F3. Continuité | RPO, RTO, tests de restauration | Pour Cairn lui-même (D114). Pour les serveurs des clients : âge maximal seulement, aucun essai de restauration | Testé |
 | 11 bis | F3. Haute disponibilité | Deux Cairn sur une base : relais, sessions partagées, réglages suivis | L'actif et la base principale tués : personne n'est déconnecté, relais en 2 minutes | Testé |
 | 11 ter | F3. Isolation de la base | Compte MongoDB qui ne change ni l'historique ni le livre, contrôle des droits au démarrage ([MONGODB.md](MONGODB.md)) | MongoDB refuse la modification ; sauvegarde, essai et restauration marchent | Testé |
+| 11 quater | F3. Mise à jour assistée | Sauvegarde, remplacement, vérification et retour arrière avec systemd ([MISE-A-JOUR.md](MISE-A-JOUR.md)) | Une version en panne est remplacée seule par l'ancienne, base transformée comprise | Testé |
 
 SBOM, signature et licences des dépendances : publiés avec la v0.1.0. La vérification par `gh attestation verify` n'a pas encore été essayée.
 
@@ -58,6 +59,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P2 | Canaux stable, bêta et développement pour les mises à jour d'une extension : fait, tests automatiques avec un faux GitHub | |
 | P2 | Commandes `cairn` apportées par une extension : fait, essayé avec l'extension d'exemple | |
 | P2 | Plusieurs pages par extension dans l'espace client, avec onglets et liens : fait, essayé avec des données fictives | |
+| P2 | Extensions et clients : prévenir un client, page ouverte à un collaborateur, liens vers l'espace client, bloc de code, test de connexion, ports et adresses privées, plusieurs extensions dans un dépôt GitHub (D135) : fait, tests automatiques seulement | Un vrai téléphone, un vrai dépôt |
 | P2 | Extension comme source de données : fait pour les serveurs, les machines, les sauvegardes et les domaines, essayé avec un faux système | Un vrai système à relier |
 | P2 | Distribution : pages visibles et raccourcis du menu : fait. Connexion externe : elle se règle sur chaque installation, car elle a besoin d'un secret | |
 | P2 | Tâches longues : file, progression, reprise, annulation, historique : fait, utilisé par l'import des paiements et les sauvegardes de Cairn lancées à la main | |
@@ -79,6 +81,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 - Fait : événements des extensions gardés dans la base, repris après un arrêt, mis de côté après quatre échecs et renvoyés à la demande.
 - Fait : opérations longues en parallèle, avec limites, priorités et réservation des serveurs. Deux copies simultanées : tests automatiques seulement, jamais essayé sur de vrais panels.
 - Fait : travaux longs lancés par une extension, avec avancement, arrêt et reprise. Tests automatiques et démonstration ; aucune extension réelle ne s'en sert encore.
+- Fait : lire l'avancement des transferts et les demandes des clients (`transfers:read`, D137). Tests automatiques seulement.
 - Fait : composants de pages (graphiques, tableaux triables avec recherche, onglets, avancement, confirmation). Formulaires d'extensions dans l'espace client, avec un stockage par client (essayés avec des données fictives). Actions permises d'avance avec un nombre par heure, et redémarrage demandé par un client pour son serveur (essayés avec des données fictives).
 - Fait : onglets, et blocs d'une extension sur le tableau de bord, les fiches (serveur, service, client) et l'accueil de l'espace client (D96). Pages essayées avec une extension de démonstration.
 - Fait : fournisseurs de connexion des clients décrits par une extension, OAuth 2 compris (D98). Tests automatiques seulement et faux fournisseur OAuth 2, aucun vrai essayé.

@@ -20,7 +20,7 @@
       {{range $d.Events}}<label class="check"><input type="checkbox" name="event" value="{{.Kind}}" {{if .Checked}}checked{{end}}><span>{{.Label}}</span></label>{{end}}
     </fieldset>
     <p class="hint field-full">{{icon "book"}}<span>{{$i.Help}}</span></p>
-    <div class="toolbar field-full"><button class="btn" type="submit">{{icon "check"}}Envoyer un test et enregistrer</button><a class="btn btn-ghost" href="/systeme/reglages/alertes">Annuler</a></div>
+    <div class="toolbar field-full"><button class="btn" type="submit">{{icon "check"}}Envoyer un test et enregistrer</button><a class="btn btn-ghost" href="/systeme/reglages/alertes">{{icon "x"}}Annuler</a></div>
   </form>
   <p class="hint">{{icon "lock"}}Le secret est chiffré avant d'être enregistré. Il n'est plus jamais affiché, et n'apparaît ni dans le journal ni dans l'historique.</p>
 </section>

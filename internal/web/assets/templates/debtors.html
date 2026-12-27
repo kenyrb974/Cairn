@@ -30,7 +30,7 @@
       <td>{{if $x.DaysLate}}<span class="badge badge-bad">{{lateLabel $x.DaysLate}}</span>{{else}}<span class="badge badge-muted">à venir</span>{{end}}</td>
       <td>{{if eq $i 0}}{{if $p.LastMethod}}{{method $p.LastMethod}}<span class="sub">le {{day $p.LastPaid}}</span>{{else}}<span class="muted">jamais payé</span>{{end}}{{end}}</td>
       <td class="num strong">{{money $x.Amount}}</td>
-      {{if $w}}<td>{{with $x.DueKey}}<a class="btn btn-ghost btn-sm" href="{{dueURL .}}">Noter le paiement</a>{{end}}</td>{{end}}
+      {{if $w}}<td>{{with $x.DueKey}}<a class="btn btn-ghost btn-sm" href="{{dueURL .}}">{{icon "receipt"}}Noter le paiement</a>{{end}}</td>{{end}}
     </tr>
     {{end}}{{end}}
     </tbody>

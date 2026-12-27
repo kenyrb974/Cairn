@@ -18,7 +18,7 @@
   <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{$d.Q}}" placeholder="Client, numéro de facture"></label>
   <label class="field"><span class="field-label">État</span><select name="etat">{{template "options" $d.States}}</select></label>
   <label class="field"><span class="field-label">Année</span><select name="year">{{template "options" $d.Years}}</select></label>
-  <button class="btn" type="submit">Filtrer</button>
+  <button class="btn" type="submit">{{icon "filter"}}Filtrer</button>
 </form>
 <section class="card flush">
   {{if $d.Rows}}

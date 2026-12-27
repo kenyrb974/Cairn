@@ -202,7 +202,7 @@ type Server struct {
 	Suspended bool
 	Addresses []string // public ones
 	PanelURL  string   `json:",omitempty"` // its page in the panel; "" when the hoster gave no address
-	Cannot    []string `json:",omitempty"` // core.DoesRestart, core.DoesBackups
+	Cannot    []string `json:",omitempty"` // core.DoesRestart, core.DoesBackups, core.DoesLocks
 }
 
 type Host struct {
@@ -234,6 +234,8 @@ type Backup struct {
 	Size     int64
 	Status   core.BackupStatus
 	Verified string // "ok", "failed", "" when not checked
+	// Protected: its system refuses to delete it.
+	Protected bool `json:",omitempty"`
 }
 
 // Backup finds one the customer may restore or download.
@@ -394,7 +396,7 @@ func (src *source) service(s core.Service) (out Service, maxAge time.Duration) {
 		return out, 0
 	}
 	out.Server = &Server{Name: srv.Name, Suspended: srv.Suspended, Addresses: publicAddresses(srv), PanelURL: src.panelURL(srv)}
-	for _, what := range []string{core.DoesRestart, core.DoesBackups} {
+	for _, what := range []string{core.DoesRestart, core.DoesBackups, core.DoesLocks} {
 		if !srv.Can(what) {
 			out.Server.Cannot = append(out.Server.Cannot, what)
 		}
@@ -407,7 +409,7 @@ func (src *source) service(s core.Service) (out Service, maxAge time.Duration) {
 		out.Backups.LastOK = &at
 	}
 	for _, b := range src.backups[key] {
-		show := Backup{Name: b.Name, At: b.CreatedAt, Size: b.Size, Status: b.Status, Verified: b.Verified}
+		show := Backup{Name: b.Name, At: b.CreatedAt, Size: b.Size, Status: b.Status, Verified: b.Verified, Protected: b.Protected}
 		// Kept by the system of the server itself: the only ones Cairn can restore.
 		own := b.Ref.System == srv.Ref.System+"-backups" || srv.Ref.System == core.SystemExtension && b.Ref.System == srv.Ref.System && b.Ref.Instance == srv.Ref.Instance+core.ExtensionBackups
 		if own && !show.Failed() && b.Status == core.BackupOK {

@@ -80,7 +80,8 @@ func (t Tryout) Run(ctx context.Context) (*TryResult, error) {
 	timing.Poll, timing.MaxFailures = 200*time.Millisecond, 1
 	box := &secret.Box{Env: rand.Text() + rand.Text()}
 	sup := &Supervisor{Store: st, Dir: dir, Version: t.Version, Secrets: box, Zone: "Europe/Paris", Demo: true, Portal: st, Timing: timing,
-		Alerts: &alert.Monitor{Notifiers: []alert.Notifier{alerts}}, AllowUnconfined: t.AllowUnconfined}
+		Alerts: &alert.Monitor{Notifiers: []alert.Notifier{alerts}}, AllowUnconfined: t.AllowUnconfined,
+		Transfers: func(context.Context) (protocol.Transfers, error) { return tryTransfers(inv), nil }}
 	admin := &Admin{Store: st, Dir: dir, Version: t.Version, Secrets: box, Wake: sup.Wake, Cut: sup.Cut}
 
 	const who = "try"
@@ -281,6 +282,22 @@ func (a *tryAlerts) Send(_ context.Context, e alert.Event) error {
 	defer a.mu.Unlock()
 	a.list = append(a.list, strings.Join(slices.Concat([]string{e.Title}, e.Lines), " | "))
 	return nil
+}
+
+// tryTransfers: one under way, that a customer asked for, one to look at, and
+// a request that waits.
+func tryTransfers(inv *core.Inventory) protocol.Transfers {
+	at, ref := inv.CollectedAt, func(i int) string { return inv.Services[i].Ref.String() }
+	return protocol.Transfers{
+		Transfers: []protocol.Transfer{
+			{ID: "t2", Request: "q1", Server: inv.Servers[0].Ref.String(), Service: ref(0), External: true, State: protocol.TransferCopying, CreatedAt: at.Add(-20 * time.Minute),
+				Step: "copy", StepAt: 4, StepsOf: 5, Done: 1200, Total: 3000, Remaining: 540, Report: &protocol.TransferReport{Files: 4200, Bytes: 3000 << 20}},
+			{ID: "t1", Server: inv.Servers[1].Ref.String(), Service: ref(1), State: protocol.TransferReady, CreatedAt: at.Add(-26 * time.Hour),
+				Report: &protocol.TransferReport{Checked: true, Files: 180, Bytes: 90 << 20, Databases: 1, Copied: 1}}},
+		Requests: []protocol.TransferRequest{
+			{ID: "q2", Customer: inv.Customers[1].Ref.String(), Service: ref(2), State: tenant.RequestWaiting, CreatedAt: at.Add(-5 * time.Minute)},
+			{ID: "q1", Customer: inv.Customers[0].Ref.String(), Service: ref(0), State: tenant.RequestAccepted, CreatedAt: at.Add(-3 * time.Hour)}},
+	}
 }
 
 // tryInventory is a small hoster that does not exist.

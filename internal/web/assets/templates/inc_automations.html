@@ -30,7 +30,7 @@
 <div class="step-box">
   <input type="hidden" name="{{.Prefix}}do" value="{{.Do}}">
   <div class="flow-head"><span class="strong">{{.N}}. <span>{{.Label}}</span></span>
-    <div class="row-actions push">{{if $i}}<button class="btn btn-ghost btn-sm" type="submit" name="steps" value="{{$b.Name}}_up {{$i}}" formnovalidate>Monter</button>{{end}}<button class="btn btn-ghost btn-sm" type="submit" name="steps" value="{{$b.Name}}_drop {{$i}}" formnovalidate>Retirer</button></div>
+    <div class="row-actions push">{{if $i}}<button class="btn btn-ghost btn-sm" type="submit" name="steps" value="{{$b.Name}}_up {{$i}}" formnovalidate>{{icon "up"}}Monter</button>{{end}}<button class="btn btn-ghost btn-sm" type="submit" name="steps" value="{{$b.Name}}_drop {{$i}}" formnovalidate>{{icon "x"}}Retirer</button></div>
   </div>
   {{if eq .Do "message"}}<label class="field"><span class="field-label">Message</span><textarea name="{{.Prefix}}text" rows="2" maxlength="500" required>{{print .Text}}</textarea></label>{{end}}
   {{if eq .Do "wait"}}<label class="field"><span class="field-label">Pendant (minutes)</span><input type="number" name="{{.Prefix}}minutes" value="{{.Minutes}}" min="1" max="1440" required></label>{{end}}
@@ -54,7 +54,7 @@
 <li>
   <div class="flow-head"><span class="strong">{{print .RuleName}}</span><span class="badge badge-{{.Tone}}">{{.Label}}</span>{{if .Else}}<span class="badge badge-muted">Sinon</span>{{end}}
     <span class="small muted push">{{datetime .At}}</span>
-    {{if .MayStop}}<form method="post" action="/systeme/automatisations/suites/{{pathEsc .ID}}/arreter"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Arrêter</button></form>{{end}}
+    {{if .MayStop}}<form method="post" action="/systeme/automatisations/suites/{{pathEsc .ID}}/arreter"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "pause"}}Arrêter</button></form>{{end}}
   </div>
   <p class="small">{{print .Line}}{{with .Note}}<span class="sub">{{print .}}</span>{{end}}</p>
   <ol class="steps small">

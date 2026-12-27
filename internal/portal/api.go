@@ -57,6 +57,7 @@ type apiBackup struct {
 	Size      int64     `json:"size"`
 	Status    string    `json:"status"`
 	Verified  string    `json:"verified,omitempty"`
+	Protected bool      `json:"protected,omitempty"`
 }
 
 type apiProtection struct {
@@ -138,7 +139,7 @@ func (s *Server) api() http.Handler {
 		out := []apiBackup{}
 		for _, sv := range c.view.Services {
 			for _, b := range sv.Backups.List {
-				out = append(out, apiBackup{b.ID, sv.ID, b.Name, b.At, b.Size, string(b.Status), b.Verified})
+				out = append(out, apiBackup{b.ID, sv.ID, b.Name, b.At, b.Size, string(b.Status), b.Verified, b.Protected})
 			}
 		}
 		reply(w, c, out)
@@ -162,9 +163,12 @@ func (s *Server) api() http.Handler {
 			refuse(w, http.StatusServiceUnavailable, "unavailable", "try again later")
 			return
 		}
+		if !c.access.Owner && c.access.Can(tenant.SecPages) { // those of the pages this token opens
+			list = append(list, s.extensionNotices(r.Context(), c.visit())...)
+		}
 		out := []apiNotice{}
 		for _, n := range list {
-			out = append(out, apiNotice{n.Kind, n.Tone, s.say(s.langOf(r), n.Text), n.Body, n.At, serviceIDs(n.Services)})
+			out = append(out, apiNotice{n.Kind, n.Tone, s.say(s.langOf(r), n.Text), s.say(s.langOf(r), n.Body), n.At, serviceIDs(n.Services)})
 		}
 		reply(w, c, out)
 	}))

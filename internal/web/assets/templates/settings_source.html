@@ -67,7 +67,7 @@
     <div class="toolbar field-full">
       <button class="btn" type="submit" name="do" value="save">{{icon "check"}}Tester et enregistrer</button>
       {{if not $d.New}}<button class="btn btn-ghost" type="submit" name="do" value="test">{{icon "pulse"}}Tester seulement</button>{{end}}
-      <a class="btn btn-ghost" href="{{or $d.Back "/systeme/reglages/systemes"}}">Annuler</a>
+      <a class="btn btn-ghost" href="{{or $d.Back "/systeme/reglages/systemes"}}">{{icon "x"}}Annuler</a>
     </div>
   </form>
   {{if not ($i.Has "dir")}}<p class="hint">{{icon "lock"}}Le secret est chiffré avant d'être enregistré. Il n'est plus jamais affiché, et n'apparaît ni dans le journal ni dans l'historique.</p>{{end}}

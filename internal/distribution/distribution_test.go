@@ -75,6 +75,48 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestFonts(t *testing.T) {
+	const font = "wOF2 not a real one"
+	load := func(fonts string) (*Distribution, error) {
+		return Load(write(t, t.TempDir(), map[string]string{"logo.svg": logo, "fonts/a.woff2": font, "fonts/big.woff2": "wOF2" + strings.Repeat("x", brand.MaxFont),
+			File: `{"distribution_version":1,"id":"demo","name":"Démo","version":"1.0.0","brand":{"fonts":` + fonts + `}}`}), "dev")
+	}
+	d, err := load(`{"title":[{"file":"fonts/a.woff2","weight":"300 900"}],"mono":[{"file":"fonts/a.woff2"}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := d.Look().Fonts
+	if len(f.Title) != 1 || f.Title[0].Weight != "300 900" || string(f.Title[0].Data) != font || len(f.Text) != 0 || len(f.Mono) != 1 || f.Mono[0].Weight != "400" {
+		t.Errorf("fonts %+v", f)
+	}
+	// Downloaded from the console, a distribution keeps them.
+	files, err := Scaffold(d.Look(), Defaults{}, "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts := map[string]string{}
+	for n, b := range files {
+		texts[n] = string(b)
+	}
+	if again, err := Load(write(t, t.TempDir(), texts), "dev"); err != nil || len(again.Look().Fonts.Title) != 1 || again.Look().Fonts.Title[0].Weight != "300 900" {
+		t.Errorf("scaffold: %v", err)
+	}
+	for name, fonts := range map[string]string{
+		"not a font":    `{"text":[{"file":"logo.svg"}]}`,
+		"too large":     `{"text":[{"file":"fonts/big.woff2"}]}`,
+		"missing":       `{"text":[{"file":"fonts/none.woff2"}]}`,
+		"leaves folder": `{"text":[{"file":"../a.woff2"}]}`,
+		"weight":        `{"text":[{"file":"fonts/a.woff2","weight":"bold}"}]}`,
+		"upside down":   `{"text":[{"file":"fonts/a.woff2","weight":"900 300"}]}`,
+		"unknown place": `{"serif":[{"file":"fonts/a.woff2"}]}`,
+		"too many":      `{"text":[` + strings.Repeat(`{"file":"fonts/a.woff2"},`, brand.MaxFonts) + `{"file":"fonts/a.woff2"}]}`,
+	} {
+		if _, err := load(fonts); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
 func TestLoadRefuses(t *testing.T) {
 	outside := write(t, t.TempDir(), map[string]string{"logo.svg": logo})
 	for name, extra := range map[string]string{

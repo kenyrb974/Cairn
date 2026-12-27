@@ -5,7 +5,8 @@
 // Run this again when a new version asks for it: it may have new collections.
 //
 // Run it as a MongoDB administrator (docs/MONGODB.md):
-//   CAIRN_RESTORE_MONGO_PASSWORD=... mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-console.js
+//   read -rs CAIRN_RESTORE_MONGO_PASSWORD; export CAIRN_RESTORE_MONGO_PASSWORD   # not in the history of the shell
+//   mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-console.js
 // Restoring a backup replaces everything, these two included: it needs the
 // other user made here, "cairn_restore", whose password stays off this server.
 const name = process.env.CAIRN_MONGO_DATABASE || "cairn";
@@ -23,7 +24,7 @@ const changed = [
   "extension_proposals", "extension_status", "extensions", "growth_marks", "host_links", "incident_files",
   "inventories", "jobs", "meta", "metrics_hours", "metrics_now", "metrics_recent", "portal_accesses",
   "portal_accounts", "portal_entries", "portal_events", "portal_handovers", "portal_index", "portal_invites",
-  "portal_pages", "portal_requests", "portal_sessions", "portal_settings", "portal_tickets", "portal_tokens",
+  "portal_notices", "portal_pages", "portal_requests", "portal_sessions", "portal_settings", "portal_tickets", "portal_tokens",
   "portal_usage", "receivables", "restore_tests", "room_marks", "runbook_uses", "runbooks", "settings", "sla_commitments",
   "sla_exclusions", "status_components", "status_notices", "status_page", "status_periods", "task_reports",
   "task_runs", "transfers", "users",

@@ -5,8 +5,8 @@
   {{icon "chart"}}
   <h2>{{$d.Problem}}</h2>
   {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
-  {{if and $d.Setup ($.Viewer.CanWrite "settings")}}<p><a class="btn" href="/systeme/reglages/finances">Régler les finances</a></p>{{end}}
-  <p><a class="btn btn-ghost" href="/facturation/rentabilite">Revenir à l'année en cours</a></p>
+  {{if and $d.Setup ($.Viewer.CanWrite "settings")}}<p><a class="btn" href="/systeme/reglages/finances">{{icon "sliders"}}Régler les finances</a></p>{{end}}
+  <p><a class="btn btn-ghost" href="/facturation/rentabilite">{{icon "refresh"}}Revenir à l'année en cours</a></p>
 </section>
 {{else}}
 <form class="filters" method="get" action="/facturation/rentabilite">
@@ -17,8 +17,8 @@
   <label class="field"><span class="field-label">Offre</span><select name="offer">{{template "options" $d.Offers}}</select></label>
   <label class="field"><span class="field-label">Source</span><select name="source">{{template "options" $d.Sources}}</select></label>
   <label class="field"><span class="field-label">Catégorie</span><select name="category">{{template "options" $d.Cats}}</select></label>
-  <button class="btn" type="submit">Appliquer</button>
-  <a class="btn btn-ghost" href="/facturation/rentabilite">Réinitialiser</a>
+  <button class="btn" type="submit">{{icon "check"}}Appliquer</button>
+  <a class="btn btn-ghost" href="/facturation/rentabilite">{{icon "refresh"}}Réinitialiser</a>
   <a class="btn btn-ghost push" href="{{$d.CSV}}">{{icon "download"}}CSV</a>
 </form>
 

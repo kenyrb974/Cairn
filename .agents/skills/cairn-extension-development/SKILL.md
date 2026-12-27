@@ -16,6 +16,8 @@ des lignes JSON-RPC 2.0 sur l'entrée et la sortie standard (contrat `v1`). Elle
 | Le même, avec paiements ou factures | la même extension avec `payments:provide` et `Connector.Invoices` |
 | Page, bloc du tableau de bord, réponse d'API, réaction à un événement, travail régulier | extension |
 | Page pour les clients, dans l'espace client | extension avec `portal:page`, un programme lancé par client |
+| Prévenir un client, par les canaux qu'il a choisis | extension avec `portal:notify` et `c.Notify` |
+| Savoir si un serveur répond aux joueurs | extension avec `servers:probe` et `c.Probe` |
 | Commande à taper sur le serveur | extension avec `cli:command`, un programme lancé par commande |
 | Import, export, rapport : plus de quelques secondes | extension avec `jobs:run`, suivie dans « Opérations » |
 | Faire suspendre, réactiver, redémarrer ou sauvegarder | extension avec `actions:propose` : elle demande, une personne décide, ou un administrateur l'a permis d'avance (redémarrage, sauvegarde) |
@@ -88,6 +90,9 @@ ne l'affiche pas et ne la mets pas dans un dépôt. Publier une version sur GitH
 | Traductions du manifeste | `internal/extension/translate.go` |
 | Page d'un client, dans l'espace client | `internal/extension/portal.go`, `internal/portal/extension.go` |
 | Formulaire d'un client | `internal/extension/entry.go`, `internal/tenant/entry.go`, lecture des champs dans `internal/webkit/form.go` |
+| Client prévenu | `internal/extension/notify.go`, `internal/tenant/notice.go`, `extensionNotices` dans `internal/portal/extension.go` |
+| Test de connexion, adresses privées | `internal/extension/network.go`, `internal/gamequery` |
+| Droits d'un collaborateur sur ces pages | `internal/tenant/access.go`, `pageChoices` dans `internal/portal/pages.go` |
 | Requêtes sortantes | `internal/extension/fetch.go` |
 | Archives et signatures | `internal/extension/archive.go`, `internal/extension/pack.go` |
 | Isolation par plateforme | `internal/extension/sandbox` |
@@ -117,4 +122,4 @@ CAIRN_TEST_SANDBOX=required go test ./internal/extension/...   # Linux avec Land
 Sans `CAIRN_TEST_SANDBOX=required`, les tests d'isolation peuvent être **ignorés** : un « ok » ne prouve alors rien. Un changement de sécurité ajoute
 ou adapte le test de son scénario, listé dans `docs/EXTENSION-SECURITY.md`.
 
-**Pas encore essayé** : un poste Windows (l'AppContainer n'a tourné que sur le Windows Server de la CI), arm64, systemd et une vraie version publiée sur GitHub. Ne présente pas ces cas comme validés.
+**Pas encore essayé** : arm64, et une vraie version publiée sur GitHub, dont un dépôt de plusieurs extensions. Ne présente pas ces cas comme validés.

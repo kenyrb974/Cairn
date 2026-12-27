@@ -15,7 +15,7 @@
       {{if .Proxied}}<span class="sub">Ce nom passe par le proxy de Cloudflare, et y restera.</span>{{end}}{{end}}</label>
     {{end}}
     <p class="hint">{{icon "lock"}}La clé de ce DNS doit pouvoir écrire : droit DNS Edit chez Cloudflare, PUT et POST chez OVHcloud. Seule la destination change : le reste de l'enregistrement est gardé.</p>
-    <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "globe"}}Changer ces domaines</button><a class="btn btn-ghost" href="/infra/transferts/{{pathEsc $d.ID}}">Annuler</a></div>
+    <div class="toolbar"><button class="btn btn-danger" type="submit">{{icon "globe"}}Changer ces domaines</button><a class="btn btn-ghost" href="/infra/transferts/{{pathEsc $d.ID}}">{{icon "x"}}Annuler</a></div>
   </form>
   {{else}}<p class="hint">{{icon "check"}}Cairn ne voit plus aucun domaine de ce client qui mène à l'ancien serveur.</p>{{end}}
 </section>

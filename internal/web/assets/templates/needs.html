@@ -22,7 +22,7 @@
   <label class="field"><span class="field-label">Place à garder libre (%)</span><input name="reserve" type="number" min="0" max="50" value="{{print $d.Reserve}}"></label>
   <label class="field"><span class="field-label">Jours pour avoir une machine</span><input name="delai" type="number" min="0" max="365" value="{{print $d.Delay}}"></label>
   {{if $d.Models}}<label class="field"><span class="field-label">Machine à ajouter, comme</span><select name="modele">{{template "options" $d.Models}}</select></label>{{end}}
-  <button class="btn" type="submit">Calculer</button>
+  <button class="btn" type="submit">{{icon "chart"}}Calculer</button>
 </form>
 {{if $d.Early}}<div class="banner banner-info">{{icon "clock"}}<div>Cairn relève ce qui est vendu chaque semaine. Il lui en faut quatre pour prévoir, il en a {{num $d.Weeks}}.</div></div>{{end}}
 <div class="kpis-money">{{template "kpis" $d.KPIs}}</div>

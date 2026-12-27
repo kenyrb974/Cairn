@@ -226,6 +226,7 @@ type portalData struct {
 	Base       string
 	Site       tenant.Provider
 	SiteError  string // site form
+	Previous   string // address of a site put back
 	Mail       tenant.Mail
 	MailTo     string
 	MailError  string   // e-mail form
@@ -258,6 +259,8 @@ type portalProvider struct {
 	Site          bool
 	Groups        bool   // it can tell them
 	Error         string // of its form
+	Linked, Only  int    // see tenant.Store.CountLinked
+	Leaving       bool   // asks to confirm its removal
 }
 
 func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, change func(*portalData)) {
@@ -277,7 +280,13 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 		d.Set.Title = cmp.Or(s.Brand.Current().Name, tenant.DefaultTitle)
 	}
 	for _, p := range set.Providers {
-		d.Providers = append(d.Providers, portalProvider{p, set.CallbackURL(p.ID), set.LogoutURL(p.ID), set.StartURL(p.ID), set.TicketURL(p.ID), p.Kind == tenant.KindSite, p.Kind != tenant.KindSite && p.OAuth == nil, ""})
+		row := portalProvider{Provider: p, Callback: set.CallbackURL(p.ID), Logout: set.LogoutURL(p.ID), Start: set.StartURL(p.ID), Ticket: set.TicketURL(p.ID),
+			Site: p.Kind == tenant.KindSite, Groups: p.Kind != tenant.KindSite && p.OAuth == nil}
+		if row.Linked, row.Only, err = ts.CountLinked(r.Context(), p.Key()); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		d.Providers = append(d.Providers, row)
 	}
 	if set.Mail != nil {
 		d.Mail = *set.Mail
@@ -657,6 +666,18 @@ func billingSystems(inv *core.Inventory) []string {
 	return slices.Compact(out)
 }
 
+const sameSite = "Confirme que c'est le même site, avec les mêmes numéros de client : sinon, quelqu'un d'autre entrerait dans leurs comptes."
+
+// siteTrace is what the audit log keeps of a site: enough to put it back
+// with its linked accounts.
+func siteTrace(p tenant.Provider) string {
+	t := p.Issuer + ", clients de " + p.Billing
+	if p.Origin != "" {
+		t += ", comptes liés depuis " + p.Origin
+	}
+	return t
+}
+
 // portalAddSite lets the hoster's own site sign customers in. Cairn draws
 // the key, so that it is long enough and used nowhere else.
 func (s *Server) portalAddSite(w http.ResponseWriter, r *http.Request) {
@@ -667,7 +688,9 @@ func (s *Server) portalAddSite(w http.ResponseWriter, r *http.Request) {
 	}
 	p := tenant.Provider{Kind: tenant.KindSite, ID: r.PostFormValue("id"), Label: r.PostFormValue("label"), Issuer: r.PostFormValue("issuer"), Billing: r.PostFormValue("billing")}
 	refuse := func(text string) {
-		s.renderPortal(w, r, http.StatusUnprocessableEntity, func(d *portalData) { d.Site, d.SiteError = p, text })
+		s.renderPortal(w, r, http.StatusUnprocessableEntity, func(d *portalData) {
+			d.Site, d.SiteError, d.Previous = p, text, strings.TrimSpace(r.PostFormValue("previous"))
+		})
 	}
 	if s.PortalBox == nil {
 		refuse("Cette console a été lancée sans configuration : elle ne peut pas enregistrer de fournisseur.")
@@ -700,6 +723,27 @@ func (s *Server) portalAddSite(w http.ResponseWriter, r *http.Request) {
 		refuse("Ce nom court est déjà pris : retire d'abord l'ancien fournisseur.")
 		return
 	}
+	// A site that was removed, and comes back at another address.
+	if from := strings.TrimSpace(r.PostFormValue("previous")); from != "" && from != p.Issuer {
+		if err := tenant.CheckURL(from); err != nil {
+			refuse("Ancienne adresse : " + err.Error())
+			return
+		}
+		p.Origin = from
+		linked, _, err := ts.CountLinked(ctx, p.Key())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if linked == 0 {
+			refuse("Aucun compte n'est lié à cette ancienne adresse, avec ce nom court et cette facturation. Vérifie les trois : l'historique de Cairn garde ceux du retrait.")
+			return
+		}
+		if r.PostFormValue("same_site") == "" {
+			refuse(sameSite)
+			return
+		}
+	}
 	key := webkit.Token()
 	if p.SealedSecret, err = s.PortalBox.Seal(key, p.SecretContext()); err != nil {
 		s.Logf("web: portal key: %v", err)
@@ -707,7 +751,7 @@ func (s *Server) portalAddSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	set.Providers = append(slices.Clone(set.Providers), p)
-	err = s.audited(ctx, viewerOf(r).Name(), "portal.provider", "portal:"+p.ID, "ajout du site "+p.Issuer+", clients de "+p.Billing, func() error {
+	err = s.audited(ctx, viewerOf(r).Name(), "portal.provider", "portal:"+p.ID, "ajout du site "+siteTrace(p), func() error {
 		return ts.SavePortalSettings(ctx, set)
 	})
 	if err != nil {
@@ -715,7 +759,7 @@ func (s *Server) portalAddSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notify(r, &flash{Tone: "ok", Title: "Site ajouté. Voici sa clé, affichée une seule fois :", Secret: key,
-		Lines: []string{"Mets-la dans les réglages du serveur de ton site, jamais dans une page. Pour la changer, retire le site puis ajoute-le avec les mêmes réponses : les comptes liés le restent."}})
+		Lines: []string{"Mets-la dans les réglages du serveur de ton site, jamais dans une page. Pour la changer, ou si ton site change d'adresse, ne le retire pas : passe par « Régler un fournisseur »."}})
 	http.Redirect(w, r, "/systeme/espace-client", http.StatusSeeOther)
 }
 
@@ -733,17 +777,35 @@ func (s *Server) portalRemoveProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	if _, ok := set.Provider(id); !ok {
+	p, ok := set.Provider(id)
+	if !ok {
 		s.notFound(w, r)
 		return
 	}
-	set.Providers = slices.DeleteFunc(slices.Clone(set.Providers), func(p tenant.Provider) bool { return p.ID == id })
-	err = s.audited(ctx, viewerOf(r).Name(), "portal.provider", "portal:"+id, "retrait", func() error { return ts.SavePortalSettings(ctx, set) })
+	_, only, err := ts.CountLinked(ctx, p.Key())
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.notify(r, &flash{Tone: "ok", Title: "Fournisseur retiré, son secret est effacé de Cairn.",
-		Lines: []string{"Les clients qui n'ont pas de mot de passe ne peuvent plus se connecter : donne-leur-en un depuis leur fiche."}})
+	if only > 0 && r.PostFormValue("confirm") == "" {
+		s.renderPortal(w, r, http.StatusUnprocessableEntity, func(d *portalData) {
+			for i := range d.Providers {
+				d.Providers[i].Leaving = d.Providers[i].ID == id
+			}
+		})
+		return
+	}
+	trace, lines := "retrait", []string{"Les clients qui n'ont pas de mot de passe ne peuvent plus se connecter : donne-leur-en un depuis leur fiche."}
+	if p.Kind == tenant.KindSite {
+		trace += " du site " + siteTrace(p)
+		lines = append(lines, fmt.Sprintf("Pour le remettre avec ses comptes liés : même nom court, même facturation, et cette ancienne adresse : %s", cmp.Or(p.Origin, p.Issuer)))
+	}
+	set.Providers = slices.DeleteFunc(slices.Clone(set.Providers), func(p tenant.Provider) bool { return p.ID == id })
+	err = s.audited(ctx, viewerOf(r).Name(), "portal.provider", "portal:"+id, trace, func() error { return ts.SavePortalSettings(ctx, set) })
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.notify(r, &flash{Tone: "ok", Title: "Fournisseur retiré, son secret est effacé de Cairn.", Lines: lines})
 	http.Redirect(w, r, "/systeme/espace-client", http.StatusSeeOther)
 }

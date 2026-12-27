@@ -5,7 +5,7 @@
   {{icon "receipt"}}
   <h2>{{if $d.Problem}}{{$d.Problem}}{{else}}Aucune offre à simuler.{{end}}</h2>
   {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
-  {{if and (or $d.Setup $d.NoOffer) $set}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/simulation#offres">Régler les finances</a></p>{{end}}
+  {{if and (or $d.Setup $d.NoOffer) $set}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/simulation#offres">{{icon "sliders"}}Régler les finances</a></p>{{end}}
 </section>
 {{else}}
 {{template "formError" $d.Error}}
@@ -25,7 +25,7 @@
       <label class="field"><span class="field-label">Clients perdus chaque mois (%)</span><input name="perte" value="{{print (index $d.V "perte")}}" inputmode="decimal" placeholder="{{index $d.Hints "perte"}}" maxlength="10"></label>
     </div>
     <p class="muted small">Une case vide garde la valeur en gris, mesurée quand Cairn a pu le faire.</p>
-    <div class="toolbar"><button class="btn" type="submit">Essayer</button>{{if $d.Asked}}<a class="btn btn-ghost" href="/facturation/simulation">Recommencer</a>{{end}}</div>
+    <div class="toolbar"><button class="btn" type="submit">{{icon "play"}}Essayer</button>{{if $d.Asked}}<a class="btn btn-ghost" href="/facturation/simulation">{{icon "refresh"}}Recommencer</a>{{end}}</div>
   </form>
 </section>
 

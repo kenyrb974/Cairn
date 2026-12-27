@@ -92,8 +92,8 @@
     <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{$d.Q}}" placeholder="Nom ou VMID"></label>
     <label class="field"><span class="sr-only">État</span><select name="state">{{template "options" $d.VMStates}}</select></label>
     <label class="field"><span class="sr-only">Hôte</span><select name="host">{{template "options" $d.VMHosts}}</select></label>
-    <button class="btn" type="submit">Filtrer</button>
-    <a class="btn btn-ghost" href="/infra/nodes">Réinitialiser</a>
+    <button class="btn" type="submit">{{icon "filter"}}Filtrer</button>
+    <a class="btn btn-ghost" href="/infra/nodes">{{icon "refresh"}}Réinitialiser</a>
   </form>
   <div class="card flush">
   {{if $d.VMs}}

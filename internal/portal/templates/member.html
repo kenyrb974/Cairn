@@ -1,6 +1,6 @@
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
 <section class="card form-card">
-  <div class="card-head"><h2>{{.Email}}</h2></div>
+  <div class="card-head"><h2>{{icon "user"}}{{.Email}}</h2></div>
   {{template "problem" .Error}}
   <form class="form" method="post" action="/collaborateurs/{{.ID}}">
     <input type="hidden" name="csrf" value="{{$csrf}}">
@@ -11,8 +11,9 @@
       <label class="check"><input type="radio" name="scope" value="all" {{if .All}}checked{{end}}><span>{{t "Tous, y compris les prochains"}}</span></label>
     </fieldset>
     <label class="field"><span class="field-label">{{t "Dernier jour de l'accès, vide pour ne pas le limiter"}}</span><input type="date" name="until" value="{{.Until}}" min="{{.Today}}"></label>
+    {{if .Pages}}<p class="hint">{{icon "plug"}}{{t "Une page entre guillemets montre tous vos services : elle demande de choisir « Tous, y compris les prochains »."}}</p>{{end}}
     <p class="hint">{{icon "lock"}}{{t "Le changement est immédiat, aussi pour ses jetons d'API : un jeton n'ouvre jamais plus que l'accès."}}</p>
-    <div class="toolbar"><button class="btn" type="submit">{{t "Enregistrer"}}</button><a class="btn btn-ghost" href="/collaborateurs">{{t "Annuler"}}</a></div>
+    <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}{{t "Enregistrer"}}</button><a class="btn btn-ghost" href="/collaborateurs">{{icon "x"}}{{t "Annuler"}}</a></div>
   </form>
 </section>
 {{end}}{{end}}

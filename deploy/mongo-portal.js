@@ -4,7 +4,8 @@
 // Start the console of the same version once before: it prepares portal_index.
 //
 // Run it once as a MongoDB administrator:
-//   CAIRN_PORTAL_MONGO_PASSWORD=... mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-portal.js
+//   read -rs CAIRN_PORTAL_MONGO_PASSWORD; export CAIRN_PORTAL_MONGO_PASSWORD   # not in the history of the shell
+//   mongosh "mongodb://root@localhost:27017/admin" deploy/mongo-portal.js
 const password = process.env.CAIRN_PORTAL_MONGO_PASSWORD;
 if (!password) {
   throw new Error("CAIRN_PORTAL_MONGO_PASSWORD is empty");
@@ -18,6 +19,7 @@ const privileges = [
   on("status_notices", "find"),
   on("portal_settings", "find"),
   on("portal_pages", "find"),
+  on("portal_notices", "find"),
   on("portal_usage", "find"),
   on("portal_tickets", "find"),
   on("meta", "find"),

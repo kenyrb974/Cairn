@@ -3,9 +3,9 @@
 <form class="filters" method="get" action="/facturation/clients" role="search">
   <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" value="{{$d.Q}}" placeholder="Nom, email ou identifiant"></label>
   <label class="field"><span class="sr-only">Source</span><select name="source">{{template "options" $d.Sources}}</select></label>
-  <button class="btn" type="submit">Filtrer</button>
-  <a class="btn btn-ghost" href="/facturation/clients">Réinitialiser</a>
-  {{if $d.Handovers}}<a class="btn btn-ghost" href="/facturation/cessions">Cessions de services</a>{{end}}
+  <button class="btn" type="submit">{{icon "filter"}}Filtrer</button>
+  <a class="btn btn-ghost" href="/facturation/clients">{{icon "refresh"}}Réinitialiser</a>
+  {{if $d.Handovers}}<a class="btn btn-ghost" href="/facturation/cessions">{{icon "arrow"}}Cessions de services</a>{{end}}
 </form>
 
 <section class="card flush">

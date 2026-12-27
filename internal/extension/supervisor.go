@@ -79,10 +79,15 @@ type Supervisor struct {
 	// its ordinary way, and returns what to note (nil: a person does them all).
 	Act func(ctx context.Context, p store.Proposal) (Outcome, error)
 
+	// Transfers tells where the copies of servers stand (nil: none are made).
+	Transfers func(ctx context.Context) (protocol.Transfers, error)
+
 	jobs    *jobs.Runner // see RegisterJobs
 	entries turn.Keys    // customers whose form is being handled
 	stale   sync.Map     // pages of customers to draw again: [extension, customer]
 	reports sync.Map     // jobs under way: id -> *jobReport
+	probes  sync.Map     // [extension, customer] -> *bucket
+	askGame askGame      // nil outside of the tests
 
 	wake    chan struct{}
 	initOne sync.Once
@@ -559,7 +564,7 @@ func (r *runner) once(ctx context.Context) error {
 // Anything else could show what belongs to others. With PermEntries, the
 // storage it sees is only that of this customer.
 func portalPerm(p string, granted []string) bool {
-	return p == PermPortal || p == PermEntries || strings.HasPrefix(p, netPrefix) || p == PermPropose && slices.Contains(granted, PermEntries)
+	return p == PermPortal || p == PermEntries || strings.HasPrefix(p, netPrefix) || (p == PermPropose || p == PermProbe) && slices.Contains(granted, PermEntries)
 }
 
 // launch checks the package, starts the program and introduces it. The
@@ -629,7 +634,8 @@ func (r *runner) launch(ctx context.Context, e store.Extension, customer string,
 	}
 	plain := base64.RawURLEncoding.EncodeToString(token)
 	ses := &session{r: r, m: m, proc: proc, customer: customer, granted: granted, config: config, tokenHash: sha256.Sum256([]byte(plain)),
-		alerts: newBucket(alertRate, alertBurst), events: newBucket(publishRate, publishBurst), hooks: newBucket(hookRate, hookBurst), starts: newBucket(jobRate, jobBurst)}
+		alerts: newBucket(alertRate, alertBurst), events: newBucket(publishRate, publishBurst), hooks: newBucket(hookRate, hookBurst), starts: newBucket(jobRate, jobBurst),
+		notices: newBucket(noticeRate, noticeBurst)}
 	if customer == "" {
 		r.mu.Lock()
 		r.ses = ses

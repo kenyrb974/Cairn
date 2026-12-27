@@ -11,7 +11,7 @@
     <td>{{if .Machine.Renewal.IsZero}}—{{else}}{{date .Machine.Renewal}}<span class="sub"><span class="badge badge-{{daysTone .Days}}">{{daysLabel .Days}}</span></span>{{end}}</td>
     <td class="wrap">{{if .Machine.Backups}}{{print .Machine.Backups}}{{else}}<span class="muted">non renseigné</span>{{end}}</td>
     {{if $view.Viewer.CanRead "finance"}}<td class="num">{{if .Cost}}{{money .Cost}}{{else}}—{{end}}</td>{{end}}
-    <td>{{if $view.Viewer.CanWrite "infra"}}<a class="btn btn-ghost btn-sm" href="/infra/nodes/{{refURL .Ref}}/modifier">Modifier</a>{{end}}</td>
+    <td>{{if $view.Viewer.CanWrite "infra"}}<a class="btn btn-ghost btn-sm" href="/infra/nodes/{{refURL .Ref}}/modifier">{{icon "pencil"}}Modifier</a>{{end}}</td>
   </tr>
   {{end}}
   </tbody>

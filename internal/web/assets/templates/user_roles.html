@@ -6,7 +6,7 @@
   <form class="form" method="post" action="/systeme/comptes/{{$d.Name}}/roles">
     <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
     {{template "roleChecks" $d.Groups}}
-    <div class="toolbar"><button class="btn" type="submit">Enregistrer</button><a class="btn btn-ghost" href="/systeme/comptes">Annuler</a></div>
+    <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button><a class="btn btn-ghost" href="/systeme/comptes">{{icon "x"}}Annuler</a></div>
   </form>
   <p class="hint">{{icon "shield"}}Le changement s'applique tout de suite, sans reconnexion. Avec plusieurs rôles, les droits s'additionnent.</p>
 </section>

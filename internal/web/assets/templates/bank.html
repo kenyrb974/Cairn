@@ -19,7 +19,7 @@
 <form class="filters" method="get" action="/facturation/banque">
   <label class="field"><span class="field-label">État</span><select name="etat">{{template "options" $d.States}}</select></label>
   <label class="field"><span class="field-label">Compte</span><select name="account">{{range $d.Froms}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{if .Value}}{{print .Label}}{{else}}{{.Label}}{{end}}</option>{{end}}</select></label>
-  <button class="btn" type="submit">Filtrer</button>
+  <button class="btn" type="submit">{{icon "filter"}}Filtrer</button>
 </form>
 
 <section class="card flush">
@@ -46,12 +46,12 @@
       {{if $w}}<td>
         {{if $l.Todo}}
         <div class="toolbar">
-          {{if $l.Due}}<a class="btn btn-sm" href="{{dueURL $l.Due.Key}}?banque={{$l.Key}}">Noter le paiement</a>{{else if $l.Refund}}<a class="btn btn-sm" href="/facturation/livre/{{$l.Refund.Seq}}/rembourser?banque={{$l.Key}}">Noter le remboursement</a>{{end}}
-          <a class="btn btn-ghost btn-sm" href="/facturation/livre/nouvelle?banque={{$l.Key}}">Inscrire</a>
-          <form method="post" action="/facturation/banque/{{$l.Key}}/ignorer">{{template "bankKeep" $}}<button class="btn btn-ghost btn-sm" type="submit">Ignorer</button></form>
+          {{if $l.Due}}<a class="btn btn-sm" href="{{dueURL $l.Due.Key}}?banque={{$l.Key}}">{{icon "receipt"}}Noter le paiement</a>{{else if $l.Refund}}<a class="btn btn-sm" href="/facturation/livre/{{$l.Refund.Seq}}/rembourser?banque={{$l.Key}}">{{icon "receipt"}}Noter le remboursement</a>{{end}}
+          <a class="btn btn-ghost btn-sm" href="/facturation/livre/nouvelle?banque={{$l.Key}}">{{icon "receipt"}}Inscrire</a>
+          <form method="post" action="/facturation/banque/{{$l.Key}}/ignorer">{{template "bankKeep" $}}<button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Ignorer</button></form>
         </div>
         {{else if not $l.Entry}}
-        <form method="post" action="/facturation/banque/{{$l.Key}}/reprendre">{{template "bankKeep" $}}<button class="btn btn-ghost btn-sm" type="submit">Remettre</button></form>
+        <form method="post" action="/facturation/banque/{{$l.Key}}/reprendre">{{template "bankKeep" $}}<button class="btn btn-ghost btn-sm" type="submit">{{icon "refresh"}}Remettre</button></form>
         {{end}}
       </td>{{end}}
     </tr>
@@ -70,7 +70,7 @@
   <table class="table">
     <thead><tr><th>Importé le</th><th>Compte</th><th>Format</th><th>Période</th><th class="num">Opérations</th><th>Par</th>{{if $w}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
     <tbody>{{range $d.Imports}}<tr><td class="nowrap">{{datetime .At}}</td><td>{{print .Account}}</td><td>{{print .Format}}</td><td class="nowrap">{{day .From}} – {{day .To}}</td><td class="num">{{.Count}}</td><td>{{print .By}}</td>
-      {{if $w}}<td><form method="post" action="/facturation/banque/releves/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form></td>{{end}}</tr>{{end}}</tbody>
+      {{if $w}}<td><form method="post" action="/facturation/banque/releves/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer</button></form></td>{{end}}</tr>{{end}}</tbody>
   </table>
   </div>
 </section>

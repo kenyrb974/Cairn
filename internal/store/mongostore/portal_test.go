@@ -1,6 +1,7 @@
 package mongostore
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -214,7 +215,23 @@ func TestPortalStore(t *testing.T) {
 	gotAcc, err = s.ClientByID(ctx, acc.ID)
 	check("2fa off", err)
 	same("2fa off", gotAcc, acc)
+	counted := func(when string, linked, only int) {
+		t.Helper()
+		if l, o, err := s.CountLinked(ctx, "sso"); err != nil || l != linked || o != only {
+			t.Errorf("linked accounts, %s: %d and %d, %v", when, l, o, err)
+		}
+	}
+	stored, err := s.ClientByID(ctx, acc.ID)
+	check("read", err)
+	check("no password", s.SetClientPassword(ctx, acc.ID, ""))
+	counted("without a password", 1, 1)
+	check("second identity", s.AddClientIdentity(ctx, acc.ID, tenant.Identity{Provider: "sso2", Subject: "s1"}))
+	counted("with another provider", 1, 0)
+	check("remove the second", s.RemoveClientIdentity(ctx, acc.ID, "sso2"))
+	check("password", s.SetClientPassword(ctx, acc.ID, cmp.Or(stored.PasswordHash, "hash")))
+	counted("with a password", 1, 0)
 	check("remove identity", s.RemoveClientIdentity(ctx, acc.ID, "sso"))
+	counted("unlinked", 0, 0)
 	if _, err := s.ClientByIdentity(ctx, "sso", "s1"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("removed identity: %v", err)
 	}
@@ -421,6 +438,36 @@ func TestPortalPagesStore(t *testing.T) {
 	}
 	if got, _ := s.PortalPages(ctx, "b"); len(got) != 0 {
 		t.Errorf("no extension left: %+v", got)
+	}
+
+	// Notices: once each, the newest first, for one customer.
+	notice := func(ext, customer, key string, at time.Time) tenant.Notice {
+		return tenant.Notice{ID: tenant.NoticeID(ext, customer, key), Extension: ext, Customer: customer, Title: map[string]string{"fr": key, "en": key}, Tone: "ok",
+			Link: &protocol.Link{Portal: "services", Service: "s"}, At: at, ExpiresAt: later}
+	}
+	newest := notice("x", "a", "new", now)
+	for _, n := range []tenant.Notice{notice("x", "a", "old", past), newest, notice("y", "a", "y", now.Add(-time.Second)), notice("x", "b", "new", now)} {
+		if added, err := s.AddPortalNotice(ctx, n); err != nil || !added {
+			t.Fatalf("%v %v", added, err)
+		}
+	}
+	if added, err := s.AddPortalNotice(ctx, newest); err != nil || added {
+		t.Errorf("told twice: %v %v", added, err)
+	}
+	if list, err := s.PortalNotices(ctx, "a"); err != nil || len(list) != 3 || !reflect.DeepEqual(list[0], newest) || list[2].Title["fr"] != "old" {
+		t.Errorf("notices: %+v %v", list, err)
+	}
+	if err := s.PrunePortalNotices(ctx, []string{"x"}); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.PortalNotices(ctx, "a"); len(list) != 2 {
+		t.Errorf("notices of y stay: %+v", list)
+	}
+	if err := s.PrunePortalNotices(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.PortalNotices(ctx, "b"); len(list) != 0 {
+		t.Errorf("notices without an extension: %+v", list)
 	}
 
 	// Forms: taken once, oldest first, and what was typed is erased.

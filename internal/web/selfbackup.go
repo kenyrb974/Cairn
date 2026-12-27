@@ -257,7 +257,7 @@ func (s *Server) selfBackupRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.Jobs != nil {
-		s.startJob(w, r, jobBackup)
+		s.startJob(w, r, JobBackup)
 		return
 	}
 	if s.SelfBackup.Running() {
@@ -286,7 +286,7 @@ func (s *Server) restoreTestRun(w http.ResponseWriter, r *http.Request) {
 	case s.Settings.State().SelfBackup == nil:
 		s.settingsRefused(w, r, "Choisis d'abord un mot de passe pour les sauvegardes.", selfBackupPath)
 	default:
-		s.startJob(w, r, jobRestoreTest)
+		s.startJob(w, r, JobRestoreTest)
 	}
 }
 

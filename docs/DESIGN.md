@@ -532,6 +532,25 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   copie de plusieurs heures ne retient pas un redémarrage. Coupée en route, elle est « à vérifier », pas « échouée » : le panel a pu la finir. Le programme
   principal peut demander au nom d'un client, avec `portal:form` seul, pour ce que ce client a programmé ; Cairn refait les contrôles du formulaire.
   Supprimer une sauvegarde n'en fait pas partie : c'est définitif et demande sa propre décision.
+- **D133. Mise à jour assistée** (27/12/2026) : `cairn update` est lancé par une personne, en root, à côté du service, qui n'a toujours pas le droit d'écrire son propre programme. Un bouton dans la console aurait demandé ce droit.
+  Le retour en arrière garde les données d'aujourd'hui tant que l'ancienne version sait les lire (numéro de schéma) ; sinon il restaure la sauvegarde faite juste avant, avec son mot de passe, gardé nulle part.
+  Une restauration accepte donc une base plus récente que le programme, puisqu'elle la remplace. Mode d'emploi : [MISE-A-JOUR.md](MISE-A-JOUR.md).
+- **D134. Un site qui change d'adresse garde ses comptes liés** (27/12/2026) : le lien d'un client porte l'adresse du site, pour qu'un autre site ajouté plus tard sous le même nom n'ouvre pas ses comptes.
+  Un administrateur peut dire que c'est le même site : Cairn garde alors la première adresse dans le réglage (`Provider.Origin`), sans toucher aux comptes, donc en une seule écriture. La facturation reste dans le lien.
+  Écartés : retirer l'adresse du lien, qui donnerait les comptes à un autre site, et relier par l'adresse e-mail, qui peut être celle d'un collaborateur.
+- **D135. Extensions et clients** (27/12/2026) : complète D25. Une extension prévient un client en ajoutant une ligne à ses notifications (`portal_notices`), jamais en écrivant à une adresse : l'espace client garde les canaux et les choix de chacun, et l'extension n'apprend pas qui a lu.
+  Ses pages s'ouvrent à un collaborateur par deux droits à part, voir et envoyer, et seulement avec l'accès à tous les services, car la page est préparée pour le client entier : une page par collaborateur aurait multiplié les lancements et les occasions de fuite.
+  Un lien vers l'espace client nomme une page d'une liste fermée, pas une adresse. Dans un dépôt de plusieurs extensions, le préfixe d'étiquette finit par `/` et se lit dans la version installée : rien de plus à régler, et les dépôts d'une seule extension ne changent pas.
+  Pour tester un serveur, l'extension nomme un serveur et un de ses ports, et Cairn pose la question : lui donner le réseau aurait permis de sonder tout le réseau interne. Les adresses privées passent par des plages écrites par un administrateur, vides au départ.
+- **D136. Sauvegardes protégées, et vues par les extensions** (27/12/2026) : un client protège une sauvegarde depuis son espace, par le verrou du panel : c'est
+  lui qui refuse ensuite la suppression, d'où qu'elle vienne, Cairn compris. L'API du panel ne sait que basculer le verrou : Cairn réserve le serveur, lit
+  l'état avant et le relit après. Même droit que créer une sauvegarde, car c'est la même place qui est prise. Écarté : une action proposée par une
+  extension, car le client le fait déjà lui-même, sans approbation. La page d'une extension reçoit la liste des sauvegardes de son client, sans le lieu de
+  stockage ; le programme principal ne voit le serveur d'un service qu'avec les deux permissions, clients et infrastructure.
+- **D137. Une extension lit les transferts** (27/12/2026) : complète D54. Lecture seule, avec sa permission (`transfers:read`) et le droit de console « infrastructure ». La console prépare une forme réduite, sans adresse extérieure, message de panel ni nom de l'équipe : ces textes sont écrits pour l'équipe, et une extension peut les montrer à un client.
+  Le programme lancé pour un client n'y a pas droit : c'est le programme principal qui choisit ce qu'il lui donne. Écartés : lancer ou garder un transfert depuis une extension, dont la confirmation reste sur la page de Cairn, et un événement à chaque pas, qui remplirait la file pour une valeur déjà fausse à l'arrivée.
+- **D138. Polices d'une distribution** (27/12/2026) : complète D20. Une distribution apporte ses polices, par rôle (titres, texte, chasse fixe) et non par nom : la feuille de style ne connaît que des rôles, donc aucune page ne change.
+  Elles ne se déposent pas dans la console : la licence d'une police se vérifie une fois, par la personne qui prépare la distribution. Les fichiers sont servis par Cairn, comme les siens : aucun service de polices n'apprend qui visite une page.
 
 Notes techniques sur les adaptateurs :
 

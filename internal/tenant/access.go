@@ -34,7 +34,7 @@ const (
 	SecBackups     = "backups"
 	SecProtections = "protections"
 	SecRestart     = "restart" // acts: see Actions, and those of the backups
-	SecPages       = "pages"   // of extensions, through the API; an owner has them all
+	SecPages       = "pages"   // of extensions, through the API: those the access opens
 )
 
 const (
@@ -46,6 +46,44 @@ const (
 )
 
 var Sections = []string{SecServices, SecStatistics, SecBackups, SecProtections, SecRestart, SecBackupMake, SecBackupRestore, SecBackupDownload, SecHistory}
+
+// The pages of an extension have two rights of their own: to see them, and to
+// send their forms. They show all the services of the customer, so they mean
+// nothing for a collaborator limited to some.
+const (
+	pageRight = "page:" // then the extension
+	sendRight = ":send"
+)
+
+var pageRightRE = regexp.MustCompile(`^page:[a-z0-9][a-z0-9.-]{0,99}(:send)?$`)
+
+// SeePage is the section that opens the pages of an extension.
+func SeePage(extension string) string { return pageRight + extension }
+
+// SendPage is the one to send their forms.
+func SendPage(extension string) string { return pageRight + extension + sendRight }
+
+// PageOf is the extension of such a section.
+func PageOf(section string) (extension string, ok bool) {
+	return strings.TrimSuffix(strings.TrimPrefix(section, pageRight), sendRight), pageRightRE.MatchString(section)
+}
+
+// Sees reports whether the pages of an extension open.
+func (r Rights) Sees(extension string) bool {
+	return r.Owner || r.AllServices && slices.Contains(r.Sections, SeePage(extension))
+}
+
+// Sends reports whether their forms may be sent.
+func (r Rights) Sends(extension string) bool {
+	return r.Owner || r.Sees(extension) && slices.Contains(r.Sections, SendPage(extension))
+}
+
+// gives reports whether a token may have a section.
+func (r Rights) gives(section string) bool {
+	return r.Can(section) || section == SecPages && r.AllServices && slices.ContainsFunc(r.Sections, isPage)
+}
+
+func isPage(section string) bool { _, ok := PageOf(section); return ok }
 
 // Lets says whether the hoster lets customers use a section at all.
 func (s Settings) Lets(section string) bool {
@@ -197,6 +235,7 @@ const (
 	InviteTTL    = 7 * 24 * time.Hour
 	MaxTokens    = 10 // active ones, per access
 	MaxTokenDays = 365
+	maxSections  = 100
 	MaxInvites   = 20 // pending ones plus collaborators, per customer
 	tokenPrefix  = "cairnc_"
 )
@@ -230,8 +269,11 @@ func (r Rights) check() error {
 	if r.Owner {
 		return nil
 	}
-	if len(r.Sections) == 0 || slices.ContainsFunc(r.Sections, func(s string) bool { return !slices.Contains(Sections, s) }) {
+	if len(r.Sections) == 0 || len(r.Sections) > maxSections || slices.ContainsFunc(r.Sections, func(s string) bool { return !slices.Contains(Sections, s) && !isPage(s) }) {
 		return errors.New("Pages : au moins une à cocher")
+	}
+	if !r.AllServices && slices.ContainsFunc(r.Sections, isPage) {
+		return errors.New("Les pages supplémentaires montrent tous vos services : choisissez « Tous, y compris les prochains », ou décochez-les")
 	}
 	if !r.AllServices && len(r.Services) == 0 {
 		return errors.New("Services : au moins un à cocher")
@@ -265,7 +307,7 @@ func NewToken(a Access, name string, sections []string, days int, now time.Time)
 		return "", Token{}, errors.New("Pages : au moins une à cocher")
 	}
 	for _, s := range sections {
-		if s != SecPages && !slices.Contains(Sections, s) || !a.Can(s) {
+		if s != SecPages && !slices.Contains(Sections, s) || !a.gives(s) {
 			return "", Token{}, errors.New("Impossible de donner plus que son propre accès")
 		}
 	}
@@ -280,7 +322,7 @@ func (t Token) Narrow(a Access) Access {
 	all := a.Rights
 	a.Rights = Rights{AllServices: all.Owner || all.AllServices, Services: all.Services}
 	for _, s := range t.Sections {
-		if all.Can(s) {
+		if all.gives(s) {
 			a.Sections = append(a.Sections, s)
 		}
 	}
@@ -400,6 +442,9 @@ type Provider struct {
 	Kind   string `bson:"kind,omitempty"` // "" for OpenID Connect, or KindSite
 	Label  string `bson:"label"`
 	Issuer string `bson:"issuer"` // for a site, the page that sends the customer back
+	// Origin is the first address of a site that moved, "" when it never
+	// did. Its linked accounts are known by it: see Key.
+	Origin string `bson:"origin,omitempty"`
 	// Billing is the billing system whose customer numbers a site gives,
 	// as "system:instance".
 	Billing      string `bson:"billing,omitempty"`
@@ -436,13 +481,25 @@ func (p Provider) SecretContext() string {
 
 // Key names the provider in the accounts linked to it. It holds the
 // address: another provider set up later under the same id may use the
-// same subject for someone else.
+// same subject for someone else. An administrator who says that a site is
+// still the same one keeps its first address here, in Origin.
 func (p Provider) Key() string {
-	from := p.Issuer
+	from := cmp.Or(p.Origin, p.Issuer)
 	if p.Kind == KindSite { // its numbers only mean something in one billing system
 		from += "|" + p.Billing
 	}
 	return p.ID + "@" + Hash(from)[:16]
+}
+
+// Move gives a site another address and keeps the accounts linked to it.
+// Only someone may decide it: nothing tells Cairn that it is the same site.
+// The secret is tied to the address, and has to be sealed again.
+func (p *Provider) Move(to string) {
+	from := cmp.Or(p.Origin, p.Issuer)
+	p.Issuer, p.Origin = to, from
+	if to == from {
+		p.Origin = ""
+	}
 }
 
 // Claim is where the provider says the groups, "" when nobody asks.

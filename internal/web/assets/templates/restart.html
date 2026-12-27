@@ -13,7 +13,7 @@
   <p>Un administrateur de Cairn peut l'ajouter dans Réglages › Configuration › Systèmes.</p>
   {{end}}
   {{end}}
-  <p><a class="btn btn-ghost" href="/infra/serveurs/{{pathEsc $d.Ref}}">Retour au serveur</a></p>
+  <p><a class="btn btn-ghost" href="/infra/serveurs/{{pathEsc $d.Ref}}">{{icon "left"}}Retour au serveur</a></p>
 </section>
 {{else}}{{with $d.Plan}}
 <div class="grid grid-2-1">
@@ -42,7 +42,7 @@
         <input name="confirm" autocomplete="off" spellcheck="false" required></label>
       <div class="toolbar">
         <button class="btn btn-danger" type="submit">{{icon "refresh"}}Redémarrer</button>
-        <a class="btn btn-ghost" href="/infra/serveurs/{{pathEsc $d.Ref}}">Annuler</a>
+        <a class="btn btn-ghost" href="/infra/serveurs/{{pathEsc $d.Ref}}">{{icon "x"}}Annuler</a>
       </div>
     </form>
     <p class="hint">{{icon "history"}}La page peut attendre jusqu'à une minute. L'intention puis le résultat sont inscrits dans l'historique à ton nom.</p>

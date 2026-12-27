@@ -43,6 +43,7 @@ type Entry struct {
 	Description string `json:"description"`
 	Author      string `json:"author"`
 	Repository  string `json:"repository"` // OWNER/REPO on GitHub, whose releases are installed
+	TagPrefix   string `json:"tag_prefix"` // of those of this extension, when the repository has several: "transfer/"
 	Key         string `json:"key"`        // public key that must have signed them
 }
 
@@ -85,6 +86,9 @@ func ParseCatalogue(raw []byte) (*Catalogue, error) {
 		}
 		if repo, tag, ok := ParseGitHub(e.Repository); !ok || tag != "" || repo != e.Repository {
 			return bad("dépôt attendu sous la forme propriétaire/dépôt")
+		}
+		if !checkPrefix(e.TagPrefix) {
+			return bad("préfixe d'étiquette attendu sous la forme nom/")
 		}
 		if key, err := base64.StdEncoding.DecodeString(e.Key); err != nil || len(key) != ed25519.PublicKeySize || base64.StdEncoding.EncodeToString(key) != e.Key {
 			return bad("clé publique absente ou invalide")
@@ -181,7 +185,7 @@ func ReadCatalogue(ctx context.Context, client *http.Client, g *GitHub, address 
 // InstallListed installs the latest release of an extension of a
 // catalogue, if the key of the catalogue signed it.
 func (a *Admin) InstallListed(ctx context.Context, g *GitHub, actor string, e Entry) (*Installed, error) {
-	rel, err := g.Release(ctx, e.Repository, "")
+	rel, err := g.Release(ctx, e.Repository, e.TagPrefix)
 	if err != nil {
 		return nil, err
 	}

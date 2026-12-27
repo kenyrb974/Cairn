@@ -18,8 +18,8 @@
       <td>{{dash .Uptime}}</td>
       <td class="small">{{if .Since.IsZero}}—{{else}}{{datetime .Since}}{{end}}</td>
       {{if $d.Write}}<td><div class="row-actions">
-        <a class="btn btn-ghost btn-sm" href="/reseau/surveillance/{{pathEsc .ID}}">Modifier</a>
-        <form method="post" action="/reseau/surveillance/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>
+        <a class="btn btn-ghost btn-sm" href="/reseau/surveillance/{{pathEsc .ID}}">{{icon "pencil"}}Modifier</a>
+        <form method="post" action="/reseau/surveillance/{{pathEsc .ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer</button></form>
       </div></td>{{end}}
     </tr>
     {{end}}

@@ -62,6 +62,8 @@ Le répartiteur doit lui-même exister en double (Keepalived, ou celui de ton h�
 Personne n'est déconnecté. Les 2 minutes sont voulues : trop court, un réseau lent ferait travailler les deux à la fois, et un client pourrait être suspendu deux fois.
 Une action coupée net est marquée « résultat inconnu » et n'est jamais refaite toute seule.
 
+Pour mettre à jour sans coupure, commence par celui de secours : voir [MISE-A-JOUR.md](MISE-A-JOUR.md#deux-cairn-sur-une-base).
+
 La page **Tâches automatiques** montre les Cairn reliés à la base et lequel est actif.
 
 ## Limites

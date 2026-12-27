@@ -59,7 +59,7 @@ montrer tes choix. N'y mets jamais de secret : les jetons se saisissent dans la 
 | `name` | Nom affiché à la place de « Cairn » |
 | `version` | Version de ta distribution, par exemple `1.2.0` |
 | `cairn` | Versions de Cairn acceptées. Facultatif, conseillé |
-| `brand` | Couleur, et images du dossier. Tout est facultatif |
+| `brand` | Couleur, images et [polices](#les-polices) du dossier. Tout est facultatif |
 | `defaults` | Langue (`fr` ou `en`), fuseau, tâches comme dans `tasks.example.json`, [menu](#le-menu), [espace client](#lespace-client), et `catalogues` : adresses de [catalogues d'extensions](EXTENSIONS.md#catalogues) |
 | `extensions` | Archives livrées avec la distribution |
 
@@ -69,6 +69,25 @@ un message qui dit quoi corriger. Une version de développement de Cairn (`dev`)
 **Qui gagne ?** Pour chaque réglage : la console d'abord, puis les fichiers et les options de la commande, puis la distribution, puis Cairn.
 Si un `tasks.json` existe, il remplace en entier les tâches de la distribution. `-refresh` remplace sa tâche `inventory`.
 Avec des tâches livrées, c'est `cairn web` qui les lance : `cairn tasks serve` refuse de démarrer.
+
+### Les polices
+
+```json
+"brand": {
+  "fonts": {
+    "title": [{ "file": "fonts/titres.woff2", "weight": "300 900" }],
+    "text": [{ "file": "fonts/texte.woff2", "weight": "100 900" }],
+    "mono": [{ "file": "fonts/mono.woff2", "weight": "100 900" }]
+  }
+}
+```
+
+`title` sert aux titres, au nom et aux grands chiffres ; `text` à tout le reste, boutons et tableaux compris ; `mono` aux adresses IP, aux commandes
+et aux logs. Une famille absente garde la police de Cairn. La console, l'espace client et la page de statut les prennent toutes les trois.
+
+- Fichiers WOFF2 seulement, 256 Ko au plus chacun, quatre par famille. `weight` : `"400"`, ou `"300 900"` pour une police variable.
+- Vérifie que la licence de la police permet de la servir sur ton site et de la garder dans ton dépôt : certaines interdisent un dépôt public.
+- Elles ne se règlent pas dans la console. Un Cairn plus ancien refuse le champ `fonts` : indique la version voulue dans `cairn`.
 
 ### Le menu
 
