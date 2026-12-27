@@ -39,7 +39,7 @@ cairn.json (facultatif) + variables d'environnement
 | `internal/sla` | disponibilité promise, comptée sur les mesures de `internal/status` |
 | `internal/settings` | sources, tâches, alertes, finances et fiches saisies dans la console |
 | `internal/cflink`, `internal/secret` | comptes Cloudflare liés dans la console, jetons chiffrés |
-| `internal/automate` | automatisations : règles, essai sans effet, historique ; envoie des messages, n'agit jamais |
+| `internal/automate` | automatisations : règles, essai sans effet, historique ; envoie des messages ; ses étapes n'agissent que par `Actions`, que la console fournit |
 | `internal/extension` | extensions : installation, surveillance, permissions, événements, isolation |
 | `internal/brand`, `internal/distribution` | nom, couleur, logos ; dossier de distribution. Ordre : console, fichiers, distribution, Cairn |
 | `sdk` | ce qu'importe l'auteur d'une extension : contrat public `v1`, sans dépendance à `internal` |

@@ -382,6 +382,7 @@ func TestDemoServe(t *testing.T) {
 	demoAssistant(t, s) // a simulated provider, with an answer written in advance
 	demoGrowth(t, st, time.Now())
 	demoUsage(t, st, time.Now())
+	demoAgents(t, st, time.Now())
 	demoAddresses(t, s)
 	now := time.Now().UTC().Truncate(time.Second)
 	demoStatus(t, st, now, true) // the status page is on /statut

@@ -19,6 +19,17 @@ import (
 //go:embed cairn-agent.service
 var Unit string
 
+// SmartUnit is the service that asks the disks about their health. It needs
+// root, which the agent does without.
+//
+//go:embed cairn-agent-smart.service
+var SmartUnit string
+
+// SmartTimer runs SmartUnit every hour.
+//
+//go:embed cairn-agent-smart.timer
+var SmartTimer string
+
 // Sender sends the reports to a console.
 type Sender struct {
 	client *httpx.Client

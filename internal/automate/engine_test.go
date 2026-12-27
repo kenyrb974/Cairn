@@ -340,7 +340,7 @@ func TestFromUsage(t *testing.T) {
 		}
 		got = append(got, s.Name+" "+s.Metric)
 	}
-	want := []string{"pve1 memory_percent", "pve1 cpu_percent", "pve1 disk_percent", "pve1 temperature_c", "pve1 disk_temperature_c", "eu1 (pve1) cpu_percent", "web (pve1) memory_percent", "local (pve1) disk_percent"}
+	want := []string{"pve1 memory_percent", "pve1 cpu_percent", "pve1 disk_percent", "pve1 temperature_c", "pve1 disk_temperature_c", "eu1 (pve1) cpu_percent", "web (pve1) memory_percent", "local (pve1) disk_percent", "survie server_cpu_percent"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
@@ -464,7 +464,7 @@ func TestIssueInPlainWords(t *testing.T) {
 		`{"code":"D11","message":"raw"}`:                              "Sans sauvegarde récente",
 		`{"code":"D99","message":"raw","target":"x"}`:                 "D99 raw",
 	} {
-		if got, ok := r.matches(event(protocol.EventDriftDetected, data), name, issue); !ok || got != want {
+		if got, _, ok := r.matches(event(protocol.EventDriftDetected, data), name, issue); !ok || got != want {
 			t.Errorf("%s: %q %v, want %q", data, got, ok, want)
 		}
 	}

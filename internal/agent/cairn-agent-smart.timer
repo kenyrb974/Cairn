@@ -1,0 +1,11 @@
+# Asks the disks about their health every hour. Written by `cairn agent -smart-timer`.
+[Unit]
+Description=Health of the disks for the Cairn agent, every hour
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1h
+RandomizedDelaySec=2min
+
+[Install]
+WantedBy=timers.target

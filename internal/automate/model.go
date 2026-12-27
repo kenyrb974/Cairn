@@ -18,6 +18,10 @@ var Models = []Model{
 		Rule: Rule{Trigger: "machine_memory", Threshold: 90, Minutes: 15, Resolved: true, Conds: []Cond{{"ge:cpu_percent", "80"}}}},
 	{ID: "sauvegarde", Label: "Sauvegarde ratée sans raison connue", Desc: "Seulement quand tous les systèmes répondent : sinon, la panne explique déjà l'échec.",
 		Rule: Rule{Trigger: protocol.EventBackupFailed, Conds: []Cond{{"unless:source_down", ""}}}},
+	{ID: "redemarrage", Label: "Serveur plein : le redémarrer après accord", Desc: "Un serveur de client reste plein 30 minutes. Cairn demande ton accord, redémarre, puis vérifie 15 minutes plus tard.",
+		Rule: Rule{Trigger: "server_memory", Threshold: 95, Minutes: 30, Then: []Step{{Do: DoRestart}, {Do: DoWait, Minutes: 15}, {Do: DoCheck}, {Do: DoMessage, Text: "Toujours plein après le redémarrage : regarder ce serveur."}}}},
+	{ID: "nuit", Label: "La nuit seul, le jour avec accord", Desc: "Même chose, mais entre 22 h et 7 h Cairn redémarre sans demander. Seul un administrateur peut l'activer.",
+		Rule: Rule{Trigger: "server_memory", Threshold: 95, Minutes: 30, Conds: []Cond{{"hours", "22:00-07:00"}}, Then: []Step{{Do: DoRestart, Auto: true}}, Else: []Step{{Do: DoRestart}}}},
 	{ID: "panne", Label: "Panne générale", Desc: "Au moins 3 machines virtuelles arrêtées en même temps, avec un rappel toutes les heures.",
 		Rule: Rule{Trigger: "vm_stopped", Resolved: true, Repeat: 1, Conds: []Cond{{"count_ge", "3"}}}},
 }
@@ -30,5 +34,6 @@ func ModelByID(id string) (Rule, bool) {
 	}
 	r := Models[i].Rule
 	r.Name, r.Mode, r.Conds = Models[i].Label, On, slices.Clone(r.Conds)
+	r.Then, r.Else = slices.Clone(r.Then), slices.Clone(r.Else)
 	return r, true
 }

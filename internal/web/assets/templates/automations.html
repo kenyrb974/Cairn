@@ -20,7 +20,9 @@
         <li><span class="flow-step">Quand</span><span>{{.When}}</span></li>
         <li><span class="flow-step">À condition que</span>{{range .Conditions}}<span>{{.}}</span>{{end}}{{if .Any}}<span class="muted">Une seule suffit :</span>{{end}}{{range .Conds}}<span>{{.Label}}{{with .Value}} {{print .}}{{end}}</span>{{end}}{{if not (or .Conditions .Conds)}}<span class="muted">Toujours</span>{{end}}</li>
         <li><span class="flow-step">Alors</span><span>{{if .Channels}}Écrire sur <strong>{{names .Channels}}</strong>{{else}}Écrire sur toutes les alertes réglées{{end}}</span>
-          {{if .Runbook}}<span>Ouvrir la procédure <strong>{{print .Runbook}}</strong></span>{{else if .RunbookGone}}<span class="badge badge-warn">La procédure choisie a été supprimée</span>{{end}}</li>
+          {{if .Runbook}}<span>Ouvrir la procédure <strong>{{print .Runbook}}</strong></span>{{else if .RunbookGone}}<span class="badge badge-warn">La procédure choisie a été supprimée</span>{{end}}
+          {{range .Then}}{{template "stepWords" .}}{{end}}
+          {{if .Else}}<span class="flow-step">Sinon</span>{{range .Else}}{{template "stepWords" .}}{{end}}{{end}}</li>
       </ol>
     </li>
     {{end}}
@@ -57,7 +59,14 @@
     {{end}}
   </table>
   </div>
-  <p class="card-foot muted">Une automatisation écrit des messages et peut ouvrir une procédure, que l'équipe suit : elle ne touche ni aux serveurs, ni aux clients, ni à la facturation.</p>
+  <p class="card-foot muted">Une automatisation écrit des messages, et peut suivre des étapes. Une étape qui agit demande l'accord d'une personne, sauf si un administrateur l'a permise d'avance.</p>
+</section>
+{{end}}
+
+{{if $d.Flows}}
+<section class="card flush">
+  <header class="card-head"><h2>Suites d'étapes</h2><a href="/systeme/automatisations/historique">Tout l'historique</a></header>
+  {{template "automationFlows" .}}
 </section>
 {{end}}
 

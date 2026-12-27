@@ -50,6 +50,8 @@ type Engine struct {
 	// Open opens the runbook of a rule, or finds the one it opened that
 	// nobody ended yet (nil: rules only send messages).
 	Open func(ctx context.Context, r Rule, lines []string) (use, title string, err error)
+	// Actions does the steps that act (nil: they are not offered).
+	Actions Actions
 	// Issue puts the code of an anomaly in plain words (nil: the raw message).
 	Issue func(code string) string
 	Loc   *time.Location
@@ -210,7 +212,7 @@ func (e *Engine) look(parent context.Context) error {
 			errs, measured = append(errs, err), false
 		}
 	}
-	name, w := Names(e.inv), world{e.inv, samples, now}
+	name, w := Names(e.inv), world{e.inv, samples, now, now.In(e.Loc)}
 	for i := range rules {
 		r := &rules[i]
 		t, ok := TriggerByID(r.Trigger)
@@ -229,6 +231,7 @@ func (e *Engine) look(parent context.Context) error {
 		}
 		errs = append(errs, e.onState(ctx, r, t, w))
 	}
+	errs = append(errs, e.advance(ctx, rules, w))
 	return errors.Join(errs...)
 }
 
@@ -237,18 +240,20 @@ func (e *Engine) onEvents(ctx context.Context, r *Rule, events []protocol.Event,
 	if !r.allowed(now.In(e.Loc)) {
 		return nil
 	}
-	var lines []string
+	var seen, then, other []noticed
 	for _, ev := range events {
-		if l, ok := r.matches(ev, name, e.issue); ok {
-			lines = append(lines, l)
+		if l, ref, ok := r.matches(ev, name, e.issue); ok {
+			seen = append(seen, noticed{ref, l})
 		}
 	}
-	n := len(lines)
-	lines = slices.DeleteFunc(lines, func(l string) bool { return !r.holds(w, "", l, n) })
-	if len(lines) == 0 {
-		return nil
+	for _, n := range seen {
+		if r.holds(w, "", n.line, len(seen)) {
+			then = append(then, n)
+		} else if len(r.Else) > 0 {
+			other = append(other, n)
+		}
 	}
-	return e.record(ctx, r, Run{Lines: lines}, now)
+	return e.tell(ctx, r, then, other, now)
 }
 
 func (e *Engine) onState(ctx context.Context, r *Rule, t Trigger, at world) error {
@@ -270,7 +275,8 @@ func (e *Engine) onState(ctx context.Context, r *Rule, t Trigger, at world) erro
 	}
 	allowed := r.allowed(now.In(e.Loc))
 	lasting := time.Duration(r.Minutes) * time.Minute
-	var fresh, still, over []string
+	var still, over []string
+	var fresh, other []noticed
 	for _, f := range list {
 		w, known := old[f.ref]
 		w.Name = f.name
@@ -297,10 +303,15 @@ func (e *Engine) onState(ctx context.Context, r *Rule, t Trigger, at world) erro
 				line += ", depuis " + since(held)
 			}
 			switch {
-			case !allowed || !r.holds(at, f.ref, f.name, many): // looked at again at the next pass
+			case !allowed: // looked at again at the next pass
+			case !r.holds(at, f.ref, f.name, many):
+				if len(r.Else) > 0 && w.Told.IsZero() && held >= lasting {
+					w.Told = now // the branch is chosen once
+					other = append(other, noticed{f.ref, line})
+				}
 			case w.Told.IsZero() && held >= lasting:
 				w.Told = now
-				fresh = append(fresh, line)
+				fresh = append(fresh, noticed{f.ref, line})
 			case !w.Told.IsZero() && r.Repeat > 0 && now.Sub(w.Told) >= time.Duration(r.Repeat)*time.Hour:
 				w.Told = now
 				still = append(still, line)
@@ -321,7 +332,11 @@ func (e *Engine) onState(ctx context.Context, r *Rule, t Trigger, at world) erro
 	if !r.Resolved {
 		over = nil
 	}
-	for _, run := range []Run{{Lines: fresh}, {Lines: still, Reminder: true}, {Lines: over, Over: true}} {
+	// Before the memory too: a flow already open is not opened twice.
+	if err := e.tell(ctx, r, fresh, other, now); err != nil {
+		return err
+	}
+	for _, run := range []Run{{Lines: still, Reminder: true}, {Lines: over, Over: true}} {
 		if len(run.Lines) == 0 {
 			continue
 		}
@@ -344,6 +359,28 @@ func (e *Engine) onState(ctx context.Context, r *Rule, t Trigger, at world) erro
 	return nil
 }
 
+// tell starts the steps for what was just noticed, and sends the message.
+func (e *Engine) tell(ctx context.Context, r *Rule, then, other []noticed, now time.Time) error {
+	said, err := e.start(ctx, r, then, false, now)
+	if err != nil {
+		return err
+	}
+	if len(then) > 0 {
+		var lines []string
+		for _, n := range then {
+			lines = append(lines, n.line)
+		}
+		run := Run{Lines: lines, Said: said}
+		if err := e.record(ctx, r, run, now); err != nil {
+			return err
+		}
+	}
+	if said, err = e.start(ctx, r, other, true, now); err != nil || len(said) == 0 {
+		return err
+	}
+	return e.record(ctx, r, Run{Lines: said, Step: true}, now)
+}
+
 // sameMemory ignores the time of the last reading, which changes at each
 // pass and is not worth a write.
 func sameMemory(a, b map[string]Watch) bool {
@@ -360,7 +397,7 @@ func (e *Engine) record(ctx context.Context, r *Rule, run Run, now time.Time) er
 	if n := len(run.Lines); n > maxRunLines {
 		run.Lines = append(slices.Clone(run.Lines[:maxRunLines]), fmt.Sprintf("… et %d autre(s)", n-maxRunLines))
 	}
-	if !run.Over {
+	if !run.Over && !run.Step {
 		run.Note = r.Note
 	}
 	recent := slices.DeleteFunc(e.sent[r.ID], func(t time.Time) bool { return now.Sub(t) >= time.Hour })
@@ -379,7 +416,7 @@ func (e *Engine) record(ctx context.Context, r *Rule, run Run, now time.Time) er
 			run.Status = Failed
 		}
 	}
-	if r.Runbook != "" && e.Open != nil && r.Mode == On && !run.Over && !run.Reminder {
+	if r.Runbook != "" && e.Open != nil && r.Mode == On && !run.Over && !run.Reminder && !run.Step {
 		// Opened first: a stop in between finds it again at the next pass.
 		var err error
 		if run.Use, run.Runbook, err = e.Open(ctx, *r, run.Lines); err != nil {
@@ -409,6 +446,7 @@ func (r *Run) Message() Message {
 	if n := len(m.Lines); n > maxLines {
 		m.Lines = append(m.Lines[:maxLines], fmt.Sprintf("… et %d autre(s)", n-maxLines))
 	}
+	m.Lines = append(m.Lines, r.Said...)
 	if r.Note != "" {
 		m.Lines = append(m.Lines, "À faire : "+r.Note)
 	}
