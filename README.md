@@ -191,6 +191,8 @@ go run ./cmd/cairn selfbackup create               # sauvegarde maintenant
 go run ./cmd/cairn selfbackup verify  <fichier>    # relit tout, ne change rien
 go run ./cmd/cairn selfbackup test                 # sauvegarde, restaure à côté, relit, efface
 go run ./cmd/cairn selfbackup restore <fichier>    # Cairn arrêté ; montre le plan puis demande
+sudo cairn update apply                              # met à jour une installation systemd, voir docs/MISE-A-JOUR.md
+sudo cairn update rollback                           # revient à la version d'avant
 ```
 
 ## Page de statut et annonces

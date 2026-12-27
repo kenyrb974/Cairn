@@ -506,6 +506,9 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
 - **D119. Un compte MongoDB qui ne réécrit pas l'historique** (27/12/2026) : `deploy/mongo-console.js` retire au compte de la console le droit de changer `audit` et `ledger`, index compris, car un index peut faire
   expirer des lignes. Restaurer demande un second compte, gardé ailleurs. C'est un choix de l'installateur : `readWrite` reste accepté, et Cairn ne refuse pas de démarrer, il dit ce qui est faible.
   Écartés : une base par sujet, qui casserait les sauvegardes et les installations existantes, et un compte par client (D68). Mode d'emploi : [MONGODB.md](MONGODB.md).
+- **D133. Mise à jour assistée** (27/12/2026) : `cairn update` est lancé par une personne, en root, à côté du service, qui n'a toujours pas le droit d'écrire son propre programme. Un bouton dans la console aurait demandé ce droit.
+  Le retour en arrière garde les données d'aujourd'hui tant que l'ancienne version sait les lire (numéro de schéma) ; sinon il restaure la sauvegarde faite juste avant, avec son mot de passe, gardé nulle part.
+  Une restauration accepte donc une base plus récente que le programme, puisqu'elle la remplace. Mode d'emploi : [MISE-A-JOUR.md](MISE-A-JOUR.md).
 
 Notes techniques sur les adaptateurs :
 
