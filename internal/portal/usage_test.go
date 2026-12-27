@@ -69,6 +69,24 @@ func TestUsage(t *testing.T) {
 			t.Errorf("%s: %d", name, code)
 		}
 	}
+	contains(t, "api", body, `"players":null`)
+	lacks(t, "players", body, "Joueurs connectés")
+
+	// Players, when the hoster counts them and shows it.
+	_, body, _ = alice.get("/statistiques")
+	contains(t, "not counted", body, "Les joueurs connectés ne sont pas mesurés")
+	cpu, players := 41.0, 7.0
+	u := tenant.Usage{Customer: ref("clientxcms", "1").String(), Service: serviceID("100"), At: b.now(), CPU: &cpu, Players: &players, PlayersMax: 20, ExpiresAt: b.now().Add(tenant.UsageTTL)}
+	start := tenant.UsagePeriods[0].Start(b.now())
+	u.Curves = []tenant.UsageCurve{{Period: tenant.UsagePeriods[0].Key, Start: start, Points: []metrics.Point{{At: start, Players: &metrics.Value{Avg: 6, Max: 9}}}}}
+	b.must(b.st.SaveClientUsage(ctx, u))
+	_, body, _ = alice.get("/statistiques")
+	contains(t, "counted", body, "7 / 20")
+	lacks(t, "counted", body, "ne sont pas mesurés")
+	_, body, _ = alice.get(mine)
+	contains(t, "players", body, "Joueurs connectés", "20", "<svg")
+	_, body = b.api(token, path)
+	contains(t, "api", body, `"players":7`, `"players_max":20`)
 	b.later(25 * time.Hour)
 	_, body, _ = b.as("alice").get(mine)
 	contains(t, "old", body, "Aucune mesure")

@@ -150,6 +150,8 @@ type State struct {
 	OwnLimits       map[string]OwnLimits // of some machines, by reference
 	JobLimits       JobLimits            // operations at once
 	JobLimitsMeta   store.Setting
+	Players         Players // counted on the game servers
+	PlayersMeta     store.Setting
 
 	// Catalogues are the addresses of the lists of extensions to read.
 	Catalogues     []string
@@ -393,6 +395,7 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 	st.selfBackup(set, bad)
 	st.usageLimits(list, set, bad)
 	st.jobLimits(set, bad)
+	st.players(set, bad)
 	st.menu(set, bad)
 	st.catalogues(set, bad)
 	st.addresses(list, bad)
