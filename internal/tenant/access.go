@@ -39,12 +39,17 @@ const (
 	SecBackupMake     = "backups.create"
 	SecBackupRestore  = "backups.restore"
 	SecBackupDownload = "backups.download"
+
+	SecHistory = "history" // a collaborator reads what was done on their services
 )
 
-var Sections = []string{SecServices, SecStatistics, SecBackups, SecProtections, SecRestart, SecBackupMake, SecBackupRestore, SecBackupDownload}
+var Sections = []string{SecServices, SecStatistics, SecBackups, SecProtections, SecRestart, SecBackupMake, SecBackupRestore, SecBackupDownload, SecHistory}
 
 // Lets says whether the hoster lets customers use a section at all.
 func (s Settings) Lets(section string) bool {
+	if section == SecHistory {
+		return s.History
+	}
 	for _, a := range Actions {
 		if a.Section == section {
 			return a.Allowed(s)
@@ -326,6 +331,8 @@ type Settings struct {
 	// UsageAlerts lets customers choose limits for their servers and be
 	// warned when they are passed: see UsageAlert.
 	UsageAlerts bool `bson:"usage_alerts,omitempty"`
+	// History keeps what customers do in the portal for a year: see Event.
+	History bool `bson:"history,omitempty"`
 	// Links lead to the other sites of the hoster. nil: never chosen, a
 	// distribution may have its own; empty: none is wanted.
 	Links []Shortcut `bson:"links"`

@@ -3,6 +3,7 @@ package mongostore
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -39,9 +40,42 @@ func (s *Store) OpenEntries(ctx context.Context, customer string, now time.Time)
 
 // closeEntries fails those of a state, and erases what was typed.
 func (s *Store) closeEntries(ctx context.Context, which bson.D, now time.Time) error {
-	_, err := s.entries().UpdateMany(ctx, which, bson.D{
-		{Key: "$set", Value: bson.D{{Key: "state", Value: tenant.EntryFailed}, {Key: "ended_at", Value: now}}},
-		{Key: "$unset", Value: by("values", "")}})
+	list, err := many[tenant.Entry](ctx, s.entries(), which)
+	if err != nil || len(list) == 0 {
+		return err
+	}
+	ids := bson.A{}
+	for _, e := range list {
+		ids = append(ids, e.ID)
+	}
+	over := by("$set", bson.D{{Key: "state", Value: tenant.EntryFailed}, {Key: "ended_at", Value: now}})
+	if _, err := s.entries().UpdateMany(ctx, append(slices.Clone(which), bson.E{Key: "id", Value: by("$in", ids)}), append(slices.Clone(over), bson.E{Key: "$unset", Value: by("values", "")})); err != nil {
+		return err
+	}
+	_, err = s.clientEvents().UpdateMany(ctx, by("id", by("$in", ids)), over)
+	return err
+}
+
+// The history of the customers: see tenant.Event. MongoDB deletes it at
+// expires_at.
+func (s *Store) clientEvents() *mongo.Collection { return s.db.Collection("portal_events") }
+
+func (s *Store) AddClientEvent(ctx context.Context, e tenant.Event) error {
+	_, err := s.clientEvents().InsertOne(ctx, e)
+	return err
+}
+
+func (s *Store) ClientEvents(ctx context.Context, customer string) ([]tenant.Event, error) {
+	cur, err := s.clientEvents().Find(ctx, by("customer", customer), options.Find().SetSort(by("at", -1)).SetLimit(tenant.MaxEvents))
+	if err != nil {
+		return nil, err
+	}
+	var out []tenant.Event
+	return out, cur.All(ctx, &out)
+}
+
+func (s *Store) ForgetClientEvents(ctx context.Context) error {
+	_, err := s.clientEvents().DeleteMany(ctx, bson.D{})
 	return err
 }
 
@@ -78,7 +112,10 @@ func (s *Store) TakeEntry(ctx context.Context, actions bool, now time.Time) (ten
 
 func (s *Store) EndEntry(ctx context.Context, e tenant.Entry) error {
 	e.Values = nil
-	_, err := s.entries().ReplaceOne(ctx, by("id", e.ID), e)
+	if _, err := s.entries().ReplaceOne(ctx, by("id", e.ID), e); err != nil {
+		return err
+	}
+	_, err := s.clientEvents().UpdateOne(ctx, by("id", e.ID), by("$set", bson.D{{Key: "state", Value: e.State}, {Key: "message", Value: e.Message}, {Key: "ended_at", Value: e.EndedAt}}))
 	return err
 }
 

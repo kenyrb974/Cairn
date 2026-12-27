@@ -127,6 +127,7 @@ func (s *Server) api() http.Handler {
 		}
 		reply(w, c, apiStats{st.Total, st.Active, st.NextDue, st.Backups, st.BackupBytes}, missing...)
 	}))
+	mux.Handle("GET /api/v1/history", s.token(tenant.SecHistory, s.apiHistory))
 	mux.Handle("GET /api/v1/services/{id}/usage", s.token(tenant.SecStatistics, s.apiServiceUsage))
 	mux.Handle("GET /api/v1/backups", s.token(tenant.SecBackups, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
 		out := []apiBackup{}

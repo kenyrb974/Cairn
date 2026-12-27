@@ -172,6 +172,18 @@ Coche « Montrer aux clients leurs connexions » dans **Réglages > Espace clien
 Cairn garde l'adresse IP et le nom de l'appareil 90 jours au plus, dans le compte du client. Sans cette case, il ne les écrit pas ; la décocher efface l'historique tout de suite, et les
 sessions déjà ouvertes gardent les leurs jusqu'à leur fin. Le journal d'audit de l'équipe, lui, reçoit l'adresse IP des connexions dans les deux cas. Le nom de l'appareil vient du navigateur, qui peut mentir.
 
+## Historique
+
+Coche « Montrer aux clients l'historique de leurs opérations » dans **Réglages > Espace client**. La page « Historique » dit alors qui a fait
+quoi, quand, et avec quel résultat : redémarrages, sauvegardes demandées, restaurées ou téléchargées, collaborateurs, jetons d'API, demandes
+d'import, cessions et formulaires d'extensions.
+
+- Un titulaire voit tout. Un collaborateur a besoin du droit « Historique », et ne voit que ce qui touche ses services.
+- Ce que ton équipe fait depuis la console n'y est pas : c'est dans le journal d'audit, que les clients ne voient pas.
+- Gardé un an, 500 lignes affichées au plus. Décocher la case efface tout l'historique ; le journal d'audit, lui, ne change pas.
+- Relance `deploy/mongo-portal.js` avant de cocher : le compte de l'espace client reçoit la lecture et l'ajout dans `portal_events`. Sans ce
+  droit, les opérations marchent quand même, mais ne sont pas notées et la page ne s'ouvre pas.
+
 ## E-mails
 
 Facultatifs. Dans **Réglages > Espace client > E-mails aux clients**, donne ton serveur d'envoi. Cairn n'enregistre rien tant qu'un message
@@ -259,7 +271,7 @@ environ, et après chaque nouvelle lecture de l'inventaire ; la date est en bas 
 
 1. Mets à jour la console et démarre-la une fois : elle prépare `portal_index`, ce que l'espace client lit de l'inventaire.
 2. Mets à jour l'espace client.
-3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index`, de `portal_pages` et de `portal_usage`, l'usage de `portal_sessions`, de `portal_entries`, de `portal_requests` et de `portal_handovers`,
+3. Relance `deploy/mongo-portal.js` : le compte réduit reçoit la lecture de `portal_index`, de `portal_pages` et de `portal_usage`, l'usage de `portal_sessions`, de `portal_entries`, de `portal_events`, de `portal_requests` et de `portal_handovers`,
    et perd la lecture des inventaires entiers.
 
 **Depuis la v0.1.0** : l'espace client refuse maintenant de démarrer avec des réglages dangereux ([la liste](#ce-que-cairn-refuse-en-production)).
@@ -377,6 +389,7 @@ curl -H "Authorization: Bearer cairnc_..." https://clients.example.com/api/v1/se
 | `GET /api/v1/services/{id}/usage?period=24h`, `7d`, `30d` ou `1y` | Statistiques |
 | `GET /api/v1/backups` | Sauvegardes. `id` est absent quand le client ne peut rien faire de la sauvegarde |
 | `GET /api/v1/protections` | Protections |
+| `GET /api/v1/history?service={id}` | Historique, si tu l'as permis. `service` est facultatif |
 | `GET /api/v1/notifications` | Tous, limité à ce que le jeton ouvre. Sans `at` quand la date est inconnue |
 | `POST /api/v1/services/{id}/restart` | Redémarrer les serveurs, si tu l'as permis |
 | `POST /api/v1/services/{id}/backups` | Créer des sauvegardes, si tu l'as permis |

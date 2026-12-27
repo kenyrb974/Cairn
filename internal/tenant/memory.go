@@ -22,6 +22,7 @@ type MemoryStore struct {
 	pages     []Page
 	usage     []Usage
 	entries   []Entry
+	events    []Event
 	requests  []Request
 	handovers []Handover
 	sessions  map[string]Session
@@ -458,9 +459,36 @@ func (m *MemoryStore) TakeEntry(_ context.Context, actions bool, now time.Time) 
 	return Entry{}, store.ErrNotFound
 }
 
+func (m *MemoryStore) AddClientEvent(_ context.Context, e Event) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.events = append(m.events, e)
+	return nil
+}
+
+func (m *MemoryStore) ClientEvents(_ context.Context, customer string) ([]Event, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	list := filter(m.events, func(e Event) bool { return e.Customer == customer })
+	slices.Reverse(list)
+	return list[:min(len(list), MaxEvents)], nil
+}
+
+func (m *MemoryStore) ForgetClientEvents(context.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.events = nil
+	return nil
+}
+
 func (m *MemoryStore) EndEntry(_ context.Context, e Entry) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	for i := range m.events {
+		if x := &m.events[i]; x.ID == e.ID {
+			x.State, x.Message, x.EndedAt = e.State, e.Message, e.EndedAt
+		}
+	}
 	e.Values = nil
 	for i := range m.entries {
 		if m.entries[i].ID == e.ID {

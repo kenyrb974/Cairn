@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -124,6 +125,7 @@ func (s *Server) newHandover(r *http.Request, v *visit) (link string, err error)
 		link, err = tenant.Offer(ctx, s.Store, h, s.Now())
 		return err
 	})
+	s.did(r, v, err, tenant.EventHandover, h.Name)
 	return link, err
 }
 
@@ -225,13 +227,17 @@ func (s *Server) handoverAccept(w http.ResponseWriter, r *http.Request, v *visit
 }
 
 func (s *Server) moveHandover(r *http.Request, v *visit, h tenant.Handover, action, customer, from string) error {
-	return s.audited(r, v.acc.ID, action, customer, "cession "+h.ID+" de "+h.Service, func(ctx context.Context) error {
+	err := s.audited(r, v.acc.ID, action, customer, "cession "+h.ID+" de "+h.Service, func(ctx context.Context) error {
 		ok, err := s.Store.MoveHandover(ctx, h, from)
 		if err == nil && !ok {
 			err = errHandoverGone
 		}
 		return err
 	})
+	if err == nil {
+		s.record(r, v.set, tenant.Event{Customer: customer, Account: v.acc.ID, Kind: strings.TrimPrefix(action, "client."), About: h.Name})
+	}
+	return err
 }
 
 // settled answers a form of the list.

@@ -288,6 +288,8 @@ var sectionLabels = map[string]string{
 	tenant.SecBackupRestore:  "Restaurer des sauvegardes",
 	tenant.SecBackupDownload: "Télécharger des sauvegardes",
 
+	tenant.SecHistory: "Historique",
+
 	tenant.SecPages: "Pages supplémentaires et leurs formulaires",
 }
 
@@ -397,6 +399,7 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request, v *visit) {
 		s.showMembers(w, r, http.StatusUnprocessableEntity, v, err)
 		return
 	}
+	s.did(r, v, nil, tenant.EventInvite, i.Email)
 	link := v.set.PublicURL + "/invitation/" + secret
 	if s.mails(v.set) && s.invites.Allow(v.acc.ID, now) {
 		letter := v.set.Letter(tenant.LetterInvite, s.langOf(r), s.brand(v.set), map[string]string{"lien": link, "fin": s.date(i.ExpiresAt)})
@@ -434,6 +437,10 @@ func (s *Server) memberRemove(w http.ResponseWriter, r *http.Request, v *visit) 
 		err = s.audited(r, v.acc.ID, "client.revoke", v.access.Customer, "accès "+a.ID, func(ctx context.Context) error {
 			return s.Store.RevokeClientAccess(ctx, a.ID, s.Now().UTC())
 		})
+		if v.set.History {
+			who, _ := s.Store.ClientByID(r.Context(), a.Account)
+			s.did(r, v, err, tenant.EventRevoke, who.Name)
+		}
 	}
 	s.after(w, r, v, "/collaborateurs", m("Accès retiré, avec effet immédiat."), err)
 }
@@ -449,6 +456,7 @@ func (s *Server) inviteCancel(w http.ResponseWriter, r *http.Request, v *visit) 
 				_, err := s.Store.CloseClientInvite(ctx, list[i].ID, s.Now().UTC())
 				return err
 			})
+			s.did(r, v, err, tenant.EventUninvite, list[i].Email)
 		}
 	}
 	s.after(w, r, v, "/collaborateurs", m("Invitation annulée."), err)
@@ -614,6 +622,7 @@ func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request, v *visit) {
 	err = s.audited(r, v.acc.ID, "client.token", v.access.Customer, "création "+t.ID+" ("+strings.Join(t.Sections, ",")+")", func(ctx context.Context) error {
 		return s.Store.CreateClientToken(ctx, t)
 	})
+	s.did(r, v, err, tenant.EventToken, t.Name)
 	if err != nil {
 		s.fail(w, r, v.set, err)
 		return
@@ -631,6 +640,7 @@ func (s *Server) tokenRevoke(w http.ResponseWriter, r *http.Request, v *visit) {
 			err = s.audited(r, v.acc.ID, "client.token", v.access.Customer, "révocation "+tokens[i].ID, func(ctx context.Context) error {
 				return s.Store.RevokeClientToken(ctx, tokens[i].ID, s.Now().UTC())
 			})
+			s.did(r, v, err, tenant.EventTokenEnd, tokens[i].Name)
 		}
 	}
 	s.after(w, r, v, "/compte", m("Jeton révoqué."), err)
