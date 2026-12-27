@@ -42,6 +42,10 @@ type Usage struct {
 	Players    *float64
 	PlayersMax int
 
+	// Aliases are the names and addresses the machine goes by, when its
+	// system does not know the inventory: Cairn finds the machine with them.
+	Aliases []string
+
 	// Extra completes what another source says of the same machine: only
 	// what that one lacks is taken.
 	Extra bool

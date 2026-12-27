@@ -22,7 +22,7 @@ const CloudflareAPI = "https://api.cloudflare.com/client/v4"
 // SourceTypes can be set in the console. A "dir" source only among the
 // folders of CAIRN_BACKUP_DIRS: an account of the console must not list any
 // folder of the machine.
-var SourceTypes = []string{"clientxcms", "whmcs", "pterodactyl", "pelican", "proxmox", "cloudflare", "discord", "loki",
+var SourceTypes = []string{"clientxcms", "whmcs", "pterodactyl", "pelican", "proxmox", "cloudflare", "discord", "loki", "prometheus",
 	"pterodactyl-backups", "pelican-backups", "proxmox-backups", "pbs", "s3", "gdrive", "dir"}
 
 // fixedURL: these services have one address, the form does not ask for it.
@@ -119,8 +119,8 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 
 	in.Token, in.Identifier = strings.TrimSpace(in.Token), strings.TrimSpace(in.Identifier)
 	in.ClientToken = strings.TrimSpace(in.ClientToken)
-	if in.Type == "loki" {
-		if err := keepLoki(&in, old, exists); err != nil {
+	if in.OptionalSignIn() {
+		if err := keepOptional(&in, old, exists); err != nil {
 			return none, err
 		}
 		sec := sourceSecrets(in)
@@ -176,9 +176,9 @@ func (m *Manager) PrepareSource(ctx context.Context, in config.Source, isNew boo
 	return in, nil
 }
 
-// keepLoki completes the form of a Loki, whose sign-in is optional, with
+// keepOptional completes the form of a source whose sign-in is optional, with
 // what is stored. A stored secret only goes to the address it was typed for.
-func keepLoki(in *config.Source, old Source, exists bool) error {
+func keepOptional(in *config.Source, old Source, exists bool) error {
 	in.Tenant, in.HostLabel, in.ServiceLabel = strings.TrimSpace(in.Tenant), strings.TrimSpace(in.HostLabel), strings.TrimSpace(in.ServiceLabel)
 	if !printable(in.Token) || !printable(in.Identifier) {
 		return ErrSecretChars
@@ -209,7 +209,7 @@ func (m *Manager) SaveSource(ctx context.Context, src config.Source, version int
 // nameSecrets makes Resolve read the secrets of a setting.
 func nameSecrets(s *config.Source, sec secrets) {
 	s.TokenEnv, s.IdentifierEnv, s.ClientTokenEnv = "token", "identifier", ""
-	if s.Type == "loki" { // each is optional
+	if s.OptionalSignIn() { // each is optional
 		if sec["token"] == "" {
 			s.TokenEnv = ""
 		}
@@ -232,7 +232,7 @@ func sourceSecrets(s config.Source) secrets {
 	if s.Type == "dir" {
 		return nil
 	}
-	if s.Token == "" { // a Loki without sign-in
+	if s.Token == "" { // without sign-in
 		return nil
 	}
 	out := secrets{"token": s.Token}

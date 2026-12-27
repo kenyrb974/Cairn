@@ -26,6 +26,7 @@
     <label class="field"><span class="field-label">Étiquette du service (vide : trouvée par Cairn)</span><input name="service_label" value="{{print $in.ServiceLabel}}" placeholder="unit" maxlength="100"></label>
     <label class="field"><span class="field-label">Espace Loki, si tu en as plusieurs (facultatif)</span><input name="tenant" value="{{print $in.Tenant}}" maxlength="150"></label>
     {{end}}
+    {{if $i.Has "tenant"}}<label class="field"><span class="field-label">Espace (X-Scope-OrgID), pour Mimir ou Cortex (facultatif)</span><input name="tenant" value="{{print $in.Tenant}}" maxlength="150"></label>{{end}}
     {{if $i.Has "s3"}}
     <label class="field"><span class="field-label">Bucket</span><input name="bucket" value="{{print $in.Bucket}}" maxlength="200" required></label>
     <label class="field"><span class="field-label">Dossier dans le bucket (facultatif)</span><input name="prefix" value="{{print $in.Prefix}}" maxlength="500"></label>

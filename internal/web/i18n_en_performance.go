@@ -7,7 +7,7 @@ import "maps"
 var performanceEN = map[string]string{
 	"Performances": "Performance",
 	"Ce que tes machines consomment, maintenant et depuis un an.": "What your machines consume, now and over the last year.",
-	"Branche Proxmox VE, ou un panel avec sa clé client, ou installe l'agent de Cairn sur une machine, pour suivre ici le processeur, la mémoire, le disque et le réseau de tes machines.": "Connect Proxmox VE, or a panel with its client key, or install the agent of Cairn on a machine, to follow the processor, memory, disk and network of your machines here.",
+	"Branche Proxmox VE, Prometheus, ou un panel avec sa clé client, ou installe l'agent de Cairn sur une machine, pour suivre ici le processeur, la mémoire, le disque et le réseau de tes machines.": "Connect Proxmox VE, Prometheus, or a panel with its client key, or install the agent of Cairn on a machine, to follow the processor, memory, disk and network of your machines here.",
 	"Hôtes":                             "Hosts",
 	"Machines virtuelles et conteneurs": "Virtual machines and containers",
 	"Stockages":                         "Storages",
@@ -95,6 +95,11 @@ var performanceEN = map[string]string{
 	"Seuils enregistrés.":                                                                                      "Thresholds saved.",
 	"Une machine qui dépasse un seuil passe en haut de la page Performances et part sur tes canaux d'alerte. Laisse un champ vide pour ne pas le surveiller.":                                                 "A machine over a threshold goes to the top of the Performance page and to your alert channels. Leave a field empty not to watch it.",
 	"Seuil invalide : entre 50 et 100 % pour le processeur, la mémoire et le disque, entre 1 et 180 jours pour les prévisions, entre 30 et 110 °C pour les températures. Laisse vide pour ne pas surveiller.": "Invalid threshold: between 50 and 100% for the processor, the memory and the disk, between 1 and 180 days for forecasts, between 30 and 110 °C for temperatures. Leave empty not to watch.",
+	"Mesures": "Measures",
+	"Espace (X-Scope-OrgID), pour Mimir ou Cortex (facultatif)": "Tenant (X-Scope-OrgID), for Mimir or Cortex (optional)",
+	"Le processeur, la mémoire, les disques, le réseau et les températures des machines que ton Prometheus suit déjà avec node_exporter ou windows_exporter.":                                      "The processor, memory, disks, network and temperatures of the machines your Prometheus already follows with node_exporter or windows_exporter.",
+	"Laisse l'utilisateur et le mot de passe vides si Prometheus est sur la même machine que Cairn. Ailleurs, l'adresse doit être en https, protégée par un mot de passe. Cairn ne fait que lire.": "Leave the user and password empty if Prometheus is on the same machine as Cairn. Elsewhere, the address must be in https, protected by a password. Cairn only reads.",
+	"Prometheus répond : les mesures arrivent dans Mes machines › Performances sous cinq minutes.":                                                                                                 "Prometheus answers: the measures reach My machines › Performance within five minutes.",
 }
 
 var _ = func() bool { maps.Copy(catalogEN, performanceEN); return true }()

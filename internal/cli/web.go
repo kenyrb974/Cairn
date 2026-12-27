@@ -242,6 +242,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 					if m := srv.AgentMeter(); m != nil {
 						all["agents (machines)"] = m
 					}
+					maps.Copy(all, srv.PlaceMeters(all))
 					all["joueurs (serveurs de jeux)"] = players
 					return all
 				}, Now: time.Now, Logf: logf, After: func(ctx context.Context) {
