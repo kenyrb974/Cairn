@@ -790,6 +790,7 @@ var pageNeeds = map[string]struct {
 	"infrastructure": {[]core.Kind{core.KindPanel, core.KindHypervisor, core.KindManual}, "Ajoute tes machines à la main, ou branche Pterodactyl, Pelican ou Proxmox VE pour voir aussi leur occupation."},
 	"performance":    {[]core.Kind{core.KindHypervisor, core.KindPanel, core.KindManual, core.KindMetrics}, "Branche Proxmox VE, Prometheus, une carte iLO, un appareil SNMP ou un panel avec sa clé client, ou installe l'agent de Cairn sur une machine, pour suivre ici le processeur, la mémoire, le disque et le réseau de tes machines."},
 	"agents":         {[]core.Kind{core.KindHypervisor, core.KindPanel, core.KindManual}, "Ajoute d'abord tes machines à la main, ou branche Proxmox VE ou un panel : tu choisiras ensuite celles qui reçoivent un agent."},
+	"netguard":       {[]core.Kind{core.KindPanel}, "Branche Pterodactyl ou Pelican pour choisir ici quels serveurs d'un client peuvent se joindre."},
 	"capacity":       {[]core.Kind{core.KindPanel}, "Branche Pterodactyl ou Pelican pour savoir ici combien tu peux encore vendre sur chaque machine."},
 	"backups":        {[]core.Kind{core.KindBackup}, "Branche Proxmox Backup Server, un stockage S3 ou Google Drive pour vérifier ici que tout est sauvegardé."},
 	"network":        {[]core.Kind{core.KindNetwork}, "Branche Cloudflare, OVHcloud ou PowerDNS pour voir ici tes domaines et leurs adresses."},

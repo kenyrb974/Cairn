@@ -42,15 +42,10 @@ type Sender struct {
 	url    string
 }
 
-// NewSender checks the address: the token would be readable on the network
-// without TLS, which only this machine itself may go without.
 func NewSender(console, token, caFile, version string) (*Sender, error) {
-	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(console), "/"))
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Scheme != "https" && u.Scheme != "http" {
-		return nil, errors.New("the address of the console must look like https://cairn.example.com")
-	}
-	if ip := net.ParseIP(u.Hostname()); u.Scheme == "http" && u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		return nil, errors.New("http is refused: the token would be readable on the network, use https")
+	base, err := ConsoleURL(console)
+	if err != nil {
+		return nil, err
 	}
 	if token = strings.TrimSpace(token); token == "" {
 		return nil, errors.New("no token: create one in the console, under Performances, Agents")
@@ -61,7 +56,21 @@ func NewSender(console, token, caFile, version string) (*Sender, error) {
 			return nil, err
 		}
 	}
-	return &Sender{c, u.String() + Path}, nil
+	return &Sender{c, base + Path}, nil
+}
+
+// ConsoleURL checks the address of a console for a program that sends it a
+// token: that would be readable on the network without TLS, which only this
+// machine itself may go without.
+func ConsoleURL(console string) (string, error) {
+	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(console), "/"))
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Scheme != "https" && u.Scheme != "http" {
+		return "", errors.New("the address of the console must look like https://cairn.example.com")
+	}
+	if ip := net.ParseIP(u.Hostname()); u.Scheme == "http" && u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		return "", errors.New("http is refused: the token would be readable on the network, use https")
+	}
+	return u.String(), nil
 }
 
 func (s *Sender) Send(ctx context.Context, r Report) error {

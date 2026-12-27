@@ -72,6 +72,7 @@ func TestEveryPageRenders(t *testing.T) {
 		"/reseau/expirations":               {"Aucune date lue"},
 		"/reseau":                           {"example.net", "play.example.net", "panel"},
 		"/reseau/adresses":                  {"Aucune plage d", "203.0.113.0/24"},
+		netguardPath:                        {"Aucun node séparé", "Aucun lien"},
 		"/infra/sauvegardes":                {"Sources de sauvegarde", "Proxmox Backup Server", "Vérification ratée", "En retard", "test-staff", "Dernière en échec", "Google Drive"},
 		"/infra/sauvegardes?state=running":  {"bob-creative", "En cours"},
 		"/anomalies":                        {"D01", "D02", "D03", "D04", "D08", "D11", "D12", "D13", "Règles"},
@@ -160,7 +161,7 @@ func TestSecurityHeadersAndReadOnly(t *testing.T) {
 func TestEmptyStore(t *testing.T) {
 	s := &Server{Store: memory.New(), Version: "test"}
 	h := handler(t, s)
-	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", performancePath, "/reseau", "/reseau/adresses", "/anomalies", "/facturation/rentabilite", "/facturation/prix", cashPath, controlsPath, machineProfitPath, needsPath, churnPath, simulationPath, "/facturation/cotisations", "/facturation/livre", "/systeme/journal", "/systeme/sources", ticketsPath, "/assistant", incidentsPath, slaPath} {
+	for _, p := range []string{"/", "/facturation/clients", "/facturation/services", "/infra/serveurs", "/infra/nodes", performancePath, "/reseau", "/reseau/adresses", netguardPath, "/anomalies", "/facturation/rentabilite", "/facturation/prix", cashPath, controlsPath, machineProfitPath, needsPath, churnPath, simulationPath, "/facturation/cotisations", "/facturation/livre", "/systeme/journal", "/systeme/sources", ticketsPath, "/assistant", incidentsPath, slaPath} {
 		res, body := get(t, h, p)
 		if res.StatusCode != http.StatusOK {
 			t.Errorf("%s: status %d\n%s", p, res.StatusCode, body)

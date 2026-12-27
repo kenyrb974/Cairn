@@ -88,6 +88,7 @@ func TestEnglishConsole(t *testing.T) {
 		"/reseau/domaines/map.example.net": {"Server address and port"},
 		"/reseau/domaines/old.example.net": {"No service found"},
 		"/reseau/tunnels/" + url.PathEscape("cloudflare:cf:t2"): {"On the tunnel"},
+		netguardPath:                        {"Separated nodes", "No link"},
 		"/reseau/cloudflare":                {"Linked accounts"},
 		"/anomalies":                        {"Rules"},
 		"/facturation/rentabilite":          {"Revenue", "Break-even", "Dec 2026", "Estimated CFE"},
