@@ -30,6 +30,7 @@ type box struct {
 	schema   int             // of the database
 	knows    map[string]int  // schema of each version
 	noBackup bool
+	badWord  bool // the password of the backup is wrong
 	calls    []string
 	envFile  string
 }
@@ -106,6 +107,9 @@ func (b *box) Run(_ context.Context, _ *Unit, c Command) error {
 		}
 	case strings.HasPrefix(what, "selfbackup restore"):
 		b.calls = append(b.calls, "restore "+v+" "+c.Args[len(c.Args)-1])
+		if b.badWord {
+			return errors.New("exit status 1")
+		}
 		b.schema, b.envFile = b.knows[v], c.EnvFile
 	default:
 		b.t.Errorf("unexpected: %s", what)
@@ -276,6 +280,30 @@ func TestDeployFiles(t *testing.T) {
 		if _, err := u.KeepDeploy(v); err == nil {
 			t.Errorf("version %q accepted", v)
 		}
+	}
+}
+
+// What was asked is in the command to run again: without -data, it would
+// start the old program on the data of today.
+func TestFailedRestoreTellsTheWholeCommand(t *testing.T) {
+	b, u, dir := setup(t)
+	u.Again = "sudo cairn update rollback"
+	r, err := apply(t, b, u, filepath.Join(dir, "v2"), "v2", Back{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.badWord = true
+	_, err = u.Rollback(t.Context(), b.unit, r, Back{Data: true, In: strings.NewReader("wrong\n"), EnvFile: "/root/restore.env"})
+	if err == nil || !strings.HasSuffix(err.Error(), "sudo cairn update rollback -data -restore-env /root/restore.env") {
+		t.Errorf("%v", err)
+	}
+	if b.on["cairn"] {
+		t.Error("the console runs without the data asked for")
+	}
+	// The new version changed the database: the backup is needed, asked or not.
+	b.schema = 2
+	if _, err = u.Rollback(t.Context(), b.unit, r, Back{In: strings.NewReader("wrong\n")}); err == nil || !strings.HasSuffix(err.Error(), "sudo cairn update rollback -data") {
+		t.Errorf("%v", err)
 	}
 }
 

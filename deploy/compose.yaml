@@ -17,6 +17,9 @@ services:
     environment:
       CAIRN_MONGO_URI: mongodb://cairn:${CAIRN_MONGO_PASSWORD:?set CAIRN_MONGO_PASSWORD in deploy/.env}@mongo:27017/cairn?authSource=cairn
       CAIRN_PORTAL_KEY: ${CAIRN_PORTAL_KEY:-} # same as the portal below
+      # The rest of the container is read-only. Copies of servers pass through
+      # here, on the disk and not in memory: they can be big.
+      TMPDIR: /var/lib/cairn
     volumes:
       - ./cairn.json:/etc/cairn/cairn.json:ro
       # Extensions ("extensions": {"dir": "/var/lib/cairn/extensions"} in cairn.json):

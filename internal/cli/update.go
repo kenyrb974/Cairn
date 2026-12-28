@@ -212,9 +212,10 @@ func updateApply(fs *flag.FlagSet) func(Env) error {
 		if err := confirm(a, fmt.Sprintf("Pour mettre à jour, tape la nouvelle version (%s) : ", to), to); err != nil {
 			return err
 		}
-		r, err := u.Apply(ctx, unit, staged, from, to, who, f.back(env, a))
+		b := f.back(env, a)
+		r, err := u.Apply(ctx, unit, staged, from, to, who, b)
 		if err != nil {
-			return updateHelp(err, u.Again)
+			return updateHelp(err, u.Retry(b, true))
 		}
 		fmt.Fprintf(env.Out, "Cairn %s est en service.\nSauvegarde d'avant : %s\nPour revenir à %s : %s\n", to, r.Backup, from, u.Again)
 		if js := u.DeployFile(to, portalRights); r.Portal && js != "" && !u.SameDeploy(portalRights, from, to) {
