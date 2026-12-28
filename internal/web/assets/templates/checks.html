@@ -48,5 +48,5 @@
   </div>
 </section>
 {{end}}
-<p class="hint"><span>Les vérifications partent de la machine de Cairn. Si elle est sur le même réseau que tes serveurs, elle ne voit pas une coupure entre Internet et chez toi. Une adresse peut aussi alimenter la <a href="/infra/statut">page de statut</a>.</span></p>
+<p class="hint"><span>Les vérifications partent de la machine de Cairn. Si elle est sur le même réseau que tes serveurs, elle ne voit pas une coupure entre Internet et chez toi. Une adresse peut aussi alimenter la {{if .Viewer.CanRead "status"}}<a href="/infra/statut">page de statut</a>{{else}}page de statut{{end}}.</span></p>
 {{end}}
