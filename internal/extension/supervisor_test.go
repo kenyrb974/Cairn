@@ -94,13 +94,10 @@ func TestReturnsAfterCairnRestarts(t *testing.T) {
 func TestFailures(t *testing.T) {
 	t.Parallel()
 	needSandbox(t)
-	timing := fast
-	// Long enough for a loaded Windows runner to start a program that does speak.
-	timing.Start = 2 * time.Second
-	b := newBench(t, timing)
+	b := newBench(t, fast)
 	good := b.running("", id("org.cairn.good"))
 	for mode, want := range map[string]string{
-		"exit": "goodbye", "silent": "initialize", "noise": "sortie standard", "huge": "1 Mio", "crash": "goroutine",
+		"exit": "goodbye", "noise": "sortie standard", "huge": "1 Mio", "crash": "goroutine",
 	} {
 		ext := "org.cairn." + mode
 		b.install(probeArchive(t, mode, id(ext)))
@@ -109,7 +106,7 @@ func TestFailures(t *testing.T) {
 		if !strings.Contains(st.Detail, want) && mode != "crash" {
 			t.Errorf("%s: detail %q", mode, st.Detail)
 		}
-		if st.Failures != timing.MaxFailures {
+		if st.Failures != fast.MaxFailures {
 			t.Errorf("%s: %d failures", mode, st.Failures)
 		}
 	}
@@ -118,10 +115,27 @@ func TestFailures(t *testing.T) {
 	}
 }
 
+// TestSilentIsStopped is alone with its short limit: a healthy extension may
+// take longer to start.
+func TestSilentIsStopped(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	timing := fast
+	timing.Start = time.Second
+	b := newBench(t, timing)
+	b.install(probeArchive(t, "silent"))
+	b.enable(probeID)
+	if st := b.waitState(probeID, StateFailed); !strings.Contains(st.Detail, "initialize") || st.Failures != timing.MaxFailures {
+		t.Errorf("%d failures, detail %q", st.Failures, st.Detail)
+	}
+}
+
 func TestHangIsKilled(t *testing.T) {
 	t.Parallel()
 	needSandbox(t)
-	b := newBench(t, fast)
+	timing := fast
+	timing.HealthTimeout = 2 * time.Second
+	b := newBench(t, timing)
 	b.running("")
 	pid := b.sup.session(probeID).proc.Pid()
 	b.ask(probeID, "hang", "")
@@ -134,7 +148,9 @@ func TestHangIsKilled(t *testing.T) {
 func TestStubbornIsKilled(t *testing.T) {
 	t.Parallel()
 	needSandbox(t)
-	b := newBench(t, fast)
+	timing := fast
+	timing.Stop = 500 * time.Millisecond
+	b := newBench(t, timing)
 	b.running("stubborn")
 	proc := b.sup.session(probeID).proc
 	if err := b.a.Disable(t.Context(), "keny", probeID); err != nil {
@@ -165,10 +181,9 @@ func TestResourceLimits(t *testing.T) {
 			needSandbox(t)
 			// For the same reason, a late answer is not what is tested here.
 			patient := fast
-			patient.HealthTimeout, patient.Call = 10*time.Second, 30*time.Second
+			patient.HealthTimeout = 10 * time.Second
 			patient.CPUWindow = 2 * time.Second
 			b := newBench(t, patient)
-			b.patience = time.Minute
 			b.running("", func(m *Manifest) { m.Runtime.Resources = x.limits })
 			_, _ = b.sup.Page(t.Context(), probeID, protocol.PageParams{Path: x.path, Query: map[string]string{"arg": x.arg}})
 			b.wait(probeID, "the "+name+" limit", func(store.ExtensionStatus) bool {
@@ -609,8 +624,7 @@ func TestInterpreters(t *testing.T) {
 	defer l.Close()
 	_, port, _ := net.SplitHostPort(l.Addr().String())
 	timing := fast
-	timing.Health = time.Minute     // Windows takes two seconds to refuse a connection, and the script waits for it
-	timing.Start = 20 * time.Second // node may need more than five seconds on a busy Windows machine
+	timing.Health = time.Minute // Windows takes two seconds to refuse a connection, and the script waits for it
 	scripts := map[string]string{
 		"python3": `import json, sys, socket
 for line in sys.stdin:
@@ -643,7 +657,6 @@ rl.on("line", l => { const m = JSON.parse(l);
 				t.Skip(err)
 			}
 			b := newBench(t, timing)
-			b.patience = 45 * time.Second
 			b.install(archiveOf(t, file{name: "main", body: []byte(strings.ReplaceAll(script, "PORT", port))}, file{name: ManifestFile, body: manifestJSON(t, probeManifest(func(m *Manifest) {
 				m.Runtime.Interpreter, m.Runtime.Commands = name, map[string]string{"any": "main"}
 			}))}))

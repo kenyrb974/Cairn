@@ -123,7 +123,7 @@ func TestEventsBetweenExtensions(t *testing.T) {
 		}
 	}
 	var e protocol.Event
-	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(patience); ; time.Sleep(10 * time.Millisecond) {
 		if raw, err := b.st.ExtensionData(t.Context(), "org.cairn.friend", "event:"+topic); err == nil {
 			if err := json.Unmarshal(raw, &e); err != nil {
 				t.Fatal(err)
@@ -134,7 +134,7 @@ func TestEventsBetweenExtensions(t *testing.T) {
 			t.Fatal("the event did not arrive")
 		}
 	}
-	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(patience); ; time.Sleep(10 * time.Millisecond) {
 		if n, _ := b.st.CountEvents(t.Context(), "org.cairn.friend", store.EventDone); n == 2 {
 			break
 		} else if n > 2 || time.Now().After(end) {

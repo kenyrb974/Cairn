@@ -136,14 +136,20 @@ type bench struct {
 	a   *Admin
 	sup *Supervisor
 	// stop ends the supervisor, like Cairn stopping, and waits.
-	stop     func()
-	patience time.Duration // of wait, when longer than usual
-	ahead    atomic.Int64  // of the clock of the supervisor
+	stop  func()
+	ahead atomic.Int64 // of the clock of the supervisor
 }
 
-var fast = Timing{Poll: 20 * time.Millisecond, Start: 5 * time.Second, Stop: 500 * time.Millisecond, Health: 100 * time.Millisecond, HealthTimeout: 200 * time.Millisecond,
+// patience is how long a test waits for what must happen. Only a failure
+// takes that long.
+const patience = time.Minute
+
+// fast shortens what Cairn waits for between two looks, never what it leaves
+// to an extension: on a busy machine, a healthy one would be stopped for being
+// late. A test about a limit shortens that one, for itself.
+var fast = Timing{Poll: 20 * time.Millisecond, Start: 30 * time.Second, Stop: 5 * time.Second, Health: 100 * time.Millisecond, HealthTimeout: 5 * time.Second,
 	Watch: 50 * time.Millisecond, Trial: 300 * time.Millisecond, Backoff: 10 * time.Millisecond, MaxBackoff: 50 * time.Millisecond, FailureWindow: time.Minute, MaxFailures: 3,
-	CPUWindow: 500 * time.Millisecond, Call: 5 * time.Second, Portal: 20 * time.Millisecond, PortalEvery: time.Minute, Entries: 10 * time.Millisecond, Source: 50 * time.Millisecond}
+	CPUWindow: time.Minute, Call: 30 * time.Second, Portal: 20 * time.Millisecond, PortalEvery: time.Minute, Entries: 10 * time.Millisecond, Source: 50 * time.Millisecond}
 
 // newBench prepares an administrator and, unless the machine cannot run
 // extensions safely, a supervisor.
@@ -181,7 +187,7 @@ func (b *bench) boot(timing Timing) {
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(20 * time.Second):
+		case <-time.After(patience):
 			b.t.Fatal("the supervisor does not stop")
 		}
 	}
@@ -232,7 +238,7 @@ func (b *bench) status(id string) store.ExtensionStatus {
 
 func (b *bench) wait(id, what string, ok func(store.ExtensionStatus) bool) store.ExtensionStatus {
 	b.t.Helper()
-	deadline := time.Now().Add(max(b.patience, 15*time.Second))
+	deadline := time.Now().Add(patience)
 	for {
 		st := b.status(id)
 		if ok(st) {

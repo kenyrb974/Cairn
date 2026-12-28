@@ -3,7 +3,7 @@
 {{$d := .Data}}{{$write := .Viewer.CanWrite "users"}}
 <div class="grid grid-1-1">
   <section class="card">
-    <header class="card-head"><h2>Réglages</h2>{{if $d.Set.Open}}<span class="badge badge-ok">Ouvert</span>{{else}}<span class="badge badge-muted">Fermé</span>{{end}}</header>
+    <header class="card-head"><h2>Réglages</h2>{{if $d.Open}}<span class="badge badge-ok">Ouvert</span>{{else}}<span class="badge badge-muted">Fermé</span>{{end}}</header>
     {{with $d.Error}}<div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
     {{if $write}}
     <form class="form" method="post" action="/systeme/espace-client">
