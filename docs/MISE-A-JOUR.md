@@ -81,6 +81,18 @@ docker compose -f deploy/compose.yaml pull && docker compose -f deploy/compose.y
 docker compose -f deploy/compose.yaml logs --tail 20 cairn
 ```
 
+Avec l'espace client, relance ensuite `mongo-portal.js`, puis l'espace client :
+
+```sh
+docker compose -f deploy/compose.yaml cp deploy/mongo-portal.js mongo:/tmp/mongo-portal.js
+docker compose -f deploy/compose.yaml exec mongo sh -c 'mongosh "mongodb://root:$MONGO_INITDB_ROOT_PASSWORD@localhost/admin" /tmp/mongo-portal.js'
+docker compose -f deploy/compose.yaml --profile portal pull portal
+docker compose -f deploy/compose.yaml --profile portal up -d
+```
+
+La ligne `cp` est nécessaire : le conteneur MongoDB déjà lancé garde l'ancien script quand le fichier est remplacé, et rien ne le signale.
+Avec un compte MongoDB étroit, relance de la même façon `mongo-console.js`, mais **avant** de démarrer la nouvelle version.
+
 Pour revenir en arrière, remets l'ancienne valeur de `CAIRN_TAG` et relance `up -d`. Si le journal dit que la base vient d'une version plus récente, restaure la sauvegarde
 avec l'ancienne version, Cairn arrêté : `docker compose -f deploy/compose.yaml run --rm cairn selfbackup restore <fichier>`.
 
