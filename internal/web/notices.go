@@ -190,19 +190,20 @@ func (s *Server) statusPageSave(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, errNoStatusStore)
 		return
 	}
-	p := status.Page{Title: formText(r, "title"), Intro: formText(r, "intro"), Public: r.PostFormValue("public") == "1"}
+	p := status.Page{Title: formText(r, "title"), Intro: formText(r, "intro"), Public: r.PostFormValue("public") == "1",
+		Site: formText(r, "site"), HideAvailability: r.PostFormValue("availability") != "1", Figures: r.PostFormValue("figures") == "1", Machines: r.PostFormValue("machines") == "1"}
 	inv, _, err := s.loadInventory(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if err := firstError(p.Validate(), leakError(inv, p.Title, p.Intro)); err != nil {
+	if err := firstError(p.Validate(), leakError(inv, p.Title, p.Intro, p.Site)); err != nil {
 		s.showStatusAdmin(w, r, http.StatusUnprocessableEntity, statusAdminData{Page: p, PageError: err.Error()})
 		return
 	}
 	ctx, cancel := s.detached(r)
 	defer cancel()
-	if err := s.audited(ctx, viewerOf(r).Name(), "status.page", "status:page", fmt.Sprintf("public=%t", p.Public), func() error {
+	if err := s.audited(ctx, viewerOf(r).Name(), "status.page", "status:page", fmt.Sprintf("public=%t availability=%t figures=%t machines=%t", p.Public, !p.HideAvailability, p.Figures, p.Machines), func() error {
 		return st.SaveStatusPage(ctx, p)
 	}); err != nil {
 		s.fail(w, r, err)
@@ -779,6 +780,8 @@ type statusPageOut struct {
 	Public     bool                 `json:"public"`
 	State      status.State         `json:"state"`
 	Components []statusComponentOut `json:"components"`
+	// Availability is that of the public components together.
+	Availability []spanOut `json:"availability,omitempty"`
 }
 
 type statusComponentOut struct {
@@ -807,7 +810,7 @@ func (s *Server) apiStatusPage(w http.ResponseWriter, r *http.Request, _ *apiCal
 	if !ok {
 		return
 	}
-	out := statusPageOut{Title: b.Page.Title, Public: b.Page.Public, Components: []statusComponentOut{}}
+	out := statusPageOut{Title: b.Page.Title, Public: b.Page.Public, Components: []statusComponentOut{}, Availability: spansOut(b.Availability)}
 	var states []status.State
 	for _, c := range b.Components {
 		row := statusComponentOut{Component: c, State: b.States[c.ID]}

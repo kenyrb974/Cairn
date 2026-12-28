@@ -400,6 +400,7 @@ func TestDemoServe(t *testing.T) {
 	demoStatus(t, st, now, true) // the status page is on /statut
 	demoSLA(t, st, now)
 	demoChecks(t, s)
+	demoStatusFigures(t, st, now, s.Settings.State().Checks[0].ID)
 	go s.WatchChecks(context.Background())
 	go s.WatchStatus(context.Background())
 	if os.Getenv("CAIRN_WEB_DEMO_ANONYMOUS") == "" {

@@ -590,6 +590,7 @@ func (s *Server) slaSave(w http.ResponseWriter, r *http.Request) {
 	c.Name = formText(r, "name")
 	c.Components, c.Products = r.PostForm["component"], r.PostForm["product"]
 	c.Maintenance, c.Degraded, c.Declared = r.PostFormValue("maintenance") == "1", r.PostFormValue("degraded") == "1", r.PostFormValue("declared") == "1"
+	c.Public = r.PostFormValue("public") == "1"
 	target, terr := sla.ParseTarget(d.Target)
 	c.Target = target
 	hours, herr := strconv.Atoi(firstNonEmpty(formText(r, "notice"), "0"))
@@ -606,15 +607,25 @@ func (s *Server) slaSave(w http.ResponseWriter, r *http.Request) {
 	if c.Until != nil && !c.Until.After(c.Since) {
 		uerr = errors.New("Depuis le : après la fin de l'engagement")
 	}
-	if bad := firstError(terr, herr, serr, uerr, c.Validate(b.Components)); bad != nil {
+	var lerr error
+	if c.Public {
+		inv, _, err := s.loadInventory(r.Context())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		lerr = leakError(inv, c.Name)
+	}
+	if bad := firstError(terr, herr, serr, uerr, c.Validate(b.Components), lerr); bad != nil {
 		d.C, d.Error = c, bad.Error()
 		s.showSLAForm(w, r, http.StatusUnprocessableEntity, b, d)
 		return
 	}
 	ctx, cancel := s.detached(r)
 	defer cancel()
-	detail := fmt.Sprintf("name=%s target=%s components=%d products=%d maintenance=%t notice=%dh degraded=%t declared=%t since=%s", c.Name, sla.Percent(c.Target), len(c.Components), len(c.Products),
-		c.Maintenance, c.NoticeHours, c.Degraded, c.Declared, d.Since)
+	detail := fmt.Sprintf("name=%s target=%s components=%d products=%d maintenance=%t notice=%dh degraded=%t declared=%t public=%t since=%s", c.Name, sla.Percent(c.Target), len(c.Components), len(c.Products),
+		c.Maintenance, c.NoticeHours, c.Degraded, c.Declared, c.Public, d.Since)
+	defer s.forgetBoard() // the status page may show it
 	err = s.audited(ctx, viewerOf(r).Name(), act, "sla:"+c.ID, detail, func() error { return b.store.SaveSLACommitment(ctx, c) })
 	if errors.Is(err, sla.ErrChanged) {
 		d.C, d.Error = c, err.Error()

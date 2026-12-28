@@ -950,8 +950,6 @@ var catalogEN = map[string]string{
 	"Annonces":                                         "Announcements",
 	"Incidents et maintenances passés":                 "Past incidents and maintenance",
 	"Rien à signaler sur les 90 derniers jours.":       "Nothing to report over the last 90 days.",
-	"Page lue le":                                      "Page read on",
-	", rechargée toutes les minutes":                   ", reloaded every minute",
 	"Propulsé par Cairn":                               "Powered by Cairn",
 	"non mesuré":                                       "not measured",
 	"panne":                                            "outage",

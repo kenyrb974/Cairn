@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -28,9 +29,11 @@ import (
 const (
 	statusDays      = 90 // bars and uptime
 	statusHistory   = 90 * 24 * time.Hour
-	statusCacheTTL  = 15 * time.Second // a crowd of visitors costs one read
+	statusYear      = 366 * 24 * time.Hour // on demand
+	statusCacheTTL  = 15 * time.Second     // a crowd of visitors costs one read
 	statusTick      = time.Minute
 	statusMaxShown  = 50
+	statusYearShown = 500
 	statusRefreshed = 60 // seconds, page reload without script
 )
 
@@ -41,6 +44,10 @@ type statusState struct {
 	until  time.Time
 	pages  map[string]*template.Template // by language
 	watch  outageWatch
+	// loads of the machines, for the components listed in loadsOf
+	loads      []publicLoad
+	loadsUntil time.Time
+	loadsOf    string
 }
 
 // statusBoard is everything about the status page at one moment.
@@ -52,6 +59,12 @@ type statusBoard struct {
 	Notices    []status.Notice
 	Inventory  *core.Inventory // nil when none
 	At         time.Time
+
+	// Of public components only (see readFigures).
+	Availability []status.Span
+	Promises     []publicPromise
+	Figures      []publicFigure
+	Loads        []publicLoad
 }
 
 func (s *Server) statusStore() (status.Store, bool) {
@@ -112,13 +125,18 @@ func (s *Server) readBoard(ctx context.Context, now time.Time) (*statusBoard, er
 	if b.Components, b.Notices, b.Inventory, err = s.statusInputs(ctx, st); err != nil {
 		return nil, err
 	}
-	periods, err := st.Periods(ctx, now.AddDate(0, 0, -statusDays-1))
+	since := now.AddDate(0, 0, -statusDays-1)
+	periods, err := st.Periods(ctx, status.Windows[len(status.Windows)-1].Start(now))
 	if err != nil {
 		return nil, err
 	}
 	b.States = status.Evaluate(b.Components, b.Notices, b.Inventory, s.checkStates(), now, s.statusMaxAge())
+	recent := slices.DeleteFunc(slices.Clone(periods), func(p status.Period) bool { return !p.To.After(since) })
 	for _, c := range b.Components {
-		b.Days[c.ID] = status.Days(periods, c.ID, statusDays, now, s.Loc)
+		b.Days[c.ID] = status.Days(recent, c.ID, statusDays, now, s.Loc)
+	}
+	if err := s.readFigures(ctx, st, b, periods); err != nil {
+		s.Logf("web: statut : chiffres : %v", err) // the states matter more
 	}
 	return b, nil
 }
@@ -204,7 +222,14 @@ type publicPage struct {
 	Planned      []publicNotice
 	News         []publicNotice
 	History      []publicNotice
+	Older        bool // History goes back a year
 	Groups       []publicGroup
+	Site, Host   string // the hoster's own site
+	Availability []publicSpan
+	Timed        bool // a response time is known
+	Promises     []publicPromise
+	Figures      []publicFigure
+	Loads        []publicLoad
 	At           time.Time
 	Reload       int
 }
@@ -237,6 +262,7 @@ type publicNotice struct {
 	Components []string
 	From       time.Time
 	To         *time.Time
+	Lasted     time.Duration  // once over
 	Updates    []publicUpdate // newest first
 }
 
@@ -246,9 +272,21 @@ type publicUpdate struct {
 	Body  string
 }
 
-// public keeps only what was marked public.
-func (b *statusBoard) public(loc *time.Location) publicPage {
-	p := publicPage{Title: b.Page.Title, Intro: b.Page.Intro, Private: !b.Page.Public, At: b.At, Reload: statusRefreshed}
+// public keeps only what was marked public. older goes back a year in the
+// past notices.
+func (b *statusBoard) public(older bool) publicPage {
+	p := publicPage{Title: b.Page.Title, Intro: b.Page.Intro, Private: !b.Page.Public, At: b.At, Reload: statusRefreshed,
+		Site: b.Page.Site, Promises: b.Promises, Figures: b.Figures, Loads: b.Loads, Older: older}
+	if u, err := url.Parse(b.Page.Site); err == nil {
+		p.Host = strings.TrimPrefix(u.Host, "www.")
+	}
+	if slices.ContainsFunc(b.Availability, func(x status.Span) bool { return x.Measured > 0 }) {
+		p.Availability, p.Timed = spanRows(b.Availability)
+	}
+	back, most := statusHistory, statusMaxShown
+	if older {
+		back, most = statusYear, statusYearShown
+	}
 	names := map[string]string{}
 	var states []status.State
 	for _, c := range b.Components {
@@ -290,7 +328,8 @@ func (b *statusBoard) public(loc *time.Location) publicPage {
 			}
 		case phase == status.Scheduled && n.Kind == status.KindMaintenance:
 			p.Planned = append(p.Planned, pn)
-		case phase == status.Finished && n.Kind != status.KindAnnouncement && b.At.Sub(*pn.To) < statusHistory && len(p.History) < statusMaxShown:
+		case phase == status.Finished && n.Kind != status.KindAnnouncement && b.At.Sub(*pn.To) < back && len(p.History) < most:
+			pn.Lasted = pn.To.Sub(pn.From)
 			p.History = append(p.History, pn)
 		}
 	}
@@ -349,6 +388,14 @@ var overallLabels = map[status.State]string{
 	status.Down:        "Panne en cours",
 	status.Maintenance: "Maintenance en cours",
 	status.Unknown:     "Certains états ne sont pas mesurés en ce moment",
+}
+
+var overallIcons = map[status.State]string{
+	status.Operational: "check",
+	status.Degraded:    "alert",
+	status.Down:        "alert",
+	status.Maintenance: "sliders",
+	status.Unknown:     "clock",
 }
 
 var stageLabels = map[status.Stage]string{
@@ -420,7 +467,7 @@ func (s *Server) statusPreview(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) renderStatus(w http.ResponseWriter, r *http.Request, b *statusBoard) {
 	var buf bytes.Buffer
-	page := b.public(s.Loc)
+	page := b.public(r.URL.Query().Get("historique") == "annee")
 	page.Manage = viewerOf(r).CanRead(store.PermStatus)
 	if err := s.status.pages[s.langOf(r)].Execute(&buf, page); err != nil {
 		s.Logf("web: render status: %v", err)

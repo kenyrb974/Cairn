@@ -9,6 +9,9 @@ Clients › Statut et annonces, onglet « Disponibilité promise ». Le CEO et `
 2. Crée un engagement : un nom, une disponibilité par mois (99,9 % par exemple), une date de début, les composants couverts et, si tu veux, les offres concernées.
 3. Choisis ce qui compte : maintenances, perturbations, incidents déclarés. Suis ton contrat : Cairn ne le connaît pas.
 
+4. « Publier sur la page de statut » montre à tes visiteurs le nom de l'engagement, ce que tu promets, la disponibilité du mois en cours (celle du composant le moins disponible)
+   et le résultat, « Non tenu » compris. La case est décochée au départ.
+
 La disponibilité promise vaut pour **chaque** composant, pas pour leur moyenne, et par mois civil, dans le fuseau de Cairn.
 
 ## Ce qui est compté

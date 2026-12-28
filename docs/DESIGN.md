@@ -569,6 +569,10 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   Une extension peut demander un lien (`servers:link`), sans approbation de chaque lien : il ne rouvre qu'un passage entre deux serveurs d'un même client.
   Un refus garde le nom du moment où il a eu lieu : le lecteur note qui a eu chaque adresse depuis un jour, et dans le doute l'adresse reste sans nom.
   Écartés : un réseau Docker par client, que Wings ne sait pas faire, et couper tout échange (`enable_icc`), qui interdit aussi un proxy et ses serveurs.
+- **D144. Disponibilité globale et chiffres sur la page de statut** (28/12/2026) : complète D12, D108 et D128. Le tableau réunit les composants publics, de 24 heures à 12 mois. Le temps non mesuré reste à part, comme dans
+  l'engagement : l'écrire « indisponible » inventerait des pannes, et « disponible » cacherait une surveillance arrêtée ; la page dit depuis quand elle mesure. Le tableau est affiché d'office car il ne fait que
+  résumer ce que les barres montrent déjà. Les chiffres clés, les statistiques techniques et les engagements disent plus sur l'hébergeur : décochés au départ. Les temps de réponse des adresses surveillées ont leur
+  collection (`status_times`), un document par jour avec un total par heure : un par minute en ferait 500 000 par an et par adresse. Écartée : les ajouter à `status_periods`, dont un document couvre un état et non un jour.
 
 Notes techniques sur les adaptateurs :
 

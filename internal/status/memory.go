@@ -2,6 +2,7 @@ package status
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ type MemoryStatus struct {
 	components []Component
 	notices    []Notice
 	periods    []Period
+	times      []Times
 	files      []IncidentFile
 }
 
@@ -115,6 +117,35 @@ func (m *MemoryStatus) Periods(_ context.Context, since time.Time) ([]Period, er
 	for _, p := range m.periods {
 		if p.To.After(since) {
 			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+func (m *MemoryStatus) AddTimes(_ context.Context, took map[string]time.Duration, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	day, hour := HourOf(at)
+	for id, d := range took {
+		i := slices.IndexFunc(m.times, func(t Times) bool { return t.Component == id && t.Day.Equal(day) })
+		if i < 0 {
+			i = len(m.times)
+			m.times = append(m.times, Times{Component: id, Day: day, Hours: map[string]Took{}})
+		}
+		v := m.times[i].Hours[hour]
+		m.times[i].Hours[hour] = Took{v.Count + 1, v.Micros + d.Microseconds()}
+	}
+	return nil
+}
+
+func (m *MemoryStatus) Times(_ context.Context, since time.Time) ([]Times, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Times
+	for _, t := range m.times {
+		if t.Day.Add(24 * time.Hour).After(since) {
+			t.Hours = maps.Clone(t.Hours)
+			out = append(out, t)
 		}
 	}
 	return out, nil

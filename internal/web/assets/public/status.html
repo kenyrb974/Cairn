@@ -3,11 +3,11 @@
   <header class="card-head"><h3>{{print .Title}}</h3>
     {{if eq .Kind "incident"}}<span class="badge badge-{{if eq .Stage "resolved"}}ok{{else}}{{stateTone .Impact}}{{end}}">{{stageLabel .Stage}}</span>{{else if eq .Kind "maintenance"}}<span class="badge badge-info">Maintenance</span>{{end}}
   </header>
-  <p class="muted small">{{if .To}}Du {{datetime .From}} au {{datetime .To}}{{else}}Depuis le {{datetime .From}}{{end}}{{if .Components}} · {{names .Components}}{{end}}</p>
+  <p class="muted small">{{if .To}}Du {{datetime .From}} au {{datetime .To}}{{else}}Depuis le {{datetime .From}}{{end}}{{if .Lasted}} · <span>durée : {{lasting .Lasted}}</span>{{end}}{{if .Components}} · {{names .Components}}{{end}}</p>
   <p class="prose">{{print .Body}}</p>
   {{if .Updates}}<ol class="timeline">{{range .Updates}}<li><span class="muted small">{{datetime .At}}{{with .Stage}} · {{stageLabel .}}{{end}}</span><p class="prose">{{print .Body}}</p></li>{{end}}</ol>{{end}}
 </article>
-{{end}}<!doctype html>
+{{end}}{{define "statusBar"}}<svg class="bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="bar-track" width="100" height="8" rx="4"/><rect class="bar-fill bar-{{.Tone}}" width="{{.Now}}" height="8" rx="4"/></svg>{{end}}<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -22,16 +22,43 @@
 <body>
 <main class="status">
   {{if .Private}}<div class="banner banner-info inline">{{icon "lock"}}<div><strong>Page privée.</strong> Elle demande un compte.{{if .Manage}} Pour la publier : <a href="/infra/statut">Page de statut</a>.{{end}}</div></div>{{end}}
+  <header class="status-top"><span class="brand">{{brandMark}}<span class="brand-name">{{brandName}}</span></span>{{if .Site}}<a class="btn btn-ghost btn-sm push" href="{{.Site}}" rel="noopener">{{icon "external"}}<span>{{print .Host}}</span></a>{{end}}</header>
   <header class="status-head">
     <h1>{{print .Title}}</h1>
     {{with .Intro}}<p class="muted prose">{{print .}}</p>{{end}}
   </header>
   {{if or .Groups .Current}}
-  <div class="status-overall status-{{stateTone .Overall}}" role="status"><span class="dot dot-{{stateTone .Overall}}" aria-hidden="true"></span><strong>{{overallLabel .Overall}}</strong></div>
+  <div class="status-overall status-{{stateTone .Overall}}" role="status"><span class="status-sign">{{icon (overallIcon .Overall)}}</span><div><strong>{{overallLabel .Overall}}</strong><span class="sub">Mesures prises chaque minute, dernière lecture le {{datetime .At}}</span></div></div>
   {{end}}
   {{range .Banners}}<div class="banner banner-info inline">{{icon "megaphone"}}<div class="notice-line"><strong>{{print .Title}}</strong><span class="sub prose">{{print .Body}}</span>{{range .Updates}}<span class="sub prose">{{datetime .At}} : {{print .Body}}</span>{{end}}</div></div>{{end}}
 
   {{range .Current}}{{template "notice" .}}{{end}}
+
+  {{if .Figures}}<div class="kpis">{{range .Figures}}<div class="kpi"><span class="kpi-value">{{num .Value}}{{if .Of}}<span class="muted"> / {{num .Of}}</span>{{end}}</span><span class="kpi-icon">{{icon .Icon}}</span><span class="kpi-label">{{tr .Label}}</span></div>{{end}}</div>{{end}}
+
+  {{if .Availability}}{{$timed := .Timed}}
+  <section class="card flush">
+    <header class="card-head"><h2>{{icon "pulse"}}Disponibilité globale</h2><span class="muted small">Tous les services de cette page</span></header>
+    <div class="table-wrap"><table class="table table-cards">
+      <thead><tr><th>Période</th><th class="num">Disponibilité</th><th class="num">Temps disponible</th><th class="num">Temps indisponible</th><th class="num">Pannes</th><th class="num">Durée moyenne</th>{{if $timed}}<th class="num">Temps de réponse</th>{{end}}</tr></thead>
+      <tbody>{{range .Availability}}
+        <tr>
+          <td><span class="strong">{{tr .Label}}</span>{{if .Since}}<span class="sub">mesuré depuis le {{date .Since}}</span>{{end}}</td>
+          {{if .Uptime}}<td class="num" data-label="Disponibilité"><strong class="{{if .Down}}{{else}}tone-ok{{end}}">{{.Uptime}}</strong></td>
+          <td class="num" data-label="Temps disponible">{{lasting .Up}}</td>
+          <td class="num" data-label="Temps indisponible">{{if .Down}}{{lasting .Down}}{{else}}aucun{{end}}</td>
+          <td class="num" data-label="Pannes">{{num .Outages}}</td>
+          <td class="num" data-label="Durée moyenne">{{if .Outages}}{{lasting .Mean}}{{else}}—{{end}}</td>{{else}}<td class="num" data-label="Disponibilité">non mesuré</td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num"></td>{{end}}
+          {{if $timed}}<td class="num" data-label="Temps de réponse">{{if .TookMS}}{{num .TookMS}} ms{{else}}—{{end}}</td>{{end}}
+        </tr>{{end}}
+      </tbody>
+    </table></div>
+    <div class="status-under">
+      {{range .Promises}}<div class="status-promise">{{icon "shield"}}<div><strong>{{print .Name}}</strong><span class="sub">{{.Target}} promis par mois{{with .Measured}}, {{.}} mesuré ce mois-ci{{end}}</span></div><span class="badge badge-{{verdictTone .Verdict}} push">{{verdict .Verdict .Ongoing}}</span></div>{{end}}
+      <p class="muted small">Moyenne des services affichés. Les pannes qui se chevauchent comptent pour une seule. Les maintenances et le temps non mesuré ne comptent pas.</p>
+    </div>
+  </section>
+  {{end}}
 
   {{range .Groups}}
   <section class="card">
@@ -48,12 +75,30 @@
   </section>
   {{else}}{{if not .Current}}<section class="card"><div class="empty"><p>Aucun service n'est encore suivi sur cette page.</p></div></section>{{end}}{{end}}
 
+  {{if .Loads}}
+  <section class="card flush">
+    <header class="card-head"><h2>{{icon "cpu"}}Statistiques techniques</h2><span class="muted small">Mesurées toutes les 5 minutes</span></header>
+    <div class="status-loads">{{range .Loads}}
+      <article class="status-load">
+        <h3>{{print .Name}}</h3>
+        {{range .Rows}}<div class="status-gauge">
+          <div class="cap-head"><span>{{tr .Label}}</span><span class="cap-pct push tone-{{.Tone}}">{{.Now}} %</span></div>
+          {{template "statusBar" .}}
+          <p class="muted small">{{with .Day}}<span>24 h : {{share .Avg}} en moyenne, {{share .Max}} au plus haut</span>{{end}}{{with .Month}}<span>30 jours : {{share .Avg}} en moyenne, {{share .Max}} au plus haut</span>{{end}}</p>
+        </div>{{end}}
+        {{if and .In .Out}}<div class="cap-head status-net"><span>Réseau</span><span class="push">{{icon "down"}}<span class="sr-only">Reçu</span>{{byteRate .In}}</span><span>{{icon "up"}}<span class="sr-only">Envoyé</span>{{byteRate .Out}}</span></div>{{end}}
+      </article>{{end}}
+    </div>
+  </section>
+  {{end}}
+
   {{if .Planned}}<section class="status-section"><h2>Maintenances prévues</h2>{{range .Planned}}{{template "notice" .}}{{end}}</section>{{end}}
   {{if .News}}<section class="status-section"><h2>Annonces</h2>{{range .News}}{{template "notice" .}}{{end}}</section>{{end}}
-  <section class="status-section"><h2>Incidents et maintenances passés</h2>
-    {{range .History}}{{template "notice" .}}{{else}}<p class="muted">Rien à signaler sur les 90 derniers jours.</p>{{end}}
+  <section class="status-section" id="historique"><div class="status-title"><h2>Incidents et maintenances passés</h2><span class="muted small">{{if .Older}}12 derniers mois{{else}}90 derniers jours{{end}}</span></div>
+    {{range .History}}{{template "notice" .}}{{else}}<p class="muted">{{if .Older}}Rien à signaler sur les 12 derniers mois.{{else}}Rien à signaler sur les 90 derniers jours.{{end}}</p>{{end}}
+    <p>{{if .Older}}<a class="btn btn-ghost" href="/statut#historique">{{icon "left"}}Revenir aux 90 derniers jours</a>{{else}}<a class="btn btn-ghost" href="/statut?historique=annee#historique">{{icon "history"}}Voir les 12 derniers mois</a>{{end}}</p>
   </section>
-  <footer class="status-foot muted small"><span>Page lue le {{datetime .At}}, rechargée toutes les minutes</span>{{template "langSwitch" "/statut"}}<a href="https://github.com/kenyrb974/Cairn" rel="noopener noreferrer">Propulsé par Cairn</a></footer>
+  <footer class="status-foot muted small"><span>La page se recharge seule toutes les minutes</span>{{template "langSwitch" "/statut"}}<a href="https://github.com/kenyrb974/Cairn" rel="noopener noreferrer">Propulsé par Cairn</a></footer>
 </main>
 </body>
 </html>

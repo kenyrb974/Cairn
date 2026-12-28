@@ -207,7 +207,7 @@ sudo cairn update rollback                           # revient à la version d'a
 ## Page de statut et annonces
 
 La page `/statut` montre l'état des composants que tu choisis (panel, facturation, nodes, VM, tunnels), leur disponibilité
-sur 90 jours, les incidents, les maintenances et les annonces. Elle est privée tant que tu ne la publies pas,
+sur 90 jours et de 24 heures à 12 mois tous ensemble, les incidents, les maintenances et les annonces. Elle est privée tant que tu ne la publies pas,
 et ne contient que les noms et textes marqués publics. Réglages dans Clients › Statut et annonces, onglets Page de statut et Annonces et incidents.
 Ce qui est mesuré, calcul de la disponibilité et reverse proxy : [docs/STATUS.md](docs/STATUS.md).
 
