@@ -569,6 +569,7 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   Une extension peut demander un lien (`servers:link`), sans approbation de chaque lien : il ne rouvre qu'un passage entre deux serveurs d'un même client.
   Un refus garde le nom du moment où il a eu lieu : le lecteur note qui a eu chaque adresse depuis un jour, et dans le doute l'adresse reste sans nom.
   Écartés : un réseau Docker par client, que Wings ne sait pas faire, et couper tout échange (`enable_icc`), qui interdit aussi un proxy et ses serveurs.
+- **D142. Arrivée qui a déjà servi** (28/12/2026) : complète D54. Un vrai essai a mélangé deux mondes : les fichiers que le départ n'a pas restaient, sans que rien ne le dise. Cairn prévient, et peut les retirer si on le demande. Il ne vide pas tout : supprimer seulement ce que le départ n'a pas donne le même résultat, sans renvoyer ce qui est déjà identique. Rien n'est supprimé avant la sauvegarde de l'arrivée, et le retour en arrière remet tout. La présence de fichiers se lit dans la liste du panel, pas dans la taille, qui peut dater d'avant leur arrivée.
 
 Notes techniques sur les adaptateurs :
 

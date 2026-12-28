@@ -33,6 +33,8 @@ type Transfer struct {
 	Postgres *TransferPostgres `json:"postgres,omitempty" bson:"postgres,omitempty"`
 	// Skip is what is not copied: transfer.Skip. Rate is a limit in megabytes a
 	// second, 0 without one. StartAt: not before that.
+	// Clear: what the target has and the source has not is deleted first.
+	Clear   bool            `json:"clear,omitempty" bson:"clear,omitempty"`
 	Skip    []string        `json:"skip,omitempty" bson:"skip,omitempty"`
 	Rate    int             `json:"rate,omitempty" bson:"rate,omitempty"`
 	StartAt *time.Time      `json:"start_at,omitempty" bson:"start_at,omitempty"`
@@ -75,8 +77,9 @@ type TransferReport struct {
 	Bytes        int64              `json:"bytes" bson:"bytes"`
 	Sent         int                `json:"sent" bson:"sent"` // the others were already the same
 	SentBytes    int64              `json:"sent_bytes" bson:"sent_bytes"`
-	Again        int                `json:"again,omitempty" bson:"again,omitempty"` // arrived different, sent once more
-	Kept         int                `json:"kept" bson:"kept"`                       // of the target, that the source does not have
+	Again        int                `json:"again,omitempty" bson:"again,omitempty"`     // arrived different, sent once more
+	Kept         int                `json:"kept" bson:"kept"`                           // of the target, that the source does not have
+	Removed      int                `json:"removed,omitempty" bson:"removed,omitempty"` // of the target, before the copy: Clear
 	Skipped      int                `json:"skipped,omitempty" bson:"skipped,omitempty"`
 	SkippedBytes int64              `json:"skipped_bytes,omitempty" bson:"skipped_bytes,omitempty"`
 	Special      int                `json:"special,omitempty" bson:"special,omitempty"`     // sockets, devices

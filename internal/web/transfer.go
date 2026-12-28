@@ -288,6 +288,42 @@ func (m *moving) states(ctx context.Context) (src, dst core.PlaceState, err erro
 
 const mega = 1 << 20
 
+var errNoClear = errors.New("Cairn ne sait pas supprimer de fichiers sur le serveur de destination")
+
+// sizeKnown: a panel keeps the size it saw last, which for a stopped server may
+// be the one of right after its installation. So little is not a server.
+func sizeKnown(st core.PlaceState) bool { return st.DiskUsed >= mega }
+
+// topShown is how many names of what is already at the target are told.
+const topShown = 8
+
+// there lists what the target holds before a copy, nil when it is empty or
+// when its system does not say.
+type there struct {
+	Known bool // false: nobody could look
+	Names []string
+	More  int
+	Can   bool // it can be cleared first
+}
+
+func whatIsThere(ctx context.Context, dst core.Place) (t there) {
+	_, t.Can = dst.(core.PathRemover)
+	l, ok := dst.(core.Lister)
+	if !ok {
+		return t
+	}
+	names, err := l.TopNames(ctx)
+	if err != nil {
+		return t
+	}
+	slices.Sort(names)
+	t.Known, t.Names = true, names
+	if len(names) > topShown {
+		t.Names, t.More = names[:topShown], len(names)-topShown
+	}
+	return t
+}
+
 func (m *moving) wanted(ctx context.Context) (err error) {
 	if m.want == nil {
 		if m.want, err = transfer.Read(ctx, m.slowSrc, m.t.Copy, nil); err != nil {
@@ -325,8 +361,12 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 				rep.Databases++ // no panel counts it
 			}
 			if n := src.Databases - len(m.t.Databases); n > 0 {
-				p.Note(fmt.Sprintf("%s, et %d base(s) de données à copier toi-même", transfer.Size(src.DiskUsed), n))
-			} else if src.DiskUsed > 0 { // else only known once read
+				if sizeKnown(src) {
+					p.Note(fmt.Sprintf("%s, et %d base(s) de données à copier toi-même", transfer.Size(src.DiskUsed), n))
+				} else {
+					p.Note(fmt.Sprintf("%d base(s) de données à copier toi-même", n))
+				}
+			} else if sizeKnown(src) { // else only known once read
 				p.Note(transfer.Size(src.DiskUsed))
 			}
 			return transfer.Check(src, dst, m.t.Copy != "", m.t.Before != "")
@@ -396,11 +436,29 @@ func (m *moving) copy(ctx context.Context, p *jobs.Progress) error {
 	if err != nil {
 		return err
 	}
+	var old []string
+	if m.t.Clear {
+		old, m.report().Removed = transfer.Stale(m.want, have, m.skip())
+	}
 	if err := transfer.Room(m.want, have, dst); err != nil {
 		return err
 	}
+	resumed := m.t.Writing
+	m.t.Writing = true
+	if err := m.save(ctx); err != nil {
+		return err
+	}
+	if len(old) > 0 {
+		r, ok := m.dst.(core.PathRemover)
+		if !ok {
+			return errNoClear
+		}
+		if err := transfer.Clear(ctx, r, old); err != nil {
+			return err
+		}
+	}
 	var early transfer.Copied
-	if m.t.Writing {
+	if resumed {
 		// What an earlier run sent is counted with the rest.
 		now := m.halfway(ctx)
 		for name, f := range m.want {
@@ -411,10 +469,6 @@ func (m *moving) copy(ctx context.Context, p *jobs.Progress) error {
 		}
 		have = now
 	}
-	m.t.Writing = true
-	if err := m.save(ctx); err != nil {
-		return err
-	}
 	total := int((m.want.Bytes() + mega - 1) / mega)
 	did, err := transfer.Copy(ctx, m.slowSrc, m.t.Copy, m.slowDst, m.want, have, m.skip(), dst.MaxPiece, os.TempDir(), func(n int64) { p.Set(int(n/mega), total) })
 	did.Sent, did.Bytes, did.Same = did.Sent+early.Sent, did.Bytes+early.Bytes, max(did.Same-early.Sent, 0)
@@ -423,7 +477,11 @@ func (m *moving) copy(ctx context.Context, p *jobs.Progress) error {
 	if err == nil {
 		err = m.save(ctx)
 	}
-	p.Note(fmt.Sprintf("%d fichier(s) envoyé(s), %d déjà identique(s)", did.Sent, did.Same))
+	if rep.Removed > 0 {
+		p.Note(fmt.Sprintf("%d ancien(s) fichier(s) retiré(s), %d envoyé(s), %d déjà identique(s)", rep.Removed, did.Sent, did.Same))
+	} else {
+		p.Note(fmt.Sprintf("%d fichier(s) envoyé(s), %d déjà identique(s)", did.Sent, did.Same))
+	}
 	return err
 }
 
@@ -453,6 +511,11 @@ func (m *moving) verify(ctx context.Context, p *jobs.Progress) error {
 			return err
 		}
 		wrong, extra := transfer.Diff(m.want, got)
+		if len(wrong) == 0 && m.t.Clear {
+			if old, n := transfer.Stale(m.want, got, m.skip()); n > 0 {
+				return fmt.Errorf("%d ancien(s) fichier(s) toujours à l'arrivée, dont %s", n, old[0])
+			}
+		}
 		if len(wrong) == 0 {
 			p.Note(fmt.Sprintf("%d fichier(s) identique(s), %d autre(s) déjà là et gardé(s)", len(m.want), extra))
 			now, rep := m.s.Now().UTC(), m.report()
@@ -635,6 +698,7 @@ type transferForm struct {
 	Source   core.PlaceState
 	Target   core.PlaceState
 	Setup    setupPlan
+	There    there // at the target, before the copy
 	Options  copyOptions
 	Postgres postgresForm
 	Problem  string // the plan cannot work
@@ -703,6 +767,10 @@ func (s *Server) transferForm(ctx context.Context, inv *core.Inventory, from, to
 		}
 		if err := transfer.Check(d.Source, d.Target, false, false); err != nil {
 			return err
+		}
+		d.There = whatIsThere(ctx, dst)
+		if d.Options.Clear && !d.There.Can {
+			return errNoClear
 		}
 		d.Setup = s.setupPlan(ctx, src, dst, posted)
 		d.Setup.Databases = s.databasePlan(ctx, src, dst, d.Target.DatabaseRoom, posted)

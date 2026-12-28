@@ -148,3 +148,30 @@ func TestRemoveFolder(t *testing.T) {
 		t.Errorf("%v", sent)
 	}
 }
+
+func TestPathsAndTopNames(t *testing.T) {
+	var sent []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/api/client/servers/u/files/list" && r.URL.Query().Get("directory") == "/" {
+			_, _ = w.Write([]byte(`{"data":[{"attributes":{"name":"world","is_file":false}},{"attributes":{"name":"eula.txt","is_file":true}}]}`))
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		sent = append(sent, r.URL.Path+" "+string(b))
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	p := fakePlace(srv.URL)
+	if names, err := p.TopNames(t.Context()); err != nil || strings.Join(names, ",") != "world,eula.txt" {
+		t.Errorf("%q, %v", names, err)
+	}
+	if err := p.RemovePaths(t.Context(), []string{"world/r.1.1.mca", "a/../.."}); err == nil || len(sent) != 0 {
+		t.Errorf("a bad path: %v, %v", err, sent)
+	}
+	if err := p.RemovePaths(t.Context(), nil); err != nil || len(sent) != 0 {
+		t.Errorf("nothing to delete: %v, %v", err, sent)
+	}
+	if err := p.RemovePaths(t.Context(), []string{"world/r.1.1.mca", "old"}); err != nil || len(sent) != 1 || !strings.HasSuffix(sent[0], `/files/delete {"files":["world/r.1.1.mca","old"],"root":"/"}`) {
+		t.Errorf("%v, %v", err, sent)
+	}
+}

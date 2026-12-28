@@ -73,6 +73,7 @@ func nodeOptions(inv *core.Inventory, ref core.SourceRef, selected string) []opt
 
 func (s *Server) buildForm(ctx context.Context, inv *core.Inventory, from string, posted url.Values) buildForm {
 	d := buildForm{FromRef: from, Options: typedOptions(posted)}
+	d.Options.Clear = false // it is new
 	for _, o := range s.movable(inv, from) {
 		i := slices.IndexFunc(inv.Servers, func(x core.Server) bool { return x.Ref.String() == o.Value })
 		b, ok := s.builder(inv.Servers[i].Ref)

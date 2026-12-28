@@ -1,7 +1,9 @@
 package transfer_test
 
 import (
+	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -154,5 +156,63 @@ func TestExportOnARealPanel(t *testing.T) {
 	after := read("cairn: after")
 	if wrong, extra := transfer.Diff(before, after); len(wrong) > 0 || extra > 0 {
 		t.Errorf("the server is not as before: %q, %d more", wrong, extra)
+	}
+}
+
+// TestClearOnARealPanel removes from _TO what _FROM does not have, then puts it
+// back.
+func TestClearOnARealPanel(t *testing.T) {
+	env := func(k string) string { return os.Getenv("CAIRN_TEST_PTERO_" + k) }
+	if env("CLEAR") == "" {
+		t.Skip("CAIRN_TEST_PTERO_CLEAR is not set")
+	}
+	ctx := t.Context()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := pterodactyl.New("eu", "pterodactyl", env("URL"), env("APP"), "")
+	must(err)
+	must(a.AllowPower(env("CLIENT"), ""))
+	read := func(p core.Place) (string, transfer.Contents) {
+		id, err := p.Snapshot(ctx, "cairn: clear")
+		must(err)
+		t.Cleanup(func() { _ = p.DeleteSnapshot(context.Background(), id) })
+		got, err := transfer.Read(ctx, p, id, nil)
+		must(err)
+		return id, got
+	}
+	place := func(id string) core.Place {
+		srv, err := a.Server(ctx, id)
+		must(err)
+		p, err := a.Place(ctx, srv)
+		must(err)
+		return p
+	}
+	src, dst := place(env("FROM")), place(env("TO"))
+	st, err := dst.State(ctx)
+	must(err)
+	names, err := dst.(core.Lister).TopNames(ctx)
+	must(err)
+	t.Logf("%d bytes says the panel, at the root: %q", st.DiskUsed, names)
+	_, want := read(src)
+	before, have := read(dst)
+	all := maps.Clone(have)
+	paths, n := transfer.Stale(want, have, nil)
+	t.Logf("%d files, by %d paths, the last: %q", n, len(paths), paths[max(0, len(paths)-6):])
+	if n == 0 {
+		t.Fatal("nothing to remove: the trial shows nothing")
+	}
+	must(transfer.Clear(ctx, dst.(core.PathRemover), paths))
+	must(transfer.Clear(ctx, dst.(core.PathRemover), paths)) // as after a cut
+	_, left := read(dst)
+	if !maps.Equal(left, have) {
+		t.Errorf("%d files left, %d expected", len(left), len(have))
+	}
+	must(dst.RestoreSnapshot(ctx, before))
+	if _, back := read(dst); !maps.Equal(back, all) {
+		t.Errorf("%d files put back, of %d", len(back), len(all))
 	}
 }

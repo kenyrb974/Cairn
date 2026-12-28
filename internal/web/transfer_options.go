@@ -22,21 +22,25 @@ type copyOptions struct {
 	Skip    string
 	Rate    string
 	StartAt string
+	Clear   bool // see transferForm.There
 }
 
 func typedOptions(f url.Values) copyOptions {
-	return copyOptions{Skip: strings.TrimSpace(f.Get("skip")), Rate: strings.TrimSpace(f.Get("rate")), StartAt: strings.TrimSpace(f.Get("start_at"))}
+	return copyOptions{Skip: strings.TrimSpace(f.Get("skip")), Rate: strings.TrimSpace(f.Get("rate")), StartAt: strings.TrimSpace(f.Get("start_at")), Clear: f.Get("clear") == "1"}
 }
 
 // Any keeps the part of the form open.
-func (o copyOptions) Any() bool { return o != copyOptions{} }
+func (o copyOptions) Any() bool {
+	o.Clear = false // asked elsewhere in the form
+	return o != copyOptions{}
+}
 
 func (s *Server) applyOptions(o copyOptions, t *store.Transfer) error {
 	skip, err := transfer.ParseSkip(o.Skip)
 	if err != nil {
 		return errors.New("À laisser de côté : " + err.Error())
 	}
-	t.Skip = skip
+	t.Skip, t.Clear = skip, o.Clear
 	if o.Rate != "" {
 		if t.Rate, err = strconv.Atoi(o.Rate); err != nil || t.Rate < 1 || t.Rate > maxRate {
 			return errors.New("La vitesse maximale est un nombre entier de mégaoctets par seconde.")

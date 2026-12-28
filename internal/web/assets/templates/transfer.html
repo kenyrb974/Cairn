@@ -10,6 +10,7 @@
     {{with $d.StartAt}}<div><dt>Départ prévu</dt><dd>{{datetime .}}</dd></div>{{end}}
     {{with $d.Rate}}<div><dt>Vitesse maximale</dt><dd>{{tr (printf "%d Mo/s" .)}}</dd></div>{{end}}
     {{with $d.Skip}}<div><dt>Laissé de côté</dt><dd>{{range $i, $n := .}}{{if $i}}, {{end}}<span class="mono">{{print $n}}</span>{{end}}</dd></div>{{end}}
+    {{if $d.Clear}}<div><dt>Anciens fichiers de l'arrivée</dt><dd>Retirés avant la copie</dd></div>{{end}}
     {{with $d.Ports}}<div><dt>Ports</dt><dd>{{range $i, $p := .}}{{if $i}}, {{end}}<span class="mono">{{print $p.From}} → {{print $p.To}}</span>{{end}}</dd></div>{{end}}
     {{with $d.DecidedBy}}<div><dt>Décidé par</dt><dd>{{print .}}</dd></div>{{end}}
   </dl>
@@ -45,6 +46,7 @@
     <div><dt>Envoyés</dt><dd>{{num .Sent}}<span class="sub">{{size .SentBytes}} ; les autres étaient déjà identiques</span></dd></div>
     {{with .Again}}<div><dt>Renvoyés</dt><dd>{{num .}}<span class="sub">Arrivés différents la première fois</span></dd></div>{{end}}
     <div><dt>Gardés à l'arrivée</dt><dd>{{num .Kept}}<span class="sub">Ils n'étaient pas au départ, ou tu les as laissés de côté</span></dd></div>
+    {{with .Removed}}<div><dt>Retirés de l'arrivée</dt><dd>{{num .}}<span class="sub">Anciens fichiers que le départ n'avait pas. Revenir en arrière les remet</span></dd></div>{{end}}
     {{if .Skipped}}<div><dt>Laissés de côté</dt><dd>{{num .Skipped}}<span class="sub">{{size .SkippedBytes}}</span></dd></div>{{end}}
     {{with .Special}}<div><dt>Ignorés</dt><dd>{{num .}}<span class="sub">Ce ne sont pas des fichiers : prises, tubes</span></dd></div>{{end}}
     {{with .Alone}}<div><dt>Bases de données</dt><dd>{{num .}}<span class="sub">À copier toi-même</span></dd></div>{{end}}
@@ -75,6 +77,7 @@
 {{if and $write (eq $state "ready")}}
 <section class="card">
   <header class="card-head"><h2>Garder la copie</h2></header>
+  {{if not $d.Clear}}{{with $d.Report}}{{with .Kept}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Fichiers déjà présents à l'arrivée et restés, que le départ n'a pas ou que tu as laissés de côté : {{num .}}. Si l'ancien monde s'est mélangé au nouveau, reviens en arrière, puis relance la copie en cochant « Retirer d'abord du serveur de destination ce que le départ n'a pas ».</div></div>{{end}}{{end}}{{end}}
   <p>Chaque fichier est arrivé identique. Démarre le serveur de destination sur son panel et regarde s'il marche bien avant de décider.</p>
   {{if $d.Schedules}}<p class="hint">{{icon "clock"}}Les tâches planifiées reprises sont en pause. Garder la copie active celles qui l'étaient au départ : mets alors en pause celles de l'ancien serveur.</p>{{end}}
   <form method="post" action="/infra/transferts/{{pathEsc $d.ID}}/garder"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Garder la copie</button></div></form>

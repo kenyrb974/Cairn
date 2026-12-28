@@ -306,6 +306,95 @@ func TestTransfer(t *testing.T) {
 	}
 }
 
+func (x *movePlace) RemovePaths(_ context.Context, paths []string) error {
+	x.p.mu.Lock()
+	defer x.p.mu.Unlock()
+	for _, at := range paths {
+		maps.DeleteFunc(x.p.files[x.id], func(f, _ string) bool { return f == at || strings.HasPrefix(f, at+"/") })
+	}
+	return nil
+}
+
+func (x *movePlace) TopNames(context.Context) ([]string, error) {
+	x.p.mu.Lock()
+	defer x.p.mu.Unlock()
+	names := map[string]bool{}
+	for f := range x.p.files[x.id] {
+		top, _, _ := strings.Cut(f, "/")
+		names[top] = true
+	}
+	return slices.Collect(maps.Keys(names)), nil
+}
+
+// The old world of the target only leaves when it is asked for, and comes back
+// with the rest.
+func TestTargetWithFiles(t *testing.T) {
+	s, st, p, from, to, wait := moveServer(t)
+	p.files[to.Ref.ID] = map[string]string{"world/a": "old", "world/z": "old", "world_old/x": "old", "logs/1": "mine", "b": "same"}
+	before := maps.Clone(p.files[to.Ref.ID])
+	ops := loginAs(t, st, handler(t, s), "ops")
+	const form = transfersPath + "/nouveau"
+	open := form + "?source=" + url.QueryEscape(from.Ref.String()) + "&target=" + url.QueryEscape(to.Ref.String())
+	_, body := ops.get(open)
+	for _, w := range []string{"est pas vide", "world_old", `name="clear" value="1">`, "taille pas encore mesurée"} {
+		if !strings.Contains(body, w) {
+			t.Errorf("the form does not say %q", w)
+		}
+	}
+	start := func(more url.Values) (string, string, store.Transfer) {
+		t.Helper()
+		more.Set("source", from.Ref.String())
+		more.Set("target", to.Ref.String())
+		more.Set("confirm", to.Ref.ID)
+		res, _ := ops.post(form, form, more)
+		page := res.Header.Get("Location")
+		wait(page)
+		_, body := ops.get(page)
+		x, _ := st.Transfers(t.Context(), 1)
+		return page, body, x[0]
+	}
+	back := func(page string) {
+		t.Helper()
+		ops.post(page, page+"/revenir", url.Values{"confirm": {to.Ref.ID}})
+		wait(page)
+		if !maps.Equal(p.files[to.Ref.ID], before) {
+			t.Fatalf("not as before: %v", p.files[to.Ref.ID])
+		}
+	}
+
+	page, body, x := start(url.Values{})
+	if x.State != store.TransferReady || p.files[to.Ref.ID]["world/z"] != "old" || x.Report.Kept != 3 || !strings.Contains(body, "mélangé au nouveau") {
+		t.Errorf("without asking: %+v, %v", x.Report, p.files[to.Ref.ID])
+	}
+	back(page)
+
+	page, body, x = start(url.Values{"clear": {"1"}, "skip": {"logs"}})
+	if want := map[string]string{"world/a": "new", "b": "same", "logs/1": "mine"}; x.State != store.TransferReady || !maps.Equal(p.files[to.Ref.ID], want) {
+		t.Errorf("cleared: %s, %v", x.State, p.files[to.Ref.ID])
+	}
+	if x.Report.Removed != 2 || x.Report.Kept != 1 || strings.Contains(body, "mélangé au nouveau") || !strings.Contains(body, "Retirés de l'arrivée") {
+		t.Errorf("%+v", x.Report)
+	}
+	back(page)
+
+	// Cut halfway, then resumed: still clean, and still able to go back.
+	p.fail = errors.New("node down")
+	page, _, _ = start(url.Values{"clear": {"1"}})
+	list, _ := st.Jobs(t.Context(), 1)
+	ops.post(page, jobURL(list[0].ID)+"/reprendre", url.Values{})
+	wait(page)
+	if x, _ := st.Transfers(t.Context(), 1); x[0].State != store.TransferReady || x[0].Report.Removed != 3 || len(p.files[to.Ref.ID]) != 2 {
+		t.Errorf("resumed: %+v, %v", x[0].Report, p.files[to.Ref.ID])
+	}
+	back(page)
+
+	// An empty target has nothing to warn about.
+	p.files[to.Ref.ID] = map[string]string{}
+	if _, body := ops.get(open); strings.Contains(body, "est pas vide") || strings.Contains(body, `name="clear"`) {
+		t.Error("a warning about an empty server")
+	}
+}
+
 // A big copy that was cut only sends what is missing.
 func TestBigCopyGoesOn(t *testing.T) {
 	defer func(n int64) { bigCopy = n }(bigCopy)

@@ -60,7 +60,9 @@
         <input type="password" name="db_password" maxlength="500" autocomplete="new-password"></label>
       {{end}}</div></details>{{end}}
       {{template "postgresCopy" $d.Postgres}}
-      {{end}}{{template "copyOptions" $d.Options}}
+      {{end}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Si le serveur de destination a déjà tourné, ses fichiers que le départ n'a pas resteront, mélangés à la copie : par exemple des morceaux de l'ancien monde.</div></div>
+      {{template "clearTarget" $d.Options}}
+      {{template "copyOptions" $d.Options}}
       <label class="field"><span class="field-label">Retape l'identifiant de ce serveur (son n°)</span>
         <input name="confirm" autocomplete="off" spellcheck="false" required></label>
       <p class="hint">{{icon "server"}}Le serveur de destination doit déjà exister : crée-le sur son panel, avec le même type de jeu et la même version.</p>
@@ -70,7 +72,7 @@
   <section class="card">
     {{if $d.Backup}}<header class="card-head"><h2>À savoir</h2></header>
     <p class="hint">{{icon "server"}}Le serveur de destination doit être éteint. Son panel le sauvegarde d'abord : tu peux revenir en arrière.</p>
-    <p class="hint">{{icon "archive"}}Un fichier de même nom est remplacé, les autres restent. Pour repartir de zéro, choisis un serveur vide.</p>
+    <p class="hint">{{icon "archive"}}Un fichier de même nom est remplacé, les autres restent, sauf si tu demandes de les retirer.</p>
     <p class="hint">{{icon "shield"}}La sauvegarde n'est ni modifiée ni supprimée. Elle ne contient ni les bases de données, ni les ports.</p>
     {{else}}{{if $d.Request}}<header class="card-head"><h2>À savoir</h2></header>{{else}}
     <header class="card-head"><h2>Trois façons de faire</h2></header>

@@ -421,6 +421,9 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 		if err := transfer.Check(from, to, false, false); err != nil {
 			return err
 		}
+		if _, ok := dst.(core.PathRemover); t.Clear && !ok {
+			return errNoClear
+		}
 		if _, ok := src.(core.Tuned); ok {
 			if _, ok := dst.(core.Tuner); ok {
 				t.EveryVariable, t.Schedules = r.PostFormValue("variables") == "1", r.PostFormValue("schedules") == "1"

@@ -131,7 +131,7 @@ des fichiers d'un serveur de jeu (celles de Wings, par exemple). Le panel doit �
 2. Son panel le sauvegarde d'abord, puis Cairn envoie les fichiers et compare le résultat.
 3. Tu essaies, puis tu **gardes** ou tu **reviens en arrière**.
 
-- Un fichier de même nom est remplacé, les autres restent. Les bases de données et les ports ne sont pas dans l'archive.
+- Un fichier de même nom est remplacé, les autres restent, sauf si tu demandes de les [retirer](TRANSFERTS.md#serveur-darrivée-qui-a-déjà-servi). Les bases de données et les ports ne sont pas dans l'archive.
 - Cairn lit l'archive plusieurs fois et n'en garde rien : un stockage qui fait payer la sortie la comptera à chaque lecture.
 - Pas pris en charge : archives chiffrées, Google Drive (son droit actuel ne donne pas les fichiers), VM de Proxmox et de PBS.
 - Un client peut le demander, si tu coches la case dans **Réglages > Espace client** : voir [PORTAL.md](PORTAL.md#sauvegardes-en-libre-service).
