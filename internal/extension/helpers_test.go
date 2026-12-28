@@ -138,6 +138,7 @@ type bench struct {
 	// stop ends the supervisor, like Cairn stopping, and waits.
 	stop  func()
 	ahead atomic.Int64 // of the clock of the supervisor
+	still atomic.Pointer[time.Time]
 }
 
 // patience is how long a test waits for what must happen. Only a failure
@@ -166,11 +167,25 @@ func newBench(t *testing.T, timing Timing) *bench {
 	return b
 }
 
+func (b *bench) now() time.Time {
+	if at := b.still.Load(); at != nil {
+		return *at
+	}
+	return time.Now().Add(time.Duration(b.ahead.Load()))
+}
+
+// freeze stops the clock of the supervisor. A limit of so many a second never
+// shows on a machine that asks slower than that.
+func (b *bench) freeze() {
+	at := b.now()
+	b.still.Store(&at)
+}
+
 func (b *bench) boot(timing Timing) {
 	b.sup = &Supervisor{Store: b.st, Dir: b.a.Dir, Version: "0.3.0", Secrets: b.a.Secrets, Zone: "Europe/Paris", Timing: timing, Logf: b.t.Logf,
 		Portal:    b.st,
 		Transfers: func(context.Context) (protocol.Transfers, error) { return tryTransfers(tryInventory(time.Now())), nil },
-		Now:       func() time.Time { return time.Now().Add(time.Duration(b.ahead.Load())) }}
+		Now:       b.now}
 	b.a.Wake, b.a.Cut = b.sup.Wake, b.sup.Cut
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
