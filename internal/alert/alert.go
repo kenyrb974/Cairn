@@ -457,12 +457,10 @@ func (m *Monitor) Expiry(ctx context.Context, title string, lines []string, reso
 	return m.Enabled() && m.send(ctx, Event{Kind: KindExpiry, Title: title, Lines: lines, Resolved: resolved, Time: m.now()})
 }
 
-// Extension sends a message written by an extension, or about it.
-func (m *Monitor) Extension(ctx context.Context, name, title string, lines []string, resolved bool) {
-	if !m.Enabled() {
-		return
-	}
-	m.send(ctx, Event{Kind: KindExtension, Title: "extension " + name + " : " + title, Lines: lines, Resolved: resolved, Time: m.now()})
+// Extension sends a message written by an extension, or about it. It returns
+// false when no channel took it.
+func (m *Monitor) Extension(ctx context.Context, name, title string, lines []string, resolved bool) bool {
+	return m.Enabled() && m.send(ctx, Event{Kind: KindExtension, Title: "extension " + name + " : " + title, Lines: lines, Resolved: resolved, Time: m.now()})
 }
 
 // ErrNoChannel: the channel was removed, or does not work any more.
