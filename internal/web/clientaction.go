@@ -230,7 +230,7 @@ func (s *Server) clientBackup(ctx context.Context, ts tenant.Store, e tenant.Ent
 		}
 		end(tenant.EntryDone, done)
 		return nil
-	case errors.Is(err, action.ErrInUse), errors.Is(err, action.ErrBusyServer):
+	case errors.Is(err, action.ErrInUse), errors.Is(err, action.ErrBusyServer), errors.Is(err, action.ErrTooSoon):
 		end(tenant.EntryFailed, tenant.BackupRefused)
 	case errors.Is(err, action.ErrFull):
 		end(tenant.EntryFailed, tenant.BackupFull)
@@ -270,6 +270,8 @@ func (s *Server) startAgain(ctx context.Context, server, by string) error {
 func backupErrorFR(err error) string {
 	var no *core.Refusal
 	switch {
+	case errors.Is(err, action.ErrTooSoon):
+		return tooOftenFR
 	case errors.Is(err, action.ErrFull):
 		return "Le serveur a déjà toutes les sauvegardes que son panel permet."
 	case errors.Is(err, action.ErrNoBackup):

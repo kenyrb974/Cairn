@@ -1160,7 +1160,7 @@ type Proposal struct {
 // Why a backup was not made. Nothing was done.
 const (
 	ProblemFull        = "full"        // the server has all those its panel allows
-	ProblemBusy        = "busy"        // suspended, or something else works on it: try later
+	ProblemBusy        = "busy"        // suspended, something else works on it, or its panel wants a pause: try later
 	ProblemUnsupported = "unsupported" // Cairn has no way to back it up
 )
 
