@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/httpx"
 	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
