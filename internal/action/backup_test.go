@@ -95,6 +95,7 @@ func TestRotate(t *testing.T) {
 	at := func(id string, sec int64, flags string) core.Snapshot {
 		return core.Snapshot{ID: id, At: time.Unix(sec, 0), Good: !strings.Contains(flags, "bad"), Locked: strings.Contains(flags, "locked")}
 	}
+	now := time.Now().Unix()
 	mine := []string{"m1", "m2", "m3", "gone"}
 	for name, c := range map[string]struct {
 		list    []core.Snapshot
@@ -116,6 +117,8 @@ func TestRotate(t *testing.T) {
 		"full, only the last good one": {[]core.Snapshot{at("m1", 1, "")}, 0, 1, nil, nil, ErrFull, "", false},
 		"full, the newer one is bad":   {[]core.Snapshot{at("m1", 1, ""), at("m2", 2, "bad")}, 0, 1, nil, nil, ErrFull, "", false},
 		"full, protected":              {[]core.Snapshot{at("m1", 1, "locked"), at("m2", 2, "locked")}, 0, 1, nil, nil, ErrFull, "", false},
+		"full, two just made":          {[]core.Snapshot{at("m1", 1, ""), at("m2", 2, ""), at("client", now, ""), at("client2", now, "")}, 0, 2, nil, nil, ErrTooSoon, "", false},
+		"full, one just made":          {[]core.Snapshot{at("m1", 1, ""), at("m2", 2, ""), at("client", now, "")}, 0, 2, nil, nil, nil, "m1", false},
 		"the new one fails":            {[]core.Snapshot{at("m1", 1, ""), at("m2", 2, "")}, 1, 1, core.ErrFailedThere, nil, core.ErrFailedThere, "", false},
 		"the panel refuses to delete":  {[]core.Snapshot{at("m1", 1, ""), at("m2", 2, "")}, 1, 1, nil, &httpx.StatusError{Code: 400}, nil, "", true},
 	} {
@@ -157,6 +160,7 @@ func TestBackups(t *testing.T) {
 		"made":           {ok, "", nil, nil, 1, store.StepDone},
 		"no room":        {core.PlaceState{}, "", nil, ErrFull, 0, ""},
 		"suspended":      {core.PlaceState{Busy: true}, "here", nil, ErrBusyServer, 0, ""},
+		"too often":      {ok, "", &httpx.StatusError{Code: 429}, ErrTooSoon, 1, store.StepFailed},
 		"unknown backup": {ok, "elsewhere", nil, ErrNoBackup, 0, ""},
 		"restored":       {ok, "here", nil, nil, 1, store.StepDone},
 		"refused":        {ok, "here", refusal, refusal, 1, store.StepFailed},

@@ -355,7 +355,11 @@ func TestProposedBackup(t *testing.T) {
 	if out := try(server); out.Problem != protocol.ProblemBusy {
 		t.Errorf("busy: %+v", out)
 	}
-	p.busy = false
+	p.busy, p.often = false, true
+	if out := try(server); out.Problem != protocol.ProblemBusy {
+		t.Errorf("too often: %+v", out)
+	}
+	p.often = false
 	release, err := s.Keys.Take(t.Context(), server)
 	if err != nil {
 		t.Fatal(err)

@@ -707,7 +707,7 @@ p, err := c.Propose(ctx, protocol.ProposeParams{Action: protocol.ActionRestart, 
 - Si l'extension est désactivée ou révoquée, ses demandes ne peuvent plus être approuvées.
 - `server.backup` crée une sauvegarde de plus, gardée par le panel du serveur, dans sa limite. Cairn n'en supprime aucune. Une fois `done`, `Proposal.Backup` est
   son identifiant dans le panel, la fin de `Backup.Ref` au prochain inventaire. Sinon `Problem` dit pourquoi rien n'a été fait : `full` (le serveur a toutes celles
-  que son panel permet), `busy` (suspendu ou déjà occupé, réessaie plus tard), `unsupported`, ou rien quand il n'y a pas de raison simple. Elle peut rester
+  que son panel permet), `busy` (suspendu, déjà occupé, ou trop de sauvegardes à la suite pour son panel, souvent deux en dix minutes : réessaie plus tard), `unsupported`, ou rien quand il n'y a pas de raison simple. Elle peut rester
   `running` pendant des heures.
 - `job.run` sert à faire approuver ce que ton extension fait elle-même ailleurs, par exemple une remise à zéro. La personne voit `Args` : pas de secret dedans.
 
