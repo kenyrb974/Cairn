@@ -1002,6 +1002,9 @@ type Server struct {
 	Suspended bool     `json:"suspended"`
 	IPs       []string `json:"ips,omitempty"`
 	Endpoints []string `json:"endpoints,omitempty"` // address:port, the main one first
+	// UUID is the long one of its panel, "" elsewhere: what runs on a machine,
+	// such as its container, is named after it.
+	UUID string `json:"uuid,omitempty"`
 }
 
 type Node struct {

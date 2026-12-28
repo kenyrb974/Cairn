@@ -116,7 +116,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 
 | Permission | Donne |
 |---|---|
-| `inventory:infra` | `Servers`, `Nodes`, `Backups`, sans adresse e-mail. `Endpoints` donne les adresses et les ports d'un serveur |
+| `inventory:infra` | `Servers`, `Nodes`, `Backups`, sans adresse e-mail. `Endpoints` donne les adresses et les ports d'un serveur, `UUID` son identifiant long dans le panel, qui est aussi le nom de son conteneur |
 | `inventory:customers` | `Customers`, `Services`, avec noms et adresses e-mail ; le serveur de chaque service (`Service.Server`) seulement avec `inventory:infra` en plus |
 | `inventory:network` | `Domains`, `Tunnels` |
 | `inventory:provide` | `Collect` : ajouter les serveurs et les machines d'un autre système, voir [plus bas](#apporter-des-données) |
