@@ -72,7 +72,7 @@ func (b *bench) pages(customer string) []tenant.Page {
 
 func (b *bench) until(what string, ok func() bool) {
 	b.t.Helper()
-	for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(patience); !ok(); time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(end) {
 			log, _ := ReadLog(b.a.Dir, probeID, 30)
 			b.t.Fatalf("waiting for %s\n%s", what, strings.Join(log, "\n"))
@@ -168,7 +168,9 @@ func TestPortalPageFailures(t *testing.T) {
 				t.Skip("Windows stops the program itself")
 			}
 			timing := fast
-			timing.Call = time.Second
+			if mode == "portal-hang" {
+				timing.Call = time.Second
+			}
 			b := newBench(t, timing)
 			b.customers()
 			id := b.running(mode, portalPage)
@@ -241,7 +243,7 @@ func TestPortalForms(t *testing.T) {
 	t.Parallel()
 	needSandbox(t)
 	timing := fast
-	timing.Call = 6 * time.Second // more than fifty writes, on a slow machine
+	timing.Call = 10 * time.Second // more than fifty writes, on a slow machine; one form waits for the end of it
 	b := newBench(t, timing)
 	b.customers()
 	id := b.running("entries", perms(PermInfra, PermCustomers, PermAlerts, PermEvents), forms, func(m *Manifest) { m.Events = []string{protocol.EventPortalForm} })

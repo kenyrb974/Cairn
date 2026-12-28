@@ -208,7 +208,7 @@ func TestWebhookExample(t *testing.T) {
 				t.Errorf("%s %s", d.header.Get("X-Cairn-Event"), d.body)
 			}
 			ids = append(ids, d.header.Get("X-Cairn-Delivery"))
-		case <-time.After(15 * time.Second):
+		case <-time.After(patience):
 			t.Fatalf("%d deliveries", len(ids))
 		}
 	}

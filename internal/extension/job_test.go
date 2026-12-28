@@ -32,25 +32,23 @@ func (b *bench) startJob(id, name, key, args string) protocol.Job {
 
 func (b *bench) waitJob(id string, states ...string) store.Job {
 	b.t.Helper()
-	var j store.Job
-	for range 1000 {
-		j, _ = b.st.JobByID(context.Background(), id)
+	for end := time.Now().Add(patience); ; time.Sleep(10 * time.Millisecond) {
+		j, _ := b.st.JobByID(context.Background(), id)
 		if slices.Contains(states, j.State) {
 			return j
 		}
-		time.Sleep(10 * time.Millisecond)
+		if time.Now().After(end) {
+			b.t.Fatalf("job %+v, want %v", j, states)
+		}
 	}
-	b.t.Fatalf("job %+v, want %v", j, states)
-	return j
 }
 
 func (b *bench) stored(key string) bool {
 	b.t.Helper()
-	for range 500 {
+	for end := time.Now().Add(patience); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 		if strings.HasPrefix(b.ask(probeID, "call", `storage.get {"key":"`+key+`"}`), "ok") {
 			return true
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
 	return false
 }
@@ -145,14 +143,10 @@ func TestJobRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.waitJob(wait.ID, store.JobFailed)
-	for range 1000 {
+	b.until("an empty queue", func() bool {
 		open, _ := b.st.OpenJobs(t.Context())
-		if !slices.ContainsFunc(open, func(j store.Job) bool { return j.Extension == probeID }) {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Error("jobs left in the queue")
+		return !slices.ContainsFunc(open, func(j store.Job) bool { return j.Extension == probeID })
+	})
 }
 
 func TestJobNeedsPermission(t *testing.T) {
