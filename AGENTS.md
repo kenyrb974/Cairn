@@ -93,6 +93,7 @@ La CI vérifie aussi `gofmt` avec la version de Go de `go.mod` ; une version plu
 | Disponibilité promise (SLA) | `docs/SLA.md` |
 | Mesures des machines | `docs/PERFORMANCES.md` |
 | Agent installé sur une machine | `docs/AGENT.md`, `internal/agent` |
+| Séparation des conteneurs d'un node | `docs/NETGUARD.md`, `internal/netguard` |
 | Automatisations | `docs/AUTOMATIONS.md` |
 | Extensions | `docs/EXTENSIONS.md` |
 | Espace client et son API | `docs/PORTAL.md` |
