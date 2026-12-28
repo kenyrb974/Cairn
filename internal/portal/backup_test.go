@@ -66,6 +66,8 @@ func TestBackups(t *testing.T) {
 	if code, _, _ := bob.post(service+"/"+mine+"/telecharger", nil); code != 404 {
 		t.Errorf("Bob: %d", code)
 	}
+	_, body, _ = alice.get(service + "/" + mine)
+	contains(t, "what a restoration deletes", body, "effacés", ".pteroignore")
 	_, body, _ = alice.post(service+"/"+mine+"/restaurer", nil)
 	contains(t, "without the tick", body, "Cochez la case")
 	if left() != 0 {

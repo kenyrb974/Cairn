@@ -575,7 +575,7 @@ type View struct {
 
 // Block is one element, chosen by Type.
 type Block struct {
-	Type string `json:"type"`           // heading, text, notice, stats, table, list, links, form, section, tabs, chart, progress, job, code
+	Type string `json:"type"`           // heading, text, notice, stats, table, list, links, form, section, tabs, chart, progress, job, code, transfer_request
 	Text string `json:"text,omitempty"` // heading, text, notice, section, progress, code
 	Tone string `json:"tone,omitempty"` // notice, stats, progress: ok, warn, error, info
 
@@ -598,7 +598,17 @@ type Block struct {
 	// Title of a code, such as the name of the file. Its Text, 16 KiB at most,
 	// is shown as it is, and one click selects it all. No secret in it.
 	Title string `json:"title,omitempty"`
+
+	// Service of a transfer_request, a PortalService.ID. Cairn puts there its
+	// own form, where the owner says how to read the server they have
+	// elsewhere, to be copied over this one. The extension never sees what they
+	// write: Transfers says that a request came. On a page of the portal only,
+	// once; needs portal:requests. Cairn leaves it out for who may not ask.
+	Service string `json:"service,omitempty"`
 }
+
+// BlockTransferRequest is the type of that block.
+const BlockTransferRequest = "transfer_request"
 
 // TableOptions makes a table one can work with.
 type TableOptions struct {
@@ -1002,6 +1012,9 @@ type Server struct {
 	Suspended bool     `json:"suspended"`
 	IPs       []string `json:"ips,omitempty"`
 	Endpoints []string `json:"endpoints,omitempty"` // address:port, the main one first
+	// UUID is the long one of its panel, "" elsewhere: what runs on a machine,
+	// such as its container, is named after it.
+	UUID string `json:"uuid,omitempty"`
 }
 
 type Node struct {
@@ -1160,7 +1173,7 @@ type Proposal struct {
 // Why a backup was not made. Nothing was done.
 const (
 	ProblemFull        = "full"        // the server has all those its panel allows
-	ProblemBusy        = "busy"        // suspended, or something else works on it: try later
+	ProblemBusy        = "busy"        // suspended, something else works on it, or its panel wants a pause: try later
 	ProblemUnsupported = "unsupported" // Cairn has no way to back it up
 )
 

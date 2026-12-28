@@ -83,6 +83,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 - Fait : opérations longues en parallèle, avec limites, priorités et réservation des serveurs. Deux copies simultanées : tests automatiques seulement, jamais essayé sur de vrais panels.
 - Fait : travaux longs lancés par une extension, avec avancement, arrêt et reprise. Tests automatiques et démonstration ; aucune extension réelle ne s'en sert encore.
 - Fait : lire l'avancement des transferts et les demandes des clients (`transfers:read`, D137). Tests automatiques seulement.
+- Fait : placer dans une page de l'espace client le formulaire de Cairn où un client donne l'accès à son ancien serveur (`portal:requests`, D143). Tests automatiques seulement.
 - Fait : composants de pages (graphiques, tableaux triables avec recherche, onglets, avancement, confirmation). Formulaires d'extensions dans l'espace client, avec un stockage par client (essayés avec des données fictives). Actions permises d'avance avec un nombre par heure, et redémarrage demandé par un client pour son serveur (essayés avec des données fictives).
 - Fait : onglets, et blocs d'une extension sur le tableau de bord, les fiches (serveur, service, client) et l'accueil de l'espace client (D96). Pages essayées avec une extension de démonstration.
 - Fait : fournisseurs de connexion des clients décrits par une extension, OAuth 2 compris (D98). Tests automatiques seulement et faux fournisseur OAuth 2, aucun vrai essayé.

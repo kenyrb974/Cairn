@@ -349,12 +349,14 @@ func TestPermissionsAreEnforced(t *testing.T) {
 	t.Parallel()
 	needSandbox(t)
 	b := newBench(t, fast)
-	if err := b.st.SaveInventory(t.Context(), sampleInventory(time.Now())); err != nil {
+	inv := sampleInventory(time.Now())
+	inv.Servers[0].UUID = "1a7ce997-259b-452e-8b4e-cecc464142ca"
+	if err := b.st.SaveInventory(t.Context(), inv); err != nil {
 		t.Fatal(err)
 	}
 	b.running("") // inventory:infra and ui:page
 	servers := b.ask(probeID, "call", `inventory.list {"kind":"servers"}`)
-	if !strings.Contains(servers, "alpha") || strings.Contains(servers, "alice") {
+	if !strings.Contains(servers, "alpha") || !strings.Contains(servers, inv.Servers[0].UUID) || strings.Contains(servers, "alice") {
 		t.Errorf("servers: %s", servers)
 	}
 	for _, call := range []string{

@@ -30,6 +30,7 @@ Elle ne peut rien modifier par Cairn dans les systèmes qu'il connaît déjà. A
 14. **Avant un ordre sur un serveur qu'elle apporte.** Le chemin est celui d'un panel : droit de la personne ou du client relu, serveur réservé, intention écrite avant, ordre donné une fois. La permission est relue à chaque ordre. L'adresse de téléchargement donnée à un client doit être chez un hôte approuvé.
 15. **Avant de prévenir un client.** L'extension donne un texte, jamais une adresse ni un canal : elle n'apprend pas si le client l'a reçu. Texte simple, liens vers l'espace client seulement, 20 par jour et par client. Le client garde le choix de ses e-mails et de son téléphone.
 16. **Avant de tester un serveur.** L'extension nomme un serveur de tes panels et un de ses ports, jamais une adresse. Un client n'atteint que le serveur qui est à lui seul. La machine de Cairn, les adresses locales et les serveurs apportés par une extension sont refusés, le nombre d'essais est limité, et la réponse ne contient aucune adresse.
+17. **Avant de recevoir la clé d'un autre hébergeur.** Une extension peut seulement placer le formulaire de Cairn dans sa page. L'espace client le dessine, le reçoit et chiffre l'accès avec sa propre clé, sans passer par la file des formulaires d'extensions. L'extension apprend qu'une demande existe, jamais l'adresse ni la clé. Le service est relu à l'envoi : il doit être au client et toujours demandé par la page. Rien n'est copié sans une personne de l'équipe.
 
 Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suite puis arrête le programme. Depuis la ligne de commande, `cairn web` le voit en deux secondes.
 
@@ -51,6 +52,7 @@ Révoquer (`cairn extensions revoke`, ou le bouton) annule le jeton tout de suit
 - **Avec `portal:page` et un `network:...`**, l'extension peut envoyer les données d'un client à ce nom et afficher ce qu'il répond : l'isolation entre clients dépend alors aussi de ce service. Sans isolation (`allow_unconfined`), le programme pourrait aussi lire ailleurs sur la machine.
 - L'isolation a été essayée sous Linux amd64, dont dans un conteneur Docker sans droits et en lecture seule. Elle a aussi été vérifiée sous l'unité systemd fournie (Debian 13, noyau 6.12, amd64). Pas encore sous arm64. Sous Windows, elle n'a été essayée que sur Windows Server 2025, par les tests automatiques de GitHub : fichiers, réseau, autres programmes, registre, Python et Node. Pas encore sur un poste Windows 10 ou 11, ni avec Cairn lancé comme service.
 - **Avec `portal:notify`, elle écrit à tes clients en ton nom.** Cairn borne la longueur et le nombre, pas le sens : un texte trompeur reste possible, et la ligne ne nomme pas l'extension.
+- **Une extension peut demander une clé dans son propre formulaire**, ou écrire autour de celui de Cairn un texte trompeur, par exemple une fausse adresse à y copier. Cairn ne pré-remplit donc jamais l'adresse avec ce que dit l'extension, et son formulaire annonce qui le lit. Lis les pages d'une extension avant de l'ouvrir à tes clients.
 - **Une plage privée permise montre ton réseau interne** aux clients dont le serveur s'y trouve. Donne la plus petite plage utile. Que ces adresses soient joignables ou non dépend de ton réseau : Cairn ne le règle pas et ne le vérifie pas.
 - **Permettre les redémarrages d'avance, c'est laisser l'extension couper des serveurs**, dans la limite choisie. Commence par un petit nombre ; décocher la case ou révoquer l'extension l'arrête tout de suite.
 - **Permettre les sauvegardes d'avance, c'est la laisser remplir les emplacements d'un serveur** et charger ses disques, dans la limite choisie. Elle ne peut ni en supprimer, ni en restaurer, ni en lire le contenu.
@@ -88,6 +90,7 @@ CAIRN_TEST_SANDBOX=required go test ./internal/extension/...   # avec un compte 
 | 16 quinquies | Client prévenu, limites et refus | `TestNotify`, `TestNotifyForbidden`, `TestExtensionNotices` |
 | 16 sexies | Test de connexion, ports et adresses privées | `TestProbe`, `TestProbeForbidden`, `TestCustomersProbe`, `TestPortsAndPrivateAddresses` |
 | 16 septies | Lien entre deux serveurs : une extension ne nomme que ceux qu'elle voit, Cairn vérifie le propriétaire | `TestLink`, `TestCustomersLink`, `TestNetguardExtension` |
+| 16 octies | Formulaire d'accès à un ancien serveur : clé jamais donnée à l'extension, collaborateur et service d'un autre refusés | `TestRequestFromAPage`, `TestTransferRequestBlock` |
 | 17 | Événements | `TestEventsAndTasks`, `TestDiff`, `TestExample` |
 | 18 | Secrets hors d'atteinte | `TestConfinement`, `TestConfigure` |
 | 19 | Fonctions existantes intactes | la suite complète, `TestRolesOnEveryPage` |

@@ -569,6 +569,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   Une extension peut demander un lien (`servers:link`), sans approbation de chaque lien : il ne rouvre qu'un passage entre deux serveurs d'un même client.
   Un refus garde le nom du moment où il a eu lieu : le lecteur note qui a eu chaque adresse depuis un jour, et dans le doute l'adresse reste sans nom.
   Écartés : un réseau Docker par client, que Wings ne sait pas faire, et couper tout échange (`enable_icc`), qui interdit aussi un proxy et ses serveurs.
+- **D143. Demander un import depuis la page d'une extension** (28/12/2026) : complète D54 et D137. L'extension place le formulaire de Cairn, elle ne le remplit pas et ne le lit pas : la clé d'un autre hébergeur suit le même chemin que dans « Mes demandes ».
+  Écartés : un champ secret dans les formulaires d'extension, chiffré puis rendu sous forme de jeton, car il aurait traversé la file que lit le programme de l'extension ; et une adresse remplie d'avance par l'extension, qui pourrait mener la clé chez quelqu'un d'autre.
 - **D144. Disponibilité globale et chiffres sur la page de statut** (28/12/2026) : complète D12, D108 et D128. Le tableau réunit les composants publics, de 24 heures à 12 mois. Le temps non mesuré reste à part, comme dans
   l'engagement : l'écrire « indisponible » inventerait des pannes, et « disponible » cacherait une surveillance arrêtée ; la page dit depuis quand elle mesure. Le tableau est affiché d'office car il ne fait que
   résumer ce que les barres montrent déjà. Les chiffres clés, les statistiques techniques et les engagements disent plus sur l'hébergeur : décochés au départ. Les temps de réponse des adresses surveillées ont leur

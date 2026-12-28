@@ -32,6 +32,7 @@ const (
 	PermPortal     = "portal:page"
 	PermEntries    = "portal:form"
 	PermNotify     = "portal:notify"
+	PermRequests   = "portal:requests"
 	PermPropose    = "actions:propose"
 	PermProbe      = "servers:probe"
 	PermServerLink = "servers:link"
@@ -96,6 +97,7 @@ var permInfos = []PermInfo{
 	{PermPortal, "Afficher une page à tes clients, dans l'espace client. Elle est préparée à part pour chacun, avec ses seuls services", true},
 	{PermEntries, "Recevoir ce que tes clients envoient depuis cette page, et le garder", true},
 	{PermNotify, "Écrire à tes clients dans « Mes notifications ». Ils le reçoivent aussi par e-mail ou sur leur téléphone, selon leurs choix", true},
+	{PermRequests, "Placer dans sa page le formulaire de Cairn où un client donne l'accès à son ancien serveur, pour une copie. Elle ne voit pas ce qu'il y écrit", true},
 	{PermPrivate, "Voir les adresses privées du serveur d'un client pour les montrer sur sa page, dans les seules plages que tu choisis ensuite", true},
 	{PermProbe, "Demander à Cairn si un serveur de tes panels répond aux joueurs, sur un de ses ports. Un client ne peut tester que le sien", false},
 	{PermServerLink, "Permettre à deux serveurs d'un même client de se joindre par le réseau interne de leur node. Cairn vérifie à chaque fois qu'ils sont au même client", true},
