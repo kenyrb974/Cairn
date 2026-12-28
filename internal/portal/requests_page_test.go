@@ -65,7 +65,7 @@ func TestRequestFromAPage(t *testing.T) {
 	if lacks(t, "refused", body, "s3cr.t", "9f8e7d6c"); code != 422 {
 		t.Errorf("refused: %d", code)
 	}
-	code, body, to := alice.post("/demandes", form)
+	code, _, to := alice.post("/demandes", form)
 	if code != 200 && code != 303 {
 		t.Errorf("sent: %d %s", code, to)
 	}
