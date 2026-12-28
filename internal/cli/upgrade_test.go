@@ -17,23 +17,50 @@ import (
 	"github.com/kenyrb974/cairn/internal/automate"
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/settings"
+	"github.com/kenyrb974/cairn/internal/store/mongostore"
 	"github.com/kenyrb974/cairn/internal/web"
 )
 
-// The published v0.1.0 made testdata/v0.1.0.backup, of a Cairn filled with
-// the invented data of the demo: accounts, ledger, invoices, bank, measures,
-// automations, customer portal, a sealed alert channel. Whoever has this
-// version must be able to install the present one and find everything back.
-// Never change this file: add one per published version instead.
+// Each published version made its testdata/<version>.backup, of a Cairn filled
+// with the invented data of the demo: accounts, ledger, invoices, bank,
+// measures, automations, customer portal, a sealed alert channel. Whoever has
+// this version must be able to install the present one and find everything
+// back. Never change these files: add one per published version instead.
 func TestUpgradeFromV010(t *testing.T) {
-	m := newMachine(t, "v010")
-	raw, err := os.ReadFile("testdata/v0.1.0.backup")
+	// The assistant of this demo was sealed with a key thrown away since.
+	upgradeFrom(t, "v0.1.0", 1, nil)
+}
+
+// v0.2.0-beta.1 also has a customer whose second factor is sealed with the
+// key of the portal.
+func TestUpgradeFromV020Beta1(t *testing.T) {
+	upgradeFrom(t, "v0.2.0-beta.1", 0, func(m *machine, st *mongostore.Store) {
+		ctx := t.Context()
+		alice, err := st.ClientByID(ctx, "alice")
+		if err != nil || !alice.HasTOTP() {
+			t.Fatalf("customer account: %v, second factor %t", err, err == nil && alice.HasTOTP())
+		}
+		box := &secret.Box{Path: m.path("portal.key")}
+		if _, err := box.Open(alice.TOTPSecret, alice.TOTPContext()); err != nil {
+			t.Errorf("second factor of a customer: %v", err)
+		}
+		rules, err := st.AutomationRules(ctx)
+		if err != nil || len(rules) != 4 {
+			t.Errorf("automations: %d, %v", len(rules), err)
+		}
+	})
+}
+
+func upgradeFrom(t *testing.T, version string, problems int, more func(*machine, *mongostore.Store)) {
+	m := newMachine(t, regexp.MustCompile(`\W`).ReplaceAllString(version, ""))
+	raw, err := os.ReadFile("testdata/" + version + ".backup")
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.write("v0.1.0.cairnbak", string(raw))
-	if err := m.restore(m.path("v0.1.0.cairnbak")); err != nil {
+	m.write("old.cairnbak", string(raw))
+	if err := m.restore(m.path("old.cairnbak")); err != nil {
 		t.Fatalf("%v\n%s", err, m.out.String())
 	}
 	st := m.open(false)
@@ -55,12 +82,15 @@ func TestUpgradeFromV010(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := manager.State()
-	// The assistant of the demo was sealed with a key thrown away since.
-	if len(state.Problems) != 1 || !strings.Contains(state.Problems[0], "assistant") {
+	if len(state.Problems) != problems || problems == 1 && !strings.Contains(state.Problems[0], "assistant") {
 		t.Errorf("settings: %q", state.Problems)
 	}
 	if c := state.AlertConfig().Channels; len(c) != 1 || c[0].Name != "essai-maj" {
 		t.Errorf("alert channels: %+v", c)
+	}
+
+	if more != nil {
+		more(m, st)
 	}
 
 	s := &web.Server{Store: st, Settings: manager, Loc: time.UTC, Now: time.Now, AccountBox: m.box(), Logf: t.Logf,
@@ -110,7 +140,7 @@ func TestUpgradeFromV010(t *testing.T) {
 	before := inventory()
 	add(home)
 	if code != http.StatusOK || len(queue) < 20 {
-		t.Fatalf("sign-in with the password of v0.1.0: %d, %d links", code, len(queue))
+		t.Fatalf("sign-in with the password of %s: %d, %d links", version, code, len(queue))
 	}
 	visited := 0
 	for ; len(queue) > 0 && visited < 400; visited++ {
