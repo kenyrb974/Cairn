@@ -609,7 +609,7 @@ func TestInterpreters(t *testing.T) {
 	defer l.Close()
 	_, port, _ := net.SplitHostPort(l.Addr().String())
 	timing := fast
-	timing.Health = time.Minute // Windows takes two seconds to refuse a connection, and the script waits for it
+	timing.Health = time.Minute     // Windows takes two seconds to refuse a connection, and the script waits for it
 	timing.Start = 20 * time.Second // node may need more than five seconds on a busy Windows machine
 	scripts := map[string]string{
 		"python3": `import json, sys, socket
