@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"os"
 	"os/signal"
 	"strconv"
 	"strings"
@@ -25,6 +26,11 @@ func netguardCmd(fs *flag.FlagSet) func(Env) error {
 	networks := fs.String("networks", "", "Docker networks to guard, separated by commas, for -read")
 	seen := fs.String("seen", "/var/lib/cairn-netguard-reader/seen.json", "file that -read writes, and the guard reads")
 	plan := fs.String("plan", "/etc/cairn-netguard/plan.json", "file that says which containers may reach which")
+	status := fs.String("status", "", "file where the guard leaves its state for -sync")
+	sync := fs.Bool("sync", false, "bring the plan from a console, give it the state of the guard, and leave the firewall alone")
+	console := fs.String("url", "", "address of the console, for -sync, e.g. https://cairn.example.com")
+	tokenFile := fs.String("token-file", "", "file that holds the token of this node, for -sync")
+	caFile := fs.String("ca-file", "", "certificate authority of the console, when it is a private one, for -sync (default: CAIRN_NETGUARD_CA_FILE)")
 	protect := fs.String("protect", "", "TCP ports of this machine that containers may not reach, separated by commas, e.g. 22,8080")
 	enforce := fs.Bool("enforce", false, "block; without it, only count what would be blocked")
 	show := fs.Bool("print", false, "show the rules that would be written, and write nothing")
@@ -33,6 +39,7 @@ func netguardCmd(fs *flag.FlagSet) func(Env) error {
 	users := fs.Bool("users", false, "print the accounts the services need, for systemd-sysusers, and do nothing else")
 	unit := fs.Bool("unit", false, "print the systemd service of the guard, and do nothing else")
 	readUnit := fs.Bool("read-unit", false, "print the systemd service that runs -read, and do nothing else")
+	syncUnit := fs.Bool("sync-unit", false, "print the systemd service that runs -sync, and do nothing else")
 	return func(env Env) error {
 		ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 		defer stop()
@@ -47,6 +54,33 @@ func netguardCmd(fs *flag.FlagSet) func(Env) error {
 		case *readUnit:
 			_, err := fmt.Fprint(env.Out, netguard.ReadUnit)
 			return err
+		case *syncUnit:
+			_, err := fmt.Fprint(env.Out, netguard.SyncUnit)
+			return err
+		case *sync:
+			raw, err := os.ReadFile(*tokenFile)
+			if err != nil {
+				return fmt.Errorf("token: %w", err)
+			}
+			if *caFile == "" {
+				*caFile = env.Getenv("CAIRN_NETGUARD_CA_FILE")
+			}
+			y, err := netguard.NewSyncer(*console, string(raw), *caFile, Version)
+			if err != nil {
+				return err
+			}
+			y.PlanFile, y.StatusFile = "/var/lib/cairn-netguard-sync/plan.json", "/var/lib/cairn-netguard/status.json"
+			fs.Visit(func(f *flag.Flag) { // the defaults of the guard are not its own
+				switch f.Name {
+				case "plan":
+					y.PlanFile = *plan
+				case "status":
+					y.StatusFile = *status
+				}
+			})
+			logf("cairn netguard %s: asks %s for the plan", Version, strings.TrimRight(*console, "/"))
+			y.Run(ctx, logf)
+			return nil
 		case *read:
 			names := split(*networks)
 			if len(names) == 0 {
@@ -56,7 +90,7 @@ func netguardCmd(fs *flag.FlagSet) func(Env) error {
 			netguard.NewReader(*socket, names).Follow(ctx, *seen, logf)
 			return nil
 		}
-		s := netguard.Settings{PlanFile: *plan, SeenFile: *seen, Enforce: *enforce}
+		s := netguard.Settings{PlanFile: *plan, SeenFile: *seen, StatusFile: *status, Enforce: *enforce}
 		for _, p := range split(*protect) {
 			n, err := strconv.ParseUint(p, 10, 16)
 			if err != nil || n == 0 {

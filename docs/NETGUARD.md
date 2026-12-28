@@ -15,7 +15,7 @@ dans un plan. C'est le même programme que la console, lancé autrement.
 - **Un node derrière une box ou un routeur** a souvent ses allocations sur une adresse privée (`192.168.1.50`…). Tous ses ports de jeu comptent alors comme
   privés : entre conteneurs, `-enforce` les ferme, sauf les liens du plan. Les joueurs qui arrivent de l'extérieur ou du réseau local ne passent pas par cette règle.
 - Il commence par **observer** : il note ce qu'il fermerait, sans rien fermer. Bloquer demande l'option `-enforce`, posée sur la machine.
-- Il ne vérifie pas à qui sont les conteneurs : celui qui écrit le plan en répond.
+- Il ne vérifie pas à qui sont les conteneurs : celui qui écrit le plan en répond. Quand le plan vient de la console, c'est elle qui vérifie.
 
 ## Deux programmes, chacun avec peu de droits
 
@@ -85,6 +85,37 @@ systemctl daemon-reload
 
 `br_netfilter` et ses deux réglages restent actifs jusqu'au prochain redémarrage. Ne les retire pas à la main : Docker, ou un autre pare-feu, peut s'en servir.
 
+## Recevoir le plan de la console
+
+Facultatif. Un troisième programme, `cairn-netguard-sync`, demande le plan à la console toutes les 30 secondes et lui donne l'état du node. Lui seul a le
+réseau, et il n'a aucun droit sur Docker ni sur le pare-feu : il ne peut écrire que des liens. Aucun port ne s'ouvre sur le node.
+
+Dans la console, « Séparation des serveurs » (droit Infrastructure) : crée le jeton du node, puis choisis les liens. En root, sur le node :
+
+```sh
+cat >> /etc/cairn-netguard/netguard.env <<'FIN'
+CAIRN_NETGUARD_URL=https://cairn.exemple.fr
+FIN
+sed -i 's|^CAIRN_NETGUARD_OPTIONS=|&-plan /var/lib/cairn-netguard-sync/plan.json |' /etc/cairn-netguard/netguard.env
+(umask 077; cat > /etc/cairn-netguard/token)   # colle le jeton, Entrée, puis Ctrl+D
+cairn netguard -users | systemd-sysusers -
+cairn netguard -sync-unit > /etc/systemd/system/cairn-netguard-sync.service
+systemctl daemon-reload && systemctl enable --now cairn-netguard-sync && systemctl restart cairn-netguard
+journalctl -u cairn-netguard-sync -n 5   # « plan received », puis le nombre de liens
+```
+
+Une console avec une autorité de certification privée : ajoute `CAIRN_NETGUARD_CA_FILE=/chemin/ca.pem`. Sans HTTPS, le jeton n'est envoyé qu'à la machine
+elle-même.
+
+- **Le propriétaire est vérifié par Cairn**, à l'ajout du lien puis à chaque échange, sur le dernier inventaire. Les deux serveurs doivent être sur ce node et reliés avec
+  certitude à des services actifs ou suspendus du même client. Sinon le lien n'est pas envoyé, et la page dit pourquoi.
+- **Un jeton n'ouvre que le plan de son node.** La console ne peut pas faire bloquer ni débloquer un node : `-enforce` reste sur la machine.
+- **Si la console s'arrête**, le node garde son dernier plan. Si le panel ou la facturation ne répond pas, un lien reste comme il était.
+- **Si le node se tait** plus de dix minutes, ou ne tient plus ses règles à jour, une alerte part, comme pour un agent.
+
+Pour retirer cette partie : `systemctl disable --now cairn-netguard-sync`, `userdel cairn-netguard-sync`, efface `/etc/cairn-netguard/token` et
+`/var/lib/cairn-netguard-sync`, puis révoque le jeton dans la console.
+
 ## Quand quelque chose s'arrête
 
 | Ce qui arrive | Ce qui se passe |
@@ -105,7 +136,7 @@ Les liens ont une durée de vie exprès : sans personne pour suivre les adresses
 - Un port privé d'un conteneur qui vient de démarrer se ferme une ou deux secondes après, le temps de le lire. L'adresse privée d'une **autre** machine n'est pas
   surveillée : un serveur caché y reste joignable depuis ce node, si le réseau entre les machines le permet.
 - Un lien va d'un conteneur à l'autre sur le même node. Entre deux nodes, ou deux hébergeurs, passe par les adresses publiques.
-- Le plan s'écrit à la main pour l'instant. Le recevoir de la console est prévu.
+- Un lien retiré dans la console se ferme sur le node en une minute au plus, mais une connexion déjà ouverte n'est refusée qu'à son prochain paquet.
 
 Essayé avec de vrais conteneurs (Docker 29) et les deux services sous systemd 255 dans un conteneur Ubuntu 24.04. La CI refait l'essai à chaque changement
 (`TestContainers`). Essayé aussi le 27/12/2026 sur un vrai node Wings (Debian 13, Docker 26.1, nftables 1.1.3), en observation, puis en blocage

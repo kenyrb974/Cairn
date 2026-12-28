@@ -1,0 +1,46 @@
+# Cairn netguard, optional third part: brings the plan from the console, and
+# gives it the state of the guard. Written by `cairn netguard -sync-unit`. See
+# docs/NETGUARD.md. /etc/cairn-netguard/token holds the token of this node,
+# readable by root only.
+[Unit]
+Description=Cairn netguard, exchange with the console
+Documentation=https://github.com/kenyrb974/Cairn
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cairn-netguard-sync
+PrivateTmp=yes
+# It has the network, so it has no right on the firewall nor on Docker.
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+EnvironmentFile=/etc/cairn-netguard/netguard.env
+LoadCredential=token:/etc/cairn-netguard/token
+StateDirectory=cairn-netguard-sync
+ExecStart=/usr/local/bin/cairn netguard -sync -url ${CAIRN_NETGUARD_URL} -token-file ${CREDENTIALS_DIRECTORY}/token
+Restart=on-failure
+RestartSec=30s
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

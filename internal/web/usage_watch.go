@@ -99,6 +99,7 @@ func (s *Server) AlertUsage(ctx context.Context) {
 		}
 	}
 	agents, read := s.agentAlerts(ctx, current)
+	guards, guardsRead := s.netguardAlerts(ctx, current)
 	hasAgent := map[string]bool{}
 	for _, a := range agents {
 		hasAgent[a.Machine.String()] = true
@@ -111,6 +112,10 @@ func (s *Server) AlertUsage(ctx context.Context) {
 		if what == silentWhat {
 			a, active := agents[ref]
 			return read && !(active && silentSince(a, s.Now())), active
+		}
+		if what == netguardWhat {
+			_, still := current[key]
+			return guardsRead && !still, guards[ref]
 		}
 		if what == healthWhat {
 			id, key, _ := strings.Cut(ref, ":")

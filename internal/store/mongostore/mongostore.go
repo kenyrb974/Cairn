@@ -166,6 +166,9 @@ func (s *Store) prepare(ctx context.Context, ttl time.Duration) error {
 		err = s.ensureAgentIndexes(ctx)
 	}
 	if err == nil {
+		err = s.ensureNetguardIndexes(ctx)
+	}
+	if err == nil {
 		err = s.ensureUserIndexes(ctx)
 	}
 	if err == nil {

@@ -13,6 +13,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/drift"
 	"github.com/kenyrb974/cairn/internal/finance"
+	"github.com/kenyrb974/cairn/internal/netguard"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/webkit"
 )
@@ -184,6 +185,7 @@ func (s *Server) apiHandler() http.Handler {
 		mux.Handle(pattern, s.bearer(rt.Scope, rt.Handler))
 	}
 	mux.HandleFunc("POST "+agent.Path, s.apiAgentReport) // not for other tools: its token opens nothing else
+	mux.HandleFunc("POST "+netguard.Path, s.apiNetguard) // neither for this one
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			apiFail(w, r, http.StatusMethodNotAllowed, "method_not_allowed", "méthode non permise sur cette route, voir /api/v1/openapi.json")

@@ -38,6 +38,7 @@ type Store struct {
 	runbooks
 	brands
 	agents
+	netguards
 	restoreTests
 	consoleSessions
 	mu     sync.Mutex

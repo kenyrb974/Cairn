@@ -31,6 +31,8 @@ type Link struct {
 	Protocol string `json:"protocol,omitempty"` // tcp (default) or udp
 }
 
+func (l Link) String() string { return fmt.Sprintf("%s>%s:%d/%s", l.From, l.To, l.Port, l.Protocol) }
+
 // Plan is all that is allowed. Whoever writes it answers for who owns the
 // containers: the guard does not know.
 type Plan struct {

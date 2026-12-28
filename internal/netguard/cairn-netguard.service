@@ -17,8 +17,9 @@ PrivateTmp=yes
 AmbientCapabilities=CAP_NET_ADMIN
 CapabilityBoundingSet=CAP_NET_ADMIN
 RestrictAddressFamilies=AF_NETLINK
+StateDirectory=cairn-netguard
 EnvironmentFile=/etc/cairn-netguard/netguard.env
-ExecStart=/usr/local/bin/cairn netguard -plan /etc/cairn-netguard/plan.json $CAIRN_NETGUARD_OPTIONS
+ExecStart=/usr/local/bin/cairn netguard -status /var/lib/cairn-netguard/status.json -plan /etc/cairn-netguard/plan.json $CAIRN_NETGUARD_OPTIONS
 Restart=on-failure
 RestartSec=5s
 

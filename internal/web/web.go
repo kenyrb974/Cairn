@@ -143,6 +143,7 @@ type Server struct {
 	watchOnce sync.Once
 	watcher   *metrics.Watcher
 	listening time.Time // when AlertUsage first looked at the agents
+	netHeld   sync.Map  // the last certain state of each link between servers, by id
 
 	pages        map[string]*template.Template
 	limiter      *limiter
@@ -305,6 +306,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET "+agentsPath, s.space(infr, s.agents))
 	mux.HandleFunc("POST "+agentsPath, s.writer(infr, s.agentCreate))
 	mux.HandleFunc("POST "+agentsPath+"/{id}/revoquer", s.writer(infr, s.agentRevoke))
+	s.netguardRoutes(mux)
 	mux.HandleFunc("GET "+performancePath+"/{ref}", s.space(infr, s.performanceOf))
 	mux.HandleFunc("GET /infra/serveurs", s.space(infr, s.servers))
 	mux.HandleFunc("GET /infra/serveurs/{ref}", s.space(infr, s.server))

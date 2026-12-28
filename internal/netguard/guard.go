@@ -30,6 +30,7 @@ const refusedFor = 24 * time.Hour // "timeout 1d" in the rules
 // the machine does.
 type Settings struct {
 	PlanFile, SeenFile string
+	StatusFile         string   // what the console is told; "" for nothing
 	Enforce            bool     // false: count what would be blocked
 	Protect            []uint16 // TCP ports of the machine containers may not reach
 }
@@ -297,9 +298,10 @@ func (g *Guard) Remove(ctx context.Context) error {
 
 // Refusal is a connection that was blocked, or would have been.
 type Refusal struct {
-	From, To string // containers; To is "" for the machine itself
-	Port     uint16
-	Protocol string
+	From     string `json:"from" bson:"from"` // a container
+	To       string `json:"to" bson:"to"`     // the same, or "" for the machine itself
+	Port     uint16 `json:"port" bson:"port"`
+	Protocol string `json:"protocol" bson:"protocol"`
 }
 
 // Refusals lists those of the last day, with the names of that moment: an
@@ -394,7 +396,8 @@ func protocolName(v any) string {
 // Run applies every ten seconds, and at once when a file changes, until ctx
 // ends. The rules stay after it: stopping the guard must not open the doors.
 func (g *Guard) Run(ctx context.Context, logf func(string, ...any)) {
-	var told string
+	var told, status string
+	var stated time.Time
 	var applied time.Time
 	var stamp [2]time.Time
 	for {
@@ -412,6 +415,12 @@ func (g *Guard) Run(ctx context.Context, logf func(string, ...any)) {
 			if say != told {
 				logf("%s", say)
 				told = say
+			}
+			if say != status || time.Since(stated) >= time.Minute {
+				if err := g.tell(ctx, r, err); err != nil && ctx.Err() == nil {
+					logf("status not written: %v", err)
+				}
+				status, stated = say, time.Now()
 			}
 		}
 		select {
