@@ -9,6 +9,8 @@ Dans la console : **Technique › Transferts**, ou « Copier sur un autre serveu
 - Ajoute la **clé client** d'un administrateur dans la configuration de chaque panel (la même que pour redémarrer).
 - Il faut pouvoir garder une sauvegarde de plus au départ et deux à l'arrivée. Pterodactyl en accepte souvent deux par serveur toutes les dix minutes.
 - Cairn doit joindre les nodes eux-mêmes, pas seulement le panel : les fichiers passent par lui. Il lui faut jusqu'à 576 Mo libres dans son dossier temporaire, par copie en cours, et il le vérifie.
+- Avec Docker Compose, ce dossier est le volume `cairn-state`. Sur une installation faite jusqu'à la v0.2.0-beta.1, ajoute `TMPDIR: /var/lib/cairn` sous `environment` du service `cairn`,
+  comme dans [`deploy/compose.yaml`](../deploy/compose.yaml), puis relance `up -d` : sans cela, une copie échoue avec « read-only file system ».
 - Pour une copie exacte, arrête aussi le serveur de départ. **Il y a donc une coupure** : Cairn ne déplace pas un serveur allumé.
 
 ## Ce que Cairn fait

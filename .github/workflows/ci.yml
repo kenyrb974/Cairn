@@ -131,7 +131,19 @@ jobs:
         with:
           context: .
           push: false
-          tags: cairn:ci
+          load: true
+          tags: ghcr.io/kenyrb974/cairn:ci
+      # The container is read-only: Cairn must still have a temporary folder.
+      - name: Dossier temporaire avec Docker Compose
+        env:
+          CAIRN_TAG: ci
+          MONGO_ROOT_PASSWORD: unused
+          CAIRN_MONGO_PASSWORD: unused
+        run: |
+          touch deploy/cairn.env
+          cp cairn.example.json deploy/cairn.json
+          docker compose -f deploy/compose.yaml run --rm --no-deps --pull never -T -v "$PWD/examples/hello-python:/x:ro" cairn \
+            extensions pack /x -o /var/lib/cairn/x.tar.gz
 
   release:
     name: Fabrication d'une version, sans rien publier

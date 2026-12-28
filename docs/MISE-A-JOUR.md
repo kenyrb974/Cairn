@@ -66,7 +66,7 @@ sudo /var/lib/cairn-update/cairn update rollback -data    # l'ancien programme e
 - Avec le compte MongoDB étroit, restaurer demande `cairn_restore`. Mets `CAIRN_MONGO_URI=...` de ce compte dans un fichier que seul root lit, puis ajoute
   `-restore-env /root/cairn-restore.env`. Supprime ce fichier ensuite.
 
-Si la restauration échoue (mauvais mot de passe, par exemple), Cairn reste arrêté plutôt que de tourner sur des données qu'il ne sait pas lire. Corrige et relance `rollback`.
+Si la restauration échoue (mauvais mot de passe, par exemple), Cairn reste arrêté plutôt que de tourner sur des données qu'il ne sait pas lire. Corrige, puis relance la commande affichée, avec `-data`.
 
 ## Avec Docker Compose
 
