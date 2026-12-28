@@ -575,7 +575,7 @@ type View struct {
 
 // Block is one element, chosen by Type.
 type Block struct {
-	Type string `json:"type"`           // heading, text, notice, stats, table, list, links, form, section, tabs, chart, progress, job, code
+	Type string `json:"type"`           // heading, text, notice, stats, table, list, links, form, section, tabs, chart, progress, job, code, transfer_request
 	Text string `json:"text,omitempty"` // heading, text, notice, section, progress, code
 	Tone string `json:"tone,omitempty"` // notice, stats, progress: ok, warn, error, info
 
@@ -598,7 +598,17 @@ type Block struct {
 	// Title of a code, such as the name of the file. Its Text, 16 KiB at most,
 	// is shown as it is, and one click selects it all. No secret in it.
 	Title string `json:"title,omitempty"`
+
+	// Service of a transfer_request, a PortalService.ID. Cairn puts there its
+	// own form, where the owner says how to read the server they have
+	// elsewhere, to be copied over this one. The extension never sees what they
+	// write: Transfers says that a request came. On a page of the portal only,
+	// once; needs portal:requests. Cairn leaves it out for who may not ask.
+	Service string `json:"service,omitempty"`
 }
+
+// BlockTransferRequest is the type of that block.
+const BlockTransferRequest = "transfer_request"
 
 // TableOptions makes a table one can work with.
 type TableOptions struct {

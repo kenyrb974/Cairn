@@ -279,6 +279,8 @@ func printView(out io.Writer, v *protocol.View) {
 				line("  "+f.Label, f.Type, f.Value)
 			}
 			line("  [" + b.Form.Button + "]")
+		case protocol.BlockTransferRequest:
+			line("[formulaire de Cairn : accès à l'ancien serveur]", b.Service)
 		case "code":
 			if b.Title != "" {
 				line("--- " + b.Title)

@@ -150,6 +150,9 @@ func checkLink(p string) error {
 // checkView is for the pages of the team.
 func checkView(v *protocol.View) error {
 	for _, b := range v.Blocks {
+		if b.Type == protocol.BlockTransferRequest {
+			return fmt.Errorf("bloc %q refusé : seulement dans l'espace client", b.Type)
+		}
 		if slices.ContainsFunc(b.Links, func(l protocol.Link) bool { return l.Portal != "" || l.Service != "" }) {
 			return errors.New("lien refusé : les pages de l'espace client ne s'ouvrent que depuis l'espace client")
 		}
@@ -173,7 +176,7 @@ func checkBlocks(v *protocol.View) error {
 	}
 	v.Title = cut(v.Title, 120)
 	tones := []string{"", "ok", "warn", "error", "info"}
-	forms, tables := map[string]bool{}, map[string]bool{}
+	forms, tables, asks := map[string]bool{}, map[string]bool{}, false
 	for i := range v.Blocks {
 		b := &v.Blocks[i]
 		if !slices.Contains(tones, b.Tone) {
@@ -252,6 +255,11 @@ func checkBlocks(v *protocol.View) error {
 				return fmt.Errorf("formulaire %q : %w", cut(b.Form.Name, 40), err)
 			}
 			forms[b.Form.Name] = true
+		case protocol.BlockTransferRequest:
+			if asks || b.Service == "" || len(b.Service) > 100 {
+				return fmt.Errorf("bloc %q : un seul par page, avec l'ID d'un service", b.Type)
+			}
+			asks = true
 		case "chart":
 			if b.Chart == nil {
 				return errors.New("graphique vide")

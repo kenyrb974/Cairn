@@ -249,7 +249,7 @@ func (ses *session) within(ctx context.Context, limit time.Duration, work func(c
 
 // checkPortalView refuses what has no sense in a page of the portal. A link
 // leads to one of paths, "" being the main page.
-func checkPortalView(v *protocol.View, forms bool, paths []string) error {
+func checkPortalView(v *protocol.View, forms, requests bool, paths []string) error {
 	for _, b := range v.Blocks {
 		switch {
 		case b.Type == "job" || b.Table != nil && len(b.Table.Paths) > 0:
@@ -269,6 +269,8 @@ func checkPortalView(v *protocol.View, forms bool, paths []string) error {
 					return fmt.Errorf("lien %q refusé : attendu \"\" ou une page de ui.portal_pages", cut(l.Path, 60))
 				}
 			}
+		case b.Type == protocol.BlockTransferRequest && !requests:
+			return fmt.Errorf("bloc %q refusé : seulement dans une page, avec la permission %s", b.Type, PermRequests)
 		case b.Type == "form" && !forms:
 			return fmt.Errorf("formulaire refusé : seulement dans une page, avec la permission %s", PermEntries)
 		case b.Type == "form" && b.Form != nil && b.Form.Right != "":
@@ -296,7 +298,7 @@ func (s *Supervisor) drawViews(ctx, c context.Context, ses *session, e store.Ext
 			if err := ses.conn.call(c, protocol.MethodPortal, protocol.PortalParams{Path: path, Lang: lang, Customer: about, Widget: widget}, &v); err != nil {
 				return nil, err
 			}
-			if err := checkPortalView(&v, ses.can(PermEntries) && !widget, paths); err != nil {
+			if err := checkPortalView(&v, ses.can(PermEntries) && !widget, ses.can(PermRequests) && !widget, paths); err != nil {
 				return nil, err
 			}
 			raw, err := json.Marshal(v)

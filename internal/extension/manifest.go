@@ -575,6 +575,8 @@ func (m *Manifest) Validate() error {
 			need(PermPortal, "ui.portal")
 		} else if slices.Contains(m.Permissions, PermEntries) {
 			bad("portal:form demande ui.portal")
+		} else if slices.Contains(m.Permissions, PermRequests) {
+			bad("portal:requests demande ui.portal")
 		}
 		if len(m.UI.PortalPages) > 0 && m.UI.Portal == "" {
 			bad("ui.portal_pages : ui.portal, le nom de la page principale, manque")

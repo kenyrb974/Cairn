@@ -42,13 +42,17 @@ func (s *Server) extensionPages(ctx context.Context, v *visit) []tenant.Page {
 	return out
 }
 
-// reachable leaves out the links that would open nothing for this visitor.
+// reachable leaves out the links that would open nothing for this visitor,
+// and the request they may not make.
 func (v *visit) reachable(p tenant.Page) tenant.Page {
 	views := func(in map[string]protocol.View) map[string]protocol.View {
 		out := map[string]protocol.View{}
 		for lang, view := range in {
 			var blocks []protocol.Block
 			for _, b := range view.Blocks {
+				if _, ok := v.asks(b.Service); b.Type == protocol.BlockTransferRequest && !ok {
+					continue
+				}
 				if len(b.Links) > 0 {
 					b.Links = slices.DeleteFunc(slices.Clone(b.Links), func(l protocol.Link) bool { return v.linkURL(p, l) == "" })
 					if len(b.Links) == 0 {
@@ -206,6 +210,7 @@ type extensionData struct {
 	Problem  msg               // nothing was sent
 	Result   *flash            // of the form
 	Pending  string            // entry with no answer yet
+	Import   *importForm       // drawn by Cairn, in the page
 }
 
 type extensionTab struct {
@@ -239,7 +244,7 @@ func (d extensionData) URL(path string) string { return pageURL(d.Extension, pat
 func (d extensionData) Place(l protocol.Link) string { return d.visit.linkURL(d.Page, l) }
 
 func (s *Server) extensionPage(w http.ResponseWriter, r *http.Request, v *visit) {
-	d := s.extensionData(r, v, r.PathValue("path"))
+	d := s.extensionData(r, v, r.PathValue("extension"), r.PathValue("path"))
 	if id := r.URL.Query().Get("envoi"); d != nil && id != "" {
 		// Theirs, or it does not exist.
 		if e, err := s.Store.EntryByID(r.Context(), id); err == nil && e.Customer == v.access.Customer && e.Extension == d.Extension && e.Path == d.Path &&
@@ -251,9 +256,9 @@ func (s *Server) extensionPage(w http.ResponseWriter, r *http.Request, v *visit)
 }
 
 // extensionData: nil when this customer has no such page.
-func (s *Server) extensionData(r *http.Request, v *visit, path string) *extensionData {
+func (s *Server) extensionData(r *http.Request, v *visit, id, path string) *extensionData {
 	for _, p := range s.extensionPages(r.Context(), v) {
-		if p.Extension != r.PathValue("extension") {
+		if p.Extension != id {
 			continue
 		}
 		entry, tabs := p.Tabs(path)
@@ -271,6 +276,9 @@ func (s *Server) extensionData(r *http.Request, v *visit, path string) *extensio
 				if b.Form != nil {
 					d.Versions[b.Form.Name] = formVersion(b.Form)
 				}
+				if b.Type == protocol.BlockTransferRequest {
+					d.Import = s.pageImport(r, v, d, b.Service)
+				}
 			}
 			return d
 		}
@@ -284,6 +292,9 @@ func (s *Server) showExtension(w http.ResponseWriter, r *http.Request, code int,
 		return
 	}
 	d.CSRF = v.sess.csrf
+	if d.Import != nil {
+		d.Import.CSRF = d.CSRF
+	}
 	title := d.View.Title
 	if title == "" {
 		title = d.LabelIn(s.langOf(r))
@@ -330,7 +341,7 @@ var inputProblems = map[string]string{
 var errEntries = errors.New("Les envois ne sont pas disponibles pour le moment : contactez-nous")
 
 func (s *Server) extensionSend(w http.ResponseWriter, r *http.Request, v *visit) {
-	d := s.extensionData(r, v, r.PathValue("path"))
+	d := s.extensionData(r, v, r.PathValue("extension"), r.PathValue("path"))
 	if d == nil {
 		s.showExtension(w, r, 0, v, nil)
 		return

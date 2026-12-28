@@ -202,20 +202,48 @@ func TestCollaboratorForms(t *testing.T) {
 	}
 }
 
+// The form that asks for the key of another hoster is Cairn's, on a page of
+// the portal only.
+func TestTransferRequestBlock(t *testing.T) {
+	ask := protocol.Block{Type: protocol.BlockTransferRequest, Service: "abc"}
+	page := func(b ...protocol.Block) *protocol.View { return &protocol.View{Blocks: b} }
+	if err := checkPortalView(page(ask), false, true, nil); err != nil {
+		t.Error(err)
+	}
+	if checkPortalView(page(ask), true, false, nil) == nil {
+		t.Error("without the permission")
+	}
+	if checkView(page(ask)) == nil {
+		t.Error("in the console")
+	}
+	if checkPortalView(page(ask, ask), true, true, nil) == nil {
+		t.Error("twice")
+	}
+	if checkPortalView(page(protocol.Block{Type: protocol.BlockTransferRequest}), true, true, nil) == nil {
+		t.Error("without a service")
+	}
+	if !portalPerm(PermRequests, nil) {
+		t.Error("the permission does not reach the program of a customer")
+	}
+	if err := probeManifest(func(m *Manifest) { m.Permissions = append(m.Permissions, PermRequests) }).Validate(); err == nil || !strings.Contains(err.Error(), PermRequests) {
+		t.Errorf("without a page: %v", err)
+	}
+}
+
 func TestPortalLinksAndCode(t *testing.T) {
 	link := func(typ string, l protocol.Link) *protocol.View {
 		return &protocol.View{Blocks: []protocol.Block{{Type: typ, Links: []protocol.Link{l}}}}
 	}
 	for _, p := range protocol.PortalPlaces {
 		v := link("links", protocol.Link{Label: "x", Portal: p})
-		if err := checkPortalView(v, false, []string{""}); err != nil {
+		if err := checkPortalView(v, false, false, []string{""}); err != nil {
 			t.Errorf("%s: %v", p, err)
 		}
 		if checkView(v) == nil {
 			t.Errorf("%s: accepted in the console", p)
 		}
 	}
-	if err := checkPortalView(link("links", protocol.Link{Portal: "services", Service: "abc"}), false, nil); err != nil {
+	if err := checkPortalView(link("links", protocol.Link{Portal: "services", Service: "abc"}), false, false, nil); err != nil {
 		t.Error(err)
 	}
 	for name, v := range map[string]*protocol.View{
@@ -223,7 +251,7 @@ func TestPortalLinksAndCode(t *testing.T) {
 		"path too": link("links", protocol.Link{Portal: "home", Path: "x"}), "service alone": link("links", protocol.Link{Service: "x"}),
 		"service elsewhere": link("links", protocol.Link{Portal: "backups", Service: "x"}),
 	} {
-		if checkPortalView(v, false, []string{"", "x"}) == nil {
+		if checkPortalView(v, false, false, []string{"", "x"}) == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
