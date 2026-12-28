@@ -85,7 +85,7 @@ func (s *Server) apiActions(mux *http.ServeMux) {
 		reply(w, c, out)
 	}))
 	mux.Handle("GET /api/v1/pages/{extension}", s.token(tenant.SecPages, func(w http.ResponseWriter, r *http.Request, c *apiCall) {
-		d := s.extensionData(r, c.visit(), r.URL.Query().Get("path"))
+		d := s.extensionData(r, c.visit(), r.PathValue("extension"), r.URL.Query().Get("path"))
 		if d == nil {
 			refuse(w, http.StatusNotFound, "not_found", "unknown page")
 			return
@@ -226,7 +226,7 @@ type apiFormIn struct {
 
 func (s *Server) apiForm(w http.ResponseWriter, r *http.Request, c *apiCall) {
 	v := c.visit()
-	d := s.extensionData(r, v, r.URL.Query().Get("path"))
+	d := s.extensionData(r, v, r.PathValue("extension"), r.URL.Query().Get("path"))
 	form := r.PathValue("form")
 	if d == nil || d.Versions[form] == "" {
 		refuse(w, http.StatusNotFound, "not_found", "unknown page or form")

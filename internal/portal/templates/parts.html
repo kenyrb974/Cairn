@@ -31,6 +31,34 @@
 {{define "backupNow"}}{{if .Busy}}<div class="banner banner-info inline" role="status">{{icon "clock"}}<div>{{if eq .Form "backup.create"}}{{t "Sauvegarde en cours."}}{{else if eq .Form "backup.restore"}}{{t "Restauration en cours : le serveur s'arrête, puis repart s'il tournait."}}{{else if eq .Form "backup.download"}}{{t "Téléchargement en préparation."}}{{else if eq .Form "server.export"}}{{t "Export en cours. Il peut durer des heures pour un gros serveur : vous pouvez fermer cette page."}}{{else}}{{t "Changement de la protection en cours."}}{{end}} <a href="{{.Page}}">{{t "Actualiser"}}</a></div></div>
 {{else}}{{with .Last}}<div class="banner banner-{{.Tone}} inline" role="status">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>{{say .Text}}<span class="sub">{{datetime $.At}}</span>{{with $.Link}}<div class="toolbar"><a class="btn" href="{{.}}" rel="noopener noreferrer">{{icon "download"}}{{t "Télécharger le fichier"}}</a></div>{{end}}</div></div>{{end}}{{end}}{{end}}
 
+{{define "importForm"}}<form class="form" method="post" action="/demandes">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">{{if .Page}}
+  <input type="hidden" name="extension" value="{{.Extension}}">
+  <input type="hidden" name="page" value="{{.Path}}">{{end}}
+  <label class="field"><span class="field-label">{{t "Adresse de la page du serveur chez l'autre hébergeur, lien vers une archive .zip ou .tar.gz, ou accès SFTP"}}</span><input type="url" name="address" maxlength="4000" pattern="(https|sftp)://.*" placeholder="https://panel.example.net/server/1a2b3c4d" autocomplete="off" required></label>
+  <label class="field"><span class="field-label">{{t "Clé API de votre compte sur son panneau, ou mot de passe SFTP (inutile pour une archive)"}}</span><input type="password" name="key" maxlength="500" autocomplete="new-password"></label>
+  <details{{if or .Folder .HostKey}} open{{end}}><summary>{{t "Vous n'avez qu'un accès SFTP ?"}}</summary>
+  <p class="hint">{{icon "server"}}{{t "Écrivez l'adresse sous la forme sftp://compte@serveur:port. Arrêtez le serveur avant : un fichier qui change pendant la lecture fait échouer la copie."}}</p>
+  <label class="field"><span class="field-label">{{t "Clé SSH privée, si le compte n'a pas de mot de passe"}}</span><textarea name="ssh_key" rows="4" maxlength="20000" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" autocomplete="off" spellcheck="false"></textarea><span class="sub">{{t "Si elle a une phrase secrète, écrivez-la à la place du mot de passe."}}</span></label>
+  <label class="field"><span class="field-label">{{t "Dossier à copier (vide : tout)"}}</span><input name="folder" value="{{.Folder}}" maxlength="500" autocomplete="off" spellcheck="false"></label>
+  <label class="field"><span class="field-label">{{t "Empreinte du serveur SFTP (facultatif)"}}</span><input name="host_key" value="{{.HostKey}}" maxlength="100" placeholder="SHA256:…" autocomplete="off" spellcheck="false"><span class="sub">{{t "L'autre hébergeur la donne parfois. Elle nous assure de parler au bon serveur."}}</span></label>
+  </details>
+  <details><summary>{{t "Copier aussi des bases de données"}}</summary>
+  <p class="hint">{{icon "archive"}}{{t "Inutile si l'autre hébergeur utilise Pterodactyl ou Pelican : son panneau nous les donne. Sinon, chaque base doit accepter les connexions depuis Internet."}}</p>
+  <div class="form-grid">{{range .Lines}}<label class="field"><span class="field-label">{{t "Adresse d'une base MySQL ou MariaDB"}}</span><input name="db_address" maxlength="500" placeholder="mysql://user@sql.example.net:3306/data" autocomplete="off" spellcheck="false"></label>
+  <label class="field"><span class="field-label">{{t "Son mot de passe"}}</span><input type="password" name="db_password" maxlength="500" autocomplete="new-password"></label>{{end}}
+  <label class="field"><span class="field-label">{{t "Adresse d'une base PostgreSQL"}}</span><input name="pg_address" maxlength="500" placeholder="postgres://user@sql.example.net:5432/data" autocomplete="off" spellcheck="false"></label>
+  <label class="field"><span class="field-label">{{t "Son mot de passe"}}</span><input type="password" name="pg_password" maxlength="500" autocomplete="new-password"></label></div>
+  </details>
+  {{if .Page}}{{range .Services}}<input type="hidden" name="service" value="{{.ID}}"><p>{{t "Copier sur"}} <strong>{{.Name}}</strong></p>{{end}}{{else}}{{$chosen := .Chosen}}<label class="field"><span class="field-label">{{t "Copier sur"}}</span><select name="service" required>{{range .Services}}<option value="{{.ID}}" {{if eq .ID $chosen}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
+  <p class="hint">{{icon "alert"}}{{t "Les fichiers de ce serveur qui portent le même nom seront remplacés. Notre équipe le sauvegarde avant."}}</p>
+  <label class="field"><span class="field-label">{{t "Message pour notre équipe (facultatif)"}}</span><textarea name="note" rows="3" maxlength="1000">{{.Note}}</textarea></label>
+  <label class="check"><input type="checkbox" name="agree" value="1" required><span>{{t "J'ai le droit de copier ce serveur et j'accepte que notre hébergeur s'y connecte pour cela."}}</span></label>
+  <p class="hint">{{icon "shield"}}{{t "Le serveur d'origine n'est ni modifié ni supprimé. Arrêtez-le avant la copie pour ne rien perdre. Les bases de données copiées auront un nouveau nom et un nouveau mot de passe, à écrire dans vos réglages."}}</p>
+  <p class="hint">{{icon "lock"}}{{t "La clé et l'adresse sont chiffrées, puis effacées dès que la demande est traitée ou annulée, au plus tard après 14 jours. Supprimez ensuite la clé chez l'autre hébergeur."}}</p>
+  <div><button class="btn" type="submit">{{icon "arrow"}}{{t "Envoyer la demande"}}</button></div>
+</form>{{end}}
+
 {{define "extBlocks"}}{{$data := .}}
 {{range .View.Blocks}}
 {{if and $data.Block (eq .Type "section")}}<h3 class="sub-title">{{.Text}}</h3>
@@ -50,6 +78,11 @@
 </table></div>
 {{else if eq .Type "links"}}<div class="toolbar">{{range .Links}}<a class="btn btn-ghost btn-sm" href="{{if .Portal}}{{$data.Place .}}{{else}}{{$data.URL .Path}}{{end}}">{{icon "arrow"}}{{.Label}}</a>{{end}}</div>
 {{else if eq .Type "tabs"}}<nav class="tabs">{{range .Links}}<a href="{{$data.URL .Path}}"{{if eq .Path $data.Path}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
+{{else if eq .Type "transfer_request"}}{{with $data.Import}}{{if .Waiting}}<div class="banner banner-ok inline">{{icon "check"}}<div>{{t "Votre accès est arrivé. Notre équipe l'utilisera pour la copie."}} <a href="/demandes">{{t "Voir ou annuler dans Mes demandes"}}</a></div></div>
+{{else}}<h3 class="sub-title">{{t "Donner l'accès à votre ancien serveur"}}</h3>
+<p class="hint">{{icon "shield"}}{{t "Ce formulaire va directement à notre équipe, chiffré."}} {{t "Cette page ne lit pas ce que vous y écrivez."}}</p>
+{{template "problem" .Error}}
+{{template "importForm" .}}{{end}}{{end}}
 {{else if eq .Type "form"}}{{$f := .Form}}
 <form class="form form-grid" method="post" action="{{$data.URL $data.Path}}" autocomplete="off">
   <input type="hidden" name="csrf" value="{{$data.CSRF}}">

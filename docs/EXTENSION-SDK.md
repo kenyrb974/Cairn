@@ -147,6 +147,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `portal:page` | une page par client dans l'espace client, voir [plus bas](#la-page-dun-client) |
 | `portal:form` | des formulaires dans cette page, et un stockage à part pour chaque client, voir [plus bas](#un-formulaire-pour-tes-clients) |
 | `portal:notify` | `Notify` : prévenir un client, voir [plus bas](#prévenir-un-client) |
+| `portal:requests` | le bloc `transfer_request` : [le formulaire de Cairn](#demander-la-copie-dun-ancien-serveur) où un client donne l'accès à son ancien serveur |
 | `portal:private-addresses` | les [adresses privées](#ports-et-adresses-privées) du serveur d'un client, dans les plages choisies par l'administrateur |
 | `servers:probe` | `Probe` : savoir si un serveur répond, voir [plus bas](#tester-une-connexion) |
 | `servers:link` | `Link`, `Links` : permettre à deux serveurs d'un même client de se joindre, voir [plus bas](#relier-deux-serveurs) |
@@ -201,6 +202,7 @@ Une vue est une liste de blocs :
 | `chart` | `Chart` : `Kind` (`bars`, `lines`), `Title`, `Unit`, `Labels`, `Series`. Une valeur `nil` est un trou ; `protocol.Values(1, 2)` remplit une série |
 | `progress` | `Text`, `Done`, `Total`, `Tone` |
 | `job` | `Job`, l'`ID` rendu par `StartJob` : état, avancement et résultat, à jour toutes les 3 s si la page n'a rien à remplir |
+| `transfer_request` | le formulaire de Cairn pour [copier un ancien serveur](#demander-la-copie-dun-ancien-serveur), dans l'espace client seulement |
 | `code` | `Text` montré tel quel, 16 Kio au plus, avec `Title` facultatif, par exemple `velocity.toml`. Un clic sélectionne tout. Pas de secret dedans |
 
 `PageParams.Path` vaut `""` pour la page principale, sinon ce qui suit ; `Query` porte les paramètres, `Lang` vaut `fr` ou `en`.
@@ -619,6 +621,21 @@ les pages de ton extension, et envoyer ses formulaires. Personne ne les a d'offi
 `notifications` ou `account`. `Service` ne va qu'avec `services`. Cairn cache le lien à qui ne peut pas ouvrir la page, par exemple si l'hébergeur ne l'a pas permise :
 ne compte pas dessus pour la suite de ta page. Ces liens ne marchent pas dans la console.
 
+### Demander la copie d'un ancien serveur
+
+Pour copier un serveur d'un autre hébergeur, Cairn a besoin d'une clé ou d'un mot de passe. **Ton extension ne doit jamais les demander.** Avec `portal:requests`,
+place dans une page le formulaire de Cairn, celui de « Mes demandes » :
+
+```go
+{Type: protocol.BlockTransferRequest, Service: p.Customer.Services[0].ID}
+```
+
+- `Service` est celui qui reçoit la copie : le client voit son nom et ne le change pas. Un seul bloc par page, pas dans `portal_widget` ni dans la console.
+- Cairn dessine le formulaire, le reçoit et le chiffre. Tu ne reçois rien, pas même l'adresse. Une demande en attente pour ce service remplace le formulaire par un message.
+- Avec `transfers:read`, ton programme principal voit la demande dans `Transfers().Requests`, avec le même `PortalService`. C'est l'équipe qui lance la copie.
+- Seul le titulaire voit ce bloc, si l'hébergeur laisse ses clients demander un import et si le service a un serveur. Sinon il manque, sans erreur : écris une page qui se comprend sans lui.
+- Les limites de « Mes demandes » valent aussi ici : trois demandes en attente et dix par jour pour un client, l'accès effacé après 14 jours au plus.
+
 ### Ports et adresses privées
 
 `p.Customer` ne contient que des adresses publiques. Avec `portal:private-addresses`, chaque service porte aussi `Private`, ses adresses privées avec leur port, par exemple
@@ -683,7 +700,7 @@ new, err := c.Notify(ctx, protocol.CustomerNotice{
 - Une ligne reste 30 jours. Désactiver ou révoquer l'extension les retire toutes.
 - `Notify` est refusé dans `Portal` et `PortalForm` : le client est déjà devant sa page.
 
-`portal_shared`, `owner_only`, `portal:notify`, `servers:probe`, `servers:link`, `portal:private-addresses`, le bloc `code` et les liens `Portal` sont inconnus de la v0.1.0. Indique dans `compatibility.cairn` une version qui les a.
+`portal_shared`, `owner_only`, `portal:notify`, `servers:probe`, `servers:link`, `portal:private-addresses`, le bloc `code` et les liens `Portal` sont inconnus de la v0.1.0, et `portal:requests` de la v0.2.0-beta.1. Indique dans `compatibility.cairn` une version qui les a.
 
 ## Proposer une action
 

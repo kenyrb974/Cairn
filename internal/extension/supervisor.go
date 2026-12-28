@@ -568,7 +568,7 @@ func (r *runner) once(ctx context.Context) error {
 // Anything else could show what belongs to others. With PermEntries, the
 // storage it sees is only that of this customer.
 func portalPerm(p string, granted []string) bool {
-	return p == PermPortal || p == PermEntries || strings.HasPrefix(p, netPrefix) || (p == PermPropose || p == PermProbe || p == PermServerLink) && slices.Contains(granted, PermEntries)
+	return p == PermPortal || p == PermEntries || p == PermRequests || strings.HasPrefix(p, netPrefix) || (p == PermPropose || p == PermProbe || p == PermServerLink) && slices.Contains(granted, PermEntries)
 }
 
 // launch checks the package, starts the program and introduces it. The

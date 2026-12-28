@@ -66,7 +66,7 @@ func (p Page) For(r Rights) (Page, bool) {
 func withoutForms(views map[string]protocol.View) map[string]protocol.View {
 	out := map[string]protocol.View{}
 	for lang, v := range views {
-		v.Blocks = filter(v.Blocks, func(b protocol.Block) bool { return b.Type != "form" })
+		v.Blocks = filter(v.Blocks, func(b protocol.Block) bool { return b.Type != "form" && b.Type != protocol.BlockTransferRequest })
 		out[lang] = v
 	}
 	return out
