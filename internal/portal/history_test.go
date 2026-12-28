@@ -98,3 +98,15 @@ func TestHistory(t *testing.T) {
 		}
 	}
 }
+
+// A server that was stopped is still stopped once restored: that worked.
+func TestRestoreResults(t *testing.T) {
+	for message, tone := range map[string]string{tenant.RestoreDone: "ok", tenant.RestoreOff: "ok", tenant.RestoreNotUp: "warn", tenant.RestoreUnsure: "warn"} {
+		if got := actionResult(tenant.Entry{State: tenant.EntryDone, Message: message}); got.Tone != tone {
+			t.Errorf("%s: %s", message, got.Tone)
+		}
+	}
+	if got := actionResult(tenant.Entry{State: tenant.EntryFailed, Message: tenant.RestoreBroken}); got.Tone != "bad" {
+		t.Errorf("broken: %s", got.Tone)
+	}
+}
