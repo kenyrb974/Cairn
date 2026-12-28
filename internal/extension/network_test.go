@@ -113,8 +113,9 @@ func TestProbe(t *testing.T) {
 	if n := len(g.list()); n != before {
 		t.Errorf("a refusal reached %v", g.list()[before:])
 	}
+	b.freeze()
 	limited := false
-	for range int(probeBurst) + 5 {
+	for range int(probeBurst) + 1 {
 		limited = limited || strings.Contains(probe(protocol.ProbeParams{Target: theirs, Protocol: protocol.ProbeTCP}), fmt.Sprint(protocol.CodeRateLimited))
 	}
 	if !limited {
@@ -154,6 +155,7 @@ func TestCustomersProbe(t *testing.T) {
 			t.Errorf("Alice reached the server of Bob: %s", a)
 		}
 	}
+	b.freeze()
 	limit := fmt.Sprintf("false,0,%d", protocol.CodeRateLimited)
 	limited := false
 	for range int(customerProbeBurst) + 1 {

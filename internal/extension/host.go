@@ -356,11 +356,16 @@ func (ses *session) publishAlert(ctx context.Context, p protocol.AlertParams) *p
 	if !ses.alerts.take(ses.r.s.Now()) {
 		return fail(protocol.CodeRateLimited, "too many alerts: 10 per hour")
 	}
-	ses.r.log.add(ses.r.s.Now(), "cairn", "alerte envoyée : "+p.Title)
+	log := func(what string) { ses.r.log.add(ses.r.s.Now(), "cairn", what+" : "+p.Title) }
 	if !ses.r.s.Alerts.Enabled() {
+		log("alerte non envoyée, aucun canal n'est réglé dans Cairn")
 		return fail(protocol.CodeUnavailable, "no alert channel is configured in Cairn")
 	}
-	ses.r.s.Alerts.Extension(ctx, ses.m.Name, p.Title, p.Lines, p.Resolved)
+	if !ses.r.s.Alerts.Extension(ctx, ses.m.Name, p.Title, p.Lines, p.Resolved) {
+		log("alerte non envoyée, aucun canal ne l'a prise")
+		return fail(protocol.CodeUnavailable, "no alert channel took it")
+	}
+	log("alerte envoyée")
 	return nil
 }
 
