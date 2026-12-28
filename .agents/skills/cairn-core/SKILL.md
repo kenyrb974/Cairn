@@ -33,7 +33,7 @@ Compile avec `go build -o cairn ./cmd/cairn`, ou remplace `cairn` par `go run ./
 
 | Effet | Commandes |
 |---|---|
-| Aucun contact extérieur | `cairn help`, `cairn version`, `cairn drift -rules`, `cairn <commande> -h`, `extensions validate`, `extensions new`, `extensions keygen`, `extensions pack`, `distribution init`, `distribution check` |
+| Aucun contact extérieur | `cairn help`, `cairn version`, `cairn drift -rules`, `cairn <commande> -h`, `extensions validate`, `extensions new`, `extensions keygen`, `extensions pack`, `extensions sign`, `distribution init`, `distribution check` |
 | Lit les vrais systèmes | `stats`, `inventory`, `drift`, `backups` |
 | Lit la base Cairn | `audit`, `finance ledger`, `finance report`, `finance dues`, `finance verify`, `token list`, `user list`, `extensions list`, `extensions info`, `extensions permissions`, `extensions logs` |
 | Écrit dans la base Cairn | `inventory -save`, `finance sync`, `finance add-receipt`, `finance add-purchase`, `finance cancel`, `user add`, `user roles`, `user passwd`, `user disable`, `user 2fa-off`, `token create`, `token revoke`, `tasks run` (selon la tâche), `web` (toutes les 15 min, sauf `-refresh 0`) |

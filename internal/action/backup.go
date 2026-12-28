@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/httpx"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
@@ -23,7 +26,16 @@ var (
 	// ErrBusyServer: suspended, being installed, moved or restored.
 	ErrBusyServer = errors.New("the server is suspended, or its panel is working on it")
 	ErrFull       = errors.New("the server has all the backups its panel allows")
-	ErrNoBackup   = errors.New("this backup is not one of this server, or is gone")
+	// ErrTooSoon: the panel limits how many requests follow each other.
+	ErrTooSoon  = errors.New("the panel refuses so many in a row, for now")
+	ErrNoBackup = errors.New("this backup is not one of this server, or is gone")
+)
+
+// Pterodactyl and Pelican make two backups of a server every ten minutes,
+// unless their administrator chose something else.
+const (
+	soonCount = 2
+	soonSpan  = 10 * time.Minute
 )
 
 // BackupRunner works on the backups a panel keeps of one server. Whoever
@@ -71,7 +83,17 @@ func (r *BackupRunner) Rotate(ctx context.Context, name string, mine []string, k
 		if err != nil {
 			return err
 		}
+		// The panel only refuses once the oldest is gone: look before.
+		since, recent := r.Now().Add(-soonSpan), 0
+		for _, s := range list {
+			if s.At.After(since) {
+				recent++
+			}
+		}
 		if old := surplus(list, mine, keep-1); len(old) > 0 {
+			if recent >= soonCount {
+				return ErrTooSoon
+			}
 			first = old[0]
 			return nil
 		}
@@ -208,7 +230,7 @@ func (r *BackupRunner) run(ctx context.Context, op Op, detail string, check func
 	defer release()
 	st, err := r.Place.State(ctx)
 	if err != nil {
-		return err
+		return tooSoon(err)
 	}
 	if st.Busy {
 		return ErrBusyServer
@@ -229,8 +251,17 @@ func (r *BackupRunner) run(ctx context.Context, op Op, detail string, check func
 		return r.audit(ctx, opID, r.Server, op, store.StepDone, detail)
 	case errors.Is(err, core.ErrFailedThere), refused(err) && !errors.Is(err, core.ErrAccepted) && !errors.Is(err, core.ErrUnconfirmed):
 		r.audit(ctx, opID, r.Server, op, store.StepFailed, err.Error())
-		return err
+		return tooSoon(err)
 	}
 	r.audit(ctx, opID, r.Server, op, store.StepUnknown, err.Error())
 	return fmt.Errorf("%w: %w", ErrUnknownOutcome, err)
+}
+
+// tooSoon names the refusal of a panel that was asked too often.
+func tooSoon(err error) error {
+	var se *httpx.StatusError
+	if errors.As(err, &se) && se.Code == http.StatusTooManyRequests {
+		return fmt.Errorf("%w: %w", ErrTooSoon, err)
+	}
+	return err
 }

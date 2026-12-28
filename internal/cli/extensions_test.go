@@ -3,8 +3,10 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -33,7 +35,7 @@ func TestExtensionCommands(t *testing.T) {
 	mem := memory.New()
 	run := func(in string, args ...string) (string, error) {
 		var out bytes.Buffer
-		if !strings.Contains("validate pack keygen", args[0]) {
+		if !strings.Contains("validate pack sign keygen", args[0]) {
 			args = append(args, "-config", cfg, "-actor", "keny")
 		}
 		err := Run(append([]string{"extensions"}, args...), Env{In: strings.NewReader(in), Out: &out, Err: &out,
@@ -79,6 +81,44 @@ func TestExtensionCommands(t *testing.T) {
 	no("inventory:everything", "", "validate", source("1.0.0", `"inventory:everything"`))
 	v1 := pack("1.0.0", `"inventory:infra"`)
 	ok("Valide", "", "validate", v1)
+
+	// Built without a key, then signed elsewhere: the archive does not change.
+	bare, other := filepath.Join(dir, "bare.tar.gz"), filepath.Join(dir, "bare2.tar.gz")
+	ok("bare.tar.gz", "", "pack", source("1.0.0", ``), "-o", bare)
+	ok("bare2.tar.gz", "", "pack", source("1.0.1", ``), "-o", other)
+	before, _ := os.ReadFile(bare)
+	no("-key is missing", "", "sign", bare)
+	os.WriteFile(filepath.Join(dir, "junk.tar.gz"), []byte("junk"), 0o644)
+	no("junk.tar.gz", "", "sign", bare, filepath.Join(dir, "junk.tar.gz"), "-key", key)
+	if _, err := os.Stat(bare + ".sig"); err == nil {
+		t.Error("signed although another archive was refused")
+	}
+	ok(id+" 1.0.1", "", "sign", filepath.Join(dir, "bare*.tar.gz"), "-key", key)
+	for _, a := range []string{bare, other} {
+		raw, _ := os.ReadFile(a)
+		sig, err := os.ReadFile(a + ".sig")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := extension.VerifySignature(sig, fmt.Sprintf("%x", sha256.Sum256(raw))); err != nil {
+			t.Error(err)
+		}
+	}
+	// For a system that is not this one.
+	src, elsewhere := source("1.0.2", ``), "windows/arm64"
+	if runtime.GOOS == "windows" {
+		elsewhere = "linux/amd64"
+	}
+	manifest, _ := os.ReadFile(filepath.Join(src, extension.ManifestFile))
+	manifest = bytes.Replace(manifest, []byte(runtime.GOOS+"/"+runtime.GOARCH), []byte(elsewhere), 1)
+	os.WriteFile(filepath.Join(src, extension.ManifestFile), manifest, 0o644)
+	foreign := filepath.Join(dir, "foreign.tar.gz")
+	ok("foreign.tar.gz", "", "pack", src, "-o", foreign)
+	ok("Empreinte de la clé", "", "sign", foreign, "-key", key)
+	if after, _ := os.ReadFile(bare); !bytes.Equal(before, after) {
+		t.Error("sign changed the archive")
+	}
+
 	ok("Aucune extension", "", "list")
 	no("argument is missing", "", "info")
 	no("non installée", "", "info", id)

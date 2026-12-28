@@ -126,7 +126,7 @@ Pour une première installation en bêta, donne la version : `cairn extensions i
 | `... events <id>` | événements en attente et mis de côté ; `-retry` les renvoie, `-drop` les oublie |
 | `... validate <chemin>` | vérifie un dossier, une archive ou un catalogue `.json`, sans rien installer |
 | `... new <dossier>`, `... try <chemin>` | pour les auteurs : première extension prête à modifier, essai avec des données inventées ([guide](EXTENSION-SDK.md)) |
-| `... keygen <fichier>`, `... pack <dossier>` | pour les auteurs : clé de signature, archive |
+| `... keygen <fichier>`, `... pack <dossier>`, `... sign <archive>` | pour les auteurs : clé de signature, archive, signature d'une archive déjà faite |
 
 Lance-les avec le même compte et le même environnement que `cairn web`. Chaque changement est écrit dans le journal d'audit.
 

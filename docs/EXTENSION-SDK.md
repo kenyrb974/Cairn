@@ -116,7 +116,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 
 | Permission | Donne |
 |---|---|
-| `inventory:infra` | `Servers`, `Nodes`, `Backups`, sans adresse e-mail. `Endpoints` donne les adresses et les ports d'un serveur |
+| `inventory:infra` | `Servers`, `Nodes`, `Backups`, sans adresse e-mail. `Endpoints` donne les adresses et les ports d'un serveur, `UUID` son identifiant long dans le panel, qui est aussi le nom de son conteneur |
 | `inventory:customers` | `Customers`, `Services`, avec noms et adresses e-mail ; le serveur de chaque service (`Service.Server`) seulement avec `inventory:infra` en plus |
 | `inventory:network` | `Domains`, `Tunnels` |
 | `inventory:provide` | `Collect` : ajouter les serveurs et les machines d'un autre système, voir [plus bas](#apporter-des-données) |
@@ -147,6 +147,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `portal:page` | une page par client dans l'espace client, voir [plus bas](#la-page-dun-client) |
 | `portal:form` | des formulaires dans cette page, et un stockage à part pour chaque client, voir [plus bas](#un-formulaire-pour-tes-clients) |
 | `portal:notify` | `Notify` : prévenir un client, voir [plus bas](#prévenir-un-client) |
+| `portal:requests` | le bloc `transfer_request` : [le formulaire de Cairn](#demander-la-copie-dun-ancien-serveur) où un client donne l'accès à son ancien serveur |
 | `portal:private-addresses` | les [adresses privées](#ports-et-adresses-privées) du serveur d'un client, dans les plages choisies par l'administrateur |
 | `servers:probe` | `Probe` : savoir si un serveur répond, voir [plus bas](#tester-une-connexion) |
 | `servers:link` | `Link`, `Links` : permettre à deux serveurs d'un même client de se joindre, voir [plus bas](#relier-deux-serveurs) |
@@ -201,6 +202,7 @@ Une vue est une liste de blocs :
 | `chart` | `Chart` : `Kind` (`bars`, `lines`), `Title`, `Unit`, `Labels`, `Series`. Une valeur `nil` est un trou ; `protocol.Values(1, 2)` remplit une série |
 | `progress` | `Text`, `Done`, `Total`, `Tone` |
 | `job` | `Job`, l'`ID` rendu par `StartJob` : état, avancement et résultat, à jour toutes les 3 s si la page n'a rien à remplir |
+| `transfer_request` | le formulaire de Cairn pour [copier un ancien serveur](#demander-la-copie-dun-ancien-serveur), dans l'espace client seulement |
 | `code` | `Text` montré tel quel, 16 Kio au plus, avec `Title` facultatif, par exemple `velocity.toml`. Un clic sélectionne tout. Pas de secret dedans |
 
 `PageParams.Path` vaut `""` pour la page principale, sinon ce qui suit ; `Query` porte les paramètres, `Lang` vaut `fr` ou `en`.
@@ -619,6 +621,21 @@ les pages de ton extension, et envoyer ses formulaires. Personne ne les a d'offi
 `notifications` ou `account`. `Service` ne va qu'avec `services`. Cairn cache le lien à qui ne peut pas ouvrir la page, par exemple si l'hébergeur ne l'a pas permise :
 ne compte pas dessus pour la suite de ta page. Ces liens ne marchent pas dans la console.
 
+### Demander la copie d'un ancien serveur
+
+Pour copier un serveur d'un autre hébergeur, Cairn a besoin d'une clé ou d'un mot de passe. **Ton extension ne doit jamais les demander.** Avec `portal:requests`,
+place dans une page le formulaire de Cairn, celui de « Mes demandes » :
+
+```go
+{Type: protocol.BlockTransferRequest, Service: p.Customer.Services[0].ID}
+```
+
+- `Service` est celui qui reçoit la copie : le client voit son nom et ne le change pas. Un seul bloc par page, pas dans `portal_widget` ni dans la console.
+- Cairn dessine le formulaire, le reçoit et le chiffre. Tu ne reçois rien, pas même l'adresse. Une demande en attente pour ce service remplace le formulaire par un message.
+- Avec `transfers:read`, ton programme principal voit la demande dans `Transfers().Requests`, avec le même `PortalService`. C'est l'équipe qui lance la copie.
+- Seul le titulaire voit ce bloc, si l'hébergeur laisse ses clients demander un import et si le service a un serveur. Sinon il manque, sans erreur : écris une page qui se comprend sans lui.
+- Les limites de « Mes demandes » valent aussi ici : trois demandes en attente et dix par jour pour un client, l'accès effacé après 14 jours au plus.
+
 ### Ports et adresses privées
 
 `p.Customer` ne contient que des adresses publiques. Avec `portal:private-addresses`, chaque service porte aussi `Private`, ses adresses privées avec leur port, par exemple
@@ -683,7 +700,7 @@ new, err := c.Notify(ctx, protocol.CustomerNotice{
 - Une ligne reste 30 jours. Désactiver ou révoquer l'extension les retire toutes.
 - `Notify` est refusé dans `Portal` et `PortalForm` : le client est déjà devant sa page.
 
-`portal_shared`, `owner_only`, `portal:notify`, `servers:probe`, `servers:link`, `portal:private-addresses`, le bloc `code` et les liens `Portal` sont inconnus de la v0.1.0. Indique dans `compatibility.cairn` une version qui les a.
+`portal_shared`, `owner_only`, `portal:notify`, `servers:probe`, `servers:link`, `portal:private-addresses`, le bloc `code` et les liens `Portal` sont inconnus de la v0.1.0, et `portal:requests` de la v0.2.0-beta.1. Indique dans `compatibility.cairn` une version qui les a.
 
 ## Proposer une action
 
@@ -707,7 +724,7 @@ p, err := c.Propose(ctx, protocol.ProposeParams{Action: protocol.ActionRestart, 
 - Si l'extension est désactivée ou révoquée, ses demandes ne peuvent plus être approuvées.
 - `server.backup` crée une sauvegarde de plus, gardée par le panel du serveur, dans sa limite. Cairn n'en supprime aucune. Une fois `done`, `Proposal.Backup` est
   son identifiant dans le panel, la fin de `Backup.Ref` au prochain inventaire. Sinon `Problem` dit pourquoi rien n'a été fait : `full` (le serveur a toutes celles
-  que son panel permet), `busy` (suspendu ou déjà occupé, réessaie plus tard), `unsupported`, ou rien quand il n'y a pas de raison simple. Elle peut rester
+  que son panel permet), `busy` (suspendu, déjà occupé, ou trop de sauvegardes à la suite pour son panel, souvent deux en dix minutes : réessaie plus tard), `unsupported`, ou rien quand il n'y a pas de raison simple. Elle peut rester
   `running` pendant des heures.
 - `job.run` sert à faire approuver ce que ton extension fait elle-même ailleurs, par exemple une remise à zéro. La personne voit `Args` : pas de secret dedans.
 
@@ -817,13 +834,19 @@ cairn extensions keygen ma-cle      # une fois ; garde ce fichier secret et sauv
 cairn extensions pack dist -key ma-cle
 ```
 
+La clé n'a pas besoin d'être sur la machine qui compile. Fais l'archive sans clé, puis signe-la telle quelle, sur la machine qui garde la clé :
+
+```sh
+cairn extensions sign hello-1.0.0.tar.gz -key ma-cle
+```
+
 Mets l'archive et son `.sig` dans une version publiée (release) du dépôt GitHub, étiquetée `v1.0.0`. Une archive par plateforme est possible
 si son nom finit par `-linux-amd64.tar.gz`. Une version `1.1.0-beta.1` ou `1.1.0-dev.1`, cochée « pre-release » sur GitHub, n'est proposée qu'à ceux qui ont choisi ce [canal](EXTENSIONS.md#canaux).
 **Plusieurs extensions dans un dépôt** : donne à chacune son préfixe d'étiquette, terminé par `/`, par exemple `transfert/v1.0.0` et `sauvegarde/v0.3.1`. Chaque
 version publiée ne contient que les archives d'une extension. Elle s'installe avec `proprietaire/depot@transfert/`, ou depuis un catalogue avec `tag_prefix`, puis se
 met à jour dans son préfixe seulement. Installée depuis une archive, elle n'a pas de préfixe connu et suit la dernière version du dépôt, quelle qu'elle soit : installe-la depuis GitHub.
 Publie aussi l'empreinte de ta clé dans le README du dépôt : c'est elle que l'administrateur compare.
-Perdre la clé, c'est ne plus pouvoir mettre à jour : il faudra désinstaller puis réinstaller.
+Perdre la clé, ou en changer, c'est ne plus pouvoir mettre à jour : il faudra désinstaller, ce qui efface les réglages et les données de l'extension, puis réinstaller.
 
 ## Sans le SDK
 

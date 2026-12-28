@@ -262,6 +262,8 @@ func (m *moving) step(j store.Job, key, label string, fn func(ctx context.Contex
 	}}
 }
 
+const tooOftenFR = "Le panel refuse d'en faire autant à la suite (souvent deux sauvegardes par serveur toutes les dix minutes) : attends un peu, puis reprends."
+
 // transferError explains what a panel answers, and leaves our own sentences.
 func transferError(err error) string {
 	var se *httpx.StatusError
@@ -271,7 +273,7 @@ func transferError(err error) string {
 	case !errors.As(err, &se):
 		return err.Error()
 	case se.Code == http.StatusTooManyRequests:
-		return "Le panel refuse d'en faire autant à la suite (souvent deux sauvegardes par serveur toutes les dix minutes) : attends un peu, puis reprends."
+		return tooOftenFR
 	case se.Code == http.StatusUnauthorized, se.Code == http.StatusForbidden, se.Code == http.StatusNotFound, se.Code == http.StatusConflict:
 		return restartErrorFR(err)
 	}

@@ -144,6 +144,8 @@ sauvegardes, les **restaurer**. Il faut la clé client du panel, comme pour un r
 - **Protéger** : avec la première case, celui qui peut créer une sauvegarde peut aussi la verrouiller dans le panel, ou retirer ce verrou. Le panel refuse alors
   de la supprimer. Elle compte toujours dans la limite du serveur. Pas pour un serveur apporté par une extension.
 - **Restaurer** : après une case à cocher. Tous les fichiers sont remplacés, le serveur s'arrête, puis Cairn le redémarre s'il tournait.
+  Une sauvegarde demandée ici contient tous les fichiers. Une autre, faite dans le panel, n'a pas ceux que `.pteroignore` exclut, et la restauration les
+  efface : la page le dit avant la case.
   Cairn lit dans l'activité du panel si la restauration a réussi ; quand il ne peut pas le savoir, il le dit.
 - Seules les sauvegardes du panel, réussies, peuvent être téléchargées ou restaurées. Celles d'un stockage à part restent en lecture.
 - **Demander la restauration d'une sauvegarde gardée ailleurs**, avec une quatrième case, décochée au départ. Le titulaire ouvre la sauvegarde et

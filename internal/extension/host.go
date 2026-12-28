@@ -479,7 +479,7 @@ func page[T, U any](list []T, p protocol.InventoryListParams, f func(T) U) ([]U,
 
 // The owner's address is personal data: a server does not give it.
 func serverOf(s core.Server) protocol.Server {
-	out := protocol.Server{Ref: s.Ref.String(), Name: s.Name, NodeID: s.NodeID, Suspended: s.Suspended}
+	out := protocol.Server{Ref: s.Ref.String(), Name: s.Name, NodeID: s.NodeID, Suspended: s.Suspended, UUID: s.UUID}
 	for _, ip := range s.IPs {
 		out.IPs = append(out.IPs, ip.String())
 	}

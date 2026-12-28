@@ -37,15 +37,36 @@ type requestRow struct {
 }
 
 type requestsData struct {
-	List     []requestRow
-	Import   bool             // the form
-	Services []tenant.Service // those with a server
-	Chosen   string
-	Note     string
-	Folder   string
-	HostKey  string
-	Lines    []struct{} // for the databases
-	Error    msg
+	List   []requestRow
+	Import bool // the form
+	Form   importForm
+}
+
+// importForm asks for a server to be copied from elsewhere. Page: it is in
+// the page of an extension, that chose the service and learns nothing else.
+type importForm struct {
+	CSRF      string
+	Services  []tenant.Service // those with a server
+	Chosen    string
+	Note      string
+	Folder    string
+	HostKey   string
+	Lines     []struct{} // for the databases
+	Error     msg
+	Page      bool
+	Extension string
+	Path      string
+	Waiting   bool // already asked for this service
+}
+
+// newImport keeps what was typed, but no secret.
+func newImport(r *http.Request, problem error) importForm {
+	f := importForm{Chosen: r.FormValue("service"), Note: r.PostFormValue("note"), Folder: r.PostFormValue("folder"), HostKey: r.PostFormValue("host_key"),
+		Lines: make([]struct{}, transfer.MaxDatabases)}
+	if problem != nil {
+		f.Error = m(problem.Error())
+	}
+	return f
 }
 
 func (s *Server) requests(w http.ResponseWriter, r *http.Request, v *visit) {
@@ -62,10 +83,8 @@ func (s *Server) showRequests(w http.ResponseWriter, r *http.Request, code int, 
 		s.fail(w, r, v.set, err)
 		return
 	}
-	d := requestsData{Import: v.set.Requests, Chosen: r.FormValue("service"), Note: r.PostFormValue("note"), Folder: r.PostFormValue("folder"), HostKey: r.PostFormValue("host_key"), Lines: make([]struct{}, transfer.MaxDatabases)}
-	if problem != nil {
-		d.Error = m(problem.Error())
-	}
+	d := requestsData{Import: v.set.Requests, Form: newImport(r, problem)}
+	d.Form.CSRF = v.sess.csrf
 	slices.Reverse(list)
 	for _, x := range list {
 		st := x.StateAt(s.Now())
@@ -73,7 +92,7 @@ func (s *Server) showRequests(w http.ResponseWriter, r *http.Request, code int, 
 	}
 	for _, sv := range v.list() {
 		if sv.Server != nil {
-			d.Services = append(d.Services, sv)
+			d.Form.Services = append(d.Form.Services, sv)
 		}
 	}
 	desc := "Faire copier un serveur que vous avez ailleurs sur un de vos serveurs ici."
@@ -84,18 +103,77 @@ func (s *Server) showRequests(w http.ResponseWriter, r *http.Request, code int, 
 }
 
 func (s *Server) requestSend(w http.ResponseWriter, r *http.Request, v *visit) {
-	err := s.newRequest(r, v)
+	back, from := "/demandes", ""
+	d := s.importPage(r, v)
+	if d != nil {
+		back, from = d.URL(d.Path), ", page de l'extension "+d.Extension
+	} else if r.PostFormValue("extension") != "" { // the page changed: the access was not read
+		s.showRequests(w, r, http.StatusConflict, v, errMoved)
+		return
+	}
+	err := s.newRequest(r, v, from)
 	switch {
 	case err == nil:
-		s.redirect(w, r, v, "/demandes", &flash{Tone: "ok", Text: m("Demande envoyée. Notre équipe vous répond ici.")})
+		s.redirect(w, r, v, back, &flash{Tone: "ok", Text: m("Demande envoyée. Notre équipe vous répond ici.")})
 	case errors.Is(err, store.ErrNotFound) || !known(err):
 		s.after(w, r, v, "", msg{}, err)
+	case d != nil:
+		form := newImport(r, err)
+		form.Page, form.Extension, form.Path, form.Services = true, d.Extension, d.Path, d.Import.Services
+		d.Import = &form
+		s.showExtension(w, r, http.StatusUnprocessableEntity, v, d)
 	default:
 		s.showRequests(w, r, http.StatusUnprocessableEntity, v, err)
 	}
 }
 
-func (s *Server) newRequest(r *http.Request, v *visit) error {
+var errMoved = errors.New("Cette page a changé entre-temps, rien n'a été envoyé. Vous pouvez faire la demande ici")
+
+// importPage is the page of an extension this form was sent from. nil: from
+// none, or it does not ask for this service any more.
+func (s *Server) importPage(r *http.Request, v *visit) *extensionData {
+	id := r.PostFormValue("extension")
+	if id == "" {
+		return nil
+	}
+	d := s.extensionData(r, v, id, r.PostFormValue("page"))
+	if d == nil || d.Import == nil || d.Import.Waiting || d.Import.Services[0].ID != r.PostFormValue("service") {
+		return nil
+	}
+	return d
+}
+
+// pageImport is the form of a page of an extension, nil when this visitor
+// may not ask for this service.
+func (s *Server) pageImport(r *http.Request, v *visit, d *extensionData, service string) *importForm {
+	sv, ok := v.asks(service)
+	if !ok {
+		return nil
+	}
+	f := importForm{Page: true, Extension: d.Extension, Path: d.Path, Services: []tenant.Service{sv}, Lines: make([]struct{}, transfer.MaxDatabases)}
+	list, err := s.Store.RequestsOfCustomer(r.Context(), v.access.Customer)
+	if err != nil {
+		s.Logf("portal: requests: %v", err)
+		return nil
+	}
+	refs, _ := v.view.ServiceRefs([]string{sv.ID})
+	f.Waiting = slices.ContainsFunc(list, func(x tenant.Request) bool {
+		return x.Backup == "" && x.Service == refs[0] && x.Waiting(s.Now())
+	})
+	return &f
+}
+
+// asks reports whether this visitor may ask for a copy over a service.
+func (v *visit) asks(service string) (tenant.Service, bool) {
+	if !v.set.Requests || !v.access.Owner || v.view == nil {
+		return tenant.Service{}, false
+	}
+	sv, ok := v.view.Service(service)
+	return sv, ok && sv.Server != nil
+}
+
+// newRequest: page ends the line of the audit log.
+func (s *Server) newRequest(r *http.Request, v *visit, page string) error {
 	if !v.set.Requests {
 		return store.ErrNotFound
 	}
@@ -141,7 +219,7 @@ func (s *Server) newRequest(r *http.Request, v *visit) error {
 		s.Logf("portal: request: %v", err)
 		return errors.New("Les demandes ne sont pas disponibles pour le moment : contactez-nous")
 	}
-	err = s.audited(r, v.acc.ID, "client.request", v.access.Customer, "demande "+q.ID, func(ctx context.Context) error {
+	err = s.audited(r, v.acc.ID, "client.request", v.access.Customer, "demande "+q.ID+page, func(ctx context.Context) error {
 		return tenant.SendRequest(ctx, s.Store, q, s.Now())
 	})
 	s.did(r, v, err, tenant.EventRequest, q.Name)

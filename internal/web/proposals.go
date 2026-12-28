@@ -284,7 +284,7 @@ func (s *Server) backupFor(ctx context.Context, p store.Proposal) (out extension
 		return out, nil
 	case errors.Is(err, action.ErrFull):
 		out.Problem = protocol.ProblemFull
-	case errors.Is(err, action.ErrInUse), errors.Is(err, action.ErrBusyServer):
+	case errors.Is(err, action.ErrInUse), errors.Is(err, action.ErrBusyServer), errors.Is(err, action.ErrTooSoon):
 		out.Problem = protocol.ProblemBusy
 	case errors.Is(err, errNotMovable), errors.Is(err, core.ErrNoPower):
 		out.Problem = protocol.ProblemUnsupported
@@ -293,7 +293,7 @@ func (s *Server) backupFor(ctx context.Context, p store.Proposal) (out extension
 	if errors.Is(err, action.ErrUnknownOutcome) {
 		out.State = store.ProposalUnknown
 	}
-	err = errors.New(backupErrorFR(err))
+	err = errors.New(backupErrorFR(err) + removed)
 	if out.Problem == "" && ctx.Err() == nil {
 		s.Alerts.ActionFailed(ctx, by, string(action.MakeBackup), p.Target, err.Error())
 	}

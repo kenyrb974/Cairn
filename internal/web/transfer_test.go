@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
+	"github.com/kenyrb974/cairn/internal/httpx"
 	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
@@ -41,6 +42,7 @@ type movePanel struct {
 	dbs      int
 	full     bool // no room for another backup
 	busy     bool
+	often    bool            // two backups were just made
 	locked   map[string]bool // backups
 	setups   map[string]core.Setup
 	removed  []string        // folders
@@ -78,6 +80,9 @@ func (x *movePlace) State(context.Context) (core.PlaceState, error) {
 func (x *movePlace) Snapshot(context.Context, string) (string, error) {
 	x.p.mu.Lock()
 	defer x.p.mu.Unlock()
+	if x.p.often {
+		return "", &httpx.StatusError{Code: http.StatusTooManyRequests}
+	}
 	x.p.n++
 	id := fmt.Sprintf("%s-%d", x.id, x.p.n)
 	x.p.snaps[id] = maps.Clone(x.p.files[x.id])
