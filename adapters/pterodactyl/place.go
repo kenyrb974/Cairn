@@ -347,10 +347,38 @@ func (p *place) restored(ctx context.Context) error {
 }
 
 func (p *place) RemoveFolder(ctx context.Context, name string) error {
-	if name = strings.Trim(path.Clean("/"+name), "/"); name == "" {
-		return errors.New("refusing to empty the server")
+	return p.RemovePaths(ctx, []string{name})
+}
+
+func (p *place) RemovePaths(ctx context.Context, paths []string) error {
+	list := make([]string, len(paths))
+	for i, name := range paths {
+		if list[i] = strings.Trim(path.Clean("/"+name), "/"); list[i] == "" {
+			return errors.New("refusing to empty the server")
+		}
 	}
-	return p.a.power.Post(ctx, p.url("/files/delete"), map[string]any{"root": "/", "files": []string{name}}, nil)
+	if len(list) == 0 {
+		return nil
+	}
+	return p.slow.Post(ctx, p.url("/files/delete"), map[string]any{"root": "/", "files": list}, nil)
+}
+
+func (p *place) TopNames(ctx context.Context) ([]string, error) {
+	var out struct {
+		Data []struct {
+			Attributes struct {
+				Name string `json:"name"`
+			} `json:"attributes"`
+		} `json:"data"`
+	}
+	if err := p.a.power.GetJSON(ctx, p.url("/files/list?directory=%2F"), &out); err != nil {
+		return nil, err
+	}
+	names := make([]string, len(out.Data))
+	for i, x := range out.Data {
+		names[i] = x.Attributes.Name
+	}
+	return names, nil
 }
 
 func (p *place) Unpack(ctx context.Context, size int64, r io.Reader) error {

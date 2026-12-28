@@ -18,7 +18,7 @@
     <header class="card-head"><h2>Ce qui va se passer</h2></header>
     <ol class="steps">
       <li><strong>Une sauvegarde de chaque serveur</strong>, faite par son panel.</li>
-      <li><strong>La copie</strong> des fichiers. Ceux qui ont le même nom à l'arrivée sont remplacés, les autres restent.</li>
+      <li><strong>La copie</strong> des fichiers. Ceux qui ont le même nom à l'arrivée sont remplacés, les autres restent, sauf si tu demandes de les retirer.</li>
       <li><strong>La comparaison</strong> de chaque fichier copié.</li>
       <li><strong>Ta décision</strong> : garder, ou remettre la destination comme avant.</li>
     </ol>
@@ -29,8 +29,8 @@
 <section class="card">
   <header class="card-head"><h2>Confirmer</h2><span class="badge badge-info">Lu à l'instant sur le panel</span></header>
   <dl class="facts facts-wide">
-    <div><dt>Départ</dt><dd><strong>{{print $d.FromName}}</strong><span class="sub">{{powerLabel $d.Source.Power}} · {{size $d.Source.DiskUsed}}</span></dd></div>
-    <div><dt>Arrivée</dt><dd><strong>{{print $d.ToName}}</strong><span class="sub">{{powerLabel $d.Target.Power}} · {{size $d.Target.DiskUsed}}</span></dd></div>
+    <div><dt>Départ</dt><dd><strong>{{print $d.FromName}}</strong><span class="sub">{{powerLabel $d.Source.Power}} · {{template "panelSize" $d.Source}}</span></dd></div>
+    <div><dt>Arrivée</dt><dd><strong>{{print $d.ToName}}</strong><span class="sub">{{powerLabel $d.Target.Power}} · {{template "panelSize" $d.Target}}</span></dd></div>
   </dl>
   {{if ne $d.Source.Power "offline"}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Le serveur de départ tourne : ce qui change pendant sa sauvegarde peut manquer. Arrête-le d'abord sur son panel pour une copie exacte.</div></div>{{end}}
   {{if not $d.Setup.Databases}}{{with $d.Source.Databases}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Bases de données du serveur de départ, à copier toi-même : {{.}}</div></div>{{end}}{{end}}
@@ -48,6 +48,9 @@
     {{end}}
     {{template "databaseChoice" $d.Setup.Databases}}
     {{template "postgresCopy" $d.Postgres}}
+    {{if not $d.There.Known}}<p class="hint">{{icon "alert"}}<span>Cairn n'a pas pu regarder si le serveur de destination contient déjà des fichiers. Ceux que le départ n'a pas y resteront.</span></p>
+    {{else if $d.There.Names}}<div class="banner banner-warn inline">{{icon "alert"}}<div><strong>Le serveur de destination n'est pas vide.</strong> Il contient déjà : {{range $i, $n := $d.There.Names}}{{if $i}}, {{end}}<span class="mono">{{print $n}}</span>{{end}}{{with $d.There.More}} et {{.}} autre(s){{end}}. Ce que le départ n'a pas restera, mélangé à la copie : par exemple des morceaux de l'ancien monde.</div></div>{{end}}
+    {{if and $d.There.Can (or $d.There.Names (not $d.There.Known))}}{{template "clearTarget" $d.Options}}{{end}}
     {{template "copyOptions" $d.Options}}
     <label class="field"><span class="field-label">Retape l'identifiant du serveur de destination : <strong class="mono">{{$d.Confirm}}</strong></span>
       <input name="confirm" autocomplete="off" spellcheck="false" required></label>

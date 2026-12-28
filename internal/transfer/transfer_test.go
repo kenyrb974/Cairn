@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -248,5 +249,59 @@ func TestPieceSentAgain(t *testing.T) {
 		if _, err := Copy(t.Context(), src, "", dst, want, nil, nil, 0, t.TempDir(), nil); (err == nil) != c.ok || c.ok && len(dst.files) != 1 {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+func TestStale(t *testing.T) {
+	f := File{"x", 1}
+	want := Contents{"world/region/r.0.0.mca": f, "server.properties": f, "plugins/a.jar": f, "swap": f}
+	have := Contents{
+		"world/region/r.0.0.mca": f, "world/region/r.1.1.mca": f, "world/region/old/deep/x": f, "world_nether/a/b": f, "world_nether/c": f,
+		"plugins/b.jar": f, "logs/1.log": f, "logs/archive/2": f, "eula.txt": f, "keep/me/not": f, "keep/me/log.txt": f, "swap/inside": f,
+	}
+	paths, n := Stale(want, have, Skip{"logs", "keep/me/log.txt"})
+	exp := []string{"eula.txt", "keep/me/not", "plugins/b.jar", "swap", "world/region/old", "world/region/r.1.1.mca", "world_nether"}
+	if !slices.Equal(paths, exp) || n != 8 {
+		t.Errorf("%d: %q", n, paths)
+	}
+	if len(have) != 4 {
+		t.Errorf("left: %v", have)
+	}
+	if paths, n := Stale(want, Contents{"plugins/a.jar": f}, nil); len(paths) != 0 || n != 0 {
+		t.Errorf("nothing is old: %q", paths)
+	}
+}
+
+type remover struct {
+	got  []string
+	fail []error
+}
+
+func (r *remover) RemovePaths(_ context.Context, paths []string) error {
+	if len(r.fail) > 0 {
+		err := r.fail[0]
+		r.fail = r.fail[1:]
+		return err
+	}
+	if len(paths) > clearBatch {
+		return errors.New("too many at once")
+	}
+	r.got = append(r.got, paths...)
+	return nil
+}
+
+func TestClear(t *testing.T) {
+	defer func(d time.Duration) { retryWait = d }(retryWait)
+	retryWait = time.Millisecond
+	paths := make([]string, 450)
+	for i := range paths {
+		paths[i] = fmt.Sprint("f", i)
+	}
+	r := &remover{fail: []error{&httpx.StatusError{Code: 504}}}
+	if err := Clear(t.Context(), r, paths); err != nil || !slices.Equal(r.got, paths) {
+		t.Errorf("%v, %d deleted", err, len(r.got))
+	}
+	if err := Clear(t.Context(), &remover{fail: []error{&httpx.StatusError{Code: 403}}}, paths); err == nil {
+		t.Error("a refusal is not told")
 	}
 }

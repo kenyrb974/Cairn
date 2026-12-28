@@ -37,7 +37,7 @@
       <input type="number" name="memory" min="0" step="1" value="{{print $d.Memory}}" required></label>
     <label class="field"><span class="field-label">Disque, en Mio (0 : sans limite)</span>
       <input type="number" name="disk" min="0" step="1" value="{{print $d.Disk}}" required>
-      <span class="sub">Le serveur de départ occupe {{size $d.Source.DiskUsed}}.</span></label>
+      <span class="sub">{{if ge $d.Source.DiskUsed 1048576}}Le serveur de départ occupe {{size $d.Source.DiskUsed}}, d'après le panel.{{else}}Le panel n'a pas encore mesuré la taille du serveur de départ : vérifie-la avant.{{end}}</span></label>
     <label class="field"><span class="field-label">Processeur, en % d'un cœur (0 : sans limite)</span>
       <input type="number" name="cpu" min="0" step="1" value="{{print $d.CPU}}" required></label>
     {{template "scheduleChoice" $d.Setup}}

@@ -90,14 +90,25 @@ type FolderRemover interface {
 	RemoveFolder(ctx context.Context, name string) error
 }
 
+// PathRemover is a Place where files and folders can be deleted, by their
+// path from the root. One that is already gone is not an error.
+type PathRemover interface {
+	RemovePaths(ctx context.Context, paths []string) error
+}
+
+// Lister tells what is at the root of a Place, by name.
+type Lister interface {
+	TopNames(ctx context.Context) ([]string, error)
+}
+
 // PlaceState is what the system says now.
 type PlaceState struct {
 	Power     string // running, starting, stopping, offline
 	Busy      bool   // suspended, being installed, moved or restored
-	DiskUsed  int64
-	DiskTotal int64 // 0: no limit
-	Snapshots int   // how many more it accepts
-	Databases int   // that a copy of the files leaves behind, as far as known
+	DiskUsed  int64  // as last measured, which may be before what is there now
+	DiskTotal int64  // 0: no limit
+	Snapshots int    // how many more it accepts
+	Databases int    // that a copy of the files leaves behind, as far as known
 	// DatabaseRoom is how many more it accepts, -1 without a limit.
 	DatabaseRoom int
 	MaxPiece     int64 // the biggest tar.gz Unpack takes, 0 when any
