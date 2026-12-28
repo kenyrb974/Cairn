@@ -103,13 +103,20 @@ func TestPortalSettings(t *testing.T) {
 		"unknown mode":            {"mode": {"x"}},
 		"script as a panel":       {"panel:pterodactyl:eu": {"javascript:alert(1)"}},
 	} {
-		if res, _ := boss.post(portalSet, portalSet, form); res.StatusCode != http.StatusUnprocessableEntity {
+		res, body := boss.post(portalSet, portalSet, form)
+		if res.StatusCode != http.StatusUnprocessableEntity {
 			t.Errorf("%s: %d", name, res.StatusCode)
+		}
+		if !strings.Contains(body, `<span class="badge badge-muted">Fermé</span>`) {
+			t.Errorf("%s: a portal still closed is not shown as closed", name)
 		}
 	}
 	boss.post(portalSet, portalSet, url.Values{"open": {"1"}, "title": {"Mes clients"}, "public_url": {"https://clients.example.com/"}, "support": {"aide@example.com"}, "theme": {"foret"}, "mode": {"dark"}})
 	if set, err := st.PortalSettings(ctx); err != nil || set.Theme != "foret" || set.Mode != "dark" || !set.Open || set.PublicURL != "https://clients.example.com" || set.Support != "aide@example.com" {
 		t.Fatalf("settings: %+v, %v", set, err)
+	}
+	if _, body := boss.post(portalSet, portalSet, url.Values{"public_url": {"http://clients.example.com"}}); !strings.Contains(body, `<span class="badge badge-ok">Ouvert</span>`) {
+		t.Error("closing was refused: the portal is still open, and not shown as open")
 	}
 
 	sso := oidctest.New()

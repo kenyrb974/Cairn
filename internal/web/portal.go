@@ -216,7 +216,8 @@ func (s *Server) portalUninvite(w http.ResponseWriter, r *http.Request) {
 // --- settings --------------------------------------------------------------------
 
 type portalData struct {
-	Set        tenant.Settings
+	Set        tenant.Settings // what was typed, after a refusal
+	Open       bool            // as saved: what the customers get
 	Providers  []portalProvider
 	New        tenant.Provider
 	Error      string // settings form
@@ -275,7 +276,7 @@ func (s *Server) renderPortal(w http.ResponseWriter, r *http.Request, code int, 
 		return
 	}
 	dist := s.Distribution.Portal()
-	d := portalData{Set: set.With(dist), CanSeal: s.PortalBox != nil, IconReady: s.Brand.Current().AppIconReady()}
+	d := portalData{Set: set.With(dist), Open: set.Open, CanSeal: s.PortalBox != nil, IconReady: s.Brand.Current().AppIconReady()}
 	if d.Set.Title == "" {
 		d.Set.Title = cmp.Or(s.Brand.Current().Name, tenant.DefaultTitle)
 	}
