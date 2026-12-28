@@ -128,7 +128,7 @@ func TestPortalPagesAreApart(t *testing.T) {
 				refused++
 			}
 		}
-		if refused != 13 {
+		if refused != 14 {
 			t.Errorf("%s: %d refusals", tc.customer, refused)
 		}
 	}

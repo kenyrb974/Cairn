@@ -30,13 +30,14 @@
   {{if $d.Links}}
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>De</th><th>Vers</th><th>Port</th><th>État</th>{{if $write}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
+    <thead><tr><th>De</th><th>Vers</th><th>Port</th><th>Demandé par</th><th>État</th>{{if $write}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
     <tbody>
     {{range $d.Links}}
     <tr>
       <td><a class="strong" href="/infra/serveurs/{{refURL .From}}">{{print .FromName}}</a></td>
       <td><a class="strong" href="/infra/serveurs/{{refURL .To}}">{{print .ToName}}</a></td>
       <td class="nowrap mono">{{.Port}} {{print .Protocol}}</td>
+      <td class="small">{{if .Extension}}<span class="mono">{{print .Extension}}</span>{{else}}{{print .CreatedBy}}{{end}}</td>
       <td>{{if .Why}}<span class="badge badge-warn">Sans effet</span><span class="sub">{{.Why}}</span>{{else}}<span class="badge badge-ok">Permis</span><span class="sub">{{print .NodeName}}</span>{{end}}</td>
       {{if $write}}<td><form method="post" action="/reseau/separation/liens/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer</button></form></td>{{end}}
     </tr>

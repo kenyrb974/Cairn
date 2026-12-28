@@ -110,6 +110,7 @@ elle-même.
 - **Le propriétaire est vérifié par Cairn**, à l'ajout du lien puis à chaque échange, sur le dernier inventaire. Les deux serveurs doivent être sur ce node et reliés avec
   certitude à des services actifs ou suspendus du même client. Sinon le lien n'est pas envoyé, et la page dit pourquoi.
 - **Un jeton n'ouvre que le plan de son node.** La console ne peut pas faire bloquer ni débloquer un node : `-enforce` reste sur la machine.
+- **Une extension** peut demander des liens avec la permission `servers:link`, soumis à la même vérification. La page dit laquelle, et tu peux retirer le lien.
 - **Si la console s'arrête**, le node garde son dernier plan. Si le panel ou la facturation ne répond pas, un lien reste comme il était.
 - **Si le node se tait** plus de dix minutes, ou ne tient plus ses règles à jour, une alerte part, comme pour un agent.
 
