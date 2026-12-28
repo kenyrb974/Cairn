@@ -127,6 +127,8 @@ const (
 
 	MethodNotify = "customers.notify" // CustomerNotice -> NotifyResult
 	MethodProbe  = "servers.probe"    // ProbeParams -> ProbeResult
+	MethodLink   = "servers.link"     // LinkParams -> ServerLink
+	MethodLinks  = "servers.links"    // -> ServerLinks, its own
 )
 
 // JobStartParams asks for a job of the manifest. While one with the same name
@@ -446,6 +448,44 @@ type ProbeResult struct {
 	Milliseconds int64  `json:"milliseconds,omitempty"`
 	Players      int    `json:"players,omitempty"`
 	MaxPlayers   int    `json:"max_players,omitempty"` // 0: not said
+}
+
+// LinkParams lets a server open connections to a port of another one, over the
+// internal network of their machine. It only matters on a machine where Cairn
+// keeps the servers apart: elsewhere they reach each other anyway.
+type LinkParams struct {
+	// From and To are Server.Ref or, in the page of a customer, the
+	// PortalService.ID of two of their services.
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Port     uint16 `json:"port"`
+	Protocol string `json:"protocol,omitempty"` // tcp (default) or udp
+	// Remove takes back a link of this extension. One that is not there is
+	// not an error.
+	Remove bool `json:"remove,omitempty"`
+}
+
+// ServerLink is a link and what Cairn makes of it now. The two servers must
+// be for sure those of one customer, on one machine: Cairn checks it again
+// all the time, and closes the link when it stops being true.
+type ServerLink struct {
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Port     uint16 `json:"port"`
+	Protocol string `json:"protocol"`
+	State    string `json:"state"`         // one of the Link constants
+	Why      string `json:"why,omitempty"` // when closed: gone, machine, owner
+}
+
+// States of a link.
+const (
+	LinkOpen   = "open"   // the machine keeps servers apart, and lets this one through
+	LinkFree   = "free"   // the machine keeps nothing apart: any server reaches any other
+	LinkClosed = "closed" // it cannot be, see Why; a new one is then not kept
+)
+
+type ServerLinks struct {
+	Links []ServerLink `json:"links"`
 }
 
 // NotifyResult: New is false when this key was already told.

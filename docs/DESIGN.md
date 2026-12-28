@@ -558,6 +558,17 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   panel qui remplace la plus ancienne quand il est plein, car elle prend aussi celles du client.
 - **D140. Droits MongoDB d'une version à l'autre** (27/12/2026) : complète D68 et D133. Un espace client remis à son ancienne version ne refuse plus un droit sur une collection `portal_…` qu'il ne connaît pas : elle vient d'une version plus récente et il n'y range rien.
   Tout le reste est refusé comme avant. `cairn update` ne lance pas les scripts MongoDB, car il faudrait lui confier le mot de passe de l'administrateur de la base : il dit lequel relancer, et à quel moment.
+- **D141. Séparer les conteneurs d'un node** (27/12/2026) : un programme sur le node ([NETGUARD.md](NETGUARD.md)), car le trafic entre deux conteneurs d'un même réseau Docker ne sort pas de la
+  machine : un pare-feu placé devant ne le voit pas. L'agent de mesure reste comme il est, sans aucun droit. Deux processus : lire Docker vaut root et changer le
+  pare-feu est un gros droit, aucun n'a les deux. Le plan ne contient que des liens entre deux noms, jamais une règle ni une commande : le programme écrit les règles lui-même.
+  Une table nftables à part plutôt que la chaîne `DOCKER-USER` : elle survit au redémarrage de Docker, se remplace d'un coup et s'efface sans trace. Les
+  liens expirent sans nouvelles, car une adresse peut changer de client ; ce qui est fermé le reste. Un port publié sur une
+  adresse privée se ferme comme le reste, car il n'est pas ouvert à Internet. Bloquer se décide sur la machine, pas à distance.
+  La console envoie les liens, jamais l'ordre de bloquer. Elle vérifie le propriétaire à chaque échange, car le node ne connaît que des noms ; dans le doute elle ne donne
+  aucun plan, et le node garde le sien. Un troisième processus fait l'échange, pour que celui qui a le réseau n'ait aucun droit.
+  Une extension peut demander un lien (`servers:link`), sans approbation de chaque lien : il ne rouvre qu'un passage entre deux serveurs d'un même client.
+  Un refus garde le nom du moment où il a eu lieu : le lecteur note qui a eu chaque adresse depuis un jour, et dans le doute l'adresse reste sans nom.
+  Écartés : un réseau Docker par client, que Wings ne sait pas faire, et couper tout échange (`enable_icc`), qui interdit aussi un proxy et ses serveurs.
 
 Notes techniques sur les adaptateurs :
 

@@ -1,0 +1,87 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := .Viewer.CanWrite "infra"}}
+<p class="muted">Sur un node, les serveurs de tous les clients partagent d'ordinaire un réseau interne et peuvent se joindre. Un petit programme, facultatif, ferme ces passages et n'ouvre que les liens ci-dessous. Les joueurs et les adresses publiques ne sont pas touchés.</p>
+<section class="card flush">
+  <header class="card-head"><h2>Nodes séparés</h2></header>
+  {{if $d.Nodes}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Node</th><th>État</th><th>Conteneurs</th><th>Dernier échange</th>{{if $write}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range $d.Nodes}}
+    <tr>
+      <td><span class="strong">{{print .Name}}</span>
+        {{if .Refused}}<details class="small"><summary>{{if .Report.Enforce}}Bloqué en un jour{{else}}Ce qui serait bloqué{{end}}</summary>{{range .Refused}}<span class="sub">{{print .From}} → {{if .To}}{{print .To}}{{else}}la machine elle-même{{end}}, port {{.Port}} ({{print .Protocol}})</span>{{end}}{{if .Hidden}}<span class="sub">Non affichés : {{.Hidden}}</span>{{end}}</details>{{end}}</td>
+      <td><span class="badge badge-{{.Tone}}">{{.State}}</span>{{with .Report.Error}}<span class="sub">{{print .}}</span>{{end}}</td>
+      <td>{{if .SeenAt.IsZero}}—{{else}}{{.Report.Containers}}{{end}}</td>
+      <td class="small">{{if .SeenAt.IsZero}}—{{else}}{{datetime .SeenAt}}<span class="sub mono">{{print .Report.Version}}</span>{{end}}</td>
+      {{if $write}}<td><form method="post" action="/reseau/separation/nodes/{{.ID}}/revoquer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Révoquer</button></form></td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <div class="empty">{{icon "shield"}}<p>Aucun node séparé pour l'instant.</p></div>
+  {{end}}
+</section>
+<section class="card flush">
+  <header class="card-head"><h2>Liens permis</h2></header>
+  {{if $d.Links}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>De</th><th>Vers</th><th>Port</th><th>Demandé par</th><th>État</th>{{if $write}}<th><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range $d.Links}}
+    <tr>
+      <td><a class="strong" href="/infra/serveurs/{{refURL .From}}">{{print .FromName}}</a></td>
+      <td><a class="strong" href="/infra/serveurs/{{refURL .To}}">{{print .ToName}}</a></td>
+      <td class="nowrap mono">{{.Port}} {{print .Protocol}}</td>
+      <td class="small">{{if .Extension}}<span class="mono">{{print .Extension}}</span>{{else}}{{print .CreatedBy}}{{end}}</td>
+      <td>{{if .Why}}<span class="badge badge-warn">Sans effet</span><span class="sub">{{.Why}}</span>{{else}}<span class="badge badge-ok">Permis</span><span class="sub">{{print .NodeName}}</span>{{end}}</td>
+      {{if $write}}<td><form method="post" action="/reseau/separation/liens/{{.ID}}/retirer"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "x"}}Retirer</button></form></td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <div class="empty">{{icon "link"}}<p>Aucun lien. Sur un node qui bloque, aucun serveur n'en joint un autre par le réseau interne.</p></div>
+  {{end}}
+</section>
+{{if $write}}
+<section class="card">
+  <header class="card-head"><h2>Permettre un lien</h2></header>
+  {{template "formError" $d.Error}}
+  {{if $d.Servers}}
+  <form class="filters" method="post" action="/reseau/separation/liens">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <label class="field field-grow"><span class="field-label">Ce serveur, par exemple un proxy</span><select name="from" required>{{range $d.Servers}}<optgroup label="{{print .Label}}">{{range .Servers}}<option value="{{.Value}}"{{if eq .Value $d.Form.From}} selected{{end}}>{{print .Label}}</option>{{end}}</optgroup>{{end}}</select></label>
+    <label class="field field-grow"><span class="field-label">peut joindre celui-ci</span><select name="to" required>{{range $d.Servers}}<optgroup label="{{print .Label}}">{{range .Servers}}<option value="{{.Value}}"{{if eq .Value $d.Form.To}} selected{{end}}>{{print .Label}}</option>{{end}}</optgroup>{{end}}</select></label>
+    <label class="field"><span class="field-label">sur le port</span><input name="port" inputmode="numeric" maxlength="5" size="6" required value="{{print $d.Form.Port}}" placeholder="25565"></label>
+    <label class="field"><span class="field-label">Protocole</span><select name="protocol"><option value="tcp">TCP</option><option value="udp"{{if eq $d.Form.Protocol "udp"}} selected{{end}}>UDP</option></select></label>
+    <button class="btn" type="submit">{{icon "plus"}}Ajouter</button>
+  </form>
+  <p class="hint">Les deux serveurs doivent être au même client et sur le même node. Cairn le revérifie à chaque échange : si l'un change de client, le lien se ferme.</p>
+  {{else}}
+  <p class="muted">Aucun client n'a deux serveurs sur le même node. Un serveur compte quand il est relié avec certitude à un service actif.</p>
+  {{end}}
+</section>
+<section class="card" id="installer">
+  <header class="card-head"><h2>Séparer un node</h2></header>
+  {{template "formError" $d.Refusal}}
+  {{if not $d.Secure}}<div class="banner banner-warn inline">{{icon "alert"}}<div>Cette console est ouverte sans HTTPS. Le programme refuse d'y envoyer son jeton, sauf depuis la machine de Cairn elle-même.</div></div>{{end}}
+  {{if $d.Free}}
+  <form class="filters" method="post" action="/reseau/separation/nodes">
+    <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+    <label class="field field-grow"><span class="field-label">Node</span><select name="node" required>{{range $d.Free}}<option value="{{.Value}}">{{print .Label}}</option>{{end}}</select></label>
+    <button class="btn" type="submit">{{icon "key"}}Créer son jeton</button>
+  </form>
+  <p class="hint">Le jeton ne sert qu'à lire les liens de ce node et à dire son état. Il n'est affiché qu'une fois, et Cairn n'en garde que l'empreinte.</p>
+  {{end}}
+  <p>Installe ensuite le programme en suivant <code>docs/NETGUARD.md</code>, avec cette adresse :</p>
+<pre class="code-block" tabindex="0">CAIRN_NETGUARD_URL={{$d.URL}}</pre>
+  <p class="muted small">Il observe d'abord sans rien bloquer. Bloquer se décide sur la machine, jamais depuis cette page.</p>
+</section>
+{{end}}
+{{end}}

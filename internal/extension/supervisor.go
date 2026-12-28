@@ -82,11 +82,15 @@ type Supervisor struct {
 	// Transfers tells where the copies of servers stand (nil: none are made).
 	Transfers func(ctx context.Context) (protocol.Transfers, error)
 
+	// Linker opens and closes the ways between servers (nil: it cannot).
+	Linker Linker
+
 	jobs    *jobs.Runner // see RegisterJobs
 	entries turn.Keys    // customers whose form is being handled
 	stale   sync.Map     // pages of customers to draw again: [extension, customer]
 	reports sync.Map     // jobs under way: id -> *jobReport
 	probes  sync.Map     // [extension, customer] -> *bucket
+	linking sync.Map     // the same, for the links
 	askGame askGame      // nil outside of the tests
 
 	wake    chan struct{}
@@ -564,7 +568,7 @@ func (r *runner) once(ctx context.Context) error {
 // Anything else could show what belongs to others. With PermEntries, the
 // storage it sees is only that of this customer.
 func portalPerm(p string, granted []string) bool {
-	return p == PermPortal || p == PermEntries || strings.HasPrefix(p, netPrefix) || (p == PermPropose || p == PermProbe) && slices.Contains(granted, PermEntries)
+	return p == PermPortal || p == PermEntries || strings.HasPrefix(p, netPrefix) || (p == PermPropose || p == PermProbe || p == PermServerLink) && slices.Contains(granted, PermEntries)
 }
 
 // launch checks the package, starts the program and introduces it. The

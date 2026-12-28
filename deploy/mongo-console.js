@@ -22,7 +22,7 @@ const changed = [
   "automation_rules", "automation_runs", "bank_txs", "bill_skips", "bills", "cloudflare_accounts",
   "console_sessions", "expiries", "exports", "extension_data", "extension_events", "extension_objects",
   "extension_proposals", "extension_status", "extensions", "growth_marks", "host_links", "incident_files",
-  "inventories", "jobs", "meta", "metrics_hours", "metrics_now", "metrics_recent", "portal_accesses",
+  "inventories", "jobs", "meta", "metrics_hours", "metrics_now", "metrics_recent", "netguard_links", "netguard_nodes", "portal_accesses",
   "portal_accounts", "portal_entries", "portal_events", "portal_handovers", "portal_index", "portal_invites",
   "portal_notices", "portal_pages", "portal_requests", "portal_sessions", "portal_settings", "portal_tickets", "portal_tokens",
   "portal_usage", "receivables", "restore_tests", "room_marks", "runbook_uses", "runbooks", "settings", "sla_commitments",

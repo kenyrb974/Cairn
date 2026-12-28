@@ -149,10 +149,11 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `portal:notify` | `Notify` : prévenir un client, voir [plus bas](#prévenir-un-client) |
 | `portal:private-addresses` | les [adresses privées](#ports-et-adresses-privées) du serveur d'un client, dans les plages choisies par l'administrateur |
 | `servers:probe` | `Probe` : savoir si un serveur répond, voir [plus bas](#tester-une-connexion) |
+| `servers:link` | `Link`, `Links` : permettre à deux serveurs d'un même client de se joindre, voir [plus bas](#relier-deux-serveurs) |
 | `api:serve` | répondre sous `/api/v1/extensions/<id>/data/` |
 | `network:api.exemple.org` | `Fetch` en HTTPS vers ce nom, s'il mène à une adresse publique |
 
-Il n'y en a pas d'autres. Aucune ne laisse lire la comptabilité, les comptes ni les jetons, et aucune ne fait agir une extension sur les systèmes que Cairn connaît. Elle n'agit que sur les serveurs qu'elle apporte elle-même, et seulement quand Cairn le lui demande.
+Il n'y en a pas d'autres. Aucune ne laisse lire la comptabilité, les comptes ni les jetons, et aucune ne fait agir une extension sur les systèmes que Cairn connaît, sauf pour demander un lien entre deux serveurs d'un même client (`servers:link`). Elle n'agit que sur les serveurs qu'elle apporte elle-même, et seulement quand Cairn le lui demande.
 Une personne ne voit la page d'une extension que si son rôle permet déjà de lire les mêmes domaines.
 
 Un refus est une erreur ordinaire : `sdk.Code(err) == protocol.CodeForbidden`.
@@ -640,6 +641,25 @@ got, err := c.Probe(ctx, protocol.ProbeParams{Target: service.ID, Port: 25565, P
 - Six essais à la suite par client, puis un toutes les 10 secondes ; 30, puis un par seconde, pour le programme principal (`CodeRateLimited`).
 - Un serveur apporté par une extension répond `CodeNotFound`, et la démonstration `CodeUnavailable`.
 
+### Relier deux serveurs
+
+Sur un node que Cairn [sépare](NETGUARD.md), aucun serveur n'en joint un autre par le réseau interne. Avec `servers:link`, ton extension demande une exception,
+par exemple d'un proxy vers un serveur de jeu :
+
+```go
+got, err := c.Link(ctx, protocol.LinkParams{From: proxy.ID, To: lobby.ID, Port: 25565})
+```
+
+- Dans `PortalForm`, `From` et `To` sont les `ID` de deux services de ce client, avec `portal:form` en plus. Dans le programme principal, ce sont des `Server.Ref`, avec `inventory:infra`.
+- **Cairn vérifie, pas toi** : les deux serveurs doivent être avec certitude au même client et sur le même node. Il le revérifie tout le temps et ferme le lien quand ce n'est plus vrai.
+- `State` vaut `open` (le node sépare et laisse passer ce lien), `free` (le node ne sépare rien : tout le monde se joint, dis-le) ou `closed`. `Why` vaut alors `gone`, `machine` (pas le même node) ou
+  `owner`, et une nouvelle demande n'est pas gardée.
+- Un lien n'ouvre qu'un sens et un port, celui de l'intérieur du conteneur. Chez Pterodactyl et Pelican, c'est le port de l'allocation. Le node l'applique en une minute au plus.
+- Demander deux fois ne change rien. `Remove: true` retire. `Links` liste les tiens, et dans la page d'un client ceux entre ses services, même en la dessinant.
+- Un client peut en avoir 100, une extension 5 000 (`CodeQuota`). Au-delà de 50 demandes à la suite pour un client : `CodeRateLimited`.
+- Désactiver l'extension garde ses liens, pour qu'une mise à jour ne coupe aucun jeu. La révoquer, lui retirer la permission ou la désinstaller les ferme.
+- La démonstration et l'essai (`cairn-build`) répondent `CodeUnavailable`.
+
 ### Prévenir un client
 
 Avec `portal:notify`, ton programme principal ajoute une ligne à « Mes notifications » d'un client :
@@ -663,7 +683,7 @@ new, err := c.Notify(ctx, protocol.CustomerNotice{
 - Une ligne reste 30 jours. Désactiver ou révoquer l'extension les retire toutes.
 - `Notify` est refusé dans `Portal` et `PortalForm` : le client est déjà devant sa page.
 
-`portal_shared`, `owner_only`, `portal:notify`, `servers:probe`, `portal:private-addresses`, le bloc `code` et les liens `Portal` sont inconnus de la v0.1.0. Indique dans `compatibility.cairn` une version qui les a.
+`portal_shared`, `owner_only`, `portal:notify`, `servers:probe`, `servers:link`, `portal:private-addresses`, le bloc `code` et les liens `Portal` sont inconnus de la v0.1.0. Indique dans `compatibility.cairn` une version qui les a.
 
 ## Proposer une action
 

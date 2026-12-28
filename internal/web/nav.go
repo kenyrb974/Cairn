@@ -137,6 +137,7 @@ var menu = []navGroup{
 			{"cloudflare", "/reseau/cloudflare", "link", "Comptes Cloudflare", "Les comptes Cloudflare que Cairn lit.", store.PermNetwork},
 		}},
 		single(navItem{"addresses", addressesPath, "pin", "Adresses IP", "Tes plages d'adresses : ce qui est libre, utilisé ou réservé, et par qui.", store.PermNetwork}),
+		single(navItem{"netguard", netguardPath, "shield", "Séparation des serveurs", "Empêcher les serveurs de deux clients de se joindre sur une même machine.", store.PermInfra}),
 	}},
 	{"Réglages", "Comment Cairn marche, et qui y a accès.", []navEntry{
 		single(navItem{"settings", "/systeme/reglages", "sliders", "Configuration", "Brancher tes outils, choisir ce que Cairn fait seul et où partent les alertes.", store.PermSettings}),

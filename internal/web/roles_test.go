@@ -54,6 +54,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/facturation/banque":             {ceo, accountant, billing},
 		"/facturation/echeances/nouvelle": {ceo, accountant, billing},
 		logsPath:                          {tech},
+		netguardPath:                      {ceo, staff, tech, infra},
 		"/infra/capacite":                 {ceo, staff, tech, infra},
 		performancePath:                   {ceo, staff, tech, infra},
 		node:                              {ceo, staff, tech, infra},
