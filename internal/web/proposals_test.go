@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -329,7 +330,10 @@ func TestProposedBackup(t *testing.T) {
 	if got.State != store.ProposalDone || got.DecidedBy != "ops" || got.Backup == "" || made != 1 {
 		t.Fatalf("approved: %+v, %d backups", got, made)
 	}
-	if audit, _ := st.ListAudit(t.Context(), store.AuditFilter{Target: server}); len(audit) < 3 || audit[0].Actor != "ops" || audit[0].Action != "backup.create" {
+	// The backup runs beside the approval: either may be noted last.
+	if audit, _ := st.ListAudit(t.Context(), store.AuditFilter{Target: server}); !slices.ContainsFunc(audit, func(e store.AuditEvent) bool {
+		return e.Actor == "ops" && e.Action == "backup.create" && e.Step == store.StepDone
+	}) {
 		t.Errorf("audit: %+v", audit)
 	}
 
