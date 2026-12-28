@@ -3,10 +3,15 @@ package cli
 import (
 	"bufio"
 	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -49,6 +54,7 @@ func init() {
 		cmd("try", "<path>", "for authors: run a folder or an archive on invented data and show its pages", extTry),
 		cmd("keygen", "<file>", "for authors: create a signing key", extKeygen),
 		cmd("pack", "<folder>", "for authors: make the archive, and sign it with -key", extPack),
+		cmd("sign", "<archive>...", "for authors: sign archives already made, without rebuilding them", extSign),
 	} {
 		sub[c.name] = c
 	}
@@ -805,6 +811,79 @@ func extKeygen(fs *flag.FlagSet) func(Env) error {
 			"Empreinte à publier : %s\nClé publique : %s\n", env.Args[0], extension.KeyFingerprint(pub), pub)
 		return nil
 	}
+}
+
+// extSign signs archives as they are, so that the machine that holds the key
+// does not have to be the one that builds and runs the tests.
+func extSign(fs *flag.FlagSet) func(Env) error {
+	key := fs.String("key", "", "signing key made by keygen")
+	return func(env Env) error {
+		if err := wantArgs(env, 1, math.MaxInt); err != nil {
+			return err
+		}
+		if *key == "" {
+			return errors.New("-key is missing: the file made by keygen")
+		}
+		k, err := extension.ReadKey(*key)
+		if err != nil {
+			return err
+		}
+		var archives []string
+		for _, a := range env.Args {
+			// Windows shells hand *.tar.gz over as it is.
+			found, err := filepath.Glob(a)
+			if err != nil || len(found) == 0 {
+				found = []string{a}
+			}
+			archives = append(archives, found...)
+		}
+		// All or nothing: every archive is checked before the first signature.
+		sigs := make([][]byte, len(archives))
+		names := make([]string, len(archives))
+		for i, a := range archives {
+			if sigs[i], names[i], err = signArchive(a, k); err != nil {
+				return fmt.Errorf("%s : %w", a, err)
+			}
+		}
+		for i, a := range archives {
+			if err := os.WriteFile(a+".sig", sigs[i], 0o644); err != nil {
+				return err
+			}
+			fmt.Fprintf(env.Out, "%s\nSignature : %s.sig\n", names[i], a)
+		}
+		// From the signature itself, not from the key file.
+		var s extension.Signature
+		if err := json.Unmarshal(sigs[0], &s); err != nil {
+			return err
+		}
+		fmt.Fprintf(env.Out, "Empreinte de la clé : %s\nClé publique : %s\n", extension.KeyFingerprint(s.Key), s.Key)
+		return nil
+	}
+}
+
+func signArchive(path string, key ed25519.PrivateKey) (sig []byte, name string, err error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, "", err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, "", errors.New("ce n'est pas une archive : pour un dossier, utilise pack -key")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, "", err
+	}
+	// Signed even when it cannot run here: the key may be on another system.
+	m, err := extension.Validate(path, "")
+	if err != nil && (m == nil || !errors.Is(err, extension.ErrIncompatible)) {
+		return nil, "", err
+	}
+	sum := sha256.Sum256(raw)
+	hash := hex.EncodeToString(sum[:])
+	if sig, err = extension.Sign(key, hash); err != nil {
+		return nil, "", err
+	}
+	return append(sig, '\n'), fmt.Sprintf("%s %s  %s", m.ID, m.Version, hash), nil
 }
 
 func extPack(fs *flag.FlagSet) func(Env) error {

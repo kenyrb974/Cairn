@@ -817,13 +817,19 @@ cairn extensions keygen ma-cle      # une fois ; garde ce fichier secret et sauv
 cairn extensions pack dist -key ma-cle
 ```
 
+La clé n'a pas besoin d'être sur la machine qui compile. Fais l'archive sans clé, puis signe-la telle quelle, sur la machine qui garde la clé :
+
+```sh
+cairn extensions sign hello-1.0.0.tar.gz -key ma-cle
+```
+
 Mets l'archive et son `.sig` dans une version publiée (release) du dépôt GitHub, étiquetée `v1.0.0`. Une archive par plateforme est possible
 si son nom finit par `-linux-amd64.tar.gz`. Une version `1.1.0-beta.1` ou `1.1.0-dev.1`, cochée « pre-release » sur GitHub, n'est proposée qu'à ceux qui ont choisi ce [canal](EXTENSIONS.md#canaux).
 **Plusieurs extensions dans un dépôt** : donne à chacune son préfixe d'étiquette, terminé par `/`, par exemple `transfert/v1.0.0` et `sauvegarde/v0.3.1`. Chaque
 version publiée ne contient que les archives d'une extension. Elle s'installe avec `proprietaire/depot@transfert/`, ou depuis un catalogue avec `tag_prefix`, puis se
 met à jour dans son préfixe seulement. Installée depuis une archive, elle n'a pas de préfixe connu et suit la dernière version du dépôt, quelle qu'elle soit : installe-la depuis GitHub.
 Publie aussi l'empreinte de ta clé dans le README du dépôt : c'est elle que l'administrateur compare.
-Perdre la clé, c'est ne plus pouvoir mettre à jour : il faudra désinstaller puis réinstaller.
+Perdre la clé, ou en changer, c'est ne plus pouvoir mettre à jour : il faudra désinstaller, ce qui efface les réglages et les données de l'extension, puis réinstaller.
 
 ## Sans le SDK
 
