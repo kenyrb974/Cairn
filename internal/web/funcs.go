@@ -90,6 +90,7 @@ func (s *Server) funcs() template.FuncMap {
 		"stateLabel":   func(st status.State) string { return stateLabels[st] },
 		"stateTone":    func(st status.State) string { return stateTones[st] },
 		"overallLabel": func(st status.State) string { return overallLabels[st] },
+		"overallIcon":  func(st status.State) string { return overallIcons[st] },
 		"stageLabel":   func(st status.Stage) string { return stageLabels[st] },
 		"noticeKind":   func(k status.Kind) string { return kindLabels[k] },
 		"banners":      s.consoleBanners,
@@ -101,6 +102,7 @@ func (s *Server) funcs() template.FuncMap {
 		"verdict":     verdictLabel,
 		"verdictTone": func(v sla.Verdict) string { return verdictTones[v] },
 		"promised":    sla.Percent,
+		"share":       func(v float64) string { return pctText(v) },
 		// extensions: what they wrote is printed, never translated
 		"extForm": func(d extensionScreenData, f *protocol.Form) extensionFormData {
 			if f.Right == "" && !d.Acts { // a form with a right only shows to who holds it

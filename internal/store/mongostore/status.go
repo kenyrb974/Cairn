@@ -17,7 +17,7 @@ import (
 const periodTTL = 400 * 24 * time.Hour
 
 // status_page holds one document; status_components and status_notices are
-// never deleted from; status_periods expires after periodTTL.
+// never deleted from; status_periods and status_times expire after periodTTL.
 func (s *Store) ensureStatusIndexes(ctx context.Context) error {
 	unique := func(name string) *options.IndexOptionsBuilder { return options.Index().SetUnique(true).SetName(name) }
 	for _, x := range []struct {
@@ -29,6 +29,10 @@ func (s *Store) ensureStatusIndexes(ctx context.Context) error {
 		{"status_periods", []mongo.IndexModel{
 			{Keys: bson.D{{Key: "component", Value: 1}, {Key: "from", Value: -1}}, Options: unique("period_unique")},
 			{Keys: bson.D{{Key: "to", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(int32(periodTTL.Seconds()))},
+		}},
+		{"status_times", []mongo.IndexModel{
+			{Keys: bson.D{{Key: "component", Value: 1}, {Key: "day", Value: 1}}, Options: unique("day_unique")},
+			{Keys: bson.D{{Key: "day", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(int32(periodTTL.Seconds()))},
 		}},
 	} {
 		if _, err := s.db.Collection(x.coll).Indexes().CreateMany(ctx, x.idx); err != nil {
@@ -139,6 +143,32 @@ func (s *Store) Periods(ctx context.Context, since time.Time) ([]status.Period, 
 		return nil, err
 	}
 	var out []status.Period
+	err = cur.All(ctx, &out)
+	return out, err
+}
+
+// AddTimes keeps one document per component and day.
+func (s *Store) AddTimes(ctx context.Context, took map[string]time.Duration, at time.Time) error {
+	if len(took) == 0 {
+		return nil
+	}
+	day, hour := status.HourOf(at)
+	var writes []mongo.WriteModel
+	for id, d := range took {
+		writes = append(writes, mongo.NewUpdateOneModel().SetUpsert(true).
+			SetFilter(bson.D{{Key: "component", Value: id}, {Key: "day", Value: day}}).
+			SetUpdate(bson.D{{Key: "$inc", Value: bson.D{{Key: "h." + hour + ".n", Value: int64(1)}, {Key: "h." + hour + ".us", Value: d.Microseconds()}}}}))
+	}
+	_, err := s.db.Collection("status_times").BulkWrite(ctx, writes, options.BulkWrite().SetOrdered(false))
+	return err
+}
+
+func (s *Store) Times(ctx context.Context, since time.Time) ([]status.Times, error) {
+	cur, err := s.db.Collection("status_times").Find(ctx, bson.D{{Key: "day", Value: bson.D{{Key: "$gt", Value: since.Add(-24 * time.Hour)}}}})
+	if err != nil {
+		return nil, err
+	}
+	var out []status.Times
 	err = cur.All(ctx, &out)
 	return out, err
 }

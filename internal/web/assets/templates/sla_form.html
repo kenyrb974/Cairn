@@ -21,6 +21,7 @@
     <label class="field"><span class="field-label">Annoncées au moins combien d'heures avant ?</span><input type="number" name="notice" value="{{$c.NoticeHours}}" min="0" max="1440"><span class="sub">Annoncée plus tard, ou pas publiée sur la page de statut, une maintenance compte comme une panne. 0 : peu importe.</span></label>
     <label class="check field-full"><input type="checkbox" name="degraded" value="1"{{if $c.Degraded}} checked{{end}}><span>Compter une perturbation comme une panne</span></label>
     <label class="check field-full"><input type="checkbox" name="declared" value="1"{{if $c.Declared}} checked{{end}}><span>Compter une panne dès le début écrit dans l'incident<span class="sub">Utile quand Cairn n'a rien vu, par exemple un logiciel planté sur une machine en marche. Sinon, elle compte à partir de sa déclaration.</span></span></label>
+    <label class="check field-full"><input type="checkbox" name="public" value="1"{{if $c.Public}} checked{{end}}><span>Publier sur la page de statut<span class="sub">Tes visiteurs y lisent son nom, la disponibilité promise, celle du mois en cours et si l'engagement est tenu.</span></span></label>
     <div class="toolbar field-full"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button><a class="btn btn-ghost" href="/infra/sla{{if $c.Version}}/{{$c.ID}}{{end}}">{{icon "x"}}Annuler</a></div>
   </form>
 </section>

@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -32,6 +33,14 @@ type Page struct {
 	Title  string `json:"title" bson:"title"`
 	Intro  string `json:"intro,omitempty" bson:"intro,omitempty"`
 	Public bool   `json:"public" bson:"public"`
+	// Site is the address of the hoster's own site, linked on top.
+	Site string `json:"site,omitempty" bson:"site,omitempty"`
+	// HideAvailability leaves out the table of the availability since a
+	// year. Figures and Machines add numbers about the whole hoster: they are
+	// only shown when asked for.
+	HideAvailability bool `json:"hide_availability,omitempty" bson:"hide_availability,omitempty"`
+	Figures          bool `json:"figures,omitempty" bson:"figures,omitempty"`
+	Machines         bool `json:"machines,omitempty" bson:"machines,omitempty"`
 }
 
 // DefaultTitle is used until the page is configured.
@@ -169,6 +178,10 @@ type Store interface {
 	// ExtendPeriod moves the end of p forward, never back.
 	ExtendPeriod(ctx context.Context, p Period, to time.Time) error
 	Periods(ctx context.Context, since time.Time) ([]Period, error) // those ending after since
+	// AddTimes adds an answer to the response times of each component.
+	AddTimes(ctx context.Context, took map[string]time.Duration, at time.Time) error
+	// Times gives the days that are not over before since.
+	Times(ctx context.Context, since time.Time) ([]Times, error)
 }
 
 var ErrClosed = errors.New("cette publication est inconnue ou déjà terminée")
@@ -222,8 +235,18 @@ func text(label, v string, required bool) error {
 	return nil
 }
 
+func site(v string) error {
+	if v == "" {
+		return nil
+	}
+	if u, err := url.Parse(v); err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || len(v) > 200 {
+		return errors.New("Adresse du site : écris-la en entier, comme https://exemple.fr")
+	}
+	return nil
+}
+
 func (p Page) Validate() error {
-	return first(line("Titre", p.Title, true), text("Introduction", p.Intro, false))
+	return first(line("Titre", p.Title, true), text("Introduction", p.Intro, false), site(p.Site))
 }
 
 func (c Component) Validate() error {

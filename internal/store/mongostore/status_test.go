@@ -93,4 +93,29 @@ func TestMongoStatus(t *testing.T) {
 	if last, _ := s.LastPeriod(ctx, "c"); last.State != status.Down || last.To.Sub(last.From) != time.Minute {
 		t.Fatalf("last period: %+v", last)
 	}
+
+	day, hour := status.HourOf(start)
+	for range 2 {
+		if err := s.AddTimes(ctx, map[string]time.Duration{"check:a": 30 * time.Millisecond, "check:b": time.Second}, start); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.AddTimes(ctx, nil, start); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddTimes(ctx, map[string]time.Duration{"check:a": time.Second}, start.AddDate(0, 0, -3)); err != nil {
+		t.Fatal(err)
+	}
+	ts, err := s.Times(ctx, start.Add(-time.Hour))
+	if err != nil || len(ts) < 2 {
+		t.Fatalf("times: %+v %v", ts, err)
+	}
+	for _, x := range ts {
+		if x.Component == "check:a" && x.Day.Equal(day) && x.Hours[hour] != (status.Took{Count: 2, Micros: 60_000}) {
+			t.Errorf("times of check:a: %+v", x)
+		}
+		if x.Day.Before(day.AddDate(0, 0, -1)) {
+			t.Errorf("too old: %+v", x)
+		}
+	}
 }

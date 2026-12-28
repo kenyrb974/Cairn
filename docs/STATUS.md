@@ -58,6 +58,35 @@ le temps sans panne divisé par le temps mesuré :
 Un incident déclaré après coup ne change pas les mesures passées. Les mesures sont gardées 400 jours.
 Pour comparer à ce que tu as promis, avec des exclusions : [SLA.md](SLA.md).
 
+### Disponibilité globale
+
+Un tableau en haut de la page réunit les composants publics sur 24 heures, 7, 30 et 90 jours et 12 mois. Il suit les règles ci-dessus :
+
+| Colonne | Sens |
+|---|---|
+| Disponibilité | temps sans panne de tous les composants publics, divisé par leur temps mesuré, au millième |
+| Temps disponible, indisponible | moyenne par composant mesuré, sur le temps mesuré seulement |
+| Pannes, durée moyenne | pannes **mesurées** ; deux composants en panne au même moment font une seule panne |
+| Temps de réponse | moyenne des réponses des adresses surveillées. La colonne n'apparaît que si un composant public en vérifie une |
+
+« Mesuré depuis le » apparaît quand les mesures commencent après le début de la période : au premier jour, « 12 mois » ne couvre qu'un jour, et la page le dit.
+Les temps de réponse sont notés à partir de cette version ; il n'y en a pas pour les jours d'avant.
+
+Pour écrire aussi ce que tu promets, coche « Publier sur la page de statut » dans un engagement ([SLA.md](SLA.md)). Rien n'est publié sans cela.
+
+## Ce que la page montre aussi
+
+Dans Communication › Page de statut, bloc « Page » :
+
+| Case | Au départ | Montre |
+|---|---|---|
+| Disponibilité globale | cochée | le tableau ci-dessus |
+| Chiffres clés | décochée | composants publics opérationnels, serveurs des panels (hors suspendus), hôtes Proxmox en ligne. Avec un inventaire trop vieux, seul le premier reste |
+| Statistiques techniques | décochée | processeur, mémoire, stockage et réseau des nodes et des VM qui sont des composants publics : maintenant, moyenne et maximum sur 24 heures et 30 jours. Des pourcentages et des débits, sous le nom du composant ; il faut des [mesures](PERFORMANCES.md) |
+
+« Adresse de ton site » met un lien en haut, à côté de ton logo et de ton nom ([DISTRIBUTION.md](DISTRIBUTION.md)).
+Les incidents et maintenances passés remontent à 90 jours, et à 12 mois avec le bouton en bas de page.
+
 ## Annonces, maintenances, incidents
 
 Tout se passe dans Communication › Annonces et incidents, avec le rôle CEO, staff, technicien ou `infra`. Chaque publication est interne ou publique.
@@ -96,7 +125,8 @@ depuis 5 minutes sans incident, puis à la fin, et à chaque incident si « Pré
 - Cairn refuse d'enregistrer un texte public qui contient une adresse IP, le nom d'hôte d'un node ou l'e-mail d'un client.
   Il ne reconnaît pas les noms de personnes : relis-toi.
 
-Derrière un reverse proxy, n'ouvre au public que `/statut`, `/static/` et `/langue/` (le lien Français / English) :
+Derrière un reverse proxy, n'ouvre au public que `/statut`, `/static/`, `/marque/` (ton logo, tes couleurs et tes polices)
+et `/langue/` (le lien Français / English) :
 
 ```nginx
 server {
@@ -104,6 +134,7 @@ server {
     location = / { return 302 /statut; }
     location = /statut { proxy_pass http://127.0.0.1:8080; proxy_set_header Host $host; }
     location /static/  { proxy_pass http://127.0.0.1:8080; }
+    location /marque/  { proxy_pass http://127.0.0.1:8080; }
     location /langue/  { proxy_pass http://127.0.0.1:8080; }
     location / { return 404; }
 }
@@ -118,4 +149,5 @@ La page suit la langue de la console (`-lang`), et chaque visiteur peut changer.
 ## API
 
 Lecture avec le droit `infra` : `GET /api/v1/status-page` et `GET /api/v1/notices` (filtres `kind` et `phase`).
+`availability` y reprend le tableau de disponibilité globale.
 Elles donnent aussi les éléments internes : ne sers pas leur réponse au public telle quelle.

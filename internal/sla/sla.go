@@ -41,7 +41,10 @@ type Commitment struct {
 	Degraded bool `json:"degraded_counts" bson:"degraded_counts"`
 	// Declared counts an incident from the start written in it, even when
 	// Cairn measured something else before it was declared.
-	Declared  bool       `json:"declared_counts" bson:"declared_counts"`
+	Declared bool `json:"declared_counts" bson:"declared_counts"`
+	// Public shows the name, the target and the result of the month on the
+	// status page.
+	Public    bool       `json:"public,omitempty" bson:"public,omitempty"`
 	Since     time.Time  `json:"since" bson:"since"`
 	Until     *time.Time `json:"until,omitempty" bson:"until,omitempty"`
 	CreatedAt time.Time  `json:"created_at" bson:"created_at"`

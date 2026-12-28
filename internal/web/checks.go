@@ -97,6 +97,15 @@ func (s *Server) lookAtChecks(ctx context.Context) {
 		if err := status.Record(c, st, s.checkStates(), s.Now()); err != nil && ctx.Err() == nil {
 			s.Logf("surveillance : mesure non enregistrée : %v", err)
 		}
+		took := map[string]time.Duration{}
+		for id, r := range s.checks().Results() {
+			if r.OK {
+				took[checkTarget+id] = r.Took
+			}
+		}
+		if err := st.AddTimes(c, took, s.Now()); err != nil && ctx.Err() == nil {
+			s.Logf("surveillance : temps de réponse non enregistré : %v", err)
+		}
 	}
 	s.alertChecks(c)
 }

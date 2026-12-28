@@ -27,7 +27,8 @@ func demoStatus(t testing.TB, st *memory.Store, now time.Time, public bool) {
 			t.Fatal(err)
 		}
 	}
-	must(st.SaveStatusPage(ctx, status.Page{Title: "État des services Exemple", Intro: "Suivi de nos services.", Public: public}))
+	must(st.SaveStatusPage(ctx, status.Page{Title: "État des services Exemple", Intro: "Suivi de nos services.", Public: public,
+		Site: "https://www.hebergeur.example/", Figures: true, Machines: true}))
 	for i, c := range []status.Component{
 		{ID: "panel", Name: "Panel de jeux", Group: "Outils", Target: "source:eu", Public: true},
 		{ID: "billing", Name: "Espace client", Group: "Outils", Target: "source:main", Public: true},

@@ -572,6 +572,10 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
 - **D142. Arrivée qui a déjà servi** (28/12/2026) : complète D54. Un vrai essai a mélangé deux mondes : les fichiers que le départ n'a pas restaient, sans que rien ne le dise. Cairn prévient, et peut les retirer si on le demande. Il ne vide pas tout : supprimer seulement ce que le départ n'a pas donne le même résultat, sans renvoyer ce qui est déjà identique. Rien n'est supprimé avant la sauvegarde de l'arrivée, et le retour en arrière remet tout. La présence de fichiers se lit dans la liste du panel, pas dans la taille, qui peut dater d'avant leur arrivée.
 - **D143. Demander un import depuis la page d'une extension** (28/12/2026) : complète D54 et D137. L'extension place le formulaire de Cairn, elle ne le remplit pas et ne le lit pas : la clé d'un autre hébergeur suit le même chemin que dans « Mes demandes ».
   Écartés : un champ secret dans les formulaires d'extension, chiffré puis rendu sous forme de jeton, car il aurait traversé la file que lit le programme de l'extension ; et une adresse remplie d'avance par l'extension, qui pourrait mener la clé chez quelqu'un d'autre.
+- **D144. Disponibilité globale et chiffres sur la page de statut** (28/12/2026) : complète D12, D108 et D128. Le tableau réunit les composants publics, de 24 heures à 12 mois. Le temps non mesuré reste à part, comme dans
+  l'engagement : l'écrire « indisponible » inventerait des pannes, et « disponible » cacherait une surveillance arrêtée ; la page dit depuis quand elle mesure. Le tableau est affiché d'office car il ne fait que
+  résumer ce que les barres montrent déjà. Les chiffres clés, les statistiques techniques et les engagements disent plus sur l'hébergeur : décochés au départ. Les temps de réponse des adresses surveillées ont leur
+  collection (`status_times`), un document par jour avec un total par heure : un par minute en ferait 500 000 par an et par adresse. Écartée : les ajouter à `status_periods`, dont un document couvre un état et non un jour.
 
 Notes techniques sur les adaptateurs :
 
