@@ -80,7 +80,7 @@ func actionResult(e tenant.Entry) *flash {
 		return &flash{Tone: "bad", Text: m(e.Message)}
 	}
 	switch e.Message {
-	case tenant.RestartNotSeen, tenant.RestartStopped, tenant.RestartDown, tenant.BackupUnsure, tenant.RestoreOff, tenant.RestoreNotUp, tenant.RestoreUnsure, tenant.ExportPartly:
+	case tenant.RestartNotSeen, tenant.RestartStopped, tenant.RestartDown, tenant.BackupUnsure, tenant.RestoreNotUp, tenant.RestoreUnsure, tenant.ExportPartly:
 		return &flash{Tone: "warn", Text: m(e.Message)}
 	}
 	return &flash{Tone: "ok", Text: m(e.Message)}
