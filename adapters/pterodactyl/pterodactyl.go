@@ -180,15 +180,17 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 	if err != nil {
 		return nil, fmt.Errorf("servers: %w", err)
 	}
-	unlimited := map[int]int{} // node -> servers without a limit
-	used := map[int]int{}      // node -> allocations held by a server
-	complete := true           // every server came with its allocations
+	unlimited := map[int]int{}   // node -> servers without a limit
+	used := map[int]int{}        // node -> allocations held by a server
+	incomplete := map[int]bool{} // nodes with at least one incomplete server response
 	for _, s := range servers {
-		p.Servers = append(p.Servers, a.toServer(s))
 		if al := s.Relationships.Allocations; al != nil {
 			used[s.Node] += len(al.Data)
+			if s.Allocation != 0 && !slices.ContainsFunc(al.Data, func(d item[allocation]) bool { return d.Attributes.ID == s.Allocation }) {
+				incomplete[s.Node] = true
+			}
 		} else {
-			complete = false
+			incomplete[s.Node] = true
 		}
 		if s.Limits != nil && (s.Limits.Memory == 0 || s.Limits.Disk == 0) {
 			unlimited[s.Node]++
@@ -201,7 +203,7 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 	}
 	allocations, err := httpx.Each(ctx, len(nodes), func(ctx context.Context, i int) (ports, error) {
 		id := nodes[i].ID
-		p, err := a.ports(ctx, id, used[id], complete)
+		p, err := a.ports(ctx, id, used[id], !incomplete[id])
 		if err != nil {
 			return p, fmt.Errorf("node %d allocations: %w", id, err)
 		}
@@ -210,7 +212,9 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 	if err != nil {
 		return nil, err
 	}
+	primary := make(map[int]map[int]allocation)
 	for i, n := range nodes {
+		primary[n.ID] = allocations[i].assigned
 		cn := core.Node{Ref: a.ref(n.ID), Name: n.Name, FQDN: n.FQDN, AllocationsTotal: allocations[i].total, AllocationsUsed: allocations[i].used,
 			Maintenance: n.Maintenance, Resources: n.resources(unlimited[n.ID])}
 		if n.Scheme == "https" {
@@ -218,10 +222,25 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 		}
 		p.Nodes = append(p.Nodes, cn)
 	}
+	for _, s := range servers {
+		if al, ok := primary[s.Node][s.Allocation]; ok {
+			rel := s.Relationships.Allocations
+			switch {
+			case rel == nil:
+				s.Relationships.Allocations = &list[allocation]{Data: []item[allocation]{{Attributes: al}}}
+			case !slices.ContainsFunc(rel.Data, func(d item[allocation]) bool { return d.Attributes.ID == s.Allocation }):
+				s.Relationships.Allocations = &list[allocation]{Data: append([]item[allocation]{{Attributes: al}}, rel.Data...)}
+			}
+		}
+		p.Servers = append(p.Servers, a.toServer(s))
+	}
 	return p, nil
 }
 
-type ports struct{ total, used int }
+type ports struct {
+	total, used int
+	assigned    map[int]allocation // populated when the servers did not give all main allocations
+}
 
 // ports counts the allocations of a node. The first page tells how many
 // there are, and the servers already told which ones they hold: a node
@@ -247,9 +266,15 @@ func (a *Adapter) ports(ctx context.Context, node, used int, complete bool) (por
 	}
 	all, err := fetchAll[allocation](ctx, a, path, nil)
 	out := ports{total: len(all)}
+	if !complete {
+		out.assigned = make(map[int]allocation)
+	}
 	for _, al := range all {
 		if al.Assigned {
 			out.used++
+			if out.assigned != nil {
+				out.assigned[al.ID] = al
+			}
 		}
 	}
 	return out, err
@@ -266,6 +291,12 @@ func (a *Adapter) toServer(s server) core.Server {
 		UUID:      s.UUID,
 		NodeID:    strconv.Itoa(s.Node),
 		Suspended: s.Suspended || (s.Status != nil && *s.Status == "suspended"),
+	}
+	if s.Status != nil {
+		switch *s.Status {
+		case "installing", "install_failed":
+			out.Installation = *s.Status
+		}
 	}
 	if s.ExternalID != nil {
 		out.ExternalID = *s.ExternalID

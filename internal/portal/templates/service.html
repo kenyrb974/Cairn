@@ -6,7 +6,7 @@
     <div><dt>{{t "Échéance"}}</dt><dd>{{if $s.Due.IsZero}}{{t "Aucune"}}{{else}}{{date $s.Due}}{{end}}</dd></div>
     {{with $s.Product}}<div><dt>{{t "Formule"}}</dt><dd>{{.}}</dd></div>{{end}}
     {{with $s.Server}}
-    <div><dt>{{t "Serveur"}}</dt><dd>{{.Name}}{{if .Suspended}} <span class="badge badge-bad">{{t "Suspendu"}}</span>{{end}}</dd></div>
+    <div><dt>{{t "Serveur"}}</dt><dd>{{.Name}}{{if .Suspended}} <span class="badge badge-bad">{{t "Suspendu"}}</span>{{else if eq .Installation "installing"}} <span class="badge">{{t "Installation en cours"}}</span>{{else if eq .Installation "install_failed"}} <span class="badge badge-bad">{{t "Échec de l’installation"}}</span>{{end}}</dd></div>
     {{with .Addresses}}<div><dt>{{t "Adresses"}}</dt><dd>{{range .}}<div class="addr">{{.}}</div>{{end}}</dd></div>{{end}}
     {{end}}
     {{with $s.Hosts}}<div><dt>{{t "Noms de domaine"}}</dt><dd>{{range .}}<div>{{.Name}}</div>{{end}}</dd></div>{{end}}

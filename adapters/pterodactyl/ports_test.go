@@ -25,18 +25,25 @@ func TestPortsOfABigNode(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch {
 				case strings.HasSuffix(r.URL.Path, "/servers"):
-					fmt.Fprintf(w, `{"data":[{"attributes":{"id":5,"node":1,"allocation":1,"relationships":%s}}]}`, c.relationships)
+					fmt.Fprintf(w, `{"data":[{"attributes":{"id":5,"node":1,"allocation":1,"status":"installing","relationships":%s}}]}`, c.relationships)
 				case strings.HasSuffix(r.URL.Path, "/nodes"):
 					fmt.Fprint(w, `{"data":[{"attributes":{"id":1,"name":"n"}}]}`)
 				default:
 					calls.Add(1)
-					fmt.Fprintf(w, `{"data":[{"attributes":{"id":%s,"assigned":true}}],"meta":{"pagination":{"total":%s,"total_pages":3}}}`, r.URL.Query().Get("page"), c.total)
+					fmt.Fprintf(w, `{"data":[{"attributes":{"id":%s,"assigned":true,"ip":"192.168.10.2","port":25565}}],"meta":{"pagination":{"total":%s,"total_pages":3}}}`, r.URL.Query().Get("page"), c.total)
 				}
 			}))
 			defer srv.Close()
 			p, err := newTestAdapter(t, "pterodactyl", srv.URL).Collect(t.Context())
 			if err != nil {
 				t.Fatal(err)
+			}
+			s := p.Servers[0]
+			if s.Installation != "installing" {
+				t.Errorf("installation = %q", s.Installation)
+			}
+			if name == "key without the right" && (len(s.Endpoints) != 1 || s.Endpoints[0].String() != "192.168.10.2:25565") {
+				t.Errorf("expected only the assigned primary allocation, got %v", s.Endpoints)
 			}
 			if n := p.Nodes[0]; n.AllocationsTotal != 3 || n.AllocationsUsed != c.used || int(calls.Load()) != c.calls {
 				t.Errorf("%d of %d ports, %d calls", n.AllocationsUsed, n.AllocationsTotal, calls.Load())
