@@ -5,16 +5,10 @@
 <br />
 
 <p align="center">
-  <a href="./LICENSE">
-    <img src="https://img.shields.io/badge/Licence-Apache%202.0-0d0c14?style=flat-square&labelColor=6d28d9" alt="Licence Apache 2.0" />
-  </a>
-  <img src="https://img.shields.io/badge/Stack-Go%20%2B%20MongoDB-0d0c14?style=flat-square&labelColor=1e1b2e" alt="Go et MongoDB" />
-  <a href="./docs/INSTALL.md">
-    <img src="https://img.shields.io/badge/Deploy-Docker%20%7C%20systemd-0d0c14?style=flat-square&labelColor=1e1b2e" alt="Docker et systemd" />
-  </a>
-  <a href="./README.en.md">
-    <img src="https://img.shields.io/badge/Langue-English%20version-0d0c14?style=flat-square&labelColor=1e1b2e" alt="English README" />
-  </a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/Licence-Apache%202.0-0d0c14?style=flat-square&labelColor=6d28d9" alt="Licence Apache 2.0" /></a>
+  <a href="./go.mod"><img src="https://img.shields.io/badge/Stack-Go%20%2B%20MongoDB-0d0c14?style=flat-square&labelColor=1e1b2e" alt="Go et MongoDB" /></a>
+  <a href="./docs/INSTALL.md"><img src="https://img.shields.io/badge/Deploy-Docker%20%7C%20systemd-0d0c14?style=flat-square&labelColor=1e1b2e" alt="Docker et systemd" /></a>
+  <a href="./README.en.md"><img src="https://img.shields.io/badge/Langue-English%20version-0d0c14?style=flat-square&labelColor=1e1b2e" alt="English README" /></a>
 </p>
 
 <br />
