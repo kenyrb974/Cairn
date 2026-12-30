@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 340" width="1120" height="340" fill="none">
+  <defs>
+    <radialGradient id="archCenterGlow" cx="50%" cy="50%" r="36%">
+      <stop offset="0%" stop-color="#7c3aed" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#07060d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="flowLineL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3f3f46"/>
+      <stop offset="100%" stop-color="#8b5cf6"/>
+    </linearGradient>
+    <linearGradient id="flowLineR" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#c4b5fd"/>
+    </linearGradient>
+    <clipPath id="archClip">
+      <rect width="1120" height="340" rx="12"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#archClip)">
+    <rect width="1120" height="340" fill="#07060d"/>
+    <rect width="1120" height="340" fill="url(#archCenterGlow)"/>
+
+    <!-- Column headers -->
+    <text x="155" y="42" text-anchor="middle" fill="#71717a" font-family="'SF Mono', 'Cascadia Mono', Consolas, monospace" font-size="11.5" letter-spacing="2">SOURCES CONNECTEES</text>
+    <text x="560" y="42" text-anchor="middle" fill="#a78bfa" font-family="'SF Mono', 'Cascadia Mono', Consolas, monospace" font-size="11.5" letter-spacing="2">NOYAU CAIRN</text>
+    <text x="965" y="42" text-anchor="middle" fill="#71717a" font-family="'SF Mono', 'Cascadia Mono', Consolas, monospace" font-size="11.5" letter-spacing="2">SURFACES &amp; SORTIES</text>
+
+    <!-- Connector Lines Left -> Center -->
+    <g stroke="url(#flowLineL)" stroke-width="1.5" fill="none">
+      <path d="M272 104 C338 104, 344 170, 412 170"/>
+      <path d="M272 176 L412 176"/>
+      <path d="M272 248 C338 248, 344 182, 412 182"/>
+    </g>
+
+    <!-- Connector Lines Center -> Right -->
+    <g stroke="url(#flowLineR)" stroke-width="1.5" fill="none">
+      <path d="M708 164 C774 164, 780 96, 848 96"/>
+      <path d="M708 170 C774 170, 780 154, 848 154"/>
+      <path d="M708 176 C774 176, 780 212, 848 212"/>
+      <path d="M708 182 C774 182, 780 270, 848 270"/>
+    </g>
+
+    <!-- Animated Signal Pulses -->
+    <circle r="3" fill="#c4b5fd">
+      <animateMotion dur="3.4s" repeatCount="indefinite" path="M272 104 C338 104, 344 170, 412 170"/>
+    </circle>
+    <circle r="3" fill="#c4b5fd">
+      <animateMotion dur="2.8s" begin="0.8s" repeatCount="indefinite" path="M272 176 L412 176"/>
+    </circle>
+    <circle r="3" fill="#c4b5fd">
+      <animateMotion dur="3.6s" begin="1.4s" repeatCount="indefinite" path="M272 248 C338 248, 344 182, 412 182"/>
+    </circle>
+    <circle r="3" fill="#e9d5ff">
+      <animateMotion dur="3.2s" begin="0.4s" repeatCount="indefinite" path="M708 164 C774 164, 780 96, 848 96"/>
+    </circle>
+    <circle r="3" fill="#e9d5ff">
+      <animateMotion dur="3.0s" begin="1.2s" repeatCount="indefinite" path="M708 176 C774 176, 780 212, 848 212"/>
+    </circle>
+
+    <!-- Left Nodes -->
+    <g transform="translate(38, 74)">
+      <rect width="234" height="60" rx="8" fill="#100e1a" stroke="#262138" stroke-width="1"/>
+      <text x="18" y="26" fill="#f5f3ff" font-family="'SF Pro Display', 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600">Facturation</text>
+      <text x="18" y="45" fill="#9894ad" font-family="'SF Mono', Consolas, monospace" font-size="11.5">ClientXCMS · WHMCS</text>
+    </g>
+
+    <g transform="translate(38, 146)">
+      <rect width="234" height="60" rx="8" fill="#100e1a" stroke="#262138" stroke-width="1"/>
+      <text x="18" y="26" fill="#f5f3ff" font-family="'SF Pro Display', 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600">Panels serveurs</text>
+      <text x="18" y="45" fill="#9894ad" font-family="'SF Mono', Consolas, monospace" font-size="11.5">Pterodactyl · Pelican</text>
+    </g>
+
+    <g transform="translate(38, 218)">
+      <rect width="234" height="60" rx="8" fill="#100e1a" stroke="#262138" stroke-width="1"/>
+      <text x="18" y="26" fill="#f5f3ff" font-family="'SF Pro Display', 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600">Infrastructure</text>
+      <text x="18" y="45" fill="#9894ad" font-family="'SF Mono', Consolas, monospace" font-size="11.5">Proxmox · Cloudflare</text>
+    </g>
+
+    <!-- Center Core -->
+    <g transform="translate(412, 86)">
+      <rect width="296" height="180" rx="12" fill="#0f0b1c" stroke="#7c3aed" stroke-width="1.5"/>
+      <rect x="22" y="22" width="16" height="4" rx="2" fill="#a855f7"/>
+      <text x="22" y="54" fill="#f5f3ff" font-family="'SF Pro Display', 'Segoe UI', Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="-0.6">Cairn Engine</text>
+      <text x="22" y="76" fill="#c4b5fd" font-family="'SF Mono', Consolas, monospace" font-size="11.5">Go · MongoDB · JSON-RPC 2.0</text>
+      <line x1="22" y1="92" x2="274" y2="92" stroke="#241c3d" stroke-width="1"/>
+      <text x="22" y="114" fill="#a1a1aa" font-family="'SF Pro Display', 'Segoe UI', Arial, sans-serif" font-size="12.5">• Inventaire &amp; détection d’écarts</text>
+      <text x="22" y="136" fill="#a1a1aa" font-family="'SF Pro Display', 'Segoe UI', Arial, sans-serif" font-size="12.5">• Actions auditées &amp; sauvegardes</text>
+      <text x="22" y="158" fill="#a1a1aa" font-family="'SF Pro Display', 'Segoe UI', Arial, sans-serif" font-size="12.5">• Comptabilité &amp; suivi URSSAF / CFE</text>
+    </g>
+
+    <!-- Right Nodes -->
+    <g transform="translate(848, 72)">
+      <rect width="234" height="48" rx="8" fill="#100e1a" stroke="#262138" stroke-width="1"/>
+      <text x="16" y="22" fill="#f5f3ff" font-family="'SF Mono', Consolas, monospace" font-size="12.5" font-weight="600">cairn web</text>
+      <text x="16" y="38" fill="#9894ad" font-family="'SF Pro Display', 'Segoe UI', Arial, sans-serif" font-size="11.5">Console d’administration</text>
+    </g>
+
+    <g transform="translate(848, 130)">
+      <rect width="234" height="48" rx="8" fill="#100e1a" stroke="#262138" stroke-width="1"/>
+      <text x="16" y="22" fill="#f5f3ff" font-family="'SF Mono', Consolas, monospace" font-size="12.5" font-weight="600">cairn portal</text>
+      <text x="16" y="38" fill="#9894ad" font-family="'SF Pro Display', 'Segoe UI', Arial, sans-serif" font-size="11.5">Espace client isolé</text>
+    </g>
+
+    <g transform="translate(848, 188)">
+      <rect width="234" height="48" rx="8" fill="#100e1a" stroke="#262138" stroke-width="1"/>
+      <text x="16" y="22" fill="#f5f3ff" font-family="'SF Mono', Consolas, monospace" font-size="12.5" font-weight="600">/api/v1 &amp; SDK Go</text>
+      <text x="16" y="38" fill="#9894ad" font-family="'SF Pro Display', 'Segoe UI', Arial, sans-serif" font-size="11.5">API REST + extensions stdio</text>
+    </g>
+
+    <g transform="translate(848, 246)">
+      <rect width="234" height="48" rx="8" fill="#100e1a" stroke="#262138" stroke-width="1"/>
+      <text x="16" y="22" fill="#f5f3ff" font-family="'SF Mono', Consolas, monospace" font-size="12.5" font-weight="600">Statut &amp; Alertes</text>
+      <text x="16" y="38" fill="#9894ad" font-family="'SF Pro Display', 'Segoe UI', Arial, sans-serif" font-size="11.5">90j · Discord · Telegram · Email</text>
+    </g>
+
+    <rect x="0.5" y="0.5" width="1119" height="339" rx="11.5" stroke="#221f33" stroke-width="1"/>
+  </g>
+</svg>
