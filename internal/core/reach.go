@@ -10,9 +10,9 @@ import (
 	"github.com/kenyrb974/cairn/internal/httpx"
 )
 
-// unreachable tells an outage of a source (no answer, server error) from a
+// Unreachable tells an outage of a source (no answer, server error) from a
 // refusal (token, rights, unexpected data), which says nothing about it.
-func unreachable(err error) bool {
+func Unreachable(err error) bool {
 	var refused *httpx.StatusError
 	if errors.As(err, &refused) {
 		return refused.Code >= 500

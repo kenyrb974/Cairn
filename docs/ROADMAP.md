@@ -47,6 +47,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 11 ter | F3. Isolation de la base | Compte MongoDB qui ne change ni l'historique ni le livre, contrôle des droits au démarrage ([MONGODB.md](MONGODB.md)) | MongoDB refuse la modification ; sauvegarde, essai et restauration marchent | Testé |
 | 11 quater | F3. Mise à jour assistée | Sauvegarde, remplacement, vérification et retour arrière avec systemd ([MISE-A-JOUR.md](MISE-A-JOUR.md)) | Une version en panne est remplacée seule par l'ancienne, base transformée comprise | Testé |
 | 11 quinquies | F3. État de Cairn | Page et API : base, lectures, tâches, alertes, sauvegarde, disque, extensions ([INSTALL.md](INSTALL.md)) ; niveau d'essai de chaque connecteur ([CONNECTEURS.md](CONNECTEURS.md)) | Une alerte qui ne part plus se voit ailleurs que dans le journal | Testé |
+| 11 sexies | F3. Système en panne | Dernières données connues gardées et datées, réponses vides ou inattendues mises en doute, MongoDB coupé ou bloqué puis revenu ([CONNECTEURS.md](CONNECTEURS.md#quand-un-système-va-mal)) | Rien ne disparaît de la console, rien n'est décidé sur une donnée ancienne | Testé, essayé avec un vrai Pterodactyl et un vrai FOSSBilling jetables derrière un relais qui simule les pannes |
 
 SBOM, signature et licences des dépendances : publiés avec la v0.1.0. La vérification par `gh attestation verify` n'a pas encore été essayée.
 

@@ -75,7 +75,7 @@ func (s *Server) place(ctx context.Context, inv *core.Inventory, ref string) (co
 	}
 	i := slices.IndexFunc(inv.Servers, func(x core.Server) bool { return x.Ref.String() == ref })
 	if i < 0 {
-		return nil, errors.New("ce serveur n'est plus dans l'inventaire")
+		return nil, errors.New(missingText(inv, ref))
 	}
 	srv := inv.Servers[i]
 	m, ok := s.mover(srv.Ref)
@@ -215,7 +215,7 @@ func (s *Server) target(ctx context.Context, inv *core.Inventory, t store.Transf
 	}
 	i := slices.IndexFunc(inv.Servers, func(x core.Server) bool { return x.Ref.String() == t.From })
 	if i < 0 {
-		return nil, errors.New("ce serveur n'est plus dans l'inventaire")
+		return nil, errors.New(missingText(inv, t.From))
 	}
 	b, ok := s.builder(inv.Servers[i].Ref) // both are on the same panel
 	if !ok {
@@ -760,7 +760,7 @@ func (s *Server) transferForm(ctx context.Context, inv *core.Inventory, from, to
 	}
 	switch {
 	case d.FromName == "" || d.ToName == "":
-		d.Problem = "Ce serveur n'est plus dans l'inventaire."
+		d.Problem = missingText(inv, from, to)
 		return d
 	case from == to:
 		d.Problem = "Choisis deux serveurs différents."

@@ -74,6 +74,8 @@ type session struct {
 	exts store.ExtensionStore
 	// checks say which backups were read whole, nil until attach.
 	checks store.BackupCheckStore
+	// saved holds the previous readings, nil until attach.
+	saved store.Store
 	// books are the invoices given by extensions. Nil out of cairn web, the
 	// only one that runs them.
 	books func() []finance.PaymentSource
@@ -131,6 +133,7 @@ func (s *session) attach(ctx context.Context, st store.Store, env Env, files set
 	}
 	box := &secret.Box{Env: env.Getenv(secret.KeyEnv), Path: s.cfg.KeyFile}
 	s.checks, _ = st.(store.BackupCheckStore)
+	s.saved = st
 	if ns, ok := st.(store.NetworkStore); ok {
 		s.linker = &cflink.Linker{Store: ns, Box: box}
 		for _, src := range s.cfg.Sources {
@@ -237,6 +240,13 @@ func (s *session) collect(ctx context.Context) *core.Inventory {
 		list = append(slices.Clone(list), extension.Sources(ctx, s.exts)...)
 	}
 	inv := core.Collect(ctx, list, src.mapping, time.Now)
+	if s.saved != nil {
+		if prev, err := s.saved.LatestInventory(ctx); err == nil {
+			core.Keep(inv, prev, src.mapping)
+		} else if !errors.Is(err, store.ErrNotFound) {
+			log.Printf("lecture précédente illisible : %v", err)
+		}
+	}
 	if s.checks != nil {
 		if checks, err := s.checks.BackupChecks(ctx); err != nil {
 			log.Printf("vérifications des sauvegardes illisibles : %v", err)

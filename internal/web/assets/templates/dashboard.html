@@ -104,7 +104,7 @@
       {{range $d.Severity}}<a class="chip chip-{{sevTone .Severity}}" href="/anomalies?severity={{.Severity}}">{{sev .Severity}} <strong>{{.Count}}</strong></a>{{end}}
     </div>
   </header>
-  {{template "findings" $d.Findings}}
+  {{if or $d.Findings (not $.Snapshot.Errors)}}{{template "findings" $d.Findings}}{{else}}<div class="empty">{{icon "alert"}}<p>Aucune anomalie dans ce qui a pu être lu.</p></div>{{end}}
   {{if $d.Findings}}<footer class="card-foot"><a href="/anomalies">Toutes les anomalies {{icon "arrow"}}</a></footer>{{end}}
 </section>
 {{end}}

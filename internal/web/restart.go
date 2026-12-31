@@ -48,6 +48,9 @@ func restartErrorFR(err error) string {
 	case errors.As(err, &se) && se.Code == http.StatusConflict:
 		return "Le panel refuse pour l'instant : serveur suspendu, en installation, en transfert ou en restauration, ou node en maintenance."
 	}
+	if core.Unreachable(err) {
+		return "Le système de ce serveur ne répond pas : attends qu'il soit revenu, puis recommence."
+	}
 	return actionErrorFR(err)
 }
 
@@ -116,7 +119,9 @@ func (s *Server) restartPlan(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, proposalsPath, http.StatusSeeOther)
 		return
 	}
-	p, err := s.planRestart(ctx, ref)
+	pctx, stop := context.WithTimeout(ctx, readTimeout)
+	defer stop()
+	p, err := s.planRestart(pctx, ref)
 	if err != nil {
 		d.Problem, d.NoKey, status = restartErrorFR(err), errors.Is(err, core.ErrNoPower), http.StatusConflict
 	}

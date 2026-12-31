@@ -38,10 +38,14 @@ func (ix *index) link(perm, url string) string {
 	return url
 }
 
+// newIndex shows what the sources in error said before, but only looks for
+// anomalies in what was read.
 func newIndex(inv *core.Inventory) *index {
+	report := drift.Analyze(inv)
+	inv = inv.Known()
 	ix := &index{
 		inv:       inv,
-		drift:     drift.Analyze(inv),
+		drift:     report,
 		kinds:     map[string]core.Kind{},
 		customers: map[string]core.Customer{},
 		byEmail:   map[string][]core.Customer{},

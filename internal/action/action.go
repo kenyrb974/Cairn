@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -54,8 +55,11 @@ type Plan struct {
 type Resolver func(instance string) (any, bool)
 
 var (
-	ErrNoService   = errors.New("service not found in the inventory")
-	ErrNoSafeLink  = errors.New("no safe link between this service and a server")
+	ErrNoService  = errors.New("service not found in the inventory")
+	ErrNoSafeLink = errors.New("no safe link between this service and a server")
+	// ErrSilent: the source of the service, or of its server, did not answer
+	// the last reading.
+	ErrSilent      = errors.New("the source did not answer the last reading")
 	ErrNotCapable  = errors.New("adapter does not support actions")
 	ErrNotRequired = errors.New("nothing to do")
 	ErrAborted     = errors.New("aborted: confirmation did not match")
@@ -76,6 +80,9 @@ func NewPlan(inv *core.Inventory, op Op, serviceRef string, resolve Resolver) (*
 		}
 	}
 	if svc == nil {
+		if slices.ContainsFunc(inv.Known().Services, func(s core.Service) bool { return s.Ref.String() == serviceRef }) {
+			return nil, fmt.Errorf("%w: %s", ErrSilent, serviceRef)
+		}
 		return nil, fmt.Errorf("%w: %s", ErrNoService, serviceRef)
 	}
 	var link *core.Link
@@ -85,6 +92,9 @@ func NewPlan(inv *core.Inventory, op Op, serviceRef string, resolve Resolver) (*
 		}
 	}
 	if link == nil || !link.Safe() {
+		if slices.ContainsFunc(inv.Known().Links, func(l core.Link) bool { return l.Service == svc.Ref && l.Safe() }) {
+			return nil, fmt.Errorf("%w: %s", ErrSilent, serviceRef)
+		}
 		return nil, fmt.Errorf("%w: %s", ErrNoSafeLink, serviceRef)
 	}
 	var srv *core.Server

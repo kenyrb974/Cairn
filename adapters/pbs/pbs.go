@@ -81,6 +81,9 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 		if err := a.http.GetJSON(ctx, a.base+"/admin/datastore", &resp); err != nil {
 			return nil, fmt.Errorf("datastores: %w", err)
 		}
+		if err := httpx.Listed(resp.Data); err != nil {
+			return nil, fmt.Errorf("datastores: %w", err)
+		}
 		stores = stores[:0]
 		for _, d := range resp.Data {
 			stores = append(stores, d.Store)
@@ -128,6 +131,9 @@ func (a *Adapter) snapshots(ctx context.Context, p *core.Partial, store, ns stri
 		if errors.As(err, &se) && se.Code == 403 {
 			return fmt.Errorf("datastore %s: HTTP 403, the token needs DatastoreAudit on /datastore/%s", store, store)
 		}
+		return fmt.Errorf("datastore %s: %w", store, err)
+	}
+	if err := httpx.Listed(resp.Data); err != nil {
 		return fmt.Errorf("datastore %s: %w", store, err)
 	}
 	loc := store

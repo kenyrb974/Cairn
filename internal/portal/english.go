@@ -27,7 +27,7 @@ var english = map[string]string{
 	"Nous contacter":           "Contact us",
 	"Retour à l'accueil":       "Back to the start",
 	"Vos services ne sont pas lisibles pour le moment. Ils ne sont pas supprimés pour autant : réessayez plus tard, ou contactez-nous si cela dure.": "Your services cannot be read right now. That does not mean they were deleted: try again later, or contact us if it lasts.",
-	"Un de nos systèmes n'a pas répondu à la dernière lecture : des informations peuvent manquer.":                                                   "One of our systems did not answer the last reading: some information may be missing.",
+	"Un de nos systèmes n'a pas répondu à la dernière lecture : des informations peuvent manquer ou dater de la lecture d'avant.":                    "One of our systems did not answer the last reading: some information may be missing, or come from the reading before.",
 
 	// security
 	"Sécurité": "Security",

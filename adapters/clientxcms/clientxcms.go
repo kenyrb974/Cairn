@@ -160,6 +160,9 @@ func (a *Adapter) allCustomers(ctx context.Context) ([]customer, bool, error) {
 	return a.customers.Get(ctx, func(ctx context.Context) (int, error) {
 		var pg page[customer]
 		err := a.http.GetJSON(ctx, a.baseURL+path+"?per_page=1&page=1", &pg)
+		if err == nil {
+			err = httpx.Listed(pg.Data)
+		}
 		return pg.Meta.Total, err
 	}, func(ctx context.Context) ([]customer, error) { return fetchAll[customer](ctx, a, path, nil) })
 }
@@ -242,6 +245,9 @@ func fetchAll[T any](ctx context.Context, a *Adapter, path string, q url.Values)
 		q.Set("page", strconv.Itoa(n))
 		var pg page[T]
 		err := a.http.GetJSON(ctx, a.baseURL+path+"?"+q.Encode(), &pg)
+		if err == nil {
+			err = httpx.Listed(pg.Data)
+		}
 		return pg.Data, pg.lastPage(), err
 	})
 	if errors.Is(err, httpx.ErrTooManyPages) {

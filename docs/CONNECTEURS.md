@@ -67,7 +67,11 @@ Proxmox utilise souvent un certificat auto-signé : copie `/etc/pve/pve-root-ca.
 
 ## Quand un système va mal
 
-- Une source en panne n'arrête pas les autres. Ses données manquent jusqu'à la lecture suivante réussie, et chaque page le dit en haut.
+- Une source en panne n'arrête pas les autres. La console et l'espace client gardent ce qu'elle disait à sa dernière réponse, 30 jours au plus,
+  et chaque page le dit en haut avec la date. Ces données ne servent qu'à l'affichage : ni anomalie, ni alerte, ni suspension n'en est tirée,
+  et une suspension ou une copie est refusée tant que la source se tait. Un redémarrage interroge le panel au moment où tu le demandes.
+- Une source qui donnait au moins 5 éléments et n'en donne soudain plus aucun est tenue pour une source en erreur pendant 24 h : c'est plus souvent une clé, un proxy
+  ou une adresse à revoir qu'un parc vidé. Une réponse qui n'est pas la liste demandée est toujours une erreur.
 - Trop de demandes : si le système répond 429 avec un délai d'une minute au plus, Cairn attend ce délai, puis relit. Une écriture n'est jamais refaite toute seule.
 - Lecture de routine allégée là où c'est sans risque : voir [CHARGE.md](CHARGE.md#ce-qui-est-relu-à-chaque-passage).
 - L'état de chaque lecture est dans **Réglages › État et sauvegarde › État de Cairn**.

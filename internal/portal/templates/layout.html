@@ -44,7 +44,7 @@
     {{if not .View}}
     <div class="banner banner-warn">{{icon "alert"}}<div>{{t "Vos services ne sont pas lisibles pour le moment. Ils ne sont pas supprimés pour autant : réessayez plus tard, ou contactez-nous si cela dure."}}</div></div>
     {{else if .View.Partial}}
-    <div class="banner banner-warn">{{icon "alert"}}<div>{{t "Un de nos systèmes n'a pas répondu à la dernière lecture : des informations peuvent manquer."}}</div></div>
+    <div class="banner banner-warn">{{icon "alert"}}<div>{{t "Un de nos systèmes n'a pas répondu à la dernière lecture : des informations peuvent manquer ou dater de la lecture d'avant."}}</div></div>
     {{end}}
     {{with .Flash}}
     <div class="banner banner-{{.Tone}}" role="status">{{if eq .Tone "ok"}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}<div>{{say .Text}}{{with .Secret}}<code class="secret">{{.}}</code>{{end}}</div></div>

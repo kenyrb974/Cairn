@@ -67,7 +67,9 @@ func (ix *Index) UnmarshalJSON(b []byte) error {
 // NewIndex prepares an inventory. manual are the hostnames attached to a
 // service by hand (hostname -> SourceRef string), panels the addresses
 // customers reach the panels at.
+// The sources in error are there as they were (core.Kept), marked Partial.
 func NewIndex(inv *core.Inventory, manual map[string]string, panels []Panel) *Index {
+	inv = inv.Known()
 	src := newSource(inv, manual)
 	for _, p := range panels {
 		src.panels[p.Source] = p.URL

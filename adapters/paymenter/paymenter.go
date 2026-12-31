@@ -140,6 +140,9 @@ func (a *Adapter) list(ctx context.Context, path string, q url.Values, size, lim
 		if err := a.http.GetJSON(ctx, a.url(path, q), &p); err != nil {
 			return false, err
 		}
+		if err := httpx.Listed(p.Data); err != nil {
+			return false, err
+		}
 		if err := each(p); err != nil {
 			return false, err
 		}

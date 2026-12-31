@@ -64,6 +64,9 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 	if err := a.http.GetJSON(ctx, a.baseURL+"/api2/json/cluster/resources", &resp); err != nil {
 		return nil, fmt.Errorf("cluster resources: %w", err)
 	}
+	if err := httpx.Listed(resp.Data); err != nil {
+		return nil, fmt.Errorf("cluster resources: %w", err)
+	}
 	p := &core.Partial{}
 	for _, r := range resp.Data {
 		switch r.Type {

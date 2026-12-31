@@ -431,6 +431,7 @@ func (ses *session) inventoryList(ctx context.Context, p protocol.InventoryListP
 	if err != nil {
 		return nil, ses.unavailable(err)
 	}
+	inv = inv.Known()
 	var items any
 	total := 0
 	switch p.Kind {
@@ -537,7 +538,11 @@ func sourcesOf(inv *core.Inventory) []protocol.Source {
 	}
 	out := []protocol.Source{}
 	for _, s := range inv.Sources {
-		out = append(out, protocol.Source{Name: s.Name, Type: s.System, Kind: string(s.Kind), OK: s.OK, Error: errs[s.Name]})
+		x := protocol.Source{Name: s.Name, Type: s.System, Kind: string(s.Kind), OK: s.OK, Error: errs[s.Name]}
+		if !s.KeptAt.IsZero() {
+			x.KeptAt = &s.KeptAt
+		}
+		out = append(out, x)
 	}
 	return out
 }

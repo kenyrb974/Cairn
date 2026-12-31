@@ -318,6 +318,9 @@ func fetchAll[T any](ctx context.Context, a *Adapter, path string, q url.Values)
 		if err := a.http.GetJSON(ctx, a.baseURL+path+"?"+q.Encode(), &l); err != nil {
 			return nil, 0, err
 		}
+		if err := httpx.Listed(l.Data); err != nil {
+			return nil, 0, err
+		}
 		items := make([]T, len(l.Data))
 		for i, d := range l.Data {
 			items[i] = d.Attributes
