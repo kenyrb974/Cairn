@@ -329,6 +329,14 @@ func (s *Store) SavePortalSettings(ctx context.Context, v tenant.Settings) error
 	return s.PublishPortal(ctx)
 }
 
+// identityFilter finds an account by its external sign-in. Its index is
+// partial: without the last condition, which adds nothing to the result,
+// MongoDB does not see that it may use it, and reads every account.
+func identityFilter(provider, subject string) bson.D {
+	return bson.D{{Key: "identities", Value: by("$elemMatch", bson.D{{Key: "provider", Value: provider}, {Key: "subject", Value: subject}})},
+		{Key: "identities.subject", Value: subject}}
+}
+
 func (s *Store) accounts() *mongo.Collection { return s.db.Collection("portal_accounts") }
 
 func (s *Store) CreateClient(ctx context.Context, a tenant.Account) error {
@@ -351,7 +359,7 @@ func (s *Store) ClientByEmail(ctx context.Context, email string) (tenant.Account
 }
 
 func (s *Store) ClientByIdentity(ctx context.Context, provider, subject string) (tenant.Account, error) {
-	return one[tenant.Account](ctx, s.accounts(), by("identities", by("$elemMatch", bson.D{{Key: "provider", Value: provider}, {Key: "subject", Value: subject}})))
+	return one[tenant.Account](ctx, s.accounts(), identityFilter(provider, subject))
 }
 
 func (s *Store) SetClientPassword(ctx context.Context, id, hash string) error {

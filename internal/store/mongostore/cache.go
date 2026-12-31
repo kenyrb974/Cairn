@@ -34,6 +34,10 @@ type ledgerCache struct {
 	entries []finance.Entry // ordered by seq
 }
 
+// newestFirst has its own index. The one that expires old inventories holds
+// the date only: with it, MongoDB would read them all and sort them.
+var newestFirst = bson.D{{Key: "collected_at", Value: -1}, {Key: "_id", Value: -1}}
+
 func (s *Store) latestInventory(ctx context.Context) (*core.Inventory, error) {
 	c := &s.inventory
 	c.mu.Lock()
@@ -41,7 +45,7 @@ func (s *Store) latestInventory(ctx context.Context) (*core.Inventory, error) {
 	if err := ctx.Err(); err != nil { // gave up while waiting
 		return nil, err
 	}
-	last := options.FindOne().SetSort(bson.D{{Key: "collected_at", Value: -1}, {Key: "_id", Value: -1}})
+	last := options.FindOne().SetSort(newestFirst)
 	var head struct {
 		ID bson.ObjectID `bson:"_id"`
 	}

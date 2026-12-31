@@ -33,6 +33,20 @@ Mesuré avec 10 000 services, 5 000 clients et 100 nodes de 500 ports, chaque sy
 
 Le bouton d'actualisation, les commandes et les actions lisent toujours tout.
 
+## Ce que chaque page demande à MongoDB
+
+Chaque page demande quel est le dernier inventaire. Sans index adapté, MongoDB lisait tous les inventaires gardés pour les trier, et cela empirait avec l'âge de l'installation.
+Mesuré avec 2 880 inventaires de 400 Ko (30 jours, un par quart d'heure, 1,15 Go), base déjà en mémoire :
+
+| Trouver le dernier inventaire | Documents lus | Durée |
+| --- | --- | --- |
+| Avant | 2 880 | 135 à 200 ms |
+| Maintenant | 0 (tout est dans l'index) | 1 à 2 ms |
+
+L'index est créé au démarrage. La connexion d'un client par un fournisseur externe utilise aussi le sien, au lieu de lire tous les comptes.
+Un test demande à MongoDB son plan pour ces deux recherches. Pour chercher les autres, les plans de 212 pages de la console et de tous les tests de la base ont été relus :
+il ne reste que des listes courtes lues en entier (équipe, réglages, annonces, factures à payer).
+
 ## Refaire la mesure
 
 Sur une base jetable seulement :
