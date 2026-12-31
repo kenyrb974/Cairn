@@ -592,6 +592,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   une proposition dit toujours le fait qui la motive. Écartés : une liste de propositions refusées à garder en base (une automatisation en pause suffit), et proposer ce que les alertes de Cairn disent déjà.
 - **D150. Réglages sans effet** (31/12/2026) : la page Configuration compare les réglages entre eux et avec la dernière lecture : clé refusée, panel sans clé client, alerte que personne n'écoute, administrateur sans double authentification,
   automatisation qui écrit sur une alerte supprimée. Ce qui n'a jamais été réglé reste dans « Où en est Cairn », et les défauts des machines et des services restent des anomalies (`Dxx`). Chaque ligne a un lien pour corriger, sans correction automatique.
+- **D151. Actions proposées par l'IA** (31/12/2026) : Cairn prépare la liste des actions permises au compte, sur les objets de la demande, et le modèle répond par une clé (`action-1`). Une clé inconnue est ignorée : un texte malveillant dans un journal ne peut donc
+  viser ni un autre serveur, ni une autre action. Le lien mène à la page de confirmation existante, avec ses droits et son historique. Écartés : laisser le modèle appeler des outils, créer une demande à approuver sans clic, et proposer une suspension (elle dépend de la facturation).
 
 Notes techniques sur les adaptateurs :
 

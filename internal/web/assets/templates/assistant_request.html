@@ -69,6 +69,11 @@
   {{with $d.Leak}}<div class="banner banner-bad inline">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
   <label class="field"><span class="field-label">Corrige-le, puis copie-le où tu veux : Cairn ne le publie pas</span><textarea rows="5">{{print .}}</textarea></label>
 </section>{{end}}{{end}}
+{{if $d.Picked}}<section class="card">
+  <header class="card-head"><h2>Actions proposées</h2><span class="muted small">Rien n'est lancé</span></header>
+  <ul class="list">{{range $d.Picked}}<li><span class="list-main wrap"><strong>{{.Label}}</strong> « {{print .Name}} »{{with .Why}}<span class="sub">{{print .}}</span>{{end}}</span><a class="btn btn-ghost btn-sm" href="{{.URL}}">{{icon "arrow"}}Préparer…</a></li>{{end}}</ul>
+  <p class="hint">{{icon "shield"}}Chaque lien ouvre la page habituelle : c'est toi qui vérifies et qui confirmes.</p>
+</section>{{end}}
 {{if $a.Causes}}<section class="card">
   <header class="card-head"><h2>Causes possibles</h2><span class="muted small">La plus probable d'abord, selon le modèle</span></header>
   <ol class="causes">{{range $a.Causes}}

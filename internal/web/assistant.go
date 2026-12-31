@@ -69,6 +69,7 @@ type explain struct {
 
 	ask    assistant.Ask // not masked; forgotten once sent
 	known  []mask.Known
+	offers []offer  // what the model may pick, not masked
 	extra  []string // words the person added
 	Mask   *mask.Mask
 	Prompt assistant.Prompt // exactly what is sent
@@ -540,6 +541,12 @@ func (s *Server) assistantPrepare(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		e.Title, e.ask.Context = title, facts
+		books, err := s.runbooksFor(r, ix.codesOf([]string{ref}), d.Question)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		e.offers = s.offersFor(ix, []string{ref}, books)
 	}
 	if e.Title == "" {
 		first, _, _ := strings.Cut(strings.TrimSpace(d.Question+"\n"+d.Log), "\n")
@@ -559,6 +566,9 @@ func (e *explain) build() {
 		m.Add(mask.Known{Kind: mask.KindExtra, Value: w})
 	}
 	a := assistant.Ask{Question: m.Text(e.ask.Question), English: e.ask.English, Reply: e.ask.Reply, Review: e.ask.Review}
+	for _, o := range e.offers {
+		a.Actions = append(a.Actions, o.Key+" : "+o.Label+" « "+m.Text(o.Name)+" »")
+	}
 	for _, f := range e.ask.Context {
 		a.Context = append(a.Context, "- "+m.Text(f))
 	}
@@ -577,6 +587,7 @@ type explainData struct {
 	Extra    string
 	Size     int
 	TookText string
+	Picked   []pickedOffer
 	Leak     string // why the text for customers cannot be published as it is
 }
 
@@ -606,6 +617,7 @@ func (s *Server) assistantShow(w http.ResponseWriter, r *http.Request) {
 		d.Counts = append(d.Counts, countLine{maskLabels[c.Kind], c.N})
 	}
 	s.explains.mu.Unlock()
+	d.Picked = d.picked()
 	d.Provider, d.Self = providerName(d.Config), onThisMachine(d.Config)
 	cfg := s.assistantConfig()
 	d.Changed = cfg == nil || !cfg.Same(d.Config)
