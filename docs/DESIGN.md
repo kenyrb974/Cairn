@@ -354,9 +354,6 @@ testdata/             fixtures des tests de contrat
 docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORTAL.md, EXTENSIONS.md...
 ```
 
-- **D162. Le livre reste en euros, la facturation est relue avant de suspendre** (31/12/2026) : une facture dans une autre monnaie n'est ni convertie, ni inscrite, l'import la compte à part : un taux deviné fausserait un livre qu'on ne peut plus modifier.
-  La suspension automatique relit le service juste avant d'agir et laisse celui qui n'est plus en retard : l'inventaire peut avoir plusieurs heures.
-
 ## 11. Décisions d'architecture
 
 - **D1. Interface** : CLI (`cairn`), console web (`cairn web`, paquet `internal/web`, rendu côté serveur `html/template`, un seul script, `static/suggest.js`, pour les suggestions de recherche des comptes connectés, CSP `default-src 'none'`, écoute locale par défaut, TLS et compte requis pour écouter sur le réseau) et API JSON sous `/api/v1` (jetons avec empreinte SHA-256 en base, limite de débit, OpenAPI généré depuis la table des routes). Comptes (`cairn user`, PBKDF2-SHA256 600 000 itérations, désactivés jamais supprimés) avec rôles `billing`, `infra`, `network`, `admin` ; console découpée en espaces `/facturation`, `/infra`, `/reseau`, `/systeme`. Sessions en mémoire (cookie HttpOnly SameSite=Strict, 2 h d'inactivité, 12 h max), formulaires avec jeton CSRF et contrôle d'origine. Double authentification TOTP facultative par compte (RFC 6238, SHA-1, 6 chiffres, 30 s, ±1 pas ; QR code dessiné par `internal/qr`, sans dépendance ; dix codes de secours gardés en empreinte SHA-256 ; dernier pas accepté gardé en base pour refuser le rejeu ; `-require-2fa` pour l'imposer). Le secret TOTP est stocké en clair dans MongoDB, protégé comme la base elle-même. Actions confirmées et journalisées, une seule action sur les sources à la fois. Sans compte, la console reste en lecture seule et locale. Rien n'est écrit chez Cloudflare.
@@ -624,6 +621,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   `core.Keep` range ce que la source disait avant dans `Inventory.Kept`, à côté de l'inventaire, et `Known()` réunit les deux pour l'affichage.
   L'inventaire lui-même ne contient que ce qui vient d'être lu : écarts, alertes, impayés, automatisations et actions n'ont pas changé.
   Écarté : remettre ces données dans les listes avec une marque, car chaque règle aurait dû penser à les écarter.
+- **D162. Le livre reste en euros, la facturation est relue avant de suspendre** (31/12/2026) : une facture dans une autre monnaie n'est ni convertie, ni inscrite, l'import la compte à part : un taux deviné fausserait un livre qu'on ne peut plus modifier.
+  La suspension automatique relit le service juste avant d'agir et laisse celui qui n'est plus en retard : l'inventaire peut avoir plusieurs heures.
 
 Notes techniques sur les adaptateurs :
 
