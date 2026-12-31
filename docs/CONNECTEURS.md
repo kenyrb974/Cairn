@@ -15,7 +15,7 @@ Tous lisent ; seules les colonnes « Agit » et « Mesure » changent.
 | Paymenter (`paymenter`) | clients, services, tickets | suspend, réactive, avec l'action directe sur le panel | — | Essayé | 1.6.3. Pas de factures : [pourquoi](FINANCE.md#paymenter) |
 | FOSSBilling (`fossbilling`) | clients, services, factures, tickets | suspend, réactive, avec l'action directe sur le panel | — | Essayé | 0.8.9. Ce qui compte comme recette : [FINANCE.md](FINANCE.md#fossbilling) |
 | Pterodactyl (`pterodactyl`) | serveurs, nodes, ports, sauvegardes | suspend, redémarre, transfère, sauvegarde | oui, avec une clé client | Essayé | Panel 1.15.3, Wings 1.13.6 |
-| Pelican (`pelican`) | comme Pterodactyl | comme Pterodactyl | comme Pterodactyl | Essayé | Panel 1.0.1, Wings 1.0.0. L'espace client et l'import depuis un autre hébergeur : simulés |
+| Pelican (`pelican`) | comme Pterodactyl | comme Pterodactyl | comme Pterodactyl | Essayé | Panel 1.0.1, Wings 1.0.0 |
 | Proxmox VE (`proxmox`) | hôtes, VM, conteneurs, disques | redémarre un VPS relié | oui | Simulé | |
 | Sauvegardes du panel (`pterodactyl-backups`, `pelican-backups`) | sauvegardes de chaque serveur | — | — | Essayé | |
 | Sauvegardes de Proxmox VE (`proxmox-backups`) | sauvegardes des VM | — | — | Simulé | |

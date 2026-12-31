@@ -28,7 +28,7 @@
   <div class="card-head"><h2>{{icon "history"}}{{t "Restaurer"}}</h2></div>
   <form class="form" method="post" action="/sauvegardes/{{$d.Service.ID}}/{{$d.Backup.ID}}/restaurer">
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
-    <div class="banner banner-warn inline">{{icon "alert"}}<div>{{t "Si cette sauvegarde a été faite dans le panneau de votre serveur, et non depuis cet espace, elle ne contient pas les fichiers exclus par votre fichier .pteroignore. Ils seraient perdus : téléchargez-les avant."}}</div></div>
+    <div class="banner banner-warn inline">{{icon "alert"}}<div>{{t "Si cette sauvegarde a été faite dans le panneau de votre serveur, et non depuis cet espace, elle ne contient pas les fichiers exclus par votre fichier .pteroignore ou .pelicanignore. Ils seraient perdus : téléchargez-les avant."}}</div></div>
     <label class="check"><input type="checkbox" name="confirmation" value="oui" required><span>{{t "Je veux remplacer les fichiers actuels par ceux de cette sauvegarde"}}<span class="sub">{{t "Le serveur s'arrête et tous ses fichiers sont d'abord effacés. Ce qui a changé depuis est perdu, et les bases de données ne reviennent pas en arrière."}}</span></span></label>
     <div class="toolbar"><button class="btn btn-danger" type="submit"{{if $d.Now.Busy}} disabled{{end}}>{{icon "refresh"}}{{t "Restaurer cette sauvegarde"}}</button></div>
   </form>
