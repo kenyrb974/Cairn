@@ -32,6 +32,8 @@ Sur `main`, depuis la v0.2.0-beta.1.
 - Sauvegardes de Proxmox et de Proxmox Backup Server : une sauvegarde en cours n'est plus comptée comme réussie, et un jeton sans droit est signalé au lieu de donner une liste vide. De même pour les VM de Proxmox et les domaines de Cloudflare.
 - Automatisations : « Le serveur concerné » peut enfin être choisi pour un redémarrage, une suspension ou une réactivation. Le navigateur refusait d'enregistrer.
 - Espace client : l'e-mail « nouvel appareil » donne l'heure de l'hébergeur, comme les pages, et non plus l'heure UTC.
+- Transferts : quand Pelican refuse de restaurer une sauvegarde gardée sur un S3 à une adresse privée, Cairn dit quel réglage de Wings changer. À vérifier avant la première copie : [TRANSFERTS.md](docs/TRANSFERTS.md).
+- Console en anglais : une centaine de messages d'erreur restaient en français.
 - Assistant : un petit modèle local n'oublie plus le brouillon de réponse ni le bilan, et un champ mal écrit ne fait plus perdre toute la réponse.
 - Suite à une relecture de tout le code : comptabilité et suspensions, connecteurs, alertes et tâches, espace client, transferts, demandes à approuver et assistant.
   Détails : décisions D162 à D165 de [DESIGN.md](docs/DESIGN.md).
