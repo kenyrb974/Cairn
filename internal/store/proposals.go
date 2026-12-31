@@ -79,6 +79,9 @@ func (p Proposal) Job() (ext, name string) {
 	if p.Rule == "" {
 		return p.Extension, p.Target
 	}
+	if p.Action != ProposeJob {
+		return "", "" // an automation acts on a server or a service: no extension
+	}
 	ext, name, _ = strings.Cut(p.Target, "/")
 	return ext, name
 }

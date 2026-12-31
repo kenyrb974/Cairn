@@ -244,7 +244,7 @@ func (s *Server) JobLimits() map[string]int {
 		n = s.Settings.State().JobLimits.Copies
 	}
 	limits := extension.JobPools()
-	limits[poolCopy], limits[jobClientBackup], limits[extension.JobKindBackup] = n, n, n
+	limits[poolCopy], limits[jobClientBackup], limits[extension.JobKindBackup], limits[jobRuleBackup] = n, n, n, n
 	return limits
 }
 

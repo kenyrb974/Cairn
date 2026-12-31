@@ -348,3 +348,51 @@ func TestElseIsNotAnnounced(t *testing.T) {
 	}
 	b.want()
 }
+
+// A backup asked for and then approved goes on although the rule is paused
+// meanwhile, and does not hold back the restart that follows it.
+func TestBackupThenRestart(t *testing.T) {
+	r := restartRule()
+	r.Then = []Step{{Do: DoBackup}, {Do: DoRestart, Auto: true}}
+	b, h := flowBench(t, r)
+	b.mem(0, 97)
+	if len(h.orders) != 1 || h.orders[0].Do != DoBackup || h.orders[0].Auto {
+		t.Fatalf("orders %+v", h.orders)
+	}
+	h.settle(StepRunning)
+	b.mem(time.Minute, 97)
+	if f := b.flows()[0]; f.Steps[0].State != StepRunning || !f.Steps[0].Asked {
+		t.Fatalf("approved: %+v", f)
+	}
+	h.settle(StepDone)
+	b.mem(time.Minute, 97)
+	if len(h.orders) != 2 || h.orders[1].Do != DoRestart {
+		t.Fatalf("the restart was held: %+v", b.flows()[0])
+	}
+
+	b, h = flowBench(t, r)
+	b.mem(0, 97)
+	h.settle(StepRunning)
+	rules, _ := b.st.AutomationRules(context.Background())
+	rules[0].Mode = Off
+	b.st.SaveAutomationRule(context.Background(), rules[0])
+	b.mem(time.Minute, 97)
+	if f := b.flows()[0]; f.State != FlowRunning || len(h.drops) != 0 {
+		t.Errorf("taken back while under way: %+v, %v", f, h.drops)
+	}
+	h.settle(StepDone)
+	b.mem(time.Minute, 97)
+	if f := b.flows()[0]; f.State != FlowStopped || f.Steps[0].State != StepDone || len(h.orders) != 1 {
+		t.Errorf("after the backup: %+v", f)
+	}
+
+	// Two backups in a row do wait.
+	r.Then = []Step{{Do: DoBackup, Auto: true}, {Do: DoBackup, Auto: true}}
+	b, h = flowBench(t, r)
+	b.mem(0, 97)
+	h.settle(StepDone)
+	b.mem(time.Minute, 97)
+	if f := b.flows()[0]; len(h.orders) != 1 || f.Steps[1].State != StepHeld {
+		t.Errorf("no pause: %+v", f)
+	}
+}

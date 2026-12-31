@@ -245,11 +245,18 @@ func (s *Server) actFor(ctx context.Context, p store.Proposal) (out extension.Ou
 	return out, nil
 }
 
+func askedActor(p store.Proposal) string {
+	if p.Rule != "" {
+		return ruleActor(p.Rule)
+	}
+	return "extension:" + p.Extension
+}
+
 // backupFor makes a new backup, as when a customer asks for one. What
 // prevented it is told to the extension, which may try later or tell its
 // customer.
 func (s *Server) backupFor(ctx context.Context, p store.Proposal) (out extension.Outcome, err error) {
-	by := "extension:" + p.Extension
+	by := askedActor(p)
 	if p.DecidedBy != "" {
 		by = p.DecidedBy
 	}
@@ -269,7 +276,7 @@ func (s *Server) backupFor(ctx context.Context, p store.Proposal) (out extension
 				return out, err
 			}
 		}
-		out.Backup, gone, left, err = run.Rotate(ctx, truncate(firstNonEmpty(p.Title, p.Extension), 100)+" "+s.Now().In(s.Loc).Format("02/01/2006 15:04"), mine, p.Keep)
+		out.Backup, gone, left, err = run.Rotate(ctx, truncate(firstNonEmpty(p.RuleName, p.Title, p.Extension), 100)+" "+s.Now().In(s.Loc).Format("02/01/2006 15:04"), mine, p.Keep)
 		if gone > 0 {
 			removed = fmt.Sprintf(" Anciennes supprimées : %d.", gone)
 		}
@@ -294,7 +301,7 @@ func (s *Server) backupFor(ctx context.Context, p store.Proposal) (out extension
 		out.State = store.ProposalUnknown
 	}
 	err = errors.New(backupErrorFR(err) + removed)
-	if out.Problem == "" && ctx.Err() == nil {
+	if (out.Problem == "" || p.Rule != "") && ctx.Err() == nil { // no extension is there to read the problem
 		s.Alerts.ActionFailed(ctx, by, string(action.MakeBackup), p.Target, err.Error())
 	}
 	return out, err
@@ -337,7 +344,7 @@ func (s *Server) proposalApprove(w http.ResponseWriter, r *http.Request) {
 	if p == nil {
 		return
 	}
-	if p.Action != store.ProposeJob && p.Action != store.ProposeBackup || s.Running == nil {
+	if p.Action != store.ProposeJob && p.Action != store.ProposeBackup || s.Running == nil || p.Rule != "" && s.Jobs == nil {
 		s.notFound(w, r) // the others have their own page
 		return
 	}
@@ -349,6 +356,9 @@ func (s *Server) proposalApprove(w http.ResponseWriter, r *http.Request) {
 	err := s.audited(ctx, by, "proposal.approve", p.Target, askedBy(*p)+", "+p.Action, func() error {
 		if p.Action == store.ProposeBackup {
 			started = "Demande approuvée : la sauvegarde est dans les opérations."
+			if p.Rule != "" {
+				return s.startRuleBackup(ctx, *p, by)
+			}
 			return s.Running.StartBackup(ctx, *p, by)
 		}
 		decide := func(state string) error {

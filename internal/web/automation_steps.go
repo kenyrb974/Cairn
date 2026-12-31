@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/action"
 	"github.com/kenyrb974/cairn/internal/automate"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/extension"
@@ -27,6 +28,7 @@ import (
 
 const (
 	jobRule       = "automation.action"
+	jobRuleBackup = "automation.backup" // for hours: it keeps no restart waiting
 	ruleAskLife   = 7 * 24 * time.Hour
 	stepCheckTime = 20 * time.Second
 )
@@ -63,8 +65,8 @@ func (a ruleActions) Do(ctx context.Context, o automate.Order) error {
 	}
 	var err error
 	switch {
-	case o.Do == store.ProposeRestart:
-		_, _, err = s.Jobs.Put(ctx, store.Job{Kind: jobRule, Subject: p.ID, By: ruleActor(o.Rule), Title: o.Name})
+	case o.Do == store.ProposeRestart, o.Do == store.ProposeBackup:
+		err = s.queueRuleAction(ctx, p, ruleActor(o.Rule))
 	case o.Do == store.ProposeJob && s.Running != nil:
 		if err = s.Running.StartProposed(ctx, p, ruleActor(o.Rule)); err == nil {
 			a.decide(ctx, p.ID, store.ProposalDone, "")
@@ -74,6 +76,28 @@ func (a ruleActions) Do(ctx context.Context, o automate.Order) error {
 	}
 	if err != nil {
 		a.decide(ctx, p.ID, store.ProposalFailed, "")
+	}
+	return err
+}
+
+func (s *Server) queueRuleAction(ctx context.Context, p store.Proposal, by string) error {
+	kind := jobRule
+	if p.Action == store.ProposeBackup {
+		kind = jobRuleBackup
+	}
+	_, _, err := s.Jobs.Put(ctx, store.Job{Kind: kind, Subject: p.ID, By: by, Title: p.Title})
+	return err
+}
+
+// startRuleBackup puts in the queue a backup that a person approved.
+func (s *Server) startRuleBackup(ctx context.Context, p store.Proposal, by string) error {
+	st, _ := s.proposalStore()
+	if err := st.DecideProposal(ctx, p.ID, store.ProposalRunning, by, s.Now().UTC().Truncate(time.Millisecond)); err != nil {
+		return err
+	}
+	err := s.queueRuleAction(ctx, p, by)
+	if err != nil {
+		ruleActions{s}.decide(ctx, p.ID, store.ProposalFailed, by)
 	}
 	return err
 }
@@ -96,6 +120,12 @@ func (a ruleActions) Outcome(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if cut, err := a.cut(ctx, p); err != nil {
+		return "", err
+	} else if cut {
+		a.decide(ctx, id, store.ProposalUnknown, p.DecidedBy)
+		return automate.StepUnknown, nil
+	}
 	switch state := p.Now(a.s.Now()); {
 	case state == store.ProposalOpen:
 		return automate.StepAsked, nil
@@ -111,8 +141,29 @@ func (a ruleActions) Outcome(ctx context.Context, id string) (string, error) {
 	return automate.StepUnknown, nil // cut while it ran
 }
 
+// cut reports an act whose operation ended without saying how: Cairn stopped,
+// or someone cancelled it. A backup would else seem under way for hours.
+func (a ruleActions) cut(ctx context.Context, p store.Proposal) (bool, error) {
+	since := p.CreatedAt
+	if p.DecidedAt != nil {
+		since = *p.DecidedAt
+	}
+	if p.State != store.ProposalRunning || p.Action == store.ProposeJob || a.s.Now().Sub(since) < time.Minute { // it may be on its way to the queue
+		return false, nil
+	}
+	open, err := a.s.Jobs.Store.OpenJobs(ctx)
+	if err != nil || slices.ContainsFunc(open, func(j store.Job) bool { return j.Subject == p.ID }) {
+		return false, err
+	}
+	p, err = a.s.Extensions.Store.ProposalByID(ctx, p.ID) // it may have ended meanwhile
+	return err == nil && p.State == store.ProposalRunning, err
+}
+
 func (a ruleActions) Drop(ctx context.Context, id, by string) error {
 	st, _ := a.s.proposalStore()
+	if p, err := st.ProposalByID(ctx, id); err == nil && p.State != store.ProposalOpen {
+		return nil // under way: it is not undone
+	}
 	err := st.DecideProposal(ctx, id, store.ProposalRefused, by, a.s.Now().UTC())
 	if errors.Is(err, store.ErrConflict) || errors.Is(err, store.ErrNotFound) {
 		return nil // answered meanwhile
@@ -121,6 +172,11 @@ func (a ruleActions) Drop(ctx context.Context, id, by string) error {
 }
 
 func (s *Server) registerRuleActions() {
+	s.Jobs.Register(jobs.Kind{Name: jobRuleBackup, Label: "Action d'une automatisation", Perm: store.PermInfra, Pool: jobRuleBackup, Plan: func(_ context.Context, j store.Job) ([]jobs.Step, error) {
+		return []jobs.Step{{Key: "action", Label: "Sauvegarder le serveur", About: j.Title, Alone: true, Timeout: store.BackupLimit, Run: func(ctx context.Context, pr *jobs.Progress) error {
+			return s.runRuleAction(ctx, j.Subject, pr.Note)
+		}}}, nil
+	}})
 	s.Jobs.Register(jobs.Kind{Name: jobRule, Label: "Action d'une automatisation", Perm: store.PermInfra, Pool: jobRule, Plan: func(_ context.Context, j store.Job) ([]jobs.Step, error) {
 		return []jobs.Step{{Key: "action", Label: "Redémarrer le serveur", About: j.Title, Run: func(ctx context.Context, pr *jobs.Progress) error {
 			return s.runRuleAction(ctx, j.Subject, pr.Note)
@@ -128,8 +184,9 @@ func (s *Server) registerRuleActions() {
 	}})
 }
 
-// runRuleAction does an act allowed in advance. The rule is read again: the
-// act may have waited behind others. The queue holds actionLock.
+// runRuleAction does an act allowed in advance, or a backup a person approved.
+// What was allowed is read again: the act may have waited behind others. The
+// queue holds actionLock, but not for a backup, which reserves its server.
 func (s *Server) runRuleAction(ctx context.Context, id string, note func(string)) error {
 	st, ok := s.proposalStore()
 	if !ok || s.Automations == nil {
@@ -139,18 +196,41 @@ func (s *Server) runRuleAction(ctx context.Context, id string, note func(string)
 	if err != nil {
 		return err
 	}
-	if p.Now(s.Now()) != store.ProposalRunning || p.Rule == "" || p.Action != store.ProposeRestart {
+	if p.Now(s.Now()) != store.ProposalRunning || p.Rule == "" || p.Action != store.ProposeRestart && p.Action != store.ProposeBackup {
 		return errors.New("cette demande est déjà close")
 	}
 	a := ruleActions{s}
-	rules, err := s.Automations.Store.AutomationRules(ctx)
-	if err == nil && !slices.ContainsFunc(rules, func(r automate.Rule) bool {
-		return r.ID == p.Rule && r.Mode == automate.On && r.Auto() && !r.UpdatedAt.After(p.CreatedAt)
-	}) {
-		err = errors.New("l'automatisation a été modifiée, mise en pause ou retirée")
+	if p.Auto {
+		rules, err := s.Automations.Store.AutomationRules(ctx)
+		if err == nil && !slices.ContainsFunc(rules, func(r automate.Rule) bool {
+			return r.ID == p.Rule && r.Mode == automate.On && r.Auto() && !r.UpdatedAt.After(p.CreatedAt)
+		}) {
+			err = errors.New("l'automatisation a été modifiée, mise en pause ou retirée")
+		}
+		if err != nil {
+			a.decide(ctx, id, store.ProposalFailed, "")
+			return err
+		}
+	} else if p.DecidedBy == "" {
+		return errors.New("personne n'a approuvé cette demande")
 	}
-	if err != nil {
-		a.decide(ctx, id, store.ProposalFailed, "")
+	if p.Action == store.ProposeBackup {
+		out, err := s.backupFor(ctx, p)
+		if out.State == "" {
+			out.State = store.ProposalFailed
+		}
+		if out.Backup != "" {
+			c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			if err := st.NoteProposal(c, id, out.Backup, ""); err != nil {
+				s.Logf("automatisations : demande %s : %v", id, err)
+			}
+			cancel()
+		}
+		a.decide(ctx, id, out.State, p.DecidedBy)
+		s.Automations.Wake()
+		if err == nil {
+			note(out.Note)
+		}
 		return err
 	}
 	_, err = s.restartNow(ctx, p.Target, ruleActor(p.Rule), func(string) bool { return true })
@@ -309,7 +389,7 @@ func (s *Server) branches(r *http.Request, x automate.Rule, t automate.Trigger) 
 			row.Prefix, row.MayAuto, row.Last = b.name+"_"+strconv.Itoa(i)+"_", k.Auto, i == len(f.Steps)-1
 			var from []option
 			switch row.Do {
-			case automate.DoRestart:
+			case automate.DoRestart, automate.DoBackup:
 				from = servers
 				if t.Gives() == "server" {
 					row.Own = "Le serveur concerné"
@@ -425,35 +505,56 @@ func stepsMark(x automate.Rule) string {
 	return hex.EncodeToString(sum[:12])
 }
 
-// planRows shows the steps of a trial. The servers to restart are read on
-// their panel, which changes nothing.
+// planRows shows the steps of a trial. The servers to restart or to back up
+// are read on their panel, which changes nothing.
 func (s *Server) planRows(ctx context.Context, plans []automate.PreviewPlan) []planRow {
 	inv, _, _ := s.loadInventory(ctx)
 	works, _ := s.extensionWorks(ctx)
 	ctx, cancel := context.WithTimeout(ctx, stepCheckTime)
 	defer cancel()
-	seen := map[string]error{}
+	seen := map[string]string{}
 	var out []planRow
 	for _, p := range plans {
 		row := planRow{For: p.For, Else: p.Else, Steps: s.stepRows(p.Steps, p.Ref, inv, works)}
 		for i := range row.Steps {
 			x := &row.Steps[i]
-			if x.Do != automate.DoRestart || x.Gone {
+			if x.Do != automate.DoRestart && x.Do != automate.DoBackup || x.Gone {
 				continue
 			}
 			ref := cmp.Or(x.Target, p.Ref)
-			err, known := seen[ref]
+			check, known := seen[x.Do+ref]
 			if !known {
-				_, err = s.planRestart(ctx, ref)
-				seen[ref] = err
+				if x.Do == automate.DoBackup {
+					check = s.checkBackup(ctx, inv, ref)
+				} else if _, err := s.planRestart(ctx, ref); err != nil {
+					check = restartErrorFR(err)
+				}
+				seen[x.Do+ref] = check
 			}
-			if x.Check = "Le panel répond et accepte ce serveur."; err != nil {
-				x.Check, x.Bad = restartErrorFR(err), true
+			if x.Check, x.Bad = check, check != ""; !x.Bad {
+				x.Check = "Le panel répond et accepte ce serveur."
 			}
 		}
 		out = append(out, row)
 	}
 	return out
+}
+
+// checkBackup says why a server could not be backed up now, "" when it could.
+func (s *Server) checkBackup(ctx context.Context, inv *core.Inventory, ref string) string {
+	place, err := s.vault(ctx, inv, ref)
+	if err == nil {
+		var st core.PlaceState
+		if st, err = place.State(ctx); err == nil && st.Busy {
+			err = action.ErrBusyServer
+		} else if err == nil && st.Snapshots <= 0 {
+			err = action.ErrFull
+		}
+	}
+	if err != nil {
+		return backupErrorFR(err)
+	}
+	return ""
 }
 
 // --- what they did -----------------------------------------------------------------

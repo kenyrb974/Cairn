@@ -274,6 +274,23 @@ func TestStepStartsAWork(t *testing.T) {
 	}
 }
 
+// What an automation asks for can be refused from the list.
+func TestStepRefused(t *testing.T) {
+	s, st, _, h, _ := withSteps(t)
+	b := &browser{t: t, h: h}
+	b.login("keny", testPassword)
+	b.post(stepsForm, stepsPost, stepsInput(nil))
+	s.Automations.Pass(t.Context())
+	id := flowsOf(t, st)[0].Steps[0].Order
+	if res, _ := b.post(proposalsPath, proposalsPath+"/"+id+"/refuser", url.Values{}); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("%d", res.StatusCode)
+	}
+	s.Automations.Pass(t.Context())
+	if x := flowsOf(t, st)[0]; x.State != automate.FlowStopped || x.Steps[0].State != automate.StepRefused {
+		t.Errorf("%+v", x)
+	}
+}
+
 func TestFlowStop(t *testing.T) {
 	s, st, _, h, _ := withSteps(t)
 	b, compta := &browser{t: t, h: h}, &browser{t: t, h: h}
@@ -338,5 +355,93 @@ func TestStepsInEnglish(t *testing.T) {
 		if isFrench(catalogs["en"].text(e.Error())) {
 			t.Errorf("no English for %q", e)
 		}
+	}
+}
+
+// A backup is approved from the list or allowed in advance, never deletes
+// another, and what cut it is not taken for one under way.
+func TestStepBacksUp(t *testing.T) {
+	s, st, p, _, _, _ := moveServer(t)
+	asking(t, s, st)
+	withAutomations(t, s, st)
+	s.Automations.Metrics = automate.UsageMetrics
+	s.Automations.Samples = func(context.Context) ([]automate.Sample, error) {
+		return []automate.Sample{{Ref: stepServer, Name: "alice-smp", Metric: "server_memory_percent", Value: 99, At: s.Now(), Server: true}}, nil
+	}
+	s.Running = &extension.Supervisor{Store: st, Now: s.Now, Logf: t.Logf}
+	s.Automations.Actions = s.RuleActions()
+	s.RegisterJobs()
+	h, err := s.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &browser{t: t, h: h}
+	b.login("keny", testPassword)
+	in := stepsInput(url.Values{"then_count": {"1"}, "then_0_do": {"server.backup"}})
+	if res, body := b.post(stepsForm, stepsPost, in); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("%d %s", res.StatusCode, body)
+	}
+	s.Automations.Pass(t.Context())
+	id := flowsOf(t, st)[0].Steps[0].Order
+	if _, body := b.get(proposalsPath); !strings.Contains(body, id+"/approuver") {
+		t.Fatal("cannot be approved")
+	}
+	b.post(proposalsPath, proposalsPath+"/"+id+"/approuver", url.Values{})
+	b.post(proposalsPath, proposalsPath+"/"+id+"/approuver", url.Values{}) // not twice
+	a := s.RuleActions()
+	eventually(t, "backed up", func() bool { o, _ := a.Outcome(t.Context(), id); return o == automate.StepDone })
+	if x, _ := st.ProposalByID(t.Context(), id); x.Backup == "" || x.DecidedBy != "keny" || len(p.snaps) != 1 {
+		t.Errorf("%+v, %d backups", x, len(p.snaps))
+	}
+	s.Automations.Pass(t.Context())
+	if x := flowsOf(t, st)[0]; x.State != automate.FlowDone {
+		t.Errorf("%+v", x)
+	}
+
+	// In advance: the trial says there is no room, and nothing is deleted.
+	p.full = true
+	in.Set("then_0_auto", "1")
+	if _, body := b.post(stepsForm, stepsPost, in); !strings.Contains(body, "déjà toutes les sauvegardes") {
+		t.Errorf("trial: %s", body)
+	}
+	r := automate.Rule{ID: "z", Name: "Z", Trigger: "server_memory", Threshold: 95, Mode: automate.On, Then: []automate.Step{{Do: automate.DoBackup, Auto: true}}}
+	if err := r.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveAutomationRule(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	order := func(id, want string) {
+		t.Helper()
+		if err := a.Do(t.Context(), automate.Order{ID: id, Rule: "z", RuleName: "Z", Do: automate.DoBackup, Target: stepServer, Auto: true}); err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, id+" "+want, func() bool { o, _ := a.Outcome(t.Context(), id); return o == want })
+	}
+	order("full", automate.StepFailed)
+	p.full = false
+	order("room", automate.StepDone)
+	if len(p.snaps) != 2 {
+		t.Errorf("%d backups", len(p.snaps))
+	}
+	if err := a.Drop(t.Context(), "room", "keny"); err != nil {
+		t.Error(err)
+	}
+	if o, _ := a.Outcome(t.Context(), "room"); o != automate.StepDone {
+		t.Errorf("dropped once done: %s", o)
+	}
+
+	// Cairn stopped in the middle: no operation is left for it.
+	old := s.Now().Add(-2 * time.Minute)
+	for id, at := range map[string]time.Time{"cut": old, "fresh": s.Now()} {
+		if err := st.AddProposal(t.Context(), store.Proposal{ID: id, Rule: "z", Action: store.ProposeBackup, Target: stepServer, State: store.ProposalRunning, Auto: true, CreatedAt: at, ExpiresAt: at.Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if o, _ := a.Outcome(t.Context(), "cut"); o != automate.StepUnknown {
+		t.Errorf("cut: %s", o)
+	}
+	if o, _ := a.Outcome(t.Context(), "fresh"); o != automate.StepRunning {
+		t.Errorf("fresh: %s", o)
 	}
 }
