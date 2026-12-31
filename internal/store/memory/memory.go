@@ -40,6 +40,7 @@ type Store struct {
 	agents
 	netguards
 	restoreTests
+	backupChecks
 	consoleSessions
 	mu     sync.Mutex
 	invs   []*core.Inventory

@@ -136,12 +136,27 @@ des fichiers d'un serveur de jeu (celles de Wings, par exemple). Le panel doit �
 - Pas pris en charge : archives chiffrées, Google Drive (son droit actuel ne donne pas les fichiers), VM de Proxmox et de PBS.
 - Un client peut le demander, si tu coches la case dans **Réglages > Espace client** : voir [PORTAL.md](PORTAL.md#sauvegardes-en-libre-service).
 
+## Vérifier qu'elles se lisent
+
+Un panel peut annoncer une sauvegarde réussie dont le fichier est abîmé, coupé ou effacé de la machine. La tâche **Vérifier les sauvegardes des
+serveurs** (Réglages › Configuration › Tâches, ou `backup_check` dans `tasks.json`) lit en entier la dernière sauvegarde de chaque serveur de jeu,
+sommes de contrôle comprises, sans rien garder ni rien restaurer. Elle est éteinte au départ.
+
+- **Ce qui est lu** : les sauvegardes de Pterodactyl et de Pelican, avec la clé client de la source du panel, et les archives `.tar.gz`, `.tgz` et `.zip` des
+  sources `s3` et `dir` rattachées à un serveur. Pas encore : Google Drive, archives chiffrées, VM de Proxmox. PBS vérifie lui-même les siennes.
+- **Abîmée** : la vérification est ratée, l'anomalie `D12` apparaît à la lecture suivante des systèmes et part sur tes alertes. Un client qui voit ses sauvegardes le voit aussi.
+- **Non lue** : coupure, clé refusée, archive trop grande. Cairn n'en conclut rien et recommence au passage suivant.
+- **Limite** : 20 Go par passage au départ, quatre heures au plus. Ce qui n'a jamais été lu passe d'abord ; une sauvegarde qui reste la dernière est relue après 30 jours.
+  Un stockage qui fait payer la sortie compte chaque lecture.
+
+Une archive lisible ne prouve pas que le jeu démarre : pour cela, [clone le serveur](TRANSFERTS.md#environnement-de-test) de temps en temps.
+
 ## Règles d'écart
 
 | Code | Règle | Gravité |
 |---|---|---|
 | `D11` | VM, conteneur ou serveur suivi sans bonne sauvegarde plus récente que `max_age` | moyenne |
-| `D12` | La dernière sauvegarde d'une VM, d'un conteneur ou d'un serveur a échoué, ou sa vérification PBS a échoué | haute |
+| `D12` | La dernière sauvegarde d'une VM, d'un conteneur ou d'un serveur a échoué, ou sa vérification (par PBS ou par Cairn) a échoué | haute |
 | `D13` | Source de sauvegarde sans sauvegarde réussie plus récente que son `max_age` (ou vide) | moyenne |
 
 `D11` et `D13` ne sont pas évaluées si une source de sauvegarde a échoué. Les âges sont mesurés à

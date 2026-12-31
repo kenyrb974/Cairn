@@ -291,6 +291,13 @@ func TestTasksFromTheConsole(t *testing.T) {
 	if !strings.Contains(auditText(t, st), "SUSPENSION RÉELLE ACTIVÉE") {
 		t.Error("turning it on is not in the audit log")
 	}
+	if res, _ := b.post(p, p, tasksForm(s, "check_gb", "0")); res.StatusCode != 422 {
+		t.Errorf("no limit for the backups: %d", res.StatusCode)
+	}
+	b.post(p, p, tasksForm(s, "on_"+tasks.NameBackupCheck, "1", "check_gb", "150", "on_"+tasks.NameOverdue, "1", "mode", "apply", "confirm_apply", "1"))
+	if c := s.Settings.State().Tasks.BackupCheck; c == nil || c.Disabled || c.MaxGB != 150 {
+		t.Errorf("check of the backups: %+v", c)
+	}
 	b.post(p, p+"/"+tasks.NameOverdue+"/lancer", url.Values{})
 	b.post(p, p+"/"+tasks.NameInventory+"/lancer", url.Values{})
 	s.Wait(context.Background())

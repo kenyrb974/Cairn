@@ -49,6 +49,31 @@
   {{end}}
 </section>
 
+{{with $d.Read}}{{if or .Any .On ($.Viewer.CanRead "settings")}}
+<section class="card flush">
+  <header class="card-head"><h2>Lecture complète</h2><span class="muted small">Cairn relit la dernière sauvegarde de chaque serveur de jeu jusqu'au bout, sans rien restaurer</span></header>
+  {{if .Any}}
+  <p class="card-foot">Serveurs dont la dernière sauvegarde a été lue en entier : <strong>{{num .Sound}}</strong></p>
+  {{if .Wrong}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Serveur</th><th>Résultat</th><th>Sauvegarde du</th><th>Lue le</th></tr></thead>
+    <tbody>{{range .Wrong}}
+    <tr><td><a class="strong" href="{{.URL}}">{{print .Name}}</a></td>
+      <td class="wrap">{{if eq (print .State) "damaged"}}<span class="badge badge-bad">Abîmée</span>{{else}}<span class="badge badge-warn">Non lue</span>{{end}}<span class="sub">{{.Detail}}</span></td>
+      <td class="nowrap">{{datetime .Made}}</td><td class="nowrap">{{datetime .At}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{end}}
+  {{else if .On}}
+  <p class="card-foot muted">Aucune lecture pour l'instant : la tâche passera à l'heure prévue.</p>
+  {{else}}
+  <p class="card-foot muted">Désactivée. Elle s'allume dans les tâches de Cairn : « Vérifier les sauvegardes des serveurs ».</p>
+  {{end}}
+</section>
+{{end}}{{end}}
+
 <section>
   <header class="section-head"><h2>Toutes les sauvegardes</h2><span class="muted small">De la plus récente à la plus ancienne</span></header>
   <form class="filters" method="get" action="/infra/sauvegardes" role="search">
@@ -73,7 +98,7 @@
       <td><span>{{.Ref.Instance}}</span><span class="sub">{{system .Ref.System}}</span></td>
       <td>{{if .Target}}{{if .TargetURL}}<a href="{{.TargetURL}}">{{.TargetName}}</a>{{else}}{{.TargetName}}{{end}}{{else}}<span class="muted">—</span>{{end}}</td>
       <td class="num">{{size .Size}}</td>
-      <td>{{template "backupState" .}}</td>
+      <td{{if .Check}} class="wrap"{{end}}>{{template "backupState" .}}{{with .Check}}<span class="sub">{{if eq (print .State) "ok"}}Lue par Cairn le {{datetime .At}}, {{num .Files}} fichiers{{else}}{{.Detail}}{{end}}</span>{{end}}</td>
       {{if $d.CanRestore}}<td>{{if .Stored}}<a class="btn btn-ghost btn-sm" href="/infra/transferts/importer?sauvegarde={{urlquery .Ref}}">{{icon "history"}}Restaurer…</a>{{end}}</td>{{end}}
     </tr>
     {{end}}

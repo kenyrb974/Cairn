@@ -15,6 +15,7 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/action"
 	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/backupcheck"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/drift"
 	"github.com/kenyrb974/cairn/internal/expiry"
@@ -172,6 +173,10 @@ func Build(c *Config, d Deps) ([]Task, error) {
 		opts := c.Expiry.Options
 		runs[NameExpiry] = func(ctx context.Context) (string, error) { return b.expiry(ctx, opts) }
 	}
+	if c.BackupCheck != nil {
+		most := int64(c.BackupCheck.MaxGB) << 30
+		runs[NameBackupCheck] = func(ctx context.Context) (string, error) { return b.backupCheck(ctx, most) }
+	}
 	if c.Overdue != nil {
 		policy := c.Overdue.Policy
 		runs[NameOverdue] = func(ctx context.Context) (string, error) { return b.overdue(ctx, policy) }
@@ -184,7 +189,7 @@ func Build(c *Config, d Deps) ([]Task, error) {
 		}
 		out = append(out, Task{Name: name, Schedule: sch, Run: runs[name],
 			AtOnce: name == NameInventory, NoCatchUp: name == NameOverdue, Quiet: name == NameInventory && c.QuietInventory,
-			Apart: name == NameExpiry})
+			Apart: name == NameExpiry, Long: name == NameBackupCheck})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
@@ -395,6 +400,30 @@ func (b builder) expiry(ctx context.Context, o expiry.Options) (string, error) {
 	}
 	perr := b.d.Publisher.Publish(ctx, Report{Task: NameExpiry, Title: "Expirations", Time: b.d.Now(), Text: r.Text(res), Data: res.Items,
 		Alert: res.Counts[expiry.Expired]+res.Counts[expiry.Soon] > 0})
+	return res.Summary(), errors.Join(err, perr)
+}
+
+// backupCheck works on the inventory that was saved. The next reading of the
+// systems marks the backups, and warns about the damaged ones (D12).
+func (b builder) backupCheck(ctx context.Context, most int64) (string, error) {
+	cs, ok := b.d.Store.(store.BackupCheckStore)
+	if !ok {
+		return "", backupcheck.ErrStore
+	}
+	inv, err := b.d.Store.LatestInventory(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return "aucune lecture des systèmes pour l'instant", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	r := &backupcheck.Runner{Store: cs, Adapter: b.d.Resolve, Now: b.d.Now, Max: most}
+	res, err := r.Run(ctx, inv)
+	if res == nil {
+		return "", err
+	}
+	perr := b.d.Publisher.Publish(context.WithoutCancel(ctx), Report{Task: NameBackupCheck, Title: "Lecture des sauvegardes", Time: b.d.Now(), Text: res.Text(b.loc), Data: res,
+		Alert: res.Count(store.BackupDamaged) > 0})
 	return res.Summary(), errors.Join(err, perr)
 }
 

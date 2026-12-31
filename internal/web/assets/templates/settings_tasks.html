@@ -67,6 +67,14 @@
   {{end}}
 
   <section class="card">
+    <header class="card-head"><h2>Vérification des sauvegardes</h2>{{if $.Viewer.CanRead "infra"}}<a class="muted small" href="/infra/sauvegardes">Voir les sauvegardes</a>{{end}}</header>
+    <p>Cairn relit d'abord ce qu'il n'a jamais vérifié. Un stockage externe peut faire payer ce qui est lu : la limite ci-dessous arrête la tâche, le reste attend le passage suivant.</p>
+    <div class="form-grid sub-title">
+      <label class="field"><span class="field-label">Lecture par passage (Go)</span><input type="number" name="check_gb" value="{{$d.CheckGB}}" min="1" max="2000" required {{if not $write}}disabled{{end}}></label>
+    </div>
+  </section>
+
+  <section class="card">
     <header class="card-head"><h2>Suspension des impayés</h2>{{if $o.Apply}}<span class="badge badge-bad">Réelle</span>{{else}}<span class="badge badge-ok">Simulation</span>{{end}}</header>
     <fieldset class="checks" {{if not $write}}disabled{{end}}>
       <label class="check"><input type="radio" name="mode" value="simulation" {{if not $o.Apply}}checked{{end}}><span>Simulation<span class="sub">Cairn écrit dans le rapport ce qu'il aurait suspendu, et ne touche à rien.</span></span></label>

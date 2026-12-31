@@ -35,7 +35,12 @@ type Task struct {
 	// Apart: it does not touch the sources, so it does not hold Lock and
 	// nobody waits for it to act on a customer.
 	Apart bool
+	// Long: Apart, and for hours. It does not hold up the others Apart.
+	Long bool
 }
+
+// longest a Long task may last.
+const longest = 4 * time.Hour
 
 // Scheduler runs tasks one at a time, those Apart excepted. Only one process
 // may Loop on a database: see duty in internal/cli.
@@ -59,6 +64,7 @@ type Scheduler struct {
 	next    map[string]time.Time
 	running map[string]bool
 	apart   sync.Mutex // held by the tasks that run Apart
+	long    sync.Mutex // by those that are Long
 	wake    chan struct{}
 }
 
@@ -257,7 +263,10 @@ func runSafely(ctx context.Context, t Task) (summary string, err error) {
 
 func (s *Scheduler) run(ctx context.Context, t Task) (string, error) {
 	lock := s.Lock
-	if t.Apart {
+	switch {
+	case t.Long:
+		lock = &s.long
+	case t.Apart:
 		lock = &s.apart
 	}
 	if !turn.Wait(ctx, lock) {
@@ -273,7 +282,11 @@ func (s *Scheduler) run(ctx context.Context, t Task) (string, error) {
 	s.setRunning(t.Name, true)
 	defer s.setRunning(t.Name, false)
 	start := s.Now()
-	rctx, cancel := context.WithTimeout(ctx, s.Timeout)
+	limit := s.Timeout
+	if t.Long {
+		limit = longest
+	}
+	rctx, cancel := context.WithTimeout(ctx, limit)
 	summary, err := runSafely(rctx, t)
 	cancel()
 	step, detail := store.StepDone, summary

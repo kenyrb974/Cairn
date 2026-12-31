@@ -16,18 +16,20 @@ import (
 
 // Config is tasks.json. A task that is absent or disabled does not run.
 type Config struct {
-	TimeZone     string       `json:"time_zone,omitempty"`   // default Europe/Paris
-	ReportsDir   string       `json:"reports_dir,omitempty"` // default "reports"
-	Inventory    *Spec        `json:"inventory,omitempty"`
-	FinanceSync  *Spec        `json:"finance_sync,omitempty"`
-	DriftReport  *Spec        `json:"drift_report,omitempty"`
-	WeeklyReport *Spec        `json:"weekly_report,omitempty"`
-	MonthlyFile  *Spec        `json:"monthly_file,omitempty"`  // see internal/monthly
-	DuesReminder *Spec        `json:"dues_reminder,omitempty"` // bills to pay; schedule it daily
-	Expiry       *ExpirySpec  `json:"expiry,omitempty"`        // domain names and certificates; schedule it daily
-	SelfBackup   *Spec        `json:"self_backup,omitempty"`   // Cairn itself
-	RestoreTest  *Spec        `json:"restore_test,omitempty"`  // of a backup of Cairn, next to the real data
-	Overdue      *OverdueSpec `json:"overdue,omitempty"`
+	TimeZone     string      `json:"time_zone,omitempty"`   // default Europe/Paris
+	ReportsDir   string      `json:"reports_dir,omitempty"` // default "reports"
+	Inventory    *Spec       `json:"inventory,omitempty"`
+	FinanceSync  *Spec       `json:"finance_sync,omitempty"`
+	DriftReport  *Spec       `json:"drift_report,omitempty"`
+	WeeklyReport *Spec       `json:"weekly_report,omitempty"`
+	MonthlyFile  *Spec       `json:"monthly_file,omitempty"`  // see internal/monthly
+	DuesReminder *Spec       `json:"dues_reminder,omitempty"` // bills to pay; schedule it daily
+	Expiry       *ExpirySpec `json:"expiry,omitempty"`        // domain names and certificates; schedule it daily
+	SelfBackup   *Spec       `json:"self_backup,omitempty"`   // Cairn itself
+	RestoreTest  *Spec       `json:"restore_test,omitempty"`  // of a backup of Cairn, next to the real data
+	// BackupCheck reads the last backup of each server to its end.
+	BackupCheck *BackupCheckSpec `json:"backup_check,omitempty"`
+	Overdue     *OverdueSpec     `json:"overdue,omitempty"`
 
 	Loc *time.Location `json:"-"`
 	// NoFiles: reports are only kept in the store (tasks set in the console).
@@ -46,6 +48,18 @@ type ExpirySpec struct {
 	Spec
 	expiry.Options
 }
+
+// BackupCheckSpec: MaxGB is what one run may read, since some storages make
+// people pay for it.
+type BackupCheckSpec struct {
+	Spec
+	MaxGB int `json:"max_gb,omitempty"`
+}
+
+const (
+	DefaultCheckGB = 20
+	MaxCheckGB     = 2000
+)
 
 // OverdueSpec is the overdue task: a schedule, a mode and a policy.
 type OverdueSpec struct {
@@ -72,6 +86,7 @@ const (
 	NameExpiry       = "expiry"
 	NameSelfBackup   = "self_backup"
 	NameRestoreTest  = "restore_test"
+	NameBackupCheck  = "backup_check"
 	NameOverdue      = "overdue"
 )
 
@@ -125,6 +140,14 @@ func (c *Config) validate() error {
 			errs = append(errs, fmt.Errorf("expiry: %w", err))
 		}
 	}
+	if b := c.BackupCheck; b != nil {
+		if b.MaxGB == 0 {
+			b.MaxGB = DefaultCheckGB
+		}
+		if b.MaxGB < 1 || b.MaxGB > MaxCheckGB {
+			errs = append(errs, fmt.Errorf("backup_check: max_gb %d: want 1 to %d", b.MaxGB, MaxCheckGB))
+		}
+	}
 	if o := c.Overdue; o != nil {
 		switch o.Mode {
 		case "", ModeSimulation:
@@ -176,6 +199,9 @@ func (c *Config) specs() map[string]Spec {
 	}
 	add(NameSelfBackup, c.SelfBackup)
 	add(NameRestoreTest, c.RestoreTest)
+	if c.BackupCheck != nil {
+		add(NameBackupCheck, &c.BackupCheck.Spec)
+	}
 	if c.Overdue != nil {
 		add(NameOverdue, &c.Overdue.Spec)
 	}
