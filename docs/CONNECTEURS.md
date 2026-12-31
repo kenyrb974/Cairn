@@ -14,9 +14,9 @@ Tous lisent ; seules les colonnes « Agit » et « Mesure » changent.
 | WHMCS (`whmcs`) | clients, services, factures | suspend, réactive | — | Simulé | |
 | Paymenter (`paymenter`) | clients, services, tickets | suspend, réactive, avec l'action directe sur le panel | — | Essayé | 1.6.3. Pas de factures : [pourquoi](FINANCE.md#paymenter) |
 | Pterodactyl (`pterodactyl`) | serveurs, nodes, ports, sauvegardes | suspend, redémarre, transfère, sauvegarde | oui, avec une clé client | Essayé | Panel 1.15.3, Wings 1.13.6 |
-| Pelican (`pelican`) | comme Pterodactyl | comme Pterodactyl | comme Pterodactyl | Simulé | |
+| Pelican (`pelican`) | comme Pterodactyl | comme Pterodactyl | comme Pterodactyl | Essayé | Panel 1.0.1, Wings 1.0.0. L'espace client et l'import depuis un autre hébergeur : simulés |
 | Proxmox VE (`proxmox`) | hôtes, VM, conteneurs, disques | redémarre un VPS relié | oui | Simulé | |
-| Sauvegardes du panel (`pterodactyl-backups`, `pelican-backups`) | sauvegardes de chaque serveur | — | — | Essayé avec Pterodactyl, simulé avec Pelican | |
+| Sauvegardes du panel (`pterodactyl-backups`, `pelican-backups`) | sauvegardes de chaque serveur | — | — | Essayé | |
 | Sauvegardes de Proxmox VE (`proxmox-backups`) | sauvegardes des VM | — | — | Simulé | |
 | Proxmox Backup Server (`pbs`) | sauvegardes | — | — | Simulé | Avant la 2.2, une seule racine est lue |
 | Cloudflare (`cloudflare`) | domaines, tunnels | change une adresse, sur confirmation | — | Simulé | |

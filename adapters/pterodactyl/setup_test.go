@@ -111,3 +111,14 @@ func TestDatabases(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// Pelican 1.0.1 numbers its databases.
+func TestDatabaseNumber(t *testing.T) {
+	var i databaseItem
+	if err := json.Unmarshal([]byte(`{"attributes":{"id":12,"name":"s1_plugins"}}`), &i); err != nil || i.database().ID != "12" {
+		t.Errorf("%+v, %v", i, err)
+	}
+	if json.Unmarshal([]byte(`{"attributes":{"id":{}}}`), &i) == nil {
+		t.Error("an object is no id")
+	}
+}

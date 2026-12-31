@@ -134,6 +134,9 @@ func walk(ctx context.Context, p core.Source, id string, fn func(name string, h 
 		if strings.HasPrefix(name, "../") || name == ".." {
 			return fmt.Errorf("chemin refusé dans la sauvegarde : %q", h.Name)
 		}
+		if panelNote(name, h) {
+			continue
+		}
 		if err := fn(name, h, tr); err != nil {
 			return err
 		}
@@ -142,6 +145,15 @@ func walk(ctx context.Context, p core.Source, id string, fn func(name string, h 
 		return fmt.Errorf("sauvegarde incomplète : %w", err)
 	}
 	return nil
+}
+
+// panelNote: Pelican puts the settings of the server (its name, ports and
+// variables) first in a backup, as a file the server does not have. They
+// belong to the server of departure alone. The owner cannot be the one of a
+// real file (Wings of Pelican 1.0, server/filesystem/archive.go).
+func panelNote(name string, h *tar.Header) bool {
+	const owner = "pelican:prelude"
+	return name == ".pelicanconfig" && isFile(h) && h.Uname == owner && h.Gname == owner
 }
 
 // Contents is every file and link of a server, by path.
