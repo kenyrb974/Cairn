@@ -1,0 +1,36 @@
+# Journal des versions
+
+Ce qui change pour qui utilise Cairn. Les notes complètes de chaque version sont dans [docs/versions](docs/versions) et sur la
+[page des versions](https://github.com/kenyrb974/Cairn/releases). Les numéros suivent [SemVer](https://semver.org/lang/fr/).
+
+## Pas encore publié
+
+Sur `main`, depuis la v0.2.0-beta.1.
+
+**À faire en mettant à jour**
+- Compte MongoDB limité par `deploy/mongo-console.js` : relance ce script avant de démarrer (nouvelles collections `machine_stops` et `backup_checks`).
+- Aucune donnée à convertir. Revenir à la v0.2.0-beta.1 reste possible.
+
+**Ajouté**
+- Connecteurs FOSSBilling et Paymenter.
+- Page État de Cairn, avec sa route d'API pour un outil de surveillance.
+- Relecture entière des sauvegardes de serveurs, pour savoir si elles se lisent vraiment.
+- Dernières données connues, avec leur date, quand un système est en panne.
+- Arrêts et redémarrages : ce qui tombe souvent, et pourquoi.
+- Dossier comptable du mois et export automatique, rentabilité par offre, serveurs internes et environnements de test, machines à vider.
+- Tickets : ce que Cairn sait déjà, et un brouillon de réponse. Bilan d'incident et actions proposées par l'assistant, confirmées par une personne.
+- Séparation des conteneurs d'un node (`cairn netguard`), avec les liens permis choisis dans la console.
+- Espace client : service relié à un VPS Proxmox. Page de statut : disponibilité globale et chiffres clés.
+- Guide de dépannage.
+
+**Corrigé**
+- Suite à une relecture de tout le code : comptabilité et suspensions, connecteurs, alertes et tâches, espace client, transferts, demandes à approuver et assistant.
+  Détails : décisions D162 à D165 de [DESIGN.md](docs/DESIGN.md).
+
+## v0.2.0-beta.1, 28/12/2026
+
+Version bêta : transferts de serveurs, espace client qui agit, supervision du matériel, automatisations, mise à jour assistée. [Notes complètes](docs/versions/v0.2.0-beta.1.md).
+
+## v0.1.0, 26/12/2026
+
+Première version publiée. [Page de la version](https://github.com/kenyrb974/Cairn/releases/tag/v0.1.0).

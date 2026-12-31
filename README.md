@@ -107,6 +107,7 @@ La console écoute par défaut sur `127.0.0.1:8080`. Placez un reverse proxy (Ca
 | Guide | Contenu |
 | :--- | :--- |
 | [docs/MISE-A-JOUR.md](./docs/MISE-A-JOUR.md) | Mettre à jour, et revenir en arrière |
+| [docs/DEPANNAGE.md](./docs/DEPANNAGE.md) | Quand quelque chose ne marche pas : messages, causes, remèdes |
 | [docs/RESTORE.md](./docs/RESTORE.md) | Sauvegarder et restaurer Cairn lui-même |
 | [docs/MONGODB.md](./docs/MONGODB.md) | Comptes et droits de la base |
 | [docs/HAUTE-DISPONIBILITE.md](./docs/HAUTE-DISPONIBILITE.md) | Deux Cairn sur une base, relais après une panne |
@@ -123,7 +124,7 @@ La console écoute par défaut sur `127.0.0.1:8080`. Placez un reverse proxy (Ca
 | [docs/DESIGN.md](./docs/DESIGN.md) | Architecture et décisions |
 | [docs/ROADMAP.md](./docs/ROADMAP.md) | Avancement et limites connues |
 
-Pour contribuer : [CONTRIBUTING.md](./CONTRIBUTING.md).
+Ce qui change d’une version à l’autre : [CHANGELOG.md](./CHANGELOG.md). Pour contribuer : [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 <br />
 

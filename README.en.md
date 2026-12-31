@@ -188,6 +188,7 @@ Using them: [docs/EXTENSIONS.md](docs/EXTENSIONS.md). Writing one: [docs/EXTENSI
 
 Settings › Cairn backup: an encrypted copy of the database, keys, files and extensions, every night and on demand. Each copy is read back before it is kept.
 A restore checks the file, shows what changes and keeps a copy of the current state. Details (in French): [docs/RESTORE.md](docs/RESTORE.md).
+When something does not work: [docs/DEPANNAGE.md](docs/DEPANNAGE.md) (in French), sorted by error message. What changes between versions: [CHANGELOG.md](CHANGELOG.md) (in French).
 
 ```sh
 go run ./cmd/cairn selfbackup create             # back up now
