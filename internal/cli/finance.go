@@ -164,6 +164,13 @@ func financeSync(fs *flag.FlagSet) func(Env) error {
 		if len(sources) == 0 {
 			return errors.New("no billing source (clientxcms, whmcs) in the configuration")
 		}
+		release, err := myTurn(ctx, env, st)
+		if err != nil {
+			return err
+		}
+		defer release()
+		ctx, cancelWork := f.context() // the wait does not count
+		defer cancelWork()
 		inv := s.collect(ctx) // to place payments on nodes and offers
 		printErrors(env.Out, inv)
 		failed := false

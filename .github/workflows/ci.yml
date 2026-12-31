@@ -9,8 +9,15 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  # The packages that take minutes with -race have a machine each. "autres"
+  # is all the rest, so that a new package cannot be forgotten.
+  parts:
+    name: Tests (${{ matrix.part }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [internal/web, internal/portal, internal/cli, autres]
     services:
       mongo: # the store tests are skipped without it
         image: mongo:8
@@ -40,10 +47,28 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
-      - name: gofmt
-        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
-      - run: go vet ./...
-      - run: go test -race ./...
+      - name: gofmt and vet
+        if: matrix.part == 'autres'
+        run: |
+          test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+          go vet ./...
+      - name: go test -race
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          set -euo pipefail
+          if [ "$PART" = autres ]; then
+            go test -race $(go list ./... | grep -v -x -e "$(go list -m)/internal/web" -e "$(go list -m)/internal/portal" -e "$(go list -m)/internal/cli")
+          else
+            go test -race "./$PART"
+          fi
+
+  test: # one name for all the parts
+    needs: parts
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.parts.result }}" = success
 
   extensions:
     name: Tests de compatibilité des extensions

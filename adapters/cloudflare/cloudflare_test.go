@@ -140,3 +140,12 @@ func TestAPIErrorEnvelope(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// A token that may read no zone gets an empty list, without an error.
+func TestNoZoneIsTold(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"success":true,"result":[]}`)) }))
+	defer srv.Close()
+	if p, err := New("cf", srv.URL, "tok", "").Collect(t.Context()); err != nil || len(p.Warnings) != 1 {
+		t.Errorf("%+v %v", p, err)
+	}
+}

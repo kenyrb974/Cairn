@@ -59,7 +59,7 @@ type snapshot struct {
 	Type         string `json:"backup-type"` // vm, ct, host
 	ID           string `json:"backup-id"`
 	Time         int64  `json:"backup-time"`
-	Size         int64  `json:"size"`
+	Size         *int64 `json:"size"` // absent until the backup is finished
 	Protected    bool   `json:"protected"`
 	Comment      string `json:"comment"`
 	Verification *struct {
@@ -83,6 +83,10 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 		}
 		if err := httpx.Listed(resp.Data); err != nil {
 			return nil, fmt.Errorf("datastores: %w", err)
+		}
+		if len(resp.Data) == 0 {
+			// What a token without any right gets: its backups did not vanish.
+			return nil, errors.New("no datastore can be read: the token needs DatastoreAudit on /datastore")
 		}
 		stores = stores[:0]
 		for _, d := range resp.Data {
@@ -169,10 +173,14 @@ func (a *Adapter) snapshots(ctx context.Context, p *core.Partial, store, ns stri
 			Ref:       core.SourceRef{System: "pbs", Instance: a.o.Name, ID: loc + ":" + name},
 			Name:      name,
 			Location:  loc,
-			Size:      s.Size,
 			CreatedAt: when,
 			Status:    core.BackupOK,
 			Protected: s.Protected,
+		}
+		if s.Size == nil {
+			b.Status = core.BackupRunning
+		} else {
+			b.Size = *s.Size
 		}
 		if s.Verification != nil {
 			b.Verified = s.Verification.State

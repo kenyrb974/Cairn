@@ -3,6 +3,7 @@ package proxmox
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -57,6 +58,7 @@ type volume struct {
 	VMID         json.Number     `json:"vmid"`
 	Notes        string          `json:"notes"`
 	Subtype      string          `json:"subtype"`
+	Format       string          `json:"format"`
 	Protected    json.RawMessage `json:"protected"`
 	Encrypted    string          `json:"encrypted"`
 	Verification *struct {
@@ -70,6 +72,10 @@ func (b *BackupAdapter) Collect(ctx context.Context) (*core.Partial, error) {
 	}
 	if err := b.http.GetJSON(ctx, b.baseURL+"/api2/json/cluster/resources?type=storage", &resp); err != nil {
 		return nil, fmt.Errorf("storages: %w", err)
+	}
+	if len(resp.Data) == 0 {
+		// What a token without any right gets: its backups did not vanish.
+		return nil, errors.New("no storage can be read: the token needs PVEDatastoreUser on /storage")
 	}
 	p := &core.Partial{}
 	doneShared := map[string]bool{}
@@ -121,6 +127,11 @@ func (b *BackupAdapter) Collect(ctx context.Context) (*core.Partial, error) {
 				Status:    core.BackupOK,
 				Protected: isTrue(v.Protected),
 				Encrypted: v.Encrypted != "" && v.Encrypted != "0",
+			}
+			// Proxmox VE gives one byte to what its backup server has not
+			// finished to receive.
+			if strings.HasPrefix(v.Format, "pbs-") && v.Size <= 1 {
+				bk.Status, bk.Size = core.BackupRunning, 0
 			}
 			if v.Verification != nil {
 				bk.Verified = v.Verification.State

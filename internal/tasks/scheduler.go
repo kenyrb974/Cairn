@@ -122,7 +122,7 @@ func (s *Scheduler) Plan() []Planned {
 	return out
 }
 
-var ErrUnknownTask = errors.New("unknown task")
+var ErrUnknownTask = errors.New("unknown task, or not turned on in the console or in tasks.json:")
 
 // RunNow runs one task by name, under the lock, and audits it.
 func (s *Scheduler) RunNow(ctx context.Context, name string) (string, error) {

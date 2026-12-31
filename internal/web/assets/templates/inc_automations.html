@@ -36,7 +36,7 @@
   {{if eq .Do "wait"}}<label class="field"><span class="field-label">Pendant (minutes)</span><input type="number" name="{{.Prefix}}minutes" value="{{.Minutes}}" min="1" max="1440" required></label>{{end}}
   {{if eq .Do "check"}}<p class="muted small">Cairn attend une nouvelle mesure. Si tout est redevenu normal, la suite s'arrête là.</p>{{end}}
   {{if .Acts}}
-  <label class="field"><span class="field-label">Sur quoi</span><select name="{{.Prefix}}target" required>{{if .Own}}<option value="">{{.Own}}</option>{{else}}<option value="" disabled{{if not .Target}} selected{{end}}>Choisir</option>{{end}}{{range .Targets}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
+  <label class="field"><span class="field-label">Sur quoi</span><select name="{{.Prefix}}target"{{if not .Own}} required{{end}}>{{if .Own}}<option value="">{{.Own}}</option>{{else}}<option value="" disabled{{if not .Target}} selected{{end}}>Choisir</option>{{end}}{{range .Targets}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
   {{if eq .Do "job.run"}}<label class="field"><span class="field-label">Réglages transmis à l'extension, en JSON (facultatif)</span><input name="{{.Prefix}}args" value="{{print .Args}}" maxlength="2000"></label>{{end}}
   {{if .MayAuto}}<label class="check"><input type="checkbox" name="{{.Prefix}}auto" value="1"{{if .Auto}} checked{{end}}><span>Sans demander l'accord d'une personne<span class="sub">Seul un administrateur peut l'activer, après un essai.</span></span></label>
   {{else}}<p class="muted small">Demande toujours l'accord d'une personne.</p>{{end}}

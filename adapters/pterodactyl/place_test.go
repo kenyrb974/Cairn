@@ -175,3 +175,31 @@ func TestPathsAndTopNames(t *testing.T) {
 		t.Errorf("%v, %v", err, sent)
 	}
 }
+
+// The panel only says "500" when Wings refuses a store on a private address.
+func TestRestoreFromAPrivateStore(t *testing.T) {
+	for name, c := range map[string]struct {
+		system, store string
+		said          bool
+	}{
+		"private store":  {"pelican", "http://127.0.0.1:3900/panel/b?X-Amz-Signature=secret", true},
+		"public store":   {"pelican", "https://203.0.113.9/panel/b", false},
+		"other panel":    {"pterodactyl", "http://127.0.0.1:3900/panel/b", false},
+		"no link at all": {"pelican", "", false},
+	} {
+		mux := http.NewServeMux()
+		mux.HandleFunc("POST /api/client/servers/u/backups/b/restore", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
+		mux.HandleFunc("GET /api/client/servers/u/backups/b/download", func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = fmt.Fprintf(w, `{"attributes":{"url":%q}}`, c.store)
+		})
+		srv := httptest.NewServer(mux)
+		p := fakePlace(srv.URL)
+		p.a.system = c.system
+		err := p.RestoreSnapshot(t.Context(), "b")
+		var se *httpx.StatusError
+		if !errors.As(err, &se) || strings.Contains(err.Error(), "restore_host_allowlist") != c.said || strings.Contains(err.Error(), "secret") {
+			t.Errorf("%s: %v", name, err)
+		}
+		srv.Close()
+	}
+}

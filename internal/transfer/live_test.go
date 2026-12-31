@@ -1,6 +1,7 @@
 package transfer_test
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -17,15 +18,16 @@ import (
 
 // TestOnARealPanel copies a server over another one, then puts the target
 // back. Only for a throwaway panel: CAIRN_TEST_PTERO_URL, _APP and _CLIENT
-// (its two keys), _FROM and _TO (the numbers of the servers). With _PAGE,
-// the address of a server page, the source is read as an outside customer.
+// (its two keys), _FROM and _TO (the numbers of the servers). _TYPE is
+// "pelican" for a Pelican. With _PAGE, the address of a server page, the source
+// is read as an outside customer.
 func TestOnARealPanel(t *testing.T) {
 	env := func(k string) string { return os.Getenv("CAIRN_TEST_PTERO_" + k) }
 	if env("URL") == "" {
 		t.Skip("CAIRN_TEST_PTERO_URL is not set")
 	}
 	ctx := t.Context()
-	a, err := pterodactyl.New("eu", "pterodactyl", env("URL"), env("APP"), "")
+	a, err := pterodactyl.New("eu", cmp.Or(env("TYPE"), "pterodactyl"), env("URL"), env("APP"), "")
 	if err != nil {
 		t.Fatal(err)
 	}

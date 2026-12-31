@@ -101,6 +101,29 @@ func TestForbiddenExplainsRole(t *testing.T) {
 	}
 }
 
+// A server that hides everything from a token answers an empty list, and
+// lists a backup as soon as it begins. Both seen on a real 4.2.
+func TestNotTakenForGood(t *testing.T) {
+	answer := `{"data":[]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/snapshots") {
+			w.Write([]byte(`{"data":[{"backup-type":"ct","backup-id":"103","backup-time":1798749550,"files":[],"owner":"lent@pbs","protected":false}]}`))
+			return
+		}
+		w.Write([]byte(answer))
+	}))
+	defer srv.Close()
+	a, _ := New(Options{Name: "pbs", URL: srv.URL, Token: "cairn@pbs!ro:s3cret"})
+	if p, err := a.Collect(t.Context()); err == nil || !strings.Contains(err.Error(), "DatastoreAudit") {
+		t.Errorf("no right: %+v %v", p, err)
+	}
+	answer = `{"data":[{"store":"main","ns":""}]}`
+	p, err := a.Collect(t.Context())
+	if err != nil || len(p.Backups) != 1 || p.Backups[0].Status != core.BackupRunning {
+		t.Errorf("%+v %v", p, err)
+	}
+}
+
 func TestTokenFormat(t *testing.T) {
 	if _, err := New(Options{Name: "pbs", URL: "https://pbs:8007", Token: "nope"}); err == nil {
 		t.Fatal("expected error")

@@ -4,13 +4,17 @@ package mailer
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
+	"mime/quotedprintable"
 	"net"
 	"net/mail"
 	"net/smtp"
+	"slices"
 	"strings"
 	"time"
 
@@ -60,6 +64,10 @@ func (s Server) Send(ctx context.Context, m Message) error {
 		return err
 	}
 	defer c.Close()
+	// Without a name, the library says "localhost", which some servers refuse.
+	if err := c.Hello(domainOf(m.From)); err != nil {
+		return err
+	}
 	if port != "465" {
 		if ok, _ := c.Extension("STARTTLS"); ok {
 			if err := c.StartTLS(tlsConf); err != nil {
@@ -70,9 +78,7 @@ func (s Server) Send(ctx context.Context, m Message) error {
 		}
 	}
 	if s.Username != "" {
-		// PlainAuth itself refuses to send the password without TLS,
-		// except to localhost.
-		if err := c.Auth(smtp.PlainAuth("", s.Username, s.Password, host)); err != nil {
+		if err := c.Auth(s.auth(c, host)); err != nil {
 			return err
 		}
 	}
@@ -98,6 +104,48 @@ func (s Server) Send(ctx context.Context, m Message) error {
 	return nil
 }
 
+// auth picks PLAIN, or LOGIN for a server that has only this one. Both
+// refuse to send the password without TLS, except to this machine.
+func (s Server) auth(c *smtp.Client, host string) smtp.Auth {
+	_, offered := c.Extension("AUTH")
+	ways := strings.Fields(strings.ToUpper(offered))
+	if slices.Contains(ways, "LOGIN") && !slices.Contains(ways, "PLAIN") {
+		return &loginAuth{username: s.Username, password: s.Password, host: host}
+	}
+	return smtp.PlainAuth("", s.Username, s.Password, host)
+}
+
+// loginAuth answers the two questions of AUTH LOGIN, the name then the
+// password. Their wording differs between servers.
+type loginAuth struct {
+	username, password, host string
+	asked                    int
+}
+
+func (a *loginAuth) Start(srv *smtp.ServerInfo) (string, []byte, error) {
+	if !srv.TLS && !isLocal(srv.Name) {
+		return "", nil, errors.New("unencrypted connection")
+	}
+	if srv.Name != a.host {
+		return "", nil, errors.New("wrong host name")
+	}
+	return "LOGIN", nil, nil
+}
+
+func (a *loginAuth) Next(_ []byte, more bool) ([]byte, error) {
+	if !more {
+		return nil, nil
+	}
+	a.asked++
+	switch a.asked {
+	case 1:
+		return []byte(a.username), nil
+	case 2:
+		return []byte(a.password), nil
+	}
+	return nil, errors.New("the SMTP server asks for more than a name and a password")
+}
+
 func isLocal(host string) bool {
 	if host == "localhost" {
 		return true
@@ -113,19 +161,47 @@ func addrOnly(s string) string {
 	return s
 }
 
+// domainOf an address, or localhost when it has none that can be said to a
+// server.
+func domainOf(s string) string {
+	_, d, _ := strings.Cut(addrOnly(s), "@")
+	if d == "" || strings.ContainsFunc(d, func(r rune) bool { return r <= ' ' || r > '~' }) {
+		return "localhost"
+	}
+	return d
+}
+
+// inHeader writes an address with its name encoded: a header is ASCII.
+func inHeader(s string) string {
+	a, err := mail.ParseAddress(s)
+	if err != nil {
+		return strings.NewReplacer("\r", " ", "\n", " ").Replace(s)
+	}
+	if a.Name == "" {
+		return a.Address
+	}
+	return a.String()
+}
+
 // bytes builds a plain text UTF-8 e-mail. Header values are encoded, so
-// source data cannot add headers.
+// source data cannot add headers. The text travels as quoted-printable: any
+// server takes it, whatever the letters and the length of its lines.
 func (m Message) bytes() []byte {
 	var b bytes.Buffer
 	clean := func(s string) string { return strings.NewReplacer("\r", " ", "\n", " ").Replace(s) }
-	fmt.Fprintf(&b, "From: %s\r\n", clean(m.From))
-	fmt.Fprintf(&b, "To: %s\r\n", clean(strings.Join(m.To, ", ")))
+	to := make([]string, len(m.To))
+	for i, a := range m.To {
+		to[i] = inHeader(a)
+	}
+	fmt.Fprintf(&b, "From: %s\r\n", inHeader(m.From))
+	fmt.Fprintf(&b, "To: %s\r\n", strings.Join(to, ", "))
 	fmt.Fprintf(&b, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", clean(m.Subject)))
 	fmt.Fprintf(&b, "Date: %s\r\n", m.Time.Format(time.RFC1123Z))
+	fmt.Fprintf(&b, "Message-ID: <%s@%s>\r\n", rand.Text(), domainOf(m.From))
 	fmt.Fprintf(&b, "Auto-Submitted: auto-generated\r\n")
-	fmt.Fprintf(&b, "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n")
-	for _, l := range strings.Split(m.Text, "\n") {
-		b.WriteString(l + "\r\n") // the DATA writer escapes lines that start with a dot
-	}
+	fmt.Fprintf(&b, "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n")
+	w := quotedprintable.NewWriter(&b) // a buffer never fails
+	io.WriteString(w, m.Text+"\n")
+	w.Close()
 	return b.Bytes()
 }

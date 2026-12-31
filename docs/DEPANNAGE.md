@@ -47,6 +47,7 @@ Quand un système ne répond pas, Cairn garde ses dernières données connues et
 |---|---|
 | `HTTP 401` | La clé est fausse, supprimée ou expirée. |
 | `HTTP 403` | La clé manque d'un droit, ou une liste d'adresses autorisées bloque le serveur de Cairn. Droits par système : [CONNECTEURS.md](CONNECTEURS.md#droits-des-clés). |
+| `no datastore can be read` ou `no storage can be read` | Le jeton Proxmox n'a aucun droit : il ne voit rien, sans erreur de Proxmox. Donne le rôle au jeton **et** à son utilisateur. Droits : [BACKUPS.md](BACKUPS.md). |
 | `HTTP 429` | Trop de demandes : allonge l'intervalle de collecte. |
 | `decode: invalid character '<'` | L'adresse répond par une page web : mauvaise adresse, ou une protection (Cloudflare, page d'attente) devant l'API. |
 | `x509: certificate signed by unknown authority` | Certificat fait par toi, courant avec Proxmox : donne `ca_file`, sans désactiver la vérification. |

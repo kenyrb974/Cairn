@@ -75,7 +75,7 @@ var Letters = []LetterKind{
 	{LetterSignIn, "Connexion depuis un nouvel appareil", []LetterVar{varName,
 		{Word: "appareil", Help: "Le navigateur et le système, tels qu'ils se présentent", Needed: true, Example: "Firefox, Windows"},
 		{Word: "ip", Help: "L'adresse IP", Example: "203.0.113.10"},
-		{Word: "date", Help: "Le jour et l'heure", Example: "2026-12-31 18:30 UTC"},
+		{Word: "date", Help: "Le jour et l'heure", Example: "31/12/2026 19:30 CET"},
 		{Word: "lien", Help: "La page Sécurité", Needed: true, Example: "https://clients.example.com/securite"}},
 		map[string]Letter{
 			"fr": {"Nouvelle connexion à {nom}", "Bonjour,\n\nVotre accès à {nom} a été ouvert depuis un nouvel appareil.\n\nAppareil : {appareil}\nAdresse IP : {ip}\nDate : {date}\n\nSi c'était vous, il n'y a rien à faire. Sinon, fermez cette session et changez votre mot de passe :\n\n{lien}\n"},

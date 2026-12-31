@@ -78,6 +78,7 @@ La permission `assistant` : CEO, staff, technicien et administrateur. Le comptab
 
 ## Limites
 
-- Essayé avec un fournisseur simulé seulement : aucun vrai service ni vrai modèle local n'a encore été branché.
+- Essayé avec Ollama et deux petits modèles, sur un processeur sans carte graphique : `gemma3:4b` remplit tous les champs en 45 secondes environ ; `qwen3:1.7b` en oublie, prends un modèle plus grand.
+  Aucun service en ligne n'a encore été branché.
 - Une demande à la fois par compte, sans suite de conversation.
 - Un texte malveillant dans un journal peut influencer la réponse. Il ne peut rien déclencher, mais une commande proposée reste à relire.

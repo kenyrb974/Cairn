@@ -65,7 +65,7 @@ var verbRe = regexp.MustCompile(`%(\[\d+\])?[sdv]`)
 
 func compilePattern(key, out string) pattern {
 	var b strings.Builder
-	b.WriteString(`^`)
+	b.WriteString(`(?s)^`) // what a system answers may hold line breaks
 	last := 0
 	for _, loc := range verbRe.FindAllStringIndex(key, -1) {
 		b.WriteString(regexp.QuoteMeta(strings.ReplaceAll(key[last:loc[0]], "%%", "%")))

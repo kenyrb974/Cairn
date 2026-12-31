@@ -110,3 +110,22 @@ func TestRights(t *testing.T) {
 		}
 	}
 }
+
+// A token without the right to see VMs gets the hosts, and no error.
+func TestNoRightToSeeVMs(t *testing.T) {
+	for rights, want := range map[string]int{`{"data":{}}`: 1, `{"data":{"/":{"Sys.Audit":1}}}`: 1, `{"data":{"/vms":{"VM.Audit":0}}}`: 0, `oops`: 0} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api2/json/cluster/resources":
+				w.Write([]byte(`{"data":[{"type":"node","node":"pve1","status":"offline"}]}`))
+			case "/api2/json/access/permissions":
+				w.Write([]byte(rights))
+			}
+		}))
+		a, _ := New("pve", srv.URL, "cairn@pve!t=secret", "")
+		if p, err := a.Collect(t.Context()); err != nil || len(p.Warnings) != want {
+			t.Errorf("%s: %+v %v", rights, p, err)
+		}
+		srv.Close()
+	}
+}
