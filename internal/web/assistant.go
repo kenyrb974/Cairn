@@ -61,6 +61,7 @@ type explain struct {
 	ID, Owner string
 	Title     string // what it is about
 	Target    string // reference of the object, may be empty
+	Back      string // page it was asked from, may be empty
 	State     explainState
 	Created   time.Time
 	Started   time.Time
@@ -451,7 +452,7 @@ func (s *Server) renderAssistant(w http.ResponseWriter, r *http.Request, status 
 	s.explains.expire(s.Now())
 	for _, e := range slices.Backward(s.explains.list) {
 		if e.Owner == who.Name() && !who.Anonymous {
-			d.Recent = append(d.Recent, explainLine{e.ID, e.Title, e.Target != "", e.State, e.Created})
+			d.Recent = append(d.Recent, explainLine{e.ID, e.Title, e.Target != "" && e.Back == "", e.State, e.Created})
 		}
 	}
 	s.explains.mu.Unlock()
@@ -556,7 +557,7 @@ func (e *explain) build() {
 	for _, w := range e.extra {
 		m.Add(mask.Known{Kind: mask.KindExtra, Value: w})
 	}
-	a := assistant.Ask{Question: m.Text(e.ask.Question), English: e.ask.English}
+	a := assistant.Ask{Question: m.Text(e.ask.Question), English: e.ask.English, Reply: e.ask.Reply}
 	for _, f := range e.ask.Context {
 		a.Context = append(a.Context, "- "+m.Text(f))
 	}

@@ -42,6 +42,21 @@
     {{end}}
   </section>
 </div>
+{{with $d.Case}}
+<section class="card">
+  <header class="card-head"><h2>Ce que Cairn sait déjà</h2>{{if explains $.Viewer}}<form method="post" action="{{$t.Path}}/reponse"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "bulb"}}Préparer une réponse avec l'IA</button></form>{{end}}</header>
+  {{if .Clues}}
+  <ul class="list">{{range .Clues}}<li><span class="list-main">{{if .URL}}<a href="{{.URL}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}<span class="sub">{{print .Name}}{{if not .At.IsZero}} · {{datetime .At}}{{end}}</span></span><span class="badge badge-{{.Tone}}">{{if eq .Tone "bad"}}Important{{else if eq .Tone "warn"}}À regarder{{else}}Info{{end}}</span></li>{{end}}</ul>
+  {{else if .Known}}<p class="muted">Rien d'anormal : ni incident, ni anomalie, ni action récente sur ces services.</p>
+  {{else}}<p class="muted">Ce ticket n'est relié à aucun service : relie-le à un client pour voir ce qui touche ses serveurs.</p>{{end}}
+  {{if and .Known .Wide}}<p class="hint">{{icon "alert"}}Le ticket ne dit pas de quel service il s'agit : tous ceux du client sont regardés.</p>{{end}}
+  {{if .Missing}}<p class="hint">{{icon "alert"}}Une partie n'a pas pu être lue : cette liste est incomplète.</p>{{end}}
+  {{if .Runbooks}}
+  <h3>Procédures qui peuvent aider</h3>
+  <ul class="list">{{range .Runbooks}}<li><span class="list-main"><a href="{{.URL}}">{{print .Title}}</a>{{with .When}}<span class="sub">{{print .}}</span>{{end}}</span>{{if .Sure}}<span class="badge badge-info">Répond à une anomalie</span>{{else}}<span class="badge badge-muted">Mots en commun</span>{{end}}</li>{{end}}</ul>
+  {{end}}
+</section>
+{{end}}
 {{if $t.Customer}}
 <section class="card flush">
   <header class="card-head"><h2>Services de ce client</h2></header>

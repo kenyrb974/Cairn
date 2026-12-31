@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$d := .Data}}{{$state := print $d.State}}
-<p class="muted">{{icon "bulb"}} <strong>{{if $d.Target}}{{$d.Title}}{{else}}{{print $d.Title}}{{end}}</strong></p>
+<p class="muted">{{icon "bulb"}} <strong>{{if and $d.Target (not $d.Back)}}{{$d.Title}}{{else}}{{print $d.Title}}{{end}}</strong></p>
 {{if eq $state "draft"}}
 {{if $d.Changed}}<div class="banner banner-warn inline">{{icon "alert"}}<div>L'assistant a été réglé autrement entre-temps. <a href="/assistant">Refaire la demande</a></div></div>{{end}}
 <div class="grid grid-2-1">
@@ -43,12 +43,16 @@
 </section>
 {{else if eq $state "failed"}}
 <div class="banner banner-bad inline" role="alert">{{icon "alert"}}<div>{{$d.Error}}</div></div>
-<div class="toolbar"><a class="btn" href="/assistant?objet={{$d.Target}}">{{icon "refresh"}}Refaire la demande</a>{{if .Viewer.CanWrite "settings"}}<a class="btn btn-ghost" href="/systeme/reglages/assistant">{{icon "sliders"}}Voir la configuration</a>{{end}}</div>
+<div class="toolbar"><a class="btn" href="{{if $d.Back}}{{$d.Back}}{{else}}/assistant?objet={{$d.Target}}{{end}}">{{icon "refresh"}}Refaire la demande</a>{{if .Viewer.CanWrite "settings"}}<a class="btn btn-ghost" href="/systeme/reglages/assistant">{{icon "sliders"}}Voir la configuration</a>{{end}}</div>
 {{else}}
 <div class="banner banner-warn inline">{{icon "alert"}}<div><strong>Des hypothèses, pas des certitudes.</strong> Ce texte est écrit par une IA qui n'a vu que ce que tu as envoyé. Vérifie avant d'agir, et ne lance pas une commande que tu ne comprends pas.</div></div>
 {{$a := $d.Answer}}
 {{if $a.Raw}}<section class="card"><header class="card-head"><h2>Réponse du modèle</h2></header><p class="prose">{{print $a.Raw}}</p></section>{{else}}
-<section class="card"><header class="card-head"><h2>En bref</h2></header><p class="prose">{{print $a.Summary}}</p></section>
+{{with $a.Summary}}<section class="card"><header class="card-head"><h2>En bref</h2></header><p class="prose">{{print .}}</p></section>{{end}}
+{{with $a.Reply}}<section class="card">
+  <header class="card-head"><h2>Réponse proposée au client</h2>{{if $d.Back}}<a class="btn btn-sm" href="{{$d.Back}}">{{icon "left"}}Retour au ticket</a>{{end}}</header>
+  <label class="field"><span class="field-label">Corrige-la, puis copie-la dans le ticket : Cairn ne l'envoie pas</span><textarea rows="10">{{print .}}</textarea></label>
+</section>{{end}}
 {{if $a.Causes}}<section class="card">
   <header class="card-head"><h2>Causes possibles</h2><span class="muted small">La plus probable d'abord, selon le modèle</span></header>
   <ol class="causes">{{range $a.Causes}}
