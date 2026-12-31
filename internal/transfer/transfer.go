@@ -5,6 +5,7 @@ package transfer
 
 import (
 	"archive/tar"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -127,7 +128,7 @@ func walk(ctx context.Context, p core.Source, id string, fn func(name string, h 
 		if n >= maxFiles {
 			return fmt.Errorf("plus de %d fichiers", maxFiles)
 		}
-		name := path.Clean(strings.TrimLeft(h.Name, "/"))
+		name := entryName(h.Name)
 		if name == "." {
 			continue
 		}
@@ -146,6 +147,8 @@ func walk(ctx context.Context, p core.Source, id string, fn func(name string, h 
 	}
 	return nil
 }
+
+func entryName(s string) string { return path.Clean(strings.TrimLeft(s, "/")) }
 
 // panelNote: Pelican puts the settings of the server (its name, ports and
 // variables) first in a backup, as a file the server does not have. They
@@ -174,8 +177,9 @@ func (c Contents) Bytes() (n int64) {
 }
 
 func link(h *tar.Header) File     { return File{Print: "link " + h.Linkname} }
-func isFile(h *tar.Header) bool   { return h.Typeflag == tar.TypeReg }
+func isFile(h *tar.Header) bool   { return h.Typeflag == tar.TypeReg || h.Typeflag == tar.TypeGNUSparse }
 func isLink(h *tar.Header) bool   { return h.Typeflag == tar.TypeSymlink }
+func isTwin(h *tar.Header) bool   { return h.Typeflag == tar.TypeLink } // a hard link: a second name of a file already read
 func isFolder(h *tar.Header) bool { return h.Typeflag == tar.TypeDir }
 
 // Read gives the contents of a snapshot.
@@ -185,6 +189,12 @@ func Read(ctx context.Context, p core.Source, id string, progress func(bytes int
 		switch {
 		case isLink(h):
 			out[name] = link(h)
+		case isTwin(h):
+			f, ok := out[entryName(h.Linkname)]
+			if !ok {
+				return fmt.Errorf("%s est un lien vers %s, que la sauvegarde ne contient pas avant lui", name, h.Linkname)
+			}
+			out[name] = f
 		case isFile(h):
 			sum := sha256.New()
 			n, err := io.Copy(sum, r)
@@ -217,13 +227,17 @@ func Copy(ctx context.Context, src core.Source, id string, dst core.Place, want,
 	p := newPacker(dst, maxPiece, tmp)
 	defer p.drop()
 	var read int64
+	first, twins := map[string]string{}, map[string][]string{} // hard links, by the file that has the bytes
 	err := walk(ctx, src, id, func(name string, h *tar.Header, r io.Reader) error {
+		if isTwin(h) { // maybe of another one
+			first[name] = cmp.Or(first[entryName(h.Linkname)], entryName(h.Linkname))
+		}
 		switch {
 		case skip.Has(name):
 			return nil
 		case isFolder(h):
 			return p.add(ctx, name, h, nil, 0)
-		case !isLink(h) && !isFile(h):
+		case !isLink(h) && !isFile(h) && !isTwin(h):
 			done.Skipped++
 			return nil
 		}
@@ -236,12 +250,30 @@ func Copy(ctx context.Context, src core.Source, id string, dst core.Place, want,
 			return nil
 		}
 		done.Sent++
+		if isTwin(h) { // its bytes are behind us
+			twins[first[name]] = append(twins[first[name]], name)
+			return nil
+		}
 		if isLink(h) {
 			return p.add(ctx, name, h, nil, 0)
 		}
 		done.Bytes += h.Size
 		return p.add(ctx, name, h, r, h.Size)
 	})
+	if err == nil && len(twins) > 0 {
+		err = walk(ctx, src, id, func(name string, h *tar.Header, r io.Reader) error {
+			names := twins[name]
+			if len(names) == 0 || !isLink(h) && !isFile(h) {
+				return nil
+			}
+			delete(twins, name)
+			done.Bytes += h.Size * int64(len(names))
+			return p.addAll(ctx, names, h, r)
+		})
+		if err == nil && len(twins) > 0 {
+			err = fmt.Errorf("%d fichier(s) lié(s) à un autre introuvable(s) dans la sauvegarde", len(twins))
+		}
+	}
 	if err == nil {
 		err = p.flush(ctx)
 	}
@@ -325,7 +357,11 @@ func (p *packer) add(ctx context.Context, name string, h *tar.Header, r io.Reade
 		p.f, p.gz = f, gz
 		p.tw = tar.NewWriter(p.gz)
 	}
-	out := tar.Header{Typeflag: h.Typeflag, Name: name, Linkname: h.Linkname, Mode: h.Mode & 0o777, Size: n, ModTime: h.ModTime, Format: tar.FormatPAX}
+	typ := h.Typeflag
+	if isFile(h) {
+		typ = tar.TypeReg
+	}
+	out := tar.Header{Typeflag: typ, Name: name, Linkname: h.Linkname, Mode: h.Mode & 0o777, Size: n, ModTime: h.ModTime, Format: tar.FormatPAX}
 	if isFolder(h) {
 		out.Name += "/"
 	}
@@ -349,6 +385,39 @@ func (p *packer) add(ctx context.Context, name string, h *tar.Header, r io.Reade
 		return fmt.Errorf("fichier trop gros pour le node de destination : %s (%s, limite d'envoi %s). Augmente la limite d'envoi du node", name, Size(n), Size(p.limit))
 	}
 	return err
+}
+
+// addAll adds the same file under several names.
+func (p *packer) addAll(ctx context.Context, names []string, h *tar.Header, r io.Reader) error {
+	if isLink(h) {
+		for _, n := range names {
+			if err := p.add(ctx, n, h, nil, 0); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if len(names) == 1 {
+		return p.add(ctx, names[0], h, r, h.Size)
+	}
+	if err := Workspace(p.dir, h.Size); err != nil {
+		return fmt.Errorf("%s : %w", names[0], err)
+	}
+	f, err := os.CreateTemp(p.dir, "cairn-twin-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	if _, err := io.Copy(f, r); err != nil {
+		return err
+	}
+	for _, n := range names {
+		if err := p.add(ctx, n, h, io.NewSectionReader(f, 0, h.Size), h.Size); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (p *packer) close() error {

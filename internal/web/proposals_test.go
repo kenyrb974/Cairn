@@ -288,6 +288,30 @@ func TestApprovedWork(t *testing.T) {
 	if len(list) != 1 || list[0].By != "ops" || list[0].Subject != "org.a.x/report/" || list[0].Args != `"<i>all"` {
 		t.Errorf("jobs: %+v", list)
 	}
+	if p, _ := st.ProposalByID(t.Context(), "w"); p.State != store.ProposalDone {
+		t.Errorf("approved: %s", p.State)
+	}
+
+	// The extension does not do this work any more, then it is off.
+	for _, id := range []string{"gone", "off"} {
+		if err := st.AddProposal(t.Context(), store.Proposal{ID: id, Extension: "org.a.x", Action: store.ProposeJob, Target: "nothing", Reason: "r",
+			State: store.ProposalOpen, CreatedAt: s.Now(), ExpiresAt: s.Now().Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ops.post(proposalsPath, proposalsPath+"/gone/approuver", url.Values{})
+	if p, _ := st.ProposalByID(t.Context(), "gone"); p.State != store.ProposalFailed {
+		t.Errorf("a work that is gone: %s", p.State)
+	}
+	e, _ = st.ExtensionByID(t.Context(), "org.a.x")
+	e.Enabled = false
+	if _, err := st.SaveExtension(t.Context(), e); err != nil {
+		t.Fatal(err)
+	}
+	ops.post(proposalsPath, proposalsPath+"/off/approuver", url.Values{})
+	if p, _ := st.ProposalByID(t.Context(), "off"); p.State != store.ProposalOpen {
+		t.Errorf("approved although the extension is off: %s", p.State)
+	}
 }
 
 // A backup is approved from the list, or allowed in advance. The extension

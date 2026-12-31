@@ -126,3 +126,16 @@ func TestSecretsInCode(t *testing.T) {
 		}
 	}
 }
+
+func TestSecretsBetweenBrackets(t *testing.T) {
+	for _, in := range []string{`password=[hunter22`, `password: [hunter22, hunter33]`, `{"tokens": ["hunter22", "hunter33"]}`, "secrets: [\n  \"hunter22\",\n  \"hunter33\"\n]", `token => ['hunter22']`} {
+		if out := New(nil).Text(in); strings.Contains(out, "hunter") || !strings.Contains(out, "[secret]") {
+			t.Errorf("%s gives %s", in, out)
+		}
+	}
+	for _, in := range []string{"password: [secret]", "tokens: []"} {
+		if out := New(nil).Text(in); out != in {
+			t.Errorf("%s gives %s", in, out)
+		}
+	}
+}

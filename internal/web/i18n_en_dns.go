@@ -33,7 +33,7 @@ var dnsEN = map[string]string{
 	"Cet enregistrement a changé depuis la dernière collecte : relance une collecte, puis recommence.":    "This record has changed since the last collection: collect again, then start over.",
 	"La clé de ce DNS ne peut que lire. Chez Cloudflare, ajoute au jeton le droit DNS en écriture (Edit) ; chez OVHcloud, PUT sur les enregistrements et POST sur refresh.": "The key of this DNS can only read. At Cloudflare, add the DNS permission with Edit to the token; at OVHcloud, PUT on the records and POST on refresh.",
 	"Domaines remis comme avant.":   "Domains put back as before.",
-	"Un domaine n'a pas été remis.": "A domain was not put back.",
+	"Tous les domaines n'ont pas été remis.": "Some domains were not put back.",
 }
 
 var _ = func() bool { maps.Copy(catalogEN, dnsEN); return true }()

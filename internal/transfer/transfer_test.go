@@ -329,3 +329,31 @@ func TestWalkLeavesPelicanNoteOut(t *testing.T) {
 		t.Errorf("%v, %v", got, err)
 	}
 }
+
+// A second name of a file has no bytes of its own in an archive: it must
+// arrive with those of the first one.
+func TestCopyHardLinks(t *testing.T) {
+	body := noise(200 << 10)
+	raw := archive(t, entry{name: "./srv/a", body: body}, entry{name: "srv/b", link: "./srv/a", typ: tar.TypeLink}, entry{name: "srv/c", link: "srv/b", typ: tar.TypeLink},
+		entry{name: "srv/one", body: "1"}, entry{name: "srv/two", link: "srv/one", typ: tar.TypeLink}, entry{name: "srv/s", link: "a", typ: tar.TypeSymlink}, entry{name: "srv/s2", link: "srv/s", typ: tar.TypeLink})
+	want := map[string]string{"a": body, "b": body, "c": body, "one": "1", "two": "1", "s": "a", "s2": "a"}
+	srv := serve(t, &raw)
+	got, err := copied(t, NewArchive(srv.URL+"/whole", "srv", nil))
+	if err != nil || !maps.Equal(got, want) {
+		t.Errorf("%v: %d files", err, len(got))
+	}
+	src := &fakePlace{snap: raw}
+	all, err := Read(t.Context(), src, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := &fakePlace{files: map[string]string{}}
+	did, err := Copy(t.Context(), src, "", dst, all, Contents{"srv/b": all["srv/b"]}, nil, 0, t.TempDir(), nil)
+	if err != nil || did.Sent != 6 || did.Same != 1 || did.Skipped != 0 || dst.files["srv/c"] != body || dst.files["srv/b"] != "" {
+		t.Errorf("%v: %+v", err, did)
+	}
+	src.snap = archive(t, entry{name: "b", link: "a", typ: tar.TypeLink})
+	if _, err := Read(t.Context(), src, "", nil); err == nil {
+		t.Error("a link to nothing is accepted")
+	}
+}

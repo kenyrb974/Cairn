@@ -265,15 +265,21 @@ func (s *Server) dnsBack(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := s.detached(r)
 	defer cancel()
 	t := row.Transfer
-	f := &flash{Tone: "ok", Title: "Domaines remis comme avant."}
+	var lines []string
 	for i := len(t.Records) - 1; i >= 0; i-- {
 		if t.Records[i].State == store.RecordBack {
 			continue
 		}
 		if err := s.setRecord(ctx, &t, i, viewerOf(r).Name(), store.RecordDone); err != nil {
-			f = &flash{Tone: "error", Title: "Un domaine n'a pas été remis.", Lines: []string{t.Records[i].Name, dnsError(err)}}
-			break
+			lines = append(lines, t.Records[i].Name+" : "+dnsError(err))
+			if !errors.Is(err, core.ErrRecordChanged) {
+				break // the DNS does not answer or refuses: the others would too
+			}
 		}
+	}
+	f := &flash{Tone: "ok", Title: "Domaines remis comme avant."}
+	if len(lines) > 0 {
+		f = &flash{Tone: "error", Title: "Tous les domaines n'ont pas été remis.", Lines: lines}
 	}
 	s.notify(r, f)
 	http.Redirect(w, r, dnsURL(row.ID), http.StatusSeeOther)

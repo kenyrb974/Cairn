@@ -642,8 +642,15 @@ func (s *Server) assistantHide(w http.ResponseWriter, r *http.Request) {
 	s.explains.mu.Lock()
 	e := s.explains.find(r.PathValue("id"), viewerOf(r).Name(), s.Now())
 	if e != nil && e.State == explainDraft {
-		e.extra = words[:min(len(words), 100)]
-		e.build()
+		next := *e
+		next.extra = words[:min(len(words), 100)]
+		// A long log takes a while: the others must not wait for it.
+		s.explains.mu.Unlock()
+		next.build()
+		s.explains.mu.Lock()
+		if e = s.explains.find(next.ID, next.Owner, s.Now()); e != nil && e.State == explainDraft {
+			*e = next
+		}
 	}
 	s.explains.mu.Unlock()
 	if e == nil {

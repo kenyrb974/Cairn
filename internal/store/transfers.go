@@ -52,10 +52,20 @@ type Transfer struct {
 	Copy   string `json:"copy,omitempty" bson:"copy,omitempty"`     // of the source, what is copied
 	Before string `json:"before,omitempty" bson:"before,omitempty"` // of the target, to go back
 	Check  string `json:"check,omitempty" bson:"check,omitempty"`   // of the target, to compare
+	// BeforeAt is when Before was made. Strays are snapshots nothing uses any
+	// more, that could not be deleted yet.
+	BeforeAt *time.Time      `json:"before_at,omitempty" bson:"before_at,omitempty"`
+	Strays   []TransferStray `json:"strays,omitempty" bson:"strays,omitempty"`
 	// Writing: the target may have changed since Before.
 	Writing   bool       `json:"writing,omitempty" bson:"writing,omitempty"`
 	DecidedBy string     `json:"decided_by,omitempty" bson:"decided_by,omitempty"`
 	DecidedAt *time.Time `json:"decided_at,omitempty" bson:"decided_at,omitempty"`
+}
+
+// TransferStray is a snapshot to delete, of the target or of the source.
+type TransferStray struct {
+	ID     string `json:"id" bson:"id"`
+	Target bool   `json:"target,omitempty" bson:"target,omitempty"`
 }
 
 // TransferPostgres says where a copy of PostgreSQL is. How to enter is in
