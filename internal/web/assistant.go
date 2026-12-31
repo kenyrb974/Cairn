@@ -558,7 +558,7 @@ func (e *explain) build() {
 	for _, w := range e.extra {
 		m.Add(mask.Known{Kind: mask.KindExtra, Value: w})
 	}
-	a := assistant.Ask{Question: m.Text(e.ask.Question), English: e.ask.English, Reply: e.ask.Reply}
+	a := assistant.Ask{Question: m.Text(e.ask.Question), English: e.ask.English, Reply: e.ask.Reply, Review: e.ask.Review}
 	for _, f := range e.ask.Context {
 		a.Context = append(a.Context, "- "+m.Text(f))
 	}
@@ -577,6 +577,7 @@ type explainData struct {
 	Extra    string
 	Size     int
 	TookText string
+	Leak     string // why the text for customers cannot be published as it is
 }
 
 type countLine struct {
@@ -612,8 +613,14 @@ func (s *Server) assistantShow(w http.ResponseWriter, r *http.Request) {
 	if d.State == explainRunning {
 		w.Header().Set("Refresh", "3") // no script: the page asks again
 	}
-	_, snap, _ := s.loadInventory(r.Context())
+	inv, snap, _ := s.loadInventory(r.Context())
 	title := map[explainState]string{explainDraft: "Vérifier avant d'envoyer", explainRunning: "Réponse en cours", explainDone: "Explication proposée", explainFailed: "Pas d'explication"}[d.State]
+	if rev := d.Answer.Review; rev != nil {
+		title = "Bilan proposé"
+		if err := leakError(inv, rev.Customers); err != nil {
+			d.Leak = err.Error()
+		}
+	}
 	s.render(w, r, http.StatusOK, "assistant_request", view{Title: title, Nav: "assistant", Snapshot: snap, Back: assistantPath,
 		Crumbs: []crumb{{"Expliquer une panne", assistantPath}}, Data: d})
 }

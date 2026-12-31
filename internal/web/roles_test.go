@@ -125,7 +125,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/infra/statut/composants/x/visibilite": {ceo, staff, tech, infra}, "/infra/statut/composants/x/deplacer": {ceo, staff, tech, infra},
 		"/infra/annonces": {ceo, staff, tech, infra},
 		incidentsPath:     {ceo, staff, tech, infra}, incidentsPath + "/x/notes": {ceo, staff, tech, infra}, incidentsPath + "/x/machines": {ceo, staff, tech, infra},
-		incidentsPath + "/x/bilan": {ceo, staff, tech, infra}, incidentsPath + "/x/actions": {ceo, staff, tech, infra}, incidentsPath + "/x/actions/y": {ceo, staff, tech, infra},
+		incidentsPath + "/x/bilan": {ceo, staff, tech, infra}, incidentsPath + "/x/brouillon": {ceo, staff, tech, infra}, incidentsPath + "/x/actions": {ceo, staff, tech, infra}, incidentsPath + "/x/actions/y": {ceo, staff, tech, infra},
 		slaPath: {ceo}, slaPath + "/x/modifier": {ceo}, slaPath + "/x/terminer": {ceo}, slaPath + "/x/exclusions": {ceo}, slaPath + "/x/exclusions/y/retirer": {ceo},
 		customersPath + "/nouveau": {ceo, staff, billing}, servicesPath + "/nouveau": {ceo, staff, billing}, machinesPath + "/nouvelle": {tech, infra},
 		customersPath + "/x/modifier": {ceo, staff, billing}, customersPath + "/x/retirer": {ceo, staff, billing}, service + "/modifier": {ceo, staff, billing}, service + "/retirer": {ceo, staff, billing},

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -282,6 +283,18 @@ Ici, <journal> est la conversation d'un ticket entre un client et l'équipe, et 
 - Si aucune réponse n'est utile maintenant, laisse "reponse" vide.
 `
 
+const reviewRules = `
+Ici, <journal> est la chronologie d'un incident suivi par l'équipe, et <question> son titre. Ajoute à l'objet JSON le champ
+"bilan" : le brouillon du bilan, que l'équipe relira et corrigera avant de l'enregistrer.
+{"cause": "...", "detection": "comment l'équipe l'a su", "solution": "ce qui a réglé le problème", "lecons": "ce qui est à changer",
+ "actions": ["une action concrète, en moins de 100 caractères"], "clients": "un résumé pour les clients"}
+- N'écris que ce que le message dit. Laisse vide ce qu'il ne dit pas : un champ vide vaut mieux qu'une supposition.
+- Distingue ce qui est arrivé en même temps de ce qui a causé la panne. Ne désigne jamais une personne comme responsable.
+- Si l'incident n'est pas fini, dis-le, et laisse "solution" vide.
+- Cinq actions au plus, et aucune qui est déjà faite ou déjà prévue.
+- "clients" : trois phrases au plus, polies, sans nom de machine, de client ou de personne, sans détail technique interne ni promesse.
+`
+
 // Ask is what a person wants explained, already masked.
 type Ask struct {
 	Question string
@@ -289,6 +302,7 @@ type Ask struct {
 	Log      string
 	English  bool // language of the answer
 	Reply    bool // the log is a support ticket: also suggest a reply
+	Review   bool // the log is the timeline of an incident: also draft its review
 }
 
 // closing keeps a text from ending the tag it stands in.
@@ -298,6 +312,9 @@ func (a Ask) Prompt() Prompt {
 	rules := system
 	if a.Reply {
 		rules += ticketRules
+	}
+	if a.Review {
+		rules += reviewRules
 	}
 	p := Prompt{System: rules + "Écris les valeurs en français."}
 	if a.English {
@@ -366,6 +383,14 @@ const (
 	Low    = "low"
 )
 
+// Review is the draft of the postmortem of an incident. What the model could
+// not tell is empty.
+type Review struct {
+	Cause, Detection, Fix, Lessons string
+	Actions                        []string // one line each
+	Customers                      string   // what customers may be told
+}
+
 type Cause struct{ Title, Confidence, Clues, Check string }
 
 // Answer is read from the model's text. Raw is set instead of the rest
@@ -375,7 +400,8 @@ type Answer struct {
 	Causes  []Cause
 	Checks  []string
 	Missing []string
-	Reply   string // draft for the customer, of a ticket
+	Reply   string  // draft for the customer, of a ticket
+	Review  *Review // draft of the postmortem, of an incident
 	Raw     string
 }
 
@@ -383,6 +409,9 @@ const (
 	maxField = 1500
 	maxReply = 4000
 	maxRaw   = 12000
+	// These two leave room for the "…" within what an incident file accepts.
+	maxReview = 3900
+	maxAction = 119
 )
 
 // Parse reads an answer. show turns each text into what is displayed.
@@ -405,9 +434,17 @@ func Parse(text string, show func(string) string) Answer {
 		Verifications []string `json:"verifications"`
 		Manque        []string `json:"manque"`
 		Reponse       string   `json:"reponse"`
+		Bilan         *struct {
+			Cause     string   `json:"cause"`
+			Detection string   `json:"detection"`
+			Solution  string   `json:"solution"`
+			Lecons    string   `json:"lecons"`
+			Actions   []string `json:"actions"`
+			Clients   string   `json:"clients"`
+		} `json:"bilan"`
 	}
 	i, j := strings.IndexByte(text, '{'), strings.LastIndexByte(text, '}')
-	if i < 0 || j < i || json.Unmarshal([]byte(text[i:j+1]), &in) != nil || in.Resume == "" && len(in.Causes) == 0 && in.Reponse == "" {
+	if i < 0 || j < i || json.Unmarshal([]byte(text[i:j+1]), &in) != nil || in.Resume == "" && len(in.Causes) == 0 && in.Reponse == "" && in.Bilan == nil {
 		return Answer{Raw: field(text, maxRaw)}
 	}
 	a := Answer{Summary: field(in.Resume, maxField), Reply: field(in.Reponse, maxReply)}
@@ -431,6 +468,17 @@ func Parse(text string, show func(string) string) Answer {
 			}
 		}
 		return out
+	}
+	if b := in.Bilan; b != nil {
+		rev := Review{Cause: field(b.Cause, maxReview), Detection: field(b.Detection, maxReview), Fix: field(b.Solution, maxReview), Lessons: field(b.Lecons, maxReview), Customers: field(b.Clients, maxReview)}
+		for _, x := range b.Actions[:min(len(b.Actions), 5)] {
+			if x = field(strings.Join(strings.Fields(x), " "), maxAction); x != "" && !slices.Contains(rev.Actions, x) {
+				rev.Actions = append(rev.Actions, x)
+			}
+		}
+		if rev.Cause+rev.Detection+rev.Fix+rev.Lessons+rev.Customers != "" || len(rev.Actions) > 0 {
+			a.Review = &rev
+		}
 	}
 	a.Checks, a.Missing = list(in.Verifications), list(in.Manque)
 	return a

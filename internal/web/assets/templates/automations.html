@@ -33,6 +33,18 @@
   {{if $d.Hidden}}<p class="card-foot muted">{{num $d.Hidden}} automatisation(s) portent sur des pages que ton rôle n'ouvre pas : elles ne sont pas montrées.</p>{{end}}
 </section>
 
+{{if $d.Hints}}
+<section class="card flush" id="proposees">
+  <header class="card-head"><h2>Proposées d'après ce que Cairn a vu</h2></header>
+  <div class="table-wrap">
+  <table class="table auto-table"><tbody>
+    {{range $d.Hints}}<tr><td class="wrap"><span class="strong">{{.Label}}</span><span class="sub">{{.Why}}</span></td><td><div class="row-actions"><a class="btn btn-ghost btn-sm push" href="{{.URL}}">{{icon "plus"}}Choisir</a></div></td></tr>{{end}}
+  </tbody></table>
+  </div>
+  <p class="card-foot muted">Rien n'est créé sans toi : « Choisir » remplit le formulaire, que tu peux essayer. Une proposition disparaît quand une automatisation surveille la même chose, même en pause.</p>
+</section>
+{{end}}
+
 {{if and $write $d.Models}}
 <section class="card flush" id="modeles">
   <header class="card-head"><h2>Modèles prêts à adapter</h2></header>

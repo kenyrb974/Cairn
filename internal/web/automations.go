@@ -86,6 +86,7 @@ type automationsData struct {
 	Hidden   int // rules about areas this account does not read
 	Groups   []triggerGroup
 	Models   []automate.Model
+	Hints    []ruleHint // what would have been useful
 	Runs     []runRow
 	Flows    []flowRow
 	Channels bool // at least one alert channel works
@@ -279,6 +280,12 @@ func (s *Server) automations(w http.ResponseWriter, r *http.Request) {
 		}
 		d.Rules = append(d.Rules, row)
 	}
+	if v.CanWrite(store.PermAutomations) {
+		if d.Hints, err = s.ruleHints(r, rules, inv); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	if d.Runs, err = s.runRows(r.Context(), v, "", 10); err != nil {
 		s.fail(w, r, err)
 		return
@@ -395,7 +402,8 @@ func (s *Server) automationOf(r *http.Request, st automate.Store) (automate.Rule
 		if !ok || !s.Automations.Offered(t) || !maySeeRule(viewerOf(r), x) {
 			return x, t, store.ErrNotFound
 		}
-		return x, t, nil
+		x, err := s.aimed(r, x, t)
+		return x, t, err
 	} else if id == "" && q.Get("copie") != "" {
 		x, t, err := s.automationByID(r, st, q.Get("copie"))
 		x.ID, x.Version, x.Name = "", 0, truncate("Copie de "+x.Name, 80)
@@ -406,7 +414,8 @@ func (s *Server) automationOf(r *http.Request, st automate.Store) (automate.Rule
 		if !ok || !s.Automations.Offered(t) || !viewerOf(r).CanRead(t.Perm) {
 			return automate.Rule{}, t, store.ErrNotFound
 		}
-		return automate.Rule{Trigger: t.ID, Name: t.Label, Mode: automate.On, Threshold: t.Default, Minutes: t.Minutes, Resolved: !t.Event}, t, nil
+		x, err := s.aimed(r, automate.Rule{Trigger: t.ID, Name: t.Label, Mode: automate.On, Threshold: t.Default, Minutes: t.Minutes, Resolved: !t.Event}, t)
+		return x, t, err
 	}
 	return s.automationByID(r, st, id)
 }

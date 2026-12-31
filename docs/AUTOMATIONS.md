@@ -13,7 +13,9 @@ Sans étape, elle ne touche ni aux serveurs, ni aux clients, ni à la facturatio
 2. Dans Réglages › Automatisations, choisis ce que Cairn doit guetter, puis remplis le formulaire.
 3. « Essayer sans rien envoyer » montre qui serait concerné et le message qui partirait. Rien n'est envoyé ni enregistré.
 4. « Dupliquer » reprend tous les réglages d'une automatisation, et des modèles prêts à adapter évitent de partir de zéro.
-5. Dans le doute, enregistre-la en « Observer seulement » : Cairn note ce qu'il aurait envoyé, sans écrire à personne.
+5. « Proposées d'après ce que Cairn a vu » part de faits : un serveur redémarré trois fois à la main en 30 jours, un arrêt répété avec la mémoire pleine, une place, un tunnel ou une machine en défaut en ce moment, une sauvegarde en échec.
+   Rien n'est créé sans toi. Une proposition disparaît quand une automatisation surveille la même chose, même en pause. Chacun ne voit que ce que son rôle lui montre.
+6. Dans le doute, enregistre-la en « Observer seulement » : Cairn note ce qu'il aurait envoyé, sans écrire à personne.
 
 ## Ce que Cairn peut guetter
 
