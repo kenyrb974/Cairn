@@ -214,7 +214,7 @@ sont écrits dans `reports/` (texte et JSON) et chaque passage est inscrit au jo
 La suspension des impayés (`overdue`) vise les services actifs dont l'échéance est dépassée de plus de
 `grace_days` jours. Elle est **en simulation par défaut** : seul `"mode": "apply"` agit. Même en réel,
 elle suspend au plus `max_per_run` services par passage (5), ne fait rien s'il y a plus de `abort_above`
-candidats (20, signe d'une erreur de facturation), respecte les exclusions (service, client, produit) et
+candidats (20, signe d'une erreur de facturation), relit chaque service dans la facturation juste avant de le suspendre (un client qui vient de payer est laissé tranquille), respecte les exclusions (service, client, produit) et
 passe par le même chemin que `cairn suspend` : facturation d'abord, vérification, journal avant et après.
 L'action directe sur le panel n'a lieu que si `panel_fallback` est activé. Détails : [DESIGN.md](DESIGN.md) (5.4 et 5.5).
 

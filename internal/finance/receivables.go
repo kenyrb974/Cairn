@@ -13,8 +13,9 @@ type OpenInvoice struct {
 	ExternalID string   `json:"external_id" bson:"external_id"` // same as Payment.ExternalID once paid
 	Party      string   `json:"party" bson:"party"`
 	Reference  string   `json:"reference" bson:"reference"`
-	Amount     Cents    `json:"amount" bson:"amount"` // left to pay
-	Due        Date     `json:"due" bson:"due"`       // zero when the source gives none
+	Amount     Cents    `json:"amount" bson:"amount"`                         // left to pay
+	Currency   string   `json:"currency,omitempty" bson:"currency,omitempty"` // empty: euro. Another one is not summed.
+	Due        Date     `json:"due" bson:"due"`                               // zero when the source gives none
 	Services   []string `json:"services,omitempty" bson:"services,omitempty"`
 }
 
@@ -150,7 +151,7 @@ func BuildDebtors(recv []Receivables, dues []Due, entries []Entry, today Date) [
 	}
 	for _, r := range recv {
 		for _, i := range r.Invoices {
-			if i.Amount > 0 && !paid[[2]string{i.Source, i.ExternalID}] {
+			if i.Amount > 0 && !foreign(i.Currency) && !paid[[2]string{i.Source, i.ExternalID}] {
 				add(Debt{Party: i.Party, Reference: i.Reference, Source: i.Source, Due: i.Due, Amount: i.Amount, Services: len(i.Services)})
 			}
 		}

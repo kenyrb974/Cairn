@@ -61,6 +61,15 @@ func (a *Adapter) invoices(ctx context.Context, status string) ([]invoice, error
 	return out, nil
 }
 
+// processed lists the transactions FOSSBilling took into account.
+func (a *Adapter) processed(ctx context.Context) ([]transaction, error) {
+	out, err := every(ctx, a, "invoice/transaction_get_list", url.Values{"status": {"processed"}}, func(t transaction) num { return t.ID })
+	if err != nil {
+		return nil, fmt.Errorf("transactions: %w", err)
+	}
+	return out, nil
+}
+
 // refundOf is the note FOSSBilling writes on a credit note.
 var refundOf = regexp.MustCompile(`Refund for #(\d+) invoice\.`)
 
@@ -72,6 +81,15 @@ var refundOf = regexp.MustCompile(`Refund for #(\d+) invoice\.`)
 // hand through an online gateway has none, and looks the same as one paid
 // with the balance: it is left out rather than counted twice.
 func (a *Adapter) Payments(ctx context.Context, since time.Time) ([]finance.Payment, error) {
+	return a.NewPayments(ctx, since, func(_, _ string) bool { return false })
+}
+
+// NewPayments is Payments, which keeps the ids of what the ledger holds.
+//
+// The payment that settles an invoice has the id of the invoice: that is how
+// Cairn knows it is no longer due. The parts paid before have their own.
+func (a *Adapter) NewPayments(ctx context.Context, since time.Time, recorded func(source, externalID string) bool) ([]finance.Payment, error) {
+	source := "fossbilling:" + a.name
 	paid, err := a.invoices(ctx, "paid")
 	if err != nil {
 		return nil, err
@@ -80,9 +98,9 @@ func (a *Adapter) Payments(ctx context.Context, since time.Time) ([]finance.Paym
 	if err != nil {
 		return nil, err
 	}
-	txs, err := every(ctx, a, "invoice/transaction_get_list", url.Values{"status": {"processed"}}, func(t transaction) num { return t.ID })
+	txs, err := a.processed(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("transactions: %w", err)
+		return nil, err
 	}
 	// As they were processed, so that a late one does not take the place of
 	// one already in the ledger.
@@ -104,7 +122,7 @@ func (a *Adapter) Payments(ctx context.Context, since time.Time) ([]finance.Paym
 		if err != nil {
 			return err
 		}
-		out = append(out, finance.Payment{Source: "fossbilling:" + a.name, ExternalID: id, Date: at, WallClock: true, Amount: cents,
+		out = append(out, finance.Payment{Source: source, ExternalID: id, Date: at, WallClock: true, Amount: cents,
 			Party: i.party(), Method: cmp.Or(method, "non précisé"), Reference: i.reference(), Services: a.services(i)})
 		return nil
 	}
@@ -116,6 +134,7 @@ func (a *Adapter) Payments(ctx context.Context, since time.Time) ([]finance.Paym
 		i, ok := known[t.InvoiceID]
 		if !ok { // too little to pay it, or cancelled since
 			if t.CreatedAt.Before(since) {
+				took[t.InvoiceID] = true // it may be in the ledger as the invoice
 				continue
 			}
 			if i, err = get[invoice](ctx, a, "invoice/get", url.Values{"id": {t.InvoiceID.String()}}); err != nil {
@@ -123,14 +142,17 @@ func (a *Adapter) Payments(ctx context.Context, since time.Time) ([]finance.Paym
 			}
 			known[i.ID] = i
 		}
-		// The first one has the id of the invoice, as when it was due.
 		id, at := i.ID.String(), t.CreatedAt.Time
-		if took[i.ID] {
-			id += "-" + t.ID.String()
-		} else if i.Status == "paid" && !i.PaidAt.IsZero() {
-			at = i.PaidAt.Time
+		part := id + "-" + t.ID.String()
+		settled := i.Status == "paid" || i.Status == "refunded"
+		if took[i.ID] || recorded(source, part) || !settled && !recorded(source, id) {
+			id = part
+		} else {
+			took[i.ID] = true
+			if i.Status == "paid" && !i.PaidAt.IsZero() {
+				at = i.PaidAt.Time
+			}
 		}
-		took[i.ID] = true
 		if err := add(i, id, at, t.Amount, t.Currency, t.Gateway); err != nil {
 			return nil, err
 		}
@@ -159,9 +181,23 @@ func (a *Adapter) Unpaid(ctx context.Context, _ *time.Location) ([]finance.OpenI
 	if err != nil {
 		return nil, err
 	}
+	// FOSSBilling gives the whole amount of an invoice paid in part.
+	received := map[num]amount{}
+	if len(list) > 0 {
+		txs, err := a.processed(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range txs {
+			if t.received() {
+				received[t.InvoiceID] += t.Amount
+			}
+		}
+	}
 	money := rates{a, map[string]float64{}}
 	var out []finance.OpenInvoice
 	for _, i := range list {
+		i.Total -= received[i.ID]
 		if !i.Approved || i.Total <= 0 {
 			continue
 		}

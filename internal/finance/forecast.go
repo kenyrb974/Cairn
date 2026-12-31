@@ -167,7 +167,7 @@ func openInvoices(recv []Receivables, entries []Entry) []OpenInvoice {
 	var out []OpenInvoice
 	for _, r := range recv {
 		for _, i := range r.Invoices {
-			if i.Amount > 0 && !paid[[2]string{i.Source, i.ExternalID}] {
+			if i.Amount > 0 && !foreign(i.Currency) && !paid[[2]string{i.Source, i.ExternalID}] {
 				out = append(out, i)
 			}
 		}

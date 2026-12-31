@@ -104,7 +104,11 @@ func (s *Server) planImport(ctx context.Context, j store.Job) ([]jobs.Step, erro
 	for _, src := range sources {
 		out = append(out, jobs.Step{Key: "payments:" + src.Name(), Label: "Paiements reçus", About: src.Name(), Run: func(ctx context.Context, p *jobs.Progress) error {
 			r := s.importFrom(ctx, j.By, l, src, inventory(), set, p.Set)
-			p.Note(fmt.Sprintf("%d ajoutée(s), %d déjà inscrite(s), %d sans machine identifiée", r.Added, r.Skipped, r.Unplaced))
+			if r.Foreign > 0 {
+				p.Note(fmt.Sprintf("%d ajoutée(s), %d déjà inscrite(s), %d sans machine identifiée, %d dans une autre monnaie que l'euro, à inscrire à la main", r.Added, r.Skipped, r.Unplaced, r.Foreign))
+			} else {
+				p.Note(fmt.Sprintf("%d ajoutée(s), %d déjà inscrite(s), %d sans machine identifiée", r.Added, r.Skipped, r.Unplaced))
+			}
 			return r.Err
 		}})
 		if _, ok := src.(finance.UnpaidSource); ok && hasBills {

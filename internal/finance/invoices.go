@@ -47,7 +47,7 @@ func BuildInvoices(entries []Entry, recv []Receivables, today Date) []Invoice {
 	var out []Invoice
 	for _, r := range recv {
 		for _, o := range r.Invoices {
-			if o.Amount <= 0 || known[[2]string{o.Source, o.ExternalID}] {
+			if o.Amount <= 0 || foreign(o.Currency) || known[[2]string{o.Source, o.ExternalID}] {
 				continue
 			}
 			i := Invoice{Source: o.Source, Reference: o.Reference, Party: o.Party, State: InvoiceOpen, Date: o.Due, Amount: o.Amount}

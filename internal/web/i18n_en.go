@@ -391,6 +391,7 @@ var catalogEN = map[string]string{
 	"Résultat inconnu": "Unknown outcome",
 	"Résultat inconnu : la source n'a pas répondu et son état n'a pas pu être relu. Vérifie-la avant de recommencer.":                 "Unknown outcome: the source did not answer and its state could not be read back. Check it before trying again.",
 	"Le jeton d'API « %s » (%s) créé par ce compte reste valable : révoque-le dans Réglages › Jetons d'API s'il ne doit plus servir.": "The API token “%s” (%s) created by this account is still valid: revoke it in Settings › API tokens if it must no longer be used.",
+	"%s : %d facture(s) dans une autre monnaie que l'euro, à inscrire à la main":                                                      "%s: %d invoice(s) in another currency than the euro, to be entered by hand",
 	"%s : %d facture(s) à 0 € ignorée(s)": "%s: %d invoice(s) of €0 ignored",
 	"Correspondance":          "Mapping",
 	"Liens service ↔ serveur": "Service ↔ server links",

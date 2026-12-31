@@ -75,6 +75,8 @@ func Keep(inv, prev *Inventory, mapping Mapping) {
 	if len(silent) == 0 {
 		return
 	}
+	// A source that is no longer believed no longer settles whose server it is.
+	inv.Links, inv.VMLinks = links(inv, mapping)
 	k := &Kept{}
 	older := prev.Kept
 	if older == nil {

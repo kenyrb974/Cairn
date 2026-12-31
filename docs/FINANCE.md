@@ -307,11 +307,15 @@ Les services et leurs offres comptent normalement dans les prix et la rentabilit
 - Une facture marquée payée à la main avec Stripe ou PayPal n'a pas de transaction : inscris-la avec une saisie. Avec le moyen « Custom »,
   FOSSBilling crée la transaction et Cairn la lit.
 - Un remboursement arrive par son avoir ou sa facture négative. Avec le réglage « manual », celui de départ dans FOSSBilling, rien n'est gardé : inscris-le avec « Rembourser ».
+- Une facture payée en partie reste à payer pour le reste, et chaque versement est une recette.
 - Les autres monnaies sont converties dans la monnaie principale de FOSSBilling, au taux gardé sur la facture payée, sinon au taux du jour. Cette monnaie doit être l'euro.
 - Les dates sont celles de FOSSBilling, à l'heure UTC sauf réglage contraire : un paiement reçu juste après minuit peut porter la veille.
 
 ### Autres limites
 
+- Le livre est en euros. Une facture ClientXCMS ou WHMCS dans une autre monnaie n'est ni convertie, ni inscrite, ni comptée dans les impayés :
+  l'import dit combien il en laisse. Inscris-la à la main, avec son montant en euros.
+- Si tu annules à la main la recette d'une facture importée, puis que la facture est remboursée, le remboursement est quand même inscrit : annule-le aussi.
 - Un remboursement partiel n'arrive pas tout seul : l'API de ClientXCMS ne donne pas les avoirs (vérifié dans le code de la version 2.17.2).
   Inscris-le avec « Rembourser », section 8.
 - Aucun remboursement WHMCS n'est importé, même total : inscris-le de la même façon.

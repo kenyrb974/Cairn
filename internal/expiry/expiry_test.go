@@ -476,6 +476,18 @@ func TestAutoRenewIsNotARenewal(t *testing.T) {
 	}
 }
 
+// A registry that asks to wait does not bring an old typed date back.
+func TestWaitingKeepsTheDateRead(t *testing.T) {
+	e := store.Expiry{Typed: t0.Add(-day), Expires: t0.Add(300 * day), Reason: ReasonLimited}
+	if at, typed := Date(e); typed || !at.Equal(e.Expires) {
+		t.Errorf("%v, typed %v", at, typed)
+	}
+	e.Reason = ReasonRegistry
+	if _, typed := Date(e); !typed {
+		t.Error("a real failure uses the typed date")
+	}
+}
+
 func TestUnreadableDates(t *testing.T) {
 	s := newScene(t, Options{Domains: []string{"shop.gg", "typed.gg 2027-01-02"}})
 	s.p.errs["shop.gg"], s.p.errs["typed.gg"] = ReasonNoRegistry, ReasonNoRegistry

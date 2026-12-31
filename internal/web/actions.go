@@ -596,7 +596,8 @@ type syncOut struct {
 	Source   string `json:"source"`
 	Added    int    `json:"added"`
 	Skipped  int    `json:"skipped"`
-	Zero     int    `json:"zero"` // free invoices, no receipt written
+	Zero     int    `json:"zero"`    // free invoices, no receipt written
+	Foreign  int    `json:"foreign"` // in another currency than the euro, left out
 	Unplaced int    `json:"unplaced"`
 	Error    string `json:"error,omitempty"`
 	// UnpaidError: the payments were read, but not the unpaid invoices.
@@ -649,7 +650,7 @@ func (s *Server) importPayments(ctx context.Context, actor string) ([]syncOut, e
 		unpaid = finance.SyncUnpaid(ctx, bs, sources, s.Now(), s.Loc)
 	}
 	for _, r := range results {
-		o := syncOut{Source: r.Source, Added: r.Added, Skipped: r.Skipped, Zero: r.Zero, Unplaced: r.Unplaced}
+		o := syncOut{Source: r.Source, Added: r.Added, Skipped: r.Skipped, Zero: r.Zero, Foreign: r.Foreign, Unplaced: r.Unplaced}
 		if err := unpaid[r.Source]; err != nil {
 			o.UnpaidError = err.Error()
 		}
@@ -693,6 +694,10 @@ func (s *Server) syncPayments(w http.ResponseWriter, r *http.Request) {
 			l := fmt.Sprintf("%s : %d ajoutée(s), %d déjà inscrite(s), %d sans machine identifiée", o.Source, o.Added, o.Skipped, o.Unplaced)
 			if o.Zero > 0 {
 				f.Lines = append(f.Lines, fmt.Sprintf("%s : %d facture(s) à 0 € ignorée(s)", o.Source, o.Zero))
+			}
+			if o.Foreign > 0 {
+				f.Tone = "warn"
+				f.Lines = append(f.Lines, fmt.Sprintf("%s : %d facture(s) dans une autre monnaie que l'euro, à inscrire à la main", o.Source, o.Foreign))
 			}
 			if o.Error != "" {
 				f.Tone = "warn"

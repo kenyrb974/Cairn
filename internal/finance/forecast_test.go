@@ -35,17 +35,18 @@ func plain() *Settings {
 
 func TestSubscriptions(t *testing.T) {
 	inv := shop(true, service("1", core.StatusActive, "2026-12-20", ""), service("2", core.StatusActive, "2027-06-10", ""), service("3", core.StatusActive, "", ""),
-		service("4", core.StatusActive, "2027-01-05", ""), service("5", core.StatusActive, "2027-01-08", ""))
+		service("4", core.StatusActive, "2027-01-05", ""), service("5", core.StatusActive, "2027-01-08", ""), service("6", core.StatusActive, "2027-01-28", ""))
 	entries := []Entry{pay(1, "2026-10-20", 900, "cx:main:1"), pay(2, "2026-11-20", 1200, "cx:main:1"), pay(3, "2026-06-10", 9600, "cx:main:2"),
 		pay(4, "2026-12-05", 3000, "cx:main:4", "cx:main:9"), pay(5, "2026-12-08", 700, "cx:main:5"),
 		{Seq: 6, Kind: Receipt, Date: on("2026-12-09"), Amount: -700, Refunds: 5, Source: "cx:main"},
-		pay(7, "2027-01-01", 5000, "cx:main:1")} // not yet
+		pay(7, "2027-01-01", 5000, "cx:main:1"),                                                                                 // not yet
+		pay(8, "2026-10-28", 900, "cx:main:6"), pay(9, "2026-11-28", 900, "cx:main:6"), pay(10, "2026-12-09", 900, "cx:main:6")} // three weeks ahead
 	got := Subscriptions(inv, entries, plain(), on("2026-12-10"), time.UTC)
 	want := []struct {
 		amount Cents
 		cycle  int
 		basis  string
-	}{{1200, 1, BasisPaid}, {9600, 12, BasisPaid}, {1000, 1, BasisOffer}, {1500, 1, BasisPaid}, {1000, 1, BasisOffer}}
+	}{{1200, 1, BasisPaid}, {9600, 12, BasisPaid}, {1000, 1, BasisOffer}, {1500, 1, BasisPaid}, {1000, 1, BasisOffer}, {900, 1, BasisPaid}}
 	for i, w := range want {
 		if g := got[i]; g.Amount != w.amount || g.Cycle != w.cycle || g.Basis != w.basis || g.Offer != "Mini" || g.Customer != "Alice" {
 			t.Errorf("service %d: %+v, want %+v", i+1, g, w)
@@ -196,6 +197,14 @@ func TestCheckBilling(t *testing.T) {
 	for _, m := range rep.Found {
 		if m.Code == CheckPrice && (m.Amount != 600 || m.Expected != 1000 || m.Offer != "Mini") {
 			t.Errorf("price: %+v", m)
+		}
+	}
+
+	// A billing system may only give the name of who paid.
+	named := append(slices.Clone(entries), Entry{Seq: 20, Kind: Receipt, Date: on("2026-10-15"), Amount: 1000, Party: "Alice", Method: "card", Reference: "dépôt", Source: "cx:main", ExternalID: "dep"})
+	for _, m := range CheckBilling(inv, Subscriptions(inv, named, s, today, time.UTC), named, recv, s, today, time.UTC).Found {
+		if m.Code == CheckNeverPaid {
+			t.Errorf("deposit under a name: %+v", m)
 		}
 	}
 
