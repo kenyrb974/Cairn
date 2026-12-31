@@ -93,6 +93,10 @@ func TestStepsForm(t *testing.T) {
 	if !strings.Contains(body, `name="then_2_minutes" value="10"`) || !strings.Contains(body, "C&#39;est reparti") || !strings.Contains(body, "Le serveur concerné") {
 		t.Error("the step is not added")
 	}
+	// A browser refuses to send a required list left on an empty value.
+	if !strings.Contains(body, `<select name="then_0_target"><option value="">Le serveur concerné`) {
+		t.Error("the server of the trigger cannot be chosen")
+	}
 	if _, body = b.post(stepsForm, stepsPost, stepsInput(url.Values{"steps": {"then_up 1"}})); !strings.Contains(body, `name="then_0_do" value="message"`) || !strings.Contains(body, `name="then_1_do" value="server.restart"`) {
 		t.Error("the step is not moved")
 	}

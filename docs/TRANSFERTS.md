@@ -16,7 +16,7 @@ Dans la console : **Serveurs des clients › Transferts**, ou « Copier sur un a
 ## Ce que Cairn fait
 
 1. Il vérifie l'état des deux serveurs, la place et les sauvegardes possibles.
-2. Il fait sauvegarder les deux serveurs par leur panel. Le fichier `.pteroignore` n'est pas appliqué : tout est copié.
+2. Il fait sauvegarder les deux serveurs par leur panel. Le fichier `.pteroignore` ou `.pelicanignore` n'est pas appliqué : tout est copié.
 3. Il envoie les fichiers absents ou différents, par morceaux que le node accepte. À l'arrivée, un fichier de même nom est remplacé, les autres restent, sauf si tu demandes de les [retirer](#serveur-darrivée-qui-a-déjà-servi).
 4. Il relit l'arrivée et compare l'empreinte de chaque fichier. Ce qui diffère est renvoyé une fois.
 5. Tu essaies le serveur, puis tu décides : **garder**, ou **revenir en arrière**, ce qui remet la destination comme avant.
@@ -197,7 +197,7 @@ Pas de FTP : ni le mot de passe ni les fichiers n'y sont chiffrés. Fais une arc
 
 **Serveurs des clients › Transferts › Exporter un serveur**, ou « Exporter ses fichiers » sur la fiche d'un serveur : une archive `.tar.gz` de tous ses fichiers, pour un client qui part ou pour toi.
 
-1. Le panel fait l'archive et la garde. Il faut une sauvegarde de libre ; `.pteroignore` n'est pas appliqué.
+1. Le panel fait l'archive et la garde. Il faut une sauvegarde de libre ; `.pteroignore` et `.pelicanignore` ne sont pas appliqués.
 2. Cairn la relit en entier pour savoir qu'elle est bonne, et compte ses fichiers.
 3. Tu la télécharges autant de fois qu'il faut. Cairn n'en garde pas de copie.
 4. Tu la supprimes, ou Cairn le fait à la date choisie au départ : 1, 7 ou 30 jours après qu'elle est prête. Sans date, **elle ne se supprime pas toute seule** et occupe la place d'une sauvegarde. La suppression prévue se voit dans **Opérations**, où tu peux l'arrêter.
@@ -242,9 +242,9 @@ Avec le même panel, un node, 206 fichiers et 251 Mo : variables et tâches repr
 Le même jour, 207 fichiers et 269 Mo : départ une minute plus tard, vitesse limitée à 4 puis à 40 Mo/s, temps restant, dossiers laissés de côté, bilan.
 Domaines : dans la console, avec un faux Cloudflare ; pas avec un vrai compte. PowerDNS : lecture, changement et retour en arrière sur un vrai serveur 4.9. OVHcloud : tests automatiques seulement, écrits d'après la documentation de son API ; pas avec un vrai compte.
 Seulement avec des tests automatiques : l'alerte, les réglages lus chez un autre hébergeur.
-Pelican, le 31 décembre 2026 (panel 1.0.1, Wings 1.0.0, un node, petits serveurs) : copie gardée puis annulée, variables, tâches planifiées, base MariaDB, clone et export. Pelican ajoute à ses sauvegardes un fichier `.pelicanconfig` qui décrit le serveur (nom, ports, variables) : Cairn ne le copie pas.
+Pelican, le 31 décembre 2026 (panel 1.0.1, Wings 1.0.0, un node, petits serveurs) : copie gardée puis annulée, variables, tâches planifiées, base MariaDB, clone et export. Pelican ajoute à ses sauvegardes un fichier `.pelicanconfig` qui décrit le serveur (nom, ports, variables) : Cairn ne le copie pas. Deux copies en même temps (1 506 et 1 505 fichiers, environ 60 Mo chacune) : 12 s, tous les fichiers identiques.
 
-Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : 209 fichiers et 274 Mo, téléchargement coupé puis repris, même somme, suppression à la date (avancée pour l'essai). SFTP : 209 fichiers et 274 Mo lus par le vrai SFTP de Wings, identiques à l'arrivée ; empreinte et mauvais mot de passe compris. Pour cet essai, le refus des adresses privées était levé. Pas encore essayé : le panel ou le SFTP d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, la reprise d'une lecture sur un vrai S3.
+Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : 209 fichiers et 274 Mo, téléchargement coupé puis repris, même somme, suppression à la date (avancée pour l'essai). SFTP : 209 fichiers et 274 Mo lus par le vrai SFTP de Wings, identiques à l'arrivée ; empreinte et mauvais mot de passe compris. Pour cet essai, le refus des adresses privées était levé. Pas encore essayé : le panel ou le SFTP d'un vrai autre hébergeur. Pelican lu avec la seule clé client : 1 505 fichiers et 58 Mo, puis retour en arrière. Pas encore essayé : des sauvegardes gardées sur S3, la reprise d'une lecture sur un vrai S3.
 Gros serveur, avec Pterodactyl et Wings 1.13.6, un node, tout sur la même machine : 40 025 fichiers et 21 Go, dont un de 900 Mo et quatre de 3 Go qui se compressent bien. Copie en 1 min 30, contrôle en 1 min, tous les fichiers identiques, retour en arrière en 10 s ; 42 Mo de mémoire pour Cairn. Le même, Wings tué net en pleine copie puis relancé : la copie finit seule, tous les fichiers identiques. Pas encore essayé entre deux machines reliées par Internet, où c'est le réseau qui décide du temps.
 Anciens fichiers retirés, sur le même panel : 707 fichiers, dont quatre morceaux d'un ancien monde et des noms avec accents et espaces, supprimés deux fois de suite, puis tous remis par le retour en arrière.
 Avec de faux nodes sur la même machine : 200 480 fichiers et 120 Go que rien ne compresse, lecture coupée deux fois et envoi coupé une fois. Copie en 11 min, tous les fichiers identiques, 240 Mo de mémoire au plus, faux nodes compris.
