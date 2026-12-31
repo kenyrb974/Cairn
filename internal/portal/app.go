@@ -37,7 +37,6 @@ const (
 	deviceTTL    = 400 * 24 * time.Hour
 
 	pushTTL    = 24 * time.Hour
-	maxPushed  = 300 // as maxMailed
 	maxAtOnce  = 3   // beyond, a single notification sums up
 	maxPushRun = 300 // characters of a text
 )
@@ -253,7 +252,7 @@ func (s *Server) deviceAdd(w http.ResponseWriter, r *http.Request, v *visit) {
 		s.fail(w, r, v.set, err)
 		return
 	}
-	pushed := remembered(v.acc.PushedKeys, list)
+	pushed := remembered(v.acc.PushedKeys, list, list)
 	err = s.audited(r, v.acc.ID, "client.device", "client:"+v.acc.ID, "notifications sur "+d.Name, func(ctx context.Context) error {
 		return errors.Join(s.Store.SetClientPushed(ctx, v.acc.ID, pushed), s.Store.SaveClientDevice(ctx, v.acc.ID, d))
 	})
@@ -264,14 +263,6 @@ func (s *Server) deviceAdd(w http.ResponseWriter, r *http.Request, v *visit) {
 	http.SetCookie(w, s.cookie(r, deviceCookie, d.ID, deviceTTL))
 	s.greet(v.set, v.acc, d)
 	s.after(w, r, v, appPath, m("Notifications activées sur cet appareil. Une première arrive dans quelques secondes."), nil)
-}
-
-func remembered(old []string, list []notice) []string {
-	var keys []string
-	for _, n := range list {
-		keys = append(keys, n.Key)
-	}
-	return mailed(old, keys)
 }
 
 // greet shows that it works.
@@ -327,7 +318,7 @@ func (s *Server) pushChoice(w http.ResponseWriter, r *http.Request, v *visit) {
 		s.fail(w, r, v.set, err)
 		return
 	}
-	pushed := remembered(v.acc.PushedKeys, list) // what was off until now is not news either
+	pushed := remembered(v.acc.PushedKeys, list, list) // what was off until now is not news either
 	err = s.audited(r, v.acc.ID, "client.device", "client:"+v.acc.ID, "sans : "+strings.Join(off, ","), func(ctx context.Context) error {
 		return errors.Join(s.Store.SetClientPushed(ctx, v.acc.ID, pushed), s.Store.SetClientPushOff(ctx, v.acc.ID, off))
 	})
@@ -479,7 +470,7 @@ func (s *Server) pushNewsTo(ctx context.Context, set tenant.Settings, acc tenant
 		return nil
 	}
 	// Written down first, as for e-mails.
-	if err := s.Store.SetClientPushed(ctx, acc.ID, remembered(acc.PushedKeys, news)); err != nil {
+	if err := s.Store.SetClientPushed(ctx, acc.ID, remembered(acc.PushedKeys, all, news)); err != nil {
 		return err
 	}
 	var out []bulletin

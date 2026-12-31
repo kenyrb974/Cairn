@@ -73,7 +73,7 @@ func (s *Server) watchUsageOf(ctx context.Context, acc tenant.Account) error {
 	if err != nil {
 		return err
 	}
-	usage := map[string]tenant.Usage{}
+	usage, read := map[string]tenant.Usage{}, false
 	for _, a := range accesses {
 		if !a.Can(tenant.SecStatistics) {
 			continue
@@ -83,9 +83,13 @@ func (s *Server) watchUsageOf(ctx context.Context, acc tenant.Account) error {
 			return err
 		}
 		if v.view == nil {
-			return nil // unreadable for now: nothing is known, so nothing changes
+			continue // unreadable for now: nothing changes for these services
 		}
+		read = true
 		maps.Copy(usage, s.usageOf(ctx, a.Customer, v.view))
+	}
+	if !read && len(accesses) > 0 {
+		return nil
 	}
 	if next, changed := acc.NextAlarms(usage, s.Now().UTC().Truncate(time.Millisecond)); changed {
 		return s.Store.SetClientAlarms(ctx, acc.ID, next)

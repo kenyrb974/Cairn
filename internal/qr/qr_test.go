@@ -58,3 +58,13 @@ func TestStable(t *testing.T) {
 }
 
 const stableHash = "f9ffa3b1dba51e12"
+
+func TestEncodeFirst(t *testing.T) {
+	long := strings.Repeat("a", 214)
+	if c, err := EncodeFirst(long, "short"); err != nil || c == nil {
+		t.Errorf("the short one: %v", err)
+	}
+	if _, err := EncodeFirst(long, long); !errors.Is(err, ErrTooLong) {
+		t.Errorf("nothing fits: %v", err)
+	}
+}

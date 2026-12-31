@@ -18,10 +18,10 @@ import (
 // until the hoster sets a mail server in the console.
 
 const (
-	resetTTL     = time.Hour
-	resetContext = "portal-reset"
-	maxMailed    = 300 // notifications remembered as sent, per account
-	mailEvery    = 5 * time.Minute
+	resetTTL      = time.Hour
+	resetContext  = "portal-reset"
+	maxRemembered = 300 // notifications remembered as sent, per account
+	mailEvery     = 5 * time.Minute
 )
 
 func (s *Server) mails(set tenant.Settings) bool { return set.Mail != nil && s.canSeal() }
@@ -198,7 +198,8 @@ func mailKind(n notice) string {
 }
 
 // everything lists the notifications of all the customers an account may
-// open, once each. ok is false when some of it could not be read.
+// open, once each. A customer who cannot be read does not silence the
+// others. ok is false when none could be.
 func (s *Server) everything(ctx context.Context, set tenant.Settings, acc tenant.Account) (out []notice, ok bool, err error) {
 	v := &visit{set: set, acc: acc}
 	accesses, err := tenant.ValidAccesses(ctx, s.Store, acc.ID, s.Now())
@@ -211,19 +212,27 @@ func (s *Server) everything(ctx context.Context, set tenant.Settings, acc tenant
 			return nil, false, err
 		}
 		if v.view == nil {
-			return nil, false, nil
+			continue
 		}
+		ok = true
 		list, err := s.notices(ctx, v)
 		if err != nil {
 			return nil, false, err
 		}
 		for _, n := range list {
-			if !slices.ContainsFunc(out, func(o notice) bool { return o.Key == n.Key }) {
+			i := slices.IndexFunc(out, func(o notice) bool { return o.Key == n.Key })
+			if i < 0 {
 				out = append(out, n)
+				continue
 			}
+			// The same incident, for the services of another customer.
+			if len(out[i].Services) == 0 {
+				out[i].URL = n.URL
+			}
+			out[i].Services = slices.Concat(out[i].Services, n.Services)
 		}
 	}
-	return out, true, nil
+	return out, ok, nil
 }
 
 func (s *Server) mailChoice(w http.ResponseWriter, r *http.Request, v *visit) {
@@ -237,24 +246,37 @@ func (s *Server) mailChoice(w http.ResponseWriter, r *http.Request, v *visit) {
 		return
 	}
 	// What they can read here already is not news.
-	var keys []string
-	for _, n := range list {
-		keys = append(keys, n.Key)
-	}
 	err = s.audited(r, v.acc.ID, "client.mail", "client:"+v.acc.ID, strings.Join(kinds, ","), func(ctx context.Context) error {
-		return s.Store.SetClientMail(ctx, v.acc.ID, kinds, s.langOf(r), mailed(v.acc.MailedKeys, keys))
+		return s.Store.SetClientMail(ctx, v.acc.ID, kinds, s.langOf(r), remembered(v.acc.MailedKeys, list, list))
 	})
 	s.after(w, r, v, "/compte", m("Choix enregistré."), err)
 }
 
-func mailed(old, more []string) []string {
+// remembered adds what is told now to what was told before. The oldest go
+// first once there are too many, but never one that still shows: it would be
+// told again and again.
+func remembered(old []string, shown, told []notice) []string {
 	out := slices.Clone(old)
-	for _, k := range more {
-		if !slices.Contains(out, k) {
-			out = append(out, k)
+	for _, n := range told {
+		if !slices.Contains(out, n.Key) {
+			out = append(out, n.Key)
 		}
 	}
-	return out[max(0, len(out)-maxMailed):]
+	extra := len(out) - maxRemembered
+	if extra <= 0 {
+		return out
+	}
+	live := make(map[string]bool, len(shown))
+	for _, n := range shown {
+		live[n.Key] = true
+	}
+	return slices.DeleteFunc(out, func(k string) bool {
+		if extra > 0 && !live[k] {
+			extra--
+			return true
+		}
+		return false
+	})
 }
 
 // MailNews writes to the customers who asked for it about what is new
@@ -286,7 +308,8 @@ func (s *Server) mailNewsTo(ctx context.Context, set tenant.Settings, acc tenant
 	if err != nil || !ok {
 		return err
 	}
-	var keys, lines []string
+	var news []notice
+	var lines []string
 	for _, n := range all {
 		wanted := slices.Contains(acc.MailKinds, mailKind(n)) || len(n.Services) > 0 && slices.Contains(acc.MailKinds, tenant.MailIncidents)
 		if !wanted || slices.Contains(acc.MailedKeys, n.Key) {
@@ -296,14 +319,14 @@ func (s *Server) mailNewsTo(ctx context.Context, set tenant.Settings, acc tenant
 		if len(n.Services) > 0 {
 			line = s.say(acc.MailLang, m("%s (vos services concernés : %s)", line, serviceNames(n.Services)))
 		}
-		keys, lines = append(keys, n.Key), append(lines, line)
+		news, lines = append(news, n), append(lines, line)
 	}
-	if len(keys) == 0 {
+	if len(news) == 0 {
 		return nil
 	}
 	// Written down first: a message lost is better than one sent again
 	// every few minutes because this could not be saved.
-	if err := s.Store.SetClientMailed(ctx, acc.ID, mailed(acc.MailedKeys, keys)); err != nil {
+	if err := s.Store.SetClientMailed(ctx, acc.ID, remembered(acc.MailedKeys, all, news)); err != nil {
 		return err
 	}
 	letter := set.Letter(tenant.LetterNews, acc.MailLang, s.brand(set), map[string]string{"lien": set.PublicURL + "/notifications", "compte": set.PublicURL + "/compte"}, lines...)

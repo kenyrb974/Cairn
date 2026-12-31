@@ -116,6 +116,23 @@ func URI(issuer, account, secret string) string {
 	return "otpauth://totp/" + label + "?" + q.Encode()
 }
 
+// URIs gives the address, then shorter ones for a QR code it does not fit
+// in: the names only tell the entries of an application apart.
+func URIs(issuer, account, secret string) []string {
+	out := []string{URI(issuer, account, secret)}
+	for _, n := range []int{24, 12, 6} {
+		out = append(out, URI(cut(issuer, n), cut(account, 2*n), secret))
+	}
+	return out
+}
+
+func cut(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return strings.TrimSpace(string(r[:n])) + "."
+	}
+	return s
+}
+
 // Group splits the secret in blocks of 4 for reading and typing.
 func Group(secret string) string {
 	var sb strings.Builder

@@ -106,17 +106,21 @@ func (s *Server) sendAction(r *http.Request, set tenant.Settings, a tenant.Acces
 		if backup != "" {
 			detail += ", sauvegarde " + backup
 		}
-		err = s.audited(r, a.Account, auditNames[action], a.Customer, detail+by, func(ctx context.Context) error { return s.Store.SendEntry(ctx, e) })
+		about := ""
+		if b, ok := sv.Backup(backup); ok {
+			about = b.Name
+		}
+		err = s.audited(r, a.Account, auditNames[action], a.Customer, detail+by, func(ctx context.Context) error {
+			// First in the history: once sent it may end before it is there, and
+			// its result would be lost.
+			s.record(r, set, tenant.Event{ID: e.ID, Customer: e.Customer, Account: e.Account, API: by != "", Kind: action, Service: sv.ID, Name: sv.Name, About: about, State: e.State})
+			return s.Store.SendEntry(ctx, e)
+		})
 	}
 	if err != nil {
 		s.Logf("portal: %s (are the rights of deploy/mongo-portal.js up to date?): %v", action, err)
 		return e, http.StatusServiceUnavailable, errEntries
 	}
-	about := ""
-	if b, ok := sv.Backup(backup); ok {
-		about = b.Name
-	}
-	s.record(r, set, tenant.Event{ID: e.ID, Customer: e.Customer, Account: e.Account, API: by != "", Kind: action, Service: sv.ID, Name: sv.Name, About: about, State: e.State})
 	return e, 0, nil
 }
 

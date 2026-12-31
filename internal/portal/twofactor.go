@@ -223,7 +223,7 @@ type factorData struct {
 func (s *Server) showFactor(w http.ResponseWriter, r *http.Request, code int, v *visit, problem string) {
 	secret := s.factors.secret(v.sess.id, s.Now())
 	d := factorData{Required: v.set.SecondFactor, Secret: totp.Group(secret), Error: m(problem)}
-	if c, err := qr.Encode(totp.URI(s.brand(v.set), v.acc.Email, secret)); err == nil {
+	if c, err := qr.EncodeFirst(totp.URIs(s.brand(v.set), v.acc.Email, secret)...); err == nil {
 		d.QR = template.HTML(c.SVG()) // drawn here, from fixed markup and digits
 	}
 	s.render(w, r, code, "twofactor", v, page{Title: "Double authentification", Nav: "account", Data: d})

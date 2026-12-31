@@ -405,13 +405,13 @@ func (s *Server) sendForm(r *http.Request, v *visit, d *extensionData, in sentFo
 	e := tenant.Entry{ID: tenant.NewID(), Extension: d.Extension, Customer: v.access.Customer, Path: d.Path, Form: f.Name, Lang: s.langOf(r), Values: values,
 		Account: v.access.Account, Access: v.access.ID, State: tenant.EntryWaiting, CreatedAt: now, ExpiresAt: now.Add(tenant.EntryTTL)}
 	err = s.audited(r, v.access.Account, "client.form", v.access.Customer, "extension "+strings.TrimSuffix(e.Extension+"/"+e.Path, "/")+", formulaire "+e.Form+in.by, func(ctx context.Context) error {
+		s.record(r, v.set, tenant.Event{ID: e.ID, Customer: e.Customer, Account: v.access.Account, API: in.by != "", Kind: tenant.EventForm, About: d.Page.LabelIn(e.Lang), State: e.State})
 		return s.Store.SendEntry(ctx, e)
 	})
 	if err != nil {
 		s.Logf("portal: form of an extension: %v", err)
 		return refuse(http.StatusServiceUnavailable, m(errEntries.Error()))
 	}
-	s.record(r, v.set, tenant.Event{ID: e.ID, Customer: e.Customer, Account: v.access.Account, API: in.by != "", Kind: tenant.EventForm, About: d.Page.LabelIn(e.Lang), State: e.State})
 	return e, 0
 }
 

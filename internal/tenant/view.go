@@ -47,6 +47,9 @@ type indexService struct {
 	MaxAge   time.Duration `json:"max_age,omitempty"`
 	Places   []string      `json:"places,omitempty"` // hashes, see places
 	Since    time.Time     `json:"since,omitzero"`
+	// Read before the last collection, their source being silent since.
+	Unsure        bool `json:"unsure,omitempty"`
+	BackupsUnsure bool `json:"backups_unsure,omitempty"`
 }
 
 func (ix *Index) MarshalJSON() ([]byte, error) { return json.Marshal(ix.d) }
@@ -69,8 +72,18 @@ func (ix *Index) UnmarshalJSON(b []byte) error {
 // customers reach the panels at.
 // The sources in error are there as they were (core.Kept), marked Partial.
 func NewIndex(inv *core.Inventory, manual map[string]string, panels []Panel) *Index {
+	was, wasBackup := map[string]bool{}, map[string]bool{}
+	if inv.Kept != nil {
+		for _, s := range inv.Kept.Services {
+			was[s.Ref.String()] = true
+		}
+		for _, b := range inv.Kept.Backups {
+			wasBackup[b.Ref.String()] = true
+		}
+	}
 	inv = inv.Known()
 	src := newSource(inv, manual)
+	src.wasBackup = wasBackup
 	for _, p := range panels {
 		src.panels[p.Source] = p.URL
 	}
@@ -85,7 +98,8 @@ func NewIndex(inv *core.Inventory, manual map[string]string, panels []Panel) *In
 	for _, s := range inv.Services {
 		if owner := src.owner(s); owner != "" {
 			show, maxAge := src.service(s)
-			ix.d.Services = append(ix.d.Services, indexService{Ref: s.Ref.String(), Customer: owner, Show: show, MaxAge: maxAge, Places: src.placesOf(s), Since: s.CreatedAt})
+			ix.d.Services = append(ix.d.Services, indexService{Ref: s.Ref.String(), Customer: owner, Show: show, MaxAge: maxAge, Places: src.placesOf(s), Since: s.CreatedAt,
+				Unsure: was[s.Ref.String()], BackupsUnsure: src.oldBackups(s)})
 		}
 	}
 	return ix
@@ -110,6 +124,7 @@ type source struct {
 	panels    map[string]string          // public address, by Panel.Source
 	emails    map[string][]core.Customer // by system, instance and address
 	places    places
+	wasBackup map[string]bool // read before the last collection
 }
 
 func newSource(inv *core.Inventory, manual map[string]string) *source {
@@ -203,7 +218,16 @@ type Service struct {
 	ref     string
 	places  []string
 	since   time.Time
+
+	unsure, backupsUnsure bool
 }
+
+// Unsure: its billing system did not answer the last time. What is said of
+// its dates may no longer hold.
+func (s Service) Unsure() bool { return s.unsure }
+
+// BackupsUnsure is the same for its backups.
+func (s Service) BackupsUnsure() bool { return s.backupsUnsure }
 
 type Server struct {
 	Name      string
@@ -347,6 +371,7 @@ func (ix *Index) View(a Access, now time.Time) (*View, error) {
 func (s indexService) view(now time.Time) Service {
 	out := s.Show
 	out.ID, out.ref, out.places, out.since = ID(s.Ref), s.Ref, s.Places, s.Since
+	out.unsure, out.backupsUnsure = s.Unsure, s.BackupsUnsure
 	out.Hosts, out.Backups.List = slices.Clone(out.Hosts), slices.Clone(out.Backups.List)
 	c := core.BackupCoverage{Covered: out.Backups.Known, MaxAge: s.MaxAge}
 	if out.Backups.LastOK != nil {
@@ -429,6 +454,16 @@ func (src *source) service(s core.Service) (out Service, maxAge time.Duration) {
 	}
 	slices.SortStableFunc(out.Backups.List, func(a, b Backup) int { return b.At.Compare(a.At) })
 	return out, c.MaxAge
+}
+
+// oldBackups: some of the backups of a service come from a system that has
+// not answered since.
+func (src *source) oldBackups(s core.Service) bool {
+	key := src.links[s.Ref.String()].Server.String()
+	if vm, ok := src.vps[s.Ref.String()]; ok {
+		key = vm.Ref.String()
+	}
+	return slices.ContainsFunc(src.backups[key], func(b core.Backup) bool { return src.wasBackup[b.Ref.String()] })
 }
 
 func (src *source) covered(out *Service, key string) core.BackupCoverage {
