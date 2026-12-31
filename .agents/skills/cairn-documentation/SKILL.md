@@ -17,6 +17,8 @@ description: Écrire ou mettre à jour le README, les documents de docs/, les fi
 | Avancement, limites connues | `docs/ROADMAP.md` |
 | Extensions : usage, écriture, sécurité, événements | `docs/EXTENSIONS.md`, `docs/EXTENSION-SDK.md`, `docs/EXTENSION-SECURITY.md`, `docs/EVENTS.md` |
 | Finance, sauvegardes des clients, sauvegarde de Cairn, page de statut, automatisations, espace client, distribution | `docs/FINANCE.md`, `docs/BACKUPS.md`, `docs/RESTORE.md`, `docs/STATUS.md`, `docs/AUTOMATIONS.md`, `docs/PORTAL.md`, `docs/DISTRIBUTION.md` |
+| Message d'erreur, panne courante | `docs/DEPANNAGE.md` |
+| Ce qui change pour l'utilisateur, à chaque lot | `CHANGELOG.md`, « Pas encore publié » |
 | Configuration | `cairn.example.json`, `tasks.example.json`, `finance.example.json`, `deploy/cairn.env.example` |
 | Règles communes aux agents | `AGENTS.md` |
 | Savoir-faire d'un domaine | `.agents/skills/<nom>/SKILL.md` |

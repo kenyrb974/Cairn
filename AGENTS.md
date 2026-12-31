@@ -88,6 +88,7 @@ La CI vérifie aussi `gofmt` avec la version de Go de `go.mod` ; une version plu
 | Connecteurs : fonctions, niveau d'essai, droits des clés | `docs/CONNECTEURS.md` |
 | Comptes et droits MongoDB | `docs/MONGODB.md` |
 | Mise à jour et retour arrière | `docs/MISE-A-JOUR.md`, `internal/update` |
+| Dépannage : messages, causes, remèdes | `docs/DEPANNAGE.md` |
 | Sauvegarder et restaurer Cairn lui-même | `docs/RESTORE.md` |
 | Deux Cairn sur une base, relais après une panne | `docs/HAUTE-DISPONIBILITE.md` |
 | Recherche dans les logs, Loki | `docs/LOGS.md` |
