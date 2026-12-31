@@ -22,7 +22,7 @@
   {{with .Note}}<div class="card-foot muted small">{{.}}</div>{{end}}
 </section>
 {{end}}
-<form method="post" action="/facturation/dossier" class="card" id="contenu">
+<form method="post" action="/facturation/dossier" class="card">
   <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="version" value="{{$d.Version}}">
   <header class="card-head"><h2>Contenu du dossier</h2></header>
   <p class="muted">Le rapport se lit et s'imprime sans Cairn. Les tableaux s'ouvrent dans un tableur.{{if $d.Scheduled}} Une tâche te prévient chaque mois quand le dossier est prêt.{{else}} Pour être prévenu chaque mois, un administrateur active la tâche « Dossier du mois » dans Tâches automatiques.{{end}}</p>

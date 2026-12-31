@@ -390,7 +390,9 @@ func (s *Server) showTicket(w http.ResponseWriter, r *http.Request, problem stri
 		}
 	}
 	if s.Settings != nil && row.Linkable() && viewerOf(r).CanWrite(store.PermTickets) {
-		d.Customers = s.customerOptions(ix, "")
+		if d.Customers = s.customerOptions(ix, ""); len(d.Customers) > 0 {
+			d.Customers[0].Label = "Choisir" // one has to be chosen here
+		}
 	}
 	status := http.StatusOK
 	if problem != "" {
