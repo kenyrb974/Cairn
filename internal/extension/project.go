@@ -41,7 +41,7 @@ func (p Project) Files(cairn string) (map[string][]byte, error) {
 	}
 	manifest := ManifestFile
 	files := map[string]string{"LISEZMOI.md": "LISEZMOI.md.tmpl"}
-	out := map[string][]byte{".gitignore": []byte("/dist/\n*.tar.gz\n*.sig\n")}
+	out := map[string][]byte{".gitignore": []byte("/dist/\n*.tar.gz\n*.sig\n# la clé qui signe, comme dans LISEZMOI.md\n/ma-cle\n")}
 	if p.Python { // in a folder of its own: pack takes everything there
 		data.Dist, data.Folder = "extension", "extension/"
 		manifest = "extension/" + ManifestFile
