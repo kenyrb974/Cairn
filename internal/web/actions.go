@@ -96,7 +96,12 @@ type actionResult struct {
 	Output []string `json:"output"`
 	Error  string   `json:"error,omitempty"`
 	err    error
+	fresh  <-chan struct{} // closed once the stored inventory was read again; nil: nothing changed
 }
+
+// freshWait is how long a page waits for that before it says that it may
+// show the state from before.
+const freshWait = 4 * time.Second
 
 // actionErrorFR explains an action error in French.
 func actionErrorFR(err error) string {
@@ -182,7 +187,12 @@ func (s *Server) runAction(ctx context.Context, op action.Op, ref, actor, confir
 		s.background(func() { s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, string(op), ref, res.Error) })
 	}
 	if asked >= 1 && res.Status != "refused" {
-		s.background(s.refreshQuietly) // the stored inventory shows the new state
+		fresh := make(chan struct{})
+		res.fresh = fresh
+		s.background(func() {
+			defer close(fresh)
+			s.refreshQuietly() // the stored inventory shows the new state
+		})
 	}
 	return res
 }
@@ -266,6 +276,13 @@ func (s *Server) actionRun(w http.ResponseWriter, r *http.Request) {
 		f.Tone, f.Title = "warn", res.Error
 	default:
 		f.Tone, f.Title = "error", res.Error
+	}
+	if res.fresh != nil {
+		select {
+		case <-res.fresh:
+		case <-time.After(freshWait):
+			f.Lines = append(f.Lines, "Cairn relit tes systèmes en ce moment : cette page peut encore montrer l'état d'avant.")
+		}
 	}
 	s.notify(r, f)
 	if res.Status != "refused" {

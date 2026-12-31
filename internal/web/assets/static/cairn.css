@@ -117,6 +117,9 @@ body {
 }
 a { color: var(--accent); text-decoration: none; }
 a:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 2px; }
+/* Inside a sentence, colour alone does not tell a link from the text. */
+p > a:not(.btn), .foot a, .footer a, .sub a:not(.btn), .hint a:not(.btn), .notice-line a:not(.btn), li > span a:not(.btn), .muted a:not(.btn) { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; }
+p > a:hover, .sub a:hover, .hint a:hover, .notice-line a:hover, .muted a:hover { text-decoration-color: currentColor; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--radius-sm); }
 h1, h2, h3 { margin: 0; font-family: var(--font-title); line-height: 1.25; letter-spacing: var(--title-spacing); }
 h1 { font-size: 18px; font-weight: 600; }
@@ -486,6 +489,7 @@ input:hover, select:hover { border-color: var(--muted); }
 .table td.refs .icon { width: 14px; height: 14px; color: var(--muted); }
 .table tr.future td { color: var(--muted); }
 .table tr.current td { background: var(--accent-soft); }
+.table tr.current .sub, .table tr.current .muted { color: var(--text-2); }
 .code { font: 600 11.5px var(--mono); }
 
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }

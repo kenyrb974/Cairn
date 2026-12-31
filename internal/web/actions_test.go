@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -417,6 +418,13 @@ func TestSuspendFromConsole(t *testing.T) {
 	}
 	if f.statusOf("101") != core.StatusSuspended || !f.isSuspended("11") {
 		t.Fatalf("not suspended: %v", f.calls)
+	}
+	inv, err := st.LatestInventory(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.IndexFunc(inv.Services, func(x core.Service) bool { return x.Ref.ID == "101" }); i < 0 || inv.Services[i].Status != core.StatusSuspended {
+		t.Error("the page after the action shows the state from before")
 	}
 	_, done := b.get(page)
 	if !strings.Contains(done, "Suspension terminée et vérifiée") {

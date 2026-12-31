@@ -5,8 +5,9 @@ import "maps"
 // searchEN translates the search page. It joins catalogEN before the init
 // function of i18n_en.go builds the catalog.
 var searchEN = map[string]string{
-	"Recherche":                 "Search",
-	"Client, IP:port, domaine…": "Customer, IP:port, domain…",
+	"Rechercher dans toute la console": "Search the whole console",
+	"Recherche":                        "Search",
+	"Client, IP:port, domaine…":        "Customer, IP:port, domain…",
 	"Nom, e-mail, domaine, adresse IP (avec ou sans port), plage 203.0.113.0/24, numéro ou UUID":                              "Name, email, domain, IP address (with or without port), range 203.0.113.0/24, number or UUID",
 	"Un seul champ pour retrouver un client, un service, un serveur, une VM ou un domaine.":                                   "One field to find a customer, a service, a server, a VM or a domain.",
 	"Pour un signalement d'abus ou un ticket, colle l'adresse reçue : la page dit à qui elle est dans le dernier inventaire.": "For an abuse report or a ticket, paste the address you were given: the page says who holds it in the latest inventory.",
