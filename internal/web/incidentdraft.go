@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -117,12 +116,7 @@ func (s *Server) addStops(ctx context.Context, d *incidentView, n status.Notice)
 		return nil
 	}
 	slices.Sort(names)
-	const most = 10
-	text := strings.Join(names[:min(len(names), most)], ", ")
-	if len(names) > most {
-		text += fmt.Sprintf(" (+%d)", len(names)-most)
-	}
-	d.Timeline = append(d.Timeline, timelineRow{At: first, Tone: "warn", Label: "Arrêts sans demande connue", Name: text})
+	d.Timeline = append(d.Timeline, timelineRow{At: first, Tone: "warn", Label: "Arrêts sans demande connue", Name: shortList(names, 10)})
 	slices.SortStableFunc(d.Timeline, func(a, b timelineRow) int { return a.At.Compare(b.At) })
 	return nil
 }
