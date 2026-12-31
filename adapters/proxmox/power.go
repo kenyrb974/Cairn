@@ -18,16 +18,20 @@ const powerRight = "VM.PowerMgmt"
 
 // readRights says which guests this token may restart: GET
 // /access/permissions lists the rights of the token by path. A Proxmox that
-// does not answer leaves them all as not allowed.
-func (a *Adapter) readRights(ctx context.Context, vms []core.VM) {
-	if len(vms) == 0 {
-		return
-	}
+// does not answer leaves them all as not allowed. blind: this token may see
+// no guest at all, which Proxmox does not say otherwise.
+func (a *Adapter) readRights(ctx context.Context, vms []core.VM) (blind bool) {
 	var resp struct {
 		Data map[string]map[string]json.RawMessage `json:"data"`
 	}
 	if err := a.http.GetJSON(ctx, a.baseURL+"/api2/json/access/permissions", &resp); err != nil {
-		return
+		return false
+	}
+	blind = true
+	for _, rights := range resp.Data {
+		if _, ok := rights["VM.Audit"]; ok {
+			blind = false
+		}
 	}
 	// 1: also below this path. 0: on this path alone.
 	below := isTrue(resp.Data["/"][powerRight]) || isTrue(resp.Data["/vms"][powerRight])
@@ -38,6 +42,7 @@ func (a *Adapter) readRights(ctx context.Context, vms []core.VM) {
 			vms[i].Restart = below
 		}
 	}
+	return blind
 }
 
 // guest finds where a VM or a container is now: it may have moved to

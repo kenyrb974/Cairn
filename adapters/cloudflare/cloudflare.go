@@ -116,6 +116,10 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zones: %w", err)
 	}
+	if len(zones) == 0 {
+		// A token without the right gets this too, with no error.
+		p.Warnings = append(p.Warnings, "aucun domaine visible : compte vide, ou il manque au jeton le droit Zone Read")
+	}
 	for _, z := range zones {
 		p.Zones = append(p.Zones, core.Zone{Ref: a.ref(z.ID), Name: z.Name, Status: z.Status})
 		for _, typ := range []string{"A", "AAAA", "CNAME", "SRV"} {

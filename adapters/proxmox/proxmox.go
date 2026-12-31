@@ -87,7 +87,9 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 		}
 	}
 	a.readHardware(ctx, p.Nodes)
-	a.readRights(ctx, p.VMs)
+	if a.readRights(ctx, p.VMs) && len(p.VMs) == 0 {
+		p.Warnings = append(p.Warnings, "aucune VM visible : il manque au jeton le droit VM.Audit (rôle PVEAuditor)")
+	}
 	return p, nil
 }
 
