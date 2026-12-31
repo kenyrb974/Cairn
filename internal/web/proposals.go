@@ -322,7 +322,7 @@ func (s *Server) openProposal(w http.ResponseWriter, r *http.Request) *store.Pro
 		s.notFound(w, r) // as if it did not exist
 		return nil
 	}
-	if p.Now(s.Now()) != store.ProposalOpen {
+	if p.Now(s.Now()) != store.ProposalOpen || !stillAsked(p, e) {
 		s.notify(r, &flash{Tone: "warn", Title: errProposalGone.Error()})
 		http.Redirect(w, r, proposalsPath, http.StatusSeeOther)
 		return nil
@@ -351,10 +351,16 @@ func (s *Server) proposalApprove(w http.ResponseWriter, r *http.Request) {
 			started = "Demande approuvée : la sauvegarde est dans les opérations."
 			return s.Running.StartBackup(ctx, *p, by)
 		}
-		if err := s.Extensions.Store.DecideProposal(ctx, p.ID, store.ProposalDone, by, s.Now().UTC()); err != nil {
+		decide := func(state string) error {
+			return s.Extensions.Store.DecideProposal(ctx, p.ID, state, by, s.Now().UTC())
+		}
+		if err := decide(store.ProposalRunning); err != nil {
 			return err
 		}
-		return s.Running.StartProposed(ctx, *p, by)
+		if err := s.Running.StartProposed(ctx, *p, by); err != nil {
+			return errors.Join(err, decide(store.ProposalFailed))
+		}
+		return decide(store.ProposalDone) // said, as for an automation: its result is in the operations
 	})
 	s.proposalDecided(*p)
 	switch {

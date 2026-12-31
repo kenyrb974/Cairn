@@ -151,6 +151,8 @@ var (
 	headerRe = regexp.MustCompile(`(?i)((?:proxy-)?authorization|(?:set-)?cookie|x-[\w-]*(?:token|key|secret|auth)[\w-]*)(\\*["']?\s*[:=]\s*)[^\n]+`)
 	lineRe   = regexp.MustCompile(`(?im)^(\s*(?:export\s+|set\s+|-\s+)?["']?` + secretName + `["']?\s*[:=]\s*)([^\n]+)$`)
 	pairRe   = regexp.MustCompile(`(?i)(\b` + secretName + `\\*["']?\]?\s*(?:=>|:=|[:=])\s*)(\\"[^\n]*?\\"|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|[^\s,;&"'}\])]+)`)
+	// A list, on one line or several.
+	listRe   = regexp.MustCompile(`(?i)(\b` + secretName + `\\*["']?\]?\s*(?:=>|:=|[:=])\s*)(\[[^\[\]]*\])`)
 	flagRe   = regexp.MustCompile(`(?i)(\s--?` + secretName + `[ =]+)("[^"\n]*"|'[^'\n]*'|\S+)`)
 	mysqlRe  = regexp.MustCompile(`(?i)(\b(?:mysql|mariadb)\w*\b[^\n]*?\s-p)([^\s-]\S*)`)
 	curlRe   = regexp.MustCompile(`(\s(?:-u|--user)[ =]+)["']?[^\s:"']+:[^\s"']+["']?`)
@@ -173,7 +175,7 @@ var plainValues = map[string]bool{"yes": true, "no": true, "null": true, "nil": 
 
 func plain(v string) bool {
 	v = strings.Trim(strings.TrimSpace(v), `"'\.,;()`)
-	return v == "" || plainValues[strings.ToLower(v)] || strings.HasPrefix(v, "[")
+	return v == "" || plainValues[strings.ToLower(v)] || v == "[]" || v == "[" || anyMarkRe.MatchString(v+"]")
 }
 
 func (m *Mask) secrets(s string) string {
@@ -192,6 +194,7 @@ func (m *Mask) secrets(s string) string {
 	sub(headerRe, func(g []string) string { return g[1] + g[2] + secret() })
 	sub(urlRe, func(g []string) string { return g[1] + secret() + "@" })
 	sub(bearerRe, func(g []string) string { return g[1] + g[2] + secret() })
+	sub(listRe, keepName)
 	sub(lineRe, keepName)
 	sub(pairRe, keepName)
 	sub(flagRe, keepName)

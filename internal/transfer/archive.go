@@ -225,7 +225,14 @@ func (a *keptArchive) rewrite(fill func(add adder) error) io.ReadCloser {
 				}
 				found = true
 			}
-			out := tar.Header{Typeflag: h.Typeflag, Name: name, Linkname: h.Linkname, Mode: h.Mode & 0o777, Size: h.Size, ModTime: h.ModTime, Format: tar.FormatPAX}
+			to := h.Linkname
+			if h.Typeflag == tar.TypeLink { // a path of the archive, unlike a symbolic link
+				var ok bool
+				if to, ok = strings.CutPrefix(entryName(to), a.folder+"/"); !ok && a.folder != "" {
+					return fmt.Errorf("%s est un lien vers %s, hors du dossier choisi", name, h.Linkname)
+				}
+			}
+			out := tar.Header{Typeflag: h.Typeflag, Name: name, Linkname: to, Mode: h.Mode & 0o777, Size: h.Size, ModTime: h.ModTime, Format: tar.FormatPAX}
 			if err := tw.WriteHeader(&out); err != nil {
 				return err
 			}

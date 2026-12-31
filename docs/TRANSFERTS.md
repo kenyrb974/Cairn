@@ -35,6 +35,7 @@ S'il a déjà tourné, il a son propre monde. Un jeu lit tous les fichiers d'un 
 - Le formulaire regarde l'arrivée et prévient si elle n'est pas vide, avec les noms de ce qu'elle contient. Pour un import ou une restauration, l'avertissement est toujours là.
 - **« Retirer d'abord du serveur de destination ce que le départ n'a pas »** : jamais coché d'avance. Cairn sauvegarde la destination, supprime ces fichiers, puis copie. Ce que tu laisses de côté reste. À la fin, il vérifie qu'aucun ancien fichier n'est revenu.
 - Revenir en arrière remet tout, anciens fichiers compris.
+- Une copie relancée plus de dix minutes après, sans avoir encore rien écrit, sauvegarde de nouveau la destination : ce qui y a été fait entre-temps est gardé.
 - Si des fichiers sont restés, la page le dit avant que tu décides de garder la copie.
 
 La taille d'un serveur vient du panel, qui ne la mesure pas tout de suite, surtout s'il est éteint. En dessous de 1 Mo, Cairn dit qu'elle n'est pas encore mesurée. La vraie taille est celle du bilan.

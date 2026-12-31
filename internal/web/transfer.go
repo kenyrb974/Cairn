@@ -389,7 +389,16 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 			if m.t.Writing {
 				return nil // what is there now is no longer what was there before
 			}
-			return m.snapshot(ctx, m.dst, &m.t.Before, "Cairn : avant la copie")
+			if err := m.refreshBefore(ctx); err != nil {
+				return err
+			}
+			old := m.t.Before
+			if err := m.snapshot(ctx, m.dst, &m.t.Before, "Cairn : avant la copie"); err != nil || m.t.Before == old {
+				return err
+			}
+			now := m.s.Now().UTC()
+			m.t.BeforeAt = &now
+			return m.save(ctx)
 		}),
 		m.step(j, "copy", "Copier les fichiers (Mo)", m.copy),
 	)
@@ -405,6 +414,28 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 	return append(steps, m.step(j, "verify", "Comparer chaque fichier", m.verify)), nil
 }
 
+// beforeAge: a copy started again later than that saves the target anew.
+const beforeAge = 10 * time.Minute
+
+// refreshBefore forgets the save of the target when nothing was written since
+// and it is not fresh: its owner may have used the server in the meantime, and
+// going back must not undo that.
+func (m *moving) refreshBefore(ctx context.Context) error {
+	if m.t.Before == "" || m.t.BeforeAt != nil && m.s.Now().Sub(*m.t.BeforeAt) < beforeAge {
+		return nil
+	}
+	if err := m.dst.DeleteSnapshot(ctx, m.t.Before); err != nil {
+		return err // nothing is lost, and there may be no room for another one
+	}
+	m.t.Before, m.t.BeforeAt = "", nil
+	return m.save(ctx)
+}
+
+// stray remembers a snapshot to delete at the end.
+func (m *moving) stray(id string, target bool) {
+	m.t.Strays = append(m.t.Strays, store.TransferStray{ID: id, Target: target})
+}
+
 // snapshot makes one, unless an earlier run already did.
 func (m *moving) snapshot(ctx context.Context, p core.Source, id *string, name string) error {
 	if *id != "" {
@@ -415,6 +446,10 @@ func (m *moving) snapshot(ctx context.Context, p core.Source, id *string, name s
 	}
 	got, err := p.Snapshot(ctx, name+" "+m.t.ID[:6])
 	if err != nil {
+		if got != "" { // the panel may still end it
+			m.stray(got, p == core.Source(m.dst))
+			err = errors.Join(err, m.save(context.WithoutCancel(ctx)))
+		}
 		return err
 	}
 	*id = got
@@ -576,6 +611,7 @@ func (m *moving) arrived(ctx context.Context) (transfer.Contents, error) {
 func (m *moving) dropCheck(ctx context.Context) {
 	if err := m.dst.DeleteSnapshot(context.WithoutCancel(ctx), m.t.Check); err != nil {
 		m.s.Logf("web: transfert %s : sauvegarde de contrôle non supprimée : %v", m.t.ID, err)
+		m.stray(m.t.Check, true)
 	}
 	m.t.Check = ""
 	if err := m.save(ctx); err != nil {
@@ -656,6 +692,20 @@ func (m *moving) forget(ctx context.Context) {
 		}
 		*x.id = ""
 	}
+	m.t.Strays = slices.DeleteFunc(slices.Clone(m.t.Strays), func(x store.TransferStray) bool {
+		p := m.src
+		if x.Target {
+			p = m.dst
+		}
+		if p == nil {
+			return false
+		}
+		err := p.DeleteSnapshot(ctx, x.ID)
+		if err != nil {
+			m.s.Logf("web: transfert %s : sauvegarde de travail non supprimée : %v", m.t.ID, err)
+		}
+		return err == nil
+	})
 	m.t.Undo = ""
 	m.t.Access = "" // even when a snapshot stays at the other provider
 }
@@ -673,7 +723,7 @@ func (r transferRow) Stopped() bool {
 }
 
 func (r transferRow) CanReturn() bool {
-	return r.State == store.TransferReady || r.State == store.TransferCopying && r.Stopped()
+	return r.State == store.TransferReady || r.Stopped()
 }
 
 func (s *Server) transfersPage(w http.ResponseWriter, r *http.Request) {
@@ -900,11 +950,16 @@ func (s *Server) transferRow(ctx context.Context, t store.Transfer, v *viewer) (
 
 // jobOf finds the newest operation about something, nil without one.
 func (s *Server) jobOf(ctx context.Context, subject string, v *viewer, kinds ...string) (*jobRow, error) {
-	list, err := s.Jobs.Store.Jobs(ctx, 1000)
+	// The open ones first: a long one may be older than all of the last 1000.
+	open, err := s.Jobs.Store.OpenJobs(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, j := range list { // newest first
+	list, err := s.Jobs.Store.Jobs(ctx, 1000) // newest first
+	if err != nil {
+		return nil, err
+	}
+	for _, j := range append(open, list...) {
 		if j.Subject == subject && slices.Contains(kinds, j.Kind) {
 			if x, ok := s.jobRow(j, v, ""); ok {
 				return &x, nil
@@ -1006,6 +1061,9 @@ func (s *Server) transferAccept(w http.ResponseWriter, r *http.Request) {
 			m := &moving{s: s, t: t}
 			if inv, _, err := s.loadInventory(ctx); err == nil {
 				m.src, _ = s.source(ctx, inv, t)
+				if dst, err := s.target(ctx, inv, t); err == nil {
+					m.dst = dst
+				}
 			}
 			m.forget(ctx)
 			s.settleRequest(ctx, t, tenant.RequestDone)
