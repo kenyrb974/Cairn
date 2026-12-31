@@ -264,6 +264,7 @@ func sevTone(s drift.Severity) string {
 var systemNames = map[string]string{
 	"clientxcms":          "ClientXCMS",
 	"whmcs":               "WHMCS",
+	"paymenter":           "Paymenter",
 	"pterodactyl":         "Pterodactyl",
 	"pelican":             "Pelican",
 	"proxmox":             "Proxmox VE",

@@ -23,6 +23,7 @@ import (
 	"github.com/kenyrb974/cairn/adapters/localdir"
 	"github.com/kenyrb974/cairn/adapters/loki"
 	"github.com/kenyrb974/cairn/adapters/ovh"
+	"github.com/kenyrb974/cairn/adapters/paymenter"
 	"github.com/kenyrb974/cairn/adapters/pbs"
 	"github.com/kenyrb974/cairn/adapters/powerdns"
 	"github.com/kenyrb974/cairn/adapters/prometheus"
@@ -302,6 +303,8 @@ func buildCollector(s config.Source) (core.Collector, error) {
 		return clientxcms.New(s.Name, s.URL, s.Token), nil
 	case "whmcs":
 		return whmcs.New(s.Name, s.URL, s.Identifier, s.Token, s.PanelType), nil
+	case "paymenter":
+		return paymenter.New(s.Name, s.URL, s.Token, s.PanelType), nil
 	case "proxmox":
 		return collector(proxmox.New(s.Name, s.URL, s.Token, s.CA()))
 	case "cloudflare":

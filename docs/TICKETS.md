@@ -1,8 +1,8 @@
 # Tickets de support
 
-La page **Tickets** (`/support/tickets`) réunit les demandes ouvertes dans ClientXCMS et sur Discord. Chaque ticket montre
+La page **Tickets** (`/support/tickets`) réunit les demandes ouvertes dans ClientXCMS, dans Paymenter et sur Discord. Chaque ticket montre
 la conversation et, quand le client est connu, ses services. Cairn lit seulement : pour répondre, un bouton ouvre le ticket
-dans son système d'origine. ClientXCMS et Discord sont facultatifs, ensemble ou séparément.
+dans son système d'origine. Chacun est facultatif.
 
 ## Qui les voit
 
@@ -45,6 +45,14 @@ gérer les tickets. Sans ces droits, le reste de la lecture continue et la page 
 - Le bouton « Répondre » suppose l'adresse d'administration par défaut, `/admin`. Si `ADMIN_PREFIX` a été changé dans
   ClientXCMS, ce lien ne mène pas au ticket.
 
+## Paymenter
+
+Ajoute à la clé d'API les droits View Tickets et View Ticket Messages. View Users, déjà nécessaire au reste, donne le nom des auteurs.
+
+- Sont lus : tous les tickets ouverts ou répondus (500 au plus) et les 50 derniers fermés, avec les 100 derniers messages.
+- L'API ne dit pas de quel service parle un ticket : Cairn montre tous ceux du client.
+- Le contenu des pièces jointes n'est pas lu.
+
 ## Discord
 
 Cairn ne dépend pas du bot qui ouvre les tickets. Il lit avec son propre bot :
@@ -72,7 +80,7 @@ ne sait pas qui demande : le lien ne vaut alors que pour ce ticket. Les liens so
 
 ## Montrer ses tickets à un client
 
-Désactivé au départ. Dans **Réglages > Espace client**, remplis « Page où tes clients écrivent un ticket » : pour ClientXCMS, c'est
+Désactivé au départ. Dans **Réglages > Espace client**, remplis « Page où tes clients écrivent un ticket » : pour Paymenter, c'est sa page `/tickets` ; pour ClientXCMS, c'est
 `https://ton-site/client/support`. L'espace client gagne alors la page « Mes tickets ».
 
 - Elle montre le titre, l'état, le service et la date de chaque ticket, avec un lien pour lire et répondre dans ClientXCMS. Une réponse de

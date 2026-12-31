@@ -1,0 +1,30 @@
+{
+    "data": [
+        {
+            "id": "3",
+            "type": "tickets",
+            "attributes": {
+                "id": 3,
+                "subject": "Vieux",
+                "status": "closed",
+                "priority": "medium",
+                "assigned_to": null,
+                "user_id": 1,
+                "department": "Support",
+                "updated_at": "2026-12-31T05:30:06.000000Z",
+                "created_at": "2026-12-31T05:30:06.000000Z"
+            }
+        }
+    ],
+    "links": {
+        "first": "https://clients.example.com/api/v1/admin/tickets?page=1"
+    },
+    "meta": {
+        "current_page": 1,
+        "current_page_url": "https://clients.example.com/api/v1/admin/tickets?page=1",
+        "from": 1,
+        "path": "https://clients.example.com/api/v1/admin/tickets",
+        "per_page": "50",
+        "to": 1
+    }
+}

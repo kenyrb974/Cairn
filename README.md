@@ -45,7 +45,7 @@ Elle ne remplace pas vos outils existants : elle les connecte, croise leur état
 
 | Catégorie | Systèmes |
 | :--- | :--- |
-| **Facturation** | `ClientXCMS` &nbsp;`WHMCS` |
+| **Facturation** | `ClientXCMS` &nbsp;`WHMCS` &nbsp;`Paymenter` |
 | **Panels de jeux / serveurs** | `Pterodactyl` &nbsp;`Pelican` |
 | **Virtualisation & réseau** | `Proxmox VE` &nbsp;`Cloudflare` (DNS & Tunnels) |
 | **Sauvegardes & notifications** | Suivi de sauvegardes &nbsp;`Discord` &nbsp;`Telegram` &nbsp;`Webhook` &nbsp;`SMTP` |

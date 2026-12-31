@@ -12,6 +12,7 @@ Tous lisent ; seules les colonnes « Agit » et « Mesure » changent.
 | --- | --- | --- | --- | --- | --- |
 | ClientXCMS (`clientxcms`) | clients, services, factures | suspend, réactive | — | Essayé | Tickets : simulé |
 | WHMCS (`whmcs`) | clients, services, factures | suspend, réactive | — | Simulé | |
+| Paymenter (`paymenter`) | clients, services, tickets | suspend, réactive, avec l'action directe sur le panel | — | Essayé | 1.6.3. Pas de factures : [pourquoi](FINANCE.md#paymenter) |
 | Pterodactyl (`pterodactyl`) | serveurs, nodes, ports, sauvegardes | suspend, redémarre, transfère, sauvegarde | oui, avec une clé client | Essayé | Panel 1.15.3, Wings 1.13.6 |
 | Pelican (`pelican`) | comme Pterodactyl | comme Pterodactyl | comme Pterodactyl | Simulé | |
 | Proxmox VE (`proxmox`) | hôtes, VM, conteneurs, disques | redémarre un VPS relié | oui | Simulé | |
