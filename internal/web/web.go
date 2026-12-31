@@ -145,7 +145,7 @@ type Server struct {
 	listening time.Time // when AlertUsage first looked at the agents
 	netHeld   sync.Map  // the last certain state of each link between servers, by id
 
-	pages        map[string]*template.Template
+	pages        map[string]func() (*template.Template, error) // by language and name, see parseTemplates
 	limiter      *limiter
 	loginLimiter *limiter
 	testLimiter  *limiter // tests of an address from the settings
@@ -534,7 +534,7 @@ type snapshotInfo struct {
 }
 
 func (s *Server) parseTemplates() error {
-	s.pages = map[string]*template.Template{}
+	s.pages = map[string]func() (*template.Template, error){}
 	entries, err := fs.Glob(assets, "assets/templates/*.html")
 	if err != nil {
 		return err
@@ -557,38 +557,61 @@ func (s *Server) parseTemplates() error {
 		}
 	}
 	for _, lang := range languages {
-		parse := func(t *template.Template, names ...string) error {
+		parse := func(t *template.Template, names ...string) (*template.Template, error) {
 			for _, name := range names {
 				if _, err := t.New(name + ".html").Parse(translatedTemplate(sources[name], lang)); err != nil {
-					return fmt.Errorf("template %s (%s): %w", name, lang, err)
+					return nil, fmt.Errorf("template %s (%s): %w", name, lang, err)
 				}
 			}
-			return nil
+			return t, nil
 		}
-		// What every page has is parsed once, then copied.
-		base, alone := template.New("base").Funcs(s.funcsFor(lang)), template.New("base").Funcs(s.funcsFor(lang))
-		if err := errors.Join(parse(base, shared...), parse(alone, login, "inc_lang")); err != nil {
-			return err
-		}
-		s.pages[lang+"/"+login] = alone.Lookup(login + ".html")
-		for _, name := range pages {
-			t, err := base.Clone()
+		// What every page has is parsed once, then copied. Each page is made
+		// the first time it is asked for: a copy of all of them, in every
+		// language, costs a tenth of a second and memory that few pages use.
+		// TestEveryTemplate makes them all.
+		base := sync.OnceValues(func() (*template.Template, error) {
+			return parse(template.New("base").Funcs(s.funcsFor(lang)), shared...)
+		})
+		s.pages[lang+"/"+login] = sync.OnceValues(func() (*template.Template, error) {
+			t, err := parse(template.New("base").Funcs(s.funcsFor(lang)), login, "inc_lang")
 			if err != nil {
-				return err
+				return nil, err
 			}
-			if err := parse(t, name); err != nil {
-				return err
-			}
-			s.pages[lang+"/"+name] = t.Lookup("layout.html")
+			return t.Lookup(login + ".html"), nil
+		})
+		for _, name := range pages {
+			s.pages[lang+"/"+name] = sync.OnceValues(func() (*template.Template, error) {
+				b, err := base()
+				if err != nil {
+					return nil, err
+				}
+				t, err := b.Clone()
+				if err != nil {
+					return nil, err
+				}
+				if _, err := parse(t, name); err != nil {
+					return nil, err
+				}
+				return t.Lookup("layout.html"), nil
+			})
 		}
 	}
 	return nil
 }
 
-func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page string, v view) {
-	t, ok := s.pages[s.langOf(r)+"/"+page]
+// page gives a template ready to use.
+func (s *Server) page(lang, name string) (*template.Template, error) {
+	build, ok := s.pages[lang+"/"+name]
 	if !ok {
-		s.Logf("web: no template %q", page)
+		return nil, fmt.Errorf("no template %q", name)
+	}
+	return build()
+}
+
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page string, v view) {
+	t, err := s.page(s.langOf(r), page)
+	if err != nil {
+		s.Logf("web: %v", err)
 		http.Error(w, "erreur interne", http.StatusInternalServerError)
 		return
 	}
@@ -645,7 +668,11 @@ func (s *Server) renderBare(w http.ResponseWriter, r *http.Request, status int, 
 		d.External = s.externalLinks(d.Next)
 	}
 	var buf bytes.Buffer
-	if err := s.pages[s.langOf(r)+"/login"].Execute(&buf, view{Title: "Connexion", Version: s.Version, Data: d}); err != nil {
+	t, err := s.page(s.langOf(r), "login")
+	if err == nil {
+		err = t.Execute(&buf, view{Title: "Connexion", Version: s.Version, Data: d})
+	}
+	if err != nil {
 		s.Logf("web: render login: %v", err)
 		http.Error(w, "erreur interne", http.StatusInternalServerError)
 		return
