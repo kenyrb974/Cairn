@@ -3,6 +3,7 @@ package overdue
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -22,6 +23,8 @@ type world struct {
 	propagate bool // billing suspend also suspends the panel server
 	link      map[string]string
 	writes    []string
+	due       map[string]time.Time // what the billing system says now
+	down      bool
 }
 
 type billing struct{ w *world }
@@ -37,7 +40,10 @@ func (b billing) Suspend(_ context.Context, id string) error {
 }
 func (b billing) Unsuspend(context.Context, string) error { panic("unexpected unsuspend") }
 func (b billing) Service(_ context.Context, id string) (core.Service, error) {
-	return core.Service{Ref: core.SourceRef{System: "clientxcms", Instance: "main", ID: id}, Status: b.w.status[id]}, nil
+	if b.w.down {
+		return core.Service{}, errors.New("timeout")
+	}
+	return core.Service{Ref: core.SourceRef{System: "clientxcms", Instance: "main", ID: id}, Status: b.w.status[id], DueDate: b.w.due[id]}, nil
 }
 func (p panel) Suspend(_ context.Context, id string) error {
 	p.w.writes = append(p.w.writes, "panel suspend "+id)
@@ -52,7 +58,7 @@ func (p panel) Server(_ context.Context, id string) (core.Server, error) {
 // fixture builds n overdue services (due 10+i days ago), each linked to a
 // server, plus a few that must never be candidates.
 func fixture(n int) (*core.Inventory, *world) {
-	w := &world{status: map[string]core.ServiceStatus{}, suspended: map[string]bool{}, link: map[string]string{}, propagate: true}
+	w := &world{status: map[string]core.ServiceStatus{}, suspended: map[string]bool{}, link: map[string]string{}, due: map[string]time.Time{}, propagate: true}
 	inv := &core.Inventory{Sources: []core.SourceInfo{
 		{Name: "main", System: "clientxcms", Kind: core.KindBilling, OK: true},
 		{Name: "eu", System: "pterodactyl", Kind: core.KindPanel, OK: true},
@@ -60,7 +66,7 @@ func fixture(n int) (*core.Inventory, *world) {
 	add := func(id string, st core.ServiceStatus, due time.Time, email, product string, linked bool) {
 		ref := core.SourceRef{System: "clientxcms", Instance: "main", ID: id}
 		inv.Services = append(inv.Services, core.Service{Ref: ref, Name: "svc " + id, Status: st, DueDate: due, CustomerEmail: email, Product: product})
-		w.status[id] = st
+		w.status[id], w.due[id] = st, due
 		if linked {
 			srv := core.SourceRef{System: "pterodactyl", Instance: "eu", ID: "s" + id}
 			inv.Servers = append(inv.Servers, core.Server{Ref: srv, Name: "srv " + id})
@@ -277,5 +283,23 @@ func TestExtensionServicesAreLeftToPeople(t *testing.T) {
 	p.Defaults()
 	if c, ex := Select(inv, p, now); len(c) != 0 || len(ex) != 1 {
 		t.Errorf("%+v %+v", c, ex)
+	}
+}
+
+// The inventory may be hours old: a customer who paid since is left alone.
+func TestPaidSinceTheLastReading(t *testing.T) {
+	inv, w := fixture(3) // 102 is the oldest, then 101, then 100
+	w.due["102"] = now.AddDate(0, 1, 0)
+	w.status["101"] = core.StatusCancelled
+	res, err := runner(w, memory.New()).Run(context.Background(), inv, Policy{Apply: true, MaxPerRun: 1})
+	if err != nil || res.Count(Skipped) != 2 || res.Count(Suspended) != 1 || strings.Join(w.writes, ",") != "billing suspend 100" {
+		t.Fatalf("%v, %s, writes %v", err, res.Summary(), w.writes)
+	}
+
+	inv, w = fixture(2)
+	w.down = true
+	res, err = runner(w, memory.New()).Run(context.Background(), inv, Policy{Apply: true})
+	if err != nil || res.Count(Failed) != 1 || res.Count(Deferred) != 1 || len(w.writes) != 0 {
+		t.Fatalf("billing unreadable: %v, %s, writes %v", err, res.Summary(), w.writes)
 	}
 }

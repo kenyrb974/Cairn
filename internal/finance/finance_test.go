@@ -233,6 +233,31 @@ func TestSyncIdempotentAndPlaced(t *testing.T) {
 	}
 }
 
+// An import made while the panel is down still finds the machine, and an
+// invoice in dollars is not written as euros.
+func TestSyncWhilePanelDownAndForeignCurrency(t *testing.T) {
+	s := settings()
+	s.Nodes[0].Inventory = "pterodactyl:eu:1"
+	svc, srv := core.SourceRef{System: "clientxcms", Instance: "main", ID: "1"}, core.SourceRef{System: "pterodactyl", Instance: "eu", ID: "5"}
+	inv := &core.Inventory{Services: []core.Service{{Ref: svc}}, Kept: &core.Kept{Servers: []core.Server{{Ref: srv, NodeID: "1"}},
+		Links: []core.Link{{Service: svc, Server: srv, Method: core.LinkExternalID}}}}
+	day := time.Date(2026, 1, 10, 9, 0, 0, 0, time.UTC)
+	src := fakeSource{pays: []Payment{
+		{Source: "clientxcms:main", ExternalID: "1", Date: day, Amount: 800, Currency: "eur", Party: "A", Method: "card", Reference: "1", Services: []string{svc.String()}},
+		{Source: "clientxcms:main", ExternalID: "2", Date: day, Amount: 800, Currency: "USD", Party: "B", Method: "card", Reference: "2"},
+	}}
+	store := &MemoryLedger{}
+	res := Sync(context.Background(), &Ledger{Store: store, Now: time.Now, Actor: "sync"}, []PaymentSource{src}, inv, s, time.Time{}, time.UTC)[0]
+	all, _ := store.Entries(context.Background(), EntryFilter{})
+	if res.Added != 1 || res.Foreign != 1 || res.Err != nil || len(all) != 1 || all[0].Node != "eu1" {
+		t.Fatalf("%+v, %+v", res, all)
+	}
+	owed := []Receivables{{Source: "main", Invoices: []OpenInvoice{{Source: "clientxcms:main", ExternalID: "3", Amount: 100, Currency: "USD", Party: "B"}}}}
+	if d, i, o := BuildDebtors(owed, nil, nil, Date{day}), BuildInvoices(nil, owed, Date{day}), openInvoices(owed, nil); len(d)+len(i)+len(o) != 0 {
+		t.Errorf("dollars counted as euros: %v %v %v", d, i, o)
+	}
+}
+
 func TestExampleSettingsLoad(t *testing.T) {
 	s, err := LoadSettings("../../finance.example.json")
 	if err != nil {

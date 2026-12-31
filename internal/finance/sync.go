@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
@@ -20,6 +21,7 @@ type Payment struct {
 	// Its calendar day is used as is, without conversion.
 	WallClock bool
 	Amount    Cents
+	Currency  string // ISO code; empty: euro. Another one is not written.
 	Party     string
 	Method    string
 	Reference string
@@ -44,6 +46,7 @@ type SyncResult struct {
 	Added    int
 	Skipped  int // already in the ledger
 	Zero     int // free invoices: paid, but no receipt
+	Foreign  int // paid in another currency than the euro: left out
 	Err      error
 	Unplaced int // new payments whose node could not be found
 }
@@ -55,6 +58,9 @@ type SyncResult struct {
 func Sync(ctx context.Context, l *Ledger, sources []PaymentSource, inv *core.Inventory, s *Settings, since time.Time, loc *time.Location) []SyncResult {
 	return SyncFollowed(ctx, l, sources, inv, s, since, loc, func(int, int) {})
 }
+
+// foreign: the ledger is in euros, and Cairn knows no exchange rate.
+func foreign(currency string) bool { return currency != "" && !strings.EqualFold(currency, "EUR") }
 
 // SyncFollowed is Sync, telling how many payments of a source were seen.
 func SyncFollowed(ctx context.Context, l *Ledger, sources []PaymentSource, inv *core.Inventory, s *Settings, since time.Time, loc *time.Location, seen func(done, total int)) []SyncResult {
@@ -96,6 +102,10 @@ func SyncFollowed(ctx context.Context, l *Ledger, sources []PaymentSource, inv *
 			}
 			if recorded(p.Source, p.ExternalID) {
 				res.Skipped++
+				continue
+			}
+			if foreign(p.Currency) {
+				res.Foreign++
 				continue
 			}
 			refunds, left := settleRefund(p, book)
@@ -142,6 +152,9 @@ func newAttributor(inv *core.Inventory, s *Settings) *attributor {
 	if inv == nil {
 		return a
 	}
+	// A receipt is written once: a panel that is down for an hour must not
+	// cost it its machine for ever.
+	inv = inv.Known()
 	nodeByRef := map[string]string{}
 	for _, n := range s.Nodes {
 		if n.Inventory != "" {

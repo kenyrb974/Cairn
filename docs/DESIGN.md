@@ -621,6 +621,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   `core.Keep` range ce que la source disait avant dans `Inventory.Kept`, à côté de l'inventaire, et `Known()` réunit les deux pour l'affichage.
   L'inventaire lui-même ne contient que ce qui vient d'être lu : écarts, alertes, impayés, automatisations et actions n'ont pas changé.
   Écarté : remettre ces données dans les listes avec une marque, car chaque règle aurait dû penser à les écarter.
+- **D162. Le livre reste en euros, la facturation est relue avant de suspendre** (31/12/2026) : une facture dans une autre monnaie n'est ni convertie, ni inscrite, l'import la compte à part : un taux deviné fausserait un livre qu'on ne peut plus modifier.
+  La suspension automatique relit le service juste avant d'agir et laisse celui qui n'est plus en retard : l'inventaire peut avoir plusieurs heures.
 
 Notes techniques sur les adaptateurs :
 

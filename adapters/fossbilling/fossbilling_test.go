@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -142,13 +143,34 @@ func TestPaymentsInParts(t *testing.T) {
 		}
 		ids = append(ids, p.ExternalID)
 	}
-	if s := strings.Join(ids, " "); s != "1 1-1 7" { // the late one does not take the first place
+	if s := strings.Join(ids, " "); s != "1 1-1 7-3" { // the late one does not take the first place
 		t.Errorf("ids: %s", s)
+	}
+
+	// An installation that wrote a part under the invoice's own id keeps it.
+	book := func(held ...string) string {
+		list, err := a.NewPayments(context.Background(), day(1), func(_, id string) bool { return slices.Contains(held, id) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, p := range list {
+			ids = append(ids, p.ExternalID)
+		}
+		return strings.Join(ids, " ")
+	}
+	if s := book("7"); s != "1 1-1 7" {
+		t.Errorf("part already in the ledger: %s", s)
+	}
+	if s := book("1-2"); s != "1-2 1 7-3" { // paid in full since
+		t.Errorf("settled after a part: %s", s)
 	}
 }
 
 func TestUnpaid(t *testing.T) {
-	a := server(t, map[string]string{"invoice/get_list/unpaid": "invoices_unpaid", "guest/currency/get/EUR": "currency_EUR", "guest/currency/get/USD": "currency_USD"})
+	a := server(t, map[string]string{"invoice/get_list/unpaid": "invoices_unpaid",
+		"invoice/transaction_get_list/processed": `{"result":{"pages":1,"list":[{"id":1,"invoice_id":5,"amount":"4.00","currency":"EUR","type":"payment"}]},"error":null}`,
+		"guest/currency/get/EUR":                 "currency_EUR", "guest/currency/get/USD": "currency_USD"})
 	list, err := a.Unpaid(context.Background(), time.UTC)
 	if err != nil {
 		t.Fatal(err)
@@ -157,8 +179,8 @@ func TestUnpaid(t *testing.T) {
 	for _, i := range list {
 		got[i.ExternalID] = i
 	}
-	// 6 is a draft. 11 is 25 dollars, shown by FOSSBilling at a rate of 1.
-	if len(got) != 2 || got["5"].Amount != 990 || got["11"].Amount != 2000 || !got["11"].Due.Equal(day(20)) || got["5"].Services[0] != "fossbilling:main:5" {
+	// 6 is a draft. 4 € of 5 are already paid. 11 is 25 dollars, shown by FOSSBilling at a rate of 1.
+	if len(got) != 2 || got["5"].Amount != 590 || got["11"].Amount != 2000 || !got["11"].Due.Equal(day(20)) || got["5"].Services[0] != "fossbilling:main:5" {
 		t.Errorf("unpaid: %+v", got)
 	}
 }

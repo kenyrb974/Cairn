@@ -239,7 +239,8 @@ var States = []State{Expired, Soon, Unknown, OK, None}
 // Date is the date to trust: the last one read, unless reading fails and
 // an administrator typed one.
 func Date(e store.Expiry) (at time.Time, typed bool) {
-	if !e.Typed.IsZero() && (e.Expires.IsZero() || e.Reason != "") {
+	// Being asked to wait is no failure: the date read is still the best one.
+	if !e.Typed.IsZero() && (e.Expires.IsZero() || e.Reason != "" && e.Reason != ReasonLimited) {
 		return e.Typed, true
 	}
 	return e.Expires, false

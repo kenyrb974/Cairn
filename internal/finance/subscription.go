@@ -143,6 +143,12 @@ func Subscriptions(inv *core.Inventory, entries []Entry, s *Settings, today Date
 						sub.Cycle = usual
 					}
 				}
+				// Paid ahead: the deadline is further than one period. The
+				// same price as before is for the same length as before.
+				if k == 1 && n > 2 && list[n-2].amount == last.amount && list[n-3].amount == last.amount {
+					usual := max(1, monthsBetween(list[n-2].on, last.on), monthsBetween(list[n-3].on, list[n-2].on))
+					sub.Cycle = min(sub.Cycle, usual)
+				}
 			case n > 1:
 				sub.Cycle = max(1, monthsBetween(list[n-2].on, last.on))
 			default:

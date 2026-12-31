@@ -132,3 +132,26 @@ func TestASourceThatSuddenlyListsNothingIsNotBelievedAtOnce(t *testing.T) {
 		t.Error("an emptied small panel is in error")
 	}
 }
+
+// While the billing system is not believed, the server it settled must not go
+// to the service of an extension.
+func TestADoubtedBillingSystemKeepsItsServers(t *testing.T) {
+	start := time.Date(2027, 1, 1, 10, 0, 0, 0, time.UTC)
+	full := &Partial{}
+	for i := range 6 {
+		id := fmt.Sprint(i + 1)
+		full.Services = append(full.Services, Service{Ref: keptRef("bill", id), Name: "s" + id, Status: StatusActive, PanelType: "fake"})
+	}
+	bill := &fakeSource{name: "bill", kind: KindBilling, p: full}
+	panel := &fakeSource{name: "panel", kind: KindPanel, p: fleet(6)}
+	first := reading(t, nil, start, panel, bill)
+
+	bill.p = &Partial{}
+	inv := Collect(t.Context(), []Collector{panel, bill}, nil, func() time.Time { return start.Add(time.Hour) })
+	other := SourceRef{System: SystemExtension, Instance: "org.x.shop/billing", ID: "9"}
+	inv.Links = append(inv.Links, Link{Service: other, Server: keptRef("panel", "1"), Method: LinkExtension})
+	Keep(inv, first, nil)
+	if len(inv.Links) != 0 || len(inv.Known().Links) != 6 {
+		t.Errorf("links %v, known %v", inv.Links, inv.Known().Links)
+	}
+}

@@ -27,6 +27,7 @@ type invoicesResp struct {
 			DueDate       string        `json:"duedate"`
 			Total         finance.Cents `json:"total"`
 			PaymentMethod string        `json:"paymentmethod"`
+			Currency      string        `json:"currencycode"`
 		} `json:"invoice"`
 	} `json:"invoices"`
 }
@@ -100,7 +101,7 @@ func (a *Adapter) NewPayments(ctx context.Context, since time.Time, recorded fun
 				method = "non précisé"
 			}
 			out = append(out, finance.Payment{
-				Source: source, ExternalID: id, Date: paid, WallClock: true, Amount: inv.Total,
+				Source: source, ExternalID: id, Date: paid, WallClock: true, Amount: inv.Total, Currency: inv.Currency,
 				Party: party, Method: method, Reference: ref, Services: services,
 			})
 		}
@@ -128,7 +129,7 @@ func (a *Adapter) Unpaid(ctx context.Context, _ *time.Location) ([]finance.OpenI
 			if err := a.read(ctx, "GetInvoice", url.Values{"invoiceid": {strconv.Itoa(int(inv.ID))}}, &detail); err != nil {
 				return nil, fmt.Errorf("invoice %d: %w", inv.ID, err)
 			}
-			o := finance.OpenInvoice{Source: "whmcs:" + a.name, ExternalID: strconv.Itoa(int(inv.ID)), Amount: inv.Total,
+			o := finance.OpenInvoice{Source: "whmcs:" + a.name, ExternalID: strconv.Itoa(int(inv.ID)), Amount: inv.Total, Currency: inv.Currency,
 				Reference: invoiceRef(inv.InvoiceNum, inv.ID), Party: invoiceParty(inv.Firstname, inv.Lastname, inv.Company, inv.UserID), Services: a.hosting(detail)}
 			if detail.Balance != nil {
 				o.Amount = *detail.Balance

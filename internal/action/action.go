@@ -161,6 +161,9 @@ type Runner struct {
 	// Take reserves what is acted on (nil: nobody else can). It answers
 	// turn.ErrHeld when a longer operation has it.
 	Take func(ctx context.Context, names ...string) (release func(), err error)
+	// Still judges the service read again right before the first write: an
+	// error gives the plan up (nil: the person who confirmed has judged).
+	Still func(core.Service) error
 }
 
 // reserve is Take, once the person confirmed.
@@ -190,6 +193,15 @@ func (r *Runner) Run(ctx context.Context, p *Plan) error {
 		return err
 	}
 	defer release()
+	if r.Still != nil {
+		svc, err := p.billing.Service(ctx, p.Service.Ref.ID)
+		if err != nil {
+			return fmt.Errorf("service not read again, nothing was done: %w", err)
+		}
+		if err := r.Still(svc); err != nil {
+			return err
+		}
+	}
 	opID := newOpID()
 
 	// 1. Billing.

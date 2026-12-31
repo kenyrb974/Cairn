@@ -160,6 +160,25 @@ func Select(inv *core.Inventory, p Policy, now time.Time) ([]Candidate, []Exclud
 	return cands, excluded
 }
 
+// errChanged: the service is no longer to be suspended, for this reason.
+type errChanged string
+
+func (e errChanged) Error() string { return string(e) }
+
+// still tells why a candidate read again must be left alone: the inventory
+// may be hours old, and the customer may have paid since.
+func still(p Policy, now time.Time) func(core.Service) error {
+	return func(s core.Service) error {
+		switch {
+		case s.Status != core.StatusActive:
+			return errChanged("n'est plus actif dans la facturation depuis la dernière lecture")
+		case s.DueDate.IsZero() || int(now.Sub(s.DueDate)/(24*time.Hour)) < p.GraceDays:
+			return errChanged("échéance changée depuis la dernière lecture : il a sans doute été payé")
+		}
+		return nil
+	}
+}
+
 // Outcome is what happened to one candidate.
 type Outcome string
 
@@ -295,8 +314,11 @@ func (r *Runner) Run(ctx context.Context, inv *core.Inventory, p Policy) (*Resul
 			continue
 		}
 		var out bytes.Buffer
-		it.Outcome, it.Detail = r.suspend(ctx, plan, p.PanelFallback, &out)
+		it.Outcome, it.Detail = r.suspend(ctx, plan, p, now, &out)
 		it.Log = lines(out.String())
+		if it.Outcome == Skipped {
+			attempts-- // nothing was done
+		}
 		res.Items = append(res.Items, it)
 		if it.Outcome == Failed {
 			stopped = "passage arrêté après un échec"
@@ -316,24 +338,27 @@ func (r *Runner) Run(ctx context.Context, inv *core.Inventory, p Policy) (*Resul
 	return res, nil
 }
 
-func (r *Runner) suspend(ctx context.Context, plan *action.Plan, panelFallback bool, out io.Writer) (Outcome, string) {
+func (r *Runner) suspend(ctx context.Context, plan *action.Plan, p Policy, now time.Time, out io.Writer) (Outcome, string) {
 	confirms := 0
 	ar := &action.Runner{
-		Store: r.Store, Actor: r.Actor, Out: out, Now: r.Now, Settle: r.Settle, Take: r.Take,
+		Store: r.Store, Actor: r.Actor, Out: out, Now: r.Now, Settle: r.Settle, Take: r.Take, Still: still(p, now),
 		// The policy is the confirmation of the billing action. The direct
 		// panel action (second confirmation) needs panel_fallback.
 		Confirm: func(_, _ string) bool {
 			confirms++
-			return confirms == 1 || panelFallback
+			return confirms == 1 || p.PanelFallback
 		},
 	}
 	err := ar.Run(ctx, plan)
+	var changed errChanged
 	switch {
+	case errors.As(err, &changed):
+		return Skipped, changed.Error()
 	case err == nil:
 		return Suspended, ""
 	case errors.Is(err, action.ErrInUse): // nothing was done: next time
 		return Skipped, "une autre opération est en cours sur ce serveur"
-	case confirms >= 2 && !panelFallback && errors.Is(err, action.ErrAborted):
+	case confirms >= 2 && !p.PanelFallback && errors.Is(err, action.ErrAborted):
 		return BillingOnly, "facturation suspendue, le panel n'a pas suivi (action directe non autorisée : panel_fallback)"
 	default:
 		return Failed, err.Error()

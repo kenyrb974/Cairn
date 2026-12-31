@@ -24,6 +24,7 @@ type invoice struct {
 	Total         finance.Cents  `json:"total"`
 	Fees          *finance.Cents `json:"fees"`
 	Paymethod     string         `json:"paymethod"`
+	Currency      string         `json:"currency"`
 	PaidAt        *string        `json:"paid_at"`
 	UpdatedAt     *string        `json:"updated_at"`
 	DueDate       *string        `json:"due_date"`
@@ -59,7 +60,7 @@ func (a *Adapter) Payments(ctx context.Context, since time.Time) ([]finance.Paym
 				ref = "ClientXCMS #" + strconv.Itoa(inv.ID)
 			}
 			p := finance.Payment{
-				Source: src, ExternalID: strconv.Itoa(inv.ID), Date: paid, Amount: inv.Total,
+				Source: src, ExternalID: strconv.Itoa(inv.ID), Date: paid, Amount: inv.Total, Currency: inv.Currency,
 				Party: a.party(inv), Method: orDash(inv.Paymethod), Reference: ref, Services: a.services(inv),
 			}
 			if !paid.Before(since) {
@@ -105,7 +106,7 @@ func (a *Adapter) Unpaid(ctx context.Context, loc *time.Location) ([]finance.Ope
 		}
 		for _, inv := range invs {
 			o := finance.OpenInvoice{Source: "clientxcms:" + a.name, ExternalID: strconv.Itoa(inv.ID), Party: a.party(inv),
-				Reference: inv.InvoiceNumber, Amount: inv.Total, Services: a.services(inv)}
+				Reference: inv.InvoiceNumber, Amount: inv.Total, Currency: inv.Currency, Services: a.services(inv)}
 			if o.Reference == "" {
 				o.Reference = "ClientXCMS #" + strconv.Itoa(inv.ID)
 			}

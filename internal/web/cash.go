@@ -52,6 +52,9 @@ func (s *Server) loadBilling(ctx context.Context, inv *core.Inventory) (*billing
 	if !ok || !ok2 {
 		return nil, errNoBillStore
 	}
+	if inv != nil {
+		inv = inv.Known() // or a silent billing system would make every figure zero
+	}
 	b := &billingFacts{Inv: inv}
 	var err error
 	if b.Settings, err = s.settings(); err != nil {

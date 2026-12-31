@@ -108,6 +108,14 @@ func CheckBilling(inv *core.Inventory, subs []Subscription, entries []Entry, rec
 			open[sv] = append(open[sv], i)
 		}
 	}
+	abroad := map[string]bool{} // services invoiced in another currency
+	for _, r := range recv {
+		for _, i := range r.Invoices {
+			for _, sv := range i.Services {
+				abroad[sv] = abroad[sv] || foreign(i.Currency)
+			}
+		}
+	}
 	started, emails := map[string]Date{}, map[string]string{}
 	for _, sv := range inv.Services {
 		if !sv.CreatedAt.IsZero() {
@@ -148,7 +156,7 @@ func CheckBilling(inv *core.Inventory, subs []Subscription, entries []Entry, rec
 				at(CheckPrice, got, sub.LastPaid, "")
 			}
 		}
-		if !invoices[src] {
+		if !invoices[src] || abroad[sub.Service] {
 			continue
 		}
 		switch {
@@ -160,7 +168,8 @@ func CheckBilling(inv *core.Inventory, subs []Subscription, entries []Entry, rec
 			// service, nobody can tell.
 			known := !on.IsZero() && !opened[src].IsZero() && !on.Before(opened[src].Time)
 			named := !slices.ContainsFunc(loose[src], func(party string) bool {
-				return emails[sub.Service] == "" || strings.Contains(party, emails[sub.Service])
+				who := strings.ToLower(sub.Customer) // some billing systems only give the name
+				return emails[sub.Service] == "" || strings.Contains(party, emails[sub.Service]) || who != "" && strings.Contains(party, who)
 			})
 			if known && named && daysBetween(on, today) > neverPaidDays {
 				at(CheckNeverPaid, sub.Amount, on, "")

@@ -247,6 +247,9 @@ func (b builder) financeSync(ctx context.Context) (string, error) {
 	var errs []error
 	for _, r := range finance.Sync(ctx, l, sources, inv, settings, time.Time{}, b.loc) {
 		parts = append(parts, fmt.Sprintf("%s %d ajoutée(s), %d déjà inscrite(s), %d à 0 € ignorée(s)", r.Source, r.Added, r.Skipped, r.Zero))
+		if r.Foreign > 0 {
+			parts = append(parts, fmt.Sprintf("%s %d dans une autre monnaie que l'euro, non inscrite(s)", r.Source, r.Foreign))
+		}
 		if r.Err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", r.Source, r.Err))
 		}
