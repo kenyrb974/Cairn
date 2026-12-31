@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex, nofollow">
 {{with .Data.Continue}}<meta http-equiv="refresh" content="0;url={{print .}}">
-{{end}}<title>Connexion · {{brandName}}</title>
+{{end}}<title>{{if .Data.Down}}Base de données injoignable{{else}}Connexion{{end}} · {{brandName}}</title>
 <link rel="stylesheet" href="{{asset "cairn.css"}}">
 {{brandHead}}
 </head>
@@ -24,6 +24,11 @@
     <pre class="code-block">cairn user add -name ton-nom -roles admin</pre>
     <p class="muted small">Sous Windows : <code>start.bat compte</code>. Le mot de passe initial s'affiche une seule fois.</p>
     <p><a class="btn" href="/">{{icon "external"}}Ouvrir la console</a></p>
+    {{else if $d.Down}}
+    <h1>La base de données ne répond pas</h1>
+    <p>Cairn tourne, mais n'arrive pas à joindre MongoDB. Tes serveurs et ceux de tes clients n'en dépendent pas : ils continuent de fonctionner.</p>
+    <p class="muted">La page se recharge toute seule. Si rien ne change, vérifie que MongoDB est démarré.</p>
+    <p><a class="btn" href="/">{{icon "refresh"}}Réessayer</a></p>
     {{else if $d.Continue}}
     <h1>Connexion réussie</h1>
     <p><a class="btn" href="{{print $d.Continue}}">Continuer{{icon "arrow"}}</a></p>

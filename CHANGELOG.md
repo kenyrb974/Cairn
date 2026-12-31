@@ -37,6 +37,7 @@ Sur `main`, depuis la v0.2.0-beta.1.
 - Lisibilité : les liens dans une phrase sont soulignés, et le texte secondaire de la ligne en cours est plus clair en thème sombre.
 - Suspension et réactivation : la page du service attend la relecture des systèmes, quatre secondes au plus, au lieu de montrer encore l'état d'avant.
 - Suspension et réactivation : un DNS ou un serveur de sauvegardes éteint ne les fait plus attendre. Une machine qui ne répond pas est abandonnée après 10 secondes au lieu de 30 (D169).
+- Quand MongoDB ne répond plus, la console et l'espace client le disent en 3 secondes sur une page claire, qui se recharge toute seule. Avant, une page pouvait rester bloquée plus d'une minute (D170).
 - Assistant : un petit modèle local n'oublie plus le brouillon de réponse ni le bilan, et un champ mal écrit ne fait plus perdre toute la réponse.
 - Suite à une relecture de tout le code : comptabilité et suspensions, connecteurs, alertes et tâches, espace client, transferts, demandes à approuver et assistant.
   Détails : décisions D162 à D165 de [DESIGN.md](docs/DESIGN.md).
