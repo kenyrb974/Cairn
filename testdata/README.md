@@ -29,6 +29,7 @@ Deux cas ont été préparés dans la base de données, et non par un usage norm
   lignes de log ont été écrites pour le test ; le mot de passe qu'on y voit est faux.
 
 - `paymenter/v1/*.json` : réponses d'un Paymenter 1.6.3 jetable, capturées le 31 décembre 2026.
+- `fossbilling/v0.8/*.json` : réponses d'un FOSSBilling 0.8.9 jetable, capturées le 31 décembre 2026 ; les champs `hash` sont remplacés.
   Clients, services et tickets ont été écrits dans sa base pour le test.
 
 ### Écrits à la main

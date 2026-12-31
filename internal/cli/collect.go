@@ -18,6 +18,7 @@ import (
 	"github.com/kenyrb974/cairn/adapters/clientxcms"
 	"github.com/kenyrb974/cairn/adapters/cloudflare"
 	"github.com/kenyrb974/cairn/adapters/discord"
+	"github.com/kenyrb974/cairn/adapters/fossbilling"
 	"github.com/kenyrb974/cairn/adapters/gdrive"
 	"github.com/kenyrb974/cairn/adapters/ipmi"
 	"github.com/kenyrb974/cairn/adapters/localdir"
@@ -305,6 +306,8 @@ func buildCollector(s config.Source) (core.Collector, error) {
 		return whmcs.New(s.Name, s.URL, s.Identifier, s.Token, s.PanelType), nil
 	case "paymenter":
 		return paymenter.New(s.Name, s.URL, s.Token, s.PanelType), nil
+	case "fossbilling":
+		return fossbilling.New(s.Name, s.URL, s.Token, s.PanelType), nil
 	case "proxmox":
 		return collector(proxmox.New(s.Name, s.URL, s.Token, s.CA()))
 	case "cloudflare":

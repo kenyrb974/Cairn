@@ -300,6 +300,16 @@ L'API de Paymenter (1.6.3) ne donne ni la date ni le moyen d'un paiement, ni ce 
 ni recettes, ni impayés : importe ton relevé bancaire (section 6), saisis-les, ou écris une extension qui apporte les factures.
 Les services et leurs offres comptent normalement dans les prix et la rentabilité.
 
+### FOSSBilling
+
+- Est une recette : chaque transaction traitée avec un montant, à la date de paiement de la facture. Un dépôt compte quand le client le verse ;
+  la facture qu'il paie ensuite avec son solde ne compte pas une deuxième fois.
+- Une facture marquée payée à la main avec Stripe ou PayPal n'a pas de transaction : inscris-la avec une saisie. Avec le moyen « Custom »,
+  FOSSBilling crée la transaction et Cairn la lit.
+- Un remboursement arrive par son avoir ou sa facture négative. Avec le réglage « manual », celui de départ dans FOSSBilling, rien n'est gardé : inscris-le avec « Rembourser ».
+- Les autres monnaies sont converties dans la monnaie principale de FOSSBilling, au taux gardé sur la facture payée, sinon au taux du jour. Cette monnaie doit être l'euro.
+- Les dates sont celles de FOSSBilling, à l'heure UTC sauf réglage contraire : un paiement reçu juste après minuit peut porter la veille.
+
 ### Autres limites
 
 - Un remboursement partiel n'arrive pas tout seul : l'API de ClientXCMS ne donne pas les avoirs (vérifié dans le code de la version 2.17.2).

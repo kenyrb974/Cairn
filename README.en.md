@@ -8,7 +8,7 @@ An open source control panel for hosting providers: billing, game panels, networ
 
 Cairn does not replace existing tools. It connects them:
 
-- **Billing**: ClientXCMS, WHMCS (services, statuses, due dates, financial tracking), Paymenter (without the financial tracking).
+- **Billing**: ClientXCMS, WHMCS, FOSSBilling (services, statuses, due dates, financial tracking), Paymenter (without the financial tracking).
 - **Game panels**: Pterodactyl, Pelican (servers, nodes, allocations).
 - **Virtualisation**: Proxmox (nodes, VMs and containers).
 - **Network**: Cloudflare (DNS, quick setup of Cloudflare tunnels), node firewalls, IPAM.
@@ -70,7 +70,7 @@ go run ./cmd/cairn user add -name admin -roles admin   # password shown once
 go run ./cmd/cairn web                                 # http://127.0.0.1:8080
 ```
 
-- **Systems**: ClientXCMS, WHMCS, Paymenter, Pterodactyl, Pelican, Proxmox, Cloudflare and backups. Each connection is tested before it is saved.
+- **Systems**: ClientXCMS, WHMCS, Paymenter, FOSSBilling, Pterodactyl, Pelican, Proxmox, Cloudflare and backups. Each connection is tested before it is saved.
   None is mandatory: with no system connected, accounting, deadlines, status page, notices and team accounts still work.
 - **Automatic tasks**: Cairn reads the systems every 15 minutes and makes the reports and reminders you turn on. After a stop, a missed task
   is done once. The suspension of late payers stays a simulation until an administrator confirms otherwise.
@@ -107,7 +107,7 @@ go run ./cmd/cairn unsuspend -service clientxcms:main:1234
 go run ./cmd/cairn audit -since 24h
 ```
 
-Supported sources: Pterodactyl, Pelican, ClientXCMS, WHMCS (public HTTP API), Paymenter, Cloudflare, OVHcloud and PowerDNS (read-only, except the domains of a server that moved) and Proxmox VE (read-only, except the restart of a customer's VPS).
+Supported sources: Pterodactyl, Pelican, ClientXCMS, WHMCS (public HTTP API), Paymenter, FOSSBilling, Cloudflare, OVHcloud and PowerDNS (read-only, except the domains of a server that moved) and Proxmox VE (read-only, except the restart of a customer's VPS).
 Minimum key rights:
 
 | System | Read (inventory, stats, drift) | Also for suspend / unsuspend |
@@ -116,6 +116,7 @@ Minimum key rights:
 | Pterodactyl / Pelican | Application key with read on servers, nodes, allocations, users | write on servers |
 | WHMCS | API role limited to `GetClients`, `GetClientsProducts`, restricted by IP | `ModuleSuspend`, `ModuleUnsuspend` |
 | Paymenter | Admin API key with `View Users`, `View Services`, `View Products`; `View Tickets`, `View Ticket Messages` for tickets | `Update Services`, and write on servers for the panel key |
+| FOSSBilling | API key of a separate staff account whose group has `client.view`, `order.view`; `invoice.view` and `invoice.manage_transactions` for the accounting; `support.view` for tickets. `manage_transactions` also allows writing: FOSSBilling has no right to only read transactions | `order.manage`, and write on servers for the panel key |
 | Cloudflare | `Zone Read`, `DNS Read` and `Cloudflare Tunnel Read`; `account` is optional, the account is found from the zones | `DNS Edit`, optional, to change the domains of a server that moved |
 | OVHcloud (domains) | three keys with `GET` on `/domain/zone` and `/domain/zone/*`; type `ovh`, application key in `identifier_env`, secret in `token_env`, consumer key in `client_token_env` | `PUT` on `/domain/zone/*/record/*` and `POST` on `/domain/zone/*/refresh`, optional, to change the domains of a server that moved |
 | PowerDNS | the API key (type `powerdns`); it can do everything, keep it on a private network or behind an https proxy | the same key, for the domains of a server that moved |

@@ -134,6 +134,8 @@ func ticketErrorFR(system string, err error) string {
 		return "La clé d'API ne permet pas de lire les tickets : ajoute-lui tickets:index et tickets:show, et vérifie que son propriétaire peut gérer les tickets dans ClientXCMS."
 	case errors.Is(err, core.ErrTicketRights) && system == "paymenter":
 		return "La clé d'API ne permet pas de lire les tickets : dans Paymenter, ajoute-lui View Tickets, View Ticket Messages et View Users."
+	case errors.Is(err, core.ErrTicketRights) && system == "fossbilling":
+		return "La clé d'API ne permet pas de lire les tickets : dans FOSSBilling, donne au groupe de son compte le droit de voir le support."
 	case errors.Is(err, core.ErrTicketRights) && system == "discord", system == "discord" && errors.As(err, &se) && se.Code == http.StatusForbidden:
 		return "Le bot n'a pas accès : sur Discord, donne-lui « Voir les salons » et « Voir les anciens messages » dans les catégories de tickets."
 	case errors.As(err, &se) && se.Code == http.StatusNotFound && system == "discord":

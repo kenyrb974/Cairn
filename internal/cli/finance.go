@@ -21,7 +21,7 @@ func init() {
 		name:    "finance",
 		summary: "receipts book, URSSAF, CFE and profitability (see cairn finance help)",
 		sub: map[string]command{
-			"sync":         {name: "sync", summary: "import paid invoices from ClientXCMS / WHMCS into the receipts book", setup: financeSync},
+			"sync":         {name: "sync", summary: "import paid invoices from the billing systems into the receipts book", setup: financeSync},
 			"ledger":       {name: "ledger", summary: "print the receipts book or the purchases register (CSV export)", setup: financeLedger},
 			"report":       {name: "report", summary: "month by month: turnover, URSSAF, CFE, costs, result, break-even", setup: financeReport},
 			"add-receipt":  {name: "add-receipt", summary: "record a receipt that is not in the billing system", setup: financeAdd(finance.Receipt)},

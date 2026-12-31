@@ -24,7 +24,7 @@ const CloudflareAPI = "https://api.cloudflare.com/client/v4"
 // SourceTypes can be set in the console. A "dir" source only among the
 // folders of CAIRN_BACKUP_DIRS: an account of the console must not list any
 // folder of the machine.
-var SourceTypes = []string{"clientxcms", "whmcs", "paymenter", "pterodactyl", "pelican", "proxmox", "cloudflare", "ovh", "powerdns", "discord", "loki", "prometheus", "redfish", "ipmi", "snmp",
+var SourceTypes = []string{"clientxcms", "whmcs", "paymenter", "fossbilling", "pterodactyl", "pelican", "proxmox", "cloudflare", "ovh", "powerdns", "discord", "loki", "prometheus", "redfish", "ipmi", "snmp",
 	"pterodactyl-backups", "pelican-backups", "proxmox-backups", "pbs", "s3", "gdrive", "dir"}
 
 // fixedURL: these services have one address, the form does not ask for it.

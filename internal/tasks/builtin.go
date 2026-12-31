@@ -234,7 +234,7 @@ func (b builder) financeSync(ctx context.Context) (string, error) {
 		}
 	}
 	if len(sources) == 0 {
-		return "", errors.New("no billing source (clientxcms, whmcs, or an extension that gives its invoices)")
+		return "", errors.New("no billing source (clientxcms, whmcs, fossbilling, or an extension that gives its invoices)")
 	}
 	l := &finance.Ledger{Store: ls, Now: b.d.Now, Actor: Actor}
 	inv := b.d.Collect(ctx)
