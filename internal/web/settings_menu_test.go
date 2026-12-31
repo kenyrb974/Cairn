@@ -54,10 +54,10 @@ func TestMenuEntries(t *testing.T) {
 		return nil
 	}
 	admin := &viewer{User: store.User{Roles: []string{store.RoleAdmin}}}
-	if e := entry(admin, "Machines et place"); e == nil || len(e.Pages) != 3 || e.Current("infrastructure") != "page" || e.Current("capacity") != "true" || e.Current("servers") != "" {
+	if e := entry(admin, "Machines et place"); e == nil || len(e.Pages) != 4 || e.Current("infrastructure") != "page" || e.Current("capacity") != "true" || e.Current("servers") != "" {
 		t.Errorf("Machines: %+v", e)
 	}
-	if got := admin.Tabs("/infra/nodes"); len(got) != 3 {
+	if got := admin.Tabs("/infra/nodes"); len(got) != 4 {
 		t.Errorf("tabs of the machines: %+v", got)
 	}
 	for _, path := range []string{"/", "/infra/sauvegardes", "/infra/nodes/x", settingsHome} {
@@ -70,7 +70,7 @@ func TestMenuEntries(t *testing.T) {
 	if e := entry(accountant, "Changements"); e == nil || e.URL() != "/changements" || entry(accountant, "À surveiller") != nil || accountant.Tabs("/changements") != nil {
 		t.Errorf("Changements: %+v", e)
 	}
-	admin.hidden = []string{"infrastructure", "needs"}
+	admin.hidden = []string{"infrastructure", "needs", "emptying"}
 	if e := entry(admin, "Place restante"); e == nil || e.URL() != "/infra/capacite" {
 		t.Errorf("without its first page: %+v", e)
 	}

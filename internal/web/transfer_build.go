@@ -199,7 +199,15 @@ func (s *Server) buildNew(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), actionTimeout)
 	defer cancel()
-	s.renderBuild(w, r, http.StatusOK, s.buildForm(ctx, inv, r.URL.Query().Get("source"), nil))
+	q := r.URL.Query()
+	d := s.buildForm(ctx, inv, q.Get("source"), nil)
+	// The page that empties a machine already chose where it goes.
+	if to := q.Get("node"); slices.ContainsFunc(d.Nodes, func(o option) bool { return o.Value == to }) {
+		for i := range d.Nodes {
+			d.Nodes[i].Selected = d.Nodes[i].Value == to
+		}
+	}
+	s.renderBuild(w, r, http.StatusOK, d)
 }
 
 func (s *Server) buildStart(w http.ResponseWriter, r *http.Request) {

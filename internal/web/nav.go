@@ -116,6 +116,7 @@ var menu = []navGroup{
 			{"infrastructure", "/infra/nodes", "cpu", "Machines", "Tes propres machines, celles que tu possèdes ou loues : les serveurs des clients tournent dessus.", store.PermInfra},
 			{"capacity", "/infra/capacite", "chart", "Place restante", "Ce que tu peux encore vendre sur chaque machine.", store.PermInfra},
 			{"needs", needsPath, "clock", "Besoins à venir", "Quand il n'y aura plus de place, et combien de machines commander.", store.PermInfra},
+			{"emptying", emptyingPath, "archive", "Machines à vider", "Les machines peu utilisées, et où iraient leurs serveurs si tu en vidais une.", store.PermInfra},
 		}},
 		{"Performances et logs", "pulse", []navItem{
 			{"performance", performancePath, "pulse", "Performances", "Ce que tes machines consomment, maintenant et depuis un an.", store.PermInfra},

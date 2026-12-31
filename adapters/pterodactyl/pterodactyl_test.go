@@ -90,6 +90,9 @@ func TestCollectContract(t *testing.T) {
 	if len(s.IPs) != 1 || s.IPs[0].String() != "203.0.113.1" || len(s.Endpoints) != 1 {
 		t.Errorf("server 1 IPs = %v, endpoints = %v", s.IPs, s.Endpoints)
 	}
+	if s.Size == nil || s.Size.Memory <= 0 || s.Size.Disk <= 0 || s.Size.Ports != 1 {
+		t.Errorf("server 1 size = %+v", s.Size)
+	}
 	if o := p.Servers[1]; !o.Suspended || o.ExternalID != "2" {
 		t.Errorf("server 2 = %+v", o)
 	}

@@ -270,6 +270,12 @@ func (a *Adapter) toServer(s server) core.Server {
 	if s.ExternalID != nil {
 		out.ExternalID = *s.ExternalID
 	}
+	if l := s.Limits; l != nil {
+		out.Size = &core.Size{Memory: max(l.Memory, 0), Disk: max(l.Disk, 0)}
+		if al := s.Relationships.Allocations; al != nil {
+			out.Size.Ports = len(al.Data)
+		}
+	}
 	if u := s.Relationships.User; u != nil {
 		out.OwnerEmail = u.Attributes.Email
 	}
