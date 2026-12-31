@@ -52,7 +52,7 @@ func TestSearchTypedMachine(t *testing.T) {
 		}
 	}
 	// Each account sees its part only.
-	ix, err := s.indexFor(ctx, nil)
+	ix, err := s.latestIndex(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

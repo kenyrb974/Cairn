@@ -204,7 +204,7 @@ func (s *Server) apiIndex(w http.ResponseWriter, r *http.Request) (*index, snaps
 		apiFail(w, r, http.StatusServiceUnavailable, "unavailable", "inventaire indisponible")
 		return nil, info, false
 	}
-	return newIndex(inv), info, true
+	return s.indexOf(inv), info, true
 }
 
 // --- output types ------------------------------------------------------------

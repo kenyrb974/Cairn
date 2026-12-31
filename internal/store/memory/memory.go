@@ -5,6 +5,7 @@ package memory
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"sort"
 	"sync"
@@ -66,7 +67,7 @@ func New() *Store { return &Store{} }
 func (s *Store) SaveInventory(_ context.Context, inv *core.Inventory) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.invs = append(s.invs, inv)
+	s.invs = append(s.invs, snapshot(inv))
 	return nil
 }
 
@@ -326,4 +327,18 @@ func (s *Store) RemoveIdentity(_ context.Context, name, issuer string) error {
 		}
 	}
 	return store.ErrNotFound
+}
+
+// snapshot is what a database would keep: its lists are its own.
+func snapshot(inv *core.Inventory) *core.Inventory {
+	out := *inv
+	v := reflect.ValueOf(&out).Elem()
+	for i := range v.NumField() {
+		if f := v.Field(i); f.Kind() == reflect.Slice && !f.IsNil() && f.CanSet() {
+			own := reflect.MakeSlice(f.Type(), f.Len(), f.Len())
+			reflect.Copy(own, f)
+			f.Set(own)
+		}
+	}
+	return &out
 }

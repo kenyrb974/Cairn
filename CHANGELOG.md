@@ -23,6 +23,9 @@ Sur `main`, depuis la v0.2.0-beta.1.
 - Espace client : service relié à un VPS Proxmox. Page de statut : disponibilité globale et chiffres clés.
 - Guide de dépannage.
 
+**Plus rapide**
+- Pages de la console sur un grand parc : jusqu'à huit fois moins d'attente selon la page ([mesures](docs/CHARGE.md)).
+
 **Corrigé**
 - Suite à une relecture de tout le code : comptabilité et suspensions, connecteurs, alertes et tâches, espace client, transferts, demandes à approuver et assistant.
   Détails : décisions D162 à D165 de [DESIGN.md](docs/DESIGN.md).

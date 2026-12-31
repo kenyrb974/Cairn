@@ -7,12 +7,9 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
-	"sync"
-	"time"
 	"unicode/utf8"
 
 	"github.com/kenyrb974/cairn/internal/core"
-	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
@@ -24,9 +21,6 @@ const (
 	suggestPerKind = 4
 	suggestMin     = 2 // characters
 	suggestMax     = 200
-	// suggestCache: typing a name asks several times in a row, so the
-	// index of the inventory is kept this long.
-	suggestCache = 15 * time.Second
 )
 
 // suggestion is one line. Its page is always one that the account may open.
@@ -42,52 +36,17 @@ type suggestOut struct {
 	Status string       `json:"status"` // read aloud, and shown when there is none
 }
 
-// suggestIndex keeps the index of the latest inventory for a moment.
-type suggestIndex struct {
-	mu sync.Mutex
-	ix *index
-	at time.Time
-	st *settings.State // the settings it was built with, typed entries included
-}
-
-func (s *Server) indexFor(ctx context.Context, v *viewer) (*index, error) {
-	c := &s.suggestIndex
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	var st *settings.State // replaced as a whole by each change
-	if s.Settings != nil {
-		st = s.Settings.State()
-	}
-	if age := time.Since(c.at); c.ix == nil || c.st != st || age > suggestCache {
-		inv, _, err := s.loadInventory(ctx)
-		if err != nil {
-			return nil, err
-		}
-		c.ix, c.at, c.st = newIndex(inv), time.Now(), st
-	}
-	ix := *c.ix // the maps are shared and only read
-	ix.who = v
-	return &ix, nil
-}
-
-// forget makes the next suggestions read the inventory again. Call it when
-// a page changed what the inventory holds.
-func (c *suggestIndex) forget() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.ix = nil
-}
-
 func (s *Server) suggest(w http.ResponseWriter, r *http.Request) {
 	q, out := strings.TrimSpace(r.URL.Query().Get("q")), suggestOut{Items: []suggestion{}}
 	if n := utf8.RuneCountInString(q); n >= suggestMin && n <= suggestMax {
 		v := viewerOf(r)
-		ix, err := s.indexFor(r.Context(), v)
+		ix, err := s.latestIndex(r.Context())
 		if err != nil {
 			s.Logf("web: suggestions: %v", err)
 			http.Error(w, "erreur interne", http.StatusInternalServerError)
 			return
 		}
+		ix.who = v
 		out.Items = append(out.Items, s.suggestions(r.Context(), ix, v, q)...)
 		c := catalogs[s.langOf(r)]
 		for i := range out.Items {
