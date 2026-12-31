@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"runtime/pprof"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +21,10 @@ import (
 
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/httpx"
+	"github.com/kenyrb974/cairn/internal/portal"
+	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/store/mongostore"
+	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/internal/web"
 )
 
@@ -79,14 +84,14 @@ func (f *fakeHoster) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	time.Sleep(f.delay)
 	page := max(1, atoi(r.URL.Query().Get("page")))
 	billing := func(total int, one func(int) map[string]any) {
-		var data []any
+		data := []any{}
 		for id := (page-1)*loadPerPage + 1; id <= min(total, page*loadPerPage); id++ {
 			data = append(data, one(id))
 		}
 		json.NewEncoder(w).Encode(map[string]any{"data": data, "meta": map[string]any{"current_page": page, "last_page": (total + loadPerPage - 1) / loadPerPage, "total": total}})
 	}
 	panel := func(total, first int, one func(int) map[string]any) {
-		var data []any
+		data := []any{}
 		for id := (page-1)*loadPerPage + 1; id <= min(total, page*loadPerPage); id++ {
 			data = append(data, map[string]any{"attributes": one(first + id)})
 		}
@@ -138,7 +143,7 @@ func envInt(name string, or int) int {
 }
 
 // TestLoad fills a throwaway database with an invented hoster read through
-// the real adapters, then measures the console on it. It only runs when
+// the real adapters, then measures the console and the customer portal on it. It only runs when
 // asked, because it takes minutes:
 //
 //	CAIRN_LOAD=5000 CAIRN_TEST_MONGO_URI=... go test ./internal/cli -run TestLoad -v -timeout 30m
@@ -255,23 +260,37 @@ func TestLoad(t *testing.T) {
 		}
 	}
 
-	var peak runtime.MemStats
-	users, each := envInt("CAIRN_LOAD_USERS", 10), 20
+	users := envInt("CAIRN_LOAD_USERS", 10)
+	if f := os.Getenv("CAIRN_LOAD_PROFILE"); f != "" { // CPU of the slow page, for go tool pprof
+		out, err := os.Create(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pprof.StartCPUProfile(out)
+		defer pprof.StopCPUProfile()
+	}
+	underLoad(t, users, paths, func(_ int, path string) (time.Duration, int) { d, code, _ := get(path); return d, code })
+	loadPortal(t, m, st, users)
+}
+
+// underLoad has several people open pages at once.
+func underLoad(t *testing.T, users int, paths []string, get func(user int, path string) (time.Duration, int)) {
+	t.Helper()
+	const each = 20
 	var mu sync.Mutex
 	var all []time.Duration
+	var peak uint64
 	var wg sync.WaitGroup
 	start := time.Now()
 	for u := range users {
 		wg.Go(func() {
 			for i := range each {
-				d, code, _ := get(paths[(u*7+i)%len(paths)])
+				d, code := get(u, paths[(u*7+i)%len(paths)])
 				mu.Lock()
 				all = append(all, d)
 				var ms runtime.MemStats
 				runtime.ReadMemStats(&ms)
-				if ms.HeapAlloc > peak.HeapAlloc {
-					peak = ms
-				}
+				peak = max(peak, ms.HeapAlloc)
 				mu.Unlock()
 				if code != http.StatusOK {
 					t.Errorf("under load: %d", code)
@@ -282,5 +301,95 @@ func TestLoad(t *testing.T) {
 	wg.Wait()
 	slices.Sort(all)
 	t.Logf("%d people at once: %.1f pages/s, half under %s, 95%% under %s, memory %d MB", users, float64(len(all))/time.Since(start).Seconds(),
-		all[len(all)/2].Round(time.Millisecond), all[len(all)*95/100].Round(time.Millisecond), peak.HeapAlloc>>20)
+		all[len(all)/2].Round(time.Millisecond), all[len(all)*95/100].Round(time.Millisecond), peak>>20)
+}
+
+// loadPortal measures the customer portal on the same database: every
+// customer has an account, and some of them click at once.
+func loadPortal(t *testing.T, m *machine, st *mongostore.Store, users int) {
+	ctx, now := t.Context(), time.Now()
+	inv, err := st.LatestInventory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SavePortalSettings(ctx, tenant.Settings{Open: true, Title: "Load", History: true, Security: true}); err != nil {
+		t.Fatal(err)
+	}
+	const password = "a-long-enough-password"
+	hash, err := store.HashPassword(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range inv.Customers {
+		id := "c" + strconv.Itoa(i)
+		if err := st.CreateClient(ctx, tenant.Account{ID: id, Email: id + "@example.net", Name: id, PasswordHash: hash, CreatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.CreateClientAccess(ctx, tenant.Access{ID: "a" + id, Account: id, Customer: c.Ref.String(), Rights: tenant.OwnerRights(), CreatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv := &portal.Server{Store: st, Now: time.Now, Loc: time.UTC, Version: "load", Box: m.box(), BehindTLSProxy: true, Logf: t.Logf}
+	h, err := srv.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	site := httptest.NewServer(h)
+	defer site.Close()
+	client := &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 100}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	cookies := make([]string, users)
+	// Each person comes from an address of their own, or the limit per
+	// address answers instead of the page.
+	do := func(user int, method, path, body string) *http.Response {
+		req, _ := http.NewRequest(method, site.URL+path, strings.NewReader(body))
+		req.Header.Set("X-Forwarded-For", fmt.Sprintf("203.0.113.%d", user%250+1))
+		req.Header.Set("Origin", strings.Replace(site.URL, "http:", "https:", 1))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Cookie", cookies[user])
+		res, err := client.Do(req)
+		if err != nil {
+			t.Error(err)
+			return &http.Response{Body: http.NoBody}
+		}
+		return res
+	}
+	step := max(1, len(inv.Customers)/users)
+	for u := range users {
+		res := do(u, http.MethodPost, "/connexion", url.Values{"email": {fmt.Sprintf("c%d@example.net", u*step%len(inv.Customers))}, "password": {password}}.Encode())
+		res.Body.Close()
+		for _, c := range res.Cookies() {
+			cookies[u] = c.Name + "=" + c.Value
+		}
+		if res.StatusCode != http.StatusSeeOther {
+			t.Fatalf("portal sign-in: %d", res.StatusCode)
+		}
+	}
+	get := func(user int, path string) (time.Duration, int) {
+		start := time.Now()
+		res := do(user, http.MethodGet, path, "")
+		io.Copy(io.Discard, res.Body)
+		res.Body.Close()
+		return time.Since(start), res.StatusCode
+	}
+	paths := []string{"/", "/services", "/statistiques", "/historique", "/sauvegardes", "/protections", "/notifications", "/collaborateurs", "/securite", "/compte"}
+	for _, p := range paths {
+		var ds []time.Duration
+		var code int
+		for range 3 {
+			var d time.Duration
+			d, code = get(0, p)
+			ds = append(ds, d)
+		}
+		slices.Sort(ds)
+		t.Logf("portal %-39s %d %8s", p, code, ds[1].Round(time.Millisecond))
+		if code != http.StatusOK {
+			t.Errorf("portal %s: %d", p, code)
+		}
+	}
+	underLoad(t, users, paths, get)
+	start := time.Now()
+	if err := st.SaveInventory(ctx, inv); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%-34s %8s", "save with every customer signed up", time.Since(start).Round(time.Millisecond))
 }

@@ -13,6 +13,22 @@ Tout tournait sur la même machine de 4 cœurs : Cairn, la base, les faux systè
 | 95 % des pages, 10 personnes à la fois | sous 3,1 s | sous 1,2 s |
 | Lecture des sources, si chacune répond en 200 ms | environ 40 s (calculé) | 10,6 s |
 
+Depuis, l'index de l'inventaire et les anomalies sont calculés une fois par lecture et non plus à chaque page. Même parc avec 60 000 paiements, mesuré le 31/12/2026 :
+
+| Page | Avant | Maintenant |
+| --- | --- | --- |
+| Anomalies | 48 ms | 6 ms |
+| Machines | 55 ms | 9 ms |
+| Liste des serveurs | 65 ms | 22 ms |
+| Liste des services | 66 ms | 26 ms |
+| Tableau de bord | 97 ms | 65 ms |
+| La moitié des pages, 10 personnes à la fois | sous 350 ms | sous 200 ms |
+| Pages par seconde, 10 personnes à la fois | 18,3 | 24,5 |
+
+Le livre des recettes reste à 860 ms à cette taille : il est relu dans la base et vérifié en entier à chaque ouverture, exprès, pour montrer une ligne modifiée.
+
+L'espace client, avec un compte pour chacun des 5 000 clients : 2 à 5 ms par page, et 730 pages par seconde avec 10 clients à la fois. Il ne lit que le résumé du client.
+
 La mémoire du processus de test, faux systèmes compris, est montée à 1,5 Go dans les deux cas.
 
 ## Ce qui est relu à chaque passage
@@ -57,10 +73,11 @@ CAIRN_LOAD=5000 CAIRN_TEST_MONGO_URI=mongodb://127.0.0.1:27018 go test ./interna
 ```
 
 `CAIRN_LOAD` est le nombre de services. `CAIRN_LOAD_MONTHS` (12) règle les mois payés de chacun, `CAIRN_LOAD_USERS` (10) le nombre de personnes
-qui cliquent en même temps, `CAIRN_LOAD_DELAY` (0) les millisecondes que met chaque système à répondre. Sans `CAIRN_LOAD`, ce test est ignoré.
+qui cliquent en même temps, `CAIRN_LOAD_DELAY` (0) les millisecondes que met chaque système à répondre. `CAIRN_LOAD_PROFILE=cpu.prof`
+enregistre ce qui occupe le processeur, à lire avec `go tool pprof`. Sans `CAIRN_LOAD`, ce test est ignoré.
 
 ## Limites
 
 - Essayé avec de faux systèmes. Un vrai panel peut répondre plus lentement, ou refuser trop de demandes : Cairn attend alors le temps qu'il indique.
 - Le premier import des paiements écrit une ligne à la fois, pour garder le livre enchaîné : 60 000 paiements ont pris 39 secondes.
-- Pas mesuré : l'espace client, les extensions, Proxmox, WHMCS et les sauvegardes à cette taille.
+- Pas mesuré : les extensions, Proxmox, WHMCS et les sauvegardes à cette taille.

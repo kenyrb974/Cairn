@@ -1,14 +1,17 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/drift"
+	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 )
 
@@ -370,4 +373,52 @@ func withQuery(u *url.URL, key, value string) string {
 
 func contains(haystack, needle string) bool {
 	return strings.Contains(strings.ToLower(haystack), needle)
+}
+
+// indexCache keeps what every page works out from the latest inventory: with
+// the entries typed in the console, then its index and its anomalies. It
+// lasts until another inventory is saved or a setting changes.
+type indexCache struct {
+	mu   sync.Mutex
+	read *core.Inventory // as stored; keeping it makes SameAs safe
+	st   *settings.State // replaced as a whole by each change
+	inv  *core.Inventory
+	ix   *index // of inv, once asked for
+}
+
+func (c *indexCache) complete(read *core.Inventory, s *Server) *core.Inventory {
+	var st *settings.State
+	if s.Settings != nil {
+		st = s.Settings.State()
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.read == nil || c.st != st || !c.read.SameAs(read) {
+		c.read, c.st, c.inv, c.ix = read, st, s.withManual(read), nil
+	}
+	return c.inv
+}
+
+// indexOf gives an index of its own to the caller, on maps and lists that
+// all share and nobody changes.
+func (s *Server) indexOf(inv *core.Inventory) *index {
+	c := &s.indexes
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if inv != c.inv { // an older one, or just replaced
+		return newIndex(inv)
+	}
+	if c.ix == nil {
+		c.ix = newIndex(inv)
+	}
+	ix := *c.ix
+	return &ix
+}
+
+func (s *Server) latestIndex(ctx context.Context) (*index, error) {
+	inv, _, err := s.loadInventory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.indexOf(inv), nil
 }

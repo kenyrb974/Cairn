@@ -999,7 +999,7 @@ func (s *Server) transferPage(w http.ResponseWriter, r *http.Request) {
 	var link *transferLink
 	domains := 0
 	if inv != nil && row.State == store.TransferAccepted {
-		ix := newIndex(inv)
+		ix := s.indexOf(inv)
 		ix.who = viewerOf(r)
 		link = s.linkAfter(ix, row.Transfer, s.askedService(r.Context(), row.Transfer))
 		if canDNS(viewerOf(r)) {

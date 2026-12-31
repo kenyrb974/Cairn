@@ -299,7 +299,6 @@ func (s *Server) refreshQuietly() {
 		s.Logf("web: inventaire après action : %v", err)
 		return
 	}
-	s.suggestIndex.forget()
 	s.Alerts.Inventory(ctx, inv)
 }
 
@@ -321,7 +320,6 @@ func (s *Server) refreshInventory(ctx context.Context, actor string) (*core.Inve
 		})
 		return nil, err
 	}
-	s.suggestIndex.forget()
 	s.auditEvent(ctx, actor, "inventory.refresh", "inventory", store.StepDone,
 		fmt.Sprintf("%d services, %d serveurs, %d source(s) en erreur", len(inv.Services), len(inv.Servers), len(inv.Errors)))
 	s.background(func() { s.Alerts.Inventory(context.WithoutCancel(ctx), inv) })
