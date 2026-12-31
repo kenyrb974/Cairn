@@ -7,7 +7,7 @@
   <dl class="facts">
     <div><dt>Client</dt><dd>{{print .Client}}</dd></div>
     <div><dt>{{if .Backup}}Sauvegarde à remettre{{else}}Depuis{{end}}</dt><dd>{{print .From}}</dd></div>
-    <div><dt>Vers son service</dt><dd>{{print .Name}}{{if not .Target}}<span class="sub">Aucun serveur relié de façon sûre : vérifie bien à qui est celui que tu choisis.</span>{{end}}</dd></div>
+    <div><dt>Vers son service</dt><dd>{{print .Name}}{{if .Silent}}<span class="sub">Son système n'a pas répondu à la dernière lecture. Actualise l'inventaire avant de choisir le serveur.</span>{{else if not .Target}}<span class="sub">Aucun serveur relié de façon sûre : vérifie bien à qui est celui que tu choisis.</span>{{end}}</dd></div>
     <div><dt>Demandé le</dt><dd>{{datetime .CreatedAt}}</dd></div>
   </dl>
   {{with .Note}}<p class="prose">{{print .}}</p>{{end}}
