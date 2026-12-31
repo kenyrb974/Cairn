@@ -168,6 +168,7 @@ type moving struct {
 	slowSrc core.Source
 	slowDst core.Place
 	limit   *transfer.Limiter
+	again   bool // an earlier run began the copy
 }
 
 func (m *moving) skip() transfer.Skip { return transfer.Skip(m.t.Skip) }
@@ -357,6 +358,7 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 			if err != nil {
 				return err
 			}
+			m.again = m.t.Report != nil
 			rep := m.report()
 			rep.Databases = src.Databases
 			if m.t.Postgres != nil {
@@ -371,7 +373,11 @@ func (s *Server) planCopy(ctx context.Context, j store.Job) ([]jobs.Step, error)
 			} else if sizeKnown(src) { // else only known once read
 				p.Note(transfer.Size(src.DiskUsed))
 			}
-			return transfer.Check(src, dst, m.t.Copy != "", m.t.Before != "")
+			if err := transfer.Check(src, dst, m.t.Copy != "", m.t.Before != ""); err != nil {
+				return err
+			}
+			m.tellStart(ctx, src)
+			return nil
 		}),
 		m.step(j, "source", "Sauvegarder le serveur de départ", func(ctx context.Context, p *jobs.Progress) error {
 			if o, ok := m.src.(outsideSource); ok && transfer.ReadAsIs(o.Source) {
@@ -472,7 +478,12 @@ func (m *moving) copy(ctx context.Context, p *jobs.Progress) error {
 		have = now
 	}
 	total := int((m.want.Bytes() + mega - 1) / mega)
-	did, err := transfer.Copy(ctx, m.slowSrc, m.t.Copy, m.slowDst, m.want, have, m.skip(), dst.MaxPiece, os.TempDir(), func(n int64) { p.Set(int(n/mega), total) })
+	news := m.news(ctx, m.want.Bytes())
+	did, err := transfer.Copy(ctx, m.slowSrc, m.t.Copy, m.slowDst, m.want, have, m.skip(), dst.MaxPiece, os.TempDir(), func(n int64) {
+		p.Set(int(n/mega), total)
+		news.at(n)
+	})
+	news.wait()
 	did.Sent, did.Bytes, did.Same = did.Sent+early.Sent, did.Bytes+early.Bytes, max(did.Same-early.Sent, 0)
 	rep := m.report()
 	rep.Sent, rep.SentBytes, rep.Special = did.Sent, did.Bytes, did.Skipped
@@ -526,7 +537,7 @@ func (m *moving) verify(ctx context.Context, p *jobs.Progress) error {
 			if err := m.save(ctx); err != nil {
 				return err
 			}
-			m.s.Alerts.TransferReady(ctx, m.t.FromName, m.t.ToName, m.t.By, len(m.t.Left))
+			m.s.Alerts.TransferReady(ctx, m.t.FromName, m.t.ToName, m.t.By, m.did(), len(m.t.Left))
 			return nil
 		}
 		if again {
@@ -621,7 +632,11 @@ func (s *Server) planReturn(ctx context.Context, j store.Job) ([]jobs.Step, erro
 			m.keptPostgres()
 			s.settleRequest(ctx, m.t, tenant.RequestFailed)
 			m.t.State = store.TransferReturned
-			return m.save(ctx)
+			if err := m.save(ctx); err != nil {
+				return err
+			}
+			s.Alerts.Progress(ctx, "retour en arrière terminé", []string{"Serveur : " + m.t.ToName, "Par : " + m.t.DecidedBy}, true)
+			return nil
 		})), nil
 }
 
@@ -994,7 +1009,11 @@ func (s *Server) transferAccept(w http.ResponseWriter, r *http.Request) {
 			}
 			m.forget(ctx)
 			s.settleRequest(ctx, t, tenant.RequestDone)
-			return m.save(ctx)
+			if err := m.save(ctx); err != nil {
+				return err
+			}
+			s.Alerts.Progress(ctx, "copie de serveur gardée", []string{"De : " + t.FromName, "Vers : " + t.ToName, "Par : " + t.DecidedBy}, true)
+			return nil
 		})
 	}
 	s.decided(w, r, row.ID, "Copie gardée. Le serveur de départ n'a pas été touché : supprime-le toi-même quand tu n'en as plus besoin.", err)

@@ -25,7 +25,8 @@ Une copie coupée se reprend depuis la page **Opérations** : les sauvegardes d�
 Les sauvegardes de travail sont supprimées à la fin. Celle de la destination d'avant la copie reste sur le panel.
 
 Pendant la copie, la page donne le temps qui reste, estimé sur la vitesse mesurée depuis son début. Rien n'est affiché les dix premières secondes.
-Une alerte part quand la copie attend ta décision (événement `transfer`, voir [ALERTES.md](ALERTES.md)). Une version plus ancienne de Cairn ne connaît pas cet événement : décoche-le sur tes canaux avant d'y revenir.
+Une alerte part quand la copie attend ta décision, avec son bilan : fichiers, taille envoyée, bases, durée (événement `transfer`). Pour suivre aussi son début, son avancement et sa fin, coche « Avancement des copies de serveurs » sur un canal (événement `progress`, voir [ALERTES.md](ALERTES.md)).
+Une version plus ancienne de Cairn ne connaît pas ces événements : décoche-les sur tes canaux avant d'y revenir.
 
 ## Serveur d'arrivée qui a déjà servi
 

@@ -41,6 +41,8 @@ const (
 	KindCheck Kind = "check"
 	// KindTransfer: the copy of a server waits for a decision.
 	KindTransfer Kind = "transfer"
+	// KindProgress: how far a copy goes. Optional: a channel must ask for it.
+	KindProgress Kind = "progress"
 	// KindStops: a machine or a server that keeps stopping on its own.
 	KindStops Kind = "stops"
 	// KindIncident: an incident declared or updated, or a measured outage
@@ -52,7 +54,10 @@ const (
 	KindTest Kind = "test" // `cairn alert test`, sent to every channel
 )
 
-var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindCapacity, KindCheck, KindTransfer, KindExtension, KindIncident, KindStops}
+var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindCapacity, KindCheck, KindTransfer, KindProgress, KindExtension, KindIncident, KindStops}
+
+// Usual are the kinds of a channel that names none.
+var Usual = slices.DeleteFunc(slices.Clone(Kinds), func(k Kind) bool { return k == KindProgress })
 
 // Event is one message.
 type Event struct {
@@ -79,6 +84,8 @@ func (e Event) Text() string {
 		mark = "✅"
 	} else if e.Kind == KindTest {
 		mark = "🔔"
+	} else if e.Kind == KindProgress {
+		mark = "⏳"
 	}
 	oneLine := strings.NewReplacer("\r", " ", "\n", " ")
 	sb.WriteString(mark + " " + e.app() + " : " + oneLine.Replace(e.Title))
@@ -444,15 +451,22 @@ func (m *Monitor) Takeover(ctx context.Context, from, to string) {
 }
 
 // TransferReady: a person must now keep the copy or go back.
-func (m *Monitor) TransferReady(ctx context.Context, from, to, by string, left int) {
+func (m *Monitor) TransferReady(ctx context.Context, from, to, by string, did []string, left int) {
 	if !m.Enabled() {
 		return
 	}
-	lines := []string{"De : " + from, "Vers : " + to, "Par : " + by}
+	lines := append([]string{"De : " + from, "Vers : " + to, "Par : " + by}, did...)
 	if left > 0 {
 		lines = append(lines, fmt.Sprintf("À refaire à la main : %d réglage(s)", left))
 	}
 	m.send(ctx, Event{Kind: KindTransfer, Title: "copie de serveur prête, à valider", Lines: lines, Time: m.now()})
+}
+
+// Progress tells the channels that asked for it how far a copy goes.
+func (m *Monitor) Progress(ctx context.Context, title string, lines []string, over bool) {
+	if m.Listening(KindProgress) {
+		m.send(ctx, Event{Kind: KindProgress, Title: title, Lines: lines, Resolved: over, Time: m.now()})
+	}
 }
 
 // Due reminds of bills to pay. The caller decides when to repeat.
@@ -613,7 +627,9 @@ func (m *Monitor) Test(ctx context.Context) map[string]error {
 	return out
 }
 
-// wants is shared by the notifiers: an empty list means every kind.
+// wants is shared by the notifiers: an empty list means the usual kinds.
 type wants []Kind
 
-func (w wants) Wants(k Kind) bool { return k == KindTest || len(w) == 0 || slices.Contains(w, k) }
+func (w wants) Wants(k Kind) bool {
+	return k == KindTest || slices.Contains(w, k) || len(w) == 0 && k != KindProgress
+}

@@ -51,6 +51,7 @@ var eventLabels = map[alert.Kind]string{
 	alert.KindStops:     "Serveur ou machine qui s'arrête souvent sans demande",
 	alert.KindCheck:     "Adresse surveillée en panne",
 	alert.KindTransfer:  "Copie de serveur à valider",
+	alert.KindProgress:  "Avancement des copies de serveurs",
 	alert.KindExtension: "Message d'une extension",
 	alert.KindIncident:  "Incident, ou panne sans incident déclaré",
 }
@@ -85,7 +86,7 @@ func (s *Server) alertList(w http.ResponseWriter, r *http.Request) {
 		}
 		kinds := c.Events
 		if len(kinds) == 0 {
-			kinds = alert.Kinds
+			kinds = alert.Usual
 		}
 		for _, k := range kinds {
 			l.Events = append(l.Events, eventLabels[k])
@@ -270,7 +271,7 @@ func (s *Server) channelFormData(r *http.Request) (channelFormData, bool) {
 		if !ok {
 			return d, false
 		}
-		d.Info, d.In.Type, d.In.Events = info, info.Type, alert.Kinds
+		d.Info, d.In.Type, d.In.Events = info, info.Type, alert.Usual
 		if _, taken := s.Settings.State().Channel(info.Type); !taken && r.Method == http.MethodGet {
 			d.In.Name = info.Type
 		}
@@ -282,7 +283,7 @@ func (s *Server) channelFormData(r *http.Request) (channelFormData, bool) {
 		d.Info, _ = channelInfoOf(c.Type)
 		d.In, d.HasSecret, d.FromFile, d.Version = c.Channel, c.Secret() != "", c.Origin == settings.File, c.Meta.Version
 		if len(d.In.Events) == 0 {
-			d.In.Events = alert.Kinds
+			d.In.Events = alert.Usual
 		}
 		d.To = strings.Join(c.To, "\n")
 	}

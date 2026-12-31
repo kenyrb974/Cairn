@@ -609,6 +609,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   Écartés : ignorer n'importe quel écart (une vraie erreur resterait cachée), supprimer ou arrêter le serveur à la date dite, et recopier l'original à heure fixe (le travail en cours serait effacé).
 - **D157. Paymenter sans comptabilité** (31/12/2026) : son API ne donne ni la date ni le moyen d'un paiement, ni ce qui a déjà été payé d'une facture. Cairn n'en tire donc ni recettes, ni impayés.
   Écarté : prendre la date de dernière modification de la facture, qui bouge pour d'autres raisons et fausserait le livre des recettes.
+- **D158. Suivre une copie sur un canal** (31/12/2026) : un nouvel événement, `progress`, que seul un canal qui le demande reçoit. Un canal sans liste d'événements reçoit tous les autres : une mise à jour ne doit pas le rendre bavard.
+  Le débit et le temps restant viennent de la copie elle-même ; un canal lent ne la ralentit pas.
 
 Notes techniques sur les adaptateurs :
 

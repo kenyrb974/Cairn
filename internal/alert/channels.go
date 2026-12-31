@@ -87,7 +87,7 @@ func (c *Config) Resolve(getenv func(string) string) error {
 		seen[ch.Name] = true
 		for _, k := range ch.Events {
 			if !slices.Contains(Kinds, k) {
-				errs = append(errs, fmt.Errorf("%s: unknown event %q (drift, action, source, due, expiry, capacity, extension)", label, k))
+				errs = append(errs, fmt.Errorf("%s: unknown event %q (known: %v)", label, k, Kinds))
 			}
 		}
 		need := func(env, field string) string {

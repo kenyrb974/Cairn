@@ -316,6 +316,7 @@ var settingsEN = map[string]string{
 	"Anomalie critique":                               "Critical issue",
 	"Action ou tâche échouée":                         "Failed action or task",
 	"Copie de serveur à valider":                      "Server copy to review",
+	"Avancement des copies de serveurs":               "Progress of server copies",
 	"Échéance à payer":                                "Deadline to pay",
 	"Message d'une extension":                         "Message from an extension",
 	"Nouvelle alerte %s":                              "New %s alert",
