@@ -5,7 +5,9 @@ Une personne choisit de quoi il s'agit ou colle un journal ; un modèle d'IA pro
 
 - **Éteint par défaut.** Rien ne part de Cairn tant qu'un administrateur n'a pas choisi un service d'IA et accepté l'envoi.
 - **Rien ne part sans relecture.** Cairn montre le texte exact, une fois masqué. Il n'est envoyé qu'après confirmation.
-- **Aucune action.** Le modèle reçoit un texte et rend un texte. Il n'a accès ni à tes systèmes, ni à la base, ni à une commande.
+- **Aucune action sans toi.** Le modèle reçoit un texte et rend un texte. Il n'a accès ni à tes systèmes, ni à la base, ni à une commande.
+  Il peut seulement choisir dans une courte liste préparée par Cairn selon tes droits : redémarrer ou copier ce serveur, être prévenu quand sa mémoire est pleine, suivre une procédure.
+  « Préparer… » ouvre la page habituelle, où une personne vérifie et confirme. La suspension d'un client n'est jamais proposée.
 - **Des hypothèses.** Un modèle peut se tromper avec assurance. La page le rappelle au-dessus de chaque réponse : vérifie avant d'agir.
 
 ## L'allumer

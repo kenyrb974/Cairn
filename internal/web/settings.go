@@ -161,6 +161,7 @@ type settingsData struct {
 	Files    []string // what still comes from the files
 	OnlyFile []string // "dir" sources: only cairn.json can declare them
 	Problems []string
+	Issues   []configIssue
 }
 
 func (s *Server) settingsOverview(w http.ResponseWriter, r *http.Request) {
@@ -222,6 +223,12 @@ func (s *Server) settingsOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	for range st.Problems {
 		d.Problems = append(d.Problems, "Un réglage enregistré est illisible : enregistre-le à nouveau.")
+	}
+	inv, _, _ := s.loadInventory(r.Context())
+	var err error
+	if d.Issues, err = s.configIssues(r.Context(), viewerOf(r), st, inv); err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	s.render(w, r, http.StatusOK, "settings", s.settingsView(r, "Configuration", d))
 }

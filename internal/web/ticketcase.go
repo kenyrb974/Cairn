@@ -352,6 +352,7 @@ func (s *Server) ticketPrepare(w http.ResponseWriter, r *http.Request) {
 	for _, x := range c.Runbooks {
 		e.ask.Context = append(e.ask.Context, "Procédure de l'équipe qui pourrait servir : "+x.Title)
 	}
+	e.offers = s.offersFor(ix, c.Refs[:min(len(c.Refs), 4)], c.Runbooks)
 	e.known = knownNames(ix.inv)
 	var b strings.Builder
 	for _, m := range talk.Messages {

@@ -3,6 +3,13 @@
 {{template "settingsTabs" "home"}}
 {{range $d.Problems}}<div class="banner banner-bad">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
 
+{{if $d.Issues}}
+<section class="card">
+  <header class="card-head"><h2>À corriger</h2><span class="muted small">Réglé, mais sans l'effet attendu</span></header>
+  <ul class="list">{{range $d.Issues}}<li><span class="list-main wrap">{{.Text}}</span><a class="btn btn-ghost btn-sm" href="{{.URL}}">{{icon "sliders"}}Régler</a></li>{{end}}</ul>
+</section>
+{{end}}
+
 {{if $d.Files}}
 <section class="card">
   <header class="card-head"><h2>Reprendre tes fichiers dans la console</h2></header>

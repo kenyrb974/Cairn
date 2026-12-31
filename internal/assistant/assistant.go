@@ -295,18 +295,26 @@ Ici, <journal> est la chronologie d'un incident suivi par l'équipe, et <questio
 - "clients" : trois phrases au plus, polies, sans nom de machine, de client ou de personne, sans détail technique interne ni promesse.
 `
 
+const actionRules = `
+<actions> liste ce que l'équipe peut préparer dans Cairn, avec une clé pour chaque action. Ajoute à l'objet JSON le champ
+"actions": [{"action": "la clé, recopiée telle quelle", "raison": "l'indice qui la justifie"}]
+- Deux actions au plus, et seulement si un indice du message les justifie. Sinon, laisse la liste vide.
+- N'en invente aucune autre. Une personne vérifiera et confirmera, rien n'est lancé par ta réponse.
+`
+
 // Ask is what a person wants explained, already masked.
 type Ask struct {
 	Question string
 	Context  []string // facts from Cairn
 	Log      string
-	English  bool // language of the answer
-	Reply    bool // the log is a support ticket: also suggest a reply
-	Review   bool // the log is the timeline of an incident: also draft its review
+	English  bool     // language of the answer
+	Reply    bool     // the log is a support ticket: also suggest a reply
+	Actions  []string // "key : what it does", among which the model may pick
+	Review   bool     // the log is the timeline of an incident: also draft its review
 }
 
 // closing keeps a text from ending the tag it stands in.
-var closing = regexp.MustCompile(`(?i)<(\s*/?\s*(?:question|contexte|journal)\s*)>`)
+var closing = regexp.MustCompile(`(?i)<(\s*/?\s*(?:question|contexte|journal|actions)\s*)>`)
 
 func (a Ask) Prompt() Prompt {
 	rules := system
@@ -315,6 +323,9 @@ func (a Ask) Prompt() Prompt {
 	}
 	if a.Review {
 		rules += reviewRules
+	}
+	if len(a.Actions) > 0 {
+		rules += actionRules
 	}
 	p := Prompt{System: rules + "Écris les valeurs en français."}
 	if a.English {
@@ -331,6 +342,7 @@ func (a Ask) Prompt() Prompt {
 	}
 	block("question", a.Question)
 	block("contexte", strings.Join(a.Context, "\n"))
+	block("actions", strings.Join(a.Actions, "\n"))
 	block("journal", a.Log)
 	p.User = b.String()
 	return p
@@ -383,6 +395,10 @@ const (
 	Low    = "low"
 )
 
+// Pick is an action chosen by its key. The key is what the model wrote: it
+// must be looked up among those offered.
+type Pick struct{ Key, Why string }
+
 // Review is the draft of the postmortem of an incident. What the model could
 // not tell is empty.
 type Review struct {
@@ -400,7 +416,8 @@ type Answer struct {
 	Causes  []Cause
 	Checks  []string
 	Missing []string
-	Reply   string  // draft for the customer, of a ticket
+	Reply   string // draft for the customer, of a ticket
+	Actions []Pick
 	Review  *Review // draft of the postmortem, of an incident
 	Raw     string
 }
@@ -434,7 +451,11 @@ func Parse(text string, show func(string) string) Answer {
 		Verifications []string `json:"verifications"`
 		Manque        []string `json:"manque"`
 		Reponse       string   `json:"reponse"`
-		Bilan         *struct {
+		Actions       []struct {
+			Action string `json:"action"`
+			Raison string `json:"raison"`
+		} `json:"actions"`
+		Bilan *struct {
 			Cause     string   `json:"cause"`
 			Detection string   `json:"detection"`
 			Solution  string   `json:"solution"`
@@ -468,6 +489,9 @@ func Parse(text string, show func(string) string) Answer {
 			}
 		}
 		return out
+	}
+	for _, x := range in.Actions[:min(len(in.Actions), 2)] {
+		a.Actions = append(a.Actions, Pick{strings.TrimSpace(x.Action), field(x.Raison, maxField)})
 	}
 	if b := in.Bilan; b != nil {
 		rev := Review{Cause: field(b.Cause, maxReview), Detection: field(b.Detection, maxReview), Fix: field(b.Solution, maxReview), Lessons: field(b.Lecons, maxReview), Customers: field(b.Clients, maxReview)}
