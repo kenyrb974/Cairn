@@ -227,4 +227,22 @@ func resolve(p Plan, s Seen) (out []pair, missing int) {
 	return out, missing
 }
 
+// selves are the ways a container reaches its own published ports: Docker sends
+// them out and back, and nobody else is concerned.
+func selves(s Seen) (out []pair) {
+	for _, c := range s.Containers {
+		for _, p := range c.Ports {
+			if !p.ok() {
+				continue
+			}
+			for _, a := range c.Addresses {
+				if usable(a) && a.Is4() == p.Address.Is4() {
+					out = append(out, pair{a, a, p.Protocol, p.Inside}, pair{a, p.Address, p.Protocol, p.Port})
+				}
+			}
+		}
+	}
+	return out
+}
+
 func (p pair) String() string { return fmt.Sprintf("%s . %s . %s . %d", p.from, p.to, p.proto, p.port) }

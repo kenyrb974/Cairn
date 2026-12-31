@@ -182,7 +182,7 @@ func (g *Guard) Script(now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return g.rules() + fill(s, pairs), nil
+	return g.rules() + fill(s, slices.Concat(pairs, selves(s))), nil
 }
 
 func (g *Guard) wanted(now time.Time) (Seen, []pair, int, error) {
@@ -245,10 +245,11 @@ func (g *Guard) Apply(ctx context.Context, now time.Time) (Result, error) {
 	}
 	// The machine has just started, and the list is the one from before: the
 	// networks are known, so they are closed at once, without any permission.
+	open := slices.Concat(pairs, selves(s))
 	if bad != nil {
-		pairs = nil
+		open = nil
 	}
-	script := fill(s, pairs)
+	script := fill(s, open)
 	if !same {
 		script = fmt.Sprintf("table inet %s {}\ndelete table inet %s\n", table, table) + rules + script
 	}

@@ -73,7 +73,7 @@ func TestApply(t *testing.T) {
 	if err != nil || r != (Result{3, 3, 1}) {
 		t.Fatalf("%+v %v", r, err)
 	}
-	for _, want := range []string{`add element inet cairn_netguard bridges { "br0" }`, "pairs4 { 172.18.0.2 . 10.0.0.1 . tcp . 25570 timeout 300s, 172.18.0.2 . 172.18.0.3 . tcp . 25565 timeout 300s }", "private4 { 10.0.0.1 . tcp . 25570, 10.0.0.1 . tcp . 8123 }", "behind4 { 10.0.0.1 . 172.18.0.3 . tcp . 25565, 10.0.0.1 . 172.18.0.3 . tcp . 8123 }", "pairs6 { fd00::2 . fd00::3 . tcp . 25565 timeout 300s }", "counter drop", "meta l4proto != tcp accept", "tcp dport != { 22, 8080 } accept"} {
+	for _, want := range []string{`add element inet cairn_netguard bridges { "br0" }`, "pairs4 { 172.18.0.2 . 10.0.0.1 . tcp . 25570 timeout 300s, 172.18.0.2 . 172.18.0.3 . tcp . 25565 timeout 300s, ", "172.18.0.3 . 10.0.0.1 . tcp . 25570 timeout 300s", "172.18.0.3 . 172.18.0.3 . tcp . 25565 timeout 300s", "private4 { 10.0.0.1 . tcp . 25570, 10.0.0.1 . tcp . 8123 }", "behind4 { 10.0.0.1 . 172.18.0.3 . tcp . 25565, 10.0.0.1 . 172.18.0.3 . tcp . 8123 }", "pairs6 { fd00::2 . fd00::3 . tcp . 25565 timeout 300s }", "counter drop", "meta l4proto != tcp accept", "tcp dport != { 22, 8080 } accept"} {
 		if !strings.Contains((*wrote)[0], want) {
 			t.Errorf("%q is missing in\n%s", want, (*wrote)[0])
 		}

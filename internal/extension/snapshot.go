@@ -49,7 +49,12 @@ func (a *Admin) HasDataCopy(e store.Extension) bool { return hasSnapshot(a.Dir, 
 // prepareData runs while the extension is stopped, just before a start.
 func (s *Supervisor) prepareData(ctx context.Context, e store.Extension) error {
 	if e.RestoreData {
-		return s.restoreData(ctx, e)
+		restored, err := s.restoreData(ctx, e)
+		if err != nil {
+			return err
+		}
+		// Another version may have been installed since: it keeps its own copy.
+		return s.prepareData(ctx, restored)
 	}
 	if e.Previous == "" {
 		// Nothing to go back to: a copy left by an earlier update is stale.
@@ -89,33 +94,35 @@ func (s *Supervisor) prepareData(ctx context.Context, e store.Extension) error {
 
 // restoreData can be interrupted and done again: the copy only goes away
 // once the decision is marked as carried out.
-func (s *Supervisor) restoreData(ctx context.Context, e store.Extension) error {
+func (s *Supervisor) restoreData(ctx context.Context, e store.Extension) (store.Extension, error) {
 	snap, err := readSnapshot(s.Dir, e.ID)
 	if err != nil {
-		return err
+		return e, err
 	}
-	if snap.From != e.Version {
-		return fmt.Errorf("la copie vient de la version %s", snap.From)
+	if snap.From != e.Version && snap.From != e.Previous {
+		return e, fmt.Errorf("la copie vient de la version %s", snap.From)
 	}
 	keys, err := s.Store.ExtensionKeys(ctx, e.ID, "", allKeys)
 	if err != nil {
-		return err
+		return e, err
 	}
 	for _, k := range keys { // first, to stay within the quota
 		if _, keep := snap.Data[k]; !keep {
 			if err := s.Store.DeleteExtensionData(ctx, e.ID, k); err != nil {
-				return err
+				return e, err
 			}
 		}
 	}
 	for k, v := range snap.Data {
 		if err := s.Store.SetExtensionData(ctx, e.ID, k, v, 2*portalQuota); err != nil {
-			return err
+			return e, err
 		}
 	}
-	if _, err := change(ctx, s.Store, e.ID, func(e *store.Extension) error { e.RestoreData = false; return nil }); err != nil {
-		return err
+	done, err := change(ctx, s.Store, e.ID, func(e *store.Extension) error { e.RestoreData = false; return nil })
+	if err != nil {
+		return e, err
 	}
 	_ = os.Remove(snapshotPath(s.Dir, e.ID))
-	return nil
+	e.RestoreData = done.RestoreData // the rest stays as this start knows it
+	return e, nil
 }

@@ -141,6 +141,9 @@ func (ses *session) serve(ctx context.Context) error {
 					r.ext.Trial = false
 				}
 			}
+			if r.ext.Trial { // not healthy just now, or the database was away
+				trial.Reset(t.Health)
+			}
 		}
 	}
 }
