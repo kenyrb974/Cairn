@@ -247,6 +247,9 @@ func (s *Store) ensureIndexes(ctx context.Context, ttl time.Duration) error {
 			_, err = idx.CreateOne(ctx, model)
 		}
 	}
+	if err == nil { // every page asks for the last one: see latestInventory
+		_, err = idx.CreateOne(ctx, mongo.IndexModel{Keys: newestFirst})
+	}
 	if err != nil {
 		return fmt.Errorf("mongo index inventories: %w", err)
 	}
