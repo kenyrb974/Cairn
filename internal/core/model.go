@@ -97,6 +97,16 @@ type Server struct {
 	// Does is what the extension that brought this server was allowed to do on
 	// it. Empty for the others: ask Can.
 	Does []string `json:"does,omitempty"`
+	// Size is what its panel gives it; nil: its system does not say, or the
+	// inventory is older than this field.
+	Size *Size `json:"size,omitempty"`
+}
+
+// Size is the limits of a server. 0 of memory or disk: no limit.
+type Size struct {
+	Memory int64 `json:"memory_mib"`
+	Disk   int64 `json:"disk_mib"`
+	Ports  int   `json:"ports,omitempty"` // it holds; 0: unknown
 }
 
 // What Cairn may do on a server.

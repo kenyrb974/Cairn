@@ -600,6 +600,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   Écartés : envoyer l'archive par e-mail ou sur Discord (elle nomme des clients), un PDF (une dépendance de plus, alors qu'un navigateur imprime la page) et un éditeur libre de rapports.
 - **D153. État de Cairn** (31/12/2026) : une page dit ce qui marche dans Cairn lui-même, jusqu'aux alertes qui ne partent plus, visibles avant seulement dans le journal. `/healthz` et `/readyz` ne changent pas : un répartiteur ne doit pas couper Cairn parce qu'un panel ne répond pas.
   L'API donne l'état de chaque partie sans aucun texte : n'importe quel jeton peut le lire, et une erreur citerait une machine. Les échecs d'envoi sont gardés en mémoire, donc depuis le démarrage seulement.
+- **D154. Vider une machine** (31/12/2026) : Cairn propose où iraient les serveurs d'un node, d'après les limites données dans le panel, et renvoie vers la copie existante, un serveur à la fois. Le calcul place les plus gros d'abord : simple à expliquer, pas forcément optimal.
+  Écartés : lancer toutes les copies d'un clic (chacune change une adresse et demande une vérification), supprimer les anciens serveurs, et placer un serveur sans limite d'après ses mesures du jour.
 
 Notes techniques sur les adaptateurs :
 

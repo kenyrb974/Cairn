@@ -1,0 +1,83 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "refresh" .}}
+{{template "formError" $d.Error}}
+{{if $d.Quiet}}
+<section class="card flush">
+  <header class="card-head"><h2>Machines peu utilisées</h2><span class="muted small">Moins de {{num $d.QuietCPU}} % de processeur et de {{num $d.QuietMemory}} % de mémoire en moyenne, sur {{num $d.Days}} jours</span></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Machine</th><th class="num">Processeur</th><th class="num">Mémoire</th><th class="num">Disque</th><th class="num">Jours mesurés</th></tr></thead>
+    <tbody>{{range $d.Quiet}}<tr><td><a class="strong" href="{{.URL}}">{{print .Name}}</a></td>
+      <td class="num">{{.CPU}}<span class="sub">au plus haut : {{.CPUMax}}</span></td><td class="num">{{.Memory}}<span class="sub">au plus haut : {{.Peak}}</span></td>
+      <td class="num">{{.Disk}}</td><td class="num">{{num .Days}}</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+</section>
+{{else if $d.Measured}}
+<div class="banner banner-info">{{icon "check"}}<div>Aucune machine mesurée n'est peu utilisée. Seuil : moins de {{num $d.QuietCPU}} % de processeur et de {{num $d.QuietMemory}} % de mémoire en moyenne, sur {{num $d.Days}} jours.</div></div>
+{{else}}
+<div class="banner banner-info">{{icon "clock"}}<div>Il faut au moins sept jours de mesures d'une machine pour dire si elle est peu utilisée.</div></div>
+{{end}}
+{{if $d.Rows}}
+<form class="filters" method="get" action="/infra/a-vider">
+  <label class="field"><span class="field-label">Place à garder libre (%)</span><input name="reserve" type="number" min="0" max="50" value="{{print $d.Reserve}}"></label>
+  <button class="btn" type="submit">{{icon "chart"}}Calculer</button>
+</form>
+<section class="card flush">
+  <header class="card-head"><h2>Si tu en vidais une</h2><span class="muted small">Ses serveurs iraient sur les autres machines du même panel</span></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Node</th><th class="num">Serveurs</th><th>Mémoire vendue</th><th>Disque vendu</th><th>Peut être vidé</th><th></th></tr></thead>
+    <tbody>{{range $d.Rows}}
+    <tr>
+      <td><a class="strong" href="/infra/nodes/{{refURL .Node.Ref}}">{{print (or .Node.Name .Node.FQDN)}}</a>{{if .Node.Maintenance}} <span class="badge badge-warn">Node en maintenance</span>{{end}}<span class="sub">{{.Node.Ref.Instance}}</span>{{if .Cost}}<span class="sub">{{money .Cost}} par mois</span>{{end}}</td>
+      <td class="num">{{num .Servers}}</td>
+      <td>{{template "gauge" .Memory}}</td><td>{{template "gauge" .Disk}}</td>
+      <td>{{if not .Servers}}<span class="badge badge-ok">Déjà vide</span>{{else if .Fits}}<span class="badge badge-ok">Oui</span>{{else}}<span class="badge">Pas en entier</span><span class="sub">Sans place : {{num .Left}}</span>{{end}}{{if .Old}}<span class="sub">Actualise l'inventaire pour connaître la taille des serveurs</span>{{end}}</td>
+      <td>{{if .Servers}}<a class="btn btn-ghost" href="{{.URL}}">{{icon "search"}}Voir le plan</a>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+  </div>
+</section>
+{{else}}
+<div class="card empty">{{icon "cpu"}}<p>Aucun panel ne dit ce qui est vendu sur ses nodes.</p><p class="muted small">Branche Pterodactyl ou Pelican, ou actualise l'inventaire.</p></div>
+{{end}}
+{{with $d.Node}}
+<section class="card flush" id="plan">
+  <header class="card-head"><h2>Vider {{print (or .Node.Name .Node.FQDN)}}</h2>{{if .Fits}}<span class="badge badge-ok">Tout trouve une place</span>{{else}}<span class="badge badge-warn">Sans place : {{num .Left}}</span>{{end}}</header>
+  {{if or $d.Moves $d.Left}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Serveur</th><th class="num">Mémoire</th><th class="num">Disque</th><th>Irait sur</th>{{if $d.Copies}}<th></th>{{end}}</tr></thead>
+    <tbody>
+    {{range $d.Left}}<tr><td><a class="strong" href="/infra/serveurs/{{refURL .Server.Ref}}">{{print .Server.Name}}</a></td><td class="num">{{or .Memory "—"}}</td><td class="num">{{or .Disk "—"}}</td><td class="wrap"><span class="badge badge-warn">Reste ici</span><span class="sub">{{tr .Why}}</span></td>{{if $d.Copies}}<td></td>{{end}}</tr>{{end}}
+    {{range $d.Moves}}<tr><td><a class="strong" href="/infra/serveurs/{{refURL .Server.Ref}}">{{print .Server.Name}}</a>{{if .Server.Suspended}} <span class="badge">Suspendu</span>{{end}}</td><td class="num">{{.Memory}}</td><td class="num">{{.Disk}}</td><td>{{print (or .To.Name .To.FQDN)}}</td>{{if $d.Copies}}<td>{{if .Copy}}<a class="btn btn-ghost" href="{{.Copy}}">{{icon "copy"}}Préparer la copie</a>{{end}}</td>{{end}}</tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{end}}
+</section>
+{{if $d.Targets}}
+<section class="card flush">
+  <header class="card-head"><h2>Les autres machines, après</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Node</th><th class="num">Serveurs reçus</th><th>Mémoire vendue</th><th>Disque vendu</th></tr></thead>
+    <tbody>{{range $d.Targets}}<tr><td>{{print (or .Node.Name .Node.FQDN)}}<span class="sub">{{tr .Was}}</span></td><td class="num">{{num .Servers}}</td><td>{{template "gauge" .Memory}}</td><td>{{template "gauge" .Disk}}</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+<section class="card">
+  <header class="card-head"><h2>Dans quel ordre</h2></header>
+  <ol class="steps">
+    <li><strong>Mets le node en maintenance</strong> sur le panel, pour qu'il ne reçoive plus de serveur.</li>
+    <li><strong>Copie chaque serveur</strong>, un par un. L'ancien reste intact tant que tu ne le supprimes pas toi-même.</li>
+    <li><strong>Vérifie chaque copie</strong>, relie son service et change ses domaines : son adresse n'est plus la même. Préviens le client avant.</li>
+    <li><strong>Supprime les anciens serveurs</strong> sur le panel quand tout marche. Cairn ne le fait jamais.</li>
+  </ol>
+</section>
+{{end}}
+<p class="hint">{{icon "clock"}}<span>Un plan, pas un ordre : rien ne bouge tant que tu n'as pas lancé une copie. Il compte les limites données aux serveurs, pas ce qu'ils utilisent, et ne regarde ni le modèle du processeur ni la distance avec les joueurs.</span></p>
+{{end}}

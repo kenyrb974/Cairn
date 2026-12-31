@@ -28,6 +28,7 @@ const (
 func (s *Server) needsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+machineProfitPath, s.space(store.PermFinance, s.machineResults))
 	mux.HandleFunc("GET "+needsPath, s.space(store.PermInfra, s.roomNeeds)) // amounts: finance only
+	mux.HandleFunc("GET "+emptyingPath, s.space(store.PermInfra, s.emptying))
 }
 
 // --- profitability of each machine ----------------------------------------------

@@ -166,6 +166,18 @@ un SSD usé à 90 % ou plus donne `D17`.
 - « Ce que disent les mesures » reprend les prévisions de processeur, de mémoire et de disque décrites plus haut : une machine peut manquer de
   processeur bien avant d'être vendue en entier.
 
+## Machines à vider
+
+**Machines et place › Machines à vider** aide à rendre une machine qui sert peu, ou à en remplacer une.
+
+- **Peu utilisée** : moins de 20 % de processeur et de 50 % de mémoire en moyenne sur 30 jours, avec au moins sept jours de mesures. La valeur la plus haute est à côté :
+  une machine calme la journée peut être chargée chaque soir.
+- **Si tu en vidais une** : pour chaque node d'un panel, Cairn cherche une place à tous ses serveurs sur les autres nodes du même panel, en gardant la part libre que tu choisis.
+  Il compte la mémoire, le disque et les ports. Un node en maintenance ne reçoit rien, mais peut être vidé.
+- Un serveur sans limite ou de taille inconnue reste toujours de côté. Après une mise à jour de Cairn, il faut une nouvelle lecture du panel pour connaître les tailles.
+- « Préparer la copie » ouvre [la page de copie](TRANSFERTS.md#cloner-ou-copier-dans-un-nouveau-serveur) avec le serveur et le node déjà choisis. Rien ne part sans confirmation, et Cairn ne supprime jamais l'ancien serveur.
+- C'est un plan possible, pas forcément le meilleur : Cairn ne compare ni les processeurs, ni la distance avec les joueurs, ni les VM de Proxmox.
+
 ## API
 
 Droit `infra` : `GET /api/v1/usage` (dernière mesure de chaque machine, avec `warnings` pour celles à surveiller) et `GET /api/v1/usage/{ref}?period=24h|7d|30d|1y`. Les joueurs sont dans `players` et `players_max`.
