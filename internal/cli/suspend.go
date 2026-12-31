@@ -57,7 +57,7 @@ func actionSetup(op action.Op) func(fs *flag.FlagSet) func(Env) error {
 				return err
 			}
 
-			inv := s.collect(ctx)
+			inv := s.collectServices(ctx)
 			printErrors(env.Out, inv)
 			plan, err := action.NewPlan(inv, op, *service, func(name string) (any, bool) {
 				a, ok := s.sources().adapters[name]

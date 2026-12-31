@@ -231,6 +231,22 @@ func (f *collectFlags) context() (context.Context, context.CancelFunc) {
 }
 
 func (s *session) collect(ctx context.Context) *core.Inventory {
+	return s.collectOnly(ctx, nil)
+}
+
+// aside are the sources that say nothing of the link between a service and
+// its server. Hypervisors are not among them: a service of a virtual
+// machine is not the one of a server.
+var aside = []core.Kind{core.KindNetwork, core.KindBackup, core.KindLogs, core.KindMetrics}
+
+// collectServices reads what it takes to act on one service: a backup
+// server that is off does not hold a suspension.
+func (s *session) collectServices(ctx context.Context) *core.Inventory {
+	return s.collectOnly(ctx, func(c core.Collector) bool { return !slices.Contains(aside, c.Kind()) })
+}
+
+// collectOnly reads the sources that pass keep (nil: all).
+func (s *session) collectOnly(ctx context.Context, keep func(core.Collector) bool) *core.Inventory {
 	src := s.sources()
 	list := src.list
 	if s.linker != nil {
@@ -238,6 +254,9 @@ func (s *session) collect(ctx context.Context) *core.Inventory {
 	}
 	if s.exts != nil {
 		list = append(slices.Clone(list), extension.Sources(ctx, s.exts)...)
+	}
+	if keep != nil {
+		list = slices.DeleteFunc(slices.Clone(list), func(c core.Collector) bool { return !keep(c) })
 	}
 	inv := core.Collect(ctx, list, src.mapping, time.Now)
 	if s.saved != nil {

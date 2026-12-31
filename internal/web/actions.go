@@ -26,6 +26,9 @@ import (
 type Operator interface {
 	// Collect reads every source now (read-only).
 	Collect(ctx context.Context) *core.Inventory
+	// CollectServices reads only what links a service to its server, before
+	// an action. It is not an inventory to save.
+	CollectServices(ctx context.Context) *core.Inventory
 	// Adapter returns the adapter of a source instance, for actions.
 	Adapter(instance string) (any, bool)
 	// PaymentSources are the billing sources that list paid invoices.
@@ -132,7 +135,7 @@ func (s *Server) plan(ctx context.Context, op action.Op, ref string) (*action.Pl
 	if s.Operator == nil {
 		return nil, errNoOperator
 	}
-	inv := s.Operator.Collect(ctx)
+	inv := s.Operator.CollectServices(ctx)
 	return action.NewPlan(inv, op, ref, s.adapter)
 }
 

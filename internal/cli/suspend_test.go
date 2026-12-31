@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kenyrb974/cairn/internal/config"
@@ -120,6 +121,40 @@ func TestSuspendEndToEnd(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "pterodactyl:eu:5") || !strings.Contains(out.String(), "keny") {
 		t.Errorf("audit output:\n%s", out.String())
+	}
+}
+
+// A backup or DNS system that is off must not hold a suspension.
+func TestSuspendReadsOnlyWhatItNeeds(t *testing.T) {
+	w := &fakeWorld{serviceStatus: "active"}
+	var aside atomic.Int32
+	world := w.handler(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/dns/") {
+			aside.Add(1)
+			http.Error(rw, "off", http.StatusForbidden)
+			return
+		}
+		world.ServeHTTP(rw, r)
+	}))
+	defer srv.Close()
+	cfg := worldConfig(t, srv.URL)
+	raw, _ := os.ReadFile(cfg)
+	dns := fmt.Sprintf(`"sources":[{"name":"dns","type":"powerdns","url":"%s/dns","token_env":"T"},`, strings.Replace(srv.URL, "127.0.0.1", "localhost", 1))
+	os.WriteFile(cfg, []byte(strings.Replace(string(raw), `"sources":[`, dns, 1)), 0o600)
+	var out bytes.Buffer
+	env := Env{In: strings.NewReader("1234\n5\n"), Out: &out, Err: &out,
+		Getenv:    func(k string) string { return map[string]string{"T": "t", "M": "mongodb://unused"}[k] },
+		OpenStore: func(context.Context, *config.Config) (store.Store, error) { return memory.New(), nil }}
+	if err := Run([]string{"inventory", "-config", cfg}, env); aside.Load() == 0 {
+		t.Fatalf("the inventory does not read the DNS (%v):\n%s", err, out.String())
+	}
+	aside.Store(0)
+	if err := Run([]string{"suspend", "-config", cfg, "-service", "clientxcms:main:1234", "-actor", "keny", "-settle", "0"}, env); err != nil || !w.serverSusp {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if aside.Load() != 0 {
+		t.Error("the suspension read the DNS")
 	}
 }
 

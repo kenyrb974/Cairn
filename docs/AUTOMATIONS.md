@@ -115,5 +115,5 @@ s'il n'y a pas accès. On ne peut confier à Cairn qu'une action que son propre 
 - Les messages sont en français, même si la console est en anglais.
 - Cairn prévient déjà tout seul de certains problèmes (voir [ALERTES.md](ALERTES.md)) : une automatisation sur le même sujet s'y ajoute.
 - Pas d'étape pour publier une annonce, transférer un serveur ou lancer une sauvegarde.
-- Essayé sur un vrai Pelican jetable : redémarrage sans accord suivi d'un message, serveur bloqué (résultat « à vérifier », suite arrêtée) et pause entre deux actions. Essayé aussi sur un vrai Paymenter relié à ce Pelican : suspension demandée par une suite, puis approuvée par une personne. Réactivation par une suite et travail d'extension : tests automatiques seulement.
+- Essayé sur un vrai Pelican jetable : redémarrage sans accord suivi d'un message, serveur bloqué (résultat « à vérifier », suite arrêtée) et pause entre deux actions. Essayé aussi sur un vrai Paymenter relié à ce Pelican : suspension, puis réactivation après une attente, demandées par une suite et approuvées par une personne. Travail d'extension : tests automatiques seulement.
 - Une version de Cairn plus ancienne ignore les étapes : elle n'envoie que les messages.

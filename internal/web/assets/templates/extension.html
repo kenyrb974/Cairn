@@ -92,7 +92,7 @@
   <header class="card-head"><h2>Messages d'autres logiciels</h2></header>
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Logiciel</th><th>Adresse</th><th></th></tr></thead>
+    <thead><tr><th>Logiciel</th><th>Adresse</th><th><span class="sr-only">Action</span></th></tr></thead>
     <tbody>
     {{range $d.Hooks}}
     <tr>
@@ -176,7 +176,7 @@
   <header class="card-head"><h2>Secrets enregistrés</h2></header>
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Secret</th><th></th></tr></thead>
+    <thead><tr><th>Secret</th><th><span class="sr-only">Action</span></th></tr></thead>
     <tbody>
     {{range $d.Secrets}}
     <tr>
@@ -198,7 +198,7 @@
   {{if $d.Failed}}
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Mis de côté</th><th>Raison</th><th></th></tr></thead>
+    <thead><tr><th>Mis de côté</th><th>Raison</th><th><span class="sr-only">Action</span></th></tr></thead>
     <tbody>
     {{range $d.Failed}}
     <tr>

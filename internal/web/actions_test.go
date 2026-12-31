@@ -167,6 +167,8 @@ func (f *fakeSources) isSuspended(id string) bool {
 
 type fakeOperator struct{ f *fakeSources }
 
+func (o fakeOperator) CollectServices(ctx context.Context) *core.Inventory { return o.Collect(ctx) }
+
 func (o fakeOperator) Collect(context.Context) *core.Inventory {
 	o.f.mu.Lock()
 	defer o.f.mu.Unlock()

@@ -69,10 +69,14 @@ func Forbidden(a netip.Addr) bool {
 	return a.IsLinkLocalUnicast() || a.IsMulticast() || a.IsUnspecified() || a == metadataV6 || a == netip.AddrFrom4([4]byte{255, 255, 255, 255})
 }
 
+// connectTimeout is enough for a slow line, and short enough not to make
+// everything wait for a machine that is off.
+const connectTimeout = 10 * time.Second
+
 // Transport is http.DefaultTransport with Dialer.
 func Transport() *http.Transport {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.DialContext = Dialer(30 * time.Second).DialContext
+	tr.DialContext = Dialer(connectTimeout).DialContext
 	return tr
 }
 

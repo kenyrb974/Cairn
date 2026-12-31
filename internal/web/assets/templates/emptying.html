@@ -28,7 +28,7 @@
   <header class="card-head"><h2>Si tu en vidais une</h2><span class="muted small">Ses serveurs iraient sur les autres machines du même panel</span></header>
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Node</th><th class="num">Serveurs</th><th>Mémoire vendue</th><th>Disque vendu</th><th>Peut être vidé</th><th></th></tr></thead>
+    <thead><tr><th>Node</th><th class="num">Serveurs</th><th>Mémoire vendue</th><th>Disque vendu</th><th>Peut être vidé</th><th><span class="sr-only">Action</span></th></tr></thead>
     <tbody>{{range $d.Rows}}
     <tr>
       <td><a class="strong" href="/infra/nodes/{{refURL .Node.Ref}}">{{print (or .Node.Name .Node.FQDN)}}</a>{{if .Node.Maintenance}} <span class="badge badge-warn">Node en maintenance</span>{{end}}<span class="sub">{{.Node.Ref.Instance}}</span>{{if .Cost}}<span class="sub">{{money .Cost}} par mois</span>{{end}}</td>
@@ -49,7 +49,7 @@
   {{if or $d.Moves $d.Left}}
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Serveur</th><th class="num">Mémoire</th><th class="num">Disque</th><th>Irait sur</th>{{if $d.Copies}}<th></th>{{end}}</tr></thead>
+    <thead><tr><th>Serveur</th><th class="num">Mémoire</th><th class="num">Disque</th><th>Irait sur</th>{{if $d.Copies}}<th><span class="sr-only">Action</span></th>{{end}}</tr></thead>
     <tbody>
     {{range $d.Left}}<tr><td><a class="strong" href="/infra/serveurs/{{refURL .Server.Ref}}">{{print .Server.Name}}</a></td><td class="num">{{or .Memory "—"}}</td><td class="num">{{or .Disk "—"}}</td><td class="wrap"><span class="badge badge-warn">Reste ici</span><span class="sub">{{tr .Why}}</span></td>{{if $d.Copies}}<td></td>{{end}}</tr>{{end}}
     {{range $d.Moves}}<tr><td><a class="strong" href="/infra/serveurs/{{refURL .Server.Ref}}">{{print .Server.Name}}</a>{{if .Server.Suspended}} <span class="badge">Suspendu</span>{{end}}</td><td class="num">{{.Memory}}</td><td class="num">{{.Disk}}</td><td>{{print (or .To.Name .To.FQDN)}}</td>{{if $d.Copies}}<td>{{if .Copy}}<a class="btn btn-ghost" href="{{.Copy}}">{{icon "copy"}}Préparer la copie</a>{{end}}</td>{{end}}</tr>{{end}}

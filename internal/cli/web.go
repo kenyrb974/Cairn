@@ -470,6 +470,10 @@ type liveOperator struct{ s *session }
 
 func (o liveOperator) Collect(ctx context.Context) *core.Inventory { return o.s.collect(ctx) }
 
+func (o liveOperator) CollectServices(ctx context.Context) *core.Inventory {
+	return o.s.collectServices(ctx)
+}
+
 func (o liveOperator) Adapter(name string) (any, bool) {
 	a, ok := o.s.sources().adapters[name]
 	return a, ok
