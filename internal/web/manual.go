@@ -45,6 +45,7 @@ func (s *Server) manualRoutes(mux *http.ServeMux) {
 	form(cust, servicesPath+"/{ref}/modifier", s.serviceForm, s.serviceSave)
 	post(cust, servicesPath+"/{ref}/retirer", s.entryRemove("service"))
 	post(store.PermSettings, servicesPath+"/{ref}/lien", s.serviceLink)
+	post(infr, "/infra/serveurs/{ref}/usage", s.ownSave)
 	form(infr, machinesPath+"/nouvelle", s.machineForm, s.machineSave)
 	form(infr, machinesPath+"/{ref}/modifier", s.machineForm, s.machineSave)
 	post(infr, machinesPath+"/{ref}/retirer", s.entryRemove("machine"))

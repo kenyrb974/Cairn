@@ -88,7 +88,7 @@ func (ix *index) findServers(qv url.Values) []serverRow {
 		if src != "" && sv.Ref.Instance != src {
 			continue
 		}
-		if state == "running" && sv.Suspended || state == "suspended" && !sv.Suspended {
+		if state == "running" && sv.Suspended || state == "suspended" && !sv.Suspended || state == "own" && sv.Own == nil {
 			continue
 		}
 		row := ix.serverRow(sv)

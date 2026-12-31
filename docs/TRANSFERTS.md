@@ -120,9 +120,19 @@ Cairn fait créer le serveur par le panel, attend son installation, puis copie c
 - Cairn refuse si la machine n'a plus assez de mémoire, de disque ou de ports à donner.
 - Le nouveau serveur peut garder au moins deux sauvegardes, la copie en a besoin.
 - Il arrive éteint. **Revenir en arrière le vide, sans le supprimer** : Cairn ne supprime jamais un serveur. Fais-le sur le panel s'il ne sert plus.
-- La facturation n'est pas touchée. Un clone gardé n'est lié à aucun service tant que tu ne le relies pas : Cairn le signale comme serveur sans service.
+- La facturation n'est pas touchée. Un clone gardé n'est lié à aucun service tant que tu ne le relies pas : Cairn le signale comme serveur sans service, sauf si c'est un [environnement de test](#environnement-de-test).
 
 Il faut une clé Application qui peut **écrire** les serveurs, comme pour suspendre.
+
+## Environnement de test
+
+Coche « C'est un environnement de test » en clonant un serveur, ou dis-le plus tard sur sa fiche (« Ce serveur n'est pas vendu ? »). La même fiche sert pour un serveur interne, comme un serveur de l'équipe.
+
+- Cairn ne le signale plus comme serveur sans service (D03), dans la console, les alertes et la ligne de commande.
+- **Gardé jusqu'au** : facultatif. Après cette date, il est signalé de nouveau. Cairn ne l'arrête pas et ne le supprime pas.
+- **Recopier depuis l'original** remplit le formulaire de copie habituel, dans ce sens-là. Ce que tu as changé dans l'environnement de test est remplacé, après ta confirmation.
+- La liste des serveurs a un filtre « Interne ou de test ».
+- Une copie contient les données des clients de l'original : protège-la autant que lui.
 
 ## Ce que Cairn ne fait pas
 

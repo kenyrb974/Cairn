@@ -27,7 +27,28 @@
       <div><dt>Client</dt><dd>{{with $d.Customer}}{{if $d.CustomerURL}}<a href="{{$d.CustomerURL}}">{{or .Name .Email}}</a>{{else}}{{or .Name .Email}}{{end}}{{else}}{{dash .CustomerEmail}}{{end}}</dd></div>
     </dl>
     {{else}}
-    <div class="empty"><p>Aucun service de facturation relié : serveur peut-être orphelin (règle D03).</p></div>
+    {{if not $s.Own}}<div class="empty"><p>Aucun service de facturation relié : serveur peut-être orphelin (règle D03).</p></div>{{end}}
+    {{end}}
+    {{with $s.Own}}
+    <dl class="facts">
+      <div><dt>À quoi il sert</dt><dd>{{template "ownBadge" $s.Server}}</dd></div>
+      {{if not .Until.IsZero}}<div><dt>Gardé jusqu'au</dt><dd>{{date .Until}}{{if $d.Own.Over}}<span class="sub">Date passée : supprime-le sur le panel, ou garde-le plus longtemps</span>{{end}}</dd></div>{{end}}
+      {{if $d.Own.FromName}}<div><dt>Copie de</dt><dd><a href="/infra/serveurs/{{$d.Own.FromRef}}">{{print $d.Own.FromName}}</a></dd></div>{{end}}
+      {{with .Note}}<div><dt>Note</dt><dd class="wrap">{{print .}}</dd></div>{{end}}
+    </dl>
+    {{if and $d.Own.CanCopy transfers}}<div class="toolbar"><a class="btn" href="{{$d.Own.CopyURL}}">{{icon "refresh"}}Recopier depuis l'original…</a></div>{{end}}
+    {{if $s.Service}}<p class="hint">{{icon "alert"}}<span>Un service est relié à ce serveur : il est vendu, cette indication ne sert plus.</span></p>{{end}}
+    {{end}}
+    {{if $d.Own.Edit}}
+    <details{{if $d.Own.Over}} open{{end}}><summary>{{if $s.Own}}Changer à quoi il sert{{else}}Ce serveur n'est pas vendu ?{{end}}</summary>
+    <form class="form" method="post" action="/infra/serveurs/{{refURL $s.Ref}}/usage">
+      <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
+      <label class="field"><span class="field-label">À quoi il sert</span><select name="use">{{template "options" $d.Own.Uses}}</select></label>
+      <label class="field"><span class="field-label">Copie de (facultatif)</span><select name="from">{{range $d.Own.From}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{tr .Label}}</option>{{end}}</select></label>
+      <label class="field"><span class="field-label">Gardé jusqu'au (facultatif)</span><input type="date" name="until" value="{{$d.Own.Until}}"><span class="sub">Après cette date, Cairn le signale de nouveau comme serveur sans service.</span></label>
+      <label class="field"><span class="field-label">Note (facultatif)</span><input name="note" value="{{print $d.Own.Note}}" maxlength="500"></label>
+      <div class="toolbar"><button class="btn" type="submit">{{icon "check"}}Enregistrer</button></div>
+    </form></details>
     {{end}}
   </section>
 </div>

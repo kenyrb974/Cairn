@@ -182,7 +182,7 @@ Part de l'inventaire et applique des règles simples, chacune avec un code stabl
 |---|---|---|
 | `D01` | Service actif en facturation, serveur suspendu dans le panel | haute |
 | `D02` | Service suspendu ou expiré en facturation, serveur actif | haute |
-| `D03` | Serveur sans service lié | moyenne |
+| `D03` | Serveur sans service lié, sauf serveur interne ou de test (D156) | moyenne |
 | `D04` | Service actif sans serveur lié | moyenne |
 | `D05` | IP attribuée au service en facturation mais absente des allocations du serveur lié | moyenne |
 | `D06` | Allocation d'un nœud utilisée par un serveur sans service lié (non codée : D03 signale déjà ces serveurs) | basse |
@@ -604,6 +604,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   Écartés : lancer toutes les copies d'un clic (chacune change une adresse et demande une vérification), supprimer les anciens serveurs, et placer un serveur sans limite d'après ses mesures du jour.
 - **D155. Rentabilité par offre** (31/12/2026) : le coût d'une machine se partage selon la taille de chaque service, comme pour les prix calculés, et la place non vendue est montrée à part. Écartés : partager tout le coût entre les services présents (une offre deviendrait
   mauvaise parce que la machine est vide) et partager selon le revenu (une offre trop chère paraîtrait saine). Une taille inconnue est dite, jamais devinée.
+- **D156. Serveurs internes et environnements de test** (31/12/2026) : une personne dit qu'un serveur n'est pas vendu, et jusqu'à quand. C'est un réglage ajouté à l'inventaire à la lecture, comme les saisies à la main : rien n'est écrit dans le panel. Passé la date, l'écart D03 revient.
+  Écartés : ignorer n'importe quel écart (une vraie erreur resterait cachée), supprimer ou arrêter le serveur à la date dite, et recopier l'original à heure fixe (le travail en cours serait effacé).
 
 Notes techniques sur les adaptateurs :
 

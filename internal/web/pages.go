@@ -529,7 +529,7 @@ func (s *Server) servers(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d := serversData{Rows: rows[lo:hi], Pager: p, Q: qv.Get("q"),
-		States:  options(state, "", "Tous les états", "running", "En service", "suspended", "Suspendu"),
+		States:  options(state, "", "Tous les états", "running", "En service", "suspended", "Suspendu", "own", "Interne ou de test"),
 		Sources: ix.sourceOptions(src, core.KindPanel),
 		Nodes:   nodes,
 	}
@@ -545,6 +545,7 @@ type serverData struct {
 	Audit       []store.AuditEvent
 	VM          *core.VM
 	Hosts       []hostRow
+	Own         ownForm
 }
 
 func (s *Server) server(w http.ResponseWriter, r *http.Request) {
@@ -563,7 +564,7 @@ func (s *Server) server(w http.ResponseWriter, r *http.Request) {
 			d.CustomerURL = ix.link(store.PermCustomers, "/facturation/clients/"+refURL(d.Customer.Ref))
 		}
 	}
-	d.Measured = s.measured(r, sv.Ref)
+	d.Measured, d.Own = s.measured(r, sv.Ref), s.ownForm(ix, sv)
 	d.Audit = s.auditFor(r, sv.Ref.String())
 	d.Hosts = s.hostsWhere(r, ix, func(h hostRow) bool { return h.Server != nil && *h.Server == sv.Ref })
 	s.render(w, r, http.StatusOK, "server", view{Title: firstNonEmpty(sv.Name, sv.Ref.ID), Nav: "servers", Snapshot: snap,
