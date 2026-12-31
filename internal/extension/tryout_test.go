@@ -2,6 +2,7 @@ package extension
 
 import (
 	"bytes"
+	"fmt"
 	"go/parser"
 	"go/token"
 	"os"
@@ -78,6 +79,40 @@ func TestTryout(t *testing.T) {
 	r = tryArchive(t, raw, func(try *Tryout) { try.Page = "servers?sort=name" })
 	if len(r.Steps) != 1 || r.Steps[0].View == nil {
 		t.Errorf("one page: %+v", r.Steps)
+	}
+
+	// A form, and the page that follows it.
+	note := func(text string) func(*Tryout) {
+		return func(try *Tryout) {
+			try.Page, try.Form, try.Values = "notes", "add", map[string]string{"about": "other", "text": text}
+		}
+	}
+	r = tryArchive(t, raw, note("Bonjour"))
+	if len(r.Steps) != 2 || r.Failed() != 0 || r.Steps[0].Note == "" || !strings.Contains(fmt.Sprint(r.Steps[1].View), "Bonjour") {
+		t.Errorf("form: %+v", r.Steps)
+	}
+	for text, want := range map[string]string{"": "refusé par Cairn : text", "ab": "refusé par l'extension : text"} {
+		if r = tryArchive(t, raw, note(text)); len(r.Steps) != 1 || !strings.Contains(r.Steps[0].Err, want) {
+			t.Errorf("%q: %+v", text, r.Steps)
+		}
+	}
+	if r = tryArchive(t, raw, note("Bonjour"), func(try *Tryout) { try.Values["color"] = "red" }); !strings.Contains(r.Steps[0].Err, "color") {
+		t.Errorf("unknown field: %+v", r.Steps)
+	}
+	// The work that a form starts is followed to its end.
+	r = tryArchive(t, raw, func(try *Tryout) {
+		try.Form, try.Values = "report", map[string]string{"which": "all"}
+	})
+	if len(r.Steps) != 3 || r.Failed() != 0 || r.Steps[1].Kind != "job" || r.Steps[1].Note == "" {
+		t.Errorf("work of a form: %+v", r.Steps)
+	}
+	if r = tryArchive(t, raw, func(try *Tryout) { try.Job, try.API = "report", "summary" }); len(r.Steps) != 2 || r.Steps[0].Kind != "job" || r.Steps[1].Kind != "api" {
+		t.Errorf("a work and the API: %+v", r.Steps)
+	}
+	for _, edit := range []func(*Tryout){func(try *Tryout) { try.Job = "nope" }, func(try *Tryout) { try.Job, try.JobArgs = "report", "{" }, func(try *Tryout) { try.Form = "nope" }} {
+		if r = tryArchive(t, raw, edit); r.Failed() != 1 {
+			t.Errorf("accepted: %+v", r.Steps)
+		}
 	}
 
 	// What Cairn refuses is said, not hidden.

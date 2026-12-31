@@ -22,6 +22,7 @@ Sur `main`, depuis la v0.2.0-beta.1.
 - Séparation des conteneurs d'un node (`cairn netguard`), avec les liens permis choisis dans la console.
 - Espace client : service relié à un VPS Proxmox. Page de statut : disponibilité globale et chiffres clés.
 - Guide de dépannage.
+- Extensions : `cairn extensions try` envoie aussi un formulaire (`-form`), lance un travail long (`-job`) et interroge l'API (`-api`).
 
 **Plus rapide**
 - Pages de la console sur un grand parc : jusqu'à huit fois moins d'attente selon la page ([mesures](docs/CHARGE.md)).

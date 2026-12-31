@@ -76,15 +76,23 @@ func writeProject(dir string, files map[string][]byte) error {
 }
 
 func extTry(fs *flag.FlagSet) func(Env) error {
-	t := extension.Tryout{Config: map[string]string{}}
-	fs.Func("set", "setting `key=value`; repeat for several", func(s string) error {
-		k, v, ok := strings.Cut(s, "=")
-		if !ok {
-			return errors.New("expected key=value")
+	t := extension.Tryout{Config: map[string]string{}, Values: map[string]string{}}
+	pairs := func(to map[string]string) func(string) error {
+		return func(s string) error {
+			k, v, ok := strings.Cut(s, "=")
+			if !ok {
+				return errors.New("expected key=value")
+			}
+			to[k] = v
+			return nil
 		}
-		t.Config[k] = v
-		return nil
-	})
+	}
+	fs.Func("set", "setting `key=value`; repeat for several", pairs(t.Config))
+	fs.StringVar(&t.Form, "form", "", "send this form of the page given by -page, and show what comes next")
+	fs.Func("value", "with -form, what to type in a field: `name=text`; repeat for several", pairs(t.Values))
+	fs.StringVar(&t.Job, "job", "", "run this long work of the manifest until it ends")
+	fs.StringVar(&t.JobArgs, "args", "", "with -job, its arguments in JSON")
+	fs.StringVar(&t.API, "api", "", "ask its API this address, e.g. orders?state=open")
 	secretKey := fs.String("secret", "", "read this setting from the standard input, to keep it out of the shell history")
 	fs.StringVar(&t.Page, "page", "", "only this page, e.g. notes?sort=name")
 	fs.StringVar(&t.Lang, "lang", "fr", "language of the pages: fr or en")
@@ -97,6 +105,9 @@ func extTry(fs *flag.FlagSet) func(Env) error {
 		}
 		if t.Lang != "fr" && t.Lang != "en" {
 			return errors.New("-lang: fr or en expected")
+		}
+		if t.Form == "" && len(t.Values) > 0 || t.Job == "" && t.JobArgs != "" {
+			return errors.New("-value goes with -form, and -args with -job")
 		}
 		m, err := extension.Validate(env.Args[0], Version)
 		if err != nil {
@@ -189,7 +200,8 @@ func extRun(fs *flag.FlagSet) func(Env) error {
 	})
 }
 
-var tryKinds = map[string]string{"page": "Page", "widget": "Bloc", "portal": "Page du client Alice", "home": "Bloc sur l'accueil du client Alice", "collect": "Données apportées", "invoices": "Factures", "task": "Tâche"}
+var tryKinds = map[string]string{"page": "Page", "widget": "Bloc", "portal": "Page du client Alice", "home": "Bloc sur l'accueil du client Alice", "collect": "Données apportées", "invoices": "Factures", "task": "Tâche",
+	"form": "Formulaire", "job": "Travail", "api": "API"}
 
 func printTry(w io.Writer, m *extension.Manifest, r *extension.TryResult, started bool) {
 	if started {
@@ -205,7 +217,7 @@ func printTry(w io.Writer, m *extension.Manifest, r *extension.TryResult, starte
 			fmt.Fprintln(w, "  "+printable(s.Err))
 		}
 		if s.Note != "" {
-			fmt.Fprintln(w, "  "+s.Note)
+			fmt.Fprintln(w, "  "+printable(s.Note))
 		}
 		if s.View != nil {
 			printView(w, s.View)
