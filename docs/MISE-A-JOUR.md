@@ -111,4 +111,5 @@ redémarrer dessus : ne laisse pas passer de temps entre les deux.
 - Essayé sur une machine jetable (Ubuntu 24.04, MongoDB 8) : depuis la v0.1.0 publiée, avec une version qui s'arrête au démarrage, une autre qui transforme la base puis s'arrête,
   un mauvais mot de passe, avec l'espace client, un compte MongoDB étroit et une adresse d'écoute prise dans une variable.
 - Docker Compose : essayé de la v0.1.0 à la v0.2.0-beta.1 puis retour, sauvegarde comprise, sur une petite base inventée et avec des images fabriquées sur place.
-  Le téléchargement par `pull` et la restauration d'une sauvegarde dans ce cas n'ont pas été essayés.
+  De la v0.2.0-beta.1 au code du 31/12/2026, avec l'espace client : mise à jour, retour par `CAIRN_TAG`, puis base marquée plus récente, refus de l'ancienne version et restauration de la sauvegarde.
+  Le téléchargement par `pull` n'a pas été essayé.
