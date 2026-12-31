@@ -40,6 +40,7 @@ func (s *Server) funcs() template.FuncMap {
 		"kind":        kindLabel,
 		"linkLabel":   linkLabel,
 		"refURL":      refURL,
+		"dayTime":     func(d time.Duration) string { return fmt.Sprintf("%02d:%02d", int(d.Hours()), int(d.Minutes())%60) },
 		"ips":         joinIPs,
 		"pct":         pct,
 		"rate":        rateLabel,

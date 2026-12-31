@@ -48,6 +48,11 @@ type Sample struct {
 	Players    *float64 `json:"players,omitempty" bson:"players,omitempty"`
 	PlayersMax int      `json:"players_max,omitempty" bson:"players_max,omitempty"` // 0: not said
 
+	// Started is when it was last seen starting, SeenUp when it was last seen
+	// on: see stops.go. Zero when its system does not say.
+	Started time.Time `json:"started_at,omitzero" bson:"started,omitempty"`
+	SeenUp  time.Time `json:"seen_up_at,omitzero" bson:"seen_up,omitempty"`
+
 	MemoryUsed  int64 `json:"memory_used_bytes,omitempty" bson:"memory_used,omitempty"`
 	MemoryTotal int64 `json:"memory_total_bytes,omitempty" bson:"memory_total,omitempty"`
 	DiskUsed    int64 `json:"disk_used_bytes,omitempty" bson:"disk_used,omitempty"`

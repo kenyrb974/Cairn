@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
 )
@@ -46,7 +47,13 @@ func TestUsageContract(t *testing.T) {
 		}
 		got[u.Ref.ID] = u
 	}
-	if len(got) != 6 { // not pve2 (offline), 101 (stopped), the second copy of nfs, nor the pool
+	if v := got["101"]; !v.Down || v.Uptime != 0 || v.MemTotal != 0 || v.Kind != core.UsageVM {
+		t.Errorf("stopped vm: %+v", v)
+	}
+	if v := got["200"]; v.Down || v.Uptime != 5000*time.Second {
+		t.Errorf("container: %+v", v)
+	}
+	if len(got) != 7 { // not pve2 (offline), the second copy of nfs, nor the pool
 		t.Errorf("%d machines: %+v", len(got), list)
 	}
 	if n := got["pve1"]; n.Kind != core.UsageNode || *n.CPU != 0.25 || n.MemUsed != 68719476736 || n.DiskTotal != 100861726720 || n.NetIn == nil || *n.NetIn != 1500.5 || *n.NetOut != 2500 {

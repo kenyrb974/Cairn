@@ -36,6 +36,7 @@ type stats struct {
 			Disk   int64   `json:"disk_bytes"`
 			NetRx  int64   `json:"network_rx_bytes"` // since the container started
 			NetTx  int64   `json:"network_tx_bytes"`
+			Uptime int64   `json:"uptime"` // milliseconds
 		} `json:"resources"`
 	} `json:"attributes"`
 }
@@ -146,6 +147,10 @@ func (a *Adapter) measure(ctx context.Context, s server) (core.Usage, error) {
 	}
 	u.At = time.Now()
 	r := x.Attributes.Resources
+	u.Uptime, u.Down = time.Duration(max(r.Uptime, 0))*time.Millisecond, x.Attributes.State == "offline"
+	if u.Down {
+		u.Uptime = 0
+	}
 	const mib = 1 << 20
 	if s.Limits != nil {
 		u.DiskUsed, u.DiskTotal = r.Disk, s.Limits.Disk*mib

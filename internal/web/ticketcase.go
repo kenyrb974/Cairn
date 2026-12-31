@@ -159,6 +159,17 @@ func (s *Server) ticketCase(r *http.Request, ix *index, t ticketRow) *ticketCase
 			}
 		}
 	}
+	if d.Known && who.CanRead(store.PermInfra) {
+		list, err := s.recurring(r.Context(), clueActions)
+		if err != nil {
+			failed(err)
+		}
+		for _, x := range list {
+			if name, ok := named[x.Ref.String()]; ok && x.Unexpected > 0 {
+				d.Clues = append(d.Clues, clue{Tone: stopsTone(x), Label: "Arrêts sans demande depuis 7 jours", Name: fmt.Sprintf("%s · %d", name, x.Unexpected), URL: stopsURL(x.Ref), At: x.Last})
+			}
+		}
+	}
 	if d.Known && who.CanRead(store.PermAudit) {
 		events, err := s.Store.ListAudit(r.Context(), store.AuditFilter{Since: s.Now().Add(-clueActions), Step: store.StepDone})
 		if err != nil {

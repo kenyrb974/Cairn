@@ -55,6 +55,11 @@ func (r *Recorder) tick(ctx context.Context) {
 	if err := r.Record(c); err != nil && ctx.Err() == nil {
 		r.Logf("mesures non enregistrées : %v", err)
 	}
+	c, cancelCauses := context.WithTimeout(ctx, Every/3)
+	defer cancelCauses()
+	if err := r.Explain(c); err != nil && ctx.Err() == nil {
+		r.Logf("causes des arrêts non lues : %v", err)
+	}
 	if r.After != nil && ctx.Err() == nil {
 		r.After(ctx)
 	}
@@ -96,6 +101,7 @@ func (r *Recorder) Record(ctx context.Context) error {
 	maps.DeleteFunc(r.failing, func(name string, _ bool) bool { return meters[name] == nil })
 	maps.DeleteFunc(r.counters, func(_ string, c counters) bool { return now.Sub(c.at) > maxGap })
 	var out, extra []Sample
+	var usages []core.Usage // those that say whether the machine is on
 	for i, name := range names {
 		a := answers[i]
 		switch {
@@ -109,6 +115,12 @@ func (r *Recorder) Record(ctx context.Context) error {
 			continue
 		}
 		for _, u := range a.list {
+			if (u.Uptime > 0 || u.Down) && !u.Extra {
+				if u.At.IsZero() {
+					u.At = a.at
+				}
+				usages = append(usages, u)
+			}
 			if s, ok := r.sample(u, a.at); ok {
 				if u.Extra {
 					extra = append(extra, s)
@@ -119,10 +131,16 @@ func (r *Recorder) Record(ctx context.Context) error {
 		}
 	}
 	out = complete(out, extra)
-	if len(out) == 0 {
-		return nil
+	stops, err := r.stops(ctx, usages, out)
+	if err != nil {
+		r.Logf("arrêts des machines non lus : %v", err)
 	}
-	return r.Store.SaveUsage(ctx, out)
+	if len(out) > 0 {
+		if err := r.Store.SaveUsage(ctx, out); err != nil {
+			return err // the same stops are found again next time
+		}
+	}
+	return r.saveStops(ctx, stops)
 }
 
 // complete adds to each machine the values only the extra measures hold. A

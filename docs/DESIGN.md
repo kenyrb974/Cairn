@@ -583,6 +583,9 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
 - **D146. Ce que Cairn sait d'un ticket** (31/12/2026) : la page d'un ticket réunit incidents, anomalies, mesures, actions récentes et procédures autour du service. Ce sont des faits lus à l'ouverture, avec les droits de chacun, et rien n'est enregistré,
   comme les tickets eux-mêmes. Les procédures existantes servent de base de connaissances : une seconde aurait fait écrire deux fois la même chose. Le brouillon de réponse passe par la même demande relue et confirmée que « Expliquer
   une panne », donc le même masquage, le même budget et n'importe quel fournisseur. Écarté : envoyer la réponse dans le ticket, ou lire tous les tickets d'avance par une IA (coût, données privées parties sans relecture).
+- **D147. Arrêts qui reviennent** (31/12/2026) : Cairn trouve un arrêt en comparant la durée de marche d'une mesure à l'autre (`machine_stops`, 90 jours), puis demande au système s'il connaît un ordre (`core.StopReader`).
+  Un système muet, ou un jeton qui ne voit pas toutes les tâches, donne « inconnue » : un silence n'est jamais pris pour un plantage. Les points communs sont des calculs sur les mesures, sans IA. L'alerte a son propre
+  événement (`stops`), car elle concerne aussi les serveurs des clients, exclus de `capacity` (D37). Écartés : lire la console des serveurs pour trouver la cause (données privées des joueurs), et installer quelque chose sur les nodes.
 
 Notes techniques sur les adaptateurs :
 

@@ -22,6 +22,7 @@ type usageResource struct {
 	MaxDisk float64  `json:"maxdisk"`
 	NetIn   *float64 `json:"netin"`
 	NetOut  *float64 `json:"netout"`
+	Uptime  int64    `json:"uptime"` // seconds
 }
 
 // Usage measures the nodes, the running guests and the storages with one
@@ -38,7 +39,7 @@ func (a *Adapter) Usage(ctx context.Context) ([]core.Usage, error) {
 	shared := map[string]bool{}
 	for _, r := range resp.Data {
 		u := core.Usage{Host: r.Node, Name: r.Name, CPU: r.CPU, MemUsed: int64(r.Mem), MemTotal: int64(r.MaxMem),
-			DiskUsed: int64(r.Disk), DiskTotal: int64(r.MaxDisk)}
+			DiskUsed: int64(r.Disk), DiskTotal: int64(r.MaxDisk), Uptime: time.Duration(max(r.Uptime, 0)) * time.Second}
 		switch r.Type {
 		case "node":
 			if r.Status != "online" {
@@ -47,12 +48,20 @@ func (a *Adapter) Usage(ctx context.Context) ([]core.Usage, error) {
 			u.Ref, u.Kind, u.Name, u.Host = a.ref(r.Node), core.UsageNode, r.Node, ""
 			u.NetIn, u.NetOut = a.nodeNetwork(ctx, r.Node)
 		case "qemu", "lxc":
-			if r.Status != "running" || r.VMID == "" {
+			if r.VMID == "" || isTrue(r.Template) {
 				continue
 			}
 			u.Ref, u.Kind = a.ref(r.VMID.String()), core.UsageContainer
 			if r.Type == "qemu" {
 				u.Kind = core.UsageVM
+			}
+			if r.Status != "running" {
+				if r.Status == "stopped" {
+					out = append(out, core.Usage{Ref: u.Ref, Kind: u.Kind, Name: u.Name, Host: u.Host, Down: true})
+				}
+				continue
+			}
+			if r.Type == "qemu" {
 				if r.Disk == 0 { // Proxmox cannot see inside the disk of a VM
 					u.DiskTotal = 0
 				}
@@ -63,7 +72,7 @@ func (a *Adapter) Usage(ctx context.Context) ([]core.Usage, error) {
 				continue // a shared storage is listed once per node
 			}
 			u.Ref, u.Kind, u.Name = a.ref(r.ID), core.UsageStorage, r.Storage
-			u.CPU, u.MemTotal = nil, 0
+			u.CPU, u.MemTotal, u.Uptime = nil, 0, 0
 			if r.Shared != 0 {
 				shared[r.Storage] = true
 				u.Ref, u.Host = a.ref("storage/"+r.Storage), ""

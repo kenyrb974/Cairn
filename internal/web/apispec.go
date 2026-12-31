@@ -67,6 +67,8 @@ func (s *Server) apiRoutes() []apiRoute {
 			Params: []apiParam{{Name: "kind", Desc: "type de machine", Enum: []string{"node", "vm", "ct", "storage", "server"}}}, Out: usageOut{}, Handler: s.apiUsage},
 		{Path: "/api/v1/usage/{ref}", Scope: store.ScopeInfra, Summary: "Historique d'une machine : moyenne et pic de chaque tranche de temps",
 			Params: []apiParam{{Name: "period", Desc: "durée", Enum: []string{"24h", "7d", "30d", "1y"}}}, Out: usageHistoryOut{}, Handler: s.apiUsageOf},
+		{Path: "/api/v1/stops", Scope: store.ScopeInfra, Summary: "Arrêts des machines et des serveurs, avec leur cause quand le système la connaît, du plus récent au plus ancien", List: true,
+			Params: []apiParam{{Name: "period", Desc: "durée, 7d par défaut", Enum: []string{"24h", "7d", "30d", "90d"}}, {Name: "cause", Desc: "cause", Enum: []string{"unexpected", "asked", "planned", "unknown"}}, {Name: "machine", Desc: "référence de la machine ou du serveur"}}, Out: stopOut{}, Handler: s.apiStops},
 		{Path: "/api/v1/backups", Scope: store.ScopeInfra, Summary: "Sauvegardes de toutes les sources, de la plus récente à la plus ancienne", List: true,
 			Params: []apiParam{pQ, pSource, {Name: "state", Desc: "état", Enum: []string{"ok", "failed", "running"}}, {Name: "target", Desc: "rattachement à une VM ou un serveur", Enum: []string{"linked", "unlinked"}}, {Name: "age", Desc: "ancienneté", Enum: []string{"24h", "7d", "30d+"}}}, Out: backupRow{}, Handler: s.apiBackups},
 		{Path: "/api/v1/backups/coverage", Scope: store.ScopeInfra, Summary: "Dernière sauvegarde de chaque VM, conteneur et serveur ; problèmes d'abord", List: true,

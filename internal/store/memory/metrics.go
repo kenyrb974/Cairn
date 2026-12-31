@@ -51,3 +51,30 @@ func (s *Store) UsageHistory(_ context.Context, ref string, since time.Time, hou
 	}
 	return out, nil
 }
+
+func (s *Store) SaveStops(_ context.Context, list []metrics.Stop) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, x := range list {
+		i := slices.IndexFunc(s.stops, func(y metrics.Stop) bool { return x.Ref == y.Ref && x.From.Equal(y.From) })
+		if i < 0 {
+			s.stops = append(s.stops, x)
+		} else {
+			s.stops[i] = x
+		}
+	}
+	return nil
+}
+
+func (s *Store) Stops(_ context.Context, since time.Time) ([]metrics.Stop, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []metrics.Stop
+	for _, x := range s.stops {
+		if !x.Seen.Before(since) {
+			out = append(out, x)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b metrics.Stop) int { return b.Seen.Compare(a.Seen) })
+	return out, nil
+}

@@ -55,6 +55,7 @@ type Store struct {
 	taskReports []store.TaskReport
 	expiries    []store.Expiry
 	usage       []metrics.Sample
+	stops       []metrics.Stop
 	aiUses      []store.AIUse
 	jobs        []store.Job
 }

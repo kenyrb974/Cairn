@@ -34,6 +34,9 @@ func (s *Store) ensureMetricsIndexes(ctx context.Context) error {
 			return fmt.Errorf("mongo index %s: %w", coll, err)
 		}
 	}
+	if _, err := s.db.Collection("machine_stops").Indexes().CreateMany(ctx, []mongo.IndexModel{unique("key", "stop.from"), index("stop.seen"), expire}); err != nil {
+		return fmt.Errorf("mongo index machine_stops: %w", err)
+	}
 	return nil
 }
 
@@ -185,5 +188,42 @@ func (s *Store) usageHours(ctx context.Context, ref string, since time.Time) ([]
 		}
 	}
 	slices.SortFunc(out, func(a, b metrics.Point) int { return a.At.Compare(b.At) })
+	return out, nil
+}
+
+// machine_stops holds one document per stop of a machine.
+func (s *Store) SaveStops(ctx context.Context, list []metrics.Stop) error {
+	var models []mongo.WriteModel
+	for _, x := range list {
+		x.From, x.Seen = x.From.UTC(), x.Seen.UTC()
+		models = append(models, mongo.NewReplaceOneModel().SetUpsert(true).
+			SetFilter(bson.D{{Key: "key", Value: x.Ref.String()}, {Key: "stop.from", Value: x.From}}).
+			SetReplacement(bson.D{{Key: "key", Value: x.Ref.String()}, {Key: "stop", Value: x}, {Key: "expire", Value: x.Seen.Add(metrics.KeepStops)}}))
+	}
+	if len(models) == 0 {
+		return nil
+	}
+	if _, err := s.db.Collection("machine_stops").BulkWrite(ctx, models, options.BulkWrite().SetOrdered(false)); err != nil {
+		return fmt.Errorf("machine_stops: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) Stops(ctx context.Context, since time.Time) ([]metrics.Stop, error) {
+	cur, err := s.db.Collection("machine_stops").Find(ctx, bson.D{{Key: "stop.seen", Value: bson.D{{Key: "$gte", Value: since}}}},
+		options.Find().SetSort(bson.D{{Key: "stop.seen", Value: -1}, {Key: "key", Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	var docs []struct {
+		Stop metrics.Stop `bson:"stop"`
+	}
+	if err := cur.All(ctx, &docs); err != nil {
+		return nil, err
+	}
+	out := make([]metrics.Stop, len(docs))
+	for i, d := range docs {
+		out[i] = d.Stop
+	}
 	return out, nil
 }

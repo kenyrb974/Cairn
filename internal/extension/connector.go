@@ -429,7 +429,8 @@ func (c *connector) Usage(ctx context.Context) ([]core.Usage, error) {
 	now, seen := c.s.Now(), map[string]bool{}
 	var out []core.Usage
 	for _, u := range got.Usages {
-		x := core.Usage{At: u.At, CPU: u.CPU, MemUsed: u.MemoryUsed, MemTotal: u.MemoryTotal, DiskUsed: u.DiskUsed, DiskTotal: u.DiskTotal, NetInTotal: u.NetIn, NetOutTotal: u.NetOut}
+		x := core.Usage{At: u.At, CPU: u.CPU, MemUsed: u.MemoryUsed, MemTotal: u.MemoryTotal, DiskUsed: u.DiskUsed, DiskTotal: u.DiskTotal, NetInTotal: u.NetIn, NetOutTotal: u.NetOut,
+			Down: u.Off, Uptime: time.Duration(min(max(u.UptimeSeconds, -1), math.MaxInt32)) * time.Second}
 		srv, isServer := servers[u.ServerID]
 		node, isNode := nodes[u.NodeID]
 		what := "s/" + u.ServerID
@@ -461,6 +462,9 @@ func plausible(u core.Usage, now time.Time) error {
 		if n < 0 {
 			return errors.New("valeur négative")
 		}
+	}
+	if u.Uptime < 0 || u.Down && u.Uptime > 0 {
+		return errors.New("uptime_seconds négatif, ou donné pour un serveur arrêté")
 	}
 	for _, n := range []*int64{u.NetInTotal, u.NetOutTotal} {
 		if n != nil && *n < 0 {

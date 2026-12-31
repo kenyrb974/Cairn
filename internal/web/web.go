@@ -303,6 +303,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	s.manualRoutes(mux)
 	mux.HandleFunc("GET /infra/capacite", s.space(infr, s.capacity))
 	mux.HandleFunc("GET "+performancePath, s.space(infr, s.performance))
+	mux.HandleFunc("GET "+stopsPath, s.space(infr, s.stopsPage))
 	mux.HandleFunc("GET "+agentsPath, s.space(infr, s.agents))
 	mux.HandleFunc("POST "+agentsPath, s.writer(infr, s.agentCreate))
 	mux.HandleFunc("POST "+agentsPath+"/{id}/revoquer", s.writer(infr, s.agentRevoke))

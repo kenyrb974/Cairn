@@ -41,6 +41,8 @@ const (
 	KindCheck Kind = "check"
 	// KindTransfer: the copy of a server waits for a decision.
 	KindTransfer Kind = "transfer"
+	// KindStops: a machine or a server that keeps stopping on its own.
+	KindStops Kind = "stops"
 	// KindIncident: an incident declared or updated, or a measured outage
 	// nobody declared.
 	KindIncident Kind = "incident"
@@ -50,7 +52,7 @@ const (
 	KindTest Kind = "test" // `cairn alert test`, sent to every channel
 )
 
-var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindCapacity, KindCheck, KindTransfer, KindExtension, KindIncident}
+var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindCapacity, KindCheck, KindTransfer, KindExtension, KindIncident, KindStops}
 
 // Event is one message.
 type Event struct {
@@ -222,6 +224,13 @@ func (m *Monitor) Capacity(ctx context.Context, current map[string]string, ended
 	m.compare(ctx, KindCapacity, current, ended)
 }
 
+// Stops is Capacity for what keeps stopping on its own.
+func (m *Monitor) Stops(ctx context.Context, current map[string]string, ended func(ref string) (over, tell bool)) {
+	if m.Enabled() {
+		m.compare(ctx, KindStops, current, ended)
+	}
+}
+
 // Checks is Capacity for the addresses that do not answer.
 func (m *Monitor) Checks(ctx context.Context, current map[string]string, ended func(id string) (over, tell bool)) {
 	if m.Enabled() {
@@ -386,6 +395,11 @@ var titles = map[Kind]titleSet{
 		{"une adresse ne répond plus", "%d adresses ne répondent plus"},
 		{"une adresse ne répond toujours pas", "%d adresses ne répondent toujours pas"},
 		{"une adresse répond de nouveau", "%d adresses répondent de nouveau"},
+	},
+	KindStops: {
+		{"un serveur ou une machine s'arrête souvent sans demande", "%d serveurs ou machines s'arrêtent souvent sans demande"},
+		{"un serveur ou une machine s'arrête toujours souvent", "%d serveurs ou machines s'arrêtent toujours souvent"},
+		{"un serveur ou une machine ne s'arrête plus sans demande", "%d serveurs ou machines ne s'arrêtent plus sans demande"},
 	},
 }
 

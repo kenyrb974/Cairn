@@ -66,6 +66,7 @@ func warningsOf(list []metrics.Warning, x metrics.Sample) []metrics.Warning {
 // AlertUsage looks at the measures and tells the channels what changed.
 // `cairn web` calls it after each measure.
 func (s *Server) AlertUsage(ctx context.Context) {
+	s.alertStops(ctx)
 	w := s.usageWatcher()
 	if w == nil || !s.Alerts.Enabled() {
 		return

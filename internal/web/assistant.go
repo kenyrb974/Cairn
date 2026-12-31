@@ -284,6 +284,7 @@ func (s *Server) facts(ctx context.Context, ix *index, ref string) (title string
 			}
 		}
 	}
+	out = append(out, s.stopLines(ctx, ix, related)...)
 	return title, append(out, s.recentChanges(ctx, ix, related)...), true
 }
 
