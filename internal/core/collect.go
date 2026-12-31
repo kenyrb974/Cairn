@@ -75,7 +75,10 @@ func Collect(ctx context.Context, collectors []Collector, mapping Mapping, now f
 		inv.UnreadBackups = append(inv.UnreadBackups, r.p.UnreadBackups...)
 	}
 	yieldDomains(inv)
-	inv.Links = LinkServices(inv.Services, inv.Servers, mapping)
+	inv.Links, inv.VMLinks = LinkServices(inv.Services, inv.Servers, mapping), LinkVMs(inv, mapping)
+	inv.Links = slices.DeleteFunc(inv.Links, func(l Link) bool {
+		return slices.ContainsFunc(inv.VMLinks, func(v Link) bool { return v.Service == l.Service })
+	})
 	// Which servers are free is not known while a billing system is silent: the
 	// services of extensions wait for it.
 	if slices.ContainsFunc(inv.Sources, func(s SourceInfo) bool { return s.Kind == KindBilling && s.System != SystemExtension && !s.OK }) {

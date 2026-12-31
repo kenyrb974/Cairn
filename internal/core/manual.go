@@ -41,6 +41,8 @@ type Manual struct {
 	Nodes     []Node
 	Ranges    []IPRange
 	Reserved  []IPReservation
+	// VPS are the services of Services that are a whole VM, among others.
+	VPS Mapping
 }
 
 func (m Manual) Empty() bool { return len(m.Customers)+len(m.Services)+len(m.Nodes) == 0 }
@@ -56,6 +58,7 @@ func WithManual(inv *Inventory, m Manual) *Inventory {
 	out.Services = without(inv.Services, func(s Service) bool { return s.Ref.Manual() })
 	out.Nodes = without(inv.Nodes, func(n Node) bool { return n.Ref.Manual() })
 	out.Links = without(inv.Links, func(l Link) bool { return l.Service.Manual() })
+	out.VMLinks = without(inv.VMLinks, func(l Link) bool { return l.Service.Manual() })
 	out.Ranges, out.Reserved = m.Ranges, m.Reserved
 	if m.Empty() {
 		return &out
@@ -89,7 +92,23 @@ func WithManual(inv *Inventory, m Manual) *Inventory {
 			delete(servers, s.HostRef)
 		}
 	}
+	out.VMLinks = append(out.VMLinks, typedVMs(&out, m)...)
 	return &out
+}
+
+// typedVMs ties the typed services to their VPS. One that a billing system
+// already has is left to it.
+func typedVMs(inv *Inventory, m Manual) []Link {
+	only := Mapping{}
+	for _, s := range m.Services {
+		if vm := m.VPS[s.Ref.String()]; vm != "" && !slices.ContainsFunc(inv.VMLinks, func(l Link) bool { return l.Server.String() == vm }) {
+			only[s.Ref.String()] = vm
+		}
+	}
+	if len(only) == 0 {
+		return nil
+	}
+	return LinkVMs(inv, only)
 }
 
 // without returns a new slice, even when nothing is removed.

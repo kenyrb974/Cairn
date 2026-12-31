@@ -6,8 +6,10 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/tenant"
 )
 
@@ -38,7 +40,7 @@ func (s *Server) actionsOf(ctx context.Context, customer string) []tenant.Entry 
 
 // restartOf: nil when this access never restarts anything.
 func (s *Server) restartOf(ctx context.Context, set tenant.Settings, a tenant.Access, sv tenant.Service) *actionState {
-	if !may(set, a, tenant.ActionRestart) || sv.Server == nil {
+	if !may(set, a, tenant.ActionRestart) || sv.Server == nil || sv.Server.Machine != "" && slices.Contains(sv.Server.Cannot, core.DoesRestart) {
 		return nil
 	}
 	st := s.lastOf(s.actionsOf(ctx, a.Customer), sv, a.Account, func(e tenant.Entry) bool { return e.Form == tenant.ActionRestart })

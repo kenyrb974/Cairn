@@ -313,7 +313,7 @@ var sourceInfos = []sourceInfo{
 		Help: "Clé « Application API » du panel, en lecture sur servers, nodes, allocations et users. Ajoute l'écriture sur servers pour suspendre depuis Cairn."},
 	{Type: "proxmox", Label: "Proxmox VE", Group: groupPanel, Adds: "Tes machines physiques, leurs VM et leurs conteneurs.",
 		Example: "https://192.168.1.10:8006", Secret: "Jeton d'API", Fields: []string{"ca"},
-		Help: "Jeton avec le rôle PVEAuditor sur « / », écrit en entier : utilisateur@domaine!nom=secret."},
+		Help: "Jeton avec le rôle PVEAuditor sur « / », écrit en entier : utilisateur@domaine!nom=secret. Pour redémarrer les VPS de tes clients depuis Cairn, ajoute-lui VM.PowerMgmt sur ces machines."},
 	{Type: "cloudflare", Label: "Cloudflare", Group: groupNetwork, Adds: "Tes noms de domaine, leurs adresses et tes tunnels.",
 		Secret: "Jeton d'API", Fields: []string{"account"},
 		Help: "Trois droits en lecture : Zone, DNS et Cloudflare Tunnel.", Page: cloudflarePath},

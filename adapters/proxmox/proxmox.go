@@ -1,8 +1,9 @@
 // Package proxmox reads nodes, VMs and containers from Proxmox VE with one
 // call, GET /api2/json/cluster/resources, then the hardware of each node.
-// Read-only.
+// Collecting only reads.
 //
 // Use an API token with privilege separation and the PVEAuditor role on /.
+// VM.PowerMgmt on the VMs sold as VPS lets Cairn restart them (power.go).
 // Header: Authorization: PVEAPIToken=USER@REALM!TOKENID=SECRET
 package proxmox
 
@@ -83,6 +84,7 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 		}
 	}
 	a.readHardware(ctx, p.Nodes)
+	a.readRights(ctx, p.VMs)
 	return p, nil
 }
 

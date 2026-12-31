@@ -20,8 +20,9 @@
 {{template "kpis" $d.KPIs}}
 {{range $d.Watch}}<div class="banner banner-warn">{{icon "alert"}}<div>{{template "usageWarning" .}}</div></div>{{end}}
 {{$declare := .Viewer.CanWrite "status"}}
-{{if or $declare $d.Measured}}
+{{if or $declare $d.Measured $d.Restart}}
 <div class="toolbar">
+  {{if $d.Restart}}<a class="btn" href="/infra/serveurs/{{refURL $d.Node.Ref}}/redemarrer">{{icon "refresh"}}Redémarrer…</a>{{end}}
   {{if $d.Measured}}<a class="btn btn-ghost" href="/infra/performances/{{refURL $d.Node.Ref}}">{{icon "pulse"}}Performances</a>{{end}}
   {{if $declare}}<a class="btn" href="/infra/annonces/nouvelle?kind=incident&amp;machine={{$d.Node.Ref}}">{{icon "megaphone"}}Déclarer un incident</a>
   <a class="btn btn-ghost" href="/infra/annonces/nouvelle?kind=maintenance&amp;machine={{$d.Node.Ref}}">{{icon "clock"}}Planifier une maintenance</a>{{end}}

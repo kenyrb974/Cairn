@@ -73,6 +73,8 @@ type restartPage struct {
 	Problem  string
 	NoKey    bool
 	Source   string
+	Back     string
+	VPS      bool
 	Proposal *proposalRow
 }
 
@@ -94,13 +96,19 @@ func (s *Server) restartPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	srv, ok := ix.servers[ref]
+	back, crumbs := "/infra/serveurs/"+url.PathEscape(ref), []crumb{{"Serveurs des clients", "/infra/serveurs"}}
+	vm, isVPS := ix.inv.VPS(ref)
+	if isVPS {
+		srv, ok = core.Server{Ref: vm.Ref, Name: vm.Name}, true
+		back, crumbs = "/infra/nodes/"+url.PathEscape(ref), []crumb{{"Machines", "/infra/nodes"}}
+	}
 	if !ok {
 		s.notFound(w, r)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), actionTimeout)
 	defer cancel()
-	d := restartPage{Ref: ref, Source: srv.Ref.Instance}
+	d := restartPage{Ref: ref, Source: srv.Ref.Instance, Back: back, VPS: isVPS}
 	status := http.StatusOK
 	var err error
 	if d.Proposal, err = s.proposal(r, r.URL.Query().Get(proposalField), store.ProposeRestart, ref); err != nil {
@@ -114,7 +122,7 @@ func (s *Server) restartPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Plan = p
 	s.render(w, r, status, "restart", view{Title: "Redémarrer un serveur", Nav: "servers", Snapshot: snap,
-		Crumbs: []crumb{{"Serveurs des clients", "/infra/serveurs"}, {firstNonEmpty(srv.Name, ref), "/infra/serveurs/" + url.PathEscape(ref)}}, Data: d})
+		Crumbs: append(crumbs, crumb{firstNonEmpty(srv.Name, ref), back}), Data: d})
 }
 
 // runRestart reads the panel again, then restarts. tried: the person
@@ -153,7 +161,12 @@ func (s *Server) restartRun(w http.ResponseWriter, r *http.Request) {
 	ref := r.PathValue("ref")
 	ctx, cancel := s.detached(r)
 	defer cancel()
-	page := "/infra/serveurs/" + url.PathEscape(ref)
+	page, form := "/infra/serveurs/"+url.PathEscape(ref), "/infra/serveurs/"+url.PathEscape(ref)+"/redemarrer"
+	if inv, _, err := s.loadInventory(ctx); err == nil && inv != nil {
+		if _, ok := inv.VPS(ref); ok {
+			page = "/infra/nodes/" + url.PathEscape(ref)
+		}
+	}
 	by := viewerOf(r).Name()
 	prop, err := s.proposal(r, r.PostFormValue(proposalField), store.ProposeRestart, ref)
 	if err != nil {
@@ -173,7 +186,7 @@ func (s *Server) restartRun(w http.ResponseWriter, r *http.Request) {
 	default:
 		s.notify(r, &flash{Tone: "error", Title: restartErrorFR(err)})
 		if errors.Is(err, action.ErrAborted) {
-			page += "/redemarrer" + prop.query()
+			page = form + prop.query()
 		}
 	}
 	http.Redirect(w, r, page, http.StatusSeeOther)

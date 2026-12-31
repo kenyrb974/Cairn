@@ -6,7 +6,8 @@
     <div><dt>{{t "Échéance"}}</dt><dd>{{if $s.Due.IsZero}}{{t "Aucune"}}{{else}}{{date $s.Due}}{{end}}</dd></div>
     {{with $s.Product}}<div><dt>{{t "Formule"}}</dt><dd>{{.}}</dd></div>{{end}}
     {{with $s.Server}}
-    <div><dt>{{t "Serveur"}}</dt><dd>{{.Name}}{{if .Suspended}} <span class="badge badge-bad">{{t "Suspendu"}}</span>{{end}}</dd></div>
+    {{if .Machine}}<div><dt>{{t "VPS"}}</dt><dd>{{if eq .Machine "on"}}<span class="badge badge-ok">{{t "En marche"}}</span>{{else}}<span class="badge badge-warn">{{t "Arrêté"}}</span>{{end}}</dd></div>
+    {{else}}<div><dt>{{t "Serveur"}}</dt><dd>{{.Name}}{{if .Suspended}} <span class="badge badge-bad">{{t "Suspendu"}}</span>{{end}}</dd></div>{{end}}
     {{with .Addresses}}<div><dt>{{t "Adresses"}}</dt><dd>{{range .}}<div class="addr">{{.}}</div>{{end}}</dd></div>{{end}}
     {{end}}
     {{with $s.Hosts}}<div><dt>{{t "Noms de domaine"}}</dt><dd>{{range .}}<div>{{.Name}}</div>{{end}}</dd></div>{{end}}

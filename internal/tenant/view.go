@@ -103,6 +103,7 @@ type source struct {
 	coverage  map[string]core.BackupCoverage
 	servers   map[string]core.Server
 	links     map[string]core.Link       // safe ones, by service
+	vps       map[string]core.VM         // by service
 	customers map[string]bool            // by reference
 	panels    map[string]string          // public address, by Panel.Source
 	emails    map[string][]core.Customer // by system, instance and address
@@ -111,7 +112,7 @@ type source struct {
 
 func newSource(inv *core.Inventory, manual map[string]string) *source {
 	src := &source{hosts: map[string][]core.Host{}, backups: map[string][]core.Backup{}, coverage: map[string]core.BackupCoverage{},
-		servers: map[string]core.Server{}, links: map[string]core.Link{}, customers: map[string]bool{}, panels: map[string]string{}, emails: map[string][]core.Customer{}, places: newPlaces(inv)}
+		servers: map[string]core.Server{}, links: map[string]core.Link{}, vps: map[string]core.VM{}, customers: map[string]bool{}, panels: map[string]string{}, emails: map[string][]core.Customer{}, places: newPlaces(inv)}
 	for _, c := range inv.Customers {
 		src.customers[c.Ref.String()] = true
 		if h := emailHash(c.Email); h != "" {
@@ -144,6 +145,11 @@ func newSource(inv *core.Inventory, manual map[string]string) *source {
 	for _, l := range inv.Links {
 		if l.Safe() { // a likely link may be someone else's server
 			src.links[l.Service.String()] = l
+		}
+	}
+	for _, l := range inv.VMLinks {
+		if v, ok := inv.VPS(l.Server.String()); ok {
+			src.vps[l.Service.String()] = v
 		}
 	}
 	return src
@@ -203,6 +209,8 @@ type Server struct {
 	Addresses []string // public ones
 	PanelURL  string   `json:",omitempty"` // its page in the panel; "" when the hoster gave no address
 	Cannot    []string `json:",omitempty"` // core.DoesRestart, core.DoesBackups, core.DoesLocks
+	// Machine is the state of a VPS, "on" or "off". "" for the server of a panel.
+	Machine string `json:",omitempty"`
 }
 
 type Host struct {
@@ -387,6 +395,9 @@ func (src *source) service(s core.Service) (out Service, maxAge time.Duration) {
 		}
 		out.Hosts = append(out.Hosts, show)
 	}
+	if vm, ok := src.vps[ref]; ok {
+		return out, src.machine(&out, s, vm)
+	}
 	l, ok := src.links[ref]
 	if !ok {
 		return out, 0
@@ -402,12 +413,7 @@ func (src *source) service(s core.Service) (out Service, maxAge time.Duration) {
 		}
 	}
 	key := srv.Ref.String()
-	c := src.coverage[key]
-	out.Backups.Known = c.Covered
-	if c.LastOK != nil {
-		at := c.LastOK.CreatedAt
-		out.Backups.LastOK = &at
-	}
+	c := src.covered(&out, key)
 	for _, b := range src.backups[key] {
 		show := Backup{Name: b.Name, At: b.CreatedAt, Size: b.Size, Status: b.Status, Verified: b.Verified, Protected: b.Protected}
 		// Kept by the system of the server itself: the only ones Cairn can restore.
@@ -423,6 +429,34 @@ func (src *source) service(s core.Service) (out Service, maxAge time.Duration) {
 	return out, c.MaxAge
 }
 
+func (src *source) covered(out *Service, key string) core.BackupCoverage {
+	c := src.coverage[key]
+	out.Backups.Known = c.Covered
+	if c.LastOK != nil {
+		at := c.LastOK.CreatedAt
+		out.Backups.LastOK = &at
+	}
+	return c
+}
+
+// machine shows a VPS. The name and the number the hoster gives it stay out,
+// in its backups too; its addresses are those the billing system gives.
+func (src *source) machine(out *Service, s core.Service, vm core.VM) time.Duration {
+	out.Server = &Server{Name: out.Name, Addresses: publicAddresses(core.Server{IPs: s.IPs}), Machine: "off", Cannot: []string{core.DoesBackups, core.DoesLocks}}
+	if vm.Status == "running" {
+		out.Server.Machine = "on"
+	}
+	if !vm.Restart {
+		out.Server.Cannot = append(out.Server.Cannot, core.DoesRestart)
+	}
+	key := vm.Ref.String()
+	for _, b := range src.backups[key] {
+		out.Backups.List = append(out.Backups.List, Backup{At: b.CreatedAt, Size: b.Size, Status: b.Status, Verified: b.Verified})
+	}
+	slices.SortStableFunc(out.Backups.List, func(a, b Backup) int { return b.At.Compare(a.At) })
+	return src.covered(out, key).MaxAge
+}
+
 func (src *source) placesOf(s core.Service) []string {
 	var server *core.Server
 	host := s.HostRef
@@ -430,6 +464,9 @@ func (src *source) placesOf(s core.Service) []string {
 		if srv, ok := src.servers[l.Server.String()]; ok {
 			server = &srv
 		}
+	}
+	if vm, ok := src.vps[s.Ref.String()]; ok {
+		host = vm.Ref.String()
 	}
 	if srv, ok := src.servers[host]; ok && server == nil {
 		server, host = &srv, ""
@@ -572,13 +609,14 @@ func (v *View) ServerOf(inv *core.Inventory, id string) string {
 	if !ok || s.Server == nil {
 		return ""
 	}
+	links := slices.Concat(inv.Links, inv.VMLinks)
 	server := ""
-	for _, l := range inv.Links {
+	for _, l := range links {
 		if l.Safe() && l.Service.String() == s.ref {
 			server = l.Server.String()
 		}
 	}
-	for _, l := range inv.Links {
+	for _, l := range links {
 		if l.Safe() && l.Server.String() == server && !slices.ContainsFunc(v.Services, func(x Service) bool { return x.ref == l.Service.String() }) {
 			return ""
 		}
