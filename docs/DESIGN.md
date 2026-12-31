@@ -617,6 +617,10 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   Écarté : compter les factures payées sans transaction. Marquées payées à la main ou payées avec le solde, elles se ressemblent, et le livre compterait deux fois le même argent. Le taux de change d'une facture n'est lu qu'une fois payée : avant, l'API annonce toujours 1.
 - **D160. Relire les sauvegardes en entier** (31/12/2026) : une tâche lit la dernière sauvegarde de chaque serveur jusqu'à sa somme de contrôle et écrit le résultat dans `backup_checks`. Il rejoint le champ `verified` que donne déjà PBS : la règle D12, les alertes et l'espace client suivent sans code de plus.
   Une coupure n'est jamais prise pour une archive abîmée. Écartés : restaurer sur un serveur d'essai (il faut une place libre, et un panel qui obéit la nuit), et l'allumer d'office (certains stockages font payer ce qui est lu).
+- **D161. Source en panne : ses dernières données connues** (31/12/2026) : un essai a montré qu'un panel arrêté vidait la console de tous ses serveurs, au moment où l'équipe en a le plus besoin.
+  `core.Keep` range ce que la source disait avant dans `Inventory.Kept`, à côté de l'inventaire, et `Known()` réunit les deux pour l'affichage.
+  L'inventaire lui-même ne contient que ce qui vient d'être lu : écarts, alertes, impayés, automatisations et actions n'ont pas changé.
+  Écarté : remettre ces données dans les listes avec une marque, car chaque règle aurait dû penser à les écarter.
 
 Notes techniques sur les adaptateurs :
 

@@ -55,6 +55,16 @@ func (m Manual) Empty() bool { return len(m.Customers)+len(m.Services)+len(m.Nod
 // the machine it names; a server already linked by a system keeps its link,
 // so that an entry never takes a server away from the billing system.
 func WithManual(inv *Inventory, m Manual) *Inventory {
+	out := withManual(inv, m)
+	if inv.Kept != nil {
+		known := *inv
+		known.known = nil
+		out.known = withManual(known.Known(), m)
+	}
+	return out
+}
+
+func withManual(inv *Inventory, m Manual) *Inventory {
 	out := *inv
 	out.Sources = without(inv.Sources, func(s SourceInfo) bool { return s.Kind == KindManual })
 	out.Customers = without(inv.Customers, func(c Customer) bool { return c.Ref.Manual() })

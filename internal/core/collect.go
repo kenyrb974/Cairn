@@ -44,7 +44,7 @@ func Collect(ctx context.Context, collectors []Collector, mapping Mapping, now f
 	inv := &Inventory{CollectedAt: now()}
 	for i, c := range collectors {
 		r := results[i]
-		info := SourceInfo{Name: c.Name(), System: c.System(), Kind: c.Kind(), OK: r.err == nil, Unreachable: unreachable(r.err)}
+		info := SourceInfo{Name: c.Name(), System: c.System(), Kind: c.Kind(), OK: r.err == nil, Unreachable: Unreachable(r.err)}
 		if m, ok := c.(BackupSource); ok {
 			info.MaxAge = m.MaxAge()
 		}
@@ -75,20 +75,26 @@ func Collect(ctx context.Context, collectors []Collector, mapping Mapping, now f
 		inv.UnreadBackups = append(inv.UnreadBackups, r.p.UnreadBackups...)
 	}
 	yieldDomains(inv)
-	inv.Links, inv.VMLinks = LinkServices(inv.Services, inv.Servers, mapping), LinkVMs(inv, mapping)
-	inv.Links = slices.DeleteFunc(inv.Links, func(l Link) bool {
-		return slices.ContainsFunc(inv.VMLinks, func(v Link) bool { return v.Service == l.Service })
+	inv.Links, inv.VMLinks = links(inv, mapping)
+	LinkBackups(inv)
+	return inv
+}
+
+// links ties the services to their server or VM.
+func links(inv *Inventory, mapping Mapping) (servers, vms []Link) {
+	servers, vms = LinkServices(inv.Services, inv.Servers, mapping), LinkVMs(inv, mapping)
+	servers = slices.DeleteFunc(servers, func(l Link) bool {
+		return slices.ContainsFunc(vms, func(v Link) bool { return v.Service == l.Service })
 	})
 	// Which servers are free is not known while a billing system is silent: the
 	// services of extensions wait for it.
 	if slices.ContainsFunc(inv.Sources, func(s SourceInfo) bool { return s.Kind == KindBilling && s.System != SystemExtension && !s.OK }) {
-		inv.Links = slices.DeleteFunc(inv.Links, func(l Link) bool { return l.Method == LinkExtension })
+		servers = slices.DeleteFunc(servers, func(l Link) bool { return l.Method == LinkExtension })
 	}
-	sort.Slice(inv.Links, func(a, b int) bool {
-		return inv.Links[a].Service.String() < inv.Links[b].Service.String()
+	sort.Slice(servers, func(a, b int) bool {
+		return servers[a].Service.String() < servers[b].Service.String()
 	})
-	LinkBackups(inv)
-	return inv
+	return servers, vms
 }
 
 // yieldDomains drops what extensions say of names an adapter already reads:

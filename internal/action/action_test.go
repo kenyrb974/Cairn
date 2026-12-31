@@ -248,3 +248,23 @@ func TestReserved(t *testing.T) {
 	}
 	held()
 }
+
+// What Cairn keeps of a silent source is shown, never acted on.
+func TestPlanRefusesASilentSource(t *testing.T) {
+	inv, _, _, res := setup(core.LinkExternalID)
+	down := *inv
+	down.Servers, down.Links = nil, nil
+	down.Kept = &core.Kept{Servers: inv.Servers, Links: inv.Links}
+	if _, err := NewPlan(&down, Suspend, "clientxcms:main:1234", res); !errors.Is(err, ErrSilent) {
+		t.Errorf("panel down: %v", err)
+	}
+	down = *inv
+	down.Services, down.Links = nil, nil
+	down.Kept = &core.Kept{Services: inv.Services, Links: inv.Links}
+	if _, err := NewPlan(&down, Suspend, "clientxcms:main:1234", res); !errors.Is(err, ErrSilent) {
+		t.Errorf("billing down: %v", err)
+	}
+	if _, err := NewPlan(&down, Suspend, "clientxcms:main:9", res); !errors.Is(err, ErrNoService) {
+		t.Errorf("unknown service: %v", err)
+	}
+}

@@ -92,7 +92,7 @@ func (s *Server) buildForm(ctx context.Context, inv *core.Inventory, from string
 		return d
 	}
 	if d.by == nil {
-		d.Problem = "Ce serveur n'est plus dans l'inventaire."
+		d.Problem = missingText(inv, from)
 		return d
 	}
 	err := func() error {

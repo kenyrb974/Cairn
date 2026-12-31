@@ -532,6 +532,7 @@ type snapshotInfo struct {
 	Age     string
 	Stale   bool
 	Errors  int
+	Kept    []core.SourceInfo  // sources in error, shown as they were
 	Kinds   map[core.Kind]bool // areas with at least one source
 }
 
@@ -726,8 +727,18 @@ func (s *Server) loadInventory(ctx context.Context) (*core.Inventory, snapshotIn
 		Age:     humanDuration(age),
 		Stale:   age > s.StaleAfter,
 		Errors:  len(inv.Errors),
+		Kept:    keptSources(inv),
 		Kinds:   kindsOf(inv),
 	}, nil
+}
+
+func keptSources(inv *core.Inventory) (out []core.SourceInfo) {
+	for _, src := range inv.Sources {
+		if !src.KeptAt.IsZero() {
+			out = append(out, src)
+		}
+	}
+	return out
 }
 
 // refreshEvery is the interval between two readings of the sources; 0 when

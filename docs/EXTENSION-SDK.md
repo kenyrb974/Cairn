@@ -131,7 +131,7 @@ Un champ inconnu est refusé : une faute de frappe ne passe pas inaperçue.
 | `servers:restart` | `Connector.Restart` : redémarrer un serveur ajouté, quand Cairn le demande |
 | `servers:files` | `Connector.OpenBackup`, `Unpack`, `DeleteBackup` : [copier ses serveurs](#copier-un-serveur-apporté) vers un autre, ou l'inverse. Demande `servers:backups` |
 | `servers:backups` | `Connector.Backup`, `Restore`, `Link` : ses sauvegardes, quand Cairn le demande |
-| `sources:read` | `Sources` : état des systèmes connectés |
+| `sources:read` | `Sources` : état des systèmes connectés. Pour un système en panne, `KeptAt` est la date de sa dernière réponse : les listes gardent ce qu'il disait alors |
 | `issues:read` | `Issues` : anomalies |
 | `transfers:read` | `Transfers` : avancement des transferts de serveurs, voir [plus bas](#suivre-les-transferts) |
 | `events:subscribe` | les événements des domaines qu'elle peut lire |

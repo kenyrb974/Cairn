@@ -105,6 +105,8 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		alertTone, alertSub = "bad", num(high)+" critique"+plural(high)
 	} else if len(ix.drift.Findings) > 0 {
 		alertTone, alertSub = "warn", "à vérifier"
+	} else if snap.Errors > 0 {
+		alertTone, alertSub = "warn", "lecture incomplète"
 	}
 	who := viewerOf(r)
 	if who.CanRead(store.PermCustomers) {
@@ -825,6 +827,7 @@ type sourcesData struct {
 	Kinds  map[string]core.Kind
 	Errors []core.CollectError
 	Links  [2]int
+	Kept   map[string]time.Time
 }
 
 func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
@@ -833,7 +836,10 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := core.ComputeStats(ix.inv)
-	d := sourcesData{Stats: st.Sources, Kinds: ix.kinds, Errors: ix.inv.Errors, Links: [2]int{st.LinksSafe, st.LinksProbable}}
+	d := sourcesData{Stats: st.Sources, Kinds: ix.kinds, Errors: ix.inv.Errors, Links: [2]int{st.LinksSafe, st.LinksProbable}, Kept: map[string]time.Time{}}
+	for _, src := range snap.Kept {
+		d.Kept[src.Name] = src.KeptAt
+	}
 	s.render(w, r, http.StatusOK, "sources", view{Title: "Systèmes connectés", Nav: "sources", Snapshot: snap, Data: d})
 }
 

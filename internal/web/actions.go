@@ -36,6 +36,10 @@ type Operator interface {
 // a write half done is worse than a slow page.
 const actionTimeout = 110 * time.Second
 
+// readTimeout: a page that only asks a panel for its state does not make a
+// person wait longer.
+const readTimeout = 12 * time.Second
+
 func (s *Server) detached(r *http.Request) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), actionTimeout)
 	if s.Base == nil {
@@ -97,6 +101,8 @@ type actionResult struct {
 // actionErrorFR explains an action error in French.
 func actionErrorFR(err error) string {
 	switch {
+	case errors.Is(err, action.ErrSilent):
+		return silentText
 	case errors.Is(err, action.ErrNoService):
 		return "Ce service n'est plus dans les sources."
 	case errors.Is(err, action.ErrNoSafeLink):
@@ -705,4 +711,17 @@ func (s *Server) syncPayments(w http.ResponseWriter, r *http.Request) {
 		back = p
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+const silentText = "Son système n'a pas répondu à la dernière lecture : ce que Cairn affiche date d'avant, et il n'agit pas dessus. Actualise l'inventaire quand ce système répond de nouveau."
+
+// missingText says why a server cannot be used: it is gone, or its panel is
+// silent and only its last known state is shown.
+func missingText(inv *core.Inventory, refs ...string) string {
+	for _, s := range inv.Known().Servers {
+		if ref := s.Ref.String(); slices.Contains(refs, ref) && !slices.ContainsFunc(inv.Servers, func(x core.Server) bool { return x.Ref == s.Ref }) {
+			return silentText
+		}
+	}
+	return "Ce serveur n'est plus dans l'inventaire."
 }

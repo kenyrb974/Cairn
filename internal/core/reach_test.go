@@ -28,18 +28,18 @@ func TestUnreachable(t *testing.T) {
 	}
 	for want, codes := range map[bool][]int{true: {500, 502, 503}, false: {200, 401, 403, 404, 422}} {
 		for _, code = range codes {
-			if got := unreachable(read(srv.URL)); got != want {
+			if got := Unreachable(read(srv.URL)); got != want {
 				t.Errorf("HTTP %d: %v", code, got)
 			}
 		}
 	}
-	if !unreachable(read("http://127.0.0.1:1")) {
+	if !Unreachable(read("http://127.0.0.1:1")) {
 		t.Error("connection refused is an outage")
 	}
-	if unreachable(read(secure.URL)) {
+	if Unreachable(read(secure.URL)) {
 		t.Error("an untrusted certificate is not an outage")
 	}
-	if !unreachable(context.DeadlineExceeded) || unreachable(context.Canceled) || unreachable(errors.New("invalid data")) {
+	if !Unreachable(context.DeadlineExceeded) || Unreachable(context.Canceled) || Unreachable(errors.New("invalid data")) {
 		t.Error("timeout, cancel, bad data")
 	}
 }

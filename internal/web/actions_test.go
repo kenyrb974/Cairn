@@ -37,6 +37,7 @@ type fakeSources struct {
 	noPower   bool                 // no client key on this source
 	stuck     bool                 // accepts a restart that never shows
 	powerErr  error                // answer to a restart
+	readErr   error                // answer to the state of a server
 }
 
 func newFakeSources() *fakeSources {
@@ -121,6 +122,9 @@ func (p fakePanel) PowerState(_ context.Context, srv core.Server) (core.PowerSta
 	defer p.f.mu.Unlock()
 	if p.f.noPower {
 		return core.PowerState{}, core.ErrNoPower
+	}
+	if p.f.readErr != nil {
+		return core.PowerState{}, p.f.readErr
 	}
 	up := 26 * time.Hour
 	if at, ok := p.f.started[srv.Ref.ID]; ok {

@@ -69,7 +69,7 @@
       <div class="banner banner-warn">{{icon "clock"}}<div><strong>Inventaire ancien</strong> (il y a {{.Snapshot.Age}}). Les chiffres peuvent ne plus refléter tes systèmes.</div></div>
     {{end}}
     {{if .Snapshot.Errors}}
-      <div class="banner banner-warn">{{icon "alert"}}<div><strong>{{.Snapshot.Errors}} source{{if gt .Snapshot.Errors 1}}s{{end}} en erreur</strong> lors de la dernière collecte : certaines règles n'ont pas été évaluées. {{if .Viewer.CanRead "sources"}}<a href="/systeme/sources">Voir les systèmes connectés</a>{{end}}</div></div>
+      <div class="banner banner-warn">{{icon "alert"}}<div><strong>{{.Snapshot.Errors}} source{{if gt .Snapshot.Errors 1}}s{{end}} en erreur</strong> lors de la dernière collecte : certaines règles n'ont pas été évaluées. {{range .Snapshot.Kept}}<span class="sub"><strong>{{.Name}}</strong> : données du <time datetime="{{iso .KeptAt}}">{{datetime .KeptAt}}</time>, la dernière fois qu'il a répondu.</span>{{end}}{{if .Viewer.CanRead "sources"}}<a href="/systeme/sources">Voir les systèmes connectés</a>{{end}}</div></div>
     {{end}}
 
     {{template "noticeBanners" .}}

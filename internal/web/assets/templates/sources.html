@@ -12,7 +12,7 @@
     <tr>
       <td><span class="strong">{{.Source}}</span><span class="sub">{{system .System}}</span></td>
       <td>{{kind (index $d.Kinds .Source)}}</td>
-      <td>{{if .OK}}<span class="badge badge-ok">{{icon "check"}}Lue</span>{{else}}<span class="badge badge-bad">{{icon "x"}}Erreur</span>{{end}}</td>
+      <td>{{if .OK}}<span class="badge badge-ok">{{icon "check"}}Lue</span>{{else}}<span class="badge badge-bad">{{icon "x"}}Erreur</span>{{with index $d.Kept .Source}}<span class="sub">Données du {{datetime .}}</span>{{end}}{{end}}</td>
       <td class="small">
         {{if .Customers}}{{num .Customers}} clients · {{end}}
         {{if .Services}}{{num .Services}} services · {{end}}

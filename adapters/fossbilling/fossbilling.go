@@ -202,6 +202,9 @@ func list[T any](ctx context.Context, a *Adapter, method string, q url.Values, l
 		if err != nil {
 			return nil, false, err
 		}
+		if err := httpx.Listed(p.List); err != nil {
+			return nil, false, err
+		}
 		for _, x := range p.List {
 			if !seen[id(x)] {
 				seen[id(x)] = true

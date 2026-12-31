@@ -344,7 +344,7 @@ func (s *Server) exportForm(ctx context.Context, inv *core.Inventory, ref string
 	}
 	i := slices.IndexFunc(d.From, func(o option) bool { return o.Selected })
 	if i < 0 {
-		d.Problem = "Ce serveur n'est plus dans l'inventaire."
+		d.Problem = missingText(inv, ref)
 		return d
 	}
 	d.Name = d.From[i].Label

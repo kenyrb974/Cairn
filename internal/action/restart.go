@@ -32,6 +32,7 @@ type RestartPlan struct {
 
 // NewRestart reads the server on its panel. It changes nothing.
 func NewRestart(ctx context.Context, inv *core.Inventory, serverRef string, resolve Resolver) (*RestartPlan, error) {
+	inv = inv.Known() // the panel may be back: it says below what the server is now
 	var ref *core.SourceRef
 	for i := range inv.Servers {
 		if inv.Servers[i].Ref.String() == serverRef {

@@ -163,6 +163,7 @@ func (s *Supervisor) customerOf(ctx context.Context, e store.Extension, view *te
 	if err != nil {
 		return out, err
 	}
+	inv = inv.Known()
 	var ranges []netip.Prefix
 	if MayShowPrivate(e) {
 		for _, n := range e.Networks {

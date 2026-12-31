@@ -331,6 +331,9 @@ type Inventory struct {
 	Reserved []IPReservation `json:"reserved,omitempty"`
 	Errors   []CollectError  `json:"errors"`
 	Warnings []CollectError  `json:"warnings,omitempty"`
+	// Kept is what the sources in error said before. See Known.
+	Kept  *Kept      `json:"kept,omitempty"`
+	known *Inventory // by WithManual
 }
 
 type SourceInfo struct {
@@ -344,6 +347,8 @@ type SourceInfo struct {
 	// MaxAge is the expected backup interval of a backup source (0: default).
 	MaxAge  time.Duration `json:"max_age,omitempty"`
 	Tickets int           `json:"tickets,omitempty"` // open tickets of a support source
+	// KeptAt is when a source in error last answered, if Kept has its word.
+	KeptAt time.Time `json:"kept_at,omitzero"`
 }
 
 // Collector reads a system. It must never write to it.

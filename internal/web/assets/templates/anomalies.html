@@ -12,7 +12,7 @@
 </form>
 {{with $d.Runbooks}}<p class="hint">{{icon "book"}}<span>Quoi faire : {{range $i, $r := .}}{{if $i}}, {{end}}<a href="/procedures/{{pathEsc $r.ID}}">{{print $r.Title}}</a>{{end}}</span></p>{{else}}{{if $d.NewRunbook}}<p class="hint">{{icon "book"}}<a href="{{$d.NewRunbook}}">Écrire une procédure pour cette anomalie</a></p>{{end}}{{end}}
 <section class="card flush">
-  {{template "findings" $d.Rows}}
+  {{if or $d.Rows (not $.Snapshot.Errors)}}{{template "findings" $d.Rows}}{{else}}<div class="empty">{{icon "alert"}}<p>Aucune anomalie dans ce qui a pu être lu.</p></div>{{end}}
 </section>
 {{template "pager" $d.Pager}}
 

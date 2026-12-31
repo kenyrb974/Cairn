@@ -1077,6 +1077,8 @@ type Source struct {
 	Kind  string `json:"kind"`
 	OK    bool   `json:"ok"`
 	Error string `json:"error,omitempty"`
+	// KeptAt: the source is in error, and the lists hold what it said then.
+	KeptAt *time.Time `json:"kept_at,omitempty"`
 }
 
 type Issue struct {

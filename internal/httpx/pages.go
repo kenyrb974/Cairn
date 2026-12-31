@@ -90,3 +90,15 @@ feed:
 	}
 	return out, nil
 }
+
+// ErrNoList: the answer is JSON, but not the list that was asked. A proxy or
+// a wrong address may say so, and "nothing" would then be a lie.
+var ErrNoList = errors.New("the answer holds no list: is this the right address?")
+
+// Listed refuses a list that was not in the answer. An empty one is fine.
+func Listed[T any](list []T) error {
+	if list == nil {
+		return ErrNoList
+	}
+	return nil
+}
