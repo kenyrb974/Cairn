@@ -58,7 +58,7 @@ func TestWorkspace(t *testing.T) {
 	if err := Workspace(t.TempDir(), 1); err != nil {
 		t.Error(err)
 	}
-	if _, ok := freeSpace(t.TempDir()); ok {
+	if _, ok := FreeSpace(t.TempDir()); ok {
 		if err := Workspace(t.TempDir(), 1<<60); err == nil {
 			t.Error("an exbibyte")
 		}

@@ -50,6 +50,8 @@ func (s *Server) apiRoutes() []apiRoute {
 	return []apiRoute{
 		{Path: "/api/v1/openapi.json", Public: true, Summary: "Ce document (OpenAPI 3.1)", Handler: s.apiSpec},
 		{Path: "/api/v1/status", Summary: "Version, fraîcheur de l'inventaire, sources et jeton utilisé", Out: statusOut{}, Handler: s.apiStatus},
+		{Path: "/api/v1/health", Summary: "État de chaque partie de Cairn, sans détail, pour un outil de surveillance",
+			Params: []apiParam{{Name: "fail", Desc: "répond 503 à partir de cet état", Enum: []string{"warn", "bad"}}}, Out: healthOut{}, Handler: s.apiHealth},
 		{Path: "/api/v1/stats", Summary: "Compteurs par source et nombre d'anomalies par gravité", Out: statsOut{}, Handler: s.apiStats},
 		{Path: "/api/v1/customers", Scope: store.PermCustomers, Summary: "Clients de la facturation", List: true, Params: []apiParam{pQ, pSource}, Out: customerOut{}, Handler: s.apiCustomers},
 		{Path: "/api/v1/customers/{ref}", Scope: store.PermCustomers, Summary: "Un client, ses services et ses anomalies", Out: customerDetail{}, Handler: s.apiCustomer},

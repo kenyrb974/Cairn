@@ -120,6 +120,7 @@ Going back: restore the old binary **and** the backup. A version from before the
 but cannot read a large compressed inventory (over 8 MB) and does not know actions with an “unknown result”.
 
 Monitoring: `/healthz` answers while Cairn runs, `/readyz` only if MongoDB answers too (503 otherwise).
+For the rest (readings, tasks, alerts, backup, disk): the page **Settings › State and backup › State of Cairn**, or `GET /api/v1/health?fail=bad` with an API token, which answers 503 when a part is failing.
 
 ## Reverse proxy and TLS
 

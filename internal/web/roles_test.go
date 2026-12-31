@@ -94,7 +94,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		"/systeme/extensions":        {ceo},
 		"/systeme/api":               {},
 		settingsHome:                 {}, sourcesPath: {}, sourcesPath + "/main": {}, sourcesPath + "/nouveau?type=whmcs": {},
-		tasksPath: {}, alertsPath: {}, alertsPath + "/nouveau?type=email": {}, financePath: {}, appearancePath: {}, appearancePath + "/distribution.zip": {}, selfBackupPath: {}, signInPath: {},
+		healthPath: {}, tasksPath: {}, alertsPath: {}, alertsPath + "/nouveau?type=email": {}, financePath: {}, appearancePath: {}, appearancePath + "/distribution.zip": {}, selfBackupPath: {}, signInPath: {},
 		automationsPath: {ceo, tech, infra}, automationHistoryPath: {ceo, tech, infra},
 		automationsPath + "/nouvelle?quand=sold_memory": {ceo, tech, infra}, automationsPath + "/regles/ram": {ceo, tech, infra},
 		assistantPath: {ceo, staff, tech}, assistantSettings: {}, assistantUsage: {}, assistantSettings + "?fournisseur=mistral": {},
