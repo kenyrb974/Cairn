@@ -184,7 +184,7 @@ func tasksList(fs *flag.FlagSet) func(Env) error {
 func tasksRun(fs *flag.FlagSet) func(Env) error {
 	var f tasksFlags
 	f.bind(fs)
-	name := fs.String("name", "", "task to run: inventory, finance_sync, drift_report, weekly_report, monthly_file, dues_reminder, expiry, self_backup, restore_test, overdue (required)")
+	name := fs.String("name", "", "task to run: inventory, finance_sync, drift_report, weekly_report, monthly_file, dues_reminder, expiry, self_backup, restore_test, backup_check, overdue (required)")
 	simulate := fs.Bool("simulate", false, "overdue: report what would be suspended, whatever the mode in tasks.json")
 	return func(env Env) error {
 		if *name == "" {

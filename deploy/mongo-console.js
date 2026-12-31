@@ -19,7 +19,7 @@ const everywhere = ["find", "insert", "createCollection", "listIndexes", "listCo
 const change = ["update", "remove", "createIndex", "dropIndex"];
 const changed = [
   "agents", "ai_usage", "alerts_open", "api_tokens", "automation_flows", "automation_memory",
-  "automation_rules", "automation_runs", "bank_txs", "bill_skips", "bills", "cloudflare_accounts",
+  "automation_rules", "automation_runs", "backup_checks", "bank_txs", "bill_skips", "bills", "cloudflare_accounts",
   "console_sessions", "expiries", "exports", "extension_data", "extension_events", "extension_objects",
   "extension_proposals", "extension_status", "extensions", "growth_marks", "host_links", "incident_files",
   "inventories", "jobs", "machine_stops", "meta", "metrics_hours", "metrics_now", "metrics_recent", "netguard_links", "netguard_nodes", "portal_accesses",

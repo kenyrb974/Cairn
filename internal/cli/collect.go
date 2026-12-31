@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"log"
 	"maps"
 	"os"
 	"os/signal"
@@ -34,6 +35,7 @@ import (
 	"github.com/kenyrb974/cairn/adapters/s3"
 	"github.com/kenyrb974/cairn/adapters/snmp"
 	"github.com/kenyrb974/cairn/adapters/whmcs"
+	"github.com/kenyrb974/cairn/internal/backupcheck"
 	"github.com/kenyrb974/cairn/internal/brand"
 	"github.com/kenyrb974/cairn/internal/cflink"
 	"github.com/kenyrb974/cairn/internal/config"
@@ -70,6 +72,8 @@ type session struct {
 	linker *cflink.Linker
 	// exts holds what the extensions bring, nil until attach.
 	exts store.ExtensionStore
+	// checks say which backups were read whole, nil until attach.
+	checks store.BackupCheckStore
 	// books are the invoices given by extensions. Nil out of cairn web, the
 	// only one that runs them.
 	books func() []finance.PaymentSource
@@ -126,6 +130,7 @@ func (s *session) attach(ctx context.Context, st store.Store, env Env, files set
 		s.exts = es
 	}
 	box := &secret.Box{Env: env.Getenv(secret.KeyEnv), Path: s.cfg.KeyFile}
+	s.checks, _ = st.(store.BackupCheckStore)
 	if ns, ok := st.(store.NetworkStore); ok {
 		s.linker = &cflink.Linker{Store: ns, Box: box}
 		for _, src := range s.cfg.Sources {
@@ -231,7 +236,15 @@ func (s *session) collect(ctx context.Context) *core.Inventory {
 	if s.exts != nil {
 		list = append(slices.Clone(list), extension.Sources(ctx, s.exts)...)
 	}
-	return core.WithManual(core.Collect(ctx, list, src.mapping, time.Now), src.manual)
+	inv := core.Collect(ctx, list, src.mapping, time.Now)
+	if s.checks != nil {
+		if checks, err := s.checks.BackupChecks(ctx); err != nil {
+			log.Printf("vérifications des sauvegardes illisibles : %v", err)
+		} else {
+			backupcheck.Apply(inv, checks)
+		}
+	}
+	return core.WithManual(inv, src.manual)
 }
 
 // collect loads the configuration and reads every source.

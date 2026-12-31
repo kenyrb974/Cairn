@@ -9,6 +9,7 @@
   "dues_reminder": { "schedule": "daily 08:00" },
   "expiry": { "schedule": "daily 07:30", "domain_days": 30, "certificate_days": 14, "domains": [], "hosts": [], "ignore": [] },
   "restore_test": { "schedule": "weekly sun 04:30", "disabled": true },
+  "backup_check": { "schedule": "weekly sun 02:00", "disabled": true, "max_gb": 20 },
   "overdue": {
     "schedule": "daily 09:00",
     "mode": "simulation",

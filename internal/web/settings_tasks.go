@@ -31,6 +31,7 @@ var taskInfos = []taskInfo{
 	{tasks.NameExpiry, "Surveiller les expirations", "Lit la date de fin de tes noms de domaine et de tes certificats, et te prévient avant.", tasks.DefaultExpiry},
 	{tasks.NameSelfBackup, "Sauvegarder Cairn", "Garde une copie chiffrée de tout Cairn. Demande d'abord un mot de passe, page Sauvegarde de Cairn.", "daily 03:30"},
 	{tasks.NameRestoreTest, "Essayer une restauration", "Sauvegarde Cairn, recharge cette sauvegarde à côté des vraies données, la relit, puis l'efface. Te prévient si elle ne se restaure pas.", "weekly sun 04:30"},
+	{tasks.NameBackupCheck, "Vérifier les sauvegardes des serveurs", "Lit en entier la dernière sauvegarde de chaque serveur de jeu, sans rien restaurer. Une archive abîmée devient une anomalie.", "weekly sun 02:00"},
 	{tasks.NameOverdue, "Suspension des impayés", "Repère les services en retard de paiement et, seulement si tu le demandes, les suspend.", "daily 09:00"},
 }
 
@@ -72,6 +73,7 @@ type taskListData struct {
 	Rows      []taskRow
 	Overdue   overdueForm
 	Expiry    expiryForm
+	CheckGB   int // read by one check of the backups
 	TimeZone  string
 	Version   int
 	Origin    settings.Origin
@@ -142,6 +144,10 @@ func specOf(c *tasks.Config, name string) *tasks.Spec {
 		return c.SelfBackup
 	case tasks.NameRestoreTest:
 		return c.RestoreTest
+	case tasks.NameBackupCheck:
+		if c.BackupCheck != nil {
+			return &c.BackupCheck.Spec
+		}
 	case tasks.NameOverdue:
 		if c.Overdue != nil {
 			return &c.Overdue.Spec
@@ -175,6 +181,13 @@ func setSpec(c *tasks.Config, name string, sp tasks.Spec) {
 		c.SelfBackup = &sp
 	case tasks.NameRestoreTest:
 		c.RestoreTest = &sp
+	case tasks.NameBackupCheck:
+		b := tasks.BackupCheckSpec{MaxGB: tasks.DefaultCheckGB}
+		if c.BackupCheck != nil {
+			b = *c.BackupCheck
+		}
+		b.Spec = sp
+		c.BackupCheck = &b
 	case tasks.NameOverdue:
 		o := tasks.OverdueSpec{Mode: tasks.ModeSimulation}
 		if c.Overdue != nil {
@@ -236,6 +249,9 @@ func (s *Server) taskData(ctx context.Context, cfg *tasks.Config, version int, p
 		d.Rows = append(d.Rows, row)
 	}
 	d.Expiry = expiryFormOf(cfg)
+	if d.CheckGB = tasks.DefaultCheckGB; cfg.BackupCheck != nil {
+		d.CheckGB = cfg.BackupCheck.MaxGB
+	}
 	o := tasks.OverdueSpec{}
 	if cfg.Overdue != nil {
 		o = *cfg.Overdue
@@ -294,6 +310,12 @@ func (s *Server) tasksSave(w http.ResponseWriter, r *http.Request) {
 		refuse(msg)
 		return
 	}
+	if n, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("check_gb"))); r.PostFormValue("check_gb") != "" && (err != nil || n < 1 || n > tasks.MaxCheckGB) {
+		refuse(fmt.Sprintf("Vérification des sauvegardes : écris un nombre de Go entre 1 et %d.", tasks.MaxCheckGB))
+		return
+	} else if n > 0 {
+		c.BackupCheck.MaxGB = n // a copy made by setSpec
+	}
 	o := c.Overdue // a copy made by setSpec
 	bad := false
 	number := func(k string) int {
@@ -341,7 +363,8 @@ func (s *Server) tasksSave(w http.ResponseWriter, r *http.Request) {
 }
 
 // tasksRecommended turns on every task that only reads, writes reports or
-// sends alerts. It never touches the suspension of customers.
+// sends alerts. It never touches the suspension of customers, nor the reading
+// of the backups: some storages bill what is read.
 func (s *Server) tasksRecommended(w http.ResponseWriter, r *http.Request) {
 	st := s.Settings.State()
 	c := *st.Tasks
@@ -350,7 +373,7 @@ func (s *Server) tasksRecommended(w http.ResponseWriter, r *http.Request) {
 		return !x.Paused && x.Err == nil && settings.KindOf(x.Type) == core.KindBilling
 	})
 	for _, t := range taskInfos {
-		if t.Name == tasks.NameOverdue || t.Name == tasks.NameFinanceSync && (fin == nil || !billing) || t.Name == tasks.NameMonthlyFile && fin == nil ||
+		if t.Name == tasks.NameOverdue || t.Name == tasks.NameBackupCheck || t.Name == tasks.NameFinanceSync && (fin == nil || !billing) || t.Name == tasks.NameMonthlyFile && fin == nil ||
 			(t.Name == tasks.NameSelfBackup || t.Name == tasks.NameRestoreTest) && st.SelfBackup == nil {
 			continue
 		}

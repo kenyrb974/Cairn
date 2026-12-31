@@ -17,9 +17,10 @@ import (
 // backupRow is a backup with what the console shows next to it.
 type backupRow struct {
 	core.Backup
-	TargetName string `json:"target_name,omitempty"`
-	TargetURL  string `json:"-"`
-	State      string `json:"state"` // ok, verified, failed, running
+	TargetName string             `json:"target_name,omitempty"`
+	TargetURL  string             `json:"-"`
+	State      string             `json:"state"` // ok, verified, failed, running
+	Check      *store.BackupCheck `json:"-"`     // by Cairn itself, on the page only
 }
 
 func (ix *index) vmURL(vm core.VM) string {
@@ -216,8 +217,61 @@ type backupsData struct {
 	TargetOpt  []option
 	AgeOpt     []option
 	HasAny     bool
-	CanRestore bool         // those that Stored tells
+	CanRestore bool // those that Stored tells
+	Read       backupReads
 	Told       []machineRow // machines typed in the console, with where their backups are said to be
+}
+
+// backupReads is what the task that reads the backups whole last found.
+type backupReads struct {
+	On, Any bool // the task is on; it already read something
+	Sound   int
+	Wrong   []backupReadRow // damaged, or not read
+	list    map[string]store.BackupCheck
+}
+
+type backupReadRow struct {
+	store.BackupCheck
+	Name, URL string
+}
+
+func (s *Server) backupReads(r *http.Request, ix *index) (d backupReads) {
+	cs, ok := s.Store.(store.BackupCheckStore)
+	if !ok {
+		return d
+	}
+	if s.Settings != nil {
+		b := s.Settings.State().Tasks.BackupCheck
+		d.On = b != nil && !b.Disabled
+	}
+	checks, err := cs.BackupChecks(r.Context())
+	if err != nil {
+		s.Logf("web: vérifications des sauvegardes : %v", err)
+		return d
+	}
+	d.list = map[string]store.BackupCheck{}
+	for _, c := range checks {
+		srv, ok := ix.servers[c.Target]
+		if !ok {
+			continue
+		}
+		d.Any, d.list[c.Backup] = true, c
+		if c.State == store.BackupSound {
+			d.Sound++
+			continue
+		}
+		row := backupReadRow{BackupCheck: c}
+		row.Name, row.URL = ix.targetName(srv.Ref)
+		d.Wrong = append(d.Wrong, row)
+	}
+	sort.Slice(d.Wrong, func(i, j int) bool {
+		a, b := d.Wrong[i], d.Wrong[j]
+		if a.State != b.State {
+			return a.State == store.BackupDamaged
+		}
+		return a.Name < b.Name
+	})
+	return d
 }
 
 func (s *Server) backups(w http.ResponseWriter, r *http.Request) {
@@ -282,6 +336,12 @@ func (s *Server) backups(w http.ResponseWriter, r *http.Request) {
 	rows := ix.findBackups(qv)
 	p, lo, hi := paginate(r, len(rows), pageSize)
 	d.Rows, d.Pager = rows[lo:hi], p
+	d.Read = s.backupReads(r, ix)
+	for i := range d.Rows {
+		if c, ok := d.Read.list[d.Rows[i].Ref.String()]; ok && c.State != store.BackupUnread && c.Of(d.Rows[i].Backup) {
+			d.Rows[i].Check = &c
+		}
+	}
 	d.SourceOpt = ix.sourceOptions(qv.Get("source"), core.KindBackup)
 	d.StateOpt = options(qv.Get("state"), "", "Tous les états", "ok", "Réussies", "failed", "En échec", "running", "En cours")
 	d.TargetOpt = options(qv.Get("target"), "", "Toutes", "linked", "Rattachées à une VM ou un serveur", "unlinked", "Non rattachées")

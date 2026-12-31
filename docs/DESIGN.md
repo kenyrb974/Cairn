@@ -220,6 +220,7 @@ Fichier `tasks.json` (modèle `tasks.example.json`, ignoré par git), séparé d
 | `inventory` | relit les sources et enregistre l'inventaire (faite toutes les 15 minutes par `cairn web`, sauf autre réglage) |
 | `finance_sync` | importe les factures payées dans le livre des recettes, sans doublon |
 | `self_backup` | copie chiffrée de Cairn lui-même, relue, puis suppression des plus anciennes (voir RESTORE.md) |
+| `backup_check` | dernière sauvegarde de chaque serveur, lue en entier (voir BACKUPS.md) |
 | `restore_test` | sauvegarde de Cairn, restaurée à côté des vraies données, relue, puis effacée (voir RESTORE.md) |
 | `dues_reminder` | échéances à payer et clients en retard, écrits dans `reports_dir` ; rappel (`due`) à 7, 3, 1 et 0 jours, puis chaque semaine de retard |
 | `expiry` | dates de fin des domaines et des certificats (5.6), sur le dernier inventaire enregistré ; faite chaque jour à 07:30 par `cairn web`, sauf autre réglage |
@@ -614,6 +615,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   Le débit et le temps restant viennent de la copie elle-même ; un canal lent ne la ralentit pas.
 - **D159. FOSSBilling : une recette est une transaction** (31/12/2026) : une facture payée ne prouve pas une rentrée d'argent, car FOSSBilling paie aussi avec le solde du client, rempli plus tôt par un dépôt. Cairn inscrit donc les transactions traitées, dépôts compris.
   Écarté : compter les factures payées sans transaction. Marquées payées à la main ou payées avec le solde, elles se ressemblent, et le livre compterait deux fois le même argent. Le taux de change d'une facture n'est lu qu'une fois payée : avant, l'API annonce toujours 1.
+- **D160. Relire les sauvegardes en entier** (31/12/2026) : une tâche lit la dernière sauvegarde de chaque serveur jusqu'à sa somme de contrôle et écrit le résultat dans `backup_checks`. Il rejoint le champ `verified` que donne déjà PBS : la règle D12, les alertes et l'espace client suivent sans code de plus.
+  Une coupure n'est jamais prise pour une archive abîmée. Écartés : restaurer sur un serveur d'essai (il faut une place libre, et un panel qui obéit la nuit), et l'allumer d'office (certains stockages font payer ce qui est lu).
 
 Notes techniques sur les adaptateurs :
 
