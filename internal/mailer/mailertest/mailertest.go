@@ -5,6 +5,7 @@ package mailertest
 import (
 	"bufio"
 	"io"
+	"mime/quotedprintable"
 	"net"
 	"strings"
 	"sync"
@@ -12,7 +13,7 @@ import (
 
 type Server struct {
 	Addr string
-	Got  chan string // the messages, as they travel
+	Got  chan string // the messages: headers as they travel, text decoded
 
 	l      net.Listener
 	mu     sync.Mutex
@@ -46,6 +47,18 @@ func (s *Server) Refuse(on bool) {
 	s.refuse = on
 }
 
+func decoded(m string) string {
+	head, body, ok := strings.Cut(m, "\r\n\r\n")
+	if !ok || !strings.Contains(head, "quoted-printable") {
+		return m
+	}
+	text, err := io.ReadAll(quotedprintable.NewReader(strings.NewReader(body)))
+	if err != nil {
+		return m
+	}
+	return head + "\r\n\r\n" + string(text)
+}
+
 func (s *Server) serve(c net.Conn) {
 	defer c.Close()
 	rd := bufio.NewReader(c)
@@ -61,12 +74,12 @@ func (s *Server) serve(c net.Conn) {
 		if inData {
 			if line == ".\r\n" {
 				inData = false
-				s.Got <- data.String()
+				s.Got <- decoded(data.String())
 				data.Reset()
 				say("250 ok")
 				continue
 			}
-			data.WriteString(line)
+			data.WriteString(strings.TrimPrefix(line, ".")) // doubled by the sender
 			continue
 		}
 		words := strings.Fields(strings.ToUpper(line))

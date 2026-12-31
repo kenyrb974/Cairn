@@ -36,7 +36,7 @@ le jeton du bot ou le mot de passe SMTP.
 
 - **Discord** : Paramètres du salon › Intégrations › Webhooks, copie l'URL dans la variable. Les mentions (`@everyone`) sont toujours désactivées.
 - **Telegram** : crée un bot avec @BotFather, ajoute-le au groupe ; `chat_id` est l'identifiant du groupe ou du canal.
-- **E-mail** : port 465 en TLS direct, sinon STARTTLS obligatoire (seul un serveur SMTP sur la même machine peut s'en passer).
+- **E-mail** : port 465 en TLS direct, sinon STARTTLS obligatoire (seul un serveur SMTP sur la même machine peut s'en passer). Connexion par `PLAIN` ou `LOGIN` ; OAuth n'est pas géré.
 - **Webhook** : un `POST` JSON (`kind`, `title`, `lines`, `resolved`, `time`, `text`) vers l'adresse donnée.
 - `events` limite un canal à certains événements (tous par défaut, sauf `progress`). `repeat` rappelle un problème qui dure (6 h par défaut, `"0"` pour ne jamais rappeler).
 

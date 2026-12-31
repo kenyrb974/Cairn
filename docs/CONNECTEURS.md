@@ -38,7 +38,7 @@ Autour :
 | Service | Niveau | Précision |
 | --- | --- | --- |
 | Connexion externe (OpenID Connect) | Essayé | Keycloak. Microsoft et Google : jamais essayés |
-| E-mails (SMTP) | Essayé | sans TLS, sur la même machine |
+| E-mails (SMTP) | Essayé | Mailpit : STARTTLS, TLS direct, mot de passe. Vraies boîtes de réception : jamais essayé |
 | Discord, Telegram, webhook | Simulé | |
 | Assistant IA | Simulé | aucun vrai modèle |
 | Copie de bases | Essayé | MySQL 8, MariaDB 11, PostgreSQL 17 |
