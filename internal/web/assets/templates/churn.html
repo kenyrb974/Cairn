@@ -33,7 +33,7 @@
     <header class="card-head"><h2>Au bout de combien de temps</h2>{{if ge $d.Median 0}}<span class="muted small">La moitié s'arrête avant {{stay $d.Median}}</span>{{end}}</header>
     <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>Ancienneté</th><th class="num">Services</th><th class="num">Part</th><th></th></tr></thead>
+      <thead><tr><th>Ancienneté</th><th class="num">Services</th><th class="num">Part</th><th><span class="sr-only">Proportion</span></th></tr></thead>
       <tbody>{{range $d.Bands}}<tr><td class="nowrap">{{.Label}}</td><td class="num strong">{{num .Count}}</td><td class="num">{{.Pct}} %</td><td class="growth-bar">{{template "bar" (dict "Pct" .Pct "Tone" "accent")}}</td></tr>{{end}}</tbody>
     </table>
     </div>

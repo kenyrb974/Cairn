@@ -159,6 +159,7 @@ var automationsEN = map[string]string{
 	"Ce qu'elles ont fait":                                                                           "What they did",
 	"Seulement «":                                                                                    "Only “",
 	"Les 200 dernières lignes. Cairn les garde 90 jours.":                                            "The last 200 lines. Cairn keeps them for 90 days.",
+	"Proportion":                    "Share",
 	"Moment":                        "Time",
 	"Ce que Cairn a vu":             "What Cairn saw",
 	"Envoi":                         "Sending",
