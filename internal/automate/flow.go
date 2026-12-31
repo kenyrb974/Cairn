@@ -31,6 +31,7 @@ const (
 	DoWait      = "wait"
 	DoCheck     = "check" // goes on only if the trigger is still true
 	DoRestart   = store.ProposeRestart
+	DoBackup    = store.ProposeBackup // never deletes an older one
 	DoSuspend   = store.ProposeSuspend
 	DoUnsuspend = store.ProposeUnsuspend
 	DoJob       = store.ProposeJob // a long work of an extension
@@ -62,6 +63,7 @@ var StepKinds = []StepKind{
 	{ID: DoWait, Label: "Attendre"},
 	{ID: DoCheck, Label: "Continuer seulement si le problème est toujours là"},
 	{ID: DoRestart, Label: "Redémarrer le serveur", Perm: store.PermInfra, Auto: true},
+	{ID: DoBackup, Label: "Sauvegarder le serveur", Perm: store.PermInfra, Auto: true},
 	{ID: DoSuspend, Label: "Suspendre le service", Perm: store.PermCustomers},
 	{ID: DoUnsuspend, Label: "Réactiver le service", Perm: store.PermCustomers},
 	{ID: DoJob, Label: "Lancer un travail d'une extension", Auto: true},
@@ -134,7 +136,7 @@ func (t Trigger) Gives() string {
 // needs is the sort of object a step acts on.
 func (s Step) needs() string {
 	switch s.Do {
-	case DoRestart:
+	case DoRestart, DoBackup:
 		return "server"
 	case DoSuspend, DoUnsuspend:
 		return "service"
@@ -408,6 +410,10 @@ func (e *Engine) step(ctx context.Context, f *Flow, r *Rule, w world, recent []F
 		}
 		switch state {
 		case StepAsked, StepRunning:
+			if state != s.State { // approved: a pause no longer takes it back
+				s.State = state
+				return false, e.save(ctx, f)
+			}
 			if s.State == StepAsked && (r == nil || r.Mode != On) {
 				if err := e.Actions.Drop(ctx, s.Order, "Cairn"); err != nil {
 					return false, err
@@ -548,6 +554,9 @@ func limits(recent []Flow, r *Rule, s Step, now time.Time) (why string, tired bo
 				when = *x.End // an approval may come long after the question
 			}
 			age, same := now.Sub(when), x.Target == s.Target && (x.Do != DoJob || x.Do == s.Do && x.Args == s.Args)
+			if x.State != StepRunning && (x.Do == DoBackup) != (s.Do == DoBackup) {
+				same = false // "back up, then restart" is no loop
+			}
 			if x.State == StepAsked {
 				if same && x.Do == s.Do {
 					return "la même demande attend déjà un accord", false
