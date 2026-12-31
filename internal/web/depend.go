@@ -309,7 +309,7 @@ func (s *Server) noticeMachines(r *http.Request, inv *core.Inventory, refs []str
 	if inv == nil || !viewerOf(r).CanRead(store.PermInfra) {
 		return nil
 	}
-	ix := newIndex(inv)
+	ix := s.indexOf(inv)
 	var out []option
 	for _, ref := range refs {
 		if n, ok := ix.machine(ref); ok && len(out) < maxNoticeMachines && !slices.ContainsFunc(out, func(o option) bool { return o.Value == ref }) {

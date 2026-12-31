@@ -155,7 +155,7 @@ type Server struct {
 	external     external
 	busy         sync.Mutex // one action on the sources at a time
 	status       statusState
-	suggestIndex suggestIndex
+	indexes      indexCache
 	bg           sync.WaitGroup
 	hadAccounts  atomic.Bool
 	extUpdates   extUpdates
@@ -719,7 +719,7 @@ func (s *Server) loadInventory(ctx context.Context) (*core.Inventory, snapshotIn
 	if err != nil {
 		return nil, snapshotInfo{}, err
 	}
-	inv = s.withManual(inv) // an entry shows at once, without reading the sources again
+	inv = s.indexes.complete(inv, s) // an entry shows at once, without reading the sources again
 	age := s.Now().Sub(inv.CollectedAt)
 	return inv, snapshotInfo{
 		Present: true,

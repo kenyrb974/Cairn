@@ -102,6 +102,15 @@ func TestEveryPageRenders(t *testing.T) {
 		"/assistant":                       {"Expliquer une panne", "assistant est éteint"},
 		"/systeme/api":                     {"/api/v1/services", "cairn token create", "per_page"},
 	}
+	// All pages share one index of the inventory: none may change it.
+	ix, err := s.latestIndex(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared := func() string {
+		return fmt.Sprintf("%+v %+v %+v %+v %+v %+v", *ix.inv, *ix.drift, ix.customers, ix.services, ix.servers, ix.findings)
+	}
+	before := shared()
 	for path, want := range pages {
 		res, body := get(t, h, path)
 		if res.StatusCode != http.StatusOK {
@@ -115,6 +124,10 @@ func TestEveryPageRenders(t *testing.T) {
 		}
 		if strings.Contains(body, "<script") {
 			t.Errorf("%s: contains a script tag", path)
+		}
+		if after := shared(); after != before {
+			t.Errorf("%s: changes what the other pages read", path)
+			before = after
 		}
 	}
 }

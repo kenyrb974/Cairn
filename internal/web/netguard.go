@@ -144,7 +144,7 @@ func (k linker) index(ctx context.Context) (*index, map[string]bool, error) {
 	for _, n := range nodes {
 		closed[n.Node.String()] = !n.SeenAt.IsZero() && n.Report.Enforce
 	}
-	return newIndex(inv), closed, nil
+	return k.s.indexOf(inv), closed, nil
 }
 
 func tellLink(ix *index, closed map[string]bool, l store.NetLink) protocol.ServerLink {

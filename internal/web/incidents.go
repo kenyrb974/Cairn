@@ -322,7 +322,7 @@ func (s *Server) incidentImpact(r *http.Request, b *statusBoard, n status.Notice
 	if err != nil {
 		return nil, err
 	}
-	ix := newIndex(inv)
+	ix := s.indexOf(inv)
 	ix.who = viewerOf(r)
 	d := &incidentImpact{At: inv.CollectedAt}
 	d.Late = n.ClosedAt != nil && inv.CollectedAt.After(*n.ClosedAt)
