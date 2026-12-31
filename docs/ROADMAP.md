@@ -41,7 +41,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 8 | B3. Sauvegarde de Cairn | Archive chiffrée (base, clés, fichiers, extensions), page de la console, tâche de nuit, restauration en ligne de commande ([RESTORE.md](RESTORE.md)) | Une restauration complète testée | Testé |
 | 8 bis | Assistant IA | Explication d'une panne ou d'un journal, en lecture seule, texte masqué et relu avant l'envoi ([ASSISTANT.md](ASSISTANT.md)) | Rien ne part sans confirmation ; essai sur un vrai modèle | Testé (fournisseur simulé) |
 | 9 | F1. Supervision | Métriques Prometheus, iLO, IPMI et SNMP, consommation, historique, seuils ([PERFORMANCES.md](PERFORMANCES.md)) | Une machine suivie par Prometheus apparaît dans Performances | Testé |
-| 10 | F2. Adaptateurs | Autres panels, facturations, IPAM, sur de vraies réponses de test | Paymenter : clients, services, suspension et tickets, essayés sur un vrai Paymenter 1.6.3. Reste : autres panels, IPAM | En cours |
+| 10 | F2. Adaptateurs | Autres panels, facturations, IPAM, sur de vraies réponses de test | Paymenter : clients, services, suspension et tickets, essayés sur un vrai Paymenter 1.6.3. FOSSBilling : les mêmes et la comptabilité, essayés sur un vrai FOSSBilling 0.8.9. Reste : autres panels, IPAM | En cours |
 | 11 | F3. Continuité | RPO, RTO, tests de restauration | Pour Cairn lui-même (D114). Pour les serveurs des clients : âge maximal seulement, aucun essai de restauration | Testé |
 | 11 bis | F3. Haute disponibilité | Deux Cairn sur une base : relais, sessions partagées, réglages suivis | L'actif et la base principale tués : personne n'est déconnecté, relais en 2 minutes | Testé |
 | 11 ter | F3. Isolation de la base | Compte MongoDB qui ne change ni l'historique ni le livre, contrôle des droits au démarrage ([MONGODB.md](MONGODB.md)) | MongoDB refuse la modification ; sauvegarde, essai et restauration marchent | Testé |
@@ -56,7 +56,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 
 | Niveau | Travail | Dépend de |
 | --- | --- | --- |
-| **P0. Base stable** | Essai réel de chaque connecteur sur un système de test : WHMCS, Proxmox, PBS, Cloudflare, Google Drive. Fait : Pterodactyl, Pelican, Paymenter, et S3 sur un serveur Garage | Un accès de test par système |
+| **P0. Base stable** | Essai réel de chaque connecteur sur un système de test : WHMCS, Proxmox, PBS, Cloudflare, Google Drive. Fait : Pterodactyl, Pelican, Paymenter, FOSSBilling, et S3 sur un serveur Garage | Un accès de test par système |
 | P0 | Alertes, assistant IA, tickets Discord et pages d'extension de l'espace client essayés en vrai | Une clé ou un jeton de test |
 | P0 | Première version officielle, avec SBOM et binaires signés | Les lignes au-dessus |
 | **P1. Supervision** | Mesures de Proxmox VE et des serveurs de Pterodactyl et Pelican : fait, à essayer sur un vrai Proxmox | Un accès de test |
@@ -130,5 +130,5 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 - Le compte MongoDB réduit de l'espace client peut lire les documents de tous les clients (`portal_index`, sans donnée interne), même si une page n'en charge qu'un : MongoDB n'a pas de droit par document.
 - Les secrets de double authentification des comptes sont chiffrés avec `cairn.key` : sans cette clé, seuls les codes de secours ou `cairn user 2fa-off` rouvrent un compte.
 - L'import WHMCS relit la liste des factures payées à chaque passage, et le détail des seules nouvelles ; une suspension relit toutes les sources.
-- Les réponses de test sont écrites à la main. Sur de vrais systèmes, seuls Pterodactyl, Pelican, ClientXCMS, Paymenter, S3 (Garage), OpenID Connect (Keycloak) et l'envoi d'e-mails sans TLS ont été essayés.
+- Les réponses de test sont écrites à la main. Sur de vrais systèmes, seuls Pterodactyl, Pelican, ClientXCMS, Paymenter, FOSSBilling, S3 (Garage), OpenID Connect (Keycloak) et l'envoi d'e-mails sans TLS ont été essayés.
 - Expirations : jamais essayé ici sur un vrai registre ; pas de date automatique pour les extensions sans RDAP ; Cairn doit joindre Internet sans proxy.

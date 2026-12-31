@@ -121,7 +121,7 @@ func (s *Server) billingLinks() []extLink {
 	}
 	var out []extLink
 	for _, src := range s.Settings.State().Sources {
-		if !slices.Contains([]string{"clientxcms", "whmcs", "paymenter"}, src.Type) || src.Paused || src.Err != nil || !strings.HasPrefix(src.URL, "https://") {
+		if !slices.Contains([]string{"clientxcms", "whmcs", "paymenter", "fossbilling"}, src.Type) || src.Paused || src.Err != nil || !strings.HasPrefix(src.URL, "https://") {
 			continue
 		}
 		info, _ := sourceInfoOf(src.Type)

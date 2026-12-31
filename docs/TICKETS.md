@@ -1,6 +1,6 @@
 # Tickets de support
 
-La page **Tickets** (`/support/tickets`) réunit les demandes ouvertes dans ClientXCMS, dans Paymenter et sur Discord. Chaque ticket montre
+La page **Tickets** (`/support/tickets`) réunit les demandes ouvertes dans ClientXCMS, dans Paymenter, dans FOSSBilling et sur Discord. Chaque ticket montre
 la conversation et, quand le client est connu, ses services. Cairn lit seulement : pour répondre, un bouton ouvre le ticket
 dans son système d'origine. Chacun est facultatif.
 
@@ -53,6 +53,15 @@ Ajoute à la clé d'API les droits View Tickets et View Ticket Messages. View Us
 - L'API ne dit pas de quel service parle un ticket : Cairn montre tous ceux du client.
 - Le contenu des pièces jointes n'est pas lu.
 
+## FOSSBilling
+
+Donne au groupe du compte qui porte la clé le droit de voir le support (`support.view`).
+
+- Sont lus : les tickets ouverts et en attente (500 au plus de chaque) et les 50 derniers fermés, avec les 100 derniers messages.
+- « En attente » (`on_hold`) veut dire que l'équipe a répondu en dernier. Le service vient de la commande choisie par le client.
+- Les notes internes et le contenu des pièces jointes ne sont pas lus.
+- Le bouton « Répondre » suppose l'adresse d'administration par défaut, `/admin`.
+
 ## Discord
 
 Cairn ne dépend pas du bot qui ouvre les tickets. Il lit avec son propre bot :
@@ -80,7 +89,7 @@ ne sait pas qui demande : le lien ne vaut alors que pour ce ticket. Les liens so
 
 ## Montrer ses tickets à un client
 
-Désactivé au départ. Dans **Réglages > Espace client**, remplis « Page où tes clients écrivent un ticket » : pour Paymenter, c'est sa page `/tickets` ; pour ClientXCMS, c'est
+Désactivé au départ. Dans **Réglages > Espace client**, remplis « Page où tes clients écrivent un ticket » : pour Paymenter, c'est sa page `/tickets` ; pour FOSSBilling, sa page `/support` ; pour ClientXCMS, c'est
 `https://ton-site/client/support`. L'espace client gagne alors la page « Mes tickets ».
 
 - Elle montre le titre, l'état, le service et la date de chaque ticket, avec un lien pour lire et répondre dans ClientXCMS. Une réponse de

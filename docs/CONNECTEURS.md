@@ -13,6 +13,7 @@ Tous lisent ; seules les colonnes « Agit » et « Mesure » changent.
 | ClientXCMS (`clientxcms`) | clients, services, factures | suspend, réactive | — | Essayé | Tickets : simulé |
 | WHMCS (`whmcs`) | clients, services, factures | suspend, réactive | — | Simulé | |
 | Paymenter (`paymenter`) | clients, services, tickets | suspend, réactive, avec l'action directe sur le panel | — | Essayé | 1.6.3. Pas de factures : [pourquoi](FINANCE.md#paymenter) |
+| FOSSBilling (`fossbilling`) | clients, services, factures, tickets | suspend, réactive, avec l'action directe sur le panel | — | Essayé | 0.8.9. Ce qui compte comme recette : [FINANCE.md](FINANCE.md#fossbilling) |
 | Pterodactyl (`pterodactyl`) | serveurs, nodes, ports, sauvegardes | suspend, redémarre, transfère, sauvegarde | oui, avec une clé client | Essayé | Panel 1.15.3, Wings 1.13.6 |
 | Pelican (`pelican`) | comme Pterodactyl | comme Pterodactyl | comme Pterodactyl | Essayé | Panel 1.0.1, Wings 1.0.0. L'espace client et l'import depuis un autre hébergeur : simulés |
 | Proxmox VE (`proxmox`) | hôtes, VM, conteneurs, disques | redémarre un VPS relié | oui | Simulé | |
@@ -52,6 +53,7 @@ Donne à chaque clé le strict nécessaire : la lecture suffit tant que Cairn n'
 | Pterodactyl / Pelican | clé Application en lecture sur servers, nodes, allocations, users | écriture sur servers, aussi pour cloner un serveur |
 | WHMCS | rôle API limité à `GetClients`, `GetClientsProducts`, restreint par IP | `ModuleSuspend`, `ModuleUnsuspend` |
 | Paymenter | clé d'API administrateur avec `View Users`, `View Services`, `View Products` ; `View Tickets`, `View Ticket Messages` pour les tickets | `Update Services`, et l'écriture sur servers pour la clé du panel |
+| FOSSBilling | clé d'API d'un compte d'équipe à part, dont le groupe a `client.view`, `order.view` ; `invoice.view` et `invoice.manage_transactions` pour la comptabilité ; `support.view` pour les tickets. `manage_transactions` permet aussi d'écrire : FOSSBilling n'a pas de droit pour seulement lire les transactions | `order.manage`, et l'écriture sur servers pour la clé du panel |
 | Cloudflare | `Zone Read`, `DNS Read` et `Cloudflare Tunnel Read` ; `account` est facultatif, le compte se déduit des zones | `DNS Edit`, facultatif, pour changer les domaines d'un serveur transféré |
 | OVHcloud (domaines) | trois clés avec `GET` sur `/domain/zone` et `/domain/zone/*` ; type `ovh`, clé d'application dans `identifier_env`, secret dans `token_env`, clé client dans `client_token_env` | `PUT` sur `/domain/zone/*/record/*` et `POST` sur `/domain/zone/*/refresh`, facultatifs, pour changer les domaines d'un serveur transféré |
 | PowerDNS | la clé de l'API (type `powerdns`) ; elle peut tout, à garder sur un réseau privé ou derrière un proxy en https | la même clé, pour les domaines d'un serveur transféré |

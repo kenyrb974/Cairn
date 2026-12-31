@@ -265,6 +265,7 @@ var systemNames = map[string]string{
 	"clientxcms":          "ClientXCMS",
 	"whmcs":               "WHMCS",
 	"paymenter":           "Paymenter",
+	"fossbilling":         "FOSSBilling",
 	"pterodactyl":         "Pterodactyl",
 	"pelican":             "Pelican",
 	"proxmox":             "Proxmox VE",
