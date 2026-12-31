@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ type requestRow struct {
 	tenant.Request
 	Client string
 	Target string // the server surely linked to their service, or ""
+	Silent bool   // there is one, whose system did not answer the last reading
 }
 
 func (s *Server) canAnswer() bool {
@@ -45,6 +47,7 @@ func (s *Server) requestRow(inv *core.Inventory, q tenant.Request) requestRow {
 			row.Target = l.Server.String()
 		}
 	}
+	row.Silent = row.Target == "" && slices.ContainsFunc(inv.Known().Links, func(l core.Link) bool { return l.Safe() && l.Service.String() == q.Service })
 	return row
 }
 

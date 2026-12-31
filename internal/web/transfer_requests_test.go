@@ -44,6 +44,15 @@ func TestCustomerRequests(t *testing.T) {
 		t.Error("no request, yet shown")
 	}
 	ask("one")
+	// The link of a service is not lost because its panel is silent.
+	kept := &core.Inventory{Kept: &core.Kept{Links: []core.Link{{Service: core.SourceRef{System: "clientxcms", Instance: "main", ID: "1"}, Server: to.Ref, Method: core.LinkExternalID}}}}
+	q := tenant.Request{Service: "clientxcms:main:1"}
+	if row := s.requestRow(kept, q); !row.Silent || row.Target != "" {
+		t.Errorf("silent panel: %+v", row)
+	}
+	if row := s.requestRow(&core.Inventory{}, q); row.Silent {
+		t.Error("no link, yet called silent")
+	}
 	if _, body := ops.get(transfersPath); !strings.Contains(body, "?demande=one") {
 		t.Error("the request is not shown")
 	}
@@ -112,7 +121,8 @@ func TestCustomerRequests(t *testing.T) {
 		if o.HostKey != "SHA256:good" {
 			return nil, "", &transfer.HostKeyError{Shown: "SHA256:good", Expected: o.HostKey}
 		}
-		return open(o)
+		src, name, err := open(o)
+		return struct{ core.Source }{src}, name, err // files, and no settings
 	}
 	for id, given := range map[string]string{"sftp": "", "sftp-bad": "SHA256:bad", "sftp-good": "SHA256:good"} {
 		q := tenant.Request{ID: id, Customer: "clientxcms:main:" + id, Service: "clientxcms:main:1", Name: "mc", From: "SFTP · files.example.net"}
@@ -127,7 +137,8 @@ func TestCustomerRequests(t *testing.T) {
 		if strings.Contains(show, `name="host_key"`) != (given == "") || !strings.Contains(show, `value="srv/mc"`) || strings.Contains(show, "k3y") || strings.Contains(show, "pr1v") {
 			t.Errorf("%s: the page of a request by SFTP", id)
 		}
-		f := url.Values{"demande": {id}, "folder": {"srv/mc"}, "host_key": {"SHA256:good"}, "target": {to.Ref.String()}, "confirm": {to.Ref.ID}}
+		f := url.Values{"demande": {id}, "folder": {"srv/mc"}, "host_key": {"SHA256:good"}, "target": {to.Ref.String()}, "confirm": {to.Ref.ID},
+			"variables": {"1"}, "schedules": {"1"}, "databases": {"1"}} // ticked by default
 		if given == "" {
 			f.Del("host_key")
 			res, body := ops.post(importPath+"?demande="+id, importPath, f)
@@ -148,6 +159,9 @@ func TestCustomerRequests(t *testing.T) {
 		}
 		page = res.Header.Get("Location")
 		wait(page)
+		if x, _ := st.Transfers(ctx, 1); x[0].State != store.TransferReady {
+			t.Errorf("%s: %+v", id, x[0])
+		}
 		ops.post(page, page+"/garder", url.Values{})
 	}
 	s.Outside = open
