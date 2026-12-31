@@ -587,7 +587,7 @@ PortalForm: func(ctx context.Context, c *sdk.Cairn, p protocol.PortalFormParams)
 ```
 
 - **Le stockage** y marche, mais ne montre que les clés de ce client : 50 clés de 64 octets, 16 Kio par valeur. `Portal` les relit pour dessiner la page.
-  Ton programme principal voit la même valeur sous `protocol.CustomerKey(ref, "choix")` ; s'il la change, la page est refaite en quelques secondes.
+  Ton programme principal voit la même valeur sous `protocol.CustomerKey(ref, "choix")` ; s'il la change, la page est refaite en quelques secondes. Passe toujours par cette fonction, sans écrire la clé à la main : le « / » d'une référence y est codé.
   L'extension a alors 50 Mio en tout, au lieu de 10.
 - **Pour prévenir ton programme principal**, mets `portal.form` dans `events` : il reçoit `customer`, `form` et `path`, puis lit le stockage. Lui seul peut
   prévenir l'équipe ou lancer un travail sans demander. Pour un redémarrage, le formulaire peut [le proposer lui-même](#pour-un-client). Vérifie ce qu'il lit : un client l'a écrit.

@@ -409,6 +409,10 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request, v *visit) {
 		s.after(w, r, v, "", msg{}, store.ErrNotFound)
 		return
 	}
+	if !sameSpace(r, v) {
+		s.showMembers(w, r, http.StatusConflict, v, errSpace)
+		return
+	}
 	if v.view == nil {
 		s.showMembers(w, r, http.StatusConflict, v, errors.New("Vos services ne sont pas lisibles en ce moment : réessayez plus tard"))
 		return
@@ -689,13 +693,23 @@ func (s *Server) externalUnlink(w http.ResponseWriter, r *http.Request, v *visit
 	err := s.audited(r, v.acc.ID, "client.identity", "client:"+v.acc.ID, "retrait "+p.ID, func(ctx context.Context) error {
 		return s.Store.RemoveClientIdentity(ctx, v.acc.ID, p.Key())
 	})
-	if err == nil { // the one asking stays, the others opened this way end
+	if err == nil && v.sess.provider == p.Key() {
+		if v.acc.PasswordHash == "" { // nothing else vouches for this session
+			s.forget(r, v.sess.id)
+			http.Redirect(w, r, "/connexion", http.StatusSeeOther)
+			return
+		}
+		// The one asking stays, the others opened this way end.
 		s.keep(r, v.sess.id, func(x *session) { x.provider = "" })
 	}
 	s.after(w, r, v, "/compte", m("Connexion externe retirée. Les autres sessions ouvertes par elle sont fermées."), err)
 }
 
 func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request, v *visit) {
+	if !sameSpace(r, v) {
+		s.showAccount(w, r, http.StatusConflict, v, errSpace)
+		return
+	}
 	days, _ := strconv.Atoi(r.PostFormValue("days"))
 	secret, t, err := tenant.NewToken(v.access, r.PostFormValue("name"), r.PostForm["section"], days, s.Now())
 	if err == nil {
@@ -721,6 +735,15 @@ func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request, v *visit) {
 		return
 	}
 	s.redirect(w, r, v, "/compte", &flash{Tone: "ok", Text: m("Jeton créé. Copiez-le maintenant : il ne sera plus affiché."), Secret: secret})
+}
+
+var errSpace = errors.New("Vous avez changé d'espace dans un autre onglet. Vérifiez celui-ci, puis recommencez.")
+
+// sameSpace: a form that opens a door names the space it was shown for, which
+// another tab may have changed since.
+func sameSpace(r *http.Request, v *visit) bool {
+	id := r.PostFormValue("espace")
+	return id == v.access.ID || id == "" && len(v.accesses) == 1
 }
 
 func (s *Server) tokenRevoke(w http.ResponseWriter, r *http.Request, v *visit) {

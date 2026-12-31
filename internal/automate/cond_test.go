@@ -2,6 +2,7 @@ package automate
 
 import (
 	"context"
+	"github.com/kenyrb974/cairn/internal/store"
 	"testing"
 	"time"
 
@@ -63,5 +64,18 @@ func TestConditionsRefused(t *testing.T) {
 		if err := r.Check(); !ok || err != nil {
 			t.Errorf("model %s: %v", m.ID, err)
 		}
+	}
+}
+
+// Who may not read the services must not read the name of the one a rule acts
+// on.
+func TestPermsCountTheTargetsOfSteps(t *testing.T) {
+	r := Rule{Trigger: "node_down"}
+	if got := r.Perms(); len(got) != 1 {
+		t.Fatalf("%v", got)
+	}
+	r.Else = []Step{{Do: DoSuspend, Target: "clientxcms:main:1"}}
+	if got := r.Perms(); len(got) != 2 || got[1] != store.PermCustomers {
+		t.Errorf("%v", got)
 	}
 }

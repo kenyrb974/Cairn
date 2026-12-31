@@ -544,6 +544,7 @@ type page struct {
 
 	// filled by render
 	Brand, Support, Version, CSRF, Path string
+	Space                               string // the access open, see sameSpace
 	Account                             tenant.Account
 	Owner                               bool
 	Menu                                []menuItem
@@ -564,6 +565,7 @@ type flash struct {
 func (s *Server) render(w http.ResponseWriter, r *http.Request, code int, name string, v *visit, p page) {
 	p.Brand, p.Support, p.Version, p.CSRF, p.Path = s.brand(v.set), v.set.Support, s.Version, v.sess.csrf, r.URL.Path
 	p.Account, p.Owner, p.Spaces, p.View, p.look = v.acc, v.access.Owner, v.spaces, v.view, s.look(r, v.set)
+	p.Space = v.access.ID
 	p.Menu = append(v.menu(), s.extensionMenu(r.Context(), v, s.langOf(r))...)
 	p.Links = v.set.Links
 	if s.owesFactor(v) {

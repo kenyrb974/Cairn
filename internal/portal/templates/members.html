@@ -13,6 +13,7 @@
   {{template "problem" .Error}}
   <form class="form" method="post" action="/collaborateurs">
     <input type="hidden" name="csrf" value="{{$csrf}}">
+    <input type="hidden" name="espace" value="{{$.Space}}">
     <div class="form-grid">
       <label class="field"><span class="field-label">{{t "Adresse e-mail"}}</span><input type="email" name="email" value="{{.Email}}" required></label>
       <label class="field"><span class="field-label">{{t "Durée de l'accès en jours, 0 pour ne pas la limiter"}}</span><input type="number" name="days" value="0" min="0" max="3650"></label>

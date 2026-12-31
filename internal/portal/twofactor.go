@@ -306,6 +306,13 @@ func (s *Server) factorEnable(w http.ResponseWriter, r *http.Request, v *visit) 
 // restamp keeps this session open through a change that ends the others.
 func (s *Server) restamp(r *http.Request, v *visit) {
 	s.keep(r, v.sess.id, func(x *session) { x.stamp = v.acc.Stamp() })
+	// Taking the change back must not open them again.
+	ctx, cancel := detached(r)
+	defer cancel()
+	current := tenant.Hash(v.sess.id)
+	if err := s.sessions.close(ctx, v.acc.ID, func(x tenant.Session) bool { return x.Hash != current }); err != nil {
+		s.Logf("portal: session: %v", err)
+	}
 	s.dropOtherDevices(r, v)
 	s.keepPasskey(r, v)
 }
