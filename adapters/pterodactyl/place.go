@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"path"
 	"slices"
@@ -293,7 +295,7 @@ func (p *place) DeleteSnapshot(ctx context.Context, id string) error {
 
 func (p *place) RestoreSnapshot(ctx context.Context, id string) error {
 	if err := p.slow.Post(ctx, p.url("/backups/"+url.PathEscape(id)+"/restore"), map[string]any{"truncate": true}, nil); err != nil {
-		return err
+		return p.whyNoRestore(ctx, id, err)
 	}
 	for {
 		if err := p.pause(ctx); err != nil {
@@ -307,6 +309,30 @@ func (p *place) RestoreSnapshot(ctx context.Context, id string) error {
 			return p.restored(ctx)
 		}
 	}
+}
+
+// whyNoRestore: the Wings of Pelican downloads no backup from a private
+// address its configuration does not allow, and the panel only says "500".
+func (p *place) whyNoRestore(ctx context.Context, id string, err error) error {
+	var se *httpx.StatusError
+	if p.a.system != "pelican" || !errors.As(err, &se) || se.Code != http.StatusInternalServerError {
+		return err
+	}
+	link, lerr := p.SnapshotURL(ctx, id)
+	if lerr != nil {
+		return err
+	}
+	u, lerr := url.Parse(link)
+	if lerr != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	ips, _ := net.DefaultResolver.LookupNetIP(ctx, "ip", u.Hostname())
+	if !slices.ContainsFunc(ips, func(ip netip.Addr) bool { ip = ip.Unmap(); return ip.IsPrivate() || ip.IsLoopback() }) {
+		return err
+	}
+	return fmt.Errorf("si les sauvegardes sont sur un stockage S3 à une adresse privée, Pelican refuse de les restaurer : ajoute %s à system.backups.restore_host_allowlist dans la configuration de Wings, relance Wings, puis recommence (%w)", u.Hostname(), err)
 }
 
 // restored reads in the activity of the server how the last restore ended:

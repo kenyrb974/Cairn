@@ -65,8 +65,8 @@ Options par type :
   garde l'une ou l'autre.
 - `pbs` : `datastore` pour n'en lire qu'un. Jeton au format `utilisateur@royaume!jeton:secret`.
 - `pterodactyl-backups` : la clé client d'un administrateur liste tous les serveurs
-  (`?type=admin-all`) ; avec un compte ordinaire, seuls ses serveurs sont lus. Pour Pelican,
-  ce comportement n'a pas encore été vérifié sur une vraie instance. Le panel refuse de donner les
+  (`?type=admin-all`) ; avec un compte ordinaire, seuls ses serveurs sont lus. Pelican
+  fait de même (essayé avec la 1.0.1). Le panel refuse de donner les
   sauvegardes d'un serveur suspendu, en installation ou en maintenance : Cairn le signale, lit les
   autres, et ne compte pas ce serveur en retard (`D11`) tant qu'il ne peut pas le savoir.
 - `s3` : `bucket` (obligatoire), `prefix`, `region` (défaut `us-east-1` ; R2 : `auto`),
