@@ -187,13 +187,23 @@ func Build(c *Config, d Deps) ([]Task, error) {
 		if err != nil {
 			return nil, err
 		}
+		// Cairn's own backup reads its database, not the sources: like the one
+		// started by hand, it holds nobody up.
+		own := name == NameSelfBackup || name == NameRestoreTest
+		var limit time.Duration
+		if own {
+			limit = ownBackupLimit
+		}
 		out = append(out, Task{Name: name, Schedule: sch, Run: runs[name],
 			AtOnce: name == NameInventory, NoCatchUp: name == NameOverdue, Quiet: name == NameInventory && c.QuietInventory,
-			Apart: name == NameExpiry, Long: name == NameBackupCheck})
+			Apart: name == NameExpiry || own, Limit: limit, Long: name == NameBackupCheck})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
 }
+
+// ownBackupLimit is how long a backup of Cairn, or its trial, may take.
+const ownBackupLimit = 2 * time.Hour
 
 type builder struct {
 	d   Deps

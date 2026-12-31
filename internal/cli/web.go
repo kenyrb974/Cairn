@@ -250,6 +250,13 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 				srv.Alerts.Takeover(ctx, turn.after, turn.host)
 			}
 			reportInterrupted(st, srv.Alerts, logf)
+			loops.Go(func() { // those that were too recent to tell
+				select {
+				case <-ctx.Done():
+				case <-time.After(action.StillGoing):
+					reportInterrupted(st, srv.Alerts, logf)
+				}
+			})
 			if ps, ok := st.(interface{ PublishPortal(context.Context) error }); ok { // an update may change what the portal reads
 				if err := ps.PublishPortal(ctx); err != nil && ctx.Err() == nil {
 					logf("espace client : données non préparées, nouvel essai à la prochaine lecture de l'inventaire : %v", err)

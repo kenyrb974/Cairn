@@ -152,6 +152,15 @@ func extensionContract(t *testing.T, s extensionStore) {
 	if l, err := s.Proposals(ctx, "org.a.x", 10); err != nil || len(l) != 2 || l[0].ID != "p2" || l[0].Now(now) != store.ProposalOpen || l[0].Now(now.Add(2*time.Hour)) != store.ProposalExpired {
 		t.Errorf("of one extension: %+v, %v", l, err)
 	}
+	if err := s.DecideProposal(ctx, "p2", store.ProposalRunning, "keny", now); err != nil {
+		t.Error(err)
+	}
+	for _, state := range []string{store.ProposalRunning, store.ProposalRefused} {
+		if err := s.DecideProposal(ctx, "p2", state, "bob", now); !errors.Is(err, store.ErrConflict) {
+			t.Errorf("answered twice (%s): %v", state, err)
+		}
+	}
+
 	if l, err := s.Proposals(ctx, "", 1); err != nil || len(l) != 1 || l[0].ID != "p2" {
 		t.Errorf("newest: %+v, %v", l, err)
 	}

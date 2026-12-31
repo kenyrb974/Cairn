@@ -275,6 +275,13 @@ func (p *Plan) Apply(ctx context.Context, step func(string)) (*Result, error) {
 		}
 		return nil, fmt.Errorf("rien n'a été remplacé : %w", err)
 	}
+	// Since the plan was shown, somebody may have started a Cairn. One started
+	// from here on sees the mark.
+	if on, _, err := pl.DB.Running(ctx); err != nil {
+		return fail(err)
+	} else if on {
+		return fail(errors.New("un Cairn vient d'être démarré sur cette base : arrête-le, puis recommence"))
+	}
 	step("chargement de la base, à côté de l'actuelle")
 	if err := pl.DB.DropStaged(ctx); err != nil {
 		return fail(err)

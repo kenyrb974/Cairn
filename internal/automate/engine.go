@@ -20,7 +20,7 @@ import (
 const (
 	maxEvents   = 5000 // waiting; the oldest go first
 	maxPerHour  = 12   // messages of one rule
-	maxTries    = 5    // of one message, a pass apart
+	maxTries    = 5    // of one message, see tryAfter
 	maxLate     = time.Hour
 	maxLines    = 12 // in a message; channels cut long ones
 	maxRunLines = 50 // in the history
@@ -306,12 +306,13 @@ func (e *Engine) onState(ctx context.Context, r *Rule, t Trigger, at world) erro
 			case !allowed: // looked at again at the next pass
 			case !r.holds(at, f.ref, f.name, many):
 				if len(r.Else) > 0 && w.Told.IsZero() && held >= lasting {
-					w.Told = now // the branch is chosen once
+					w.Told, w.Else = now, true // the branch is chosen once
 					other = append(other, noticed{f.ref, line})
 				}
 			case w.Told.IsZero() && held >= lasting:
 				w.Told = now
 				fresh = append(fresh, noticed{f.ref, line})
+			case w.Else: // its steps are done, no message was sent
 			case !w.Told.IsZero() && r.Repeat > 0 && now.Sub(w.Told) >= time.Duration(r.Repeat)*time.Hour:
 				w.Told = now
 				still = append(still, line)
@@ -323,8 +324,10 @@ func (e *Engine) onState(ctx context.Context, r *Rule, t Trigger, at world) erro
 				w.Clear = f.at
 			}
 			if allowed && f.at.Sub(w.Clear) >= lasting {
-				over = append(over, f.name+" : "+f.value)
-				w.Since, w.Clear, w.Told = time.Time{}, time.Time{}, time.Time{}
+				if !w.Else {
+					over = append(over, f.name+" : "+f.value)
+				}
+				w.Since, w.Clear, w.Told, w.Else = time.Time{}, time.Time{}, time.Time{}, false
 			}
 		}
 		next[f.ref] = w
@@ -456,6 +459,9 @@ func (r *Run) Message() Message {
 	return m
 }
 
+// tryAfter spaces the tries of one message, within maxLate.
+var tryAfter = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute}
+
 // deliver sends the queued messages. A channel that fails is tried again
 // at the next passes, without the channels that already have the message.
 func (e *Engine) deliver(ctx context.Context) {
@@ -466,13 +472,18 @@ func (e *Engine) deliver(ctx context.Context) {
 			keep = append(keep, run)
 			continue
 		}
-		late := e.Now().Sub(run.At) > maxLate
+		if e.Now().Before(run.NextTry) {
+			keep = append(keep, run)
+			continue
+		}
+		late, tried := e.Now().Sub(run.At) > maxLate, false
 		var left []string
 		for _, ch := range run.Left {
 			if late || broken[ch] || ctx.Err() != nil {
 				left = append(left, ch)
 				continue
 			}
+			tried = true
 			if err := e.Send(ctx, ch, run.Message()); err != nil {
 				e.Logf("automatisation « %s » : message non envoyé sur %s : %v", run.RuleName, ch, err)
 				broken[ch] = true
@@ -481,8 +492,13 @@ func (e *Engine) deliver(ctx context.Context) {
 			}
 			run.SentTo = append(run.SentTo, ch)
 		}
-		if ctx.Err() == nil {
+		if !tried && !late { // only channels that just failed for another message
+			keep = append(keep, run)
+			continue
+		}
+		if ctx.Err() == nil && tried {
 			run.Tries++
+			run.NextTry = e.Now().Add(tryAfter[min(run.Tries, len(tryAfter))-1])
 		}
 		run.Left = left
 		switch {

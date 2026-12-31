@@ -106,3 +106,19 @@ func TestTokenFormat(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+// An error on the namespaces is not "there are none": their backups would vanish.
+func TestNamespacesUnreadable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/namespace") {
+			w.WriteHeader(http.StatusNotImplemented)
+			return
+		}
+		w.Write([]byte(`{"data":[]}`))
+	}))
+	defer srv.Close()
+	a, _ := New(Options{Name: "pbs", URL: srv.URL, Token: "cairn@pbs!ro:s3cret", Datastore: "main"})
+	if p, err := a.Collect(context.Background()); err == nil {
+		t.Fatalf("taken as a server without namespaces: %+v", p)
+	}
+}

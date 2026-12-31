@@ -68,6 +68,12 @@ func TestSetRecord(t *testing.T) {
 		t.Errorf("done without an answer: %v", err)
 	}
 	cut = false
+	code = http.StatusBadGateway // the record is as before
+	se = nil
+	if err := set(old, now); err == nil || errors.As(err, &se) {
+		t.Errorf("an error that proves nothing, taken as a refusal: %v", err)
+	}
+	code = 0
 	rec = map[string]any{"type": "A", "name": "play.example.com", "content": "203.0.113.1", "proxied": true}
 	if err := set(core.DNSValue{Target: "203.0.113.1"}, core.DNSValue{Target: "203.0.113.2"}); err != nil || rec["content"] != "203.0.113.2" || rec["proxied"] != true {
 		t.Errorf("%v %+v", err, rec)

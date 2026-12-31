@@ -91,7 +91,11 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 	}
 	p := &core.Partial{}
 	for _, store := range stores {
-		for _, ns := range a.namespaces(ctx, store) {
+		names, err := a.namespaces(ctx, store)
+		if err != nil {
+			return nil, err
+		}
+		for _, ns := range names {
 			if err := a.snapshots(ctx, p, store, ns); err != nil {
 				return nil, err
 			}
@@ -102,20 +106,35 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 
 // namespaces lists the namespaces of a datastore. Servers older than PBS
 // 2.2 have none: the root namespace is then the only one.
-func (a *Adapter) namespaces(ctx context.Context, store string) []string {
+func (a *Adapter) namespaces(ctx context.Context, store string) ([]string, error) {
 	var resp struct {
 		Data []struct {
 			NS string `json:"ns"`
 		} `json:"data"`
 	}
-	if err := a.http.GetJSON(ctx, a.base+"/admin/datastore/"+url.PathEscape(store)+"/namespace", &resp); err != nil || len(resp.Data) == 0 {
-		return []string{""}
+	if err := a.http.GetJSON(ctx, a.base+"/admin/datastore/"+url.PathEscape(store)+"/namespace", &resp); err != nil {
+		var se *httpx.StatusError
+		if errors.As(err, &se) && (se.Code == 404 || se.Code == 400) {
+			return []string{""}, nil
+		}
+		if errors.As(err, &se) && se.Code == 403 {
+			return nil, forbidden(store)
+		}
+		// The backups of the other namespaces must not vanish unnoticed.
+		return nil, fmt.Errorf("datastore %s: namespaces: %w", store, err)
+	}
+	if len(resp.Data) == 0 {
+		return []string{""}, nil
 	}
 	out := make([]string, 0, len(resp.Data))
 	for _, n := range resp.Data {
 		out = append(out, n.NS)
 	}
-	return out
+	return out, nil
+}
+
+func forbidden(store string) error {
+	return fmt.Errorf("datastore %s: HTTP 403, the token needs DatastoreAudit on /datastore/%s", store, store)
 }
 
 func (a *Adapter) snapshots(ctx context.Context, p *core.Partial, store, ns string) error {
@@ -129,7 +148,7 @@ func (a *Adapter) snapshots(ctx context.Context, p *core.Partial, store, ns stri
 	if err := a.http.GetJSON(ctx, u, &resp); err != nil {
 		var se *httpx.StatusError
 		if errors.As(err, &se) && se.Code == 403 {
-			return fmt.Errorf("datastore %s: HTTP 403, the token needs DatastoreAudit on /datastore/%s", store, store)
+			return forbidden(store)
 		}
 		return fmt.Errorf("datastore %s: %w", store, err)
 	}

@@ -85,12 +85,14 @@ func (a *Adapter) SetRecord(ctx context.Context, zone, record string, from, to c
 		now, err = answer.value()
 	}
 	var refused *httpx.StatusError
-	if err != nil && !errors.As(err, &refused) { // no answer: it may have been done
-		if _, v, rerr := read(); rerr == nil {
-			now, err = v, nil
-			if v == from {
-				err = errors.New("cloudflare: the record did not change")
-			}
+	if err != nil && (!errors.As(err, &refused) || refused.Code >= 500) { // no answer: it may have been done
+		_, v, rerr := read()
+		if rerr != nil {
+			return fmt.Errorf("cloudflare: nobody knows if the record changed: %v", err) // not wrapped: this is no refusal
+		}
+		now, err = v, nil
+		if v == from {
+			err = errors.New("cloudflare: the record did not change")
 		}
 	}
 	if err == nil && now != to {

@@ -77,7 +77,7 @@ func (s *Store) SaveJob(_ context.Context, n store.Job) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	j, err := s.job(n.ID)
-	if err != nil || j.State != store.JobRunning {
+	if err != nil || j.State != store.JobRunning || n.StartedAt != nil && j.StartedAt != nil && !n.StartedAt.Equal(*j.StartedAt) {
 		return "", store.ErrConflict
 	}
 	j.Steps, j.State, j.EndedAt, j.Cuts, j.Error = slices.Clone(n.Steps), n.State, n.EndedAt, n.Cuts, n.Error

@@ -288,3 +288,33 @@ func TestTasksSendAlerts(t *testing.T) {
 		t.Fatalf("circuit breaker: %q %q", out.titles, out.lines)
 	}
 }
+
+// What takes hours without touching the sources must not stop the others.
+func TestLoopGoesOnDuringALongTask(t *testing.T) {
+	clk := &fakeClock{now: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	end, begun, reads := make(chan struct{}), make(chan struct{}, 10), 0
+	long := func(ctx context.Context) (string, error) {
+		begun <- struct{}{}
+		<-end
+		return "", nil
+	}
+	s := &Scheduler{Store: memory.New(), Now: clk.Now, After: clk.After, Tasks: []Task{
+		{Name: "long", Schedule: every{time.Hour}, Long: true, Run: long},
+		{Name: "read", Schedule: every{15 * time.Minute}, Run: func(context.Context) (string, error) {
+			if reads++; reads == 5 {
+				<-begun
+			}
+			if reads == 20 {
+				close(end)
+				cancel()
+			}
+			return "", nil
+		}},
+	}}
+	s.Loop(ctx)
+	if reads != 20 || len(begun) != 0 {
+		t.Fatalf("%d readings, %d more long runs", reads, len(begun))
+	}
+}

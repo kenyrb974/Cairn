@@ -264,7 +264,16 @@ func (m *Monitor) report(ctx context.Context, current map[string]*problem, kinds
 	m.mu.Lock()
 	m.load(ctx)
 	changed := false
-	type batch struct{ fresh, still, gone []string }
+	// undo puts back what was noted of a message nobody got: the next pass
+	// says it again.
+	type part struct {
+		lines []string
+		undo  []func()
+	}
+	type batch struct{ fresh, still, gone part }
+	add := func(p *part, line string, undo func()) {
+		p.lines, p.undo = append(p.lines, line), append(p.undo, undo)
+	}
 	out := map[Kind]*batch{}
 	for _, k := range kinds {
 		out[k] = &batch{}
@@ -276,11 +285,16 @@ func (m *Monitor) report(ctx context.Context, current map[string]*problem, kinds
 			changed = true
 			p.since, p.sent = now, now
 			m.active[key] = p
-			out[p.kind].fresh = append(out[p.kind].fresh, p.text)
+			add(&out[p.kind].fresh, p.text, func() {
+				if m.active[key] == p {
+					delete(m.active, key)
+				}
+			})
 		case m.Repeat > 0 && now.Sub(old.sent) >= m.Repeat:
 			changed = true
+			before := old.sent
 			old.sent, old.text = now, p.text
-			out[p.kind].still = append(out[p.kind].still, p.text+" (depuis "+humanSince(now.Sub(old.since))+")")
+			add(&out[p.kind].still, p.text+" (depuis "+humanSince(now.Sub(old.since))+")", func() { old.sent = before })
 		}
 	}
 	for key, p := range m.active {
@@ -293,25 +307,30 @@ func (m *Monitor) report(ctx context.Context, current map[string]*problem, kinds
 			delete(m.active, key)
 		}
 		if over && tell {
-			out[p.kind].gone = append(out[p.kind].gone, p.text)
+			add(&out[p.kind].gone, p.text, func() {
+				if m.active[key] == nil {
+					m.active[key] = p
+				}
+			})
 		}
 	}
 	m.mu.Unlock()
 
 	for _, kind := range kinds {
-		b := out[kind]
-		sort.Strings(b.fresh)
-		sort.Strings(b.still)
-		sort.Strings(b.gone)
-		t := titles[kind]
-		if n := len(b.fresh); n > 0 {
-			m.send(ctx, Event{Kind: kind, Title: t.pick(n, 0), Lines: b.fresh, Time: now})
-		}
-		if n := len(b.still); n > 0 {
-			m.send(ctx, Event{Kind: kind, Title: t.pick(n, 1), Lines: b.still, Time: now})
-		}
-		if n := len(b.gone); n > 0 {
-			m.send(ctx, Event{Kind: kind, Title: t.pick(n, 2), Lines: b.gone, Resolved: true, Time: now})
+		for which, p := range []part{out[kind].fresh, out[kind].still, out[kind].gone} {
+			n := len(p.lines)
+			if n == 0 {
+				continue
+			}
+			sort.Strings(p.lines)
+			if m.send(ctx, Event{Kind: kind, Title: titles[kind].pick(n, which), Lines: p.lines, Resolved: which == 2, Time: now}) || !m.wanted(kind) {
+				continue
+			}
+			m.mu.Lock()
+			for _, undo := range p.undo {
+				undo()
+			}
+			m.mu.Unlock()
 		}
 	}
 	if changed { // after sending: a stop in between repeats a message, it does not lose one
@@ -553,6 +572,11 @@ func (m *Monitor) Listening(k Kind) bool {
 // send delivers to every channel that wants the kind. A channel that
 // fails is logged and does not stop the others. It returns whether at
 // least one took the message.
+// wanted tells whether a channel takes these messages.
+func (m *Monitor) wanted(kind Kind) bool {
+	return slices.ContainsFunc(m.channels(), func(n Notifier) bool { return n.Wants(kind) })
+}
+
 func (m *Monitor) send(ctx context.Context, e Event) (sent bool) {
 	e.App = m.app()
 	for _, n := range m.channels() {

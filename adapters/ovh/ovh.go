@@ -104,7 +104,7 @@ func (s *signer) RoundTrip(req *http.Request) (*http.Response, error) {
 	return next.RoundTrip(out)
 }
 
-// setClock reads their time once: a signature too old is refused.
+// setClock reads their time, unless it is known: a signature too old is refused.
 func (a *Adapter) setClock(ctx context.Context) error {
 	a.sign.mu.Lock()
 	known := a.sign.known
@@ -137,6 +137,10 @@ func (a *Adapter) recordURL(zone string, id int64) string {
 }
 
 func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
+	// Read again each time: the clock of this machine may have been corrected.
+	a.sign.mu.Lock()
+	a.sign.known = false
+	a.sign.mu.Unlock()
 	if err := a.setClock(ctx); err != nil {
 		return nil, err
 	}

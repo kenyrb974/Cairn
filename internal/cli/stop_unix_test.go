@@ -47,7 +47,7 @@ func TestSIGTERMStopsCleanly(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "cairn.json")
 	os.WriteFile(cfg, []byte(`{"sources":[],"store":{"type":"mongo","uri_env":"M","database":"cairn"}}`), 0o600)
 	st := closeStore{memory.New(), make(chan struct{})}
-	st.AppendAudit(context.Background(), store.AuditEvent{Time: time.Now(), Actor: "keny", Action: "suspend", Target: "whmcs:w:7", Step: store.StepIntent, OpID: "x"})
+	st.AppendAudit(context.Background(), store.AuditEvent{Time: time.Now().Add(-time.Hour), Actor: "keny", Action: "suspend", Target: "whmcs:w:7", Step: store.StepIntent, OpID: "x"})
 	log := &syncBuffer{}
 	done := make(chan error, 1)
 	go func() {

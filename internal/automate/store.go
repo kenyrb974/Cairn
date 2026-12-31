@@ -40,6 +40,7 @@ type Run struct {
 	SentTo   []string  `json:"sent_to,omitempty" bson:"sent_to,omitempty"`
 	Left     []string  `json:"left,omitempty" bson:"left,omitempty"` // channels that did not take it
 	Tries    int       `json:"tries,omitempty" bson:"tries,omitempty"`
+	NextTry  time.Time `json:"next_try,omitzero" bson:"next_try,omitempty"`
 }
 
 // Watch is what a rule knows of one object.
@@ -49,6 +50,7 @@ type Watch struct {
 	Clear time.Time `json:"clear,omitzero" bson:"clear,omitempty"` // false again since, after a message
 	Last  time.Time `json:"last" bson:"last"`                      // last reading used
 	Told  time.Time `json:"told,omitzero" bson:"told,omitempty"`   // last message; zero: none
+	Else  bool      `json:"else,omitempty" bson:"else,omitempty"`  // Told is when the "else" steps began
 }
 
 // Memory is what a rule knows, kept across restarts.

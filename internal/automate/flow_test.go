@@ -334,3 +334,17 @@ func TestStepsRefused(t *testing.T) {
 		}
 	}
 }
+
+// The other steps were taken: no message announced the problem, so none
+// says that it lasts, nor that it is over.
+func TestElseIsNotAnnounced(t *testing.T) {
+	b := newBench(t)
+	b.rule(Rule{Trigger: "machine_memory", Threshold: 90, Repeat: 1, Resolved: true, Conds: []Cond{{"hours", "22:00-07:00"}}, Else: []Step{{Do: DoMessage, Text: "rien d'urgent"}}})
+	b.ram(0, 95)
+	b.got = nil
+	b.ram(2*time.Hour, 95)
+	for range 5 {
+		b.ram(5*time.Minute, 10)
+	}
+	b.want()
+}

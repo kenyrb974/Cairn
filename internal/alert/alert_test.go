@@ -263,3 +263,26 @@ func TestProgressIsAsked(t *testing.T) {
 		t.Error("not sent to a channel that wants it")
 	}
 }
+
+// A message no channel took is said again at the next pass.
+func TestLostMessageIsSentAgain(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	ch := &recorder{name: "all", fail: errors.New("429")}
+	m := &Monitor{Notifiers: []Notifier{ch}, Now: func() time.Time { return now }}
+	pass := func(i *core.Inventory, fail error) string {
+		ch.fail = fail
+		m.Inventory(context.Background(), i)
+		now = now.Add(15 * time.Minute)
+		return strings.Join(titlesOf(ch.take()), ",")
+	}
+	down, up := inv(false, "eu"), inv(false)
+	for i, c := range []struct {
+		inv  *core.Inventory
+		fail error
+		want string
+	}{{down, ch.fail, "source injoignable"}, {down, nil, "source injoignable"}, {down, nil, ""}, {up, ch.fail, "source rétablie"}, {up, nil, "source rétablie"}, {up, nil, ""}} {
+		if got := pass(c.inv, c.fail); got != c.want {
+			t.Errorf("pass %d: %q, want %q", i, got, c.want)
+		}
+	}
+}

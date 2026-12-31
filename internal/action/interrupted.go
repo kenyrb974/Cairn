@@ -12,9 +12,14 @@ import (
 // interruptedWindow is how far back CloseInterrupted looks.
 const interruptedWindow = 30 * 24 * time.Hour
 
+// StillGoing is how long an action may last: one that began since may be under
+// way in another Cairn or on the command line.
+const StillGoing = 10 * time.Minute
+
 // CloseInterrupted finds the actions whose intent was written but not
 // their result (power cut, kill -9), and writes in the audit log that
-// their outcome is unknown. Call it when Cairn starts. It changes nothing
+// their outcome is unknown. Call it when Cairn starts, and once more after
+// StillGoing: the most recent are left for then. It changes nothing
 // on the sources and returns the actions to check by hand, oldest first.
 func CloseInterrupted(ctx context.Context, st store.Store, now time.Time) ([]store.AuditEvent, error) {
 	events, err := st.ListAudit(ctx, store.AuditFilter{Since: now.Add(-interruptedWindow)})
@@ -31,7 +36,7 @@ func CloseInterrupted(ctx context.Context, st store.Store, now time.Time) ([]sto
 	var open []store.AuditEvent
 	for _, e := range events {
 		// An overdue run only groups suspensions, which have their own entries.
-		if e.Step == store.StepIntent && !ended[key(e)] && e.Action != "overdue.run" {
+		if e.Step == store.StepIntent && !ended[key(e)] && e.Action != "overdue.run" && now.Sub(e.Time) >= StillGoing {
 			open = append(open, e)
 		}
 	}

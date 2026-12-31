@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,14 +74,23 @@ func (b *BackupAdapter) Collect(ctx context.Context) (*core.Partial, error) {
 	p := &core.Partial{}
 	doneShared := map[string]bool{}
 	found := false
+	silent := map[string]string{} // storage that cannot be read -> as shown
 	for _, s := range resp.Data {
 		if b.storage != "" && s.Storage != b.storage {
 			continue
 		}
-		if !hasContent(s.Content, "backup") || s.Status != "available" {
+		if !hasContent(s.Content, "backup") {
 			continue
 		}
 		shared := isTrue(s.Shared)
+		if s.Status != "available" {
+			if shared {
+				silent[s.Storage] = s.Storage
+			} else {
+				silent[s.Node+"/"+s.Storage] = s.Storage + " (" + s.Node + ")"
+			}
+			continue
+		}
 		if shared && doneShared[s.Storage] {
 			continue
 		}
@@ -120,6 +131,11 @@ func (b *BackupAdapter) Collect(ctx context.Context) (*core.Partial, error) {
 				bk.Hint = core.GuessHint(name, b.link)
 			}
 			p.Backups = append(p.Backups, bk)
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(silent)) {
+		if !doneShared[key] { // another node reads it
+			p.Warnings = append(p.Warnings, fmt.Sprintf("stockage %s injoignable : ses sauvegardes ne sont pas comptées", silent[key]))
 		}
 	}
 	if !found && b.storage != "" {

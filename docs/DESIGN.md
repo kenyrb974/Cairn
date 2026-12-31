@@ -623,6 +623,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   Écarté : remettre ces données dans les listes avec une marque, car chaque règle aurait dû penser à les écarter.
 - **D162. Le livre reste en euros, la facturation est relue avant de suspendre** (31/12/2026) : une facture dans une autre monnaie n'est ni convertie, ni inscrite, l'import la compte à part : un taux deviné fausserait un livre qu'on ne peut plus modifier.
   La suspension automatique relit le service juste avant d'agir et laisse celui qui n'est plus en retard : l'inventaire peut avoir plusieurs heures.
+- **D163. Les travaux longs à côté des autres** (31/12/2026) : la relecture des sauvegardes, les dates d'expiration et la sauvegarde de Cairn ne touchent à rien chez un client. Elles tournent à côté des autres tâches,
+  qui gardent leur horaire, et la sauvegarde planifiée ne bloque plus les actions, comme celle lancée à la main (D48). Un message d'alerte qu'aucun canal n'a pris repart au passage suivant.
 
 Notes techniques sur les adaptateurs :
 

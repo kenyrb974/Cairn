@@ -30,9 +30,10 @@ type fake struct {
 	noPut    bool
 	noFresh  bool
 	unsigned int
+	offset   time.Duration
 }
 
-func (f *fake) clock() time.Time { return time.Now().Add(2 * time.Hour) }
+func (f *fake) clock() time.Time { return time.Now().Add(2*time.Hour + f.offset) }
 
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
@@ -128,6 +129,11 @@ func TestCollect(t *testing.T) {
 		if names[id] != want {
 			t.Errorf("%s: %q", id, names[id])
 		}
+	}
+
+	f.offset = -2 * time.Hour // the clock of this machine is corrected
+	if _, err := a.Collect(t.Context()); err != nil {
+		t.Errorf("after a clock change: %v", err)
 	}
 
 	f.busy = 1000

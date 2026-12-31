@@ -41,6 +41,7 @@ le jeton du bot ou le mot de passe SMTP.
 - `events` limite un canal à certains événements (tous par défaut, sauf `progress`). `repeat` rappelle un problème qui dure (6 h par défaut, `"0"` pour ne jamais rappeler).
 
 Une anomalie ou une panne n'est envoyée qu'une fois, puis rappelée selon `repeat`, et un message signale son retour à la normale.
+Un message qu'aucun canal n'a pris repart à la lecture suivante, tant que le problème dure.
 La surveillance suit chaque actualisation de l'inventaire : `cairn web` la fait seul toutes les 15 minutes, au rythme choisi dans la console.
 Un canal en échec est noté dans la sortie de `cairn web` et n'empêche pas les autres.
 

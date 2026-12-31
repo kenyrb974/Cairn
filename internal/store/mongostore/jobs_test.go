@@ -57,6 +57,11 @@ func TestJobs(t *testing.T) {
 	if by, err := s.SaveJob(ctx, j); err != nil || by != "" {
 		t.Errorf("save: %q %v", by, err)
 	}
+	other, earlier := j, j.StartedAt.Add(-time.Minute)
+	other.StartedAt, other.State = &earlier, store.JobQueued
+	if _, err := s.SaveJob(ctx, other); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("written by a Cairn that lost it: %v", err)
+	}
 	if err := s.CancelJob(ctx, "j0", "bob", now); err != nil {
 		t.Errorf("cancel running: %v", err)
 	}
