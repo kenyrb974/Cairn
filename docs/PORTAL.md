@@ -131,6 +131,35 @@ Désactivé au départ : coche « Laisser les clients redémarrer leurs serveurs
 - Un collaborateur déjà invité ne reçoit pas ce droit : le titulaire le lui donne avec « Modifier », dans « Mes collaborateurs ».
 - Une demande que la console n'a pas prise en dix minutes est abandonnée. Interrompue en route, elle n'est jamais refaite toute seule.
 
+## VPS Proxmox
+
+Un service peut être relié à une VM ou à un conteneur Proxmox. Un administrateur le choisit dans la fiche du service, **Choisir le serveur ou
+le VPS à la main** (ou dans `mapping.json`) : Cairn ne devine jamais ce lien, car une erreur montrerait la machine d'un autre. Les modèles et
+les VM qui portent un node de panel ne sont pas proposés, et une machine ne sert qu'un service. Attention : la liste contient aussi tes autres VM internes.
+
+Le client voit alors :
+
+- si son VPS est en marche ou arrêté, et les adresses publiques données par la facturation ;
+- son processeur, sa mémoire et son réseau, et le disque d'un conteneur (Proxmox ne connaît pas le disque utilisé d'une VM) ;
+- la date, la taille et l'état de ses sauvegardes Proxmox ou PBS, sans leur nom ;
+- le bouton de redémarrage, si tu l'as permis plus haut et si le jeton de Cairn en a le droit.
+
+Le nom de la machine, son numéro et son hôte ne lui sont jamais montrés. Le redémarrage demande au système du VPS de s'arrêter, puis le relance ;
+un VPS arrêté est démarré. Cairn ne coupe jamais le courant d'un VPS qui n'obéit pas.
+
+Le rôle `PVEAuditor` ne permet pas de redémarrer. Donne ce droit au jeton de Cairn, machine par machine :
+
+```sh
+pveum role add CairnRedemarrage -privs VM.PowerMgmt
+pveum acl modify /vms/310 -token 'cairn@pve!cairn' -role CairnRedemarrage
+pveum acl modify /vms/310 -token 'cairn@pve!cairn' -role PVEAuditor
+```
+
+Un droit posé sur `/vms/310` remplace celui hérité de `/` : c'est pourquoi `PVEAuditor` est redonné. Avec la séparation des privilèges, le compte
+`cairn@pve` doit avoir les mêmes droits que son jeton. Sans `VM.PowerMgmt`, le bouton n'apparaît pas.
+
+Essayé avec un faux Proxmox seulement.
+
 ## Sauvegardes en libre-service
 
 Trois cases dans Réglages › Espace client, décochées au départ : laisser les clients **sauvegarder** leurs serveurs, **télécharger** leurs
@@ -532,4 +561,4 @@ Erreur : `{"error": {"code", "message"}}`, avec 400, 401, 403, 404, 405, 409, 42
 - Les e-mails sont en texte simple, en français ou en anglais, sans modèle à personnaliser.
 - Un seul `cairn portal` par adresse publique : une connexion externe en cours et les messages d'une page à l'autre restent en mémoire.
 - La connexion externe des clients et celle de l'équipe (INSTALL.md) se règlent à part, même chez un seul fournisseur.
-- Les VPS (machines virtuelles) apparaissent comme services, sans leurs adresses ni leurs sauvegardes.
+- Un VPS : le client ne peut ni créer, ni télécharger, ni restaurer ses sauvegardes, et Cairn ne le suspend pas ([plus haut](#vps-proxmox)).

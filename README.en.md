@@ -107,7 +107,7 @@ go run ./cmd/cairn unsuspend -service clientxcms:main:1234
 go run ./cmd/cairn audit -since 24h
 ```
 
-Supported sources: Pterodactyl, Pelican, ClientXCMS, WHMCS (public HTTP API), Cloudflare, OVHcloud and PowerDNS (read-only, except the domains of a server that moved) and Proxmox VE (read-only).
+Supported sources: Pterodactyl, Pelican, ClientXCMS, WHMCS (public HTTP API), Cloudflare, OVHcloud and PowerDNS (read-only, except the domains of a server that moved) and Proxmox VE (read-only, except the restart of a customer's VPS).
 Minimum key rights:
 
 | System | Read (inventory, stats, drift) | Also for suspend / unsuspend |
@@ -120,7 +120,7 @@ Minimum key rights:
 | PowerDNS | the API key (type `powerdns`); it can do everything, keep it on a private network or behind an https proxy | the same key, for the domains of a server that moved |
 | Loki | None when it runs on the same machine; otherwise the password of the reverse proxy, read access. See [docs/LOGS.md](docs/LOGS.md) (in French) | — (read-only) |
 | Prometheus | None when it runs on the same machine; otherwise the password of the reverse proxy, read access. See [docs/PERFORMANCES.md](docs/PERFORMANCES.md) (in French) | — (read-only) |
-| Proxmox VE | API token with privilege separation, `PVEAuditor` role on `/`; variable in the form `user@realm!tokenid=secret` | — (no action in v1) |
+| Proxmox VE | API token with privilege separation, `PVEAuditor` role on `/`; variable in the form `user@realm!tokenid=secret` | `VM.PowerMgmt` on the VPS to restart |
 | MongoDB | — | dedicated user, `readWrite` role on the `cairn` database only; narrower with [docs/MONGODB.md](docs/MONGODB.md) |
 
 Proxmox often uses a self-signed certificate: copy `/etc/pve/pve-root-ca.pem` from the server and set it in `ca_file`. TLS verification is never disabled.

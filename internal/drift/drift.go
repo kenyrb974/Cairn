@@ -96,6 +96,9 @@ func Analyze(inv *core.Inventory) *Report {
 	}
 	linkedSvc := map[string]core.Link{}
 	linkedSrv := map[string]core.Link{}
+	for _, l := range inv.VMLinks {
+		linkedSvc[l.Service.String()] = l
+	}
 	for _, l := range inv.Links {
 		linkedSvc[l.Service.String()] = l
 		linkedSrv[l.Server.String()] = l

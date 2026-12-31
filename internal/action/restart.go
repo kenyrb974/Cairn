@@ -38,6 +38,9 @@ func NewRestart(ctx context.Context, inv *core.Inventory, serverRef string, reso
 			ref = &inv.Servers[i].Ref
 		}
 	}
+	if v, ok := inv.VPS(serverRef); ok { // never the other VMs: they are the hoster's
+		ref = &v.Ref
+	}
 	if ref == nil {
 		return nil, fmt.Errorf("%w: %s", ErrNoServer, serverRef)
 	}

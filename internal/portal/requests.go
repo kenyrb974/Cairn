@@ -91,7 +91,7 @@ func (s *Server) showRequests(w http.ResponseWriter, r *http.Request, code int, 
 		d.List = append(d.List, requestRow{x, requestLabels[st], st == tenant.RequestWaiting})
 	}
 	for _, sv := range v.list() {
-		if sv.Server != nil {
+		if sv.Server != nil && sv.Server.Machine == "" {
 			d.Form.Services = append(d.Form.Services, sv)
 		}
 	}
@@ -169,7 +169,7 @@ func (v *visit) asks(service string) (tenant.Service, bool) {
 		return tenant.Service{}, false
 	}
 	sv, ok := v.view.Service(service)
-	return sv, ok && sv.Server != nil
+	return sv, ok && sv.Server != nil && sv.Server.Machine == ""
 }
 
 // newRequest: page ends the line of the audit log.
@@ -199,7 +199,7 @@ func (s *Server) newRequest(r *http.Request, v *visit, page string) error {
 	if v.view != nil {
 		sv, _ = v.view.Service(r.PostFormValue("service"))
 	}
-	if sv.Server == nil {
+	if sv.Server == nil || sv.Server.Machine != "" {
 		return errors.New("Choisissez un de vos services")
 	}
 	if r.PostFormValue("agree") == "" {

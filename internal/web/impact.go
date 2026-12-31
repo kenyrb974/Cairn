@@ -40,6 +40,7 @@ type impactData struct {
 	Under     []depend
 	Watch     []metrics.Warning
 	Measured  bool
+	Restart   bool // it is a VPS, that this account may restart
 	Incidents []noticeRow
 	Hosts     []hostRow // names that lead to it, or to a server on it
 	HostTotal int

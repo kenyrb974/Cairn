@@ -246,6 +246,8 @@ func (s *Server) machineData(r *http.Request, ix *index, n core.Node) impactData
 	d.Watch = warningsOf(watch, metrics.Sample{Ref: n.Ref})
 	if d.VM != nil || ix.kinds[n.Ref.Instance] == core.KindHypervisor {
 		d.Measured = s.measured(r, n.Ref)
+		vm, isVPS := ix.inv.VPS(n.Ref.String())
+		d.Restart = isVPS && vm.Restart && viewerOf(r).CanWrite(store.PermInfra)
 	}
 	return d
 }

@@ -183,7 +183,11 @@ func (ix *index) typedOn(n core.Node, under []core.Node) []impactRow {
 		out = append(out, row)
 	}
 	for _, sv := range ix.inv.Services {
-		if node, ok := hit[sv.HostRef]; ok && (sv.Status == core.StatusActive || sv.Status == core.StatusPending) {
+		node, ok := hit[sv.HostRef]
+		if v := ix.vps(sv.Ref); v != nil {
+			node, ok = hit[v.Ref.String()]
+		}
+		if ok && (sv.Status == core.StatusActive || sv.Status == core.StatusPending) {
 			add(node, firstNonEmpty(node.Name, node.FQDN), &sv, ix.customerOf(sv))
 		}
 	}
@@ -570,19 +574,39 @@ func (s *Server) machineSave(w http.ResponseWriter, r *http.Request) {
 
 // --- link between a service of a billing system and a server ----------------------
 
-// linkOptions lists the servers a service may be linked to by hand, for
-// administrators. nil: the page offers nothing.
+// linkOptions lists the servers, then the VMs, a service may be linked to by
+// hand, for administrators. One typed in the console names its server in its
+// own form: only the VMs are left. nil: the page offers nothing.
 func (s *Server) linkOptions(ix *index, sv core.Service) []option {
-	if s.Settings == nil || sv.Ref.Manual() || ix.who == nil || !ix.who.CanWrite(store.PermSettings) {
+	if s.Settings == nil || ix.who == nil || !ix.who.CanWrite(store.PermSettings) {
 		return nil
 	}
 	current := s.Settings.State().Links[sv.Ref.String()]
 	out := []option{{Label: "Laisser Cairn trouver"}}
 	found := current == ""
-	for _, srv := range ix.freeServers(firstNonEmpty(current, ix.linkSvc[sv.Ref.String()].Server.String())) {
-		o := option{Value: srv.Ref.String(), Label: firstNonEmpty(srv.Name, srv.Ref.ID) + " · " + srv.Ref.Instance + " n° " + srv.Ref.ID, Selected: srv.Ref.String() == current}
+	add := func(ref core.SourceRef, label string) {
+		o := option{Value: ref.String(), Label: label + " · " + ref.Instance + " n° " + ref.ID, Selected: ref.String() == current}
 		found = found || o.Selected
 		out = append(out, o)
+	}
+	if sv.Ref.Manual() {
+		out[0].Label = "Aucun VPS"
+	} else {
+		for _, srv := range ix.freeServers(firstNonEmpty(current, ix.linkSvc[sv.Ref.String()].Server.String())) {
+			add(srv.Ref, firstNonEmpty(srv.Name, srv.Ref.ID))
+		}
+	}
+	taken := map[core.SourceRef]bool{}
+	for _, l := range ix.inv.VMLinks {
+		taken[l.Server] = l.Service != sv.Ref
+	}
+	vms := slices.DeleteFunc(core.RentableVMs(ix.inv), func(v core.VM) bool { return taken[v.Ref] })
+	slices.SortStableFunc(vms, func(a, b core.VM) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	for _, v := range vms {
+		add(v.Ref, "VPS · "+firstNonEmpty(v.Name, v.Ref.ID))
+	}
+	if sv.Ref.Manual() && len(vms) == 0 && found {
+		return nil
 	}
 	return keepCurrent(out, current, found)
 }
@@ -593,7 +617,7 @@ func (s *Server) serviceLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sv, ok := ix.services[r.PathValue("ref")]
-	if !ok || sv.Ref.Manual() {
+	if !ok {
 		s.notFound(w, r)
 		return
 	}

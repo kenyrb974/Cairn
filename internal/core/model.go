@@ -206,6 +206,8 @@ type VM struct {
 	NodeName string    `json:"node"`
 	Status   string    `json:"status"` // running, stopped, paused...
 	Template bool      `json:"template,omitempty"`
+	// Restart: the key Cairn holds may restart it.
+	Restart bool `json:"restart,omitempty"`
 }
 
 type Zone struct {
@@ -291,6 +293,8 @@ type Inventory struct {
 	// See Partial.UnreadBackups.
 	UnreadBackups []BackupHint `json:"unread_backups,omitempty"`
 	Links         []Link       `json:"links"`
+	// VMLinks are the services that are a whole VM (see LinkVMs).
+	VMLinks []Link `json:"vm_links,omitempty"`
 	// Typed in the console (see addresses.go).
 	Ranges   []IPRange       `json:"ranges,omitempty"`
 	Reserved []IPReservation `json:"reserved,omitempty"`

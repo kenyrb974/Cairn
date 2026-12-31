@@ -153,6 +153,7 @@ type serviceRow struct {
 	Server     *core.Server
 	Machine    *core.Node // it runs on it directly, without a panel server
 	MachineURL string
+	VPS        *core.VM // the service is this whole VM
 	Link       *core.Link
 	Issues     int
 	Worst      drift.Severity
@@ -170,9 +171,24 @@ func (ix *index) serviceRow(s core.Service) serviceRow {
 	if n, ok := ix.nodes[s.HostRef]; ok {
 		row.Machine, row.MachineURL = &n, ix.link(store.PermInfra, "/infra/nodes/"+refURL(n.Ref))
 	}
+	if v := ix.vps(s.Ref); v != nil {
+		row.VPS, row.Machine, row.MachineURL = v, &core.Node{Ref: v.Ref, Name: v.Name}, ix.link(store.PermInfra, "/infra/nodes/"+refURL(v.Ref))
+	}
 	fs := ix.findings[s.Ref.String()]
 	row.Issues, row.Worst = len(fs), worst(fs)
 	return row
+}
+
+// vps is the VM a service is, nil for the others.
+func (ix *index) vps(service core.SourceRef) *core.VM {
+	for _, l := range ix.inv.VMLinks {
+		if l.Service == service {
+			if v, ok := ix.inv.VPS(l.Server.String()); ok {
+				return &v
+			}
+		}
+	}
+	return nil
 }
 
 type serverRow struct {

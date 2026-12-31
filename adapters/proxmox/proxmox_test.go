@@ -16,7 +16,7 @@ import (
 func TestCollectContract(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		file := map[string]string{"/api2/json/cluster/resources": "cluster_resources.json", "/api2/json/nodes/pve1/status": "node_status.json",
-			"/api2/json/nodes/pve1/disks/list": "node_disks.json"}[r.URL.Path]
+			"/api2/json/nodes/pve1/disks/list": "node_disks.json", "/api2/json/access/permissions": "permissions.json"}[r.URL.Path]
 		if r.Method != http.MethodGet || file == "" { // nothing is asked to pve2, which is offline
 			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
 		}

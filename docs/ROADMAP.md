@@ -99,6 +99,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 - Fait : espace client installable sur iPhone et Android, avec notifications (D109). Chiffrement vérifié avec l'exemple de la RFC 8291, pages et affichage d'une notification essayés dans Chromium avec un faux service d'envoi ; jamais essayé sur un vrai téléphone, ni avec les services d'Apple, Google, Mozilla et Microsoft.
 - Fait : l'application installée se rouvre avec Face ID, l'empreinte ou le code du téléphone (D124). Essayé dans Chromium avec un téléphone simulé et une vraie vérification WebAuthn ; jamais essayé sur un vrai téléphone.
 - Fait : joueurs connectés, comptés par Cairn sur les serveurs de jeux et montrés au client si l'hébergeur le veut (D107). Essayé avec un vrai Counter-Strike 1.6, Minestom (Minecraft Java) et Dragonfly (Bedrock, deux joueurs connectés). Réponse d'un vrai FXServer (FiveM) lue pendant son démarrage, faute de clé de licence. Autres jeux Steam : tests automatiques seulement.
+- Fait : VPS Proxmox dans l'espace client, reliés à la main : état, mesures, dates des sauvegardes et redémarrage (D145). Essayé avec un faux Proxmox seulement.
 - Fait : conditions pour céder un service, et vérifications montrées à l'équipe avant de l'appliquer.
 - Fait avec les lots C et D : jetons révocables par extension, stockage isolé, événements (identifiant, date, source, version), contrat v1.
 

@@ -21,7 +21,7 @@
   </section>
 
   <section class="card">
-    <header class="card-head"><h2>Serveur lié</h2>{{template "link" $s.Link}}</header>
+    <header class="card-head"><h2>{{if $s.VPS}}VPS lié{{else}}Serveur lié{{end}}</h2>{{if $s.VPS}}<span class="badge badge-ok">{{icon "link"}}{{linkLabel "mapping"}}</span>{{else}}{{template "link" $s.Link}}{{end}}</header>
     {{with $s.Server}}
     <dl class="facts">
       <div><dt>Nom</dt><dd>{{if $s.ServerURL}}<a href="{{$s.ServerURL}}">{{or .Name .Ref.ID}}</a>{{else}}{{or .Name .Ref.ID}}{{end}}</dd></div>
@@ -30,21 +30,23 @@
       <div><dt>IP</dt><dd class="mono">{{ips .IPs}}</dd></div>
     </dl>
     {{else}}
-    {{if $s.Machine}}<dl class="facts"><div><dt>Machine</dt><dd>{{if $s.MachineURL}}<a href="{{$s.MachineURL}}">{{print (or $s.Machine.Name $s.Machine.FQDN)}}</a>{{else}}{{print (or $s.Machine.Name $s.Machine.FQDN)}}{{end}}</dd></div></dl>
+    {{if $s.Machine}}<dl class="facts">{{with $s.VPS}}<div><dt>État</dt><dd>{{if eq .Status "running"}}<span class="badge badge-ok">En marche</span>{{else}}<span class="badge badge-muted">{{vmStatus .Status}}</span>{{end}}</dd></div><div><dt>Hôte</dt><dd>{{print .NodeName}}</dd></div>{{end}}<div><dt>Machine</dt><dd>{{if $s.MachineURL}}<a href="{{$s.MachineURL}}">{{print (or $s.Machine.Name $s.Machine.FQDN)}}</a>{{else}}{{print (or $s.Machine.Name $s.Machine.FQDN)}}{{end}}</dd></div></dl>
     {{else}}<div class="empty"><p>Aucun serveur relié à ce service.</p></div>{{end}}
     {{end}}
     {{if $d.Servers}}
-    <details><summary class="small muted">Choisir le serveur à la main</summary>
+    <details><summary class="small muted">{{if $s.Ref.Manual}}Choisir son VPS{{else}}Choisir le serveur ou le VPS à la main{{end}}</summary>
     <form class="form" method="post" action="/facturation/services/{{refURL $s.Ref}}/lien">
       <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}">
-      <label class="field"><span class="field-label">Serveur de ce service</span><select name="server">{{template "options" $d.Servers}}</select></label>
-      <p class="hint">{{icon "alert"}}<span>Vérifie bien : suspendre ce service suspendra ce serveur.</span></p>
+      <label class="field"><span class="field-label">Serveur ou VPS de ce service</span><select name="server">{{template "options" $d.Servers}}</select></label>
+      <p class="hint">{{icon "alert"}}<span>Vérifie bien : suspendre ce service suspendra ce serveur de panel, et le client d'un VPS verra ses mesures et pourra le redémarrer si tu le permets.</span></p>
       <div class="toolbar"><button class="btn btn-ghost" type="submit">{{icon "link"}}Enregistrer le lien</button></div>
     </form></details>
     {{end}}
     {{if $s.Ref.Manual}}
     {{if $.Viewer.CanWrite "customers"}}<div class="toolbar"><a class="btn" href="/facturation/services/{{refURL $s.Ref}}/modifier">{{icon "pencil"}}Modifier</a></div>{{end}}
     <p class="hint">{{icon "shield"}}Service saisi à la main : Cairn ne le suspend pas. Change son statut ici, et agis toi-même sur le serveur.</p>
+    {{else if $s.VPS}}
+    <p class="hint">{{icon "shield"}}Cairn ne suspend pas un VPS : suspends le service dans ta facturation, et arrête la machine dans Proxmox.</p>
     {{else if $.Viewer.CanWrite "customers"}}
     <div class="toolbar">
       {{if eq (print $s.Status) "suspended"}}
