@@ -53,6 +53,22 @@
   <header class="card-head"><h2>Réponse proposée au client</h2>{{if $d.Back}}<a class="btn btn-sm" href="{{$d.Back}}">{{icon "left"}}Retour au ticket</a>{{end}}</header>
   <label class="field"><span class="field-label">Corrige-la, puis copie-la dans le ticket : Cairn ne l'envoie pas</span><textarea rows="10">{{print .}}</textarea></label>
 </section>{{end}}
+{{with $a.Review}}<section class="card">
+  <header class="card-head"><h2>Bilan proposé</h2>{{if $d.Back}}<a class="btn btn-sm" href="{{$d.Back}}?brouillon={{$d.ID}}#bilan">{{icon "arrow"}}Reprendre dans le bilan</a>{{end}}</header>
+  <dl class="facts">
+    {{with .Cause}}<div><dt>Cause</dt><dd class="prose">{{print .}}</dd></div>{{end}}
+    {{with .Detection}}<div><dt>Comment on l'a su</dt><dd class="prose">{{print .}}</dd></div>{{end}}
+    {{with .Fix}}<div><dt>Ce qui a réglé le problème</dt><dd class="prose">{{print .}}</dd></div>{{end}}
+    {{with .Lessons}}<div><dt>Ce qu'on change</dt><dd class="prose">{{print .}}</dd></div>{{end}}
+    {{if .Actions}}<div><dt>Suites à donner</dt><dd><ul class="steps">{{range .Actions}}<li class="prose">{{print .}}</li>{{end}}</ul></dd></div>{{end}}
+  </dl>
+  <p class="hint">{{icon "lock"}}Rien n'est encore enregistré : tu corriges et tu choisis sur la page de l'incident.</p>
+</section>
+{{with .Customers}}<section class="card">
+  <header class="card-head"><h2>Résumé pour les clients</h2></header>
+  {{with $d.Leak}}<div class="banner banner-bad inline">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
+  <label class="field"><span class="field-label">Corrige-le, puis copie-le où tu veux : Cairn ne le publie pas</span><textarea rows="5">{{print .}}</textarea></label>
+</section>{{end}}{{end}}
 {{if $a.Causes}}<section class="card">
   <header class="card-head"><h2>Causes possibles</h2><span class="muted small">La plus probable d'abord, selon le modèle</span></header>
   <ol class="causes">{{range $a.Causes}}

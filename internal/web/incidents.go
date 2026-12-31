@@ -43,6 +43,7 @@ func (s *Server) incidentRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+incidentsPath+"/{id}/notes", s.writer(stat, s.incidentNote))
 	mux.HandleFunc("POST "+incidentsPath+"/{id}/machines", s.writer(stat, s.incidentMachine))
 	mux.HandleFunc("POST "+incidentsPath+"/{id}/bilan", s.writer(stat, s.incidentReview))
+	mux.HandleFunc("POST "+incidentsPath+"/{id}/brouillon", s.writer(stat, s.incidentPrepare)) // checks PermAssistant itself
 	mux.HandleFunc("POST "+incidentsPath+"/{id}/actions", s.writer(stat, s.incidentAction))
 	mux.HandleFunc("POST "+incidentsPath+"/{id}/actions/{action}", s.writer(stat, s.incidentActionDone))
 }
@@ -243,6 +244,8 @@ type incidentView struct {
 	Message  string          // last text written for customers
 	// ReviewBase is the review the form was opened on.
 	ReviewBase string
+	// Draft is a review the assistant proposed, not saved.
+	Draft *reviewDraft
 }
 
 // inventoryOf is the inventory to read an incident with: the current one
@@ -473,6 +476,9 @@ func (s *Server) incidentView(r *http.Request, b *statusBoard, n status.Notice) 
 		if d.Impact, err = s.incidentImpact(r, b, n); err != nil {
 			return nil, err
 		}
+		if err := s.addStops(r.Context(), d, n); err != nil {
+			return nil, err
+		}
 	}
 	return d, nil
 }
@@ -640,6 +646,7 @@ func (s *Server) incidentReview(w http.ResponseWriter, r *http.Request) {
 			if d.File != nil {
 				d.File.File.Review, d.File.ReviewBase = rev, base
 				d.File.File.Review.DoneAt = nil
+				d.File.propose(s.reviewDraft(r), false)
 			}
 		})
 	}
@@ -657,16 +664,28 @@ func (s *Server) incidentReview(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	addTicked := func(f *status.IncidentFile) error { // what was ticked among the actions proposed
+		for _, x := range r.PostForm["suite"] {
+			if err := f.AddAction(status.FollowUp{ID: status.NewID(), Text: strings.TrimSpace(x), By: rev.By, At: at}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := addTicked(&f); err != nil {
+		again(http.StatusUnprocessableEntity, err.Error())
+		return
+	}
 	if reviewStamp(f.Review) != base {
 		again(http.StatusConflict, "Quelqu'un a modifié ce bilan entre-temps. Ton texte est gardé ci-dessous : copie-le avant de recharger la page")
 		return
 	}
-	s.editIncident(w, r, "incident.review", fmt.Sprintf("done=%t", rev.DoneAt != nil), done, "#bilan", func(f *status.IncidentFile) error {
+	s.editIncident(w, r, "incident.review", fmt.Sprintf("done=%t actions=%d", rev.DoneAt != nil, len(r.PostForm["suite"])), done, "#bilan", func(f *status.IncidentFile) error {
 		if reviewStamp(f.Review) != base {
 			return status.ErrFileChanged
 		}
 		f.Review = rev
-		return nil
+		return addTicked(f)
 	})
 }
 

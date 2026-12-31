@@ -586,6 +586,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
 - **D147. Arrêts qui reviennent** (31/12/2026) : Cairn trouve un arrêt en comparant la durée de marche d'une mesure à l'autre (`machine_stops`, 90 jours), puis demande au système s'il connaît un ordre (`core.StopReader`).
   Un système muet, ou un jeton qui ne voit pas toutes les tâches, donne « inconnue » : un silence n'est jamais pris pour un plantage. Les points communs sont des calculs sur les mesures, sans IA. L'alerte a son propre
   événement (`stops`), car elle concerne aussi les serveurs des clients, exclus de `capacity` (D37). Écartés : lire la console des serveurs pour trouver la cause (données privées des joueurs), et installer quelque chose sur les nodes.
+- **D148. Bilan d'incident proposé par l'IA** (31/12/2026) : le brouillon passe par la demande relue et confirmée de D146, puis remplit les cases vides du formulaire du bilan. Rien n'est enregistré sans la personne, ce que l'équipe a écrit
+  n'est jamais remplacé, et les suites proposées se cochent une par une. Le brouillon reste en mémoire une heure, pour la seule personne qui l'a demandé. Écartés : un second type de rapport à côté du bilan, et publier le résumé pour les clients depuis la réponse du modèle.
 
 Notes techniques sur les adaptateurs :
 

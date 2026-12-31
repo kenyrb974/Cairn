@@ -85,14 +85,17 @@
 
 {{$r := $f.File.Review}}
 <section class="card" id="bilan">
-  <header class="card-head"><h2>Bilan</h2><div class="chips">{{if $r.DoneAt}}<span class="badge badge-ok">Terminé</span>{{else if $r.Started}}<span class="badge badge-info">Commencé</span>{{else}}<span class="badge badge-muted">À écrire</span>{{end}}<a class="btn btn-ghost btn-sm" href="{{$base}}/rapport.md">{{icon "download"}}Télécharger le rapport</a></div></header>
+  <header class="card-head"><h2>Bilan</h2><div class="chips">{{if $f.Draft}}<span class="badge badge-warn">Pas encore enregistré</span>{{else if $r.DoneAt}}<span class="badge badge-ok">Terminé</span>{{else if $r.Started}}<span class="badge badge-info">Commencé</span>{{else}}<span class="badge badge-muted">À écrire</span>{{end}}<a class="btn btn-ghost btn-sm" href="{{$base}}/rapport.md">{{icon "download"}}Télécharger le rapport</a></div></header>
+  {{if and $w (not $f.Draft) (explains $v)}}<form class="toolbar" method="post" action="{{$base}}/brouillon"><input type="hidden" name="csrf" value="{{$v.CSRF}}"><button class="btn btn-ghost btn-sm" type="submit">{{icon "bulb"}}Préparer un brouillon avec l'IA</button><span class="muted small">Tu relis le texte avant qu'il parte, et le bilan avant qu'il soit gardé.</span></form>{{end}}
+  {{if and $w $f.Draft}}<div class="banner banner-warn inline">{{icon "alert"}}<div><strong>Brouillon écrit par une IA.</strong> Elle n'a vu que le dossier de cet incident. Corrige-le, puis enregistre-le. Ce que tu avais déjà écrit n'a pas changé.</div></div>{{end}}
   {{if $w}}
   <form class="form form-grid" method="post" action="{{$base}}/bilan">
-    <input type="hidden" name="csrf" value="{{$v.CSRF}}"><input type="hidden" name="base" value="{{$f.ReviewBase}}">
+    <input type="hidden" name="csrf" value="{{$v.CSRF}}"><input type="hidden" name="base" value="{{$f.ReviewBase}}">{{with $f.Draft}}<input type="hidden" name="brouillon" value="{{.ID}}">{{end}}
     <label class="field"><span class="field-label">Cause</span><textarea name="cause" rows="3" maxlength="4000">{{print $r.Cause}}</textarea></label>
     <label class="field"><span class="field-label">Comment on l'a su</span><textarea name="detection" rows="3" maxlength="4000">{{print $r.Detection}}</textarea></label>
     <label class="field"><span class="field-label">Ce qui a réglé le problème</span><textarea name="fix" rows="3" maxlength="4000">{{print $r.Fix}}</textarea></label>
     <label class="field"><span class="field-label">Ce qu'on change</span><textarea name="lessons" rows="3" maxlength="4000">{{print $r.Lessons}}</textarea></label>
+    {{with $f.Draft}}{{if .Actions}}<fieldset class="field-full checks"><legend class="field-label">Suites proposées : coche celles à garder</legend>{{range .Actions}}<label class="check"><input type="checkbox" name="suite" value="{{.Value}}"{{if .Selected}} checked{{end}}><span>{{print .Value}}</span></label>{{end}}</fieldset>{{end}}{{end}}
     <label class="check field-full"><input type="checkbox" name="done" value="1"{{if $r.DoneAt}} checked{{end}}><span>Bilan terminé</span></label>
     <div class="toolbar field-full"><button class="btn" type="submit">{{icon "chart"}}Enregistrer le bilan</button><span class="muted small">Interne : il n'est jamais publié.</span></div>
   </form>

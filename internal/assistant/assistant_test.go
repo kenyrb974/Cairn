@@ -145,3 +145,26 @@ func TestParse(t *testing.T) {
 		}
 	}
 }
+
+func TestParseReview(t *testing.T) {
+	same := func(s string) string { return s }
+	long := strings.Repeat("a", 5000)
+	a := Parse(`{"bilan":{"cause":"Disque plein","solution":"`+long+`","actions":["Une\n action","Une action","`+long+`"],"clients":"Tout est revenu."}}`, same)
+	r := a.Review
+	if a.Raw != "" || r == nil || r.Cause != "Disque plein" || r.Detection != "" || r.Customers != "Tout est revenu." {
+		t.Fatalf("%+v", a)
+	}
+	// What an incident file accepts: internal/status, MaxBody and MaxTitle.
+	if n := len([]rune(r.Fix)); n > 4000 {
+		t.Errorf("fix: %d", n)
+	}
+	if len(r.Actions) != 2 || r.Actions[0] != "Une action" || len([]rune(r.Actions[1])) > 120 {
+		t.Errorf("actions: %q", r.Actions)
+	}
+	if a := Parse(`{"resume":"x","bilan":{}}`, same); a.Review != nil {
+		t.Errorf("an empty draft: %+v", a.Review)
+	}
+	if p := (Ask{Question: "x", Review: true}).Prompt(); !strings.Contains(p.System, `"bilan"`) || strings.Contains(p.System, `"reponse"`) {
+		t.Error("the rules of the review are missing")
+	}
+}

@@ -109,11 +109,13 @@ Un texte publié ne se modifie pas, la suite s'écrit dans le suivi. Chaque chan
 Clients › Statut et annonces, onglet « Centre d'incidents », suit chaque panne jusqu'à son bilan. On y déclare les mêmes incidents que dans « Annonces et incidents » : il n'y a qu'un endroit où annoncer une panne.
 
 - **Pannes mesurées sans incident** : celles des 7 derniers jours, de 5 minutes au moins. En cours, « Déclarer » ouvre le formulaire rempli. Finie, « Ouvrir un dossier interne » crée un incident interne avec le début et la fin mesurés ; rien n'est publié.
-- **Chronologie** : déclaration, suivis, états mesurés, notes internes et, pour qui lit l'historique, les actions faites depuis Cairn.
+- **Chronologie** : déclaration, suivis, états mesurés, notes internes, arrêts sans demande des machines et serveurs touchés ([PERFORMANCES.md](PERFORMANCES.md)) et, pour qui lit l'historique, les actions faites depuis Cairn.
 - **Clients à prévenir** : clients des machines touchées, d'après l'inventaire du début de l'incident s'il est encore gardé. Cairn trouve les machines d'un node ou d'une VM ;
   pour un panel, une facturation ou un tunnel, ajoute-les à la main. Celles choisies à la déclaration sont déjà là. Les adresses et le dernier texte sont à coller dans ton logiciel d'e-mail : **Cairn n'envoie rien à cette liste**.
   Une machine ajoutée là vaut aussi pour l'espace client : si l'incident est public et si tu l'as permis, ses clients le voient ([PORTAL.md](PORTAL.md#incidents-qui-touchent-un-service)).
 - **Bilan** : cause, détection, solution, leçons et suites à donner. Il se télécharge en Markdown, sans nom de client, et n'est jamais publié.
+  Avec l'[assistant IA](ASSISTANT.md) allumé, « Préparer un brouillon avec l'IA » propose un texte pour les cases vides, des suites à cocher et un résumé pour les clients.
+  Tu relis le texte masqué avant l'envoi, puis le brouillon avant de l'enregistrer. Le résumé est à copier : Cairn ne le publie pas, et signale une adresse IP, une machine ou un e-mail de client qu'il y reconnaît.
 
 Avec un canal d'alerte réglé pour « Incident, ou panne sans incident déclaré », l'équipe est prévenue quand un composant est en panne
 depuis 5 minutes sans incident, puis à la fin, et à chaque incident si « Prévenir l'équipe » est coché. Un canal créé avant cette version doit cocher cet événement.

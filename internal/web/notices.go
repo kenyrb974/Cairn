@@ -683,7 +683,11 @@ type noticeData struct {
 }
 
 func (s *Server) notice(w http.ResponseWriter, r *http.Request) {
-	s.showNotice(w, r, http.StatusOK, "", "")
+	s.showNotice(w, r, http.StatusOK, "", "", func(d *noticeData) {
+		if d.File != nil {
+			d.File.propose(s.reviewDraft(r), true)
+		}
+	})
 }
 
 func (s *Server) showNotice(w http.ResponseWriter, r *http.Request, code int, body, problem string, edits ...func(*noticeData)) {
