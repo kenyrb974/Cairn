@@ -61,6 +61,23 @@ func (f *selfBackupFlags) context() (context.Context, context.CancelFunc) {
 	return (&collectFlags{timeout: f.timeout}).context()
 }
 
+// caName is where a backup keeps the certificate of a source: under its name,
+// without what an archive refuses, and never twice the same.
+func caName(source string, taken map[string]bool) string {
+	clean := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`/\:`, r) || r < ' ' {
+			return '-'
+		}
+		return r
+	}, source)
+	name := clean
+	for n := 2; taken[strings.ToLower(name)]; n++ {
+		name = fmt.Sprintf("%s-%d", clean, n)
+	}
+	taken[strings.ToLower(name)] = true
+	return "ca/" + name + ".pem"
+}
+
 // selfBackupContent lists what a backup holds. The keys are read each
 // time: the first token sealed creates one.
 func selfBackupContent(env Env, st store.Store, cfg *config.Config, f selfBackupFlags) (func() (selfbackup.Content, error), bool) {
@@ -74,9 +91,10 @@ func selfBackupContent(env Env, st store.Store, cfg *config.Config, f selfBackup
 		if cfg.Mapping != "" {
 			c.Files = append(c.Files, selfbackup.File{Name: selfbackup.FileMapping, Path: cfg.Mapping})
 		}
+		taken := map[string]bool{}
 		for _, s := range cfg.Sources {
 			if s.CAFile != "" {
-				c.Files = append(c.Files, selfbackup.File{Name: "ca/" + s.Name + ".pem", Path: s.CAFile})
+				c.Files = append(c.Files, selfbackup.File{Name: caName(s.Name, taken), Path: s.CAFile})
 			}
 		}
 		for _, k := range []struct {

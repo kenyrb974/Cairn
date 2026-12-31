@@ -200,12 +200,13 @@ func serviceNotices(list []tenant.Service, rights tenant.Rights, now time.Time) 
 		case sv.Status == core.StatusExpired:
 			add(tenant.SecServices, "service.expired", "bad", page, sv.Due, m("%s a expiré.", sv.Name))
 		case sv.Status != core.StatusActive || sv.Due.IsZero():
+		case sv.Unsure(): // it may have been paid since
 		case !sv.Due.After(now):
 			add(tenant.SecServices, "service.overdue", "bad", page, sv.Due, m("%s : l'échéance du %s est passée.", sv.Name, sv.Due))
 		case sv.Due.Sub(now) <= dueSoon:
 			add(tenant.SecServices, "service.due", "warn", page, sv.Due.Add(-dueSoon), m("%s : prochaine échéance le %s.", sv.Name, sv.Due))
 		}
-		if sv.Status != core.StatusActive {
+		if sv.Status != core.StatusActive || sv.BackupsUnsure() {
 			continue
 		}
 		if len(sv.Backups.List) > 0 && sv.Backups.List[0].Failed() {

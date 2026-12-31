@@ -44,6 +44,17 @@ func (c *Code) Dark(x, y int) bool { return c.modules[y][x] }
 
 var ErrTooLong = errors.New("qr: text too long")
 
+// EncodeFirst encodes the first text that fits.
+func EncodeFirst(texts ...string) (c *Code, err error) {
+	err = ErrTooLong
+	for _, t := range texts {
+		if c, err = Encode(t); !errors.Is(err, ErrTooLong) {
+			return c, err
+		}
+	}
+	return nil, err
+}
+
 // Encode builds the smallest code that holds text.
 func Encode(text string) (*Code, error) {
 	data := []byte(text)

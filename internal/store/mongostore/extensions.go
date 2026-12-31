@@ -268,7 +268,11 @@ func (s *Store) NoteProposal(ctx context.Context, id, backup, problem string) er
 }
 
 func (s *Store) DecideProposal(ctx context.Context, id, state, by string, at time.Time) error {
-	res, err := s.proposals().UpdateOne(ctx, append(byID(id), bson.E{Key: "state", Value: bson.D{{Key: "$in", Value: bson.A{store.ProposalOpen, store.ProposalRunning}}}}),
+	from := bson.A{store.ProposalOpen}
+	if state != store.ProposalRunning && state != store.ProposalRefused { // these two answer the question, once
+		from = append(from, store.ProposalRunning)
+	}
+	res, err := s.proposals().UpdateOne(ctx, append(byID(id), bson.E{Key: "state", Value: bson.D{{Key: "$in", Value: from}}}),
 		bson.D{{Key: "$set", Value: bson.D{{Key: "state", Value: state}, {Key: "decided_by", Value: by}, {Key: "decided_at", Value: at}}}})
 	if err == nil && res.MatchedCount == 0 {
 		return store.ErrConflict

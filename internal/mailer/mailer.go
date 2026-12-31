@@ -94,7 +94,8 @@ func (s Server) Send(ctx context.Context, m Message) error {
 	if err := w.Close(); err != nil {
 		return err
 	}
-	return c.Quit()
+	c.Quit() // the message is taken: an error here would send it again
+	return nil
 }
 
 func isLocal(host string) bool {

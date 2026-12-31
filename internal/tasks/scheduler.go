@@ -37,12 +37,15 @@ type Task struct {
 	Apart bool
 	// Long: Apart, and for hours. It does not hold up the others Apart.
 	Long bool
+	// Limit replaces the time a run may take (0: that of the scheduler).
+	Limit time.Duration
 }
 
 // longest a Long task may last.
 const longest = 4 * time.Hour
 
-// Scheduler runs tasks one at a time, those Apart excepted. Only one process
+// Scheduler runs tasks one at a time, those Apart excepted: they go on while
+// the others keep their schedule. Only one process
 // may Loop on a database: see duty in internal/cli.
 type Scheduler struct {
 	Tasks []Task
@@ -63,8 +66,9 @@ type Scheduler struct {
 	mu      sync.Mutex // Tasks once the loop runs, and what follows
 	next    map[string]time.Time
 	running map[string]bool
-	apart   sync.Mutex // held by the tasks that run Apart
-	long    sync.Mutex // by those that are Long
+	begun   map[string]bool // Apart or Long, begun by the loop
+	apart   sync.Mutex      // held by the tasks that run Apart
+	long    sync.Mutex      // by those that are Long
 	wake    chan struct{}
 }
 
@@ -224,11 +228,32 @@ func (s *Scheduler) soonest() (Task, time.Time, bool) {
 func (s *Scheduler) Loop(ctx context.Context) {
 	s.defaults()
 	s.start(ctx)
+	s.begun = map[string]bool{}
+	var aside sync.WaitGroup
+	defer aside.Wait()
 	for ctx.Err() == nil {
 		t, at, ok := s.soonest()
 		var timer <-chan time.Time
 		if ok {
 			wait := at.Sub(s.Now())
+			if wait <= 0 && (t.Apart || t.Long) {
+				s.mu.Lock()
+				if s.next[t.Name].Equal(at) {
+					s.next[t.Name] = t.Schedule.Next(s.Now())
+				}
+				already := s.begun[t.Name] // still at it since the last time
+				s.begun[t.Name] = true
+				s.mu.Unlock()
+				if !already {
+					aside.Go(func() {
+						s.run(ctx, t)
+						s.mu.Lock()
+						defer s.mu.Unlock()
+						delete(s.begun, t.Name)
+					})
+				}
+				continue
+			}
 			if wait <= 0 {
 				s.run(ctx, t)
 				s.mu.Lock()
@@ -285,6 +310,9 @@ func (s *Scheduler) run(ctx context.Context, t Task) (string, error) {
 	limit := s.Timeout
 	if t.Long {
 		limit = longest
+	}
+	if t.Limit > 0 {
+		limit = t.Limit
 	}
 	rctx, cancel := context.WithTimeout(ctx, limit)
 	summary, err := runSafely(rctx, t)

@@ -82,7 +82,11 @@ func (s *Store) SaveJob(ctx context.Context, j store.Job) (string, error) {
 	if j.EndedAt != nil {
 		set = append(set, bson.E{Key: "ended_at", Value: *j.EndedAt})
 	}
-	got, err := s.changeJob(ctx, j.ID, bson.A{store.JobRunning}, bson.D{{Key: "$set", Value: set}})
+	var mine []bson.E
+	if j.StartedAt != nil { // started again since: it is someone else's now
+		mine = append(mine, bson.E{Key: "started_at", Value: *j.StartedAt})
+	}
+	got, err := s.changeJob(ctx, j.ID, bson.A{store.JobRunning}, bson.D{{Key: "$set", Value: set}}, mine...)
 	return got.CancelBy, err
 }
 

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,6 +46,9 @@ func TestBackupsListsEachSharedStorageOnce(t *testing.T) {
 	}
 	if calls != 3 || len(p.Backups) != 2 {
 		t.Fatalf("calls = %d, backups = %+v", calls, p.Backups)
+	}
+	if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "local (pve2)") {
+		t.Errorf("a storage that cannot be read is not told: %q", p.Warnings)
 	}
 	vm, ct := p.Backups[0], p.Backups[1]
 	if vm.Location != "pve1/local" || vm.Name != "vzdump-qemu-100-2026_12_14-03_00_02.vma.zst" || !vm.Protected || vm.Size != 3221225472 {

@@ -525,3 +525,14 @@ func TestRestoreClosesItsOwnBackup(t *testing.T) {
 		t.Errorf("to check by hand: %+v, %v", open, err)
 	}
 }
+
+func TestCertificateNamesInABackup(t *testing.T) {
+	taken := map[string]bool{}
+	var got []string
+	for _, s := range []string{"eu", "EU", "panel:3", "a/b"} {
+		got = append(got, caName(s, taken))
+	}
+	if s := strings.Join(got, " "); s != "ca/eu.pem ca/EU-2.pem ca/panel-3.pem ca/a-b.pem" {
+		t.Error(s)
+	}
+}

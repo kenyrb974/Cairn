@@ -210,7 +210,13 @@ func TestChannelThatFails(t *testing.T) {
 	// Never works: given up, and said.
 	b.rule(Rule{ID: "r2", Trigger: "machine_memory", Threshold: 80, Channels: []string{"discord"}})
 	b.fail["discord"] = true
-	for range 10 {
+	for range 5 { // a pass for each event would use them all at once
+		b.ram(time.Second, 95)
+	}
+	if x, _ := b.st.AutomationRuns(context.Background(), "r2", "", 10); len(x) != 1 || x[0].Status != Pending || x[0].Tries != 1 {
+		t.Fatalf("tries not spaced: %+v", x)
+	}
+	for range 55 {
 		b.ram(time.Minute, 95)
 	}
 	x, _ := b.st.AutomationRuns(context.Background(), "r2", "", 10)

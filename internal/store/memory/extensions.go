@@ -235,7 +235,8 @@ func (s *extensions) DecideProposal(_ context.Context, id, state, by string, at 
 	s.extMu.Lock()
 	defer s.extMu.Unlock()
 	p, err := s.proposal(id)
-	if err != nil || p.State != store.ProposalOpen && p.State != store.ProposalRunning {
+	answer := state == store.ProposalRunning || state == store.ProposalRefused
+	if err != nil || p.State != store.ProposalOpen && (answer || p.State != store.ProposalRunning) {
 		return store.ErrConflict
 	}
 	p.State, p.DecidedBy, p.DecidedAt = state, by, &at
