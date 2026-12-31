@@ -23,7 +23,7 @@ const MaxLinks = 10
 var MenuKeys = []string{
 	"anomalies", "changes", "runbooks", "assistant", "search",
 	"customers", "growth", "churn", "services", "tickets", "status", "notices", "incidents", "sla", "portal",
-	"finance", "machines", "prices", "simulation", "cash", "invoices", "debtors", "controls", "payables", "contributions", "ledger", "settlements", "bank",
+	"finance", "machines", "prices", "simulation", "cash", "monthly", "invoices", "debtors", "controls", "payables", "contributions", "ledger", "settlements", "bank",
 	"infrastructure", "capacity", "needs", "performance", "stops", "agents", "logs",
 	"servers", "transfers", "backups",
 	"network", "expiry", "checks", "cloudflare", "addresses", "netguard",

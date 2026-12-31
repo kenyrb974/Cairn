@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -16,6 +17,23 @@ type every struct{ d time.Duration }
 
 func (e every) Next(after time.Time) time.Time { return after.Add(e.d) }
 func (e every) String() string                 { return "every " + e.d.String() }
+
+// monthDay runs on one day of each month.
+type monthDay struct {
+	day, hour, min int
+	loc            *time.Location
+}
+
+func (m monthDay) Next(after time.Time) time.Time {
+	t := after.In(m.loc)
+	cand := time.Date(t.Year(), t.Month(), m.day, m.hour, m.min, 0, 0, m.loc)
+	if !cand.After(after) {
+		cand = time.Date(t.Year(), t.Month()+1, m.day, m.hour, m.min, 0, 0, m.loc)
+	}
+	return cand
+}
+
+func (m monthDay) String() string { return fmt.Sprintf("monthly %d %02d:%02d", m.day, m.hour, m.min) }
 
 // clock runs at a wall-clock time, every day or on one weekday.
 type clock struct {
@@ -53,11 +71,12 @@ var weekdayNames = map[time.Weekday]string{
 // MinEvery is the shortest interval: the sources have rate limits.
 const MinEvery = time.Minute
 
-// ParseSchedule reads "every 15m", "daily 06:00" or "weekly mon 07:30".
+// ParseSchedule reads "every 15m", "daily 06:00", "weekly mon 07:30" or
+// "monthly 2 07:00" (day 1 to 28, which every month has).
 // Wall-clock times are in loc.
 func ParseSchedule(spec string, loc *time.Location) (Schedule, error) {
 	f := strings.Fields(strings.ToLower(spec))
-	bad := fmt.Errorf("schedule %q: want \"every 15m\", \"daily 06:00\" or \"weekly mon 07:30\"", spec)
+	bad := fmt.Errorf("schedule %q: want \"every 15m\", \"daily 06:00\", \"weekly mon 07:30\" or \"monthly 2 07:00\"", spec)
 	if len(f) == 0 {
 		return nil, bad
 	}
@@ -101,6 +120,19 @@ func ParseSchedule(spec string, loc *time.Location) (Schedule, error) {
 			return nil, fmt.Errorf("schedule %q: %w", spec, err)
 		}
 		return clock{hour: h, min: m, weekday: wd, weekly: true, loc: loc}, nil
+	case "monthly":
+		if len(f) != 3 {
+			return nil, bad
+		}
+		day, err := strconv.Atoi(f[1])
+		if err != nil || day < 1 || day > 28 {
+			return nil, fmt.Errorf("schedule %q: day must be 1 to 28", spec)
+		}
+		h, m, err := hhmm(f[2])
+		if err != nil {
+			return nil, fmt.Errorf("schedule %q: %w", spec, err)
+		}
+		return monthDay{day: day, hour: h, min: m, loc: loc}, nil
 	}
 	return nil, bad
 }

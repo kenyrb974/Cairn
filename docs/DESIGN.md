@@ -211,7 +211,7 @@ Une règle dont une source a échoué est marquée « non évaluée ». Sortie e
 
 ### 5.4 Tâches planifiées (`cairn tasks`, `cairn web -tasks`)
 
-Fichier `tasks.json` (modèle `tasks.example.json`, ignoré par git), séparé de `cairn.json`. Une tâche absente ou `"disabled": true` ne tourne pas. Plannings : `every 15m` (au moins 1 min), `daily 06:00`, `weekly mon 07:00`, à l'heure de `time_zone` (heure d'été comprise).
+Fichier `tasks.json` (modèle `tasks.example.json`, ignoré par git), séparé de `cairn.json`. Une tâche absente ou `"disabled": true` ne tourne pas. Plannings : `every 15m` (au moins 1 min), `daily 06:00`, `weekly mon 07:00`, `monthly 2 07:00` (jour 1 à 28), à l'heure de `time_zone` (heure d'été comprise).
 
 | Tâche | Effet |
 |---|---|
@@ -223,6 +223,7 @@ Fichier `tasks.json` (modèle `tasks.example.json`, ignoré par git), séparé d
 | `expiry` | dates de fin des domaines et des certificats (5.6), sur le dernier inventaire enregistré ; faite chaque jour à 07:30 par `cairn web`, sauf autre réglage |
 | `drift_report` | inventaire puis rapport d'écarts, écrit dans `reports_dir` |
 | `weekly_report` | sources, écarts, recettes de la semaine et du mois, bilan du journal d'audit sur 7 jours |
+| `monthly_file` | dossier du mois passé (FINANCE.md, section 5 bis) : prévient (`due`) qu'il est prêt, et écrit l'archive dans `reports_dir` quand les tâches viennent de `tasks.json` |
 | `overdue` | suspension des impayés (5.5) |
 
 - Une tâche à la fois, sous le même verrou que les actions de la console (sauf `expiry`, qui ne touche pas aux sources et ne bloque donc aucune action) : une tâche et une action ne touchent jamais les sources en même temps. Un passage manqué (machine en veille) est fait une fois, pas rattrapé.
@@ -594,6 +595,9 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   automatisation qui écrit sur une alerte supprimée. Ce qui n'a jamais été réglé reste dans « Où en est Cairn », et les défauts des machines et des services restent des anomalies (`Dxx`). Chaque ligne a un lien pour corriger, sans correction automatique.
 - **D151. Actions proposées par l'IA** (31/12/2026) : Cairn prépare la liste des actions permises au compte, sur les objets de la demande, et le modèle répond par une clé (`action-1`). Une clé inconnue est ignorée : un texte malveillant dans un journal ne peut donc
   viser ni un autre serveur, ni une autre action. Le lien mène à la page de confirmation existante, avec ses droits et son historique. Écartés : laisser le modèle appeler des outils, créer une demande à approuver sans clic, et proposer une suspension (elle dépend de la facturation).
+- **D152. Dossier du mois** (31/12/2026) : un rapport lisible sans Cairn et des tableaux CSV, dans une archive, avec un contenu choisi par l'équipe. Il est recalculé à chaque demande depuis le livre, qui est en ajout seul : rien de plus n'est gardé en base.
+  Ce qui n'a pas d'historique (impayés) porte la date du jour ; un mois sans donnée affiche un tiret, jamais zéro. Clients, SLA et incidents n'y sont que si le compte ou le jeton peut déjà les lire. Le message et le rapport de la tâche ne contiennent aucun montant.
+  Écartés : envoyer l'archive par e-mail ou sur Discord (elle nomme des clients), un PDF (une dépendance de plus, alors qu'un navigateur imprime la page) et un éditeur libre de rapports.
 
 Notes techniques sur les adaptateurs :
 

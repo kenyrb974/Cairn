@@ -94,6 +94,7 @@ var menu = []navGroup{
 			{"prices", "/facturation/prix", "receipt", "Offres et prix", "Ce que chaque offre te coûte, à quel prix la vendre et ce qu'il te reste.", store.PermFinance},
 			{"simulation", simulationPath, "bulb", "Simulation", "Essayer un nouveau prix ou une promotion avant de te lancer.", store.PermFinance},
 			{"cash", cashPath, "clock", "Trésorerie", "Ce qu'il devrait y avoir sur tes comptes dans les mois qui viennent.", store.PermFinance},
+			{"monthly", monthlyPath, "book", "Dossier du mois", "Le rapport du mois et les tableaux pour ton comptable, à télécharger.", store.PermFinance},
 		}},
 		{"Factures clients", "receipt", []navItem{
 			{"invoices", invoicesPath, "receipt", "Factures", "Toutes les factures de tes clients : payées, à payer, remboursées.", store.PermFinance},

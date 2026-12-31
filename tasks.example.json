@@ -5,6 +5,7 @@
   "finance_sync": { "schedule": "daily 05:30" },
   "drift_report": { "schedule": "daily 06:00" },
   "weekly_report": { "schedule": "weekly mon 07:00" },
+  "monthly_file": { "schedule": "monthly 2 07:00", "disabled": true },
   "dues_reminder": { "schedule": "daily 08:00" },
   "expiry": { "schedule": "daily 07:30", "domain_days": 30, "certificate_days": 14, "domains": [], "hosts": [], "ignore": [] },
   "restore_test": { "schedule": "weekly sun 04:30", "disabled": true },

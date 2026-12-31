@@ -57,6 +57,24 @@ func WriteReportCSV(w io.Writer, rep Report) error {
 	return cw.Error()
 }
 
+// WriteDebtorsCSV writes one line per invoice still to pay.
+func WriteDebtorsCSV(w io.Writer, debtors []Debtor) error {
+	cw := csv.NewWriter(w)
+	cw.Comma = ';'
+	cw.Write([]string{"client", "facture", "date_limite", "jours_de_retard", "reste_a_payer", "source"})
+	for _, p := range debtors {
+		for _, d := range p.Debts {
+			due := ""
+			if !d.Due.IsZero() {
+				due = d.Due.Format("2006-01-02")
+			}
+			cw.Write([]string{csvSafe(d.Party), csvSafe(d.Reference), due, strconv.Itoa(d.DaysLate), frDecimal(d.Amount), csvSafe(d.Source)})
+		}
+	}
+	cw.Flush()
+	return cw.Error()
+}
+
 // csvSafe stops a spreadsheet from running a client name such as
 // "=HYPERLINK(...)" as a formula (names come from the billing system).
 func csvSafe(s string) string {

@@ -1,0 +1,42 @@
+{{define "content"}}
+{{$d := .Data}}{{$write := and $d.Settable (.Viewer.CanWrite "finance")}}
+{{if $d.Problem}}
+<div class="card empty">{{icon "chart"}}<p>{{$d.Problem}}</p><p class="muted small">{{$d.Hint}}</p>{{if and $d.Setup (.Viewer.CanWrite "settings")}}<a class="btn" href="/systeme/reglages/finances">Remplir les finances</a>{{end}}</div>
+{{else}}
+<form class="filters" method="get">
+  <label class="field"><span class="sr-only">Mois</span><select name="month">{{template "options" $d.Months}}</select></label>
+  <button class="btn" type="submit">{{icon "eye"}}Afficher</button>
+  <a class="btn btn-ghost" href="/facturation/dossier.zip?month={{$d.Month}}">{{icon "download"}}Télécharger le dossier</a>
+</form>
+{{if $d.Running}}<div class="banner banner-warn">{{icon "clock"}}<div>Ce mois n'est pas fini : les chiffres vont encore changer.</div></div>{{end}}
+{{if $d.Hidden}}<p class="hint">{{icon "lock"}}<span>Ton rôle ne montre pas certaines parties : elles manquent aussi dans ton téléchargement.</span></p>{{end}}
+{{range $s := $d.Sections}}
+<section class="card flush">
+  <header class="card-head"><h2>{{.Title}}</h2></header>
+  {{if .Rows}}
+  <div class="table-wrap"><table class="table">
+    <thead><tr>{{range $i, $h := .Head}}<th{{if $i}} class="num"{{end}}>{{$h}}</th>{{end}}</tr></thead>
+    <tbody>{{range .Rows}}<tr>{{range $i, $c := .}}<td class="{{if $i}}num{{else}}strong{{end}}">{{if and (not $i) $s.Named}}{{print $c}}{{else}}{{$c}}{{end}}</td>{{end}}</tr>{{end}}</tbody>
+  </table></div>
+  {{end}}
+  {{with .Note}}<div class="card-foot muted small">{{.}}</div>{{end}}
+</section>
+{{end}}
+<form method="post" action="/facturation/dossier" class="card" id="contenu">
+  <input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><input type="hidden" name="version" value="{{$d.Version}}">
+  <header class="card-head"><h2>Contenu du dossier</h2></header>
+  <p class="muted">Le rapport se lit et s'imprime sans Cairn. Les tableaux s'ouvrent dans un tableur.{{if $d.Scheduled}} Une tâche te prévient chaque mois quand le dossier est prêt.{{else}} Pour être prévenu chaque mois, un administrateur active la tâche « Dossier du mois » dans Tâches automatiques.{{end}}</p>
+  <div class="grid grid-auto">
+    <fieldset class="checks"{{if not $write}} disabled{{end}}><legend class="field-label">Dans le rapport</legend>
+      {{range $d.Parts}}<label class="check"><input type="checkbox" name="section" value="{{.Key}}"{{if .On}} checked{{end}}><span>{{.Label}}<span class="sub">{{.Desc}}</span></span></label>
+      {{end}}
+    </fieldset>
+    <fieldset class="checks"{{if not $write}} disabled{{end}}><legend class="field-label">Tableaux joints</legend>
+      {{range $d.Files}}<label class="check"><input type="checkbox" name="file" value="{{.Key}}"{{if .On}} checked{{end}}><span>{{print .Label}}<span class="sub">{{.Desc}}</span></span></label>
+      {{end}}
+    </fieldset>
+  </div>
+  {{if $write}}<div class="toolbar"><button class="btn btn-primary" type="submit">{{icon "check"}}Enregistrer</button></div>{{end}}
+</form>
+{{end}}
+{{end}}

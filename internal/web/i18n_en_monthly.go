@@ -1,0 +1,63 @@
+package web
+
+import "maps"
+
+var monthlyEN = map[string]string{
+	"Dossier du mois": "Monthly file",
+	"Le rapport du mois et les tableaux pour ton comptable, à télécharger.":                             "The report of the month and the tables for your accountant, to download.",
+	"Un rapport et les tableaux du mois passé, prêts pour ton comptable. Te prévient quand c'est prêt.": "A report and the tables of the past month, ready for your accountant. Tells you when they are ready.",
+	"Le %d du mois":          "On day %d of the month",
+	"Télécharger le dossier": "Download the file",
+	"Remplir les finances":   "Fill in the finances",
+	"Ce mois n'est pas fini : les chiffres vont encore changer.":                               "This month is not over: the figures will still change.",
+	"Ton rôle ne montre pas certaines parties : elles manquent aussi dans ton téléchargement.": "Your role does not show some parts: they are missing from your download too.",
+	"Contenu du dossier": "Contents of the file",
+	"Le rapport se lit et s'imprime sans Cairn. Les tableaux s'ouvrent dans un tableur.":                             "The report can be read and printed without Cairn. The tables open in a spreadsheet. Both are in French.",
+	"Une tâche te prévient chaque mois quand le dossier est prêt.":                                                   "A task tells you each month when the file is ready.",
+	"Pour être prévenu chaque mois, un administrateur active la tâche « Dossier du mois » dans Tâches automatiques.": "To be told each month, an administrator turns on the “Monthly file” task in Automatic tasks.",
+	"Dans le rapport":                            "In the report",
+	"Tableaux joints":                            "Tables included",
+	"Contenu du dossier enregistré.":             "Contents of the file saved.",
+	"Choisis au moins une partie ou un tableau.": "Choose at least one part or one table.",
+	"Une partie du dossier est inconnue.":        "One part of the file is unknown.",
+
+	"Recettes par offre":   "Receipts by offer",
+	"Résultat par machine": "Result by machine",
+	"Achats par catégorie": "Purchases by category",
+	"Clients et services":  "Customers and services",
+	"Ce qui est entré, ce qui est sorti et ce qu'il reste, comparé au mois d'avant et à l'année d'avant.": "What came in, what went out and what is left, compared with the month before and the year before.",
+	"Ce que chaque offre a fait entrer.":                           "What each offer brought in.",
+	"Ce que chaque machine a rapporté et coûté.":                   "What each machine brought in and cost.",
+	"Les achats inscrits ce mois-ci.":                              "The purchases entered this month.",
+	"Combien sont là, arrivés et partis.":                          "How many are here, came and left.",
+	"Qui doit encore payer, le jour où le dossier est fait.":       "Who still has to pay, on the day the file is made.",
+	"Chaque engagement, comparé à ce qui a été mesuré.":            "Each commitment, compared with what was measured.",
+	"Les pannes déclarées ce mois-ci.":                             "The outages declared this month.",
+	"Les recettes du mois, dans l'ordre du livre.":                 "The receipts of the month, in ledger order.",
+	"Les achats du mois.":                                          "The purchases of the month.",
+	"Les cotisations et impôts payés dans le mois.":                "The contributions and taxes paid during the month.",
+	"La rentabilité des douze derniers mois.":                      "The profitability of the last twelve months.",
+	"Les factures encore à payer, le jour où le dossier est fait.": "The invoices still unpaid, on the day the file is made.",
+
+	"Ligne": "Line", "Frais variables": "Variable costs", "Impayés": "Unpaid", "Recettes": "Receipts", "Cotisations estimées": "Estimated contributions", "CFE, part du mois": "CFE, share of the month",
+	"Charges régulières": "Regular costs", "Offre inconnue": "Unknown offer", "Plusieurs offres à la fois": "Several offers at once",
+	"Machine inconnue": "Unknown machine", "Sans catégorie": "No category", "À la fin du mois": "At the end of the month",
+	"Présents": "Present", "Arrivés": "Came", "Partis": "Left", "Retard": "Late by", "Promis": "Promised", "pas mesuré": "not measured",
+	"Part du mois mesurée": "Share of the month measured", "Durée": "Duration", "Début": "Start", "en cours": "ongoing",
+	"Rien n'était encore inscrit dans le livre ce mois-là.": "Nothing was in the ledger yet that month.",
+	"Aucune recette ce mois-ci.":                            "No receipt this month.",
+	"Le résultat retire les cotisations estimées et les frais variables, pas les charges générales.": "The result takes away the estimated contributions and the variable costs, not the general costs.",
+	"Aucune machine ni recette ce mois-ci.": "No machine nor receipt this month.",
+	"Les paiements des charges déjà prévues dans les réglages sont comptés avec ces charges, pas ici.": "Payments of costs already planned in the settings are counted with those costs, not here.",
+	"Cairn n'a pas lu toute la facturation ce mois-là.":                                                "Cairn did not read all of the billing that month.",
+	"Ce qui reste à payer le %s, pas à la fin du mois.":                                                "What is left to pay on %s, not at the end of the month.",
+	"Aucun engagement de disponibilité ce mois-ci.":                                                    "No availability commitment this month.",
+	"Aucun incident déclaré ce mois-ci.":                                                               "No incident declared this month.",
+	"Dossier du mois en zip : un rapport et des tableaux CSV, selon le contenu choisi dans la console": "File of the month as a zip: a report and CSV tables, with the contents chosen in the console",
+	"mois, ex. 2026-11 (par défaut : le dernier mois fini)":                                            "month, e.g. 2026-11 (default: the last month that is over)",
+
+	"janvier %d": "January %d", "février %d": "February %d", "mars %d": "March %d", "avril %d": "April %d", "mai %d": "May %d", "juin %d": "June %d",
+	"juillet %d": "July %d", "août %d": "August %d", "septembre %d": "September %d", "octobre %d": "October %d", "novembre %d": "November %d", "décembre %d": "December %d",
+}
+
+var _ = func() bool { maps.Copy(catalogEN, monthlyEN); return true }()

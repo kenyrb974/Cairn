@@ -295,8 +295,9 @@ func (s *Server) Handler() (http.Handler, error) {
 	s.bankRoutes(mux)
 	s.pricingRoutes(mux) // offres et prix, cotisations
 	s.cashRoutes(mux)    // trésorerie, contrôles
-	s.churnRoutes(mux)   // résiliations, simulation
-	s.needsRoutes(mux)   // rentabilité par machine, besoins en matériel
+	s.monthlyRoutes(mux)
+	s.churnRoutes(mux) // résiliations, simulation
+	s.needsRoutes(mux) // rentabilité par machine, besoins en matériel
 	mux.HandleFunc("POST /facturation/import", s.writer(fin, s.syncPayments))
 
 	// Infra.
