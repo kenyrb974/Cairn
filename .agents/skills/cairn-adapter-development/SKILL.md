@@ -40,7 +40,7 @@ Sans réponse claire, le résultat est `unknown` au journal, jamais « réussi �
 4. Pour le régler dans la console : `SourceTypes` et ses contrôles dans `internal/settings/source.go`, le formulaire dans `internal/web/settings.go`.
 5. `internal/web/funcs.go` : nom affiché dans `systemNames`.
 6. `cairn.example.json` si le type mérite un exemple : `internal/config/example_test.go` vérifie que le fichier reste valide.
-7. Droits de la clé dans `README.md` et `README.en.md`, API et choix dans `docs/DESIGN.md`, ou `docs/BACKUPS.md` pour une sauvegarde.
+7. Droits de la clé dans `docs/CONNECTEURS.md` et `README.en.md`, API et choix dans `docs/DESIGN.md`, ou `docs/BACKUPS.md` pour une sauvegarde.
 
 ## Fixtures et tests
 

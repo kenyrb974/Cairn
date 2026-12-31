@@ -12,10 +12,11 @@ Tous lisent ; seules les colonnes « Agit » et « Mesure » changent.
 | --- | --- | --- | --- | --- | --- |
 | ClientXCMS (`clientxcms`) | clients, services, factures | suspend, réactive | — | Essayé | Tickets : simulé |
 | WHMCS (`whmcs`) | clients, services, factures | suspend, réactive | — | Simulé | |
+| Paymenter (`paymenter`) | clients, services, tickets | suspend, réactive, avec l'action directe sur le panel | — | Essayé | 1.6.3. Pas de factures : [pourquoi](FINANCE.md#paymenter) |
 | Pterodactyl (`pterodactyl`) | serveurs, nodes, ports, sauvegardes | suspend, redémarre, transfère, sauvegarde | oui, avec une clé client | Essayé | Panel 1.15.3, Wings 1.13.6 |
-| Pelican (`pelican`) | comme Pterodactyl | comme Pterodactyl | comme Pterodactyl | Simulé | |
+| Pelican (`pelican`) | comme Pterodactyl | comme Pterodactyl | comme Pterodactyl | Essayé | Panel 1.0.1, Wings 1.0.0. L'espace client et l'import depuis un autre hébergeur : simulés |
 | Proxmox VE (`proxmox`) | hôtes, VM, conteneurs, disques | redémarre un VPS relié | oui | Simulé | |
-| Sauvegardes du panel (`pterodactyl-backups`, `pelican-backups`) | sauvegardes de chaque serveur | — | — | Essayé avec Pterodactyl, simulé avec Pelican | |
+| Sauvegardes du panel (`pterodactyl-backups`, `pelican-backups`) | sauvegardes de chaque serveur | — | — | Essayé | |
 | Sauvegardes de Proxmox VE (`proxmox-backups`) | sauvegardes des VM | — | — | Simulé | |
 | Proxmox Backup Server (`pbs`) | sauvegardes | — | — | Simulé | Avant la 2.2, une seule racine est lue |
 | Cloudflare (`cloudflare`) | domaines, tunnels | change une adresse, sur confirmation | — | Simulé | |
@@ -40,6 +41,27 @@ Autour :
 | Discord, Telegram, webhook | Simulé | |
 | Assistant IA | Simulé | aucun vrai modèle |
 | Copie de bases | Essayé | MySQL 8, MariaDB 11, PostgreSQL 17 |
+
+## Droits des clés
+
+Donne à chaque clé le strict nécessaire : la lecture suffit tant que Cairn n'agit pas. Clés des sauvegardes : [BACKUPS.md](BACKUPS.md).
+
+| Système | Lecture (inventory, stats, drift) | En plus pour suspend / unsuspend |
+|---|---|---|
+| ClientXCMS | `customers:index`, `services:index` ; `tickets:index`, `tickets:show` pour les tickets | `services:suspend`, `services:unsuspend` |
+| Pterodactyl / Pelican | clé Application en lecture sur servers, nodes, allocations, users | écriture sur servers, aussi pour cloner un serveur |
+| WHMCS | rôle API limité à `GetClients`, `GetClientsProducts`, restreint par IP | `ModuleSuspend`, `ModuleUnsuspend` |
+| Paymenter | clé d'API administrateur avec `View Users`, `View Services`, `View Products` ; `View Tickets`, `View Ticket Messages` pour les tickets | `Update Services`, et l'écriture sur servers pour la clé du panel |
+| Cloudflare | `Zone Read`, `DNS Read` et `Cloudflare Tunnel Read` ; `account` est facultatif, le compte se déduit des zones | `DNS Edit`, facultatif, pour changer les domaines d'un serveur transféré |
+| OVHcloud (domaines) | trois clés avec `GET` sur `/domain/zone` et `/domain/zone/*` ; type `ovh`, clé d'application dans `identifier_env`, secret dans `token_env`, clé client dans `client_token_env` | `PUT` sur `/domain/zone/*/record/*` et `POST` sur `/domain/zone/*/refresh`, facultatifs, pour changer les domaines d'un serveur transféré |
+| PowerDNS | la clé de l'API (type `powerdns`) ; elle peut tout, à garder sur un réseau privé ou derrière un proxy en https | la même clé, pour les domaines d'un serveur transféré |
+| Loki | Aucun droit s'il est sur la même machine ; sinon le mot de passe du reverse proxy, en lecture. Voir [LOGS.md](LOGS.md) | — (lecture seule) |
+| Prometheus | Aucun droit s'il est sur la même machine ; sinon le mot de passe du reverse proxy, en lecture. Voir [PERFORMANCES.md](PERFORMANCES.md#tu-as-déjà-prometheus) | — (lecture seule) |
+| Redfish (iLO, iDRAC), IPMI, SNMP | Un compte en lecture seule sur chaque appareil : voir [PERFORMANCES.md](PERFORMANCES.md#watts-pannes-matérielles-onduleurs-et-switchs) | — (lecture seule) |
+| Proxmox VE | jeton API avec séparation des privilèges, rôle `PVEAuditor` sur `/` ; variable au format `user@realm!tokenid=secret` | `VM.PowerMgmt` sur le VPS à redémarrer |
+| MongoDB | — | utilisateur dédié, rôle `readWrite` sur la base `cairn` seulement ; plus étroit avec [MONGODB.md](MONGODB.md) |
+
+Proxmox utilise souvent un certificat auto-signé : copie `/etc/pve/pve-root-ca.pem` du serveur et indique-le dans `ca_file`. `ca_file` fonctionne aussi pour Pterodactyl et Pelican (et leurs sauvegardes) quand le panel a un certificat auto-signé ou signé par ta propre autorité ; le certificat doit couvrir l'adresse utilisée dans `url` (nom ou IP). La vérification TLS n'est jamais désactivée.
 
 ## Quand un système va mal
 

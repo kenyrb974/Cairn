@@ -2,6 +2,7 @@ package pterodactyl
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -10,9 +11,22 @@ import (
 	"github.com/kenyrb974/cairn/internal/httpx"
 )
 
+// anyID is a word on Pterodactyl and a number on Pelican.
+type anyID string
+
+func (i *anyID) UnmarshalJSON(b []byte) error {
+	if len(b) > 0 && b[0] == '"' {
+		return json.Unmarshal(b, (*string)(i))
+	}
+	var n json.Number
+	err := json.Unmarshal(b, &n)
+	*i = anyID(n)
+	return err
+}
+
 type databaseItem struct {
 	Attributes struct {
-		ID   string `json:"id"`
+		ID   anyID `json:"id"`
 		Host struct {
 			Address string `json:"address"`
 			Port    int    `json:"port"`
@@ -32,7 +46,7 @@ type databaseItem struct {
 
 func (i databaseItem) database() core.Database {
 	at := i.Attributes
-	return core.Database{ID: at.ID, Name: at.Name, Host: at.Host.Address, Port: at.Host.Port, User: at.User, Password: at.Relationships.Password.Attributes.Password, Remote: at.From}
+	return core.Database{ID: string(at.ID), Name: at.Name, Host: at.Host.Address, Port: at.Host.Port, User: at.User, Password: at.Relationships.Password.Attributes.Password, Remote: at.From}
 }
 
 func (p *place) Databases(ctx context.Context) ([]core.Database, error) {

@@ -4,7 +4,7 @@ Cette page parle de la copie de Cairn (comptes, réglages, comptabilité, clés)
 
 ## Mettre en place
 
-Dans la console, **Réglages › Sauvegarde de Cairn** (administrateurs) :
+Dans la console, **Réglages › État et sauvegarde › Sauvegarde de Cairn** (administrateurs) :
 
 1. Choisis un mot de passe pour les sauvegardes, 14 caractères au moins, différent de celui de ton compte.
 2. Laisse cochée « Sauvegarder tout seul chaque nuit ». L'heure se change dans Tâches automatiques.

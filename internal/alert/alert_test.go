@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -250,5 +251,15 @@ func TestEmail(t *testing.T) {
 	}
 	if !strings.Contains(msg, "Auto-Submitted: auto-generated") {
 		t.Error("no Auto-Submitted header")
+	}
+}
+
+// A channel set up before these messages existed does not receive them.
+func TestProgressIsAsked(t *testing.T) {
+	if wants(nil).Wants(KindProgress) || slices.Contains(Usual, KindProgress) {
+		t.Error("sent to a channel that names no event")
+	}
+	if !(wants{KindProgress}).Wants(KindProgress) || !wants(nil).Wants(KindTransfer) || !wants(nil).Wants(KindRule) {
+		t.Error("not sent to a channel that wants it")
 	}
 }

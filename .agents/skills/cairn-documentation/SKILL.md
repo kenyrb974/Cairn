@@ -9,7 +9,9 @@ description: Écrire ou mettre à jour le README, les documents de docs/, les fi
 
 | Contenu | Fichier |
 |---|---|
-| Présentation, démarrage, droits des clés | `README.md` **et** `README.en.md` |
+| Présentation, démarrage | `README.md` **et** `README.en.md` |
+| Console, rôles, commandes, tâches, API de l'équipe | `docs/CONSOLE.md`, et `README.en.md` en anglais |
+| Alertes ; droits des clés | `docs/ALERTES.md` ; `docs/CONNECTEURS.md`, et `README.en.md` en anglais |
 | Installation, sécurité en production | `docs/INSTALL.md` **et** `docs/INSTALL.en.md` |
 | Conception, règles, décisions | `docs/DESIGN.md` |
 | Avancement, limites connues | `docs/ROADMAP.md` |
@@ -33,7 +35,7 @@ Chaque information a **un seul** endroit ; ailleurs, mets un lien. Les documents
 
 ## Avec un changement de code
 
-- Option, commande ou droit : README dans les deux langues, et fichier d'exemple.
+- Option, commande ou droit : `docs/CONSOLE.md` ou `docs/CONNECTEURS.md`, `README.en.md`, et fichier d'exemple.
 - Règle d'écart, route, format stocké : `docs/DESIGN.md`.
 - Contrat, chemin ou piège cité par un skill : ce skill.
 
@@ -47,4 +49,4 @@ Pour ajouter ou modifier un skill :
 1. `name` identique au dossier ; `description` qui dit **quand** l'utiliser, sur une ligne, 1024 caractères au plus.
 2. Le minimum propre au domaine, moins de 120 lignes. Pas de copie d'un document : un chemin suffit.
 3. Même en-tête dans `.claude/skills/<nom>/SKILL.md`, et une ligne dans le tableau d'`AGENTS.md`.
-4. `go test ./internal/agentdocs` vérifie les en-têtes, les renvois et l'existence des chemins cités.
+4. `go test ./internal/agentdocs` vérifie les en-têtes, les renvois l'existence des chemins cités, et les liens entre documents.

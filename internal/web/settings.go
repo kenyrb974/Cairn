@@ -312,6 +312,9 @@ var sourceInfos = []sourceInfo{
 	{Type: "whmcs", Label: "WHMCS", Group: groupBilling, Adds: "Tes clients, leurs services, les échéances et les paiements.",
 		Example: "https://whmcs.example.com", Identifier: "Identifiant d'API", Secret: "Secret d'API", Fields: []string{"panel"},
 		Help: "Rôle d'API à créer avec GetClients, GetClientsProducts, GetInvoices et GetInvoice. Ajoute ModuleSuspend et ModuleUnsuspend pour suspendre depuis Cairn."},
+	{Type: "paymenter", Label: "Paymenter", Group: groupBilling, Adds: "Tes clients, leurs services et les échéances. Les paiements restent dans Paymenter.",
+		Example: "https://clients.example.com", Secret: "Clé d'API", Fields: []string{"panel"},
+		Help: "Clé d'API d'administration, avec View Users, View Services et View Products. Ajoute Update Services pour suspendre depuis Cairn, View Tickets et View Ticket Messages pour voir les tickets. Pour la suspension automatique, coche « Suspendre aussi directement sur le panel » dans les tâches : par son API, Paymenter ne le fait pas lui-même."},
 	{Type: "pterodactyl", Label: "Pterodactyl", Group: groupPanel, Adds: "Les serveurs de tes clients, les machines et la place qu'il y reste.",
 		Example: "https://panel.example.com", Secret: "Clé Application", Fields: []string{"ca", "restart"},
 		Help: "Clé « Application API » du panel, en lecture sur servers, nodes, allocations et users. Ajoute l'écriture sur servers pour suspendre depuis Cairn."},
@@ -728,7 +731,7 @@ func foundLines(x core.SourceStats) []string {
 		return []string{"Les appareils répondent : les mesures arrivent dans Mes machines › Performances sous cinq minutes."}
 	}
 	if len(out) == 0 && x.System == "loki" {
-		return []string{"Loki répond : la recherche est prête dans Technique › Logs."}
+		return []string{"Loki répond : la recherche est prête dans Mes machines › Logs."}
 	}
 	if len(out) == 0 {
 		out = []string{"Le système répond, mais il est encore vide."}

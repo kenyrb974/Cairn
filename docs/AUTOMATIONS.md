@@ -113,7 +113,7 @@ s'il n'y a pas accès. On ne peut confier à Cairn qu'une action que son propre 
 - L'essai d'un événement compare les inventaires d'un jour à l'autre, sur 7 jours au plus : ce qui a changé puis est revenu le même jour n'y est pas.
 - Un seul `cairn web` doit tourner par base, sinon les messages partent en double.
 - Les messages sont en français, même si la console est en anglais.
-- Cairn prévient déjà tout seul de certains problèmes (voir « Alertes » dans le README) : une automatisation sur le même sujet s'y ajoute.
+- Cairn prévient déjà tout seul de certains problèmes (voir [ALERTES.md](ALERTES.md)) : une automatisation sur le même sujet s'y ajoute.
 - Pas d'étape pour publier une annonce, transférer un serveur ou lancer une sauvegarde.
 - Les étapes sont essayées avec de faux systèmes seulement : jamais encore sur un vrai panel.
 - Une version de Cairn plus ancienne ignore les étapes : elle n'envoie que les messages.

@@ -64,7 +64,7 @@ var logsEN = map[string]string{
 	"Étiquette de la machine (vide : trouvée par Cairn)":                                                 "Machine label (empty: found by Cairn)",
 	"Étiquette du service (vide : trouvée par Cairn)":                                                    "Service label (empty: found by Cairn)",
 	"Espace Loki, si tu en as plusieurs (facultatif)":                                                    "Loki tenant, if you have several (optional)",
-	"Loki répond : la recherche est prête dans Technique › Logs.":                                        "Loki answers: the search is ready in Technical › Logs.",
+	"Loki répond : la recherche est prête dans Mes machines › Logs.":                                     "Loki answers: the search is ready in My machines › Logs.",
 	"Étiquette ou espace Loki invalide : une étiquette s'écrit sans accent ni espace, par exemple host.": "Invalid Loki label or tenant: a label has no accent or space, for example host.",
 	"aucun log reçu par Loki depuis 24 heures":                                                           "no log received by Loki for 24 hours",
 }

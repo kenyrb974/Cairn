@@ -1,7 +1,7 @@
 # Transférer un serveur
 
 Copier les fichiers d'un serveur de jeu sur un autre, d'un node ou d'un panel à l'autre, sans jamais modifier le serveur de départ.
-Dans la console : **Technique › Transferts**, ou « Copier sur un autre serveur » sur la fiche d'un serveur. Il faut le droit d'agir sur l'infrastructure.
+Dans la console : **Serveurs des clients › Transferts**, ou « Copier sur un autre serveur » sur la fiche d'un serveur. Il faut le droit d'agir sur l'infrastructure.
 
 ## Avant
 
@@ -25,7 +25,8 @@ Une copie coupée se reprend depuis la page **Opérations** : les sauvegardes d�
 Les sauvegardes de travail sont supprimées à la fin. Celle de la destination d'avant la copie reste sur le panel.
 
 Pendant la copie, la page donne le temps qui reste, estimé sur la vitesse mesurée depuis son début. Rien n'est affiché les dix premières secondes.
-Une alerte part quand la copie attend ta décision (événement `transfer`, voir le README). Une version plus ancienne de Cairn ne connaît pas cet événement : décoche-le sur tes canaux avant d'y revenir.
+Une alerte part quand la copie attend ta décision, avec son bilan : fichiers, taille envoyée, bases, durée (événement `transfer`). Pour suivre aussi son début, son avancement et sa fin, coche « Avancement des copies de serveurs » sur un canal (événement `progress`, voir [ALERTES.md](ALERTES.md)).
+Une version plus ancienne de Cairn ne connaît pas ces événements : décoche-les sur tes canaux avant d'y revenir.
 
 ## Serveur d'arrivée qui a déjà servi
 
@@ -169,7 +170,7 @@ Pas pris en charge : CNAME, tunnels, les autres DNS, serveur importé d'un autre
 
 ## Importer depuis un autre hébergeur
 
-**Technique › Transferts › Importer un serveur.** Le serveur de destination se prépare de la même façon ; la suite (copie, comparaison, garder ou revenir en arrière) est identique.
+**Serveurs des clients › Transferts › Importer un serveur.** Le serveur de destination se prépare de la même façon ; la suite (copie, comparaison, garder ou revenir en arrière) est identique.
 
 - **Son panel est Pterodactyl ou Pelican** : l'adresse de la page du serveur (`https://panel…/server/1a2b3c4d`) et une clé API créée dans le compte du client. Une sauvegarde est créée là-bas, puis supprimée à la fin : il faut qu'il en reste une de libre.
 - **Un autre panel** : un lien `https` direct vers une archive `.zip` ou `.tar.gz`. Le site doit permettre la lecture par morceaux pour un `.zip` (la plupart le font). Si les fichiers sont rangés dans un dossier de l'archive, indique-le : son contenu arrive à la racine du serveur.
@@ -193,7 +194,7 @@ Pas de FTP : ni le mot de passe ni les fichiers n'y sont chiffrés. Fais une arc
 
 ## Exporter un serveur
 
-**Technique › Transferts › Exporter un serveur**, ou « Exporter ses fichiers » sur la fiche d'un serveur : une archive `.tar.gz` de tous ses fichiers, pour un client qui part ou pour toi.
+**Serveurs des clients › Transferts › Exporter un serveur**, ou « Exporter ses fichiers » sur la fiche d'un serveur : une archive `.tar.gz` de tous ses fichiers, pour un client qui part ou pour toi.
 
 1. Le panel fait l'archive et la garde. Il faut une sauvegarde de libre ; `.pteroignore` n'est pas appliqué.
 2. Cairn la relit en entier pour savoir qu'elle est bonne, et compte ses fichiers.
@@ -240,6 +241,8 @@ Avec le même panel, un node, 206 fichiers et 251 Mo : variables et tâches repr
 Le même jour, 207 fichiers et 269 Mo : départ une minute plus tard, vitesse limitée à 4 puis à 40 Mo/s, temps restant, dossiers laissés de côté, bilan.
 Domaines : dans la console, avec un faux Cloudflare ; pas avec un vrai compte. PowerDNS : lecture, changement et retour en arrière sur un vrai serveur 4.9. OVHcloud : tests automatiques seulement, écrits d'après la documentation de son API ; pas avec un vrai compte.
 Seulement avec des tests automatiques : l'alerte, les réglages lus chez un autre hébergeur.
+Pelican, le 31 décembre 2026 (panel 1.0.1, Wings 1.0.0, un node, petits serveurs) : copie gardée puis annulée, variables, tâches planifiées, base MariaDB, clone et export. Pelican ajoute à ses sauvegardes un fichier `.pelicanconfig` qui décrit le serveur (nom, ports, variables) : Cairn ne le copie pas.
+
 Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : 209 fichiers et 274 Mo, téléchargement coupé puis repris, même somme, suppression à la date (avancée pour l'essai). SFTP : 209 fichiers et 274 Mo lus par le vrai SFTP de Wings, identiques à l'arrivée ; empreinte et mauvais mot de passe compris. Pour cet essai, le refus des adresses privées était levé. Pas encore essayé : le panel ou le SFTP d'un vrai autre hébergeur. Pas encore essayé : Pelican, des sauvegardes gardées sur S3, la reprise d'une lecture sur un vrai S3.
 Gros serveur, avec Pterodactyl et Wings 1.13.6, un node, tout sur la même machine : 40 025 fichiers et 21 Go, dont un de 900 Mo et quatre de 3 Go qui se compressent bien. Copie en 1 min 30, contrôle en 1 min, tous les fichiers identiques, retour en arrière en 10 s ; 42 Mo de mémoire pour Cairn. Le même, Wings tué net en pleine copie puis relancé : la copie finit seule, tous les fichiers identiques. Pas encore essayé entre deux machines reliées par Internet, où c'est le réseau qui décide du temps.
 Anciens fichiers retirés, sur le même panel : 707 fichiers, dont quatre morceaux d'un ancien monde et des noms avec accents et espaces, supprimés deux fois de suite, puis tous remis par le retour en arrière.

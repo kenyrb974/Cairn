@@ -305,3 +305,27 @@ func TestClear(t *testing.T) {
 		t.Error("a refusal is not told")
 	}
 }
+
+// What Pelican writes about a server in its backups is not a file of it.
+func TestWalkLeavesPelicanNoteOut(t *testing.T) {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for _, f := range []struct{ name, owner, body string }{
+		{".pelicanconfig", "pelican:prelude", "settings"}, {".pelicanconfig", "pelican", "own"}, {"sub/.pelicanconfig", "pelican:prelude", "other"},
+	} {
+		tw.WriteHeader(&tar.Header{Name: f.name, Typeflag: tar.TypeReg, Mode: 0o600, Size: int64(len(f.body)), Uname: f.owner, Gname: f.owner})
+		io.WriteString(tw, f.body)
+	}
+	tw.Close()
+	gz.Close()
+	got := map[string]string{}
+	err := walk(t.Context(), &fakePlace{snap: buf.Bytes()}, "1", func(name string, _ *tar.Header, r io.Reader) error {
+		b, err := io.ReadAll(r)
+		got[name] = string(b)
+		return err
+	})
+	if err != nil || len(got) != 2 || got[".pelicanconfig"] != "own" || got["sub/.pelicanconfig"] != "other" {
+		t.Errorf("%v, %v", got, err)
+	}
+}

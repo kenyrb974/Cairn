@@ -79,12 +79,13 @@ La CI vérifie aussi `gofmt` avec la version de Go de `go.mod` ; une version plu
 
 | Sujet | Fichier |
 |---|---|
-| Fonctions, droits des clés, exemples de commandes | `README.md` |
+| Console, rôles, commandes, tâches, API de l'équipe | `docs/CONSOLE.md` |
+| Alertes et canaux | `docs/ALERTES.md` |
 | Conception, règles, décisions | `docs/DESIGN.md` |
 | Avancement, limites connues | `docs/ROADMAP.md` |
 | Livre des recettes, cotisations | `docs/FINANCE.md` |
 | Sauvegardes | `docs/BACKUPS.md` |
-| Connecteurs : fonctions et niveau d'essai | `docs/CONNECTEURS.md` |
+| Connecteurs : fonctions, niveau d'essai, droits des clés | `docs/CONNECTEURS.md` |
 | Comptes et droits MongoDB | `docs/MONGODB.md` |
 | Mise à jour et retour arrière | `docs/MISE-A-JOUR.md`, `internal/update` |
 | Sauvegarder et restaurer Cairn lui-même | `docs/RESTORE.md` |

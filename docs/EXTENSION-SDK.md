@@ -477,7 +477,7 @@ Connector: sdk.Connector{
 
 ### Copier un serveur apporté
 
-Avec `servers:files`, ces serveurs se choisissent dans **Technique › Transferts**, au départ comme à l'arrivée : copie, import, export, retour en arrière. L'autre serveur peut être celui d'un panel de Cairn.
+Avec `servers:files`, ces serveurs se choisissent dans **Serveurs des clients › Transferts**, au départ comme à l'arrivée : copie, import, export, retour en arrière. L'autre serveur peut être celui d'un panel de Cairn.
 
 ```go
 OpenBackup:   func(ctx context.Context, c *sdk.Cairn, server, backup string) (io.ReadCloser, error) { /* la sauvegarde, en tar.gz */ },

@@ -204,7 +204,7 @@ func (b broken) Collect(context.Context) (*core.Partial, error) { return nil, b.
 // KindOf is the area of a source type.
 func KindOf(typ string) core.Kind {
 	switch typ {
-	case "clientxcms", "whmcs":
+	case "clientxcms", "whmcs", "paymenter":
 		return core.KindBilling
 	case "pterodactyl", "pelican":
 		return core.KindPanel

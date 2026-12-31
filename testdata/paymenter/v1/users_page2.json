@@ -1,0 +1,29 @@
+{
+    "data": [
+        {
+            "id": "4",
+            "type": "users",
+            "attributes": {
+                "id": 4,
+                "first_name": "Equipe",
+                "last_name": "Une",
+                "email": "equipe@example.com",
+                "email_verified_at": null,
+                "updated_at": "2026-12-31T05:30:06.000000Z",
+                "created_at": "2026-12-31T05:30:06.000000Z"
+            }
+        }
+    ],
+    "links": {
+        "first": "https://clients.example.com/api/v1/admin/users?page=1",
+        "prev": "https://clients.example.com/api/v1/admin/users?page=1"
+    },
+    "meta": {
+        "current_page": 2,
+        "current_page_url": "https://clients.example.com/api/v1/admin/users?page=2",
+        "from": 4,
+        "path": "https://clients.example.com/api/v1/admin/users",
+        "per_page": "3",
+        "to": 4
+    }
+}

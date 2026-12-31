@@ -1,0 +1,153 @@
+{
+    "data": [
+        {
+            "id": "1",
+            "type": "services",
+            "attributes": {
+                "id": 1,
+                "quantity": 1,
+                "price": "9.90",
+                "status": "active",
+                "currency_code": "EUR",
+                "expires_at": "2027-01-15T00:00:00.000000Z",
+                "suspend_hold_until": null,
+                "updated_at": "2026-12-31T05:30:06.000000Z",
+                "created_at": "2026-12-31T05:30:06.000000Z",
+                "label": "Minecraft 4 Go #1"
+            },
+            "relationships": {
+                "user": {
+                    "data": {
+                        "type": "users",
+                        "id": "1"
+                    }
+                },
+                "product": {
+                    "data": {
+                        "type": "products",
+                        "id": "1"
+                    }
+                }
+            }
+        },
+        {
+            "id": "2",
+            "type": "services",
+            "attributes": {
+                "id": 2,
+                "quantity": 1,
+                "price": "9.90",
+                "status": "suspended",
+                "currency_code": "EUR",
+                "expires_at": "2026-12-01T00:00:00.000000Z",
+                "suspend_hold_until": null,
+                "updated_at": "2026-12-31T05:30:06.000000Z",
+                "created_at": "2026-12-31T05:30:06.000000Z",
+                "label": "Minecraft 4 Go #2"
+            },
+            "relationships": {
+                "user": {
+                    "data": {
+                        "type": "users",
+                        "id": "1"
+                    }
+                },
+                "product": {
+                    "data": {
+                        "type": "products",
+                        "id": "1"
+                    }
+                }
+            }
+        },
+        {
+            "id": "3",
+            "type": "services",
+            "attributes": {
+                "id": 3,
+                "quantity": 1,
+                "price": "9.90",
+                "status": "cancelled",
+                "currency_code": "EUR",
+                "expires_at": "2026-11-01T00:00:00.000000Z",
+                "suspend_hold_until": null,
+                "updated_at": "2026-12-31T05:30:06.000000Z",
+                "created_at": "2026-12-31T05:30:06.000000Z",
+                "label": "Minecraft 4 Go #3"
+            },
+            "relationships": {
+                "user": {
+                    "data": {
+                        "type": "users",
+                        "id": "2"
+                    }
+                },
+                "product": {
+                    "data": {
+                        "type": "products",
+                        "id": "1"
+                    }
+                }
+            }
+        }
+    ],
+    "links": {
+        "first": "https://clients.example.com/api/v1/admin/services?page=1",
+        "next": "https://clients.example.com/api/v1/admin/services?page=2"
+    },
+    "meta": {
+        "current_page": 1,
+        "current_page_url": "https://clients.example.com/api/v1/admin/services?page=1",
+        "from": 1,
+        "path": "https://clients.example.com/api/v1/admin/services",
+        "per_page": "3",
+        "to": 3
+    },
+    "included": [
+        {
+            "id": "1",
+            "type": "users",
+            "attributes": {
+                "id": 1,
+                "first_name": "Alice",
+                "last_name": "Martin",
+                "email": "client0@example.com",
+                "email_verified_at": null,
+                "updated_at": "2026-12-31T05:30:05.000000Z",
+                "created_at": "2026-12-31T05:30:05.000000Z"
+            }
+        },
+        {
+            "id": "1",
+            "type": "products",
+            "attributes": {
+                "id": 1,
+                "name": "Minecraft 4 Go",
+                "description": null,
+                "image": null,
+                "slug": "mc4",
+                "stock": null,
+                "per_user_limit": null,
+                "sort": null,
+                "allow_quantity": "disabled",
+                "email_template": null,
+                "hidden": 0,
+                "updated_at": "2026-12-31T05:30:05.000000Z",
+                "created_at": "2026-12-31T05:30:05.000000Z"
+            }
+        },
+        {
+            "id": "2",
+            "type": "users",
+            "attributes": {
+                "id": 2,
+                "first_name": "Bob",
+                "last_name": "Durand",
+                "email": "client1@example.com",
+                "email_verified_at": null,
+                "updated_at": "2026-12-31T05:30:05.000000Z",
+                "created_at": "2026-12-31T05:30:05.000000Z"
+            }
+        }
+    ]
+}

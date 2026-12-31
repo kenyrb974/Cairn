@@ -125,7 +125,7 @@ un cluster sans aucune sauvegarde n'est pas suivi, et n'est donc pas signalé VM
 Quand le panel a perdu ses sauvegardes, ou le serveur lui-même. Pour les sources `s3` et `dir`, et les archives `.tar.gz`, `.tgz` ou `.zip`
 des fichiers d'un serveur de jeu (celles de Wings, par exemple). Le panel doit être Pterodactyl ou Pelican, avec sa clé client.
 
-**Technique › Sauvegardes › Restaurer…** ouvre le même parcours qu'un [import](TRANSFERTS.md#importer-depuis-un-autre-hébergeur) :
+**Serveurs des clients › Sauvegardes › Restaurer…** ouvre le même parcours qu'un [import](TRANSFERTS.md#importer-depuis-un-autre-hébergeur) :
 
 1. Choisis le serveur qui reçoit : le même, ou un autre, vide. Il doit être **éteint**. Retape son numéro.
 2. Son panel le sauvegarde d'abord, puis Cairn envoie les fichiers et compare le résultat.
@@ -149,7 +149,7 @@ l'heure de la collecte.
 
 ## Où les voir
 
-- Console : **Technique › Sauvegardes** (rôles CEO, staff, technicien ou `infra`) : sources, VM et serveurs en retard,
+- Console : **Serveurs des clients › Sauvegardes** (rôles CEO, staff, technicien ou `infra`) : sources, VM et serveurs en retard,
   liste filtrable de toutes les sauvegardes.
 - CLI : `cairn backups` (les 50 plus récentes ; `-n 0` pour tout, `-source nom`, `-json`),
   `cairn backups -coverage` (dernière sauvegarde de chaque VM et serveur), `cairn drift` (D11 à D13).

@@ -294,6 +294,14 @@ elle se saisit.
 
 ## 13. Limites connues
 
+### Paymenter
+
+L'API de Paymenter (1.6.3) ne donne ni la date ni le moyen d'un paiement, ni ce qui a déjà été payé d'une facture. Cairn n'en tire donc
+ni recettes, ni impayés : importe ton relevé bancaire (section 6), saisis-les, ou écris une extension qui apporte les factures.
+Les services et leurs offres comptent normalement dans les prix et la rentabilité.
+
+### Autres limites
+
 - Un remboursement partiel n'arrive pas tout seul : l'API de ClientXCMS ne donne pas les avoirs (vérifié dans le code de la version 2.17.2).
   Inscris-le avec « Rembourser », section 8.
 - Aucun remboursement WHMCS n'est importé, même total : inscris-le de la même façon.

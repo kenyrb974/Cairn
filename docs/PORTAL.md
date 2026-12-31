@@ -121,7 +121,7 @@ statut et l'incident soient publics ([STATUS.md](STATUS.md)).
 
 ## Redémarrer un serveur
 
-Désactivé au départ : coche « Laisser les clients redémarrer leurs serveurs » dans Réglages › Espace client. Il faut la clé qui permet déjà
+Désactivé au départ : coche « Laisser les clients redémarrer leurs serveurs » dans Clients › Espace client. Il faut la clé qui permet déjà
 à la console de redémarrer un serveur.
 
 - L'espace client n'agit pas : il dépose la demande dans la base (`portal_entries`). La console relit le réglage, l'accès, le service et son
@@ -162,7 +162,7 @@ Essayé avec un faux Proxmox seulement.
 
 ## Sauvegardes en libre-service
 
-Trois cases dans Réglages › Espace client, décochées au départ : laisser les clients **sauvegarder** leurs serveurs, **télécharger** leurs
+Trois cases dans Clients › Espace client, décochées au départ : laisser les clients **sauvegarder** leurs serveurs, **télécharger** leurs
 sauvegardes, les **restaurer**. Il faut la clé client du panel, comme pour un redémarrage, et une source `pterodactyl-backups` ou
 `pelican-backups` ([BACKUPS.md](BACKUPS.md)) pour que la liste soit remplie. Les mêmes contrôles s'appliquent : la console relit tout avant d'agir.
 
