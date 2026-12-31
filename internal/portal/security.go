@@ -38,7 +38,7 @@ func (s *Server) remember(r *http.Request, set tenant.Settings, a tenant.Account
 		return
 	}
 	device := cmp.Or(l.Device, s.say(a.MailLang, m("Appareil inconnu")))
-	letter := set.Letter(tenant.LetterSignIn, a.MailLang, s.brand(set), map[string]string{"appareil": device, "ip": l.IP, "date": l.At.UTC().Format("2006-01-02 15:04 UTC"), "lien": set.PublicURL + "/securite"})
+	letter := set.Letter(tenant.LetterSignIn, a.MailLang, s.brand(set), map[string]string{"appareil": device, "ip": l.IP, "date": l.At.In(s.Loc).Format("02/01/2006 15:04 MST"), "lien": set.PublicURL + "/securite"})
 	s.post("new device", func(ctx context.Context) error {
 		return set.Mail.Send(ctx, s.Box, s.brand(set), a.Email, letter, s.Now())
 	})
