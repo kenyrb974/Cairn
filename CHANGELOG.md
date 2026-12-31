@@ -29,6 +29,7 @@ Sur `main`, depuis la v0.2.0-beta.1.
 
 **Corrigé**
 - `cairn suspend`, `cairn unsuspend` et `cairn finance sync` attendent la fin d'une action en cours dans la console, et refusent si le service a changé entre-temps.
+- Sauvegardes de Proxmox et de Proxmox Backup Server : une sauvegarde en cours n'est plus comptée comme réussie, et un jeton sans droit est signalé au lieu de donner une liste vide.
 - Assistant : un petit modèle local n'oublie plus le brouillon de réponse ni le bilan, et un champ mal écrit ne fait plus perdre toute la réponse.
 - Suite à une relecture de tout le code : comptabilité et suspensions, connecteurs, alertes et tâches, espace client, transferts, demandes à approuver et assistant.
   Détails : décisions D162 à D165 de [DESIGN.md](docs/DESIGN.md).

@@ -19,7 +19,7 @@ Tous lisent ; seules les colonnes « Agit » et « Mesure » changent.
 | Proxmox VE (`proxmox`) | hôtes, VM, conteneurs, disques | redémarre un VPS relié | oui | Simulé | |
 | Sauvegardes du panel (`pterodactyl-backups`, `pelican-backups`) | sauvegardes de chaque serveur | — | — | Essayé | |
 | Sauvegardes de Proxmox VE (`proxmox-backups`) | sauvegardes des VM | — | — | Simulé | |
-| Proxmox Backup Server (`pbs`) | sauvegardes | — | — | Simulé | Avant la 2.2, une seule racine est lue |
+| Proxmox Backup Server (`pbs`) | sauvegardes | — | — | Essayé | 4.2. Avant la 2.2, une seule racine est lue |
 | Cloudflare (`cloudflare`) | domaines, tunnels | change une adresse, sur confirmation | — | Simulé | |
 | OVHcloud (`ovh`) | domaines | change une adresse, sur confirmation | — | Simulé | API 1.0 |
 | PowerDNS (`powerdns`) | domaines | change une adresse, sur confirmation | — | Essayé | 4.9 ; 4.2 au moins |

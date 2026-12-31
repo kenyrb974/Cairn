@@ -65,6 +65,30 @@ func TestBackupsListsEachSharedStorageOnce(t *testing.T) {
 	}
 }
 
+// An unfinished backup, and a token without any right, as the code of
+// Proxmox VE answers them (PBSPlugin.pm, cluster/resources).
+func TestBackupsNotTakenForGood(t *testing.T) {
+	storages := `{"data":[]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/content") {
+			w.Write([]byte(`{"data":[{"volid":"pbs:backup/vm/100/2026-12-31T20:39:10Z","content":"backup","ctime":1798749550,"size":1,"vmid":100,"format":"pbs-vm","subtype":"qemu"}]}`))
+			return
+		}
+		w.Write([]byte(storages))
+	}))
+	defer srv.Close()
+	a, _ := NewBackups("s", srv.URL, "cairn@pve!ro=secret", "", "", "", 0)
+	a.WithClient(httpx.New(nil))
+	if p, err := a.Collect(t.Context()); err == nil || !strings.Contains(err.Error(), "PVEDatastoreUser") {
+		t.Errorf("no right: %+v %v", p, err)
+	}
+	storages = `{"data":[{"storage":"pbs","node":"pve1","status":"available","content":"backup","shared":1}]}`
+	p, err := a.Collect(t.Context())
+	if err != nil || len(p.Backups) != 1 || p.Backups[0].Status != core.BackupRunning {
+		t.Errorf("%+v %v", p, err)
+	}
+}
+
 func TestBackupsUnknownStorage(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := os.ReadFile("../../testdata/proxmox/v8/cluster_storage.json")

@@ -49,6 +49,7 @@ CAIRN_TEST_POWERDNS=http://127.0.0.1:18081 go test ./adapters/powerdns -run Live
 CAIRN_TEST_PROMETHEUS=http://127.0.0.1:9090 go test ./adapters/prometheus -run Live -count=1 -v   # débit réseau après 5 min de mesures ; Mimir : adresse en /prometheus et CAIRN_TEST_PROMETHEUS_TENANT
 CAIRN_TEST_AI=http://127.0.0.1:11434/v1 CAIRN_TEST_AI_MODEL=gemma3:4b go test ./internal/assistant -run Live -count=1 -v -timeout 9m   # Ollama jetable, jamais un service payant
 CAIRN_TEST_REDFISH="127.0.0.1:8443 sha256:…" go test ./adapters/redfish -run Live -count=1 -v   # image dmtf/redfish-mockup-server avec -s --cert --key
+CAIRN_TEST_PBS=https://localhost:8007 CAIRN_TEST_PBS_TOKEN=… CAIRN_TEST_PBS_CA=proxy.pem go test ./adapters/pbs -run Live -count=1 -v   # Proxmox Backup Server jetable
 CAIRN_TEST_SMTP=mail.example.test:587 go test ./internal/mailer -run Live -count=1 -v   # Mailpit jetable ; CAIRN_TEST_SMTP_USER, CAIRN_TEST_SMTP_PASSWORD, SSL_CERT_FILE
 CAIRN_TEST_HUGE_GB=20 go test ./internal/transfer -run Huge -count=1 -v -timeout 3h            # faux nodes : mémoire et durée d'une très grosse copie
 ```
