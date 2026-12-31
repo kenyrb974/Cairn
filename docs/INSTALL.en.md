@@ -56,7 +56,7 @@ Other commands go through the same container, for example
 
 ## With the Linux binary and systemd
 
-Requirements: Linux amd64 or arm64 with systemd, and MongoDB 6 or newer with a dedicated user:
+Requirements: Linux amd64 or arm64 with systemd, and MongoDB 6 or newer (tried with 6, 7 and 8) with a dedicated user:
 
 ```js
 // in mongosh, connected as an administrator

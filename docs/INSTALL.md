@@ -57,7 +57,7 @@ Les autres commandes passent par le même conteneur, par exemple
 
 ## Avec le binaire Linux et systemd
 
-Prérequis : Linux amd64 ou arm64 avec systemd, et MongoDB 6 ou plus récent avec un utilisateur dédié :
+Prérequis : Linux amd64 ou arm64 avec systemd, et MongoDB 6 ou plus récent (essayé avec 6, 7 et 8) avec un utilisateur dédié :
 
 ```js
 // dans mongosh, connecté en administrateur
