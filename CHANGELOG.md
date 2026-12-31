@@ -28,6 +28,7 @@ Sur `main`, depuis la v0.2.0-beta.1.
 - Pages de la console sur un grand parc : jusqu'à huit fois moins d'attente selon la page ([mesures](docs/CHARGE.md)).
 
 **Corrigé**
+- `cairn suspend`, `cairn unsuspend` et `cairn finance sync` attendent la fin d'une action en cours dans la console, et refusent si le service a changé entre-temps.
 - Suite à une relecture de tout le code : comptabilité et suspensions, connecteurs, alertes et tâches, espace client, transferts, demandes à approuver et assistant.
   Détails : décisions D162 à D165 de [DESIGN.md](docs/DESIGN.md).
 - E-mails : lisibles par tous les serveurs (nom d'expéditeur avec accents, longues lignes, `Message-ID`), et connexion aux serveurs qui n'acceptent que `LOGIN`.

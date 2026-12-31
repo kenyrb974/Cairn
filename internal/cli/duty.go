@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"sync/atomic"
 	"time"
@@ -136,6 +137,20 @@ func (d *duty) release() {
 func sharedTurn(st store.Store, logf func(string, ...any)) turn.Lock {
 	p, _ := st.(turn.Place)
 	return &turn.Shared{Place: p, Beat: mongostore.BeatEvery, Logf: logf}
+}
+
+// myTurn waits until no console, task or other command acts on the connected
+// systems. release must be called once.
+func myTurn(ctx context.Context, env Env, st store.Store) (release func(), err error) {
+	l := sharedTurn(st, stderrLog(env))
+	if l.TryLock() {
+		return l.Unlock, nil
+	}
+	fmt.Fprintln(env.Out, "Une autre action est en cours : j'attends qu'elle se termine…")
+	if !turn.Wait(ctx, l) {
+		return nil, errors.New("another action is still running, nothing was done: try again in a moment, or wait longer with -timeout")
+	}
+	return l.Unlock, nil
 }
 
 // sharedKeys reserves the servers that operations work on.

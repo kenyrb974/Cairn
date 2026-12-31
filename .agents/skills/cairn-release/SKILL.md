@@ -9,7 +9,7 @@ description: Préparer une version de Cairn ou modifier la CI, les binaires, l'i
 
 | Fichier | Rôle |
 |---|---|
-| `.github/workflows/ci.yml` | sur `main` et les pull requests : `gofmt`, `go vet`, `go test -race` avec MongoDB, `staticcheck`, `govulncheck`, compilation Windows, image sans publication |
+| `.github/workflows/ci.yml` | sur `main` et les pull requests : `gofmt`, `go vet`, `go test -race` avec MongoDB (en quatre parties, réunies sous le nom `test`), `staticcheck`, `govulncheck`, compilation Windows, image sans publication |
 | `.github/workflows/release.yml` | sur un tag `v*` : tests, binaires, SBOM, `SHA256SUMS`, signature par GitHub (`actions/attest`), version GitHub, image sur ghcr.io |
 | `.github/build-release.sh` | fabrique dans `dist/` tout ce qu'une version publie, sans rien publier ; la CI le lance aussi |
 | `THIRD-PARTY-LICENSES` | licences des dépendances, livrées avec les binaires et l'image ; un test dit comment le refaire après un changement de dépendance |
