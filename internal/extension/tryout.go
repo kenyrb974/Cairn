@@ -2,10 +2,13 @@ package extension
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"net/url"
 	"os"
@@ -18,6 +21,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/jobs"
 	"github.com/kenyrb974/cairn/internal/secret"
+	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/memory"
 	"github.com/kenyrb974/cairn/internal/tenant"
 	"github.com/kenyrb974/cairn/internal/turn"
@@ -33,12 +37,17 @@ type Tryout struct {
 	Config          map[string]string // settings, secrets included
 	Lang            string            // fr or en
 	Page            string            // "path?query": this page only
+	Form            string            // sent from Page, with Values
+	Values          map[string]string // what a person would type
+	Job             string            // a long work to run, with JobArgs
+	JobArgs         string            // JSON
+	API             string            // "path?query" to ask the API
 	AllowUnconfined bool
 }
 
 // TryStep is one thing that was asked.
 type TryStep struct {
-	Kind string         `json:"kind"` // page, widget, portal, collect, invoices, task
+	Kind string         `json:"kind"` // page, widget, portal, home, collect, invoices, task, form, job, api
 	Name string         `json:"name,omitempty"`
 	View *protocol.View `json:"view,omitempty"`
 	Note string         `json:"note,omitempty"`
@@ -158,20 +167,41 @@ func (t Tryout) steps(ctx context.Context, sup *Supervisor, ses *session, inv *c
 		rights = append(rights, r.Name)
 	}
 	page := func(address string) {
-		path, raw, _ := strings.Cut(address, "?")
-		values, err := url.ParseQuery(raw)
+		path, query, err := splitAddress(address)
 		var v *protocol.View
 		if err == nil {
-			query := map[string]string{}
-			for k := range values {
-				query[k] = values.Get(k)
-			}
 			v, err = sup.Page(ctx, id, protocol.PageParams{Path: path, Query: query, Lang: t.Lang, Rights: rights})
 		}
 		add("page", address, v, "", err)
 	}
-	if t.Page != "" {
+	if t.Form != "" {
+		to, note, err := t.send(ctx, sup, id, rights)
+		add("form", t.Form, nil, note, err)
+		if err == nil {
+			out = append(out, tryJobs(ctx, sup, id)...)
+			page(to) // what the person sees next
+		}
+	}
+	if t.Job != "" {
+		err := startTryJob(ctx, ses, t.Job, t.JobArgs)
+		if err != nil {
+			add("job", t.Job, nil, "", err)
+		} else {
+			out = append(out, tryJobs(ctx, sup, id)...)
+		}
+	}
+	if t.API != "" {
+		path, query, err := splitAddress(t.API)
+		var answer []byte
+		if err == nil {
+			answer, err = sup.API(ctx, id, protocol.APIParams{Path: path, Query: query})
+		}
+		add("api", t.API, nil, string(answer), err)
+	}
+	if t.Page != "" && t.Form == "" {
 		page(t.Page)
+	}
+	if len(out) > 0 { // only what was asked for
 		return out
 	}
 	if ses.can(PermPage) {
@@ -240,6 +270,114 @@ func (t Tryout) steps(ctx context.Context, sup *Supervisor, ses *session, inv *c
 		cancel()
 	}
 	return out
+}
+
+// splitAddress reads "path?a=b".
+func splitAddress(address string) (path string, query map[string]string, err error) {
+	path, raw, _ := strings.Cut(address, "?")
+	values, err := url.ParseQuery(raw)
+	query = map[string]string{}
+	for k := range values {
+		query[k] = values.Get(k)
+	}
+	return path, query, err
+}
+
+// send fills in a form as the console does, and says which page comes next.
+func (t Tryout) send(ctx context.Context, sup *Supervisor, id string, rights []string) (next, note string, err error) {
+	path, query, err := splitAddress(t.Page)
+	if err != nil {
+		return "", "", err
+	}
+	v, err := sup.Page(ctx, id, protocol.PageParams{Path: path, Query: query, Lang: t.Lang, Rights: rights})
+	if err != nil {
+		return "", "", err
+	}
+	f := FormOf(v, t.Form)
+	if f == nil {
+		return "", "", fmt.Errorf("cette page n'a pas de formulaire « %s »", t.Form)
+	}
+	for name := range t.Values {
+		if !slices.ContainsFunc(f.Fields, func(x protocol.Field) bool { return x.Name == name && x.Type != protocol.FieldHidden }) {
+			return "", "", fmt.Errorf("ce formulaire n'a pas de champ « %s » à remplir", name)
+		}
+	}
+	typed := map[string]string{} // a field left alone keeps what the page wrote in it
+	for _, x := range f.Fields {
+		typed[x.Name] = x.Value
+	}
+	maps.Copy(typed, t.Values)
+	values, problems := ReadForm(f, func(name string) string { return typed[name] })
+	if len(problems) > 0 {
+		return "", "", errors.New("refusé par Cairn : " + fieldErrors(problems))
+	}
+	r, err := sup.Submit(ctx, id, f, protocol.FormParams{Path: path, Query: query, Lang: t.Lang, Form: f.Name, Values: values, Rights: rights})
+	if err != nil {
+		return "", "", err
+	}
+	if len(r.Errors) > 0 {
+		return "", "", errors.New("refusé par l'extension : " + fieldErrors(r.Errors))
+	}
+	if next = t.Page; r.Path != nil {
+		next = *r.Path
+	}
+	return next, r.Message, nil
+}
+
+func fieldErrors(list map[string]string) string {
+	var out []string
+	for _, name := range slices.Sorted(maps.Keys(list)) {
+		out = append(out, name+" : "+list[name])
+	}
+	return strings.Join(out, " | ")
+}
+
+func startTryJob(ctx context.Context, ses *session, name, args string) error {
+	if !ses.can(PermJobs) {
+		return fmt.Errorf("permission %s absente", PermJobs)
+	}
+	if args != "" && !json.Valid([]byte(args)) {
+		return errors.New("les arguments du travail ne sont pas du JSON")
+	}
+	if _, e := ses.startJob(ctx, protocol.JobStartParams{Name: name, Args: json.RawMessage(args)}); e != nil {
+		return e
+	}
+	return nil
+}
+
+// tryJobs waits for the long works that were started.
+func tryJobs(ctx context.Context, sup *Supervisor, id string) (out []TryStep) {
+	for {
+		list, err := sup.jobs.Store.Jobs(ctx, jobsScanned)
+		if err != nil {
+			return []TryStep{{Kind: "job", Err: err.Error()}}
+		}
+		list = slices.DeleteFunc(list, func(j store.Job) bool { return j.Extension != id })
+		if slices.ContainsFunc(list, store.Job.Open) {
+			if !pause(ctx, 50*time.Millisecond) {
+				return []TryStep{{Kind: "job", Err: "pas fini à temps : donne plus de temps avec -timeout"}}
+			}
+			continue
+		}
+		slices.Reverse(list) // oldest first
+		for _, j := range list {
+			name, _ := jobParts(j)
+			s := TryStep{Kind: "job", Name: name, Err: j.Error}
+			for _, x := range j.Steps {
+				if x.Note != "" {
+					s.Note = x.Note
+				}
+			}
+			if s.Err == "" && j.State != store.JobDone {
+				s.Err = cmp.Or(s.Note, j.State)
+			}
+			if s.Note == s.Err {
+				s.Note = ""
+			}
+			out = append(out, s)
+		}
+		return out
+	}
 }
 
 func collectedNote(ctx context.Context, s *Supervisor, id string) (string, error) {

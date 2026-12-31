@@ -814,6 +814,9 @@ N'écris pas un secret dans le journal, une page ou une erreur.
 ```sh
 cairn extensions try dist                      # un dossier, ou une archive
 cairn extensions try dist -page "notes?tri=nom" -set limite=5 -lang en
+cairn extensions try dist -page notes -form add -value "text=Bonjour"    # envoie un formulaire, puis montre la page suivante
+cairn extensions try dist -job import -args '{"annee": 2026}'            # lance un travail long jusqu'à sa fin
+cairn extensions try dist -api "summary?etat=ouvert"                     # pose une question à son API
 ```
 
 `try` la lance dans la même isolation que Cairn, avec les permissions de son manifeste et un hébergeur inventé : trois serveurs, deux clients. Il demande chaque page, le bloc du
@@ -821,7 +824,8 @@ tableau de bord, les pages du premier client, les données apportées et chaque 
 Rien n'est gardé, aucune alerte ne part, `c.Info.Demo` est vrai. Seules les requêtes de `c.Fetch` sont réelles : donne-lui l'adresse d'un système de test.
 
 - Il ne demande ni `cairn.json` ni MongoDB. Un réglage secret se donne avec `-secret clé`, sur l'entrée standard.
-- Il n'essaie pas les formulaires, les événements, les webhooks, les travaux longs, l'API ni le connecteur.
+- Un champ que tu ne remplis pas garde ce que la page y écrit. Cairn vérifie les valeurs comme dans la console, puis ton extension. Un travail lancé par le formulaire est suivi jusqu'à sa fin.
+- Il n'essaie pas les événements, les webhooks, les formulaires des clients ni le connecteur.
 - Sous Linux, lance-le avec un compte ordinaire, pas en root. Là où Cairn ne sait pas isoler, `-allow-unconfined` lance quand même un programme qui est le tien.
 
 `sdk.Serve` fait tourner l'extension sur deux flux au choix, pour un test Go. Pour la voir dans une vraie page et essayer le reste, `start.bat demo` ou
@@ -864,7 +868,7 @@ extension  {"jsonrpc":"2.0","id":2,"result":{"title":"Compteur","blocks":[{"type
 
 - Chaque côté numérote ses propres questions. Chaque question de l'extension porte le `token` reçu dans `initialize`.
 - À traiter : `initialize`, `health` (réponds `{"ok":true}`), `shutdown` (réponds puis quitte), et ce que le manifeste annonce : `event`, `task`, `job` (réponds à la fin du travail) et `job.stop`, `command`, `page`, `widget`, `api`, `portal`.
-- À appeler : `inventory.list`, `sources.list`, `issues.list`, `transfers.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `jobs.start`, `jobs.progress`, `jobs.list`, `jobs.cancel`, `actions.propose`, `actions.list`, `customers.notify`, `servers.probe`, `network.fetch`.
+- À appeler : `inventory.list`, `sources.list`, `issues.list`, `transfers.list`, `storage.get`, `storage.set`, `storage.delete`, `storage.list`, `alerts.publish`, `jobs.start`, `jobs.progress`, `jobs.list`, `jobs.cancel`, `actions.propose`, `actions.list`, `events.publish`, `customers.notify`, `servers.probe`, `servers.link`, `servers.links`, `network.fetch`.
 - Pour le reste, réponds l'erreur `-32601`.
 
 | Code | Sens |
