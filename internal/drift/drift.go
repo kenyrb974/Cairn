@@ -145,9 +145,15 @@ func Analyze(inv *core.Inventory) *Report {
 		skip("D03", "a billing source failed: servers would look orphaned")
 	default:
 		for _, s := range inv.Servers {
-			if _, ok := linkedSrv[s.Ref.String()]; !ok {
-				ref := s.Ref
+			if _, ok := linkedSrv[s.Ref.String()]; ok {
+				continue
+			}
+			ref := s.Ref
+			switch {
+			case s.Own == nil:
 				add("D03", Medium, fmt.Sprintf("server %s (%q) has no billing service", ref, s.Name), nil, &ref, "")
+			case s.Own.Over(inv.CollectedAt):
+				add("D03", Medium, fmt.Sprintf("server %s (%q) has no billing service, and was to be kept until %s", ref, s.Name, s.Own.Until.Format(time.DateOnly)), nil, &ref, "")
 			}
 		}
 	}

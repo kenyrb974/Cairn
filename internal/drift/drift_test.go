@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
 )
@@ -203,5 +204,26 @@ func TestDisks(t *testing.T) {
 	inv.Nodes = append(inv.Nodes, node("b", nil))
 	if !skipped(Analyze(inv)) {
 		t.Error("b was not read")
+	}
+}
+
+// A server somebody keeps on purpose is no orphan, until its last day.
+func TestOwnServers(t *testing.T) {
+	day := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	for _, x := range []struct {
+		own  *core.OwnUse
+		at   time.Time
+		want int
+	}{
+		{nil, day, 1},
+		{&core.OwnUse{Use: core.UseInternal}, day, 0},
+		{&core.OwnUse{Use: core.UseTest, Until: day}, day.Add(23 * time.Hour), 0},
+		{&core.OwnUse{Use: core.UseTest, Until: day}, day.Add(24 * time.Hour), 1},
+	} {
+		inv := inventory(true, true)
+		inv.CollectedAt, inv.Servers[3].Own = x.at, x.own
+		if n := codes(Analyze(inv))["D03"]; n != x.want {
+			t.Errorf("%+v on %s: %d", x.own, x.at, n)
+		}
 	}
 }

@@ -26,6 +26,7 @@ const (
 	servicePrefix  = "manual:service:"
 	linkPrefix     = "link:"
 	ticketPrefix   = "ticket-link:"
+	ownPrefix      = "own-server:"
 )
 
 // LinkKey is the setting that links a service, by its reference.
@@ -82,11 +83,12 @@ var (
 	ErrCostSince  = UserError("Indique à partir de quand compter ce coût.")
 	ErrSameName   = UserError("Une autre machine saisie porte déjà ce nom.")
 	ErrCustomer   = UserError("Ce client a encore des services ou des machines saisis à la main : modifie-les ou retire-les d'abord.")
+	ErrOwnUse     = UserError("Dis à quoi sert ce serveur : interne, ou environnement de test.")
 	ErrMachineUse = UserError("Des services saisis à la main sont encore sur cette machine : modifie-les ou retire-les d'abord.")
 )
 
 func (st *State) manual(list []store.Setting, bad func(string, error)) {
-	st.Links, st.TicketLinks = core.Mapping{}, map[string]string{}
+	st.Links, st.TicketLinks, st.Own = core.Mapping{}, map[string]string{}, map[string]core.OwnUse{}
 	for _, v := range list {
 		if id, ok := strings.CutPrefix(v.Key, customerPrefix); ok {
 			st.Customers = readEntry(st.Customers, id, v, bad)
@@ -108,6 +110,13 @@ func (st *State) manual(list []store.Setting, bad func(string, error)) {
 				continue
 			}
 			st.TicketLinks[key] = customer
+		} else if ref, ok := strings.CutPrefix(v.Key, ownPrefix); ok {
+			var o core.OwnUse
+			if err := json.Unmarshal([]byte(v.Value), &o); err != nil {
+				bad(v.Key, err)
+				continue
+			}
+			st.Own[ref] = o
 		}
 	}
 	slices.SortStableFunc(st.Customers, func(a, b Entry[ManualCustomer]) int { return byName(a.V.Name, b.V.Name) })
@@ -157,7 +166,7 @@ func (st *State) Manual() core.Manual {
 		m.Services = append(m.Services, core.Service{Ref: e.Ref(), Name: x.Name, Product: x.Product, Status: x.Status, DueDate: x.Due.Time,
 			IPs: x.IPs, CustomerRef: x.Customer, HostRef: x.Host, Note: x.Note})
 	}
-	m.VPS = st.Links
+	m.VPS, m.Own = st.Links, st.Own
 	m.Ranges, m.Reserved = st.addressBook()
 	return m
 }
@@ -292,6 +301,21 @@ func (m *Manager) SaveLink(ctx context.Context, service, server, by string) erro
 	return m.saveText(ctx, LinkKey(service), server, by)
 }
 
+// SaveOwn says that nobody pays for a server; nil forgets it. The caller
+// checked the references.
+func (m *Manager) SaveOwn(ctx context.Context, server string, o *core.OwnUse, by string) error {
+	if o == nil {
+		return m.saveValue(ctx, ownPrefix+server, nil, by)
+	}
+	if o.Use != core.UseInternal && o.Use != core.UseTest {
+		return ErrOwnUse
+	}
+	if err := clean(500, &o.Note); err != nil {
+		return err
+	}
+	return m.saveValue(ctx, ownPrefix+server, o, by)
+}
+
 // SaveTicketLink ties a ticket contact (core.Ticket.LinkKey) to a customer;
 // "" unties it. The caller checked both.
 func (m *Manager) SaveTicketLink(ctx context.Context, key, customer, by string) error {
@@ -300,6 +324,14 @@ func (m *Manager) SaveTicketLink(ctx context.Context, key, customer, by string) 
 
 // saveText sets a one-text setting whatever its version, or removes it.
 func (m *Manager) saveText(ctx context.Context, key, text, by string) error {
+	if text == "" {
+		return m.saveValue(ctx, key, nil, by)
+	}
+	return m.saveValue(ctx, key, text, by)
+}
+
+// saveValue sets a setting whatever its version; nil removes it.
+func (m *Manager) saveValue(ctx context.Context, key string, value any, by string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	version := 0
@@ -313,8 +345,8 @@ func (m *Manager) saveText(ctx context.Context, key, text, by string) error {
 		}
 	}
 	switch {
-	case text != "":
-		err = m.put(ctx, key, text, nil, version, by)
+	case value != nil:
+		err = m.put(ctx, key, value, nil, version, by)
 	case version > 0:
 		err = m.Store.DeleteSetting(ctx, key)
 	}

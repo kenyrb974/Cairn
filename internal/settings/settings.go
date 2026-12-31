@@ -138,6 +138,8 @@ type State struct {
 	Links     core.Mapping // service -> server, set by an administrator
 	// TicketLinks ties a contact or a ticket to a customer, by hand.
 	TicketLinks map[string]string
+	// Own are the servers nobody pays for, by reference.
+	Own map[string]core.OwnUse
 
 	Ranges       []Entry[IPRange]       // sorted by address
 	Reservations []Entry[IPReservation] // the ID is the address

@@ -106,6 +106,8 @@ type Offer struct {
 	Size      float64  `json:"size_gb,omitempty"`    // same unit as the machine's capacity
 	Extra     Cents    `json:"extra_cost,omitempty"` // per customer: IP, licence...
 	Margin    *float64 `json:"margin,omitempty"`     // instead of Pricing.Margin
+
+	Category string `json:"category,omitempty"` // to add up offers: games, web hosting...
 }
 
 // Recurring is a monthly charge that is not a node (domain, accountant...).

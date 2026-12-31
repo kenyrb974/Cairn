@@ -1,0 +1,85 @@
+{{define "offerCells"}}
+      <td class="num">{{money .Income}}</td>
+      <td class="num">{{money .Machine}}{{if .General}}<span class="sub">Charges : {{money .General}}</span>{{end}}</td>
+      <td class="num strong {{if neg .Net}}neg{{else}}pos{{end}}">{{money .Net}}{{end}}
+{{define "offerNotes"}}{{if .Losing}}<span class="sub">À perte : {{num .Losing}}</span>{{end}}{{if .Unpriced}}<span class="sub">Sans montant : {{num .Unpriced}}</span>{{end}}{{if .Unshared}}<span class="sub">Sans part de machine : {{num .Unshared}}</span>{{end}}{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{if $d.Problem}}
+<section class="card empty-state">
+  {{icon "receipt"}}
+  <h2>{{$d.Problem}}</h2>
+  {{with $d.Hint}}<p class="muted">{{.}}</p>{{end}}
+  {{if and $d.Setup (.Viewer.CanWrite "settings")}}<p><a class="btn" href="/systeme/reglages/finances?retour=/facturation/par-offre">{{icon "sliders"}}Régler les finances</a></p>{{end}}
+</section>
+{{else if $d.One}}
+{{$m := $d.One}}
+<p><a href="/facturation/par-offre">Toutes les offres</a></p>
+<section class="card">
+  <header class="card-head"><h2>Par mois, aujourd'hui</h2></header>
+  <dl class="facts">
+    <div><dt>Payé par les services actifs</dt><dd><strong>{{money $m.Income}}</strong><span class="sub">Services : {{num $m.Services}}</span></dd></div>
+    <div><dt>Part des machines</dt><dd>{{money $m.Machine}}</dd></div>
+    <div><dt>Part des charges générales</dt><dd>{{money $m.General}}</dd></div>
+    <div><dt>Cotisations</dt><dd>{{money $m.Contributions}}</dd></div>
+    <div><dt>Frais de paiement</dt><dd>{{money $m.Fees}}</dd></div>
+    <div><dt>Coût propre à l'offre</dt><dd>{{money $m.Extra}}</dd></div>
+    <div><dt>Il te reste</dt><dd><strong class="{{if neg $m.Net}}neg{{else}}pos{{end}}">{{money $m.Net}}</strong></dd></div>
+  </dl>
+</section>
+<section class="card flush">
+  <header class="card-head"><h2>Service par service</h2><span class="muted small">Montants par mois, le moins rentable d'abord</span></header>
+  <div class="table-wrap">
+  <table class="table table-num">
+    <thead><tr><th>Service</th><th>Machine</th><th class="num">Rapporte</th><th class="num">Sa part de machine</th><th class="num">Il te reste</th></tr></thead>
+    <tbody>
+    {{range $d.Services}}<tr><td class="wrap"><a class="strong" href="{{.URL}}">{{print .Name}}</a>{{with .Customer}}<span class="sub">{{print .}}</span>{{end}}</td>
+      <td class="wrap">{{dash (print .Node)}}{{if eq .Share "server"}}<span class="sub">D'après la mémoire de son serveur</span>{{else if eq .Share "offer"}}<span class="sub">D'après la taille de son offre</span>{{else}}<span class="sub">Part inconnue</span>{{end}}</td>
+      {{if .Priced}}{{template "offerCells" .}}</td>{{else}}<td class="num"><span class="muted">Montant inconnu</span></td><td class="num">{{money .Machine}}</td><td class="num">—</td>{{end}}</tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{else}}
+{{if $d.KPIs}}<div class="kpis-money">{{template "kpis" $d.KPIs}}</div>{{end}}
+<section class="card flush">
+  <header class="card-head"><h2>Offre par offre</h2><span class="muted small">Montants par mois, la moins rentable d'abord</span></header>
+  {{if $d.Rows}}
+  <div class="table-wrap">
+  <table class="table table-num">
+    <thead><tr><th>Offre</th><th class="num">Services</th><th class="num">Rapporte</th><th class="num">Part des machines</th><th class="num">Il te reste</th></tr></thead>
+    <tbody>
+    {{range $d.Rows}}<tr><td class="wrap"><a class="strong" href="{{.URL}}">{{if .Offer}}{{print .Offer}}{{else}}Sans offre connue{{end}}</a>{{with .Category}}<span class="sub">{{print .}}</span>{{end}}{{template "offerNotes" .}}</td><td class="num">{{num .Services}}</td>{{template "offerCells" .}}<span class="sub">{{.Pct}}</span></td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}<div class="empty"><p>Aucun service actif.</p></div>{{end}}
+</section>
+{{if $d.Categories}}
+<section class="card flush">
+  <header class="card-head"><h2>Catégorie par catégorie</h2></header>
+  <div class="table-wrap">
+  <table class="table table-num">
+    <thead><tr><th>Catégorie</th><th class="num">Services</th><th class="num">Rapporte</th><th class="num">Part des machines</th><th class="num">Il te reste</th></tr></thead>
+    <tbody>
+    {{range $d.Categories}}<tr><td class="wrap">{{if .Category}}<strong>{{print .Category}}</strong>{{else}}<span class="muted">Sans catégorie</span>{{end}}{{template "offerNotes" .}}</td><td class="num">{{num .Services}}</td>{{template "offerCells" .}}<span class="sub">{{.Pct}}</span></td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{else if and $d.Rows (.Viewer.CanWrite "settings")}}<p class="hint">{{icon "bulb"}}<span>Donne une catégorie à tes offres (jeux, web, VPS…) pour les additionner ici : <a href="/systeme/reglages/finances?retour=/facturation/par-offre#offres">Tes offres</a>.</span></p>{{end}}
+{{if $d.Unsold}}
+<section class="card flush">
+  <header class="card-head"><h2>Place non vendue</h2><span class="muted small">Place libre, services suspendus et serveurs sans service</span></header>
+  <div class="table-wrap">
+  <table class="table table-num">
+    <thead><tr><th>Machine</th><th class="num">Part non vendue</th><th class="num">Te coûte par mois</th></tr></thead>
+    <tbody>{{range $d.Unsold}}<tr><td class="wrap"><strong>{{print .Machine}}</strong>{{if .Unshared}}<span class="sub">Services de taille inconnue : {{num .Unshared}}. Une partie est à eux.</span>{{end}}</td><td class="num">{{printf "%.0f" .Pct}} %</td><td class="num">{{money .Cost}}</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+{{if $d.Unshared}}<p class="hint">{{icon "alert"}}<span>Services sans part de machine : {{num $d.Unshared}}. Leur résultat est trop beau si une machine les héberge : choisis la machine et la taille de leur offre dans les finances.</span></p>{{end}}
+<p class="hint">{{icon "receipt"}}<span>Chaque service compte pour son dernier paiement, ramené au mois. Sa part de machine : sa taille sur ce que tu comptes vendre sur la machine. La CFE n'est pas comptée.</span></p>
+{{end}}
+{{end}}

@@ -155,8 +155,9 @@ func (x *movePlace) Unpack(_ context.Context, _ int64, r io.Reader) error {
 	return err
 }
 
-// moveServer has two servers of the demo that can be copied.
-func moveServer(t *testing.T) (s *Server, st *memory.Store, p *movePanel, from, to core.Server, run func(page string)) {
+// moveServer has two servers of the demo that can be copied. before runs
+// before the background work starts.
+func moveServer(t *testing.T, before ...func(*Server, *memory.Store)) (s *Server, st *memory.Store, p *movePanel, from, to core.Server, run func(page string)) {
 	s, st, f, _ := liveServer(t)
 	p = &movePanel{snaps: map[string]map[string]string{}, power: map[string]string{}, room: -1}
 	s.Operator = moveOperator{fakeOperator{f}, p}
@@ -169,6 +170,9 @@ func moveServer(t *testing.T) (s *Server, st *memory.Store, p *movePanel, from, 
 	p.power = map[string]string{from.Ref.ID: "running", to.Ref.ID: "offline"}
 	s.Keys = &turn.Keys{}
 	s.Jobs = &jobs.Runner{Store: st, Lock: s.actionLock(), Now: s.Now, Logf: s.Logf, Keys: s.Keys, Limits: s.JobLimits}
+	for _, f := range before {
+		f(s, st) // the loop reads the settings
+	}
 	s.RegisterJobs()
 	loop, stop := context.WithCancel(context.Background())
 	ended := make(chan struct{})

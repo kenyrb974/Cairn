@@ -100,6 +100,27 @@ type Server struct {
 	// Size is what its panel gives it; nil: its system does not say, or the
 	// inventory is older than this field.
 	Size *Size `json:"size,omitempty"`
+	// Own: a person said that nobody pays for this server, and why.
+	Own *OwnUse `json:"own,omitempty"`
+}
+
+// What a server that is not sold is for.
+const (
+	UseInternal = "internal" // of the team
+	UseTest     = "test"     // a copy to try things on
+)
+
+// OwnUse is typed in the console.
+type OwnUse struct {
+	Use   string    `json:"use"`
+	From  string    `json:"from,omitempty"` // reference of the server it is a copy of
+	Until time.Time `json:"until,omitzero"` // last day; zero: no end
+	Note  string    `json:"note,omitempty"`
+}
+
+// Over tells whether its last day has passed.
+func (o OwnUse) Over(now time.Time) bool {
+	return !o.Until.IsZero() && !now.Before(o.Until.AddDate(0, 0, 1))
 }
 
 // Size is the limits of a server. 0 of memory or disk: no limit.

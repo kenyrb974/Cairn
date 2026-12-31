@@ -40,6 +40,9 @@ type buildForm struct {
 	Ports    int
 	// As typed.
 	Name, Memory, Disk, CPU string
+	Test                    bool      // it will be a test environment
+	Until                   string    // of that, as typed
+	Uses                    bool      // the console can keep it
 	Setup                   setupPlan // the schedules and the databases
 	Options                 copyOptions
 	Problem, Refused        string
@@ -130,6 +133,8 @@ func (s *Server) buildForm(ctx context.Context, inv *core.Inventory, from string
 	}
 	d.Plan, d.Ports = true, len(d.mold.Ports)
 	node := d.from.NodeID
+	d.Uses = s.Settings != nil
+	d.Test, d.Until = posted.Get("test") == "1", strings.TrimSpace(posted.Get("until"))
 	d.Name, d.Memory, d.Disk, d.CPU = d.mold.Name+" (copie)", strconv.FormatInt(d.mold.MemoryMB, 10), strconv.FormatInt(d.mold.DiskMB, 10), strconv.FormatInt(d.mold.CPU, 10)
 	if posted != nil {
 		node = posted.Get("node")
@@ -229,6 +234,7 @@ func (s *Server) buildStart(w http.ResponseWriter, r *http.Request) {
 	by := viewerOf(r).Name()
 	t := store.Transfer{ID: rand.Text()[:20], From: d.FromRef, FromName: d.FromName, By: by, CreatedAt: s.Now().UTC(), State: store.TransferCopying, Built: true}
 	node := ""
+	var own *core.OwnUse
 	err = func() error {
 		if strings.TrimSpace(r.PostFormValue("confirm")) != d.Confirm {
 			return errors.New("L'identifiant retapé n'est pas celui du serveur à copier. Rien n'a été fait.")
@@ -237,6 +243,9 @@ func (s *Server) buildStart(w http.ResponseWriter, r *http.Request) {
 			return errors.New(why)
 		}
 		if err := s.applyOptions(d.Options, &t); err != nil {
+			return err
+		}
+		if own, err = d.own(); err != nil {
 			return err
 		}
 		if node, err = d.molded(ctx); err != nil {
@@ -272,6 +281,11 @@ func (s *Server) buildStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.To, t.ToName = made.Ref.String(), serverLabel(made)
+	if own != nil {
+		if err := s.audited(ctx, by, "server.use", t.To, own.Use, func() error { return s.Settings.SaveOwn(ctx, t.To, own, by) }); err != nil {
+			s.Logf("web: usage du serveur créé %s : %v", t.To, err) // it can be said again on its page
+		}
+	}
 	for i, p := range d.mold.Ports {
 		if i < len(ports) && ports[i] != p {
 			t.Ports = append(t.Ports, store.TransferPorts{From: p, To: ports[i]})

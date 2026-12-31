@@ -33,8 +33,9 @@ type Machine struct {
 	Note        string    `json:"note,omitempty"`
 }
 
-// Manual holds every entry. Empty does not count the addresses: they
-// describe what the systems show, they add nothing to it.
+// Manual holds every entry. Empty does not count the addresses nor
+// the use of the servers: they describe what the systems show, they add
+// nothing to it.
 type Manual struct {
 	Customers []Customer
 	Services  []Service
@@ -43,6 +44,8 @@ type Manual struct {
 	Reserved  []IPReservation
 	// VPS are the services of Services that are a whole VM, among others.
 	VPS Mapping
+	// Own are the servers nobody pays for, by reference.
+	Own map[string]OwnUse
 }
 
 func (m Manual) Empty() bool { return len(m.Customers)+len(m.Services)+len(m.Nodes) == 0 }
@@ -60,6 +63,17 @@ func WithManual(inv *Inventory, m Manual) *Inventory {
 	out.Links = without(inv.Links, func(l Link) bool { return l.Service.Manual() })
 	out.VMLinks = without(inv.VMLinks, func(l Link) bool { return l.Service.Manual() })
 	out.Ranges, out.Reserved = m.Ranges, m.Reserved
+	if len(m.Own) > 0 || slices.ContainsFunc(inv.Servers, func(s Server) bool { return s.Own != nil }) {
+		out.Servers = slices.Clone(inv.Servers)
+		for i := range out.Servers {
+			s := &out.Servers[i]
+			if s.Own = nil; len(m.Own) > 0 {
+				if o, ok := m.Own[s.Ref.String()]; ok {
+					s.Own = &o
+				}
+			}
+		}
+	}
 	if m.Empty() {
 		return &out
 	}

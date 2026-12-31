@@ -203,10 +203,10 @@ const demoSettings = `{
     {"name": "web1", "panel": "plesk", "rent": "29,99", "license": "13,50", "capacity_gb": 200, "since": "2026-02-01"}
   ],
   "offers": [
-    {"name": "Minecraft 4 Go", "price": "8", "node": "eu1", "products": ["clientxcms:main:mc4"], "size_gb": 4},
+    {"name": "Minecraft 4 Go", "price": "8", "node": "eu1", "products": ["clientxcms:main:mc4", "clientxcms:main:Minecraft 4 Go"], "size_gb": 4, "category": "Jeux"},
     {"name": "Minecraft 6 Go", "price": "0", "node": "eu1", "size_gb": 6, "price_mode": "calculated"},
     {"name": "FiveM 8 Go", "price": "9,99", "node": "eu1", "size_gb": 8, "extra_cost": "1", "margin": 40},
-    {"name": "Web Starter", "price": "0", "node": "web1", "size_gb": 10, "price_mode": "calculated"},
+    {"name": "Web Starter", "price": "0", "node": "web1", "size_gb": 10, "price_mode": "calculated", "category": "Web"},
     {"name": "Domaine .fr", "price": "1,50"}
   ],
   "recurring": [

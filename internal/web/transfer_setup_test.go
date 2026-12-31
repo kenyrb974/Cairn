@@ -18,6 +18,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/dbcopy"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/store/memory"
 	"github.com/kenyrb974/cairn/internal/transfer"
 )
 
@@ -67,8 +68,8 @@ func (x *movePlace) DeleteSchedule(_ context.Context, id string) error {
 	})
 }
 
-func setupServer(t *testing.T) (s *Server, ops *browser, p *movePanel, from, to core.Server, wait func(string), last func() store.Transfer) {
-	s, st, p, from, to, wait := moveServer(t)
+func setupServer(t *testing.T, before ...func(*Server, *memory.Store)) (s *Server, ops *browser, p *movePanel, from, to core.Server, wait func(string), last func() store.Transfer) {
+	s, st, p, from, to, wait := moveServer(t, before...)
 	s.AccountBox = &secret.Box{Env: strings.Repeat("k", 40)}
 	v := func(k, val string) core.Variable { return core.Variable{Key: k, Value: val, Editable: true} }
 	p.setups = map[string]core.Setup{

@@ -35,3 +35,15 @@ func TestWithManual(t *testing.T) {
 		t.Errorf("removed entries stay: %+v", clean)
 	}
 }
+
+func TestOwnServersInInventory(t *testing.T) {
+	ref := SourceRef{System: "pterodactyl", Instance: "eu", ID: "1"}
+	inv := &Inventory{Servers: []Server{{Ref: ref}, {Ref: SourceRef{System: "pterodactyl", Instance: "eu", ID: "2"}}}}
+	out := WithManual(inv, Manual{Own: map[string]OwnUse{ref.String(): {Use: UseTest}}})
+	if out.Servers[0].Own == nil || out.Servers[1].Own != nil || inv.Servers[0].Own != nil {
+		t.Errorf("%+v from %+v", out.Servers, inv.Servers)
+	}
+	if again := WithManual(out, Manual{}); again.Servers[0].Own != nil || out.Servers[0].Own == nil {
+		t.Error("a use that was taken away stays")
+	}
+}

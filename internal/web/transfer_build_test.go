@@ -8,10 +8,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/httpx"
 	"github.com/kenyrb974/cairn/internal/store"
+	"github.com/kenyrb974/cairn/internal/store/memory"
 )
 
 // buildPanel is a movePanel that can also make servers.
@@ -57,7 +59,7 @@ func (b *buildPanel) Server(_ context.Context, id string) (core.Server, error) {
 }
 
 func TestCopyIntoANewServer(t *testing.T) {
-	s, ops, p, from, _, wait, last := setupServer(t)
+	s, ops, p, from, _, wait, last := setupServer(t, func(s *Server, st *memory.Store) { withConsoleSettings(t, s, st) })
 	inv, _, _ := s.loadInventory(t.Context())
 	node := ""
 	for _, n := range inv.Nodes {
@@ -72,13 +74,13 @@ func TestCopyIntoANewServer(t *testing.T) {
 		t.Fatalf("the form: %d", res.StatusCode)
 	}
 	send := func(change ...string) (*http.Response, string) {
-		f := url.Values{"source": {from.Ref.String()}, "node": {node}, "name": {"Beta"}, "memory": {"1024"}, "disk": {"100"}, "cpu": {"0"}, "schedules": {"1"}, "confirm": {from.Ref.ID}}
+		f := url.Values{"source": {from.Ref.String()}, "node": {node}, "name": {"Beta"}, "memory": {"1024"}, "disk": {"100"}, "cpu": {"0"}, "schedules": {"1"}, "confirm": {from.Ref.ID}, "test": {"1"}, "until": {"2030-01-31"}}
 		for i := 0; i < len(change); i += 2 {
 			f.Set(change[i], change[i+1])
 		}
 		return ops.post(buildPath, buildPath, f)
 	}
-	for _, c := range [][3]string{{"confirm", "x", "identifiant"}, {"node", "x", "Choisis la machine"}, {"name", " ", "Donne un nom"}, {"memory", "4096", "2048 Mo de mémoire"}, {"disk", "-1", "nombres entiers"}, {"rate", "x", "vitesse"}} {
+	for _, c := range [][3]string{{"confirm", "x", "identifiant"}, {"node", "x", "Choisis la machine"}, {"name", " ", "Donne un nom"}, {"memory", "4096", "2048 Mo de mémoire"}, {"disk", "-1", "nombres entiers"}, {"rate", "x", "vitesse"}, {"until", "soon", "date de fin"}} {
 		if res, body := send(c[0], c[1]); res.StatusCode != 422 || !strings.Contains(body, c[2]) {
 			t.Errorf("%s=%s: %d", c[0], c[1], res.StatusCode)
 		}
@@ -102,6 +104,9 @@ func TestCopyIntoANewServer(t *testing.T) {
 	x := last()
 	if len(b.built) != 1 || x.State != store.TransferReady || !x.Built || !strings.HasSuffix(x.To, ":new1") || len(x.Ports) != 1 || x.Ports[0].To != 25600 {
 		t.Fatalf("%+v, %+v", b.built, x)
+	}
+	if o := s.Settings.State().Own[x.To]; o.Use != core.UseTest || o.From != from.Ref.String() || o.Until.Format(time.DateOnly) != "2030-01-31" {
+		t.Errorf("not kept as a test environment: %+v", o)
 	}
 	if m := b.built[0]; m.Name != "Beta" || m.Snapshots != 2 || len(m.Follow) != 1 || m.Follow[0] != "QUERY_PORT" {
 		t.Errorf("%+v", m)
