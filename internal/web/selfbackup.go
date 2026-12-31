@@ -27,6 +27,7 @@ const selfBackupPath = "/systeme/sauvegarde"
 
 func (s *Server) selfBackupRoutes(mux *http.ServeMux) {
 	const p = store.PermSettings
+	mux.HandleFunc("GET "+healthPath, s.space(p, s.healthPage))
 	mux.HandleFunc("GET "+selfBackupPath, s.space(p, s.withSettings(s.selfBackupPage)))
 	mux.HandleFunc("POST "+selfBackupPath, s.writer(p, s.withSettings(s.selfBackupSave)))
 	mux.HandleFunc("POST "+selfBackupPath+"/lancer", s.writer(p, s.withSettings(s.selfBackupRun)))

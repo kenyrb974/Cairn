@@ -116,6 +116,8 @@ type Monitor struct {
 	mu     sync.Mutex
 	active map[string]*problem // nil until the first report
 
+	failed map[string]Failure // by channel, until it takes a message again
+
 	saving sync.Mutex // keeps the saves in order; taken before mu
 }
 
@@ -544,7 +546,9 @@ func (m *Monitor) send(ctx context.Context, e Event) (sent bool) {
 			continue
 		}
 		c, cancel := context.WithTimeout(ctx, 20*time.Second)
-		if err := n.Send(c, e); err != nil {
+		err := n.Send(c, e)
+		m.note(n.Name(), err)
+		if err != nil {
 			m.logf("alerte non envoyée sur %s : %v", n.Name(), err)
 		} else {
 			sent = true
@@ -552,6 +556,44 @@ func (m *Monitor) send(ctx context.Context, e Event) (sent bool) {
 		cancel()
 	}
 	return sent
+}
+
+// Failure is the last message a channel did not take.
+type Failure struct {
+	Channel string
+	At      time.Time
+	Err     string
+}
+
+func (m *Monitor) note(channel string, err error) {
+	at := m.now()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err == nil {
+		delete(m.failed, channel)
+		return
+	}
+	if m.failed == nil {
+		m.failed = map[string]Failure{}
+	}
+	m.failed[channel] = Failure{Channel: channel, At: at, Err: err.Error()}
+}
+
+// Failures lists the channels whose last message was not sent, since this
+// Cairn started.
+func (m *Monitor) Failures() []Failure {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Failure
+	for _, n := range m.Notifiers { // a channel removed since no longer counts
+		if f, ok := m.failed[n.Name()]; ok {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // Test sends a test message to every channel and returns each result.
@@ -563,7 +605,9 @@ func (m *Monitor) Test(ctx context.Context) map[string]error {
 	e := Event{Kind: KindTest, Title: "message de test", Lines: []string{"Les alertes de Cairn arrivent bien sur ce canal."}, Time: m.now(), App: m.app()}
 	for _, n := range m.channels() {
 		c, cancel := context.WithTimeout(ctx, 20*time.Second)
-		out[n.Name()] = n.Send(c, e)
+		err := n.Send(c, e)
+		m.note(n.Name(), err)
+		out[n.Name()] = err
 		cancel()
 	}
 	return out

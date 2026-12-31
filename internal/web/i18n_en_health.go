@@ -1,0 +1,47 @@
+package web
+
+import "maps"
+
+var healthEN = map[string]string{
+	"État de Cairn": "State of Cairn", "État et sauvegarde": "State and backup",
+	"Ce qui marche dans Cairn lui-même : sa base, ses lectures, ses tâches, ses alertes.": "What works in Cairn itself: its database, its readings, its tasks, its alerts.",
+	"Tout ce que Cairn fait en ce moment marche.":                                         "Everything Cairn does at the moment works.",
+	"Cairn marche, mais il reste quelque chose à regarder.":                               "Cairn works, but something deserves a look.",
+	"Une partie de Cairn ne marche pas.":                                                  "A part of Cairn does not work.",
+	"Bon":                                                                                 "Good", "En panne": "Failing", "Pas utilisé": "Not in use",
+	"Ton outil de surveillance peut lire la même chose, sans les détails :": "Your monitoring tool can read the same, without the details:",
+	"répond 503 quand une partie est en panne.":                             "answers 503 when a part is failing.",
+	"Base de données": "Database", "Travail de fond": "Background work", "Lecture des systèmes": "Reading of the systems", "Place sur le disque": "Disk space",
+	"Illisible. Le détail est dans le journal du serveur cairn web.": "Unreadable. The details are in the log of the cairn web server.",
+	"Répond": "Answers", "Répond en %d ms": "Answers in %d ms", "Fait par ce Cairn": "Done by this Cairn",
+	"%s : en secours, version %s": "%s: standby, version %s", "%s : actif, version %s": "%s: active, version %s",
+	"Aucun Cairn ne fait les tâches ni les alertes":                              "No Cairn does the tasks nor the alerts",
+	"Deux Cairn n'ont pas la même version":                                       "Two Cairns do not have the same version",
+	"%d Cairn sur cette base, dont un actif":                                     "%d Cairns on this database, one of them active",
+	"Rien n'a encore été lu":                                                     "Nothing was read yet",
+	"Dernière lecture il y a %s":                                                 "Last reading %s ago",
+	"%d système(s) en erreur":                                                    "%d system(s) in error",
+	"Cette console ne règle pas les tâches":                                      "This console does not set the tasks",
+	"Aucune tâche active":                                                        "No task is on",
+	"%d tâche(s) active(s), aucune en échec":                                     "%d task(s) on, none failed",
+	"%d tâche(s) en échec à leur dernier passage":                                "%d task(s) failed at their last run",
+	"Aucune : personne n'est prévenu d'un problème":                              "None: nobody is told of a problem",
+	"Aucun envoi en échec depuis le démarrage":                                   "No sending failed since the start",
+	"Un canal ne reçoit plus les messages":                                       "A channel no longer gets the messages",
+	"%s, le %s : %s":                                                             "%s, on %s: %s",
+	"Cette console ne peut pas se sauvegarder":                                   "This console cannot back itself up",
+	"Pas réglée : en cas de panne, tout Cairn serait perdu":                      "Not set: in a breakdown, all of Cairn would be lost",
+	"Faite par un autre programme":                                               "Done by another program",
+	"En retard sur l'objectif que tu as choisi":                                  "Later than the goal you chose",
+	"Aucune sauvegarde pour l'instant":                                           "No backup for now",
+	"La dernière a %s":                                                           "The last one is %s old",
+	"Aucune sauvegarde automatique n'est prévue.":                                "No automatic backup is planned.",
+	"%s libres là où vont les sauvegardes de Cairn":                              "%s free where the backups of Cairn go",
+	"Aucune installée":                                                           "None installed",
+	"%d extension(s) en échec":                                                   "%d extension(s) failed",
+	"%d extension(s) en marche":                                                  "%d extension(s) running",
+	"État de chaque partie de Cairn, sans détail, pour un outil de surveillance": "State of each part of Cairn, without details, for a monitoring tool",
+	"répond 503 à partir de cet état":                                            "answers 503 from this state on",
+}
+
+var _ = func() bool { maps.Copy(catalogEN, healthEN); return true }()

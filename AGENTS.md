@@ -84,6 +84,7 @@ La CI vérifie aussi `gofmt` avec la version de Go de `go.mod` ; une version plu
 | Avancement, limites connues | `docs/ROADMAP.md` |
 | Livre des recettes, cotisations | `docs/FINANCE.md` |
 | Sauvegardes | `docs/BACKUPS.md` |
+| Connecteurs : fonctions et niveau d'essai | `docs/CONNECTEURS.md` |
 | Comptes et droits MongoDB | `docs/MONGODB.md` |
 | Mise à jour et retour arrière | `docs/MISE-A-JOUR.md`, `internal/update` |
 | Sauvegarder et restaurer Cairn lui-même | `docs/RESTORE.md` |

@@ -43,6 +43,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 11 bis | F3. Haute disponibilité | Deux Cairn sur une base : relais, sessions partagées, réglages suivis | L'actif et la base principale tués : personne n'est déconnecté, relais en 2 minutes | Testé |
 | 11 ter | F3. Isolation de la base | Compte MongoDB qui ne change ni l'historique ni le livre, contrôle des droits au démarrage ([MONGODB.md](MONGODB.md)) | MongoDB refuse la modification ; sauvegarde, essai et restauration marchent | Testé |
 | 11 quater | F3. Mise à jour assistée | Sauvegarde, remplacement, vérification et retour arrière avec systemd ([MISE-A-JOUR.md](MISE-A-JOUR.md)) | Une version en panne est remplacée seule par l'ancienne, base transformée comprise | Testé |
+| 11 quinquies | F3. État de Cairn | Page et API : base, lectures, tâches, alertes, sauvegarde, disque, extensions ([INSTALL.md](INSTALL.md)) ; niveau d'essai de chaque connecteur ([CONNECTEURS.md](CONNECTEURS.md)) | Une alerte qui ne part plus se voit ailleurs que dans le journal | Testé |
 
 SBOM, signature et licences des dépendances : publiés avec la v0.1.0. La vérification par `gh attestation verify` n'a pas encore été essayée.
 

@@ -154,7 +154,10 @@ var menu = []navGroup{
 			{"tokens", "/systeme/jetons", "key", "Jetons d'API", "Les accès donnés à d'autres logiciels.", store.PermTokens},
 			{"api", "/systeme/api", "code", "Documentation API", "Pour brancher un autre logiciel sur Cairn.", store.PermTokens},
 		}},
-		single(navItem{"selfbackup", selfBackupPath, "archive", "Sauvegarde de Cairn", "Une copie chiffrée de tout Cairn, pour le remettre en route après une panne.", store.PermSettings}),
+		{"État et sauvegarde", "archive", []navItem{
+			{"health", healthPath, "pulse", "État de Cairn", "Ce qui marche dans Cairn lui-même : sa base, ses lectures, ses tâches, ses alertes.", store.PermSettings},
+			{"selfbackup", selfBackupPath, "archive", "Sauvegarde de Cairn", "Une copie chiffrée de tout Cairn, pour le remettre en route après une panne.", store.PermSettings},
+		}},
 	}},
 }
 

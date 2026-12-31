@@ -27,7 +27,7 @@ var MenuKeys = []string{
 	"infrastructure", "capacity", "needs", "performance", "stops", "agents", "logs",
 	"servers", "transfers", "backups",
 	"network", "expiry", "checks", "cloudflare", "addresses", "netguard",
-	"automations", "users", "audit", "sources", "extensions", "tokens", "api", "selfbackup",
+	"automations", "users", "audit", "sources", "extensions", "tokens", "api", "health", "selfbackup",
 }
 
 // Menu arranges the menu of the console. It is comfort, not protection: a

@@ -598,6 +598,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
 - **D152. Dossier du mois** (31/12/2026) : un rapport lisible sans Cairn et des tableaux CSV, dans une archive, avec un contenu choisi par l'équipe. Il est recalculé à chaque demande depuis le livre, qui est en ajout seul : rien de plus n'est gardé en base.
   Ce qui n'a pas d'historique (impayés) porte la date du jour ; un mois sans donnée affiche un tiret, jamais zéro. Clients, SLA et incidents n'y sont que si le compte ou le jeton peut déjà les lire. Le message et le rapport de la tâche ne contiennent aucun montant.
   Écartés : envoyer l'archive par e-mail ou sur Discord (elle nomme des clients), un PDF (une dépendance de plus, alors qu'un navigateur imprime la page) et un éditeur libre de rapports.
+- **D153. État de Cairn** (31/12/2026) : une page dit ce qui marche dans Cairn lui-même, jusqu'aux alertes qui ne partent plus, visibles avant seulement dans le journal. `/healthz` et `/readyz` ne changent pas : un répartiteur ne doit pas couper Cairn parce qu'un panel ne répond pas.
+  L'API donne l'état de chaque partie sans aucun texte : n'importe quel jeton peut le lire, et une erreur citerait une machine. Les échecs d'envoi sont gardés en mémoire, donc depuis le démarrage seulement.
 
 Notes techniques sur les adaptateurs :
 

@@ -85,6 +85,7 @@ La console écoute par défaut sur `127.0.0.1:8080`. Placez un reverse proxy (Ca
 | :--- | :--- |
 | [docs/INSTALL.md](./docs/INSTALL.md) | Déploiement Docker Compose, binaire Linux + `systemd`, variables d’environnement |
 | [docs/DESIGN.md](./docs/DESIGN.md) | Architecture générale et choix de conception |
+| [docs/CONNECTEURS.md](./docs/CONNECTEURS.md) | Ce que chaque connecteur sait faire, et s'il a été essayé sur un vrai système |
 | [docs/STATUS.md](./docs/STATUS.md) | Configuration des pages de statut et vérifications |
 | [docs/AUTOMATIONS.md](./docs/AUTOMATIONS.md) | Tâches automatisées et règles en arrière-plan |
 | [docs/PROCEDURES.md](./docs/PROCEDURES.md) | Procédures d’exploitation et runbooks |

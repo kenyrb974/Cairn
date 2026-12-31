@@ -135,6 +135,7 @@ Ce qu'un client peut faire de nouveau (redémarrer, gérer ses sauvegardes) est 
 a reçu depuis l'événement « Copie de serveur à valider », décoche-le avant. Chaque version est vérifiée sur une sauvegarde faite par la v0.1.0 publiée.
 
 Surveillance : `/healthz` répond quand Cairn tourne, `/readyz` seulement si MongoDB répond aussi (503 sinon).
+Pour le reste (lectures, tâches, alertes, sauvegarde, disque) : la page **Réglages › État et sauvegarde › État de Cairn**, ou `GET /api/v1/health?fail=bad` avec un jeton d'API, qui répond 503 quand une partie est en panne.
 
 ## Reverse proxy et TLS
 

@@ -424,3 +424,17 @@ func TestDeviceSecrets(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// The table of the connectors says how far each one was tried: a new one
+// must not be left out.
+func TestConnectorsAreDocumented(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/CONNECTEURS.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, typ := range SourceTypes {
+		if !strings.Contains(string(raw), "`"+typ+"`") {
+			t.Errorf("docs/CONNECTEURS.md does not name %s", typ)
+		}
+	}
+}

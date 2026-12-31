@@ -141,9 +141,16 @@ func TestActionFailedAndChannelErrors(t *testing.T) {
 	if len(logged) != 1 {
 		t.Error("a failing channel is not logged")
 	}
+	if f := m.Failures(); len(f) != 1 || f[0].Channel != "broken" || f[0].Err != "boom" {
+		t.Errorf("failures: %+v", f)
+	}
 	res := m.Test(context.Background())
 	if res["broken"] == nil || res["actions"] != nil || len(sources.take()) != 1 {
 		t.Errorf("test message: %v", res)
+	}
+	broken.fail = nil
+	if m.Test(context.Background()); len(m.Failures()) != 0 {
+		t.Error("a channel that works again is still said to fail")
 	}
 }
 

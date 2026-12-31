@@ -178,7 +178,7 @@ func (l *Limiter) Place(p core.Place) core.Place {
 // Workspace says whether dir can hold one piece while it is made. Where the
 // system does not say, it is tried.
 func Workspace(dir string, piece int64) error {
-	free, ok := freeSpace(dir)
+	free, ok := FreeSpace(dir)
 	if need := piece + 64<<20; ok && free < need {
 		return fmt.Errorf("place insuffisante sur la machine de Cairn : il reste %s dans son dossier temporaire et il faut %s", Size(free), Size(need))
 	}

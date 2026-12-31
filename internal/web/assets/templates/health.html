@@ -1,0 +1,16 @@
+{{define "content"}}
+{{$d := .Data}}
+{{if eq $d.State "ok"}}<div class="banner banner-ok">{{icon "check"}}<div>Tout ce que Cairn fait en ce moment marche.</div></div>
+{{else if eq $d.State "warn"}}<div class="banner banner-warn">{{icon "alert"}}<div>Cairn marche, mais il reste quelque chose à regarder.</div></div>
+{{else}}<div class="banner banner-bad">{{icon "alert"}}<div>Une partie de Cairn ne marche pas.</div></div>{{end}}
+<section class="card">
+  <ul class="list">
+    {{range $d.Checks}}
+    <li><div class="list-main wrap"><span class="strong">{{.Label}}</span><span class="sub">{{.Text}}</span>{{range .Lines}}<span class="sub">{{.}}</span>{{end}}</div>
+      {{if eq .State "ok"}}<span class="badge badge-ok">Bon</span>{{else if eq .State "warn"}}<span class="badge badge-warn">À regarder</span>{{else if eq .State "bad"}}<span class="badge badge-bad">En panne</span>{{else}}<span class="badge badge-muted">Pas utilisé</span>{{end}}
+      {{with .URL}}<a class="btn btn-ghost btn-sm" href="{{.}}">{{icon "eye"}}Ouvrir</a>{{end}}</li>
+    {{end}}
+  </ul>
+</section>
+<p class="hint">{{icon "code"}}<span>Ton outil de surveillance peut lire la même chose, sans les détails : <code>/api/v1/health?fail=bad</code> répond 503 quand une partie est en panne.</span></p>
+{{end}}
