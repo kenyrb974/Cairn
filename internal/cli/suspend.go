@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/action"
+	"github.com/kenyrb974/cairn/internal/core"
 )
 
 func init() {
@@ -69,11 +70,43 @@ func actionSetup(op action.Op) func(fs *flag.FlagSet) func(Env) error {
 
 			in := bufio.NewReader(env.In)
 			r := &action.Runner{
-				Store: st, Actor: who, Out: env.Out, Now: time.Now, Settle: *settle, Take: sharedKeys(st, stderrLog(env)).Take,
+				Store: st, Actor: who, Out: env.Out, Now: time.Now, Settle: *settle,
+				// The place is taken after the confirmation: nobody waits for a
+				// person who is reading.
+				Take: func(ctx context.Context, names ...string) (func(), error) {
+					done, err := myTurn(ctx, env, st)
+					if err != nil {
+						return nil, err
+					}
+					release, err := sharedKeys(st, stderrLog(env)).Take(ctx, names...)
+					if err != nil {
+						done()
+						return nil, err
+					}
+					return func() { release(); done() }, nil
+				},
+				// Someone may have acted while this command waited.
+				Still: func(svc core.Service) error {
+					if svc.Status != plan.Service.Status {
+						return fmt.Errorf("the service is now %q, it was %q: nothing was done, start again", svc.Status, plan.Service.Status)
+					}
+					return nil
+				},
 				Confirm: func(prompt, expected string) bool {
 					fmt.Fprint(env.Out, prompt)
-					line, _ := in.ReadString('\n')
-					return strings.TrimSpace(line) == expected
+					// The second question is asked while others wait: not for ever.
+					typed := make(chan string, 1)
+					go func() {
+						line, _ := in.ReadString('\n')
+						typed <- strings.TrimSpace(line)
+					}()
+					select {
+					case line := <-typed:
+						return line == expected
+					case <-ctx.Done():
+						fmt.Fprintln(env.Out)
+						return false
+					}
 				},
 			}
 			if err := r.Run(ctx, plan); err != nil {

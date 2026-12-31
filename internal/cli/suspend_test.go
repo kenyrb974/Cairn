@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -134,5 +135,96 @@ func TestSuspendWrongConfirmation(t *testing.T) {
 	})
 	if err == nil || len(w.writes) != 0 {
 		t.Fatalf("err = %v, writes = %v", err, w.writes)
+	}
+}
+
+// heldStore is a database whose place is taken by a console, until free is
+// closed.
+type heldStore struct {
+	*memory.Store
+	free     chan struct{}
+	asked    chan struct{} // once per refusal
+	released int
+}
+
+func (s *heldStore) HoldAction(context.Context, string, string) (bool, string, error) {
+	select {
+	case <-s.free:
+		return true, "", nil
+	default:
+	}
+	select {
+	case s.asked <- struct{}{}:
+	default:
+	}
+	return false, "console", nil
+}
+
+func (s *heldStore) ReleaseAction(context.Context, string) error { s.released++; return nil }
+
+// A command waits for the action of a console, and does not act on what
+// this one changed.
+func TestSuspendWaitsItsTurn(t *testing.T) {
+	for name, c := range map[string]struct {
+		meanwhile string // status of the service once the console is done; empty: it never is
+		writes    int
+		want      string // in the error
+	}{
+		"free again":    {"active", 2, ""},
+		"changed":       {"suspended", 0, "nothing was done"},
+		"still running": {"", 0, "nothing was done"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := &fakeWorld{serviceStatus: "active"}
+			srv := httptest.NewServer(w.handler(t))
+			defer srv.Close()
+			st := &heldStore{Store: memory.New(), free: make(chan struct{}), asked: make(chan struct{}, 1)}
+			if c.meanwhile != "" {
+				go func() {
+					<-st.asked
+					w.mu.Lock()
+					w.serviceStatus = c.meanwhile
+					w.mu.Unlock()
+					close(st.free)
+				}()
+			}
+			var out bytes.Buffer
+			err := Run([]string{"suspend", "-config", worldConfig(t, srv.URL), "-service", "clientxcms:main:1234", "-actor", "keny", "-settle", "0", "-timeout", "2s"}, Env{
+				In: strings.NewReader("1234\n5\n"), Out: &out, Err: &out,
+				Getenv:    func(k string) string { return map[string]string{"T": "t", "M": "mongodb://unused"}[k] },
+				OpenStore: func(context.Context, *config.Config) (store.Store, error) { return st, nil },
+			})
+			if (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
+				t.Errorf("err = %v\n%s", err, out.String())
+			}
+			if len(w.writes) != c.writes || !strings.Contains(out.String(), "Une autre action est en cours") {
+				t.Errorf("writes = %v\n%s", w.writes, out.String())
+			}
+			if want := min(1, len(c.meanwhile)); st.released != want {
+				t.Errorf("released %d times, want %d", st.released, want)
+			}
+		})
+	}
+}
+
+// A person who leaves in front of the second question does not keep the
+// place for ever.
+func TestSuspendQuestionEnds(t *testing.T) {
+	w := &fakeWorld{serviceStatus: "active"}
+	srv := httptest.NewServer(w.handler(t))
+	defer srv.Close()
+	in, person := io.Pipe()
+	defer person.Close()
+	go io.WriteString(person, "1234\n")
+	st := &heldStore{Store: memory.New(), free: make(chan struct{})}
+	close(st.free)
+	var out bytes.Buffer
+	err := Run([]string{"suspend", "-config", worldConfig(t, srv.URL), "-service", "clientxcms:main:1234", "-actor", "keny", "-settle", "0", "-timeout", "1s"}, Env{
+		In: in, Out: &out, Err: &out,
+		Getenv:    func(k string) string { return map[string]string{"T": "t", "M": "mongodb://unused"}[k] },
+		OpenStore: func(context.Context, *config.Config) (store.Store, error) { return st, nil },
+	})
+	if err == nil || len(w.writes) != 1 || st.released != 1 {
+		t.Errorf("err = %v, writes = %v, released %d times", err, w.writes, st.released)
 	}
 }
