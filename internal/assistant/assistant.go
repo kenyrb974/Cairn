@@ -266,28 +266,38 @@ Règles :
 - Ne propose que des vérifications sans risque, en lecture seule : aucune commande qui supprime, modifie, redémarre ou télécharge quelque chose.
 - Des valeurs ont été masquées et remplacées par des repères comme [ip-1], [client-2] ou [secret]. Recopie ces repères tels quels, et ne demande jamais ce qu'ils cachent.
 - Écris des phrases courtes, avec des mots simples.
+`
 
-Réponds seulement avec un objet JSON de cette forme, sans texte autour :
+// The form comes last and whole: a small model leaves out a field that is
+// only described next to it.
+const (
+	form = `
+Réponds seulement avec un objet JSON de cette forme, avec tous ses champs et sans texte autour :
 {"resume": "ce qui se passe, en deux phrases au plus",
  "causes": [{"titre": "...", "confiance": "forte, moyenne ou faible", "indices": "ce qui le fait penser", "verification": "comment le confirmer"}],
  "verifications": ["étape à faire, dans l'ordre"],
- "manque": ["information qui aiderait à trancher"]}
-`
+ "manque": ["information qui aiderait à trancher"]`
+	ticketForm = `,
+ "reponse": "le brouillon de réponse au client"`
+	reviewForm = `,
+ "bilan": {"cause": "...", "detection": "comment l'équipe l'a su", "solution": "ce qui a réglé le problème", "lecons": "ce qui est à changer",
+  "actions": ["une action concrète, en moins de 100 caractères"], "clients": "un résumé pour les clients"}`
+	actionForm = `,
+ "actions": [{"action": "la clé, recopiée telle quelle", "raison": "l'indice qui la justifie"}]`
+)
 
 const ticketRules = `
-Ici, <journal> est la conversation d'un ticket entre un client et l'équipe, et <question> son titre. Ajoute à l'objet JSON le champ
-"reponse" : un brouillon de réponse au dernier message du client, que l'équipe relira et enverra elle-même.
+Ici, <journal> est la conversation d'un ticket entre un client et l'équipe, et <question> son titre.
+"reponse" est un brouillon de réponse au dernier message du client, que l'équipe relira et enverra elle-même.
 - Vouvoie le client, reste bref et poli. Ne promets ni délai, ni remboursement, ni geste.
 - N'annonce rien comme fait ou certain si <contexte> ou la conversation ne le dit pas. S'il manque une information, demande-la.
 - Ne cite jamais au client ce qui vient de <contexte> sur nos machines, nos autres clients, nos anomalies internes ou nos procédures.
-- Si aucune réponse n'est utile maintenant, laisse "reponse" vide.
+- Écris-le dès que le client attend une réponse, même si tu ne connais pas la cause. Ne laisse "reponse" vide que si l'équipe a déjà répondu à tout.
 `
 
 const reviewRules = `
-Ici, <journal> est la chronologie d'un incident suivi par l'équipe, et <question> son titre. Ajoute à l'objet JSON le champ
-"bilan" : le brouillon du bilan, que l'équipe relira et corrigera avant de l'enregistrer.
-{"cause": "...", "detection": "comment l'équipe l'a su", "solution": "ce qui a réglé le problème", "lecons": "ce qui est à changer",
- "actions": ["une action concrète, en moins de 100 caractères"], "clients": "un résumé pour les clients"}
+Ici, <journal> est la chronologie d'un incident suivi par l'équipe, et <question> son titre.
+"bilan" est le brouillon du bilan, que l'équipe relira et corrigera avant de l'enregistrer.
 - N'écris que ce que le message dit. Laisse vide ce qu'il ne dit pas : un champ vide vaut mieux qu'une supposition.
 - Distingue ce qui est arrivé en même temps de ce qui a causé la panne. Ne désigne jamais une personne comme responsable.
 - Si l'incident n'est pas fini, dis-le, et laisse "solution" vide.
@@ -296,8 +306,7 @@ Ici, <journal> est la chronologie d'un incident suivi par l'équipe, et <questio
 `
 
 const actionRules = `
-<actions> liste ce que l'équipe peut préparer dans Cairn, avec une clé pour chaque action. Ajoute à l'objet JSON le champ
-"actions": [{"action": "la clé, recopiée telle quelle", "raison": "l'indice qui la justifie"}]
+<actions> liste ce que l'équipe peut préparer dans Cairn, avec une clé pour chaque action. "actions" est ton choix parmi elles.
 - Deux actions au plus, et seulement si un indice du message les justifie. Sinon, laisse la liste vide.
 - N'en invente aucune autre. Une personne vérifiera et confirmera, rien n'est lancé par ta réponse.
 `
@@ -317,16 +326,17 @@ type Ask struct {
 var closing = regexp.MustCompile(`(?i)<(\s*/?\s*(?:question|contexte|journal|actions)\s*)>`)
 
 func (a Ask) Prompt() Prompt {
-	rules := system
+	rules, shape := system, form
 	if a.Reply {
-		rules += ticketRules
+		rules, shape = rules+ticketRules, shape+ticketForm
 	}
 	if a.Review {
-		rules += reviewRules
+		rules, shape = rules+reviewRules, shape+reviewForm
 	}
 	if len(a.Actions) > 0 {
-		rules += actionRules
+		rules, shape = rules+actionRules, shape+actionForm
 	}
+	rules += shape + "}\n"
 	p := Prompt{System: rules + "Écris les valeurs en français."}
 	if a.English {
 		p.System = rules + "Écris les valeurs en anglais, sauf « confiance »."
@@ -431,72 +441,107 @@ const (
 	maxAction = 119
 )
 
+// loose is a text a model may write as a list instead: one field in another
+// form must not cost the whole answer.
+type loose string
+
+func (l *loose) UnmarshalJSON(raw []byte) error {
+	var t texts
+	if err := t.UnmarshalJSON(raw); err != nil {
+		return err
+	}
+	*l = loose(strings.Join(t, "\n"))
+	return nil
+}
+
+// texts is a list a model may write as a single text.
+type texts []string
+
+func (t *texts) UnmarshalJSON(raw []byte) error {
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return err
+	}
+	*t = nil
+	list, ok := v.([]any)
+	if !ok {
+		list = []any{v}
+	}
+	for _, x := range list {
+		if x, ok := x.(string); ok { // nothing else is a text
+			*t = append(*t, x)
+		}
+	}
+	return nil
+}
+
 // Parse reads an answer. show turns each text into what is displayed.
 func Parse(text string, show func(string) string) Answer {
-	field := func(s string, n int) string {
-		s = strings.TrimSpace(show(mask.Clean(s)))
+	field := func(l loose, n int) string {
+		s := strings.TrimSpace(show(mask.Clean(string(l))))
 		if r := []rune(s); len(r) > n {
 			s = string(r[:n]) + "…"
 		}
 		return s
 	}
 	var in struct {
-		Resume string `json:"resume"`
+		Resume loose `json:"resume"`
 		Causes []struct {
-			Titre        string `json:"titre"`
-			Confiance    string `json:"confiance"`
-			Indices      string `json:"indices"`
-			Verification string `json:"verification"`
+			Titre        loose `json:"titre"`
+			Confiance    loose `json:"confiance"`
+			Indices      loose `json:"indices"`
+			Verification loose `json:"verification"`
 		} `json:"causes"`
-		Verifications []string `json:"verifications"`
-		Manque        []string `json:"manque"`
-		Reponse       string   `json:"reponse"`
+		Verifications texts `json:"verifications"`
+		Manque        texts `json:"manque"`
+		Reponse       loose `json:"reponse"`
 		Actions       []struct {
-			Action string `json:"action"`
-			Raison string `json:"raison"`
+			Action loose `json:"action"`
+			Raison loose `json:"raison"`
 		} `json:"actions"`
 		Bilan *struct {
-			Cause     string   `json:"cause"`
-			Detection string   `json:"detection"`
-			Solution  string   `json:"solution"`
-			Lecons    string   `json:"lecons"`
-			Actions   []string `json:"actions"`
-			Clients   string   `json:"clients"`
+			Cause     loose `json:"cause"`
+			Detection loose `json:"detection"`
+			Solution  loose `json:"solution"`
+			Lecons    loose `json:"lecons"`
+			Actions   texts `json:"actions"`
+			Clients   loose `json:"clients"`
 		} `json:"bilan"`
 	}
 	i, j := strings.IndexByte(text, '{'), strings.LastIndexByte(text, '}')
 	if i < 0 || j < i || json.Unmarshal([]byte(text[i:j+1]), &in) != nil || in.Resume == "" && len(in.Causes) == 0 && in.Reponse == "" && in.Bilan == nil {
-		return Answer{Raw: field(text, maxRaw)}
+		return Answer{Raw: field(loose(text), maxRaw)}
 	}
 	a := Answer{Summary: field(in.Resume, maxField), Reply: field(in.Reponse, maxReply)}
 	for _, c := range in.Causes[:min(len(in.Causes), 5)] {
-		if c.Titre = field(c.Titre, maxField); c.Titre == "" {
+		title := field(c.Titre, maxField)
+		if title == "" {
 			continue
 		}
 		conf := Low // also for a word that was not asked for
-		switch strings.ToLower(strings.TrimSpace(c.Confiance)) {
+		switch strings.ToLower(strings.TrimSpace(string(c.Confiance))) {
 		case "forte", "high":
 			conf = High
 		case "moyenne", "medium":
 			conf = Medium
 		}
-		a.Causes = append(a.Causes, Cause{c.Titre, conf, field(c.Indices, maxField), field(c.Verification, maxField)})
+		a.Causes = append(a.Causes, Cause{title, conf, field(c.Indices, maxField), field(c.Verification, maxField)})
 	}
-	list := func(in []string) (out []string) {
+	list := func(in texts) (out []string) {
 		for _, s := range in[:min(len(in), 10)] {
-			if s = field(s, maxField); s != "" {
+			if s := field(loose(s), maxField); s != "" {
 				out = append(out, s)
 			}
 		}
 		return out
 	}
 	for _, x := range in.Actions[:min(len(in.Actions), 2)] {
-		a.Actions = append(a.Actions, Pick{strings.TrimSpace(x.Action), field(x.Raison, maxField)})
+		a.Actions = append(a.Actions, Pick{strings.TrimSpace(string(x.Action)), field(x.Raison, maxField)})
 	}
 	if b := in.Bilan; b != nil {
 		rev := Review{Cause: field(b.Cause, maxReview), Detection: field(b.Detection, maxReview), Fix: field(b.Solution, maxReview), Lessons: field(b.Lecons, maxReview), Customers: field(b.Clients, maxReview)}
 		for _, x := range b.Actions[:min(len(b.Actions), 5)] {
-			if x = field(strings.Join(strings.Fields(x), " "), maxAction); x != "" && !slices.Contains(rev.Actions, x) {
+			if x := field(loose(strings.Join(strings.Fields(x), " ")), maxAction); x != "" && !slices.Contains(rev.Actions, x) {
 				rev.Actions = append(rev.Actions, x)
 			}
 		}
