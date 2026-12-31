@@ -59,8 +59,7 @@ func (b *buildPanel) Server(_ context.Context, id string) (core.Server, error) {
 }
 
 func TestCopyIntoANewServer(t *testing.T) {
-	s, ops, p, from, _, wait, last := setupServer(t)
-	withConsoleSettings(t, s, s.Store.(*memory.Store))
+	s, ops, p, from, _, wait, last := setupServer(t, func(s *Server, st *memory.Store) { withConsoleSettings(t, s, st) })
 	inv, _, _ := s.loadInventory(t.Context())
 	node := ""
 	for _, n := range inv.Nodes {
