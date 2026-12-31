@@ -590,6 +590,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   n'est jamais remplacé, et les suites proposées se cochent une par une. Le brouillon reste en mémoire une heure, pour la seule personne qui l'a demandé. Écartés : un second type de rapport à côté du bilan, et publier le résumé pour les clients depuis la réponse du modèle.
 - **D149. Automatisations proposées** (31/12/2026) : Cairn compare ce qu'il a compté (historique, `machine_stops`, dernière lecture) aux automatisations en place, et ne fait que remplir le formulaire. Ce sont des seuils fixes et expliqués, sans IA :
   une proposition dit toujours le fait qui la motive. Écartés : une liste de propositions refusées à garder en base (une automatisation en pause suffit), et proposer ce que les alertes de Cairn disent déjà.
+- **D150. Réglages sans effet** (31/12/2026) : la page Configuration compare les réglages entre eux et avec la dernière lecture : clé refusée, panel sans clé client, alerte que personne n'écoute, administrateur sans double authentification,
+  automatisation qui écrit sur une alerte supprimée. Ce qui n'a jamais été réglé reste dans « Où en est Cairn », et les défauts des machines et des services restent des anomalies (`Dxx`). Chaque ligne a un lien pour corriger, sans correction automatique.
 
 Notes techniques sur les adaptateurs :
 
