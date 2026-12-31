@@ -27,7 +27,7 @@ Tous lisent ; seules les colonnes « Agit » et « Mesure » changent.
 | Google Drive (`gdrive`) | sauvegardes | — | — | Simulé | |
 | Dossier (`dir`) | sauvegardes | rend une sauvegarde à un serveur | — | Essayé | |
 | Prometheus (`prometheus`) | — | — | oui | Essayé | |
-| iLO, iDRAC (`redfish`) | état du matériel | — | températures, consommation | Simulé | |
+| iLO, iDRAC (`redfish`) | état du matériel | — | températures, consommation | Essayé avec le serveur de référence du DMTF et le relevé d'un iLO 5 seulement | |
 | IPMI (`ipmi`) | — | — | températures, consommation | Essayé avec `ipmi_sim` seulement | IPMI 2.0 |
 | SNMP (`snmp`) | — | — | consommation | Essayé avec `snmpd` seulement | v2c et v3 |
 | Loki (`loki`) | logs, sur demande | — | — | Essayé | 3.7.11 ; 2.9 au moins |
@@ -40,7 +40,7 @@ Autour :
 | Connexion externe (OpenID Connect) | Essayé | Keycloak. Microsoft et Google : jamais essayés |
 | E-mails (SMTP) | Essayé | Mailpit : STARTTLS, TLS direct, mot de passe. Vraies boîtes de réception : jamais essayé |
 | Discord, Telegram, webhook | Simulé | |
-| Assistant IA | Simulé | aucun vrai modèle |
+| Assistant IA | Essayé | Ollama, modèles `gemma3:4b` et `qwen3:1.7b`. Claude, Mistral et OpenAI : simulés |
 | Copie de bases | Essayé | MySQL 8, MariaDB 11, PostgreSQL 17 |
 
 ## Droits des clés

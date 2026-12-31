@@ -139,6 +139,11 @@ func TestParse(t *testing.T) {
 	if a.Raw != "" || a.Summary != "203.0.113.7 ne répond plus" || len(a.Causes) != 2 || a.Causes[0].Confidence != High || a.Causes[1].Confidence != Low || len(a.Checks) != 1 {
 		t.Errorf("%+v", a)
 	}
+	// A field in another form does not cost the rest.
+	a = Parse(`{"resume":"x","causes":[{"titre":"Mémoire","indices":["OOM","exit 137"],"verification":{"a":1}}],"verifications":"free -h","manque":[3,"la date",null]}`, show)
+	if a.Raw != "" || len(a.Causes) != 1 || a.Causes[0].Clues != "OOM\nexit 137" || a.Causes[0].Check != "" || len(a.Checks) != 1 || len(a.Missing) != 1 {
+		t.Errorf("%+v", a)
+	}
 	for _, in := range []string{"Il manque de la mémoire.", `{"resume": 3}`, `{"x":1}`, "} {"} {
 		if a := Parse(in, show); a.Raw != in || a.Summary != "" {
 			t.Errorf("%q: %+v", in, a)
