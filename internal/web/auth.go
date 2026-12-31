@@ -129,10 +129,17 @@ func (s *Server) identify(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if r.Method == http.MethodGet || r.Method == http.MethodHead { // a form waits: what was typed must not be lost
+			if err := s.pulse.Check(r.Context()); err != nil {
+				s.Logf("web: store: %v", err)
+				s.storeDown(w, r)
+				return
+			}
+		}
 		has, err := s.HasAccounts(r.Context())
 		if err != nil {
 			s.Logf("web: accounts: %v", err)
-			http.Error(w, "comptes indisponibles", http.StatusServiceUnavailable)
+			s.storeDown(w, r)
 			return
 		}
 		if !has {
@@ -146,7 +153,7 @@ func (s *Server) identify(next http.Handler) http.Handler {
 		v, err := s.sessionViewer(r)
 		if err != nil {
 			s.Logf("web: accounts: %v", err)
-			http.Error(w, "comptes indisponibles", http.StatusServiceUnavailable)
+			s.storeDown(w, r)
 			return
 		}
 		if v == nil {
@@ -280,6 +287,7 @@ type loginData struct {
 	Name      string
 	Error     string
 	NoAccount bool
+	Down      bool // the database does not answer
 	// Challenge is set on the second step, when the password was right
 	// and the account has two-factor login.
 	Challenge string

@@ -248,7 +248,7 @@ func (s *Server) Handler() (http.Handler, error) {
 		fmt.Fprintln(w, "ok")
 	})
 	root.Handle("/api/", s.api())
-	root.Handle("/", mux)
+	root.Handle("/", s.awake(mux))
 	return s.guard(root), nil
 }
 
@@ -301,6 +301,22 @@ func (s *Server) secure(r *http.Request) bool { return r.TLS != nil || s.BehindT
 func (s *Server) clientIP(r *http.Request) string { return webkit.ClientIP(r, s.BehindTLSProxy) }
 
 type openHandler func(w http.ResponseWriter, r *http.Request, set tenant.Settings)
+
+// awake says at once that the database does not answer, on a page that asks
+// again by itself. A form waits: what was typed must not be lost.
+func (s *Server) awake(next http.Handler) http.Handler {
+	pulse := webkit.PulseOf(s.Store)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			if err := pulse.Check(r.Context()); err != nil {
+				w.Header().Set("Refresh", "5")
+				s.fail(w, r, tenant.Settings{}.With(s.Defaults), err)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 // open serves a page that needs no account, while the portal is open.
 func (s *Server) open(h openHandler) http.HandlerFunc {
