@@ -20,6 +20,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/expiry"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/httpx"
+	"github.com/kenyrb974/cairn/internal/monthly"
 	"github.com/kenyrb974/cairn/internal/overdue"
 	"github.com/kenyrb974/cairn/internal/store"
 )
@@ -37,8 +38,10 @@ type Deps struct {
 	FinancePath string // finance.json
 	// Finance replaces FinancePath (settings of the console). Its error is
 	// os.ErrNotExist when there are none.
-	Finance   func() (*finance.Settings, error)
-	Publisher Publisher // default: the store, and files in reports_dir
+	Finance func() (*finance.Settings, error)
+	// MonthlyFile is what the file of the month holds (nil: everything).
+	MonthlyFile func() monthly.Choice
+	Publisher   Publisher // default: the store, and files in reports_dir
 	// Alerts receives each inventory a task saves, and the overdue runs
 	// that need a human although they did not fail (nil: none).
 	Alerts *alert.Monitor
@@ -69,8 +72,14 @@ type Report struct {
 	Title string
 	Time  time.Time
 	Text  string
-	Data  any  // written as JSON next to the text
-	Alert bool // something needs a human (high drift, failed suspension...)
+	Data  any    // written as JSON next to the text
+	Files []File // written as they are next to the text, never kept in the store
+	Alert bool   // something needs a human (high drift, failed suspension...)
+}
+
+type File struct {
+	Name string
+	Data []byte
 }
 
 // Publisher delivers reports. DirPublisher writes files; an alerting
@@ -93,6 +102,11 @@ func (p DirPublisher) Publish(_ context.Context, r Report) error {
 	base := filepath.Join(p.Dir, r.Task+"-"+r.Time.In(p.Loc).Format("2006-01-02_1504"))
 	if err := os.WriteFile(base+".txt", []byte(r.Text), 0o600); err != nil {
 		return err
+	}
+	for _, f := range r.Files {
+		if err := os.WriteFile(filepath.Join(p.Dir, filepath.Base(f.Name)), f.Data, 0o600); err != nil {
+			return err
+		}
 	}
 	if r.Data == nil {
 		return nil
@@ -149,6 +163,7 @@ func Build(c *Config, d Deps) ([]Task, error) {
 		NameFinanceSync:  b.financeSync,
 		NameDriftReport:  b.driftReport,
 		NameWeeklyReport: b.weeklyReport,
+		NameMonthlyFile:  b.monthlyFile,
 		NameDuesReminder: b.duesReminder,
 		NameSelfBackup:   b.selfBackup,
 		NameRestoreTest:  b.restoreTest,
@@ -242,6 +257,42 @@ func (b builder) financeSync(ctx context.Context) (string, error) {
 // remindAt: days before the deadline when the reminder is sent. Late ones
 // are sent on the first day, then once a week.
 var remindAt = []int{7, 3, 1, 0}
+
+func (b builder) monthlyFile(ctx context.Context) (string, error) {
+	settings, err := b.d.finance()
+	if err != nil {
+		return "", err
+	}
+	choice := monthly.Everything()
+	if b.d.MonthlyFile != nil {
+		choice = b.d.MonthlyFile()
+	}
+	now := b.d.Now()
+	first, _ := monthly.Parse("", now, b.loc)
+	inv, err := b.d.Store.LatestInventory(ctx)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", fmt.Errorf("inventory: %w", err)
+	}
+	if inv == nil {
+		inv = &core.Inventory{}
+	}
+	m, err := monthly.Load(ctx, monthly.Source{Store: b.d.Store, Settings: settings, Inv: inv, Loc: b.loc, Now: now}, first)
+	if err != nil {
+		return "", err
+	}
+	raw, err := m.Bytes(choice)
+	if err != nil {
+		return "", err
+	}
+	// The report of a task is read by more people than the accounts: no
+	// figure in it.
+	text := fmt.Sprintf("Le dossier de %s est prêt.\n\nÀ télécharger dans Comptabilité, Dossier du mois.\nContenu : %s\n", monthly.Label(first), monthly.Contents(choice))
+	if err := b.d.Publisher.Publish(ctx, Report{Task: NameMonthlyFile, Title: "Dossier du mois", Time: now, Text: text, Files: []File{{Name: m.Name(), Data: raw}}}); err != nil {
+		return "", err
+	}
+	b.d.Alerts.MonthlyFile(context.WithoutCancel(ctx), monthly.Label(first))
+	return "dossier de " + monthly.Label(first) + " prêt", nil
+}
 
 func (b builder) duesReminder(ctx context.Context) (string, error) {
 	bs, ok := b.d.Store.(finance.BillStore)

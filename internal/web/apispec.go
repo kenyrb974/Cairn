@@ -103,6 +103,8 @@ func (s *Server) apiRoutes() []apiRoute {
 		{Path: "/api/v1/finance/invoices", Scope: store.PermFinance, Summary: "Factures des systèmes de facturation : à payer, payées, remboursées", List: true,
 			Params: []apiParam{{Name: "state", Desc: "état ; owed = pas encore payée, given = remboursée en tout ou en partie", Enum: []string{"owed", "given", "late", "open", "paid", "part_refunded", "refunded"}}, pQ}, Out: finance.Invoice{}, Handler: s.apiInvoices},
 		{Path: "/api/v1/finance/debtors", Scope: store.PermFinance, Summary: "Clients qui doivent encore payer, les plus en retard d'abord", List: true, Out: finance.Debtor{}, Handler: s.apiDebtors},
+		{Path: "/api/v1/finance/monthly.zip", Scope: store.PermFinance, Summary: "Dossier du mois en zip : un rapport et des tableaux CSV, selon le contenu choisi dans la console",
+			Params: []apiParam{{Name: "month", Desc: "mois, ex. 2026-11 (par défaut : le dernier mois fini)"}}, Handler: s.apiMonthly},
 		{Path: "/api/v1/finance/verify", Scope: store.PermFinance, Summary: "Vérifie que le registre n'a été ni modifié ni amputé", Out: verifyOut{}, Handler: s.apiVerify},
 		{Method: http.MethodPost, Path: "/api/v1/services/{ref}/suspend", Scope: store.PermCustomers + ":write", In: actionIn{}, Out: actionResult{},
 			Summary: "Suspend un service : facturation, vérification, puis panel si besoin (confirm_server et droit infra:write)", Handler: s.apiAction(action.Suspend)},
@@ -196,7 +198,11 @@ func (s *Server) openAPI() obj {
 		if rt.Created {
 			code = "201"
 		}
-		responses := obj{code: obj{"description": "OK", "content": obj{"application/json": obj{"schema": body}}}}
+		content := obj{"application/json": obj{"schema": body}}
+		if strings.HasSuffix(rt.Path, ".zip") {
+			content = obj{"application/zip": obj{"schema": obj{"type": "string", "format": "binary"}}}
+		}
+		responses := obj{code: obj{"description": "OK", "content": content}}
 		if rt.method() == http.MethodPost {
 			responses["409"] = errResp("rien à faire, ou une autre action est en cours")
 			responses["422"] = errResp("refusé : confirmation absente ou incorrecte, donnée invalide")

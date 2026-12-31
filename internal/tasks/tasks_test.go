@@ -34,6 +34,8 @@ func TestParseSchedule(t *testing.T) {
 		"daily 06:00":      time.Date(2026, 12, 15, 6, 0, 0, 0, loc),
 		"daily 10:30":      time.Date(2026, 12, 14, 10, 30, 0, 0, loc),
 		"Weekly MON 07:00": time.Date(2026, 12, 21, 7, 0, 0, 0, loc), // 14/12 is a Monday at 10:00: next week
+		"monthly 2 07:00":  time.Date(2027, 1, 2, 7, 0, 0, 0, loc),
+		"monthly 14 10:30": time.Date(2026, 12, 14, 10, 30, 0, 0, loc),
 		"weekly fri 18:15": time.Date(2026, 12, 18, 18, 15, 0, 0, loc),
 	} {
 		s, err := ParseSchedule(spec, loc)
@@ -44,7 +46,7 @@ func TestParseSchedule(t *testing.T) {
 			t.Errorf("%s: next = %s, want %s", spec, got, want)
 		}
 	}
-	for _, bad := range []string{"", "every 10s", "every", "daily 25:00", "weekly lundi 07:00", "hourly", "daily 6h"} {
+	for _, bad := range []string{"", "every 10s", "every", "daily 25:00", "weekly lundi 07:00", "hourly", "daily 6h", "monthly 31 07:00", "monthly 0 07:00", "monthly 07:00"} {
 		if _, err := ParseSchedule(bad, loc); err == nil {
 			t.Errorf("%q accepted", bad)
 		}

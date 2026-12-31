@@ -31,6 +31,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/metrics"
+	"github.com/kenyrb974/cairn/internal/monthly"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/selfbackup"
 	"github.com/kenyrb974/cairn/internal/store"
@@ -158,6 +159,8 @@ type State struct {
 	JobLimitsMeta   store.Setting
 	Players         Players // counted on the game servers
 	PlayersMeta     store.Setting
+	Monthly         monthly.Choice // what the file of the month holds
+	MonthlyMeta     store.Setting
 
 	// Catalogues are the addresses of the lists of extensions to read.
 	Catalogues     []string
@@ -443,6 +446,7 @@ func (m *Manager) build(ctx context.Context) (*State, error) {
 	st.checks(list, bad)
 	st.jobLimits(set, bad)
 	st.players(set, bad)
+	st.monthly(set, bad)
 	st.menu(set, bad)
 	st.catalogues(set, bad)
 	st.addresses(list, bad)

@@ -465,6 +465,15 @@ func (m *Monitor) Due(ctx context.Context, lines []string) {
 	m.send(ctx, Event{Kind: KindDue, Title: title, Lines: lines, Time: m.now()})
 }
 
+// MonthlyFile says that the file of a month can be fetched: no figure.
+func (m *Monitor) MonthlyFile(ctx context.Context, month string) {
+	if !m.Enabled() {
+		return
+	}
+	m.send(ctx, Event{Kind: KindDue, Title: "le dossier de " + month + " est prêt",
+		Lines: []string{"À télécharger dans Comptabilité, Dossier du mois."}, Time: m.now()})
+}
+
 // Expiry reports dates that are near, unreadable or renewed. It returns
 // false when no channel took the message: the caller then tries again.
 func (m *Monitor) Expiry(ctx context.Context, title string, lines []string, resolved bool) bool {

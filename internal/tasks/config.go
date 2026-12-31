@@ -22,6 +22,7 @@ type Config struct {
 	FinanceSync  *Spec        `json:"finance_sync,omitempty"`
 	DriftReport  *Spec        `json:"drift_report,omitempty"`
 	WeeklyReport *Spec        `json:"weekly_report,omitempty"`
+	MonthlyFile  *Spec        `json:"monthly_file,omitempty"`  // see internal/monthly
 	DuesReminder *Spec        `json:"dues_reminder,omitempty"` // bills to pay; schedule it daily
 	Expiry       *ExpirySpec  `json:"expiry,omitempty"`        // domain names and certificates; schedule it daily
 	SelfBackup   *Spec        `json:"self_backup,omitempty"`   // Cairn itself
@@ -66,6 +67,7 @@ const (
 	NameFinanceSync  = "finance_sync"
 	NameDriftReport  = "drift_report"
 	NameWeeklyReport = "weekly_report"
+	NameMonthlyFile  = "monthly_file"
 	NameDuesReminder = "dues_reminder"
 	NameExpiry       = "expiry"
 	NameSelfBackup   = "self_backup"
@@ -167,6 +169,7 @@ func (c *Config) specs() map[string]Spec {
 	add(NameFinanceSync, c.FinanceSync)
 	add(NameDriftReport, c.DriftReport)
 	add(NameWeeklyReport, c.WeeklyReport)
+	add(NameMonthlyFile, c.MonthlyFile)
 	add(NameDuesReminder, c.DuesReminder)
 	if c.Expiry != nil {
 		add(NameExpiry, &c.Expiry.Spec)

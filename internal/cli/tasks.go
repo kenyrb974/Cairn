@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/monthly"
 	"github.com/kenyrb974/cairn/internal/settings"
 	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/tasks"
@@ -124,6 +125,7 @@ func sessionDeps(s *session, st store.Store, alerts *alert.Monitor, financePath 
 	}
 	if s.settings != nil {
 		d.Finance = s.settings.Finance
+		d.MonthlyFile = func() monthly.Choice { return s.settings.State().Monthly }
 	}
 	return d
 }
@@ -182,7 +184,7 @@ func tasksList(fs *flag.FlagSet) func(Env) error {
 func tasksRun(fs *flag.FlagSet) func(Env) error {
 	var f tasksFlags
 	f.bind(fs)
-	name := fs.String("name", "", "task to run: inventory, finance_sync, drift_report, weekly_report, dues_reminder, expiry, self_backup, restore_test, overdue (required)")
+	name := fs.String("name", "", "task to run: inventory, finance_sync, drift_report, weekly_report, monthly_file, dues_reminder, expiry, self_backup, restore_test, overdue (required)")
 	simulate := fs.Bool("simulate", false, "overdue: report what would be suspended, whatever the mode in tasks.json")
 	return func(env Env) error {
 		if *name == "" {

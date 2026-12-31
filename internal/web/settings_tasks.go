@@ -26,6 +26,7 @@ var taskInfos = []taskInfo{
 	{tasks.NameFinanceSync, "Importer les paiements", "Inscrit les factures payées dans tes recettes. Demande un système de facturation et la page Finances remplie.", "daily 05:30"},
 	{tasks.NameDriftReport, "Rapport d'anomalies", "Ce qui ne colle pas entre facturation, serveurs et réseau.", "daily 06:00"},
 	{tasks.NameWeeklyReport, "Bilan de la semaine", "Recettes, anomalies et actions des sept derniers jours.", "weekly mon 07:00"},
+	{tasks.NameMonthlyFile, "Dossier du mois", "Un rapport et les tableaux du mois passé, prêts pour ton comptable. Te prévient quand c'est prêt.", "monthly 2 07:00"},
 	{tasks.NameDuesReminder, "Rappels d'échéances", "Envoie sur tes alertes ce que tu dois payer bientôt.", "daily 08:00"},
 	{tasks.NameExpiry, "Surveiller les expirations", "Lit la date de fin de tes noms de domaine et de tes certificats, et te prévient avant.", tasks.DefaultExpiry},
 	{tasks.NameSelfBackup, "Sauvegarder Cairn", "Garde une copie chiffrée de tout Cairn. Demande d'abord un mot de passe, page Sauvegarde de Cairn.", "daily 03:30"},
@@ -86,6 +87,9 @@ func rhythms(schedule string) ([]option, string) {
 		{Value: "daily", Label: "Tous les jours"}, {Value: "weekly mon", Label: "Chaque lundi"}, {Value: "weekly tue", Label: "Chaque mardi"},
 		{Value: "weekly wed", Label: "Chaque mercredi"}, {Value: "weekly thu", Label: "Chaque jeudi"}, {Value: "weekly fri", Label: "Chaque vendredi"},
 		{Value: "weekly sat", Label: "Chaque samedi"}, {Value: "weekly sun", Label: "Chaque dimanche"}}
+	for _, day := range []int{2, 5, 10, 15, 20, 25} {
+		list = append(list, option{Value: fmt.Sprintf("monthly %d", day), Label: fmt.Sprintf("Le %d du mois", day)})
+	}
 	f := strings.Fields(strings.ToLower(schedule))
 	if len(f) < 2 {
 		return list, ""
@@ -95,6 +99,11 @@ func rhythms(schedule string) ([]option, string) {
 		value, at = strings.Join(f, " "), ""
 	}
 	i := slices.IndexFunc(list, func(o option) bool { return o.Value == value })
+	if i < 0 && f[0] == "monthly" { // another day, written in tasks.json
+		day, _ := strconv.Atoi(f[1])
+		list = append(list, option{Value: value, Label: fmt.Sprintf("Le %d du mois", day)})
+		i = len(list) - 1
+	}
 	if i < 0 { // an interval written in tasks.json
 		list = slices.Insert(list, 0, option{Value: value, Label: fmt.Sprintf("Toutes les %s", humanDuration(tasks.Interval(value)))})
 		i = 0
@@ -121,6 +130,8 @@ func specOf(c *tasks.Config, name string) *tasks.Spec {
 		return c.DriftReport
 	case tasks.NameWeeklyReport:
 		return c.WeeklyReport
+	case tasks.NameMonthlyFile:
+		return c.MonthlyFile
 	case tasks.NameDuesReminder:
 		return c.DuesReminder
 	case tasks.NameExpiry:
@@ -149,6 +160,8 @@ func setSpec(c *tasks.Config, name string, sp tasks.Spec) {
 		c.DriftReport = &sp
 	case tasks.NameWeeklyReport:
 		c.WeeklyReport = &sp
+	case tasks.NameMonthlyFile:
+		c.MonthlyFile = &sp
 	case tasks.NameDuesReminder:
 		c.DuesReminder = &sp
 	case tasks.NameExpiry:
@@ -337,7 +350,7 @@ func (s *Server) tasksRecommended(w http.ResponseWriter, r *http.Request) {
 		return !x.Paused && x.Err == nil && settings.KindOf(x.Type) == core.KindBilling
 	})
 	for _, t := range taskInfos {
-		if t.Name == tasks.NameOverdue || t.Name == tasks.NameFinanceSync && (fin == nil || !billing) ||
+		if t.Name == tasks.NameOverdue || t.Name == tasks.NameFinanceSync && (fin == nil || !billing) || t.Name == tasks.NameMonthlyFile && fin == nil ||
 			(t.Name == tasks.NameSelfBackup || t.Name == tasks.NameRestoreTest) && st.SelfBackup == nil {
 			continue
 		}

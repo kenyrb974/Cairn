@@ -102,6 +102,29 @@ fournisseur, puis tu l'inscris avec « Noter le paiement ».
   Ces lectures suivent la documentation et le code publics ; elles n'ont pas été essayées sur une vraie installation.
 - Les pénalités de retard ne sont pas calculées : Cairn ne sait pas si un client est un professionnel.
 
+## 5 bis. Dossier du mois
+
+**Comptabilité › Rentabilité et prix › Dossier du mois** réunit un mois dans une archive, pour toi ou ton comptable :
+
+- `rapport.html`, à lire ou à imprimer sans Cairn : résultat comparé au mois d'avant et à l'année d'avant, recettes par offre, résultat par machine, achats, clients et services, impayés, disponibilité promise, incidents ;
+- des tableaux CSV : `recettes.csv`, `achats.csv`, `cotisations.csv`, `rentabilite.csv` (douze mois), `impayes.csv`.
+
+Choisis ce qu'il contient en bas de la page. La tâche **Dossier du mois** (`monthly_file`) te prévient chaque mois sur tes alertes, sans montant. Avec `tasks.json`, elle écrit aussi l'archive dans `reports_dir`.
+
+Un programme peut le prendre avec un jeton qui a le droit `finance` :
+
+```sh
+curl -fOJ -H "Authorization: Bearer $CAIRN_TOKEN" "https://cairn.exemple.fr/api/v1/finance/monthly.zip?month=2026-11"
+```
+
+À savoir :
+
+- les impayés sont ceux du jour où le dossier est fait, pas ceux de la fin du mois ;
+- clients, disponibilité et incidents n'y sont que si ton rôle ou ton jeton peut les lire ;
+- un paiement qui couvre plusieurs offres est compté à part, « Plusieurs offres à la fois » ;
+- le dossier est en français, quelle que soit la langue de la console ;
+- c'est un document de suivi : il ne remplace ni ta comptabilité, ni tes déclarations.
+
 ## 6. Relevés bancaires (Shine, Vivid Business)
 
 Cairn ne se connecte à aucune banque : tu exportes un relevé, tu l'importes dans **Comptabilité › Banque**.
