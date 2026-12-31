@@ -280,6 +280,16 @@ elle se saisit.
   20 % de mémoire vendue, sans serveur illimité ni montant inconnu.
 - En ouvrant une machine : ses services, et ses douze derniers mois d'après le livre, où un paiement annuel compte dans son mois.
 
+### Par offre, catégorie et service
+
+**Rentabilité et prix › Par offre** partage le coût des machines entre leurs services, et dit ce que chacun te laisse. API : `GET /api/v1/finance/offers`.
+
+- **Part de machine** : la mémoire du serveur du service (ou la taille de son offre, sans serveur relié) sur les « Go à vendre » de la machine, sinon sur la mémoire
+  vendable du node. Les charges générales suivent la même part. Une machine vendue au-delà de sa taille n'est payée qu'une fois.
+- **Place non vendue** : ce que coûtent la place libre, les services suspendus et les serveurs sans service. Elle est à part : une offre n'est pas accusée d'un manque de clients.
+- **Catégorie** : un mot libre donné à chaque offre dans les finances (jeux, web, VPS). Une version de Cairn plus ancienne refuse un `finance.json` qui contient `category`.
+- Sans taille connue, un service n'a pas de part de machine : la page le compte, et son résultat est trop beau.
+
 **Besoins à venir**, dans Machines et place, dit quand il faudra une machine de plus : voir [PERFORMANCES.md](PERFORMANCES.md).
 
 ## 13. Limites connues

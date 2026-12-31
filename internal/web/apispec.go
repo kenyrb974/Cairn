@@ -100,6 +100,8 @@ func (s *Server) apiRoutes() []apiRoute {
 		{Path: "/api/v1/finance/checks", Scope: store.PermFinance, Summary: "Incohérences entre les services, les factures et les paiements reçus", Out: finance.CheckReport{}, Handler: s.apiChecks},
 		{Path: "/api/v1/finance/machines", Scope: store.PermFinance, Summary: "Rentabilité de chaque machine, par mois, d'après ce que paient ses services actifs ; un nom vide : services sans machine connue", List: true,
 			Out: finance.MachineResult{}, Handler: s.apiMachineResults},
+		{Path: "/api/v1/finance/offers", Scope: store.PermFinance, Summary: "Rentabilité de chaque offre, catégorie et service actif, par mois, part de la machine comprise ; et ce que coûte la place non vendue",
+			Out: finance.OfferReport{}, Handler: s.apiOfferResults},
 		{Path: "/api/v1/finance/dues", Scope: store.PermFinance, Summary: "Échéances : ce qu'il faut payer (URSSAF, CFE, fournisseurs) et les paiements attendus saisis dans Cairn", List: true,
 			Params: []apiParam{{Name: "state", Desc: "état", Enum: []string{"late", "open", "partial", "paid", "skipped"}}}, Out: finance.Due{}, Handler: s.apiDues},
 		{Path: "/api/v1/finance/invoices", Scope: store.PermFinance, Summary: "Factures des systèmes de facturation : à payer, payées, remboursées", List: true,

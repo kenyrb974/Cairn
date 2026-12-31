@@ -89,7 +89,7 @@
     <header class="card-head"><h2 id="offres">Tes offres</h2></header>
     <div class="table-wrap">
     <table class="table table-form">
-      <thead><tr><th>Nom</th><th>Machine</th><th>Taille (Go)</th><th>Type de prix</th><th>Prix forcé (€ par mois)</th><th>Marge à part (%)</th><th>Coût propre (€ par mois)</th><th>Références des produits (séparées par des virgules)</th></tr></thead>
+      <thead><tr><th>Nom</th><th>Machine</th><th>Taille (Go)</th><th>Type de prix</th><th>Prix forcé (€ par mois)</th><th>Marge à part (%)</th><th>Coût propre (€ par mois)</th><th>Références des produits (séparées par des virgules)</th><th>Catégorie</th></tr></thead>
       <tbody>
       {{range $d.Offers}}<tr>
         <td><input name="offer_name" value="{{index . "name" | print}}" aria-label="Nom" maxlength="100"></td>
@@ -100,6 +100,7 @@
         <td><input name="offer_margin" value="{{index . "margin" | print}}" aria-label="Marge à part (%)" inputmode="decimal"></td>
         <td><input name="offer_extra" value="{{index . "extra" | print}}" aria-label="Coût propre (€ par mois)" inputmode="decimal"></td>
         <td><input name="offer_products" value="{{index . "products" | print}}" aria-label="Références des produits" placeholder="clientxcms:main:3"></td>
+        <td><input name="offer_category" value="{{index . "category" | print}}" aria-label="Catégorie" maxlength="60" placeholder="jeux, web…"></td>
       </tr>{{end}}
       </tbody>
     </table>

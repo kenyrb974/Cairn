@@ -91,6 +91,7 @@ var menu = []navGroup{
 		{"Rentabilité et prix", "chart", []navItem{
 			{"finance", "/facturation/rentabilite", "chart", "Rentabilité", "Ce que tu gagnes et ce que tu dépenses, mois par mois.", store.PermFinance},
 			{"machines", machineProfitPath, "cpu", "Par machine", "Ce que chaque machine rapporte, ce qu'elle coûte, et combien de clients il lui manque.", store.PermFinance},
+			{"offers", offerProfitPath, "receipt", "Par offre", "Ce que chaque offre et chaque service te laissent vraiment, machine payée.", store.PermFinance},
 			{"prices", "/facturation/prix", "receipt", "Offres et prix", "Ce que chaque offre te coûte, à quel prix la vendre et ce qu'il te reste.", store.PermFinance},
 			{"simulation", simulationPath, "bulb", "Simulation", "Essayer un nouveau prix ou une promotion avant de te lancer.", store.PermFinance},
 			{"cash", cashPath, "clock", "Trésorerie", "Ce qu'il devrait y avoir sur tes comptes dans les mois qui viennent.", store.PermFinance},

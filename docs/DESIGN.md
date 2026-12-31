@@ -602,6 +602,8 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   L'API donne l'état de chaque partie sans aucun texte : n'importe quel jeton peut le lire, et une erreur citerait une machine. Les échecs d'envoi sont gardés en mémoire, donc depuis le démarrage seulement.
 - **D154. Vider une machine** (31/12/2026) : Cairn propose où iraient les serveurs d'un node, d'après les limites données dans le panel, et renvoie vers la copie existante, un serveur à la fois. Le calcul place les plus gros d'abord : simple à expliquer, pas forcément optimal.
   Écartés : lancer toutes les copies d'un clic (chacune change une adresse et demande une vérification), supprimer les anciens serveurs, et placer un serveur sans limite d'après ses mesures du jour.
+- **D155. Rentabilité par offre** (31/12/2026) : le coût d'une machine se partage selon la taille de chaque service, comme pour les prix calculés, et la place non vendue est montrée à part. Écartés : partager tout le coût entre les services présents (une offre deviendrait
+  mauvaise parce que la machine est vide) et partager selon le revenu (une offre trop chère paraîtrait saine). Une taille inconnue est dite, jamais devinée.
 
 Notes techniques sur les adaptateurs :
 

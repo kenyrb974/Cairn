@@ -21,7 +21,7 @@ func TestPricingSettings(t *testing.T) {
 			"margin": {"30"}, "payment_fee": {"0,20"}, "rounding": {"49_99"},
 			"node_name": {"eu1", ""}, "node_rent": {"50", ""}, "node_capacity": {"60", ""},
 			"offer_name": {"Minecraft 6", "FiveM", ""}, "offer_node": {"eu1", "eu1", ""}, "offer_size": {"6", "8", ""},
-			"offer_mode": {"calculated", "", ""}, "offer_price": {"", "9,99", ""}, "offer_margin": {"", "0", ""}, "offer_extra": {"", "1", ""}}
+			"offer_mode": {"calculated", "", ""}, "offer_price": {"", "9,99", ""}, "offer_margin": {"", "0", ""}, "offer_extra": {"", "1", ""}, "offer_category": {"", "Jeux", ""}}
 	}
 	if res, body := b.post(financePath, financePath, form()); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("save: %d\n%s", res.StatusCode, body)
@@ -30,7 +30,7 @@ func TestPricingSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o := f.Offers[1]; o.Size != 8 || o.Extra != 100 || o.Margin == nil || *o.Margin != 0 || o.Price != 999 {
+	if o := f.Offers[1]; o.Size != 8 || o.Extra != 100 || o.Category != "Jeux" || o.Margin == nil || *o.Margin != 0 || o.Price != 999 {
 		t.Errorf("offer: %+v", o)
 	}
 	again, err := financeFromForm(financeValues(f), nil)

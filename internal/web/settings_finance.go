@@ -40,7 +40,7 @@ type financeFormData struct {
 
 var (
 	nodeCols      = []string{"name", "panel", "rent", "license", "other", "capacity", "since", "until", "inventory"}
-	offerCols     = []string{"name", "node", "size", "mode", "price", "margin", "extra", "products"}
+	offerCols     = []string{"name", "node", "size", "mode", "price", "margin", "extra", "products", "category"}
 	recurringCols = []string{"name", "category", "monthly", "since", "until"}
 )
 
@@ -133,7 +133,7 @@ func financeValues(f *finance.Settings) url.Values {
 		if o.Margin != nil {
 			margin = percentText(*o.Margin)
 		}
-		row("offer", offerCols, o.Name, o.Node, sizeText(o.Size), o.PriceMode, amountText(o.Price), margin, amountText(o.Extra), strings.Join(o.Products, ", "))
+		row("offer", offerCols, o.Name, o.Node, sizeText(o.Size), o.PriceMode, amountText(o.Price), margin, amountText(o.Extra), strings.Join(o.Products, ", "), o.Category)
 	}
 	for _, c := range f.Recurring {
 		row("rec", recurringCols, c.Name, c.Category, amountText(c.Monthly), dateText(c.Since), dateText(c.Until))
@@ -324,7 +324,7 @@ func financeFromForm(v url.Values, base *finance.Settings) (*finance.Settings, e
 		if r["node"] != "" && !seen[r["node"]] {
 			bad("Une offre est rattachée à une machine absente de la liste des machines.")
 		}
-		o := finance.Offer{Name: r["name"], Price: amount(r["price"]), Node: r["node"], Size: size(r["size"]), PriceMode: r["mode"], Extra: amount(r["extra"])}
+		o := finance.Offer{Name: r["name"], Price: amount(r["price"]), Node: r["node"], Size: size(r["size"]), PriceMode: r["mode"], Extra: amount(r["extra"]), Category: r["category"]}
 		if r["margin"] != "" {
 			m := margin(r["margin"])
 			o.Margin = &m
