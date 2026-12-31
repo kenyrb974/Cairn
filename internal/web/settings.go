@@ -731,7 +731,7 @@ func foundLines(x core.SourceStats) []string {
 		return []string{"Les appareils répondent : les mesures arrivent dans Mes machines › Performances sous cinq minutes."}
 	}
 	if len(out) == 0 && x.System == "loki" {
-		return []string{"Loki répond : la recherche est prête dans Technique › Logs."}
+		return []string{"Loki répond : la recherche est prête dans Mes machines › Logs."}
 	}
 	if len(out) == 0 {
 		out = []string{"Le système répond, mais il est encore vide."}

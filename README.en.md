@@ -277,7 +277,7 @@ compares every file, then lets you keep the copy or go back. It can carry over t
 
 **Runbooks.** Write once what to do when a problem comes up. Cairn offers the runbook on the matching anomaly and keeps who did what. See [docs/PROCEDURES.md](docs/PROCEDURES.md) (in French).
 
-**Room left.** Technical › Room left adds up the memory and disk sold on each Pterodactyl or Pelican node, says how many
+**Room left.** My machines › Room left adds up the memory and disk sold on each Pterodactyl or Pelican node, says how many
 servers of a given size still fit, and recommends the node for the next one.
 
 **Growth.** Customers › Growth shows, month by month, the customers and services that came and left, the share of customers kept, how
@@ -320,7 +320,7 @@ missing route, missing DNS, stopped service). Customer, service and server pages
 Cairn links a subdomain to a service by the server's address and port, the service's domain name or the server's name.
 An uncertain link is marked "to confirm"; a link made by hand always wins.
 
-To link an account: Technical › Cloudflare accounts, open the token creation link, check the three read rights
+To link an account: Network › Domains, "Cloudflare accounts" tab, open the token creation link, check the three read rights
 (`Zone`, `DNS`, `Cloudflare Tunnel`), then paste the token. It is checked, encrypted (AES-256-GCM) and never shown
 again. The key is in `cairn.key`, created next to `cairn.json`, or in `CAIRN_SECRET_KEY`: without it, the accounts
 have to be linked again. Keep it safe, apart from the database.
@@ -369,7 +369,7 @@ The audit log names the author `api:<token name>/<id>`. API error messages are i
 ## Alerts
 
 Cairn warns you on Discord, Telegram, by email or on any webhook when a serious issue appears (`drift`), a source stops
-answering (`source`), an action or scheduled task fails (`action`), a bill of yours is due soon or late (`due`), a domain name or certificate is about to expire (`expiry`), a server copy waits for your decision (`transfer`), a machine is saturated or a disk soon full (`capacity`), or a watched site, port or DNS name stops answering (`check`), and again when issues and sources are back to normal.
+answering (`source`), an action or scheduled task fails (`action`), a bill of yours is due soon or late (`due`), a domain name or certificate is about to expire (`expiry`), a server copy waits for your decision (`transfer`), a machine is saturated or a disk soon full (`capacity`), a watched site, port or DNS name stops answering (`check`), an incident is declared or an outage has none (`incident`), a server keeps stopping on its own (`stops`), or an extension has something to say (`extension`), and again when issues and sources are back to normal.
 Channels are set in the console, or declared in the `alerts` section of `cairn.json` (see `cairn.example.json`); secrets stay in environment variables.
 A problem is sent once, then again every `repeat` (6 h by default, `"0"` for never). Messages are in French for now.
 
@@ -381,7 +381,7 @@ go run ./cmd/cairn web -refresh 15m           # watches continuously
 ## Automations
 
 Your own rules, written in the console (Settings, Automations): "when a backup fails, write to Discord", with a threshold,
-a duration, hours, a trial that sends nothing and a history. They send messages and nothing else.
+a duration, hours, a trial that sends nothing and a history. They can also chain steps, such as restarting a server, once a person agrees or, if an administrator allows it, without waiting.
 Details: [docs/AUTOMATIONS.md](docs/AUTOMATIONS.md) (in French).
 
 ## License
@@ -394,5 +394,5 @@ By convention, a Cairn deployment shows "Powered by Cairn" at the bottom of the 
 
 ## Contributing
 
-Contributions are welcome. Open an issue first to discuss a significant change.
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) (in French), and open an issue first to discuss a significant change.
 Console text is written in French in the templates; the English catalog is `internal/web/i18n_en.go`, and `go test ./internal/web` lists any French text left without English.

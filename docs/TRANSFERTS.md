@@ -1,7 +1,7 @@
 # Transférer un serveur
 
 Copier les fichiers d'un serveur de jeu sur un autre, d'un node ou d'un panel à l'autre, sans jamais modifier le serveur de départ.
-Dans la console : **Technique › Transferts**, ou « Copier sur un autre serveur » sur la fiche d'un serveur. Il faut le droit d'agir sur l'infrastructure.
+Dans la console : **Serveurs des clients › Transferts**, ou « Copier sur un autre serveur » sur la fiche d'un serveur. Il faut le droit d'agir sur l'infrastructure.
 
 ## Avant
 
@@ -25,7 +25,7 @@ Une copie coupée se reprend depuis la page **Opérations** : les sauvegardes d�
 Les sauvegardes de travail sont supprimées à la fin. Celle de la destination d'avant la copie reste sur le panel.
 
 Pendant la copie, la page donne le temps qui reste, estimé sur la vitesse mesurée depuis son début. Rien n'est affiché les dix premières secondes.
-Une alerte part quand la copie attend ta décision (événement `transfer`, voir le README). Une version plus ancienne de Cairn ne connaît pas cet événement : décoche-le sur tes canaux avant d'y revenir.
+Une alerte part quand la copie attend ta décision (événement `transfer`, voir [ALERTES.md](ALERTES.md)). Une version plus ancienne de Cairn ne connaît pas cet événement : décoche-le sur tes canaux avant d'y revenir.
 
 ## Serveur d'arrivée qui a déjà servi
 
@@ -169,7 +169,7 @@ Pas pris en charge : CNAME, tunnels, les autres DNS, serveur importé d'un autre
 
 ## Importer depuis un autre hébergeur
 
-**Technique › Transferts › Importer un serveur.** Le serveur de destination se prépare de la même façon ; la suite (copie, comparaison, garder ou revenir en arrière) est identique.
+**Serveurs des clients › Transferts › Importer un serveur.** Le serveur de destination se prépare de la même façon ; la suite (copie, comparaison, garder ou revenir en arrière) est identique.
 
 - **Son panel est Pterodactyl ou Pelican** : l'adresse de la page du serveur (`https://panel…/server/1a2b3c4d`) et une clé API créée dans le compte du client. Une sauvegarde est créée là-bas, puis supprimée à la fin : il faut qu'il en reste une de libre.
 - **Un autre panel** : un lien `https` direct vers une archive `.zip` ou `.tar.gz`. Le site doit permettre la lecture par morceaux pour un `.zip` (la plupart le font). Si les fichiers sont rangés dans un dossier de l'archive, indique-le : son contenu arrive à la racine du serveur.
@@ -193,7 +193,7 @@ Pas de FTP : ni le mot de passe ni les fichiers n'y sont chiffrés. Fais une arc
 
 ## Exporter un serveur
 
-**Technique › Transferts › Exporter un serveur**, ou « Exporter ses fichiers » sur la fiche d'un serveur : une archive `.tar.gz` de tous ses fichiers, pour un client qui part ou pour toi.
+**Serveurs des clients › Transferts › Exporter un serveur**, ou « Exporter ses fichiers » sur la fiche d'un serveur : une archive `.tar.gz` de tous ses fichiers, pour un client qui part ou pour toi.
 
 1. Le panel fait l'archive et la garde. Il faut une sauvegarde de libre ; `.pteroignore` n'est pas appliqué.
 2. Cairn la relit en entier pour savoir qu'elle est bonne, et compte ses fichiers.

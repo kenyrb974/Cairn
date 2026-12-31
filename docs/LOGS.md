@@ -1,6 +1,6 @@
 # Cairn : recherche dans les logs
 
-La page **Technique › Logs** cherche un mot, une erreur ou une phrase dans les journaux de tes machines et de leurs services.
+La page **Mes machines › Logs** cherche un mot, une erreur ou une phrase dans les journaux de tes machines et de leurs services.
 
 > Principe : **lire là où les logs sont déjà, sans copie**. Tes machines envoient leurs logs à [Loki](https://grafana.com/oss/loki/),
 > un outil libre. Cairn interroge Loki au moment de la recherche et n'enregistre aucune ligne.

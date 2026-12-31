@@ -42,6 +42,27 @@ Autour :
 | Assistant IA | Simulé | aucun vrai modèle |
 | Copie de bases | Essayé | MySQL 8, MariaDB 11, PostgreSQL 17 |
 
+## Droits des clés
+
+Donne à chaque clé le strict nécessaire : la lecture suffit tant que Cairn n'agit pas. Clés des sauvegardes : [BACKUPS.md](BACKUPS.md).
+
+| Système | Lecture (inventory, stats, drift) | En plus pour suspend / unsuspend |
+|---|---|---|
+| ClientXCMS | `customers:index`, `services:index` ; `tickets:index`, `tickets:show` pour les tickets | `services:suspend`, `services:unsuspend` |
+| Pterodactyl / Pelican | clé Application en lecture sur servers, nodes, allocations, users | écriture sur servers, aussi pour cloner un serveur |
+| WHMCS | rôle API limité à `GetClients`, `GetClientsProducts`, restreint par IP | `ModuleSuspend`, `ModuleUnsuspend` |
+| Paymenter | clé d'API administrateur avec `View Users`, `View Services`, `View Products` ; `View Tickets`, `View Ticket Messages` pour les tickets | `Update Services`, et l'écriture sur servers pour la clé du panel |
+| Cloudflare | `Zone Read`, `DNS Read` et `Cloudflare Tunnel Read` ; `account` est facultatif, le compte se déduit des zones | `DNS Edit`, facultatif, pour changer les domaines d'un serveur transféré |
+| OVHcloud (domaines) | trois clés avec `GET` sur `/domain/zone` et `/domain/zone/*` ; type `ovh`, clé d'application dans `identifier_env`, secret dans `token_env`, clé client dans `client_token_env` | `PUT` sur `/domain/zone/*/record/*` et `POST` sur `/domain/zone/*/refresh`, facultatifs, pour changer les domaines d'un serveur transféré |
+| PowerDNS | la clé de l'API (type `powerdns`) ; elle peut tout, à garder sur un réseau privé ou derrière un proxy en https | la même clé, pour les domaines d'un serveur transféré |
+| Loki | Aucun droit s'il est sur la même machine ; sinon le mot de passe du reverse proxy, en lecture. Voir [LOGS.md](LOGS.md) | — (lecture seule) |
+| Prometheus | Aucun droit s'il est sur la même machine ; sinon le mot de passe du reverse proxy, en lecture. Voir [PERFORMANCES.md](PERFORMANCES.md#tu-as-déjà-prometheus) | — (lecture seule) |
+| Redfish (iLO, iDRAC), IPMI, SNMP | Un compte en lecture seule sur chaque appareil : voir [PERFORMANCES.md](PERFORMANCES.md#watts-pannes-matérielles-onduleurs-et-switchs) | — (lecture seule) |
+| Proxmox VE | jeton API avec séparation des privilèges, rôle `PVEAuditor` sur `/` ; variable au format `user@realm!tokenid=secret` | `VM.PowerMgmt` sur le VPS à redémarrer |
+| MongoDB | — | utilisateur dédié, rôle `readWrite` sur la base `cairn` seulement ; plus étroit avec [MONGODB.md](MONGODB.md) |
+
+Proxmox utilise souvent un certificat auto-signé : copie `/etc/pve/pve-root-ca.pem` du serveur et indique-le dans `ca_file`. `ca_file` fonctionne aussi pour Pterodactyl et Pelican (et leurs sauvegardes) quand le panel a un certificat auto-signé ou signé par ta propre autorité ; le certificat doit couvrir l'adresse utilisée dans `url` (nom ou IP). La vérification TLS n'est jamais désactivée.
+
 ## Quand un système va mal
 
 - Une source en panne n'arrête pas les autres. Ses données manquent jusqu'à la lecture suivante réussie, et chaque page le dit en haut.

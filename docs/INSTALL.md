@@ -8,7 +8,7 @@ Trois façons de faire tourner Cairn, de la plus simple à la plus intégrée :
 |---|---|---|
 | **Docker Compose** | un serveur avec Docker, MongoDB inclus | `Dockerfile`, `deploy/compose.yaml` |
 | **Binaire Linux + systemd** | un serveur sans Docker, MongoDB déjà installé | `deploy/systemd/cairn.service` |
-| **Windows** (`start.bat`) | essai ou usage sur ton poste | voir le [README](../README.md#console-web) |
+| **Windows** (`start.bat`) | essai ou usage sur ton poste | voir [CONSOLE.md](CONSOLE.md#lancer-la-console) |
 
 Dans tous les cas, la console n'écoute que sur la machine elle-même : un reverse proxy
 (Caddy, nginx, Traefik) ajoute TLS devant elle. Lis la [section sécurité](#sécurité) avant d'ouvrir la console au réseau.
@@ -30,7 +30,7 @@ chmod 600 deploy/.env deploy/cairn.env
 2. Dans `deploy/cairn.json`, garde tes sources et tes canaux d'alerte (ou retire la section `alerts`) et laisse la section `store` telle quelle : Compose fournit `CAIRN_MONGO_URI`.
    Tout fichier cité par `cairn.json` ou `cairn.env` (finance.json, certificat Proxmox, clé Google Drive, dossier de sauvegardes) doit être monté
    dans le conteneur : décommente les lignes correspondantes de `deploy/compose.yaml`, chemins vus depuis le conteneur (`/etc/cairn/...`).
-3. Dans `deploy/cairn.env`, mets les jetons des sources déclarées (droits minimaux : voir le [README](../README.md#démarrer-en-ligne-de-commande)).
+3. Dans `deploy/cairn.env`, mets les jetons des sources déclarées (droits minimaux : voir [CONNECTEURS.md](CONNECTEURS.md#droits-des-clés)).
    Pour brancher des systèmes ou lier des comptes Cloudflare depuis la console, ajoute `CAIRN_SECRET_KEY` (tirée avec `openssl rand -base64 32`) : le conteneur est en lecture seule et ne peut pas créer sa clé.
 4. Crée le compte administrateur, puis démarre :
 
@@ -49,7 +49,7 @@ L'image ne contient que le binaire statique, sur une base distroless, et tourne 
 
 Mettre à jour : `docker compose -f deploy/compose.yaml pull && docker compose -f deploy/compose.yaml up -d`, après une sauvegarde. Détails et retour en arrière : [MISE-A-JOUR.md](MISE-A-JOUR.md).
 Pour utiliser les extensions sur une installation plus ancienne, il y a [deux réglages à ajouter](#extensions).
-Sauvegarder : dans la console, Réglages › Sauvegarde de Cairn. Il faut un dossier où Cairn peut écrire : garde le volume `cairn-state` et la ligne
+Sauvegarder : dans la console, Réglages › État et sauvegarde › Sauvegarde de Cairn. Il faut un dossier où Cairn peut écrire : garde le volume `cairn-state` et la ligne
 `CAIRN_SELF_BACKUP_DIR=/var/lib/cairn/backups` de `deploy/cairn.env`. Tout est dans [RESTORE.md](RESTORE.md).
 
 Les autres commandes passent par le même conteneur, par exemple
@@ -226,7 +226,7 @@ Le serveur Cairn doit pouvoir joindre le fournisseur ; le fournisseur n'a pas be
 
 Le plus simple : règle les tâches dans la console, Réglages › Configuration. Rien à monter ni à redémarrer.
 
-Sinon, les tâches (`tasks.json`, voir le [README](../README.md#tâches-planifiées-et-suspension-des-impayés)) tournent à côté de la console avec `-tasks`.
+Sinon, les tâches (`tasks.json`, voir [CONSOLE.md](CONSOLE.md#tâches-planifiées-et-suspension-des-impayés)) tournent à côté de la console avec `-tasks`.
 Elles écrivent leurs rapports dans `reports_dir`, qui doit être accessible en écriture alors que le reste ne l'est pas :
 
 - **Compose** : `cp tasks.example.json deploy/tasks.json`, mets `"reports_dir": "/reports"`, puis
@@ -235,7 +235,7 @@ Elles écrivent leurs rapports dans `reports_dir`, qui doit être accessible en 
   et ajoute `-tasks /etc/cairn/tasks.json` à `ExecStart` avec `sudo systemctl edit --full cairn`.
 
 `-refresh` et la tâche `inventory` font la même chose : garde l'un des deux. La suspension des impayés reste en simulation tant que `mode` n'est pas `apply`.
-Les secrets des [alertes](../README.md#alertes) vont dans le même fichier que les jetons des sources ; vérifie les canaux avec `cairn alert test`.
+Les secrets des [alertes](ALERTES.md) vont dans le même fichier que les jetons des sources ; vérifie les canaux avec `cairn alert test`.
 
 ## Extensions
 
@@ -283,7 +283,7 @@ Ce que Cairn fait de lui-même :
 Ce qui reste à ta charge :
 
 1. **Secrets** : les jetons ne vont que dans `deploy/cairn.env` ou `/etc/cairn/cairn.env` (droits `0600` ou `0640` root:cairn), jamais dans `cairn.json` ni dans git.
-   Donne à chaque source les droits minimaux du tableau du README ; une clé en lecture seule suffit tant que tu n'utilises pas les actions.
+   Donne à chaque source les [droits minimaux](CONNECTEURS.md#droits-des-clés) ; une clé en lecture seule suffit tant que tu n'utilises pas les actions.
 2. **TLS partout** : console derrière HTTPS, et `ca_file` pour un Proxmox auto-signé. Cairn ne désactive jamais la vérification des certificats.
 3. **MongoDB** : utilisateur dédié limité à `readWrite` sur `cairn`, port non publié (Compose ne l'expose pas ; en natif, `bindIp: 127.0.0.1`), authentification activée.
    [MONGODB.md](MONGODB.md) va plus loin : chiffrement, et historique que même Cairn ne peut pas réécrire.

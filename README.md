@@ -47,8 +47,10 @@ Elle ne remplace pas vos outils existants : elle les connecte, croise leur état
 | :--- | :--- |
 | **Facturation** | `ClientXCMS` &nbsp;`WHMCS` &nbsp;`Paymenter` |
 | **Panels de jeux / serveurs** | `Pterodactyl` &nbsp;`Pelican` |
-| **Virtualisation & réseau** | `Proxmox VE` &nbsp;`Cloudflare` (DNS & Tunnels) |
-| **Sauvegardes & notifications** | Suivi de sauvegardes &nbsp;`Discord` &nbsp;`Telegram` &nbsp;`Webhook` &nbsp;`SMTP` |
+| **Virtualisation & réseau** | `Proxmox VE` &nbsp;`Cloudflare` (DNS & Tunnels) &nbsp;`OVHcloud` &nbsp;`PowerDNS` |
+| **Sauvegardes** | Panels &nbsp;`Proxmox VE` &nbsp;`Proxmox Backup Server` &nbsp;`S3` &nbsp;`Google Drive` &nbsp;dossier |
+| **Mesures & logs** | `Prometheus` &nbsp;`Redfish` (iLO, iDRAC) &nbsp;`IPMI` &nbsp;`SNMP` &nbsp;`Loki` |
+| **Notifications** | `Discord` &nbsp;`Telegram` &nbsp;`Webhook` &nbsp;`SMTP` |
 
 <br />
 
@@ -81,17 +83,47 @@ La console écoute par défaut sur `127.0.0.1:8080`. Placez un reverse proxy (Ca
 
 ### `05` &nbsp;Documentation
 
+**Utiliser Cairn**
+
 | Guide | Contenu |
 | :--- | :--- |
-| [docs/INSTALL.md](./docs/INSTALL.md) | Déploiement Docker Compose, binaire Linux + `systemd`, variables d’environnement |
-| [docs/DESIGN.md](./docs/DESIGN.md) | Architecture générale et choix de conception |
-| [docs/CONNECTEURS.md](./docs/CONNECTEURS.md) | Ce que chaque connecteur sait faire, et s'il a été essayé sur un vrai système |
-| [docs/STATUS.md](./docs/STATUS.md) | Configuration des pages de statut et vérifications |
-| [docs/AUTOMATIONS.md](./docs/AUTOMATIONS.md) | Tâches automatisées et règles en arrière-plan |
-| [docs/PROCEDURES.md](./docs/PROCEDURES.md) | Procédures d’exploitation et runbooks |
-| [docs/BACKUPS.md](./docs/BACKUPS.md) | Sauvegardes des données et supervision |
-| [docs/RESTORE.md](./docs/RESTORE.md) | Restauration de Cairn et reprise d’activité |
-| [docs/ASSISTANT.md](./docs/ASSISTANT.md) | Intégration d’assistant / outillage interne |
+| [docs/INSTALL.md](./docs/INSTALL.md) | Déploiement Docker Compose, binaire Linux + `systemd`, reverse proxy, sécurité |
+| [docs/CONSOLE.md](./docs/CONSOLE.md) | Console, comptes et rôles, ligne de commande, tâches planifiées, API de l’équipe |
+| [docs/CONNECTEURS.md](./docs/CONNECTEURS.md) | Ce que chaque connecteur sait faire, s’il a été essayé sur un vrai système, droits des clés |
+| [docs/ALERTES.md](./docs/ALERTES.md) | Discord, Telegram, e-mail, webhook : ce qui prévient, et quand |
+| [docs/PORTAL.md](./docs/PORTAL.md) | Espace client et son API |
+| [docs/STATUS.md](./docs/STATUS.md) | Page de statut, incidents, adresses surveillées |
+| [docs/TRANSFERTS.md](./docs/TRANSFERTS.md) | Copier, cloner, importer et exporter un serveur |
+| [docs/PERFORMANCES.md](./docs/PERFORMANCES.md) | Mesures des machines et des serveurs, matériel |
+| [docs/AUTOMATIONS.md](./docs/AUTOMATIONS.md) | Tes propres règles, et ce qu’elles ont le droit de faire |
+| [docs/PROCEDURES.md](./docs/PROCEDURES.md) | Procédures d’intervention |
+| [docs/FINANCE.md](./docs/FINANCE.md) | Livre des recettes, cotisations, rentabilité |
+| [docs/TICKETS.md](./docs/TICKETS.md) | Tickets de support |
+| [docs/BACKUPS.md](./docs/BACKUPS.md) | Sauvegardes de tes clients |
+| [docs/ASSISTANT.md](./docs/ASSISTANT.md) | Assistant IA, et ce qui lui est caché |
+
+**L’exploiter en production**
+
+| Guide | Contenu |
+| :--- | :--- |
+| [docs/MISE-A-JOUR.md](./docs/MISE-A-JOUR.md) | Mettre à jour, et revenir en arrière |
+| [docs/RESTORE.md](./docs/RESTORE.md) | Sauvegarder et restaurer Cairn lui-même |
+| [docs/MONGODB.md](./docs/MONGODB.md) | Comptes et droits de la base |
+| [docs/HAUTE-DISPONIBILITE.md](./docs/HAUTE-DISPONIBILITE.md) | Deux Cairn sur une base, relais après une panne |
+| [docs/CHARGE.md](./docs/CHARGE.md) | Mesures sur un grand parc |
+
+**Développer**
+
+| Guide | Contenu |
+| :--- | :--- |
+| [docs/EXTENSIONS.md](./docs/EXTENSIONS.md) | Installer et surveiller une extension |
+| [docs/EXTENSION-SDK.md](./docs/EXTENSION-SDK.md) | Écrire une extension avec le SDK |
+| [docs/EXTENSION-SECURITY.md](./docs/EXTENSION-SECURITY.md) | Isolation, permissions, signature |
+| [docs/DISTRIBUTION.md](./docs/DISTRIBUTION.md) | Ta propre version : nom, logo, extensions, sans fork |
+| [docs/DESIGN.md](./docs/DESIGN.md) | Architecture et décisions |
+| [docs/ROADMAP.md](./docs/ROADMAP.md) | Avancement et limites connues |
+
+Pour contribuer : [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 <br />
 
