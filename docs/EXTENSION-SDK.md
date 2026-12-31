@@ -471,7 +471,7 @@ Connector: sdk.Connector{
 - `State` : `Busy` empêche toute action (installation, restauration). `Backups` liste celles qu'on peut restaurer maintenant, `BackupsLeft` combien il en reste (absent : pas de limite).
 - Après une restauration, laisse le serveur arrêté ou allumé : Cairn le redémarre s'il tournait avant.
 - L'adresse de `Link` va au client : son hôte doit être une permission `network:...` ou un réglage `url` de l'extension, sinon Cairn la refuse. Elle doit marcher sans autre identification.
-- `Usage` : `CPU` de 0 à 1, `NetIn` et `NetOut` en octets depuis le démarrage. Laisse vide ce que ton système ne dit pas.
+- `Usage` : `CPU` de 0 à 1, `NetIn` et `NetOut` en octets depuis le démarrage. Laisse vide ce que ton système ne dit pas. `UptimeSeconds` (depuis quand il tourne) et `Off` (arrêté) font compter ses arrêts.
 - Côté client, rien ne s'ouvre tant que l'administrateur n'a pas coché ces actions dans l'[espace client](PORTAL.md#redémarrer-un-serveur).
 - Une suspension passe par la facturation : elle ne concerne pas ces serveurs.
 

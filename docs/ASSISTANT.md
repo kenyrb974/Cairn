@@ -41,7 +41,7 @@ montre les jetons lus et écrits par le modèle ce mois-ci, par compte et par mo
 ## Ce qui est envoyé
 
 1. Ta question et le journal collé ou envoyé en fichier texte (1 Mo au plus). Un journal trop long garde son début et surtout sa fin.
-2. Si tu choisis un objet : ce que Cairn en sait, dans la limite de **ton rôle** : état, serveur, machine, anomalies, erreur de lecture, changements depuis la veille.
+2. Si tu choisis un objet : ce que Cairn en sait, dans la limite de **ton rôle** : état, serveur, machine, anomalies, erreur de lecture, arrêts sans demande, changements depuis la veille.
 3. Depuis un ticket : sa conversation, sans les pièces jointes, et ce que Cairn sait des services concernés ([TICKETS.md](TICKETS.md#ce-que-cairn-sait-déjà)). Les noms des auteurs sont masqués.
 4. Des consignes fixes, visibles sur la page.
 

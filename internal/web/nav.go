@@ -118,6 +118,7 @@ var menu = []navGroup{
 		}},
 		{"Performances et logs", "pulse", []navItem{
 			{"performance", performancePath, "pulse", "Performances", "Ce que tes machines consomment, maintenant et depuis un an.", store.PermInfra},
+			{"stops", stopsPath, "refresh", "Arrêts et redémarrages", "Les serveurs et machines qui s'arrêtent sans que personne ne l'ait demandé.", store.PermInfra},
 			{"agents", agentsPath, "cpu", "Agents", "Un petit programme à installer sur une machine pour voir ses températures et tous ses disques.", store.PermInfra},
 			{"logs", logsPath, "terminal", "Logs", "Chercher une erreur ou un mot dans les journaux de tes machines et de leurs services.", store.PermLogs},
 		}},

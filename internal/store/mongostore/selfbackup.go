@@ -21,7 +21,7 @@ var collections = []string{
 	"agents", "ai_usage", "alerts_open", "api_tokens", "audit", "automation_flows", "automation_memory", "automation_rules", "automation_runs", "bank_txs", "bill_skips", "bills",
 	"cloudflare_accounts", "expiries", "exports",
 	"extension_data", "extension_objects", "extension_proposals", "extension_status", "extensions", "growth_marks", "host_links", "incident_files", "inventories", "jobs", "ledger",
-	"metrics_hours", "metrics_now", "metrics_recent", "netguard_links", "netguard_nodes",
+	"machine_stops", "metrics_hours", "metrics_now", "metrics_recent", "netguard_links", "netguard_nodes",
 	"portal_accesses", "portal_accounts", "portal_events", "portal_handovers", "portal_index", "portal_invites", "portal_notices", "portal_pages", "portal_requests", "portal_settings", "portal_tokens",
 	"receivables", "restore_tests", "room_marks", "runbook_uses", "runbooks", "settings", "sla_commitments", "sla_exclusions", "status_components", "status_notices", "status_page", "status_periods", "status_times",
 	"task_reports", "task_runs", "transfers", "users",

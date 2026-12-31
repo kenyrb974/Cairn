@@ -121,6 +121,28 @@ Si Cairn est arrêté, rien n'est mesuré : le graphique montre un trou.
 
 Retour à une version plus ancienne : elle ne connaît pas `capacity`. Décoche cet événement sur tes canaux avant, sinon elle les refuse.
 
+## Arrêts et redémarrages
+
+**Mes machines > Performances et logs > Arrêts et redémarrages** liste ce qui s'arrête, et met en haut ce qui s'est arrêté trois fois ou plus sans demande.
+À chaque mesure, Cairn compare depuis quand la machine tourne. Quelques minutes après un arrêt, il cherche un ordre qui l'explique :
+
+| Cause | Pterodactyl et Pelican, avec la clé client | Proxmox VE (VM et conteneurs) |
+| --- | --- | --- |
+| Demandé | bouton ou API du panel (arrêt, redémarrage, coupure), ou commande d'arrêt tapée dans la console | arrêt, redémarrage, migration, retour à un instantané, haute disponibilité |
+| Planifié | tâche planifiée du serveur | sauvegarde `vzdump` en cours |
+| Sans demande | rien de tout cela | rien de tout cela |
+| Inconnue | le panel ne répond pas, ou trop d'activité pour tout lire | jeton sans `Sys.Audit` sur chaque node, ou node éteint |
+
+- **« Sans demande » n'est pas une preuve de plantage** : un joueur peut arrêter son serveur depuis le jeu, un client éteindre sa VM de l'intérieur.
+- **Points communs** : avec d'autres serveurs de la même machine, mémoire à 95 % ou plus à la mesure d'avant, toujours vers la même heure, retombé en moins d'un quart d'heure.
+  Ce sont des pistes tirées des mesures, pas un diagnostic.
+- Deux arrêts entre deux mesures comptent pour un, et un serveur qui retombe avant d'avoir été vu en marche n'est compté qu'une fois. Après plus de 24 heures sans mesure, Cairn ne conclut rien. Un arrêt est gardé 90 jours.
+- Du journal d'activité du panel, Cairn ne lit que le moment et le type d'ordre : ni auteur ni adresse IP n'est gardé.
+- Un canal réglé pour « Serveur ou machine qui s'arrête souvent sans demande » (événement `stops`) est prévenu au troisième arrêt en 24 heures, puis après une journée calme.
+  Un canal sans choix d'événements le reçoit aussi. Avant de revenir à une version plus ancienne, décoche cet événement : elle ne le connaît pas.
+- Ces arrêts apparaissent dans les [tickets](TICKETS.md#ce-que-cairn-sait-déjà), et l'[assistant](ASSISTANT.md) les reçoit quand la question porte sur ce serveur.
+- Une extension peut donner la durée de marche de ses serveurs (`uptime_seconds`, `off`) ; la cause reste alors inconnue.
+
 ## Matériel et disques
 
 La page d'un hôte Proxmox (**Mes machines > Machines**) montre son processeur, sa mémoire et ses disques : modèle, numéro de série, taille, usure des SSD et santé.
@@ -147,6 +169,7 @@ un SSD usé à 90 % ou plus donne `D17`.
 ## API
 
 Droit `infra` : `GET /api/v1/usage` (dernière mesure de chaque machine, avec `warnings` pour celles à surveiller) et `GET /api/v1/usage/{ref}?period=24h|7d|30d|1y`. Les joueurs sont dans `players` et `players_max`.
+`GET /api/v1/stops?period=24h|7d|30d|90d&cause=unexpected|asked|planned|unknown&machine={ref}` donne les arrêts.
 
 ## Pour les clients
 
@@ -157,3 +180,4 @@ Un client voit les mesures de ses propres serveurs dans son espace : [PORTAL.md]
 - Prometheus : essayé avec un vrai serveur et un vrai `node_exporter` jetables. `windows_exporter`, températures et ZFS : avec de fausses valeurs lues par ce vrai Prometheus. VictoriaMetrics, Mimir et Thanos parlent la même langue mais n'ont pas été essayés.
 - Essayé avec un vrai Pterodactyl jetable. Proxmox : seulement avec un faux serveur, qui répond comme sa documentation.
 - Températures : Proxmox ne les donne pas, il faut l'agent.
+- Arrêts et redémarrages : essayés avec un vrai Pterodactyl et de vrais conteneurs jetables. Proxmox VE : avec de fausses réponses seulement. Pelican : pas essayé.

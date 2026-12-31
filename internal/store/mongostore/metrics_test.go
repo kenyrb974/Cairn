@@ -77,3 +77,40 @@ func TestMetrics(t *testing.T) {
 		t.Errorf("recent: %+v, %v", pts, err)
 	}
 }
+
+func TestStops(t *testing.T) {
+	uri := os.Getenv("CAIRN_TEST_MONGO_URI")
+	if uri == "" || os.Getenv("CAIRN_TEST_MONGO_DB") != "" {
+		t.Skip("CAIRN_TEST_MONGO_URI not set, or a single database allowed")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	s, err := Open(ctx, Options{URI: uri, Database: fmt.Sprintf("cairn_test_%d", time.Now().UnixNano())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = s.db.Drop(ctx)
+		_ = s.Close(ctx)
+	}()
+	now, memory := time.Now().UTC().Truncate(time.Millisecond), 97.5
+	ref := core.SourceRef{System: "pterodactyl", Instance: "eu", ID: "1"}
+	off := metrics.Stop{Ref: ref, Kind: core.UsageServer, Name: "survie", Host: "eu-1", From: now.Add(-time.Hour), Seen: now.Add(-55 * time.Minute), Memory: &memory}
+	old := metrics.Stop{Ref: ref, From: now.Add(-48 * time.Hour), Seen: now.Add(-47 * time.Hour), Started: now.Add(-47 * time.Hour), Cause: core.StopAsked}
+	if err := s.SaveStops(ctx, []metrics.Stop{off, old}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.Stops(ctx, now.Add(-24*time.Hour))
+	if err != nil || len(list) != 1 || !list[0].Started.IsZero() || list[0].Name != "survie" || *list[0].Memory != memory || !list[0].From.Equal(off.From) {
+		t.Fatalf("%+v %v", list, err)
+	}
+	on := list[0] // as the recorder does: read, completed, saved
+	on.Started, on.Cause, on.Tries = now, core.StopUnexpected, 2
+	if err := s.SaveStops(ctx, []metrics.Stop{on}); err != nil {
+		t.Fatal(err)
+	}
+	list, err = s.Stops(ctx, now.Add(-metrics.KeepStops))
+	if err != nil || len(list) != 2 || !list[0].Started.Equal(now) || list[0].Cause != core.StopUnexpected || list[0].Tries != 2 || list[1].Cause != core.StopAsked {
+		t.Fatalf("%+v %v", list, err)
+	}
+}

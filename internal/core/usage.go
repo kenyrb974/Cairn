@@ -52,6 +52,12 @@ type Usage struct {
 	Players    *float64
 	PlayersMax int
 
+	// Uptime is how long ago it started; 0: off, or not said. Down tells that
+	// its system says it is off. A machine that is off may come with nothing
+	// else: it is not a measure then.
+	Uptime time.Duration
+	Down   bool
+
 	// Aliases are the names and addresses the machine goes by, when its
 	// system does not know the inventory: Cairn finds the machine with them.
 	Aliases []string

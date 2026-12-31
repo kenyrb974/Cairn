@@ -56,6 +56,7 @@ func TestRolesOnEveryPage(t *testing.T) {
 		logsPath:                          {tech},
 		netguardPath:                      {ceo, staff, tech, infra},
 		"/infra/capacite":                 {ceo, staff, tech, infra},
+		stopsPath:                         {ceo, staff, tech, infra},
 		performancePath:                   {ceo, staff, tech, infra},
 		node:                              {ceo, staff, tech, infra},
 		node + "/clients.csv":             {ceo, staff, tech, infra},

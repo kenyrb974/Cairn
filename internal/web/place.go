@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
 )
@@ -37,6 +38,14 @@ func (p placed) Usage(ctx context.Context) ([]core.Usage, error) {
 		placeUsage(list, inv)
 	}
 	return list, nil
+}
+
+// StopCause asks the system behind, which the wrapper would hide.
+func (p placed) StopCause(ctx context.Context, ref core.SourceRef, from, to time.Time) (core.StopCause, error) {
+	if sr, ok := p.Meter.(core.StopReader); ok {
+		return sr.StopCause(ctx, ref, from, to)
+	}
+	return "", core.ErrNotMine
 }
 
 // placeUsage gives to the machines of the inventory the measures that name

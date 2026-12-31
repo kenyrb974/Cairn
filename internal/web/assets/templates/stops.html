@@ -1,0 +1,53 @@
+{{define "stopFindings"}}
+{{if .Together}}<p class="small">En même temps que d'autres sur la même machine : {{.Together}} sur {{.Unexpected}}. <span class="muted">Regarde d'abord cette machine.</span></p>{{end}}
+{{if .MemoryFull}}<p class="small">Mémoire presque pleine juste avant : {{.MemoryFull}} sur {{.Unexpected}}. <span class="muted">Donne-lui plus de mémoire, ou cherche ce qui la remplit.</span></p>{{end}}
+{{if .Daily}}<p class="small">Presque toujours vers {{dayTime .Hour}}. <span class="muted">Cherche une tâche qui tourne à cette heure.</span></p>{{end}}
+{{if .Short}}<p class="small">Retombe moins d'un quart d'heure après : {{.Short}} sur {{.Unexpected}}. <span class="muted">Lis sa console : un réglage, une licence ou une extension du jeu l'empêche peut-être de tenir.</span></p>{{end}}
+{{end}}
+{{define "content"}}
+{{$d := .Data}}
+{{if not $d.Any}}
+<div class="card empty">{{icon "refresh"}}<p>Aucun arrêt connu.</p><p class="muted small">Cairn compare toutes les 5 minutes depuis quand chaque machine tourne. Il lui faut Proxmox VE, ou un panel avec une clé client.</p></div>
+{{else}}
+<form class="filters" method="get">
+  {{with $d.Machine}}<input type="hidden" name="machine" value="{{.}}">{{end}}
+  <label class="field"><span class="sr-only">Période</span><select name="periode">{{template "options" $d.Periods}}</select></label>
+  <button class="btn" type="submit">{{icon "eye"}}Afficher</button>
+</form>
+{{with $d.Name}}<p><span class="strong">{{print .}}</span> · <a href="/infra/arrets">Voir toutes les machines</a></p>{{end}}
+{{template "kpis" $d.KPIs}}
+<section class="card">
+  <header class="card-head"><h2>À regarder</h2><span class="muted small">Trois arrêts sans demande, ou plus</span></header>
+  {{if $d.Often}}
+  <ul class="list">
+    {{range $d.Often}}
+    <li><div class="list-main"><a class="strong" href="{{.URL}}">{{print (or .Name .Ref.ID)}}</a><span class="sub">{{system .Ref.System}} · {{print .Ref.Instance}}{{with .Host}} · {{print .}}{{end}}</span><span class="sub">Dernier : {{datetime .Last}}</span>
+      {{if or .Together .MemoryFull .Daily .Short}}{{template "stopFindings" .}}{{else}}<span class="sub">Aucun point commun trouvé : lis sa console.</span>{{end}}</div>
+      <span class="badge badge-warn">{{.Unexpected}} arrêts</span>{{if .Off}}<span class="badge badge-bad">Toujours arrêté</span>{{end}}</li>
+    {{end}}
+  </ul>
+  {{else}}<div class="empty">{{icon "check"}}<p>Rien ne s'arrête souvent sur cette période.</p></div>{{end}}
+</section>
+{{if $d.Last}}
+<section class="card flush">
+  <header class="card-head"><h2>Derniers arrêts</h2>{{if gt $d.Total (len $d.Last)}}<span class="muted small">Les {{len $d.Last}} derniers sur {{$d.Total}}</span>{{end}}</header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Nom</th><th>Vu en marche</th><th>Reparti</th><th>Cause</th></tr></thead>
+    <tbody>
+    {{range $d.Last}}
+    <tr>
+      <td><a class="strong" href="{{.URL}}">{{print (or .Name .Ref.ID)}}</a><span class="sub">{{system .Ref.System}} · {{print .Ref.Instance}}{{with .Host}} · {{print .}}{{end}}</span></td>
+      <td class="small">{{datetime .From}}</td>
+      <td class="small">{{if .Started.IsZero}}<span class="badge badge-muted">Pas encore vu</span>{{else}}{{datetime .Started}}{{end}}</td>
+      <td>{{if eq .Cause "unexpected"}}<span class="badge badge-warn">Sans demande</span>{{else if eq .Cause "asked"}}<span class="badge badge-muted">Demandé</span>{{else if eq .Cause "planned"}}<span class="badge badge-muted">Planifié</span>{{else if .Pending}}<span class="badge badge-info">Recherche en cours</span>{{else}}<span class="badge badge-muted">Inconnue</span>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}
+<p class="hint">« Sans demande » veut dire que ni le panel ni Proxmox VE ne connaissent d'ordre d'arrêt ou de tâche planifiée à ce moment. C'est souvent un plantage, mais aussi un joueur qui arrête son serveur depuis le jeu, ou un arrêt fait depuis l'intérieur d'une VM. Cairn regarde toutes les 5 minutes : deux arrêts entre deux regards comptent pour un.</p>
+{{end}}
+{{end}}

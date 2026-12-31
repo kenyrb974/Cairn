@@ -870,6 +870,10 @@ type Usage struct {
 	// NetIn and NetOut count the bytes since it started.
 	NetIn  *int64 `json:"net_in,omitempty"`
 	NetOut *int64 `json:"net_out,omitempty"`
+	// UptimeSeconds is how long ago it started, Off that it is off. Cairn
+	// counts the stops with them. Leave both out when it is not known.
+	UptimeSeconds int64 `json:"uptime_seconds,omitempty"`
+	Off           bool  `json:"off,omitempty"`
 }
 
 // CollectedBackup says what it is a backup of with ServerID, Server or VMID,

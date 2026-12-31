@@ -23,6 +23,7 @@ Sous la conversation, Cairn réunit ce qui peut expliquer la demande, sans IA et
 - service ou serveur suspendu, échéance dépassée, node en maintenance, VPS arrêté ;
 - anomalies de ce service et de son serveur, sauvegardes en retard comprises ;
 - processeur, mémoire ou disque à 90 % ou plus de la formule, à la dernière mesure ;
+- [arrêts sans demande](PERFORMANCES.md#arrêts-et-redémarrages) depuis sept jours ;
 - redémarrages, suspensions et réactivations faits par Cairn depuis sept jours ;
 - [procédures](PROCEDURES.md) qui répondent à une de ces anomalies, ou qui ont des mots en commun avec le titre du ticket.
 
