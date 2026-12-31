@@ -580,6 +580,9 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
   montrerait la machine d'un autre. Ces liens vivent à part (`Inventory.VMLinks`), pour que suspension, transferts et exports, qui suivent `Links`, ne touchent jamais une VM. Proxmox n'est plus seulement lu :
   Cairn peut redémarrer une VM reliée à un service, jamais une autre, par `status/reboot`, sans coupure forcée. Le droit `VM.PowerMgmt` est lu dans `/access/permissions` ; absent, le bouton ne s'affiche pas. Le client ne voit ni nom, ni
   numéro, ni hôte. Écartées : deviner le lien par le nom ou l'adresse, et suspendre un VPS en l'arrêtant (un client le rallumerait depuis son panneau, ou perdrait son travail).
+- **D146. Ce que Cairn sait d'un ticket** (31/12/2026) : la page d'un ticket réunit incidents, anomalies, mesures, actions récentes et procédures autour du service. Ce sont des faits lus à l'ouverture, avec les droits de chacun, et rien n'est enregistré,
+  comme les tickets eux-mêmes. Les procédures existantes servent de base de connaissances : une seconde aurait fait écrire deux fois la même chose. Le brouillon de réponse passe par la même demande relue et confirmée que « Expliquer
+  une panne », donc le même masquage, le même budget et n'importe quel fournisseur. Écarté : envoyer la réponse dans le ticket, ou lire tous les tickets d'avance par une IA (coût, données privées parties sans relecture).
 
 Notes techniques sur les adaptateurs :
 

@@ -265,6 +265,8 @@ func (s *Server) ticketRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+ticketsPath, s.space(p, s.tickets))
 	mux.HandleFunc("GET "+ticketsPath+"/{ref}", s.space(p, s.ticket))
 	mux.HandleFunc("POST "+ticketsPath+"/{ref}/client", s.writer(p, s.ticketLink))
+	// Checks PermTickets by reading the ticket under it, and PermAssistant itself.
+	mux.HandleFunc("POST "+ticketsPath+"/{ref}/reponse", s.writer(p, s.ticketPrepare))
 }
 
 func (s *Server) tickets(w http.ResponseWriter, r *http.Request) {
@@ -340,6 +342,7 @@ type ticketData struct {
 	Services  []serviceRow // of the customer
 	Customers []option
 	Error     string
+	Case      *ticketCase
 }
 
 // findTicket only knows the tickets of the lists: the identifier in the
@@ -367,7 +370,7 @@ func (s *Server) showTicket(w http.ResponseWriter, r *http.Request, problem stri
 		s.notFound(w, r)
 		return
 	}
-	d := ticketData{Row: row, Error: problem}
+	d := ticketData{Row: row, Error: problem, Case: s.ticketCase(r, ix, row)}
 	ctx, cancel := context.WithTimeout(r.Context(), ticketWait)
 	defer cancel()
 	talk, err := reader.Conversation(ctx, row.Ticket)

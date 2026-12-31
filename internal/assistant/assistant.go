@@ -273,21 +273,38 @@ Réponds seulement avec un objet JSON de cette forme, sans texte autour :
  "manque": ["information qui aiderait à trancher"]}
 `
 
+const ticketRules = `
+Ici, <journal> est la conversation d'un ticket entre un client et l'équipe, et <question> son titre. Ajoute à l'objet JSON le champ
+"reponse" : un brouillon de réponse au dernier message du client, que l'équipe relira et enverra elle-même.
+- Vouvoie le client, reste bref et poli. Ne promets ni délai, ni remboursement, ni geste.
+- N'annonce rien comme fait ou certain si <contexte> ou la conversation ne le dit pas. S'il manque une information, demande-la.
+- Ne cite jamais au client ce qui vient de <contexte> sur nos machines, nos autres clients, nos anomalies internes ou nos procédures.
+- Si aucune réponse n'est utile maintenant, laisse "reponse" vide.
+`
+
 // Ask is what a person wants explained, already masked.
 type Ask struct {
 	Question string
 	Context  []string // facts from Cairn
 	Log      string
 	English  bool // language of the answer
+	Reply    bool // the log is a support ticket: also suggest a reply
 }
 
 // closing keeps a text from ending the tag it stands in.
 var closing = regexp.MustCompile(`(?i)<(\s*/?\s*(?:question|contexte|journal)\s*)>`)
 
 func (a Ask) Prompt() Prompt {
-	p := Prompt{System: system + "Écris les valeurs en français."}
+	rules := system
+	if a.Reply {
+		rules += ticketRules
+	}
+	p := Prompt{System: rules + "Écris les valeurs en français."}
 	if a.English {
-		p.System = system + "Écris les valeurs en anglais, sauf « confiance »."
+		p.System = rules + "Écris les valeurs en anglais, sauf « confiance »."
+	}
+	if a.Reply {
+		p.System += " Écris « reponse » dans la langue du client."
 	}
 	var b strings.Builder
 	block := func(tag, text string) {
@@ -358,11 +375,13 @@ type Answer struct {
 	Causes  []Cause
 	Checks  []string
 	Missing []string
+	Reply   string // draft for the customer, of a ticket
 	Raw     string
 }
 
 const (
 	maxField = 1500
+	maxReply = 4000
 	maxRaw   = 12000
 )
 
@@ -385,12 +404,13 @@ func Parse(text string, show func(string) string) Answer {
 		} `json:"causes"`
 		Verifications []string `json:"verifications"`
 		Manque        []string `json:"manque"`
+		Reponse       string   `json:"reponse"`
 	}
 	i, j := strings.IndexByte(text, '{'), strings.LastIndexByte(text, '}')
-	if i < 0 || j < i || json.Unmarshal([]byte(text[i:j+1]), &in) != nil || in.Resume == "" && len(in.Causes) == 0 {
+	if i < 0 || j < i || json.Unmarshal([]byte(text[i:j+1]), &in) != nil || in.Resume == "" && len(in.Causes) == 0 && in.Reponse == "" {
 		return Answer{Raw: field(text, maxRaw)}
 	}
-	a := Answer{Summary: field(in.Resume, maxField)}
+	a := Answer{Summary: field(in.Resume, maxField), Reply: field(in.Reponse, maxReply)}
 	for _, c := range in.Causes[:min(len(in.Causes), 5)] {
 		if c.Titre = field(c.Titre, maxField); c.Titre == "" {
 			continue

@@ -15,6 +15,24 @@ Seul le nombre de tickets ouverts d'une source Discord est enregistré avec l'in
 Toute personne qui a cette permission lit tous les tickets, même ceux d'un salon Discord ou d'un service ClientXCMS qu'elle ne
 voit pas là-bas.
 
+## Ce que Cairn sait déjà
+
+Sous la conversation, Cairn réunit ce qui peut expliquer la demande, sans IA et dans la limite de ton rôle :
+
+- incident ou maintenance, en cours ou prévu, sur la machine qui porte le service ;
+- service ou serveur suspendu, échéance dépassée, node en maintenance, VPS arrêté ;
+- anomalies de ce service et de son serveur, sauvegardes en retard comprises ;
+- processeur, mémoire ou disque à 90 % ou plus de la formule, à la dernière mesure ;
+- redémarrages, suspensions et réactivations faits par Cairn depuis sept jours ;
+- [procédures](PROCEDURES.md) qui répondent à une de ces anomalies, ou qui ont des mots en commun avec le titre du ticket.
+
+Si le ticket ne dit pas de quel service il s'agit, Cairn regarde ceux du client (20 au plus) et l'écrit. Sans client relié, il n'affiche rien.
+Rien n'est enregistré : la liste est refaite à chaque ouverture.
+
+**Préparer une réponse avec l'IA** apparaît si l'[assistant](ASSISTANT.md) est allumé et si ton rôle le permet. Cairn y joint la conversation et
+la liste ci-dessus, masquées. Tu relis le texte exact, tu confirmes l'envoi, puis tu reçois un brouillon à corriger et à copier toi-même dans le ticket :
+Cairn n'écrit jamais à un client. Les pièces jointes ne sont pas lues.
+
 ## ClientXCMS
 
 Ajoute à la clé d'API les droits `tickets:index` et `tickets:show`. L'administrateur à qui appartient la clé doit aussi pouvoir
