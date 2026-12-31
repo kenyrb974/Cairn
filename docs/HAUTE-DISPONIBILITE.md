@@ -15,6 +15,8 @@ C'est utile seulement si la base survit aussi à la perte d'une machine. Avec un
 3. **Les mêmes fichiers** `cairn.json` et `finance.json`, le même dossier d'extensions, et la même version de Cairn.
 4. **Un dossier de sauvegardes propre à chaque machine.** Deux Cairn dans le même dossier supprimeraient chacun les fichiers de l'autre. Celui qui prend le relais commence avec un dossier vide.
 
+5. **`-tls-proxy` sur les deux**, puisque le répartiteur ajoute le https. Leur port ne doit être joignable que par lui.
+
 Les réglages faits dans la console, les comptes et les sessions sont dans la base : il n'y a rien d'autre à copier.
 
 ## Diriger les visiteurs
@@ -31,20 +33,24 @@ Envoie les visiteurs vers l'actif : les pages des extensions ne marchent que là
 ```
 frontend cairn
     bind :443 ssl crt /etc/haproxy/cairn.pem
+    option forwardfor
     acl actif nbsrv(cairn_actif) gt 0
     use_backend cairn_actif if actif
     default_backend cairn_secours
 
 backend cairn_actif
     option httpchk GET /activez
-    server a 10.0.0.1:8080 check
-    server b 10.0.0.2:8080 check
+    server a 10.0.0.1:8080 check inter 1s fall 2
+    server b 10.0.0.2:8080 check inter 1s fall 2
 
 backend cairn_secours
     option httpchk GET /readyz
-    server a 10.0.0.1:8080 check
-    server b 10.0.0.2:8080 check
+    server a 10.0.0.1:8080 check inter 1s fall 2
+    server b 10.0.0.2:8080 check inter 1s fall 2
 ```
+
+Garde `option forwardfor` : sans l'adresse du visiteur, Cairn les confond tous, et cinq mots de passe faux d'une seule personne bloquent la connexion de tout le monde.
+Avec `inter 1s fall 2`, la console répond de nouveau environ 5 secondes après une coupure brutale, contre 15 sans.
 
 Le répartiteur doit lui-même exister en double (Keepalived, ou celui de ton hébergeur), sinon c'est lui le point faible.
 
@@ -69,4 +75,4 @@ La page **Tâches automatiques** montre les Cairn reliés à la base et lequel e
 ## Limites
 
 - Un code de double authentification en cours de saisie est à recommencer si le visiteur change de Cairn.
-- Essayé sur une seule machine, avec deux Cairn et trois MongoDB, en tuant l'actif puis la base principale. Pas encore essayé entre de vraies machines, ni avec HAProxy.
+- Essayé sur une seule machine, avec deux Cairn, trois MongoDB et HAProxy 3.4 dans des conteneurs, en tuant l'actif puis la base principale. Pas encore essayé entre de vraies machines.

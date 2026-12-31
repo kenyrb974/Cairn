@@ -7,12 +7,13 @@ import (
 )
 
 // CAIRN_TEST_PROMETHEUS=http://127.0.0.1:9090 reads a real server.
+// CAIRN_TEST_PROMETHEUS_TENANT is its tenant, for Mimir.
 func TestLive(t *testing.T) {
 	addr := os.Getenv("CAIRN_TEST_PROMETHEUS")
 	if addr == "" {
 		t.Skip("set CAIRN_TEST_PROMETHEUS to the address of a Prometheus that reads node_exporter")
 	}
-	a, err := New(Options{Name: "live", URL: addr})
+	a, err := New(Options{Name: "live", URL: addr, Tenant: os.Getenv("CAIRN_TEST_PROMETHEUS_TENANT")})
 	if err != nil {
 		t.Fatal(err)
 	}
