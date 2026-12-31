@@ -1,5 +1,5 @@
 {{define "searchBox"}}{{/* a console without accounts shows no form in its header */}}{{if and (ne .Nav "search") (not .Viewer.Anonymous)}}
-<form class="filters" method="get" action="/recherche" role="search">
+<form class="filters" method="get" action="/recherche" role="search" aria-label="Rechercher dans toute la console">
   <label class="field field-grow"><span class="sr-only">Rechercher</span>{{icon "search"}}<input type="search" name="q" autocomplete="off" data-suggest placeholder="Client, IP:port, domaine…"></label>
 </form>
 {{template "suggestScript" .}}

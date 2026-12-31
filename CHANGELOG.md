@@ -34,6 +34,7 @@ Sur `main`, depuis la v0.2.0-beta.1.
 - Espace client : l'e-mail « nouvel appareil » donne l'heure de l'hébergeur, comme les pages, et non plus l'heure UTC.
 - Transferts : quand Pelican refuse de restaurer une sauvegarde gardée sur un S3 à une adresse privée, Cairn dit quel réglage de Wings changer. À vérifier avant la première copie : [TRANSFERTS.md](docs/TRANSFERTS.md).
 - Console en anglais : une centaine de messages d'erreur restaient en français.
+- Lisibilité : les liens dans une phrase sont soulignés, et le texte secondaire de la ligne en cours est plus clair en thème sombre.
 - Assistant : un petit modèle local n'oublie plus le brouillon de réponse ni le bilan, et un champ mal écrit ne fait plus perdre toute la réponse.
 - Suite à une relecture de tout le code : comptabilité et suspensions, connecteurs, alertes et tâches, espace client, transferts, demandes à approuver et assistant.
   Détails : décisions D162 à D165 de [DESIGN.md](docs/DESIGN.md).
