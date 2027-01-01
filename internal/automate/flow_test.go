@@ -50,6 +50,13 @@ func (h *hands) Drop(_ context.Context, id, _ string) error {
 	return nil
 }
 
+func (h *hands) JobName(_ context.Context, target string) string {
+	if target == "org.a.x/save" {
+		return "Outil : Copie"
+	}
+	return ""
+}
+
 func (h *hands) settle(state string) { h.state[h.orders[len(h.orders)-1].ID] = state }
 
 const srv = "p:eu:11"
@@ -114,6 +121,23 @@ func TestStepsInOrder(t *testing.T) {
 	b.want()
 	if f := b.flows()[0]; f.State != FlowDone || f.Steps[3].State != "" {
 		t.Fatalf("%+v", f)
+	}
+}
+
+// A work of an extension may be told what it is about, and waited for.
+func TestStepJobArgs(t *testing.T) {
+	b, h := flowBench(t, Rule{Trigger: "server_memory", Threshold: 95, Then: []Step{{Do: DoJob, Target: "org.a.x/save", Args: `{"what":"{objet}","n":1}`, Wait: true, Auto: true}}})
+	b.mem(0, 97)
+	if len(h.orders) != 1 || h.orders[0].Args != `{"what":"p:eu:11","n":1}` || !h.orders[0].Wait {
+		t.Fatalf("orders %+v", h.orders)
+	}
+	b.got = nil
+	h.settle(StepFailed)
+	b.mem(time.Minute, 97)
+	b.want("mail|Règle|survie : mémoire 97 % (seuil 95 %)/Suite arrêtée : Lancer un travail d'une extension Outil : Copie : échec")
+	r := Rule{Name: "x", Mode: On, Trigger: "server_memory", Threshold: 95, Then: []Step{{Do: DoRestart, Wait: true}}}
+	if err := r.Check(); err != nil || r.Then[0].Wait {
+		t.Errorf("only a job is waited for: %+v, %v", r.Then, err)
 	}
 }
 
@@ -347,4 +371,52 @@ func TestElseIsNotAnnounced(t *testing.T) {
 		b.ram(5*time.Minute, 10)
 	}
 	b.want()
+}
+
+// A backup asked for and then approved goes on although the rule is paused
+// meanwhile, and does not hold back the restart that follows it.
+func TestBackupThenRestart(t *testing.T) {
+	r := restartRule()
+	r.Then = []Step{{Do: DoBackup}, {Do: DoRestart, Auto: true}}
+	b, h := flowBench(t, r)
+	b.mem(0, 97)
+	if len(h.orders) != 1 || h.orders[0].Do != DoBackup || h.orders[0].Auto {
+		t.Fatalf("orders %+v", h.orders)
+	}
+	h.settle(StepRunning)
+	b.mem(time.Minute, 97)
+	if f := b.flows()[0]; f.Steps[0].State != StepRunning || !f.Steps[0].Asked {
+		t.Fatalf("approved: %+v", f)
+	}
+	h.settle(StepDone)
+	b.mem(time.Minute, 97)
+	if len(h.orders) != 2 || h.orders[1].Do != DoRestart {
+		t.Fatalf("the restart was held: %+v", b.flows()[0])
+	}
+
+	b, h = flowBench(t, r)
+	b.mem(0, 97)
+	h.settle(StepRunning)
+	rules, _ := b.st.AutomationRules(context.Background())
+	rules[0].Mode = Off
+	b.st.SaveAutomationRule(context.Background(), rules[0])
+	b.mem(time.Minute, 97)
+	if f := b.flows()[0]; f.State != FlowRunning || len(h.drops) != 0 {
+		t.Errorf("taken back while under way: %+v, %v", f, h.drops)
+	}
+	h.settle(StepDone)
+	b.mem(time.Minute, 97)
+	if f := b.flows()[0]; f.State != FlowStopped || f.Steps[0].State != StepDone || len(h.orders) != 1 {
+		t.Errorf("after the backup: %+v", f)
+	}
+
+	// Two backups in a row do wait.
+	r.Then = []Step{{Do: DoBackup, Auto: true}, {Do: DoBackup, Auto: true}}
+	b, h = flowBench(t, r)
+	b.mem(0, 97)
+	h.settle(StepDone)
+	b.mem(time.Minute, 97)
+	if f := b.flows()[0]; len(h.orders) != 1 || f.Steps[1].State != StepHeld {
+		t.Errorf("no pause: %+v", f)
+	}
 }

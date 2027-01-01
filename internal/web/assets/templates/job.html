@@ -7,7 +7,7 @@
   {{if $d.Waits}}<p class="hint">{{icon "clock"}}Départ prévu {{datetime $d.NotBefore}}</p>{{end}}
   <dl class="facts">
     {{if $d.Extension}}<div><dt>Travail</dt><dd>{{print $d.Label}}</dd></div>{{end}}
-    <div><dt>Demandée par</dt><dd>{{print $d.By}}</dd></div>
+    <div><dt>Demandée par</dt><dd>{{template "jobBy" $d}}</dd></div>
     <div><dt>Demandée le</dt><dd>{{datetime $d.CreatedAt}}</dd></div>
     {{with $d.StartedAt}}<div><dt>Commencée le</dt><dd>{{datetime .}}</dd></div>{{end}}
     {{with $d.EndedAt}}<div><dt>Finie le</dt><dd>{{datetime .}}</dd></div>{{end}}

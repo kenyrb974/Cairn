@@ -192,4 +192,4 @@ Un client voit les mesures de ses propres serveurs dans son espace : [PORTAL.md]
 - Prometheus : essayé avec un vrai serveur et un vrai `node_exporter` jetables. `windows_exporter`, températures et ZFS : avec de fausses valeurs lues par ce vrai Prometheus. VictoriaMetrics 1.159 et Mimir 3.2 : essayés de même, avec `node_exporter`. Thanos parle la même langue mais n'a pas été essayé.
 - Essayé avec un vrai Pterodactyl jetable. Proxmox : seulement avec un faux serveur, qui répond comme sa documentation.
 - Températures : Proxmox ne les donne pas, il faut l'agent.
-- Arrêts et redémarrages : essayés avec un vrai Pterodactyl et de vrais conteneurs jetables. Proxmox VE : avec de fausses réponses seulement. Pelican : pas essayé.
+- Arrêts et redémarrages : essayés avec un vrai Pterodactyl, un vrai Pelican et de vrais conteneurs jetables. Proxmox VE : avec de fausses réponses seulement.

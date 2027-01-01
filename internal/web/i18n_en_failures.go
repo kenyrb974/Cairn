@@ -4,6 +4,12 @@ import "maps"
 
 // What Cairn says when something is refused or goes wrong.
 var failuresEN = map[string]string{
+	"Base de données injoignable":      "Database unreachable",
+	"La base de données ne répond pas": "The database does not answer",
+	"Cairn tourne, mais n'arrive pas à joindre MongoDB. Tes serveurs et ceux de tes clients n'en dépendent pas : ils continuent de fonctionner.": "Cairn is running but cannot reach MongoDB. Your servers and those of your customers do not depend on it: they keep working.",
+	"La page se recharge toute seule. Si rien ne change, vérifie que MongoDB est démarré.":                                                       "The page reloads by itself. If nothing changes, check that MongoDB is started.",
+	"Réessayer": "Try again",
+	"Cairn relit tes systèmes en ce moment : cette page peut encore montrer l'état d'avant.": "Cairn is reading your systems again: this page may still show the state from before.",
 	"%s terminée et vérifiée.":                            "%s done and checked.",
 	"machine %s absente de la configuration des finances": "machine %s is not in the finance settings",
 	"Aucun compte : la console ne se lit que depuis la machine de Cairn. Crée un compte avec « cairn user add -name ton-nom -roles admin ».": "No account: the console can only be read from the machine of Cairn. Create an account with “cairn user add -name your-name -roles admin”.",

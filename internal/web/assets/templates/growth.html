@@ -55,7 +55,7 @@
     {{if $rep.Dated}}
     <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>Ancienneté</th><th class="num">Clients</th><th class="num">Part</th><th></th></tr></thead>
+      <thead><tr><th>Ancienneté</th><th class="num">Clients</th><th class="num">Part</th><th><span class="sr-only">Proportion</span></th></tr></thead>
       <tbody>{{range $d.Bands}}<tr><td class="nowrap">{{.Label}}</td><td class="num strong">{{num .Count}}</td><td class="num">{{.Pct}} %</td><td class="growth-bar">{{template "bar" (dict "Pct" .Pct "Tone" "accent")}}</td></tr>{{end}}</tbody>
     </table>
     </div>

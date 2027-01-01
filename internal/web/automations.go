@@ -137,7 +137,9 @@ var severityNames = map[string]string{"high": "Critique", "medium": "Moyenne", "
 
 func conditions(r automate.Rule, t automate.Trigger, name func(string) string) []string {
 	var out []string
-	if t.Threshold() {
+	if t.Counts() {
+		out = append(out, fmt.Sprintf("Au moins %s fois en 24 h", strconv.FormatFloat(r.Threshold, 'f', -1, 64)))
+	} else if t.Threshold() {
 		out = append(out, fmt.Sprintf("Seuil : %s", strings.Replace(strconv.FormatFloat(r.Threshold, 'f', -1, 64), ".", ",", 1)+" "+t.Unit))
 	}
 	if r.Minutes > 0 {

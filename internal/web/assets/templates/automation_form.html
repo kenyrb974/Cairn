@@ -38,7 +38,7 @@
     <div class="flow-block"><h2>Quand</h2>
     <p><strong>{{$t.Label}}</strong><span class="sub">{{$t.Desc}}</span></p>
     <div class="form-grid">
-      {{if $t.Threshold}}<label class="field"><span class="field-label">À partir de ({{print $t.Unit}})</span><input name="threshold" value="{{$d.Threshold}}" inputmode="decimal" maxlength="8" required></label>{{end}}
+      {{if $t.Threshold}}<label class="field">{{if $t.Counts}}<span class="field-label">À partir de (nombre de fois en 24 h)</span>{{else}}<span class="field-label">À partir de ({{print $t.Unit}})</span>{{end}}<input name="threshold" value="{{$d.Threshold}}" inputmode="decimal" maxlength="8" required></label>{{end}}
       {{if not $t.Event}}
       <label class="field"><span class="field-label">Pendant au moins (minutes, 0 : tout de suite)</span><input type="number" name="minutes" value="{{$x.Minutes}}" min="0" max="1440" required></label>
       <label class="field"><span class="field-label">Sur quoi</span><select name="target"><option value="">Tout</option>{{range $d.Targets}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>

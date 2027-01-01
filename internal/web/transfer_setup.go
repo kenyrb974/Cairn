@@ -88,10 +88,13 @@ func (p setupPlan) into(t *store.Transfer) {
 	}
 }
 
+// errOnlyFiles: an archive and an SFTP account have no settings to give.
+var errOnlyFiles = errors.New("cette source n'a que des fichiers")
+
 func (o outsideSource) Setup(ctx context.Context) (core.Setup, error) {
 	x, ok := o.Source.(core.Tuned)
 	if !ok {
-		return core.Setup{}, errors.New("cette source n'a que des fichiers")
+		return core.Setup{}, errOnlyFiles
 	}
 	out, err := x.Setup(ctx)
 	return out, outsideError(err)
@@ -152,6 +155,10 @@ func (m *moving) copySetup(ctx context.Context, p *jobs.Progress) error {
 		return err
 	}
 	src, err := from.Setup(ctx)
+	if errors.Is(err, errOnlyFiles) {
+		p.Note("Rien à reprendre : cette source n'a que des fichiers")
+		return nil
+	}
 	if err != nil {
 		return err
 	}

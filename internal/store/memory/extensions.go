@@ -231,6 +231,17 @@ func (s *extensions) NoteProposal(_ context.Context, id, backup, problem string)
 	return nil
 }
 
+func (s *extensions) NoteProposalWork(_ context.Context, id, job string) error {
+	s.extMu.Lock()
+	defer s.extMu.Unlock()
+	p, err := s.proposal(id)
+	if err != nil {
+		return err
+	}
+	p.Work = job
+	return nil
+}
+
 func (s *extensions) DecideProposal(_ context.Context, id, state, by string, at time.Time) error {
 	s.extMu.Lock()
 	defer s.extMu.Unlock()

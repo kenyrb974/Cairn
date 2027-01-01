@@ -39,6 +39,15 @@ S'il répond 503 avec « espace client fermé » dans le journal, ouvre-le dans 
 - **« origine refusée »** en envoyant un formulaire : le proxy ne transmet pas le nom demandé par le navigateur. Garde l'en-tête `Host`, comme dans les exemples d'[INSTALL.md](INSTALL.md#reverse-proxy-et-tls).
 - **On revient toujours à la page de connexion** : la console est ouverte en `http://` alors qu'elle tourne avec `-tls-proxy`. Passe par l'adresse en `https://`.
 
+## « La base de données ne répond pas »
+
+Cairn tourne, mais MongoDB ne lui répond pas en 3 secondes. La page se recharge toute seule et disparaît dès que la base revient.
+L'espace client affiche « Service indisponible » dans le même cas. Les serveurs des clients n'en dépendent pas.
+
+1. Regarde si MongoDB tourne : `systemctl status mongod`, ou `docker compose -f deploy/compose.yaml ps` avec Docker.
+2. Regarde la place libre : un disque plein arrête MongoDB.
+3. Avec plusieurs MongoDB, le choix d'une nouvelle principale prend quelques secondes : attends la fin.
+
 ## Des données manquent ou sont anciennes
 
 Quand un système ne répond pas, Cairn garde ses dernières données connues et écrit leur date. Les autres systèmes continuent.

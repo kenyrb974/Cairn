@@ -302,7 +302,7 @@ func (s *Server) externalReturn(w http.ResponseWriter, r *http.Request) {
 	u, err := us.UserByIdentity(r.Context(), p.Issuer, who.Subject)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.Logf("web: accounts: %v", err)
-		http.Error(w, "comptes indisponibles", http.StatusServiceUnavailable)
+		s.storeDown(w, r)
 		return
 	}
 	if err != nil || u.DisabledAt != nil {

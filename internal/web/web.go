@@ -42,6 +42,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/transfer"
 	"github.com/kenyrb974/cairn/internal/turn"
 	static "github.com/kenyrb974/cairn/internal/web/assets"
+	"github.com/kenyrb974/cairn/internal/webkit"
 )
 
 //go:embed assets/templates assets/public
@@ -151,6 +152,7 @@ type Server struct {
 	testLimiter  *limiter // tests of an address from the settings
 	logLimiter   *limiter // searches in the logs
 	sessions     sessions
+	pulse        *webkit.Pulse // nil: this store has none
 	challenges   challenges
 	external     external
 	busy         sync.Mutex // one action on the sources at a time
@@ -183,6 +185,7 @@ func (s *Server) take() func(context.Context, ...string) (func(), error) {
 // Handler builds the HTTP handler. It fails if a template does not parse.
 func (s *Server) Handler() (http.Handler, error) {
 	s.sessions.store, _ = s.Store.(store.ConsoleSessionStore)
+	s.pulse = webkit.PulseOf(s.Store)
 	if s.Loc == nil {
 		s.Loc = time.UTC
 	}
@@ -665,15 +668,24 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	}
 }
 
+// storeDown says that the database does not answer. The page asks again by
+// itself, except in the middle of a sign-in, which only works once.
+func (s *Server) storeDown(w http.ResponseWriter, r *http.Request) {
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && !strings.HasPrefix(r.URL.Path, "/connexion/") {
+		w.Header().Set("Refresh", "5")
+	}
+	s.renderBare(w, r, http.StatusServiceUnavailable, loginData{Down: true})
+}
+
 // renderBare renders the login page.
 func (s *Server) renderBare(w http.ResponseWriter, r *http.Request, status int, d loginData) {
-	if !d.NoAccount && d.Challenge == "" && d.Continue == "" {
+	if !d.NoAccount && !d.Down && d.Challenge == "" && d.Continue == "" {
 		d.External = s.externalLinks(d.Next)
 	}
 	var buf bytes.Buffer
 	t, err := s.page(s.langOf(r), "login")
 	if err == nil {
-		err = t.Execute(&buf, view{Title: "Connexion", Version: s.Version, Data: d})
+		err = t.Execute(&buf, view{Title: "Connexion", Path: r.URL.Path, Version: s.Version, Data: d})
 	}
 	if err != nil {
 		s.Logf("web: render login: %v", err)

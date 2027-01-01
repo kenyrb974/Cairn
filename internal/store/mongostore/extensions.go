@@ -260,7 +260,15 @@ func (s *Store) ProposedBackups(ctx context.Context, ext, target, customer strin
 }
 
 func (s *Store) NoteProposal(ctx context.Context, id, backup, problem string) error {
-	res, err := s.proposals().UpdateOne(ctx, byID(id), bson.D{{Key: "$set", Value: bson.D{{Key: "backup", Value: backup}, {Key: "problem", Value: problem}}}})
+	return s.noteProposal(ctx, id, bson.D{{Key: "backup", Value: backup}, {Key: "problem", Value: problem}})
+}
+
+func (s *Store) NoteProposalWork(ctx context.Context, id, job string) error {
+	return s.noteProposal(ctx, id, bson.D{{Key: "work", Value: job}})
+}
+
+func (s *Store) noteProposal(ctx context.Context, id string, set bson.D) error {
+	res, err := s.proposals().UpdateOne(ctx, byID(id), bson.D{{Key: "$set", Value: set}})
 	if err == nil && res.MatchedCount == 0 {
 		return store.ErrNotFound
 	}

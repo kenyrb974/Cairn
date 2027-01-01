@@ -50,7 +50,7 @@ const PushTickets = "tickets"
 
 // PushKinds are what a device may be told, all of it unless declined: whoever
 // turns notifications on wants some.
-var PushKinds = []string{MailServices, MailBackups, MailIncidents, MailNews, PushTickets, MailPages, MailUsage, MailSecurity}
+var PushKinds = []string{MailServices, MailBackups, MailIncidents, MailNews, PushTickets, MailRequests, MailPages, MailUsage, MailSecurity}
 
 // Offered reports whether the settings give a sense to a kind of
 // notification.
@@ -62,6 +62,8 @@ func (s Settings) Offered(kind string) bool {
 		return s.UsageAlerts
 	case MailIncidents:
 		return s.Incidents
+	case MailRequests:
+		return s.Requests || s.BackupRequests || s.Handovers
 	case PushTickets:
 		return len(s.Tickets) > 0
 	}

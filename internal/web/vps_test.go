@@ -34,6 +34,8 @@ func (o vpsOperator) Collect(ctx context.Context) *core.Inventory {
 	return inv
 }
 
+func (o vpsOperator) CollectServices(ctx context.Context) *core.Inventory { return o.Collect(ctx) }
+
 func (o vpsOperator) Adapter(name string) (any, bool) {
 	if name == "pve" {
 		return fakeHypervisor{o.f}, true

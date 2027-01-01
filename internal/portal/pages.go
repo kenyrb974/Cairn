@@ -166,6 +166,11 @@ func (s *Server) notices(ctx context.Context, v *visit) ([]notice, error) {
 		given, err = s.handoverNotices(ctx, v)
 		out = append(out, given...)
 	}
+	if err == nil {
+		var answered []notice
+		answered, err = s.requestNotices(ctx, v)
+		out = append(out, answered...)
+	}
 	for i := range out {
 		out[i].Read = slices.Contains(v.acc.ReadKeys, out[i].Key)
 	}
@@ -597,6 +602,7 @@ var mailLabels = map[string]string{
 	tenant.MailNews:      "Annonces et incidents",
 	tenant.MailUsage:     "Consommation au-dessus de mes seuils",
 	tenant.MailSecurity:  "Connexion depuis un nouvel appareil",
+	tenant.MailRequests:  "Réponses à mes demandes",
 	tenant.MailPages:     "Nouvelles des pages supplémentaires",
 }
 

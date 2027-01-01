@@ -9,7 +9,7 @@
     <tr>
       <td><a class="strong" href="/operations/{{pathEsc .ID}}">{{if .Extension}}{{print .Label}}{{else}}{{.Label}}{{end}}</a></td>
       <td class="small nowrap">{{datetime .CreatedAt}}</td>
-      <td>{{print .By}}</td>
+      <td>{{template "jobBy" .}}</td>
       <td>{{if .Steps}}{{.Ended}} / {{len .Steps}}{{else}}—{{end}}</td>
       <td>{{template "jobState" .State}}{{if .Waits}}<span class="sub">Départ prévu {{datetime .NotBefore}}</span>{{end}}</td>
     </tr>{{end}}

@@ -10,7 +10,7 @@ Sur `main`, depuis la v0.2.0-beta.1.
 **À faire en mettant à jour**
 - Compte MongoDB limité par `deploy/mongo-console.js` : relance ce script avant de démarrer (nouvelles collections `machine_stops` et `backup_checks`).
 - Extension qui range des données par client : reconstruis-la avec ce SDK si tes références de clients contiennent un « / ». Les autres n'ont rien à faire.
-- Aucune donnée à convertir. Revenir à la v0.2.0-beta.1 reste possible.
+- Aucune donnée à convertir. Revenir à la v0.2.0-beta.1 reste possible. Avant, retire Paymenter et FOSSBilling de `cairn.json` (elle ne démarre pas avec) et décoche les événements `stops` et `request` de tes canaux d'alerte (elle ignore le canal entier).
 
 **Ajouté**
 - Connecteurs FOSSBilling et Paymenter.
@@ -23,6 +23,9 @@ Sur `main`, depuis la v0.2.0-beta.1.
 - Séparation des conteneurs d'un node (`cairn netguard`), avec les liens permis choisis dans la console.
 - Espace client : service relié à un VPS Proxmox. Page de statut : disponibilité globale et chiffres clés.
 - Guide de dépannage.
+- Automatisations : étape « Sauvegarder le serveur », et un modèle pour refaire une sauvegarde ratée.
+- Automatisations : agir quand un serveur ou une machine s'arrête souvent sans demande, dire à une extension quel serveur est concerné, et attendre la fin de son travail. Cairn propose aussi de sauvegarder un serveur qu'il a vu s'arrêter trois fois sans raison connue.
+- Demandes des clients (import, sauvegarde à remettre, cession, action par une extension) : l'équipe est prévenue sur ses canaux d'alerte, et le client de la réponse. Un canal qui choisit ses événements doit cocher « Demande d'un client à traiter ».
 - Extensions : `cairn extensions try` envoie aussi un formulaire (`-form`), lance un travail long (`-job`) et interroge l'API (`-api`).
 
 **Plus rapide**
@@ -35,6 +38,15 @@ Sur `main`, depuis la v0.2.0-beta.1.
 - Espace client : l'e-mail « nouvel appareil » donne l'heure de l'hébergeur, comme les pages, et non plus l'heure UTC.
 - Transferts : quand Pelican refuse de restaurer une sauvegarde gardée sur un S3 à une adresse privée, Cairn dit quel réglage de Wings changer. À vérifier avant la première copie : [TRANSFERTS.md](docs/TRANSFERTS.md).
 - Console en anglais : une centaine de messages d'erreur restaient en français.
+- Lisibilité : les liens dans une phrase sont soulignés, et le texte secondaire de la ligne en cours est plus clair en thème sombre.
+- Suspension et réactivation : la page du service attend la relecture des systèmes, quatre secondes au plus, au lieu de montrer encore l'état d'avant.
+- Suspension et réactivation : un DNS ou un serveur de sauvegardes éteint ne les fait plus attendre. Une machine qui ne répond pas est abandonnée après 10 secondes au lieu de 30 (D169).
+- Quand MongoDB ne répond plus, la console et l'espace client le disent en 3 secondes sur une page claire, qui se recharge toute seule. Avant, une page pouvait rester bloquée plus d'une minute (D170).
+- Import par SFTP ou depuis une archive : il restait bloqué après la copie des fichiers, à l'étape des réglages, si les cases cochées au départ étaient laissées. Un import déjà bloqué se termine avec « Reprendre ce qui manque ».
+- Demande d'import d'un client : quand le panel n'a pas répondu à la dernière lecture, la page le dit, au lieu d'annoncer qu'aucun serveur n'est relié.
+- Automatisations : une demande de redémarrage, de suspension ou de réactivation peut de nouveau être refusée. « Refuser » affichait « page introuvable ». Une action coupée par un arrêt de Cairn est notée « à vérifier » en une minute.
+- Automatisations : deux travaux de la même extension avec des réglages différents, demandés en même temps, ne sont plus confondus. Le deuxième n'était jamais fait.
+- Opérations : une automatisation ou une extension qui a demandé une opération est montrée par son nom.
 - Assistant : un petit modèle local n'oublie plus le brouillon de réponse ni le bilan, et un champ mal écrit ne fait plus perdre toute la réponse.
 - Suite à une relecture de tout le code : comptabilité et suspensions, connecteurs, alertes et tâches, espace client, transferts, demandes à approuver, assistant, extensions et sessions des clients.
   Détails : décisions D162 à D166 de [DESIGN.md](docs/DESIGN.md).

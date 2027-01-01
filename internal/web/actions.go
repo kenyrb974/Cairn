@@ -26,6 +26,9 @@ import (
 type Operator interface {
 	// Collect reads every source now (read-only).
 	Collect(ctx context.Context) *core.Inventory
+	// CollectServices reads only what links a service to its server, before
+	// an action. It is not an inventory to save.
+	CollectServices(ctx context.Context) *core.Inventory
 	// Adapter returns the adapter of a source instance, for actions.
 	Adapter(instance string) (any, bool)
 	// PaymentSources are the billing sources that list paid invoices.
@@ -96,7 +99,12 @@ type actionResult struct {
 	Output []string `json:"output"`
 	Error  string   `json:"error,omitempty"`
 	err    error
+	fresh  <-chan struct{} // closed once the stored inventory was read again; nil: nothing changed
 }
+
+// freshWait is how long a page waits for that before it says that it may
+// show the state from before.
+const freshWait = 4 * time.Second
 
 // actionErrorFR explains an action error in French.
 func actionErrorFR(err error) string {
@@ -127,7 +135,7 @@ func (s *Server) plan(ctx context.Context, op action.Op, ref string) (*action.Pl
 	if s.Operator == nil {
 		return nil, errNoOperator
 	}
-	inv := s.Operator.Collect(ctx)
+	inv := s.Operator.CollectServices(ctx)
 	return action.NewPlan(inv, op, ref, s.adapter)
 }
 
@@ -182,7 +190,12 @@ func (s *Server) runAction(ctx context.Context, op action.Op, ref, actor, confir
 		s.background(func() { s.Alerts.ActionFailed(context.WithoutCancel(ctx), actor, string(op), ref, res.Error) })
 	}
 	if asked >= 1 && res.Status != "refused" {
-		s.background(s.refreshQuietly) // the stored inventory shows the new state
+		fresh := make(chan struct{})
+		res.fresh = fresh
+		s.background(func() {
+			defer close(fresh)
+			s.refreshQuietly() // the stored inventory shows the new state
+		})
 	}
 	return res
 }
@@ -266,6 +279,13 @@ func (s *Server) actionRun(w http.ResponseWriter, r *http.Request) {
 		f.Tone, f.Title = "warn", res.Error
 	default:
 		f.Tone, f.Title = "error", res.Error
+	}
+	if res.fresh != nil {
+		select {
+		case <-res.fresh:
+		case <-time.After(freshWait):
+			f.Lines = append(f.Lines, "Cairn relit tes systèmes en ce moment : cette page peut encore montrer l'état d'avant.")
+		}
 	}
 	s.notify(r, f)
 	if res.Status != "refused" {

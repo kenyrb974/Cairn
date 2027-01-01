@@ -191,6 +191,8 @@ func mailKind(n notice) string {
 		return "" // the system that holds it writes already
 	case strings.HasPrefix(n.Kind, "usage."):
 		return tenant.MailUsage
+	case n.Kind == handoverNotice, n.Kind == requestNotice:
+		return tenant.MailRequests
 	case n.Kind == extensionNotice:
 		return tenant.MailPages
 	}
@@ -311,7 +313,8 @@ func (s *Server) mailNewsTo(ctx context.Context, set tenant.Settings, acc tenant
 	var news []notice
 	var lines []string
 	for _, n := range all {
-		wanted := slices.Contains(acc.MailKinds, mailKind(n)) || len(n.Services) > 0 && slices.Contains(acc.MailKinds, tenant.MailIncidents)
+		wanted := slices.Contains(acc.MailKinds, mailKind(n)) || len(n.Services) > 0 && slices.Contains(acc.MailKinds, tenant.MailIncidents) ||
+			n.Kind == handoverNotice && slices.Contains(acc.MailKinds, tenant.MailNews) // as before MailRequests
 		if !wanted || slices.Contains(acc.MailedKeys, n.Key) {
 			continue
 		}

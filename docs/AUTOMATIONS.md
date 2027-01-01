@@ -4,7 +4,7 @@ Une automatisation dit à Cairn : **quand** il se passe ceci, **à condition que
 Par exemple : la mémoire d'une machine dépasse 90 % pendant 10 minutes, entre 8 h et 22 h, écris sur Discord.
 
 Tout se règle dans Réglages › Automatisations. Une automatisation **écrit des messages**, peut **ouvrir une procédure** que l'équipe suit,
-et peut **enchaîner des étapes** : redémarrer un serveur, attendre, vérifier, suspendre un service, lancer un travail d'extension.
+et peut **enchaîner des étapes** : redémarrer ou sauvegarder un serveur, attendre, vérifier, suspendre un service, lancer un travail d'extension.
 Sans étape, elle ne touche ni aux serveurs, ni aux clients, ni à la facturation. Une étape qui agit demande l'accord d'une personne, sauf choix contraire d'un administrateur. La page dessine chaque automatisation en trois blocs : quand, à condition que, alors.
 
 ## Mise en route
@@ -13,7 +13,7 @@ Sans étape, elle ne touche ni aux serveurs, ni aux clients, ni à la facturatio
 2. Dans Réglages › Automatisations, choisis ce que Cairn doit guetter, puis remplis le formulaire.
 3. « Essayer sans rien envoyer » montre qui serait concerné et le message qui partirait. Rien n'est envoyé ni enregistré.
 4. « Dupliquer » reprend tous les réglages d'une automatisation, et des modèles prêts à adapter évitent de partir de zéro.
-5. « Proposées d'après ce que Cairn a vu » part de faits : un serveur redémarré trois fois à la main en 30 jours, un arrêt répété avec la mémoire pleine, une place, un tunnel ou une machine en défaut en ce moment, une sauvegarde en échec.
+5. « Proposées d'après ce que Cairn a vu » part de faits : un serveur redémarré trois fois à la main en 30 jours, des arrêts répétés sans demande ou avec la mémoire pleine, une place, un tunnel ou une machine en défaut en ce moment, une sauvegarde en échec.
    Rien n'est créé sans toi. Une proposition disparaît quand une automatisation surveille la même chose, même en pause. Chacun ne voit que ce que son rôle lui montre.
 6. Dans le doute, enregistre-la en « Observer seulement » : Cairn note ce qu'il aurait envoyé, sans écrire à personne.
 
@@ -23,6 +23,7 @@ Sans étape, elle ne touche ni aux serveurs, ni aux clients, ni à la facturatio
 |---|---|
 | Mémoire, processeur, disque ou température d'une machine ; machine qui ne donne plus de mesures | mesures prises toutes les 5 minutes ([PERFORMANCES.md](PERFORMANCES.md)) |
 | Mémoire ou processeur d'un serveur de jeu | mesures du panel, toutes les 5 minutes |
+| Serveur de client ou machine qui s'arrête souvent sans demande | [arrêts et redémarrages](PERFORMANCES.md#arrêts-et-redémarrages) des dernières 24 heures |
 | Machine arrêtée, machine virtuelle arrêtée | dernière lecture de l'hyperviseur |
 | Mémoire ou disque vendus proches de la limite, peu de ports libres | dernière lecture du panel |
 | Système qui ne répond plus, tunnel coupé | dernière lecture |
@@ -69,10 +70,14 @@ Sous « Alors », ajoute jusqu'à huit étapes. Elles se font dans l'ordre, une 
 | Attendre | de 1 minute à 24 heures |
 | Continuer seulement si le problème est toujours là | attend une nouvelle mesure ; si tout va bien, la suite s'arrête |
 | Redémarrer le serveur | comme le bouton de la console, état relu ensuite |
+| Sauvegarder le serveur | demande une sauvegarde de plus au panel et attend sa fin, 12 heures au plus. N'en supprime aucune : sans place, l'étape échoue |
 | Suspendre, réactiver le service | toujours avec l'accord d'une personne |
-| Lancer un travail d'une extension | l'étape est finie quand le travail est lancé, sans attendre son résultat |
+| Lancer un travail d'une extension | attend la fin du travail et s'arrête s'il échoue. Sans la case « Attendre la fin », l'étape est finie dès qu'il est lancé |
 
 Une étape agit sur le serveur ou le service concerné quand le déclencheur en désigne un, sinon sur celui que tu choisis.
+
+**Dire à l'extension de quoi il s'agit** : dans les réglages transmis, `{"serveur": "{objet}"}` envoie la référence du serveur, du service ou de la machine concerné.
+Un travail déjà en attente avec les mêmes réglages n'est pas ajouté une deuxième fois.
 
 **« Sinon »** : avec au moins une condition, une deuxième liste d'étapes sert quand les conditions ne sont pas remplies.
 Cairn choisit la branche une seule fois par problème. Dans ce cas, le message et la procédure de « Alors » ne partent pas.
@@ -80,9 +85,9 @@ Cairn choisit la branche une seule fois par problème. Dans ce cas, le message e
 ### L'accord d'une personne
 
 Par défaut, une étape qui agit attend dans « Demandes à approuver ». La personne passe par la page habituelle de l'action, avec ses propres droits
-et la confirmation à retaper. Un refus, ou sept jours sans réponse, arrête la suite. La même demande ne revient pas avant un jour après un refus.
+et la confirmation à retaper ; une sauvegarde ou un travail d'extension s'approuve depuis la liste. Un refus, ou sept jours sans réponse, arrête la suite. La même demande ne revient pas avant un jour après un refus.
 
-Un administrateur peut cocher « Sans demander l'accord d'une personne » pour un redémarrage ou un travail d'extension. Cairn montre alors
+Un administrateur peut cocher « Sans demander l'accord d'une personne » pour un redémarrage, une sauvegarde ou un travail d'extension. Cairn montre alors
 un essai avant d'enregistrer : qui serait concerné maintenant, quelles étapes, et si le panel accepte. Changer les étapes demande un nouvel essai.
 
 ### Protection contre les boucles
@@ -91,6 +96,7 @@ Ces limites comptent ce que **toutes** les automatisations ont fait sur la même
 
 - Une pause entre deux actions sur la même cible : 60 minutes au départ, jamais moins de 5.
 - Trois actions par jour sur la même cible au départ, 20 au plus.
+- Les sauvegardes se comptent à part : « sauvegarder, puis redémarrer » s'enchaîne sans pause.
 - Dix actions par heure et par automatisation.
 - Plus de cinq objets concernés d'un coup : aucune suite n'est lancée, c'est sans doute une panne plus large.
 - Trois échecs en un jour : l'automatisation redemande l'accord d'une personne.
@@ -114,6 +120,7 @@ s'il n'y a pas accès. On ne peut confier à Cairn qu'une action que son propre 
 - Un seul `cairn web` doit tourner par base, sinon les messages partent en double.
 - Les messages sont en français, même si la console est en anglais.
 - Cairn prévient déjà tout seul de certains problèmes (voir [ALERTES.md](ALERTES.md)) : une automatisation sur le même sujet s'y ajoute.
-- Pas d'étape pour publier une annonce, transférer un serveur ou lancer une sauvegarde.
-- Essayé sur un vrai Pelican jetable : redémarrage sans accord suivi d'un message, serveur bloqué (résultat « à vérifier », suite arrêtée) et pause entre deux actions. Suspension, réactivation et travail d'extension : tests automatiques seulement.
+- Pas d'étape pour publier une annonce ou transférer un serveur.
+- Essayé sur un vrai Pelican jetable : redémarrage sans accord suivi d'un message, serveur bloqué (résultat « à vérifier », suite arrêtée) et pause entre deux actions. Essayé aussi sur un vrai Paymenter relié à ce Pelican : suspension, puis réactivation après une attente, demandées par une suite et approuvées par une personne. Sauvegarde d'un serveur, approuvée ou permise d'avance, puis redémarrage : essayés aussi, avec un serveur sans place et Cairn coupé en pleine sauvegarde. Serveur coupé trois fois sans demande : sauvegarde sans accord, puis message. Travail d'une extension d'essai : réussi, en échec, et repris après une coupure de Cairn.
+- Un arrêt compte quand sa cause est connue, quelques minutes après. Un système qui ne donne pas la cause n'en fait compter aucun.
 - Une version de Cairn plus ancienne ignore les étapes : elle n'envoie que les messages.

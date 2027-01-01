@@ -5,6 +5,6 @@
 {{range .Data.List}}<li><span class="dot dot-{{.Tone}}" aria-hidden="true"></span><span class="list-main">{{if .Read}}{{template "noticeText" .}}{{else}}<strong>{{template "noticeText" .}}</strong><span class="sr-only"> {{t "(non lue)"}}</span>{{end}}{{with say .Body}}<span class="sub prose">{{.}}</span>{{end}}{{with .Services}}<span class="sub">{{t "Vos services concernés :"}} {{range $i, $s := .}}{{if $i}}, {{end}}{{$s.Name}}{{end}}</span>{{end}}</span>{{if not .At.IsZero}}<time class="muted small nowrap" datetime="{{iso .At}}">{{date .At}}</time>{{end}}</li>
 {{end}}</ul></section>
 {{else}}<section class="card"><div class="empty">{{icon "check"}}<p>{{t "Rien à signaler."}}</p></div></section>{{end}}
-<p class="hint">{{icon "megaphone"}}{{if .Data.Mail}}{{t "Pour les recevoir aussi par e-mail, faites votre choix dans"}} <a href="/compte">{{t "Mon compte"}}</a>.{{else}}{{t "Ces notifications s'affichent ici seulement : aucun e-mail n'est envoyé."}}{{end}}</p>
+<p class="hint">{{icon "megaphone"}}{{if .Data.Mail}}<span>{{t "Pour les recevoir aussi par e-mail, faites votre choix dans"}} <a href="/compte">{{t "Mon compte"}}</a>.</span>{{else}}{{t "Ces notifications s'affichent ici seulement : aucun e-mail n'est envoyé."}}{{end}}</p>
 {{if .App}}<p class="hint">{{icon "phone"}}<span>{{t "Pour les recevoir sur votre téléphone :"}} <a href="/application">{{t "Application mobile"}}</a>.</span></p>{{end}}
 {{end}}

@@ -54,6 +54,10 @@ type Proposal struct {
 	Rule     string   `json:"rule,omitempty" bson:"rule,omitempty"`
 	RuleName string   `json:"rule_name,omitempty" bson:"rule_name,omitempty"`
 	Needs    []string `json:"needs,omitempty" bson:"needs,omitempty"` // permissions to read, all of them, to see it
+	// Of ProposeJob, asked for by an automation: the job that was started, and
+	// whether the automation waits for its end.
+	Work string `json:"work,omitempty" bson:"work,omitempty"`
+	Wait bool   `json:"wait,omitempty" bson:"wait,omitempty"`
 	// Auto: no person decided on this one.
 	Auto bool `json:"auto,omitempty" bson:"auto,omitempty"`
 	// Of ProposeBackup: the one that was made, as its panel names it, or what
@@ -78,6 +82,9 @@ const (
 func (p Proposal) Job() (ext, name string) {
 	if p.Rule == "" {
 		return p.Extension, p.Target
+	}
+	if p.Action != ProposeJob {
+		return "", "" // an automation acts on a server or a service: no extension
 	}
 	ext, name, _ = strings.Cut(p.Target, "/")
 	return ext, name
@@ -115,6 +122,8 @@ type ProposalStore interface {
 	DecideProposal(ctx context.Context, id, state, by string, at time.Time) error
 	// NoteProposal keeps what a running ProposeBackup gave, before it is closed.
 	NoteProposal(ctx context.Context, id, backup, problem string) error
+	// NoteProposalWork keeps the job that a ProposeJob started.
+	NoteProposalWork(ctx context.Context, id, job string) error
 	// ProposedBackups are the backups an extension had made of a server for a
 	// customer, "" for none, as Proposal.Backup.
 	ProposedBackups(ctx context.Context, ext, target, customer string) ([]string, error)
