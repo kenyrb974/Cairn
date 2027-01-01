@@ -115,8 +115,9 @@ type Server struct {
 	Distribution *distribution.Distribution
 	// Extensions installs and configures them; Running shows those that
 	// run. Nil: none.
-	Extensions *extension.Admin
-	Running    *extension.Supervisor
+	Extensions   *extension.Admin
+	Running      *extension.Supervisor
+	PanelGateway *PanelGateway
 	// SelfBackup saves Cairn itself (nil: it cannot).
 	SelfBackup *selfbackup.Service
 	// Automations applies the rules of the team (nil: none).
@@ -375,6 +376,7 @@ func (s *Server) Handler() (http.Handler, error) {
 
 	root := http.NewServeMux()
 	root.Handle("/api/", s.apiHandler()) // bearer tokens, not console sessions
+	root.HandleFunc("POST /internal/panel/v1/extension", s.panelGateway)
 	root.Handle("GET "+brand.Prefix, s.Brand.Handler())
 	root.HandleFunc("POST /hooks/{id}/{name}/{token}", s.extensionHook) // the address is the secret
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {

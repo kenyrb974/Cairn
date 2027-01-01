@@ -53,7 +53,19 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 	lang := fs.String("lang", "fr", "default language of the console: fr or en (each user can switch at the bottom of the menu)")
 	tlsProxy := fs.Bool("tls-proxy", false, "a reverse proxy in front of Cairn terminates TLS: allow plain HTTP on a network address (in a container, for example) and mark cookies Secure; accounts are still required")
 	require2FA := fs.Bool("require-2fa", false, "every account must turn on two-factor login (Mon compte) before using the console")
+	panelSource := fs.String("panel-gateway-source", "", "inventory source allowed to delegate extension pages; requires the other panel-gateway flags")
+	panelExtension := fs.String("panel-gateway-extension", "", "single extension allowed through the panel gateway")
+	panelCustomerSource := fs.String("panel-gateway-customer-source", "", "billing system:instance whose customer IDs match panel owners' external IDs")
+	panelKeyEnv := fs.String("panel-gateway-key-env", "", "environment variable holding a dedicated gateway key (at least 32 bytes)")
 	return func(env Env) error {
+		var panelGateway *web.PanelGateway
+		if *panelSource != "" || *panelExtension != "" || *panelKeyEnv != "" || *panelCustomerSource != "" {
+			key := env.Getenv(*panelKeyEnv)
+			if *panelSource == "" || *panelExtension == "" || *panelKeyEnv == "" || len(key) < 32 || len(strings.Split(*panelCustomerSource, ":")) != 2 || strings.HasPrefix(*panelCustomerSource, ":") || strings.HasSuffix(*panelCustomerSource, ":") {
+				return errors.New("panel gateway requires source, customer-source (system:instance), extension and a dedicated key of at least 32 bytes")
+			}
+			panelGateway = &web.PanelGateway{Source: *panelSource, CustomerSource: *panelCustomerSource, Extension: *panelExtension, Key: key}
+		}
 		useTLS := *certFile != "" || *keyFile != ""
 		if useTLS && (*certFile == "" || *keyFile == "") {
 			return errors.New("-tls-cert and -tls-key go together")
@@ -166,7 +178,8 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 		}
 		sess.settings.OnChange = apply
 		srv := &web.Server{Store: st, Settings: sess.settings, Scheduler: sched, Loc: loc, Version: Version, StaleAfter: *stale,
-			Logf: logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, Keys: keys, BehindTLSProxy: *tlsProxy, Lang: *lang,
+			PanelGateway: panelGateway,
+			Logf:         logf, Operator: liveOperator{sess}, Settle: 3 * time.Second, Busy: busy, Keys: keys, BehindTLSProxy: *tlsProxy, Lang: *lang,
 			RequireTOTP: *require2FA, Alerts: alerts, Cloudflare: sess.linker,
 			AccountBox: sess.settings.Box, Outside: outsideSources(transfer.PublicTransport()), PortalBox: portalBox(env, f.config), Brand: sess.brand, Distribution: sess.dist, SelfBackup: saver}
 		if js, ok := st.(store.JobStore); ok {
