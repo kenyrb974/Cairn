@@ -265,6 +265,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 			loops.Go(func() { srv.WatchStatus(ctx) }) // availability shown on the status page
 			loops.Go(func() { srv.WatchChecks(ctx) })
 			loops.Go(func() { srv.WatchGrowth(ctx) })
+			loops.Go(func() { srv.WatchRequests(ctx) })
 			if ms, ok := st.(metrics.Store); ok {
 				players := srv.PlayerMeter()
 				rec := &metrics.Recorder{Store: ms, Meters: func() map[string]core.Meter {

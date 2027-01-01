@@ -136,3 +136,53 @@ func TestRequests(t *testing.T) {
 		t.Errorf("no key: %d", code)
 	}
 }
+
+// Each answer of the team is told once, by e-mail to who asked for it.
+func TestAnswersAreTold(t *testing.T) {
+	b := newBench(t)
+	ctx := context.Background()
+	set, _ := b.st.PortalSettings(ctx)
+	if set.Offered(tenant.MailRequests) {
+		t.Error("offered although nothing can be asked")
+	}
+	set.Requests, set.Handovers = true, true
+	b.must(b.st.SavePortalSettings(ctx, set))
+	customer, service := ref("clientxcms", "1").String(), ref("clientxcms", "100").String()
+	q := tenant.Request{ID: "one", Customer: customer, Service: service, Name: "mc-alice", From: "x"}
+	b.must(tenant.SendRequest(ctx, b.st, q, b.now()))
+	q, _ = b.st.ClientRequest(ctx, "one")
+	alice, bob := b.as("alice"), b.as("bob")
+	seen := func(b *visitor, what string, want bool) {
+		t.Helper()
+		if _, body, _ := b.get("/notifications"); strings.Contains(body, what) != want {
+			t.Errorf("%q: %v", what, !want)
+		}
+	}
+	seen(alice, "votre demande", false)
+	from := q.State
+	for _, x := range []struct{ state, text string }{{tenant.RequestAccepted, "est acceptée"}, {tenant.RequestDone, "est terminée"}} {
+		if ok, err := b.st.CloseClientRequest(ctx, q.Close(x.state, "ops", "", b.now()), from); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		from = x.state
+		seen(alice, x.text, true)
+	}
+	seen(alice, "est acceptée", false)
+	seen(bob, "votre demande", false)
+	b.must(tenant.SendRequest(ctx, b.st, tenant.Request{ID: "two", Customer: customer, Service: service, Name: "mc-alice", From: "x"}, b.now()))
+	b.later(tenant.RequestTTL + time.Hour)
+	alice = b.as("alice")
+	seen(alice, "restée sans réponse", true)
+	b.later(noticeKeep)
+	alice = b.as("alice")
+	seen(alice, "votre demande", false)
+
+	at := b.now()
+	b.must(b.st.CreateHandover(ctx, tenant.Handover{ID: "h", Service: service, Name: "mc-alice", From: customer, To: ref("clientxcms", "2").String(), ToName: "Bob", State: tenant.HandoverDone, CreatedAt: at, ClosedAt: &at}))
+	seen(alice, "est maintenant à Bob", true)
+	bob = b.as("bob")
+	seen(bob, "est maintenant à vous", true)
+	if mailKind(notice{Kind: requestNotice}) != tenant.MailRequests {
+		t.Error("another kind of e-mail")
+	}
+}

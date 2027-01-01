@@ -5,6 +5,7 @@ import "maps"
 var stopsEN = map[string]string{
 	"Arrêts et redémarrages": "Stops and restarts",
 	"Les serveurs et machines qui s'arrêtent sans que personne ne l'ait demandé.": "The servers and machines that stop without anyone asking.",
+	"Demande d'un client à traiter":                                               "Customer request to answer",
 	"Serveur ou machine qui s'arrête souvent sans demande":                        "Server or machine that often stops on its own",
 	"Arrêts sans demande depuis 7 jours":                                          "Stops nobody asked for in the last 7 days",
 	"24 heures":                                                                   "24 hours",

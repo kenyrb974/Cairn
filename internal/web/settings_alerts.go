@@ -53,6 +53,7 @@ var eventLabels = map[alert.Kind]string{
 	alert.KindTransfer:  "Copie de serveur à valider",
 	alert.KindProgress:  "Avancement des copies de serveurs",
 	alert.KindExtension: "Message d'une extension",
+	alert.KindRequest:   "Demande d'un client à traiter",
 	alert.KindIncident:  "Incident, ou panne sans incident déclaré",
 }
 

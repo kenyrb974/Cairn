@@ -77,7 +77,7 @@ Le message dit quoi corriger. L'unité systemd et le fichier Compose fournis res
 | Pages d'extensions | Ce qu'une extension approuvée prépare pour ce client | Titulaire, et collaborateurs à qui il en donne le droit si l'extension le permet ; rien si aucune extension n'en propose |
 | Mes demandes | Demander la copie d'un serveur qu'il a ailleurs ([TRANSFERTS.md](TRANSFERTS.md#quand-un-client-le-demande)) | Réservée au titulaire, et seulement si tu l'as permis |
 | Céder un service | Donner un de ses services à un autre client ([plus bas](#céder-un-service)) | Réservée au titulaire, et seulement si tu l'as permis |
-| Mes notifications | Suspension, échéance, sauvegarde en échec ou en retard, annonces publiques | Par e-mail ou sur son téléphone seulement si le client le demande |
+| Mes notifications | Suspension, échéance, sauvegarde en échec ou en retard, annonces publiques, réponse à une demande ou à une cession | Par e-mail ou sur son téléphone seulement si le client le demande |
 | Application mobile | Installer cet espace sur un téléphone, y activer les notifications ([plus bas](#application-mobile-et-notifications)) | Seulement si tu l'as permis |
 
 ## Mesures des serveurs
@@ -260,7 +260,7 @@ d'essai n'est pas parti. L'espace client écrit alors dans trois cas :
 | --- | --- |
 | Invitation | Créée par l'équipe ou par un titulaire. Le lien reste affiché, au cas où le message n'arrive pas |
 | Mot de passe oublié | Demandé depuis la page de connexion. Le lien sert une fois, dans l'heure. La double authentification reste demandée |
-| Du nouveau | Seulement ce que le client a coché dans « Mon compte » : services, sauvegardes, annonces, incidents qui touchent ses services et alertes de consommation si tu les permets, messages des extensions s'il en a. Vérifié toutes les 5 minutes |
+| Du nouveau | Seulement ce que le client a coché dans « Mon compte » : services, sauvegardes, annonces, réponses à ses demandes, incidents qui touchent ses services et alertes de consommation si tu les permets, messages des extensions s'il en a. Vérifié toutes les 5 minutes |
 
 - Rien n'est coché au départ : ta facturation écrit souvent déjà aux clients pour leurs échéances.
 - Le serveur doit accepter TLS (port 465, ou STARTTLS), sauf s'il est sur la même machine.

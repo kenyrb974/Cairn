@@ -30,6 +30,43 @@ var requestLabels = map[string]string{
 	tenant.RequestExpired:   "Expirée",
 }
 
+const requestNotice, handoverNotice = "request", "handover"
+
+var requestNews = map[string]struct {
+	tone string
+	text string
+}{
+	tenant.RequestAccepted: {"info", "%s : votre demande est acceptée, la copie est en cours chez nous."},
+	tenant.RequestDone:     {"ok", "%s : votre demande est terminée."},
+	tenant.RequestFailed:   {"warn", "%s : la copie a été annulée, votre serveur a été remis comme avant."},
+	tenant.RequestRefused:  {"warn", "%s : votre demande est refusée. Lisez la réponse de notre équipe."},
+	tenant.RequestExpired:  {"warn", "%s : votre demande est restée sans réponse. Vous pouvez la refaire."},
+}
+
+// requestNotices tell what became of what they asked for lately.
+func (s *Server) requestNotices(ctx context.Context, v *visit) ([]notice, error) {
+	if !v.set.Requests && !v.set.BackupRequests || !v.access.Owner {
+		return nil, nil
+	}
+	list, err := s.Store.RequestsOfCustomer(ctx, v.access.Customer)
+	if err != nil {
+		return nil, err
+	}
+	var out []notice
+	for _, q := range list {
+		state := q.StateAt(s.Now())
+		news, ok := requestNews[state]
+		at := q.CreatedAt.Add(tenant.RequestTTL)
+		if state != tenant.RequestExpired && q.ClosedAt != nil {
+			at = *q.ClosedAt
+		}
+		if ok && s.Now().Sub(at) < noticeKeep {
+			out = append(out, notice{Key: requestNotice + ":" + q.ID + ":" + state, Kind: requestNotice, Tone: news.tone, At: at, URL: "/demandes", Text: m(news.text, q.Name)})
+		}
+	}
+	return out, nil
+}
+
 type requestRow struct {
 	tenant.Request
 	Label   string

@@ -15,6 +15,7 @@ Cairn prévient sur Discord, Telegram, par e-mail ou sur n'importe quel webhook 
 | Saturation | `capacity` | un processeur, ou la mémoire d'un hôte ou d'un conteneur, reste à 90 % en moyenne pendant une heure ; un disque atteint 90 % ou sera plein dans 30 jours à son rythme ; un processeur ou un disque est trop chaud ou s'annonce en panne, un RAID est dégradé, ou un agent ne répond plus ; quand c'est terminé (voir [PERFORMANCES.md](PERFORMANCES.md)) |
 | Adresse surveillée | `check` | un site, un port ou un nom DNS que tu surveilles ne répond plus, puis quand il répond de nouveau ([STATUS.md](STATUS.md#adresses-surveillées)) |
 | Arrêts répétés | `stops` | un serveur ou une machine s'arrête souvent sans que personne ne l'ait demandé |
+| Demande d'un client | `request` | un client demande l'import d'un serveur ou une sauvegarde à remettre, deux clients sont d'accord pour une cession, ou un client demande une action par une extension. Le message nomme le service, jamais le client. Un canal qui choisit ses événements doit cocher celui-ci |
 | Extension | `extension` | une extension envoie un message, ou s'est arrêtée |
 
 Les canaux se règlent dans la console, ou se déclarent dans la section `alerts` de `cairn.json` (voir `cairn.example.json`). Comme pour les sources,
