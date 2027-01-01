@@ -79,8 +79,17 @@ func (s *Server) ruleHints(r *http.Request, rules []automate.Rule, inv *core.Inv
 			if x.Kind == core.UsageServer {
 				trigger = "server_memory"
 			}
+			if seen[ref] || n == hintsPerKind {
+				continue
+			}
 			t, ok := open(trigger, ref)
-			if !ok || x.MemoryFull < hintStops || seen[ref] || n == hintsPerKind {
+			if !ok || x.MemoryFull < hintStops {
+				if m, found := automate.ModelByID("rechute"); found && x.Kind == core.UsageServer && x.Often() && x.MemoryFull < hintStops && names[ref] != "" {
+					if _, ok := open(m.Trigger, ref); ok {
+						n++
+						out = append(out, ruleHint{m.Name, fmt.Sprintf("« %s » s'est arrêté %d fois sans demande en 30 jours.", names[ref], x.Unexpected), hintURL("modele", "rechute", ref)})
+					}
+				}
 				continue
 			}
 			n++

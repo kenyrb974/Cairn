@@ -280,6 +280,8 @@ type Actions interface {
 	Outcome(ctx context.Context, id string) (string, error)
 	// Drop takes back what no person answered yet.
 	Drop(ctx context.Context, id, by string) error
+	// JobName is the name of a long work, as people read it; "" if unknown.
+	JobName(ctx context.Context, target string) string
 }
 
 // --- run -------------------------------------------------------------------------
@@ -513,6 +515,9 @@ func (e *Engine) act(ctx context.Context, f *Flow, i int, r *Rule, w world, rece
 	name, ok := TargetName(w.inv, s.Step)
 	if !ok {
 		return hold("la cible n'existe plus")
+	}
+	if s.Do == DoJob {
+		name = cmp.Or(e.Actions.JobName(ctx, s.Target), name)
 	}
 	s.Name = name
 	if s.Do == DoJob && strings.Contains(s.Args, ObjectArg) {
