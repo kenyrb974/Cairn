@@ -291,7 +291,8 @@ func (s *Server) handoverCancel(w http.ResponseWriter, r *http.Request, v *visit
 	s.settled(w, r, v, m("Cession annulée."), err)
 }
 
-// handoverNotices reminds the giver that someone waits for them.
+// handoverNotices reminds the giver that someone waits for them, and tells
+// both what the team did.
 func (s *Server) handoverNotices(ctx context.Context, v *visit) ([]notice, error) {
 	if !v.set.Handovers || !v.access.Owner {
 		return nil, nil
@@ -302,8 +303,20 @@ func (s *Server) handoverNotices(ctx context.Context, v *visit) ([]notice, error
 	}
 	var out []notice
 	for _, h := range list {
-		if h.From == v.access.Customer && h.StateAt(s.Now()) == tenant.HandoverAccepted {
-			out = append(out, notice{Key: "handover:" + h.ID, Kind: "handover", Tone: "warn", At: *h.AcceptedAt, URL: "/cessions",
+		add := func(tone string, text msg) {
+			if h.ClosedAt != nil && s.Now().Sub(*h.ClosedAt) < noticeKeep {
+				out = append(out, notice{Key: handoverNotice + ":" + h.ID + ":" + h.State, Kind: handoverNotice, Tone: tone, At: *h.ClosedAt, URL: "/cessions", Text: text})
+			}
+		}
+		switch gives := h.From == v.access.Customer; {
+		case h.State == tenant.HandoverDone && gives:
+			add("ok", m("%s est maintenant à %s.", h.Name, h.ToName))
+		case h.State == tenant.HandoverDone:
+			add("ok", m("%s est maintenant à vous.", h.Name))
+		case h.State == tenant.HandoverRefused:
+			add("warn", m("%s : notre équipe refuse la cession. Lisez sa réponse.", h.Name))
+		case gives && h.StateAt(s.Now()) == tenant.HandoverAccepted:
+			out = append(out, notice{Key: "handover:" + h.ID, Kind: handoverNotice, Tone: "warn", At: *h.AcceptedAt, URL: "/cessions",
 				Text: m("%s accepte de recevoir %s : à vous de confirmer.", h.ToName, h.Name)})
 		}
 	}

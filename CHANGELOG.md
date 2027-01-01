@@ -23,6 +23,7 @@ Sur `main`, depuis la v0.2.0-beta.1.
 - Espace client : service relié à un VPS Proxmox. Page de statut : disponibilité globale et chiffres clés.
 - Guide de dépannage.
 - Automatisations : étape « Sauvegarder le serveur », et un modèle pour refaire une sauvegarde ratée.
+- Demandes des clients (import, sauvegarde à remettre, cession, action par une extension) : l'équipe est prévenue sur ses canaux d'alerte, et le client de la réponse. Un canal qui choisit ses événements doit cocher « Demande d'un client à traiter ».
 - Extensions : `cairn extensions try` envoie aussi un formulaire (`-form`), lance un travail long (`-job`) et interroge l'API (`-api`).
 
 **Plus rapide**

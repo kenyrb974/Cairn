@@ -233,7 +233,7 @@ Coche « Laisser les clients demander l'import d'un serveur » dans **Réglages 
 - L'adresse et la clé sont chiffrées avec `portal.key`, jamais affichées à l'équipe, et effacées dès que la demande est traitée. Sans réponse, au bout de 14 jours.
 - Trois demandes en attente par client, dix par jour.
 
-Cairn ne prévient ni l'équipe ni le client par message : il faut regarder la page. Changer le titulaire d'un service se fait toujours dans la facturation.
+L'équipe est prévenue sur ses canaux d'alerte dans la minute (événement `request`, voir [ALERTES.md](ALERTES.md)). Le client lit la réponse dans « Mes notifications », et par e-mail ou sur son téléphone s'il l'a choisi ([PORTAL.md](PORTAL.md)). Changer le titulaire d'un service se fait toujours dans la facturation.
 
 ## Essayé
 

@@ -48,13 +48,15 @@ const (
 	// KindIncident: an incident declared or updated, or a measured outage
 	// nobody declared.
 	KindIncident Kind = "incident"
+	// KindRequest: a customer asked for something that a person must answer.
+	KindRequest Kind = "request"
 	// KindRule: written by an automation, which chooses its channels itself.
 	// Not in Kinds: no channel subscribes to it.
 	KindRule Kind = "rule"
 	KindTest Kind = "test" // `cairn alert test`, sent to every channel
 )
 
-var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindCapacity, KindCheck, KindTransfer, KindProgress, KindExtension, KindIncident, KindStops}
+var Kinds = []Kind{KindDrift, KindAction, KindSource, KindDue, KindExpiry, KindCapacity, KindCheck, KindTransfer, KindProgress, KindExtension, KindIncident, KindStops, KindRequest}
 
 // Usual are the kinds of a channel that names none.
 var Usual = slices.DeleteFunc(slices.Clone(Kinds), func(k Kind) bool { return k == KindProgress })
@@ -237,6 +239,14 @@ func (m *Monitor) Capacity(ctx context.Context, current map[string]string, ended
 func (m *Monitor) Stops(ctx context.Context, current map[string]string, ended func(ref string) (over, tell bool)) {
 	if m.Enabled() {
 		m.compare(ctx, KindStops, current, ended)
+	}
+}
+
+// Requests is Capacity for what customers wait for. Nothing is said once one
+// is answered: whoever did it knows.
+func (m *Monitor) Requests(ctx context.Context, current map[string]string) {
+	if m.Enabled() {
+		m.compare(ctx, KindRequest, current, func(string) (over, tell bool) { return true, false })
 	}
 }
 
@@ -423,6 +433,11 @@ var titles = map[Kind]titleSet{
 		{"une adresse ne répond plus", "%d adresses ne répondent plus"},
 		{"une adresse ne répond toujours pas", "%d adresses ne répondent toujours pas"},
 		{"une adresse répond de nouveau", "%d adresses répondent de nouveau"},
+	},
+	KindRequest: {
+		{"une demande de client attend une réponse", "%d demandes de clients attendent une réponse"},
+		{"une demande de client attend toujours une réponse", "%d demandes de clients attendent toujours une réponse"},
+		{"une demande de client a sa réponse", "%d demandes de clients ont leur réponse"},
 	},
 	KindStops: {
 		{"un serveur ou une machine s'arrête souvent sans demande", "%d serveurs ou machines s'arrêtent souvent sans demande"},

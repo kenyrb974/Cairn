@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$d := .Data}}
-{{if not $d.On}}<p class="hint">{{icon "alert"}}Les clients ne peuvent pas commencer de cession : cela s'ouvre dans <a href="/systeme/espace-client">Espace client</a>.</p>{{end}}
+{{if not $d.On}}<p class="hint">{{icon "alert"}}<span>Les clients ne peuvent pas commencer de cession : cela s'ouvre dans <a href="/systeme/espace-client">Espace client</a>.</span></p>{{end}}
 {{range $d.Waiting}}
 <section class="card">
   <header class="card-head"><h2>{{print .Name}}</h2>{{if .Applied}}<span class="badge badge-ok">Déjà au nouveau client</span>{{else}}<span class="badge badge-warn">À faire</span>{{end}}</header>
