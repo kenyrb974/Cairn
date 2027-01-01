@@ -755,7 +755,7 @@ var ruleTextFR = map[string]string{
 	"D05": "IP du service absente des allocations du serveur lié",
 	"D07": "Enregistrement DNS vers une IP de vos plages qu'aucun serveur n'utilise",
 	"D08": "Lien seulement probable (même propriétaire et nom), inutilisable pour une action",
-	"D09": "external_id du serveur et server_id du service désignent des serveurs différents",
+	"D09": "Le panel et la facturation relient ce service à deux serveurs différents",
 	"D10": "Node du panel hébergé sur une VM ou un conteneur Proxmox arrêté",
 	"D11": "VM, conteneur ou serveur sans bonne sauvegarde assez récente",
 	"D12": "Dernière sauvegarde d'une VM, d'un conteneur ou d'un serveur en échec",

@@ -213,6 +213,11 @@ type adder func(h *tar.Header, r io.Reader) error
 func (a *keptArchive) rewrite(fill func(add adder) error) io.ReadCloser {
 	pr, pw := io.Pipe()
 	go func() {
+		defer func() { // a library surprised by a file of someone else
+			if v := recover(); v != nil {
+				pw.CloseWithError(fmt.Errorf("archive illisible : %v", v))
+			}
+		}()
 		gz, _ := gzip.NewWriterLevel(pw, gzip.NoCompression)
 		tw := tar.NewWriter(gz)
 		found := a.folder == ""
@@ -334,6 +339,9 @@ type ranged struct {
 const rangeSize = 8 << 20
 
 func (r *ranged) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 { // a damaged .zip can point before its own start
+		return 0, zip.ErrFormat
+	}
 	n := 0
 	for n < len(p) {
 		pos := off + int64(n)

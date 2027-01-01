@@ -74,6 +74,7 @@ L'inventaire rendu par `LatestInventory` est partagé entre les pages : ne modif
 - Horloge injectée (`Now`), pas de `time.Now` ni d'attente fixe dans une assertion.
 - Teste le refus autant que la réussite : droit manquant, source en panne, confirmation fausse, journal injoignable.
 - Une action refusée doit laisser les faux systèmes **inchangés** : vérifie leur état, pas seulement le message.
+- Un texte ou un fichier venu d'ailleurs (archive, réponse d'un serveur, manifeste) a son test au hasard, `Fuzz…` dans `fuzz_test.go`. `go test ./...` ne rejoue que les exemples ; pour chercher : `go test ./internal/transfer -run xxx -fuzz '^FuzzArchive$' -fuzztime 30s -fuzzminimizetime 20x`. Ce qu'il trouve est gardé à côté du test, comme dans `internal/transfer/testdata/fuzz` : garde-le avec un nom parlant.
 - Ne désactive pas et n'assouplis pas un test pour passer au vert.
 
 ## Échecs fréquents

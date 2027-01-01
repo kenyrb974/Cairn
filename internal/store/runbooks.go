@@ -115,7 +115,7 @@ func safeLink(raw string) bool {
 		return false
 	}
 	if u.Scheme == "" {
-		return u.Host == "" && strings.HasPrefix(raw, "/") && len(raw) > 1
+		return strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") && len(raw) > 1
 	}
 	return u.Scheme == "https" && u.Host != ""
 }
