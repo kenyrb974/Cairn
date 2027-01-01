@@ -35,6 +35,7 @@ type AuditEvent struct {
 }
 
 type AuditFilter struct {
+	Actor  string
 	Target string
 	Step   AuditStep
 	Since  time.Time // this instant included

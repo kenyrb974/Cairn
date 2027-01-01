@@ -253,6 +253,6 @@ curl -X POST -H "Authorization: Bearer cairn_…" -H "Content-Type: application/
 
 La liste complète est dans la console (Réglages › Outils reliés › Documentation API) et en OpenAPI 3.1 sur `/api/v1/openapi.json`,
 généré depuis la même table que le routeur. Montants en chaînes décimales (`"12.50"`), 10 requêtes par seconde.
-Le journal nomme l'auteur `api:<nom du jeton>/<id>`.
+Le journal nomme l'auteur `api:<nom du jeton>/<id>`. L'API (`/api/v1/audit`) et `cairn audit` donnent ces codes tels quels ; la console les dit en mots, et montre le code au survol.
 
 L'API de l'espace client est à part : [PORTAL.md](PORTAL.md).

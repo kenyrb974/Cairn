@@ -2,6 +2,7 @@
 {{$d := .Data}}
 <form class="filters" method="get" action="/systeme/journal" role="search">
   <label class="field field-grow"><span class="sr-only">Cible</span>{{icon "search"}}<input type="search" name="target" value="{{$d.Target}}" placeholder="Cible exacte, ex. clientxcms:main:1234"></label>
+  <label class="field"><span class="field-label">Qui</span><input type="text" name="actor" value="{{$d.Actor}}" placeholder="ex. alice"></label>
   <label class="field"><span class="sr-only">Étape</span><select name="step">{{template "options" $d.Steps}}</select></label>
   <label class="field"><span class="field-label">Jusqu'au</span><input type="date" name="until" value="{{$d.Until}}"></label>
   <button class="btn" type="submit">{{icon "filter"}}Filtrer</button>

@@ -356,6 +356,9 @@ func (s *Store) AppendAudit(ctx context.Context, e store.AuditEvent) error {
 
 func (s *Store) ListAudit(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error) {
 	q := bson.D{}
+	if f.Actor != "" {
+		q = append(q, bson.E{Key: "actor", Value: f.Actor})
+	}
 	if f.Target != "" {
 		q = append(q, bson.E{Key: "target", Value: f.Target})
 	}

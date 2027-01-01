@@ -261,6 +261,20 @@ func demoAutomations(t testing.TB, s *Server, st *memory.Store) {
 	go s.Automations.Run(ctx)
 }
 
+// demoAsked is a restart that an automation asks for and that a person has
+// to accept or refuse.
+func demoAsked(t testing.TB, s *Server, st *memory.Store) {
+	ctx, at, target := context.Background(), time.Now().UTC().Add(-4*time.Minute), ref("pterodactyl", "eu", "15")
+	line := "bob-creative : processeur 98 % (seuil 95 %), depuis 15 min"
+	if err := st.SaveAutomationFlow(ctx, automate.Flow{ID: "demo-demande", Rule: "gel", RuleName: "Serveur bloqué", Trigger: "server_cpu", At: at, Ref: target.String(), Line: line, State: automate.FlowRunning,
+		Steps: []automate.FlowStep{{Step: automate.Step{Do: automate.DoRestart}, State: automate.StepAsked, Order: "demo-ordre", Name: "bob-creative", Asked: true, At: &at}, {Step: automate.Step{Do: automate.DoWait, Minutes: 10}}, {Step: automate.Step{Do: automate.DoCheck}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RuleActions().Do(ctx, automate.Order{ID: "demo-ordre", Rule: "gel", RuleName: "Serveur bloqué", Do: store.ProposeRestart, Target: target.String(), Name: "bob-creative", Reason: line}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // With the measures that Cairn keeps, a rule on the memory of a machine can
 // be made.
 func TestAutomationsOnUsage(t *testing.T) {

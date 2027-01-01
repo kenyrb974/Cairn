@@ -438,6 +438,7 @@ func TestDemoServe(t *testing.T) {
 	s.Jobs = &jobs.Runner{Store: st, Lock: s.actionLock(), Now: time.Now, Logf: t.Logf}
 	s.Automations.Actions = s.RuleActions()
 	s.RegisterJobs()
+	demoAsked(t, s, st)
 	go s.Jobs.Loop(context.Background())
 	go s.WatchClientActions(context.Background())
 	h := handler(t, s)
