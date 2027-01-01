@@ -203,6 +203,7 @@ func webSetup(fs *flag.FlagSet) func(Env) error {
 				ext.Listen = srv.Automations.Publish
 			}
 		}
+		alerts.Words = srv.AlertWords // before anything can fail
 		if srv.Jobs != nil {
 			srv.RegisterJobs() // once the extensions are known
 		}

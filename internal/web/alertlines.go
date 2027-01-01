@@ -1,9 +1,47 @@
 package web
 
 import (
+	"context"
+	"strings"
+	"time"
+
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/drift"
 )
+
+// AlertWords says a failed action as the pages do. An alert can be read by
+// people without an account: a customer stays a number.
+func (s *Server) AlertWords(ctx context.Context, who, action, target string) (by, what, on string) {
+	by, what, on = who, auditLabel(action), target
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second) // the alert leaves, with or without names
+	defer cancel()
+	if strings.HasPrefix(who, "client:") {
+		by = "un client"
+	} else if names, err := s.actorNames(ctx, &viewer{Anonymous: true}, []string{who}); err != nil {
+		s.Logf("alertes : auteur de %s : %v", action, err)
+	} else if a := names[who]; a.ByKind != "" {
+		by = strings.TrimSpace(a.ByKind + " " + a.ByName)
+	}
+	switch target {
+	case "tasks", "inventory", "cairn": // the action says it all
+		return by, what, ""
+	}
+	inv, _, err := s.loadInventory(ctx)
+	if err != nil {
+		return by, what, on
+	}
+	for _, x := range inv.Services {
+		if x.Ref.String() == target {
+			return by, what, "« " + firstNonEmpty(x.Name, x.Product, "service") + " » n° " + x.Ref.ID
+		}
+	}
+	for _, x := range inv.Servers {
+		if x.Ref.String() == target {
+			return by, what, "« " + firstNonEmpty(x.Name, x.Ref.ID) + " »"
+		}
+	}
+	return by, what, on
+}
 
 // FindingLine says an anomaly in an alert, as the console does: what is
 // wrong, then the names of what it is about. Whoever reads it at night needs
