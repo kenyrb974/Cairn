@@ -31,6 +31,7 @@ import (
 	"github.com/kenyrb974/cairn/adapters/prometheus"
 	"github.com/kenyrb974/cairn/adapters/proxmox"
 	"github.com/kenyrb974/cairn/adapters/pterodactyl"
+	"github.com/kenyrb974/cairn/adapters/pufferpanel"
 	"github.com/kenyrb974/cairn/adapters/redfish"
 	"github.com/kenyrb974/cairn/adapters/s3"
 	"github.com/kenyrb974/cairn/adapters/snmp"
@@ -342,6 +343,8 @@ func buildCollector(s config.Source) (core.Collector, error) {
 			err = a.AllowPower(s.ClientToken, s.CA())
 		}
 		return collector(a, err)
+	case "pufferpanel":
+		return collector(pufferpanel.New(s.Name, s.URL, s.Identifier, s.Token, s.CA()))
 	case "clientxcms":
 		return clientxcms.New(s.Name, s.URL, s.Token), nil
 	case "whmcs":

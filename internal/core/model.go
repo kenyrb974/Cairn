@@ -27,6 +27,9 @@ const (
 // its id.
 const SystemExtension = "extension"
 
+// SystemPufferPanel is only read: Cairn does nothing on its servers.
+const SystemPufferPanel = "pufferpanel"
+
 // ExtensionBackups ends the instance of the backups an extension brings.
 const ExtensionBackups = "/backups"
 
@@ -137,10 +140,17 @@ const (
 	DoesLocks   = "locks" // protects a backup from deletion
 )
 
-// Can is false when an extension brought the server without a way to do this.
+// Can is false when an extension brought the server without a way to do this,
+// or when its panel is only read.
 // The other systems say it when they are asked.
 func (s Server) Can(what string) bool {
-	return s.Ref.System != SystemExtension || slices.Contains(s.Does, what)
+	switch s.Ref.System {
+	case SystemExtension:
+		return slices.Contains(s.Does, what)
+	case SystemPufferPanel:
+		return false
+	}
+	return true
 }
 
 type Node struct {

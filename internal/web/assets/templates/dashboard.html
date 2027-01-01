@@ -44,8 +44,8 @@
     <ul class="list list-capacity">
       {{range $d.Capacity}}
       <li>
-        <div class="cap-head"><strong>{{or .Node.Name .Node.FQDN}}</strong><span class="muted small">{{.Servers}} serveur{{if gt .Servers 1}}s{{end}} · {{.Node.AllocationsUsed}}/{{.Node.AllocationsTotal}} allocations</span><span class="cap-pct tone-{{.Tone}}">{{.Pct}} %</span></div>
-        {{template "bar" .}}
+        <div class="cap-head"><strong>{{or .Node.Name .Node.FQDN}}</strong>{{if .Node.AllocationsTotal}}<span class="muted small">{{.Servers}} serveur{{if gt .Servers 1}}s{{end}} · {{.Node.AllocationsUsed}}/{{.Node.AllocationsTotal}} allocations</span><span class="cap-pct tone-{{.Tone}}">{{.Pct}} %</span>{{else}}<span class="muted small">{{.Servers}} serveur(s)</span>{{end}}</div>
+        {{if .Node.AllocationsTotal}}{{template "bar" .}}{{end}}
       </li>
       {{end}}
     </ul>

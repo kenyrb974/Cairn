@@ -1,0 +1,42 @@
+{
+ "servers": [
+  {
+   "id": "srvdeux",
+   "name": "Rust partage",
+   "node": {
+    "id": 0,
+    "name": "LocalNode",
+    "publicHost": "localhost",
+    "publicPort": 8080,
+    "sftpPort": 5657,
+    "isLocal": true
+   },
+   "ip": "0.0.0.0",
+   "port": 28015,
+   "type": "testgame",
+   "canGetStatus": true
+  },
+  {
+   "id": "srvseul",
+   "name": "Sans client",
+   "node": {
+    "id": 0,
+    "name": "LocalNode",
+    "publicHost": "localhost",
+    "publicPort": 8080,
+    "sftpPort": 5657,
+    "isLocal": true
+   },
+   "ip": "203.0.113.10",
+   "port": 27015,
+   "type": "testgame",
+   "canGetStatus": true
+  }
+ ],
+ "paging": {
+  "page": 2,
+  "pageSize": 2,
+  "maxSize": 100,
+  "total": 4
+ }
+}
