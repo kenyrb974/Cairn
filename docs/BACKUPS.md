@@ -17,7 +17,7 @@ serveurs de jeu, et signale ce qui n'est pas sauvegardé à temps.
 | `pbs` | Instantanés d'un Proxmox Backup Server, tous les datastores et namespaces, avec l'état de vérification | Jeton API avec `DatastoreAudit` sur `/datastore` |
 | `pterodactyl-backups`, `pelican-backups` | Sauvegardes de chaque serveur de jeu (Client API) : réussie, en échec, en cours, verrouillée | Clé **client** (`ptlc_…`) d'un compte administrateur, permission `backup.read` |
 | `s3` | Objets d'un bucket S3 : Amazon S3, Backblaze B2, Wasabi, Cloudflare R2, Scaleway, OVHcloud, MinIO… | Clé limitée à `s3:ListBucket` sur le bucket ; `s3:GetObject` en plus pour pouvoir restaurer |
-| `gdrive` | Fichiers d'un dossier Google Drive (et ses sous-dossiers), Drive partagés compris | Compte de service, portée `drive.metadata.readonly`, dossier partagé en lecture |
+| `gdrive` | Fichiers d'un dossier Google Drive (et ses sous-dossiers), Drive partagés compris | Compte de service, dossier partagé en lecture. Portée `drive.metadata.readonly` pour lister ; `drive.readonly` seulement pour remettre ou vérifier une sauvegarde |
 | `dir` | Fichiers d'un dossier local ou monté : partage réseau, NFS, montage SFTP ou rclone (OneDrive, Dropbox, SFTP…) | Lecture du dossier |
 
 Pour un stockage qui n'a pas d'adaptateur (SFTP, OneDrive, Dropbox, FTP…), monte-le avec
@@ -122,7 +122,7 @@ un cluster sans aucune sauvegarde n'est pas suivi, et n'est donc pas signalé VM
 
 ## Remettre une sauvegarde gardée ailleurs
 
-Quand le panel a perdu ses sauvegardes, ou le serveur lui-même. Pour les sources `s3` et `dir`, et les archives `.tar.gz`, `.tgz` ou `.zip`
+Quand le panel a perdu ses sauvegardes, ou le serveur lui-même. Pour les sources `s3`, `gdrive` et `dir`, et les archives `.tar.gz`, `.tgz` ou `.zip`
 des fichiers d'un serveur de jeu (celles de Wings, par exemple). Le panel doit être Pterodactyl ou Pelican, avec sa clé client.
 
 **Serveurs des clients › Sauvegardes › Restaurer…** ouvre le même parcours qu'un [import](TRANSFERTS.md#importer-depuis-un-autre-hébergeur) :
@@ -133,7 +133,8 @@ des fichiers d'un serveur de jeu (celles de Wings, par exemple). Le panel doit �
 
 - Un fichier de même nom est remplacé, les autres restent, sauf si tu demandes de les [retirer](TRANSFERTS.md#serveur-darrivée-qui-a-déjà-servi). Les bases de données et les ports ne sont pas dans l'archive.
 - Cairn lit l'archive plusieurs fois et n'en garde rien : un stockage qui fait payer la sortie la comptera à chaque lecture.
-- Pas pris en charge : archives chiffrées, Google Drive (son droit actuel ne donne pas les fichiers), VM de Proxmox et de PBS.
+- Pas pris en charge : archives chiffrées, VM de Proxmox et de PBS.
+- Google Drive : si le partage interdit de télécharger, Cairn le dit et ne fait rien. Essayé avec un faux Google Drive seulement.
 - Un client peut le demander, si tu coches la case dans **Réglages > Espace client** : voir [PORTAL.md](PORTAL.md#sauvegardes-en-libre-service).
 
 ## Vérifier qu'elles se lisent
@@ -143,7 +144,7 @@ serveurs** (Réglages › Configuration › Tâches, ou `backup_check` dans `tas
 sommes de contrôle comprises, sans rien garder ni rien restaurer. Elle est éteinte au départ.
 
 - **Ce qui est lu** : les sauvegardes de Pterodactyl et de Pelican, avec la clé client de la source du panel, et les archives `.tar.gz`, `.tgz` et `.zip` des
-  sources `s3` et `dir` rattachées à un serveur. Pas encore : Google Drive, archives chiffrées, VM de Proxmox. PBS vérifie lui-même les siennes.
+  sources `s3`, `gdrive` et `dir` rattachées à un serveur. Pas encore : archives chiffrées, VM de Proxmox. PBS vérifie lui-même les siennes.
 - **Abîmée** : la vérification est ratée, l'anomalie `D12` apparaît à la lecture suivante des systèmes et part sur tes alertes. Un client qui voit ses sauvegardes le voit aussi.
 - **Non lue** : coupure, clé refusée, archive trop grande. Cairn n'en conclut rien et recommence au passage suivant.
 - **Limite** : 20 Go par passage au départ, quatre heures au plus. Ce qui n'a jamais été lu passe d'abord ; une sauvegarde qui reste la dernière est relue après 30 jours.

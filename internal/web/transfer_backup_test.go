@@ -125,6 +125,22 @@ func TestRestoreStoredBackup(t *testing.T) {
 		t.Errorf("not as before: %v", p.files[to.Ref.ID])
 	}
 
+	// On Google Drive the identifier says nothing: the name of the file is shown.
+	k["1AbC_x"] = buf.Bytes()
+	drive := core.Backup{Ref: core.SourceRef{System: "gdrive", Instance: "b2", ID: "1AbC_x"}, Name: "drive.tar.gz", Status: core.BackupOK, CreatedAt: s.Now()}
+	next.Backups = append(next.Backups, drive)
+	if err := st.SaveInventory(ctx, &next); err != nil {
+		t.Fatal(err)
+	}
+	res, _ = send(drive, to.Ref.ID)
+	page = res.Header.Get("Location")
+	wait(page)
+	if _, body := ops.get(page); !strings.Contains(body, "drive.tar.gz") || strings.Contains(body, "1AbC_x") || !strings.Contains(body, "À valider") {
+		t.Error("the restore from Google Drive")
+	}
+	ops.post(page, page+"/revenir", url.Values{"confirm": {to.Ref.ID}})
+	wait(page)
+
 	// Asked by a customer: only the backup of the server of their service.
 	var link core.Link
 	for _, l := range next.Links {
