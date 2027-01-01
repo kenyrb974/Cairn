@@ -93,6 +93,7 @@ var (
 	ErrEvents      = UserError("Choisis au moins un type d'alerte.")
 	ErrChat        = UserError("Il manque l'identifiant de la conversation Telegram.")
 	ErrSMTP        = UserError("Serveur d'envoi invalide : écris son nom et son port, par exemple smtp.exemple.fr:587.")
+	ErrNtfy        = UserError("Adresse ntfy invalide : elle commence par https:// et finit par le nom du sujet, par exemple https://ntfy.example.com/cairn.")
 	ErrEmail       = UserError("Adresse e-mail invalide.")
 	ErrUnreadable  = UserError("Le secret enregistré est illisible : la clé de chiffrement a changé. Retape-le.")
 )

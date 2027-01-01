@@ -35,7 +35,7 @@ Elle ne remplace pas vos outils existants : elle les connecte, croise leur état
 | **Actions auditées** | Permet d’exécuter et de tracer les actions courantes (suspension, réactivation, redémarrage, migration) depuis une seule interface. |
 | **Console & portail client** | Sépare la console interne (`cairn web`) de l’espace client (`cairn portal`) où vos clients consultent leurs services, stats et sauvegardes. |
 | **Page de statut** | Publie des pages de statut publiques ou privées avec historique sur 90 jours, incidents et maintenances planifiées. |
-| **Alertes** | Envoie les alertes de capacité, pannes et échecs d’actions via **Discord**, **Telegram**, **webhook** ou **email**. |
+| **Alertes** | Envoie les alertes de capacité, pannes et échecs d’actions via **Discord**, **Telegram**, **ntfy**, **webhook** ou **email**. |
 | **Comptabilité** | Suit les factures, le registre des achats et des estimations pour micro-entreprise française (URSSAF, CFE). |
 | **Extensions & API** | Expose une API REST JSON `/api/v1` (tokens à portée limitée, OpenAPI) et un SDK Go (`JSON-RPC 2.0` sur stdio). |
 
@@ -50,7 +50,7 @@ Elle ne remplace pas vos outils existants : elle les connecte, croise leur état
 | **Virtualisation & réseau** | `Proxmox VE` &nbsp;`Cloudflare` (DNS & Tunnels) &nbsp;`OVHcloud` &nbsp;`PowerDNS` |
 | **Sauvegardes** | Panels &nbsp;`Proxmox VE` &nbsp;`Proxmox Backup Server` &nbsp;`S3` &nbsp;`Google Drive` &nbsp;dossier |
 | **Mesures & logs** | `Prometheus` &nbsp;`Redfish` (iLO, iDRAC) &nbsp;`IPMI` &nbsp;`SNMP` &nbsp;`Loki` |
-| **Notifications** | `Discord` &nbsp;`Telegram` &nbsp;`Webhook` &nbsp;`SMTP` |
+| **Notifications** | `Discord` &nbsp;`Telegram` &nbsp;`ntfy` &nbsp;`Webhook` &nbsp;`SMTP` |
 
 <br />
 
@@ -90,7 +90,7 @@ La console écoute par défaut sur `127.0.0.1:8080`. Placez un reverse proxy (Ca
 | [docs/INSTALL.md](./docs/INSTALL.md) | Déploiement Docker Compose, binaire Linux + `systemd`, reverse proxy, sécurité |
 | [docs/CONSOLE.md](./docs/CONSOLE.md) | Console, comptes et rôles, ligne de commande, tâches planifiées, API de l’équipe |
 | [docs/CONNECTEURS.md](./docs/CONNECTEURS.md) | Ce que chaque connecteur sait faire, s’il a été essayé sur un vrai système, droits des clés |
-| [docs/ALERTES.md](./docs/ALERTES.md) | Discord, Telegram, e-mail, webhook : ce qui prévient, et quand |
+| [docs/ALERTES.md](./docs/ALERTES.md) | Discord, Telegram, ntfy, e-mail, webhook : ce qui prévient, et quand |
 | [docs/PORTAL.md](./docs/PORTAL.md) | Espace client et son API |
 | [docs/STATUS.md](./docs/STATUS.md) | Page de statut, incidents, adresses surveillées |
 | [docs/TRANSFERTS.md](./docs/TRANSFERTS.md) | Copier, cloner, importer et exporter un serveur |

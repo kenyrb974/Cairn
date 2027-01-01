@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -32,12 +34,12 @@ type Config struct {
 
 // Channel is one destination. Secrets are read from the environment.
 type Channel struct {
-	Type string `json:"type"`           // discord, telegram, email, webhook
+	Type string `json:"type"`           // discord, telegram, ntfy, email, webhook
 	Name string `json:"name,omitempty"` // defaults to the type
 	// Events limits the channel to some kinds: drift, action, source, due, expiry, capacity, extension.
 	Events []Kind `json:"events,omitempty"`
 
-	// discord, webhook: the address holds the secret, so it is read from
+	// discord, ntfy, webhook: the address holds the secret, so it is read from
 	// the environment.
 	URLEnv string `json:"url_env,omitempty"`
 	// telegram
@@ -109,6 +111,13 @@ func (c *Config) Resolve(getenv func(string) string) error {
 					errs = append(errs, fmt.Errorf("%s: %s: %w", label, ch.URLEnv, err))
 				}
 			}
+		case "ntfy":
+			ch.secret = need(ch.URLEnv, "url_env")
+			if ch.secret != "" {
+				if _, _, err := ntfyTopic(ch.secret); err != nil {
+					errs = append(errs, fmt.Errorf("%s: %s: %w", label, ch.URLEnv, err))
+				}
+			}
 		case "telegram":
 			ch.secret = need(ch.TokenEnv, "token_env")
 			if ch.ChatID == "" {
@@ -138,7 +147,7 @@ func (c *Config) Resolve(getenv func(string) string) error {
 				}
 			}
 		default:
-			errs = append(errs, fmt.Errorf("%s: unknown type %q (discord, telegram, email, webhook)", label, ch.Type))
+			errs = append(errs, fmt.Errorf("%s: unknown type %q (discord, telegram, ntfy, email, webhook)", label, ch.Type))
 		}
 	}
 	return errors.Join(errs...)
@@ -174,6 +183,9 @@ func (c *Config) Notifiers() []Notifier {
 			out = append(out, &Discord{name: ch.Name, wants: w, url: ch.secret, client: client})
 		case "webhook":
 			out = append(out, &Webhook{name: ch.Name, wants: w, url: ch.secret, client: client})
+		case "ntfy":
+			server, topic, _ := ntfyTopic(ch.secret) // checked by Resolve
+			out = append(out, &Ntfy{name: ch.Name, wants: w, server: server, topic: topic, client: client})
 		case "telegram":
 			api := ch.APIURL
 			if api == "" {
@@ -263,6 +275,71 @@ func (t *Telegram) Send(ctx context.Context, e Event) error {
 		"disable_web_page_preview": true,
 	})
 }
+
+// Ntfy sends a notification to the phones and browsers that follow a topic
+// of an ntfy server, its own or another.
+type Ntfy struct {
+	name string
+	wants
+	server, topic string
+	client        *http.Client
+}
+
+var topicRe = regexp.MustCompile(`^[-_A-Za-z0-9]{1,64}$`)
+
+// ntfyTopic cuts https://ntfy.example.net/alerts. A user and a password, or
+// ":" and an access token, may stand before the host: net/http sends them in
+// a header.
+func ntfyTopic(raw string) (server, topic string, err error) {
+	if err := httpsOnly(raw); err != nil {
+		return "", "", err
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", "", errors.New("invalid address")
+	}
+	dir, topic := path.Split(strings.TrimSuffix(u.Path, "/"))
+	if !topicRe.MatchString(topic) || u.RawQuery != "" || u.Fragment != "" {
+		return "", "", errors.New("the address must end with the name of a topic")
+	}
+	u.Path, u.RawPath = dir, ""
+	return u.String(), topic, nil
+}
+
+func (n *Ntfy) Name() string { return n.name }
+
+// maxNtfy: above 4096 bytes, ntfy turns the message into a file.
+const maxNtfy = 4000
+
+func (n *Ntfy) Send(ctx context.Context, e Event) error {
+	// The first line of the text is the title, with a mark that ntfy draws
+	// from a tag.
+	title, text, _ := strings.Cut(e.Text(), "\n")
+	_, title, _ = strings.Cut(title, " ")
+	if text == "" {
+		title, text = e.app(), strings.TrimPrefix(title, e.app()+" : ")
+	}
+	if len(text) > maxNtfy {
+		text = strings.ToValidUTF8(text[:maxNtfy], "") + "…"
+	}
+	tag, priority := "warning", 3
+	switch {
+	case e.Resolved:
+		tag = "white_check_mark"
+	case e.Kind == KindTest:
+		tag = "bell"
+	case e.Kind == KindProgress:
+		tag, priority = "hourglass_flowing_sand", 2 // no sound
+	case slices.Contains(urgent, e.Kind):
+		priority = 4
+	}
+	return postJSON(ctx, n.client, n.server, map[string]any{
+		"topic": n.topic, "title": truncate(title, 200), "message": text, "tags": []string{tag}, "priority": priority,
+	})
+}
+
+// urgent: something customers may feel right now.
+var urgent = []Kind{KindSource, KindCheck, KindIncident, KindCapacity}
 
 // Webhook posts the event as JSON, for any other tool.
 type Webhook struct {

@@ -1,4 +1,4 @@
-// Package alert sends Cairn's alerts to Discord, Telegram, e-mail or any
+// Package alert sends Cairn's alerts to Discord, Telegram, ntfy, e-mail or any
 // webhook: a high severity anomaly appears, an action fails, a source
 // stops answering, and when each goes back to normal.
 //

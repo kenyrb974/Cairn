@@ -10,6 +10,7 @@ Sur `main`, depuis la v0.2.0-beta.2.
 **Ajouté**
 - Historique des actions : chaque ligne se lit en mots, avec le nom de l'automatisation, de l'extension, du client, du service ou du serveur. Nouveau filtre « Qui », aussi dans l'API (`actor`).
 - Google Drive : une sauvegarde se remet sur un serveur et se vérifie, comme celles de S3 (D174). Rien à changer si le dossier est déjà partagé en lecture.
+- Alertes sur le téléphone par ntfy, avec ton propre serveur si tu veux (D175). Une version plus ancienne ne connaît pas ce canal : retire-le de `cairn.json` avant d'y revenir.
 
 **Corrigé**
 - Transfert depuis une archive : un `.zip` abîmé est refusé avec un message, et les fichiers à laisser de côté ne peuvent plus tout écarter (`**`).

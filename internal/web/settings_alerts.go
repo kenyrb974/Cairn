@@ -27,6 +27,8 @@ var channelInfos = []channelInfo{
 		"Dans Discord : Paramètres du serveur, Intégrations, Webhooks, puis « Copier l'URL du webhook »."},
 	{"telegram", "Telegram", "Un message dans une conversation, un groupe ou un canal Telegram.", "Jeton du bot",
 		"Crée un bot avec @BotFather, copie son jeton, puis ajoute le bot à la conversation."},
+	{"ntfy", "ntfy", "Une notification sur tes téléphones et tes navigateurs, par ton serveur ntfy.", "Adresse du sujet",
+		"Par exemple https://ntfy.example.com/cairn. Pour un sujet protégé, ajoute son jeton d'accès : https://:tk_…@ntfy.example.com/cairn."},
 	{"email", "E-mail", "Un e-mail, par ton serveur d'envoi (SMTP).", "Mot de passe SMTP",
 		"Le port 465 ou 587 convient presque toujours. Sans nom d'utilisateur, laisse le mot de passe vide."},
 	{"webhook", "Autre outil (webhook)", "Un message JSON envoyé à l'adresse de ton choix.", "Adresse du webhook",

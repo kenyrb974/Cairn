@@ -23,7 +23,7 @@ Cairn does not replace existing tools. It connects them:
 4. **Announcements and maintenance**: announcements, scheduled maintenance windows, incident updates and information banners.
 5. **Network and Cloudflare tunnels**: quick setup of Cloudflare tunnels, DNS tracking and detection of orphan IPs.
 6. **Synchronised and safe actions**: suspend / unsuspend with confirmation, role-based access (CEO, accountant, staff, technician, administrator) and a complete audit log.
-7. **Alerts and integrations**: Discord, Telegram, email and webhook alerts (serious issue, failed action, unreachable source, then back to normal), JSON REST API (`/api/v1`) with scoped tokens and OpenAPI documentation.
+7. **Alerts and integrations**: Discord, Telegram, ntfy, email and webhook alerts (serious issue, failed action, unreachable source, then back to normal), JSON REST API (`/api/v1`) with scoped tokens and OpenAPI documentation.
 8. **Financial tracking and profitability**: receipts ledger, purchase register, costs per node, contributions and break-even point.
 9. **Node outage**: customers and servers hit when a node or a Proxmox host stops, with the emails to notify (to copy, or as CSV; Cairn sends nothing).
 
@@ -370,7 +370,7 @@ The audit log names the author `api:<token name>/<id>`. API error messages are i
 
 ## Alerts
 
-Cairn warns you on Discord, Telegram, by email or on any webhook when a serious issue appears (`drift`), a source stops
+Cairn warns you on Discord, Telegram, ntfy, by email or on any webhook when a serious issue appears (`drift`), a source stops
 answering (`source`), an action or scheduled task fails (`action`), a bill of yours is due soon or late (`due`), a domain name or certificate is about to expire (`expiry`), a server copy waits for your decision (`transfer`), or moves forward (`progress`, only for a channel that asks for it), a machine is saturated or a disk soon full (`capacity`), a watched site, port or DNS name stops answering (`check`), an incident is declared or an outage has none (`incident`), a server keeps stopping on its own (`stops`), or an extension has something to say (`extension`), and again when issues and sources are back to normal.
 Channels are set in the console, or declared in the `alerts` section of `cairn.json` (see `cairn.example.json`); secrets stay in environment variables.
 A problem is sent once, then again every `repeat` (6 h by default, `"0"` for never). Messages are in French for now.

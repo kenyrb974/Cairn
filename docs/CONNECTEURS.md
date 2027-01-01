@@ -40,6 +40,7 @@ Autour :
 | Connexion externe (OpenID Connect) | Essayé | Keycloak. Microsoft et Google : jamais essayés |
 | E-mails (SMTP) | Essayé | Mailpit : STARTTLS, TLS direct, mot de passe. Vraies boîtes de réception : jamais essayé |
 | Discord, Telegram, webhook | Simulé | |
+| ntfy | Essayé | Serveur ntfy jetable, sujet protégé par un jeton. Notification sur un vrai téléphone : jamais essayée |
 | Assistant IA | Essayé | Ollama, modèles `gemma3:4b` et `qwen3:1.7b`. Claude, Mistral et OpenAI : simulés |
 | Copie de bases | Essayé | MySQL 8, MariaDB 11, PostgreSQL 17 |
 

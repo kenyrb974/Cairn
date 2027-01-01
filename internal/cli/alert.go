@@ -14,7 +14,7 @@ import (
 func init() {
 	register(command{
 		name:    "alert",
-		summary: "alerts to Discord, Telegram, e-mail or a webhook (see cairn alert help)",
+		summary: "alerts to Discord, Telegram, ntfy, e-mail or a webhook (see cairn alert help)",
 		sub: map[string]command{
 			"test": {name: "test", summary: "send a test message to every channel of the \"alerts\" section", setup: alertTest},
 		},
