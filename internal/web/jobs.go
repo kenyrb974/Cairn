@@ -8,9 +8,11 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/kenyrb974/cairn/internal/automate"
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/extension"
 	"github.com/kenyrb974/cairn/internal/finance"
@@ -155,6 +157,8 @@ type jobRow struct {
 	Ended   int            // steps done
 	Stuck   bool           // nobody does the queue
 	About   string         // the page of what it works on
+	ByKind  string         // not a person: an automation, an extension, a customer
+	ByName  string
 	now     time.Time
 	needs   string // the area whose write permission is missing to act
 }
@@ -194,6 +198,49 @@ func (s *Server) jobRow(j store.Job, v *viewer, lang string) (jobRow, bool) {
 	return row, true
 }
 
+// nameActors writes who asked for each job: a person as they are, an
+// automation or an extension by its name when this account may read it.
+func (s *Server) nameActors(ctx context.Context, v *viewer, rows []jobRow) error {
+	var rules []automate.Rule
+	var exts []store.Extension
+	for i := range rows {
+		row := &rows[i]
+		kind, id, ok := strings.Cut(row.By, ":")
+		row.ByName = row.By
+		if !ok {
+			continue
+		}
+		var err error
+		switch kind {
+		case "automation":
+			row.ByKind, row.ByName = "Automatisation", ""
+			if rules == nil && s.Automations != nil {
+				if rules, err = s.Automations.Store.AutomationRules(ctx); err != nil {
+					return err
+				}
+			}
+			if i := slices.IndexFunc(rules, func(r automate.Rule) bool { return r.ID == id }); i >= 0 && v.CanRead(store.PermAutomations) && maySeeRule(v, rules[i]) {
+				row.ByName = rules[i].Name
+			}
+		case "extension":
+			row.ByKind, row.ByName = "Extension", id
+			if st, ok := s.proposalStore(); ok && exts == nil {
+				if exts, err = st.Extensions(ctx); err != nil {
+					return err
+				}
+			}
+			if i := slices.IndexFunc(exts, func(e store.Extension) bool { return e.ID == id }); i >= 0 {
+				if m, err := extension.ManifestOf(exts[i], exts[i].Version); err == nil {
+					row.ByName = m.Name
+				}
+			}
+		case "client":
+			row.ByKind, row.ByName = "Client", id
+		}
+	}
+	return nil
+}
+
 func (r jobRow) Bar() barData {
 	if r.Current == nil || r.Current.Total == 0 {
 		return barData{Pct: 0, Tone: "accent"}
@@ -222,6 +269,10 @@ func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if slices.ContainsFunc(rows, func(r jobRow) bool { return r.Open() }) {
 		w.Header().Set("Refresh", "5") // no script: the page asks again
+	}
+	if err := s.nameActors(r.Context(), viewerOf(r), rows); err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	d.Rows = rows
 	_, snap, _ := s.loadInventory(r.Context())
@@ -285,6 +336,12 @@ func (s *Server) jobPage(w http.ResponseWriter, r *http.Request) {
 	if row.Open() {
 		w.Header().Set("Refresh", "3")
 	}
+	one := []jobRow{row}
+	if err := s.nameActors(r.Context(), viewerOf(r), one); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	row = one[0]
 	nav, title := "ledger", row.Label
 	switch row.Kind {
 	case JobBackup:

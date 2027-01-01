@@ -279,6 +279,7 @@ job, err := c.StartJob(ctx, "import", "clé", args{...}) // depuis un formulaire
 - À l'arrêt demandé, `ctx` se termine : tu as 10 secondes pour finir proprement. Après 2 heures, Cairn l'arrête aussi.
 - Avec `resume`, il est relancé tout seul, **depuis le début**, si Cairn ou l'extension s'arrête au milieu. `j.Attempt` dépasse alors 1. Ne le mets que si refaire ne casse rien, et garde où tu en es avec `c.Set`. Sans `resume`, une personne décide de le relancer.
 - Une erreur que tu renvoies est définitive et s'affiche dans « Opérations » : n'y mets ni secret ni donnée de client. Les arguments (16 Kio au plus) sont gardés 90 jours en clair dans la base : jamais un secret.
+- Une [automatisation](AUTOMATIONS.md#enchaîner-des-étapes) peut le lancer avec des réglages en JSON, dont la référence du serveur concerné, et attendre sa fin. Sans réglages, `Decode` reçoit `null`.
 - La limite de processeur du manifeste compte aussi pendant un travail.
 - `c.Jobs(ctx)` liste les derniers de ton extension, `c.CancelJob` en arrête un.
 

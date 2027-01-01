@@ -286,7 +286,14 @@ func (s *Supervisor) StartProposed(ctx context.Context, p store.Proposal, by str
 	if args == "" {
 		args = "null"
 	}
-	_, _, err = s.jobs.Put(ctx, newJob(e.ID, d, protocol.JobStartParams{Name: name, Key: p.Key, Args: json.RawMessage(args)}, ConsolePerms(e.Granted), by))
+	j, _, err := s.jobs.Put(ctx, newJob(e.ID, d, protocol.JobStartParams{Name: name, Key: p.Key, Args: json.RawMessage(args)}, ConsolePerms(e.Granted), by))
+	if err == nil && p.Wait {
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if err := s.Store.NoteProposalWork(c, p.ID, j.ID); err != nil { // started all the same: its end is then "unknown"
+			s.Logf("extension %s : demande %s : %v", e.ID, p.ID, err)
+		}
+	}
 	return err
 }
 

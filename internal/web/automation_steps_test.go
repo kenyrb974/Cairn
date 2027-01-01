@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -254,7 +255,7 @@ func TestStepStartsAWork(t *testing.T) {
 	}
 	b := &browser{t: t, h: h}
 	b.login("keny", testPassword)
-	in := stepsInput(url.Values{"then_count": {"1"}, "then_0_do": {"job.run"}, "then_0_target": {"org.a.x/report"}, "then_0_args": {`{"all":true}`}})
+	in := stepsInput(url.Values{"then_count": {"1"}, "then_0_do": {"job.run"}, "then_0_target": {"org.a.x/report"}, "then_0_args": {`{"all":"{objet}"}`}, "then_0_wait": {"1"}})
 	if res, body := b.post(stepsForm, stepsPost, in); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("%d %s", res.StatusCode, body)
 	}
@@ -265,12 +266,43 @@ func TestStepStartsAWork(t *testing.T) {
 	}
 	b.post(proposalsPath, proposalsPath+"/"+id+"/approuver", url.Values{})
 	list, _ := st.Jobs(t.Context(), 10)
-	if len(list) != 1 || list[0].Extension != "org.a.x" || list[0].Args != `{"all":true}` || list[0].By != "keny" {
+	if len(list) != 1 || list[0].Extension != "org.a.x" || list[0].Args != `{"all":"`+stepServer+`"}` || strings.HasSuffix(list[0].Subject, "/") || list[0].By != "keny" {
 		t.Errorf("jobs %+v", list)
 	}
-	s.Automations.Pass(t.Context())
-	if x := flowsOf(t, st)[0]; x.State != automate.FlowDone {
-		t.Errorf("%+v", x)
+	if _, body := b.get(jobsPath); !strings.Contains(body, "keny") {
+		t.Error("who approved it is not shown")
+	}
+	if err := (ruleActions{s}).Do(t.Context(), automate.Order{ID: "second", Rule: "r", Do: automate.DoJob, Target: "org.a.x/report", Args: `{"all":"other"}`, Auto: true}); err != nil {
+		t.Fatal(err)
+	}
+	if more, _ := st.Jobs(t.Context(), 10); len(more) != 2 {
+		t.Errorf("a work with other settings was taken for the first one: %+v", more)
+	}
+	if p, _ := st.ProposalByID(t.Context(), id); p.Work != list[0].ID {
+		t.Errorf("the job of the request is not known: %+v", p)
+	}
+}
+
+// A step may wait for the end of the work, and stop there if it failed.
+func TestStepWaitsForTheWork(t *testing.T) {
+	s, st, _, _, _ := withSteps(t)
+	a := ruleActions{s}
+	now := s.Now().UTC()
+	for state, want := range map[string]string{store.JobQueued: automate.StepRunning, store.JobRunning: automate.StepRunning, store.JobDone: automate.StepDone, store.JobFailed: automate.StepFailed,
+		store.JobCanceled: automate.StepFailed, store.JobInterrupted: automate.StepUnknown, "": automate.StepUnknown} {
+		id := "w" + state
+		p := store.Proposal{ID: id, Rule: "r", Action: store.ProposeJob, Target: "org.a.x/report", State: store.ProposalDone, CreatedAt: now, ExpiresAt: now.Add(time.Hour), Wait: true}
+		if err := st.AddProposal(t.Context(), p); err != nil {
+			t.Fatal(err)
+		}
+		if state != "" {
+			if err := errors.Join(st.AddJob(t.Context(), store.Job{ID: "j" + state, Kind: "none", State: state, CreatedAt: now, QueuedAt: now}), st.NoteProposalWork(t.Context(), id, "j"+state)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got, err := a.Outcome(t.Context(), id); err != nil || got != want && state != store.JobQueued {
+			t.Errorf("%q: %q, %v, want %q", state, got, err, want)
+		}
 	}
 }
 

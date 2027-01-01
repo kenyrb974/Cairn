@@ -45,10 +45,18 @@ type Step struct {
 	Target  string `json:"target,omitempty" bson:"target,omitempty"`
 	Minutes int    `json:"minutes,omitempty" bson:"minutes,omitempty"` // of a wait
 	Text    string `json:"text,omitempty" bson:"text,omitempty"`       // of a message
-	Args    string `json:"args,omitempty" bson:"args,omitempty"`       // of a job, JSON
+	// Args are for a job, in JSON. ObjectArg in them is the reference of what
+	// the trigger is about.
+	Args string `json:"args,omitempty" bson:"args,omitempty"`
+	// Wait, for a job: the step is over when the job is, not when it starts.
+	Wait bool `json:"wait,omitempty" bson:"wait,omitempty"`
 	// Auto: without the approval of a person, each time.
 	Auto bool `json:"auto,omitempty" bson:"auto,omitempty"`
 }
+
+// ObjectArg, in the settings given to a job, is replaced by the reference of
+// the server, service or machine concerned.
+const ObjectArg = "{objet}"
 
 // StepKind describes a step for the console.
 type StepKind struct {
@@ -125,7 +133,7 @@ const (
 // "the one concerned": a server, a service, or nothing of the kind.
 func (t Trigger) Gives() string {
 	switch t.ID {
-	case protocol.EventBackupFailed, protocol.EventServerCreated, "server_memory", "server_cpu":
+	case protocol.EventBackupFailed, protocol.EventServerCreated, "server_memory", "server_cpu", "server_stops":
 		return "server"
 	case protocol.EventServiceSuspended, protocol.EventServiceReactivated:
 		return "service"
@@ -186,7 +194,7 @@ func (s *Step) check(t Trigger) error {
 		return ErrStepWait
 	}
 	if s.Do != DoJob {
-		s.Args = ""
+		s.Args, s.Wait = "", false
 	} else if s.Args != "" && (len(s.Args) > 2000 || !json.Valid([]byte(s.Args))) {
 		return ErrStepArgs
 	}
@@ -260,7 +268,7 @@ type Order struct {
 	ID, Rule, RuleName string
 	Do, Target, Name   string
 	Args, Reason       string
-	Auto               bool
+	Auto, Wait         bool
 	Needs              []string // areas to read, to see it
 }
 
@@ -507,6 +515,14 @@ func (e *Engine) act(ctx context.Context, f *Flow, i int, r *Rule, w world, rece
 		return hold("la cible n'existe plus")
 	}
 	s.Name = name
+	if s.Do == DoJob && strings.Contains(s.Args, ObjectArg) {
+		if f.Ref == "" {
+			return hold("rien de précis à transmettre à l'extension")
+		}
+		// Valid JSON holds it in strings only.
+		ref, _ := json.Marshal(f.Ref)
+		s.Args = strings.ReplaceAll(s.Args, ObjectArg, string(ref[1:len(ref)-1]))
+	}
 	why, tired := limits(recent, r, s.Step, now)
 	if why != "" {
 		return hold(why)
@@ -521,7 +537,7 @@ func (e *Engine) act(ctx context.Context, f *Flow, i int, r *Rule, w world, rece
 	if err := e.save(ctx, f); err != nil {
 		return err
 	}
-	o := Order{ID: s.Order, Rule: r.ID, RuleName: r.Name, Do: s.Do, Target: s.Target, Name: name, Args: s.Args, Auto: auto, Needs: f.Needs,
+	o := Order{ID: s.Order, Rule: r.ID, RuleName: r.Name, Do: s.Do, Target: s.Target, Name: name, Args: s.Args, Wait: s.Wait, Auto: auto, Needs: f.Needs,
 		Reason: "Automatisation « " + r.Name + " » : " + f.Line}
 	if err := e.Actions.Do(ctx, o); err != nil {
 		e.Logf("automatisation « %s » : %s : %v", r.Name, k.Label, err)

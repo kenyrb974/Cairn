@@ -393,6 +393,61 @@ func TestOffered(t *testing.T) {
 	}
 }
 
+type haltStore struct {
+	usageStore
+	stops []metrics.Stop
+}
+
+func (h haltStore) SaveStops(context.Context, []metrics.Stop) error { return nil }
+func (h haltStore) Stops(_ context.Context, since time.Time) (out []metrics.Stop, _ error) {
+	for _, s := range h.stops {
+		if s.Seen.After(since) {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// A server that keeps falling is noticed even when it stays off, and only
+// for the stops that nobody asked for.
+func TestStopsTrigger(t *testing.T) {
+	b, h := flowBench(t, Rule{Trigger: "server_stops", Threshold: 3, Resolved: true, Then: []Step{{Do: DoBackup}}})
+	ref := core.SourceRef{System: "p", Instance: "eu", ID: "11"}
+	st := &haltStore{usageStore: usageStore{{Ref: ref, Kind: core.UsageServer, Name: "survie", At: b.now, SeenUp: b.now}, {Ref: core.SourceRef{System: "p", Instance: "eu", ID: "12"}, Kind: core.UsageServer, Name: "sans date", At: b.now}}}
+	stop := func(c core.StopCause) { st.stops = append(st.stops, metrics.Stop{Ref: ref, Seen: b.now, Cause: c}) }
+	b.e.Samples, b.e.Metrics = FromUsage(st, func() time.Time { return b.now }), UsageMetrics
+	pass := func(after time.Duration) { b.now = b.now.Add(after); b.e.Pass(t.Context()) }
+	stop(core.StopUnexpected)
+	stop(core.StopAsked)
+	stop("")
+	pass(time.Hour)
+	stop(core.StopUnexpected)
+	pass(time.Hour)
+	b.want()
+	stop(core.StopUnexpected)
+	pass(time.Hour)
+	b.want("mail|Règle|survie : arrêté sans demande 3 fois en 24 h (seuil 3)", "mail|Règle|survie : arrêté sans demande 3 fois en 24 h (seuil 3)/Accord demandé dans Cairn, page « Demandes à approuver » : Sauvegarder le serveur survie")
+	if len(h.orders) != 1 || h.orders[0].Target != srv {
+		t.Errorf("orders %+v", h.orders)
+	}
+	pass(21 * time.Hour) // the first one is a day old
+	b.want("mail|Règle : retour à la normale|survie : arrêté sans demande 2 fois en 24 h (seuil 3)")
+
+	tr, _ := TriggerByID("server_stops")
+	if l, err := b.e.Objects(t.Context(), tr); err != nil || len(l) != 1 || l[0].Name != "survie" {
+		t.Errorf("objects %+v, %v", l, err)
+	}
+	// A count is no reading: it does not make a silent machine speak.
+	st.usageStore[0].Kind = core.UsageVM
+	list, _ := b.e.Samples(t.Context())
+	tr, _ = TriggerByID("machine_silent")
+	for _, f := range first(facts(&Rule{}, tr, nil, list, b.now)) {
+		t.Errorf("no measure, yet: %+v", f)
+	}
+}
+
+func first[A, B any](a A, _ B) A { return a }
+
 type usageStore []metrics.Sample
 
 func (u usageStore) SaveUsage(context.Context, []metrics.Sample) error { return nil }

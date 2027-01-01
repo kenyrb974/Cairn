@@ -23,6 +23,7 @@ Sur `main`, depuis la v0.2.0-beta.1.
 - Espace client : service relié à un VPS Proxmox. Page de statut : disponibilité globale et chiffres clés.
 - Guide de dépannage.
 - Automatisations : étape « Sauvegarder le serveur », et un modèle pour refaire une sauvegarde ratée.
+- Automatisations : agir quand un serveur ou une machine s'arrête souvent sans demande, dire à une extension quel serveur est concerné, et attendre la fin de son travail.
 - Demandes des clients (import, sauvegarde à remettre, cession, action par une extension) : l'équipe est prévenue sur ses canaux d'alerte, et le client de la réponse. Un canal qui choisit ses événements doit cocher « Demande d'un client à traiter ».
 - Extensions : `cairn extensions try` envoie aussi un formulaire (`-form`), lance un travail long (`-job`) et interroge l'API (`-api`).
 
@@ -43,6 +44,8 @@ Sur `main`, depuis la v0.2.0-beta.1.
 - Import par SFTP ou depuis une archive : il restait bloqué après la copie des fichiers, à l'étape des réglages, si les cases cochées au départ étaient laissées. Un import déjà bloqué se termine avec « Reprendre ce qui manque ».
 - Demande d'import d'un client : quand le panel n'a pas répondu à la dernière lecture, la page le dit, au lieu d'annoncer qu'aucun serveur n'est relié.
 - Automatisations : une demande de redémarrage, de suspension ou de réactivation peut de nouveau être refusée. « Refuser » affichait « page introuvable ». Une action coupée par un arrêt de Cairn est notée « à vérifier » en une minute.
+- Automatisations : deux travaux de la même extension avec des réglages différents, demandés en même temps, ne sont plus confondus. Le deuxième n'était jamais fait.
+- Opérations : une automatisation ou une extension qui a demandé une opération est montrée par son nom.
 - Assistant : un petit modèle local n'oublie plus le brouillon de réponse ni le bilan, et un champ mal écrit ne fait plus perdre toute la réponse.
 - Suite à une relecture de tout le code : comptabilité et suspensions, connecteurs, alertes et tâches, espace client, transferts, demandes à approuver et assistant.
   Détails : décisions D162 à D165 de [DESIGN.md](docs/DESIGN.md).

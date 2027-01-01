@@ -117,6 +117,19 @@ func TestStepsInOrder(t *testing.T) {
 	}
 }
 
+// A work of an extension may be told what it is about, and waited for.
+func TestStepJobArgs(t *testing.T) {
+	b, h := flowBench(t, Rule{Trigger: "server_memory", Threshold: 95, Then: []Step{{Do: DoJob, Target: "org.a.x/save", Args: `{"what":"{objet}","n":1}`, Wait: true, Auto: true}}})
+	b.mem(0, 97)
+	if len(h.orders) != 1 || h.orders[0].Args != `{"what":"p:eu:11","n":1}` || !h.orders[0].Wait {
+		t.Fatalf("orders %+v", h.orders)
+	}
+	r := Rule{Name: "x", Mode: On, Trigger: "server_memory", Threshold: 95, Then: []Step{{Do: DoRestart, Wait: true}}}
+	if err := r.Check(); err != nil || r.Then[0].Wait {
+		t.Errorf("only a job is waited for: %+v, %v", r.Then, err)
+	}
+}
+
 func TestStepsStopOnTrouble(t *testing.T) {
 	for state, want := range map[string]string{StepFailed: FlowFailed, StepUnknown: FlowFailed, StepRefused: FlowStopped} {
 		b, h := flowBench(t, restartRule())
