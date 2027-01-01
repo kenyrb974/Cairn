@@ -80,3 +80,37 @@ func TestRuleHints(t *testing.T) {
 		t.Error("a rule does not end its hint, or ends another")
 	}
 }
+
+// Stops with no known reason lead to the model that saves the server.
+func TestHintOfStops(t *testing.T) {
+	s, st, _, h := liveServer(t)
+	withAutomations(t, s, st)
+	fell := must(st.LatestInventory(t.Context())).Servers[1]
+	s.Automations.Metrics = automate.UsageMetrics
+	s.Automations.Samples = func(context.Context) ([]automate.Sample, error) {
+		return []automate.Sample{{Ref: fell.Ref.String(), Name: fell.Name, Metric: "server_stops", Value: 1, At: s.Now(), Server: true}}, nil
+	}
+	b := &browser{t: t, h: h}
+	b.login("keny", testPassword)
+	text := "arrêté 3 fois sans demande en 30 jours"
+	for i := range 3 {
+		if _, body := b.get(automationsPath); strings.Contains(body, "sans demande en 30 jours") {
+			t.Errorf("proposed after %d stops", i)
+		}
+		at := s.Now().Add(-time.Duration(i+1) * 24 * time.Hour)
+		if err := st.SaveStops(t.Context(), []metrics.Stop{{Ref: fell.Ref, Kind: core.UsageServer, Name: fell.Name, From: at, Seen: at.Add(time.Minute), Started: at.Add(time.Minute), Cause: core.StopUnexpected}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, body := b.get(automationsPath)
+	hasTexts(t, "hint", body, text)
+	if _, form := b.get(hintURL("modele", "rechute", fell.Ref.String())); !strings.Contains(form, `value="`+fell.Ref.String()+`" selected`) || !strings.Contains(form, `value="server.backup"`) {
+		t.Error("the form is not ready")
+	}
+	if err := st.SaveAutomationRule(t.Context(), automate.Rule{ID: "a", Name: "A", Trigger: "server_stops", Threshold: 3, Mode: automate.Off}); err != nil {
+		t.Fatal(err)
+	}
+	if _, body = b.get(automationsPath); strings.Contains(body, text) {
+		t.Error("a rule on stops does not end the hint")
+	}
+}
