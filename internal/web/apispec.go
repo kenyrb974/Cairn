@@ -29,6 +29,7 @@ type apiRoute struct {
 	Out     any  // response type, for the schema
 	In      any  // request body (POST), for the schema
 	Created bool // answers 201
+	Text    bool // answers plain text
 	Handler apiHandlerFunc
 }
 
@@ -53,6 +54,8 @@ func (s *Server) apiRoutes() []apiRoute {
 		{Path: "/api/v1/health", Summary: "État de chaque partie de Cairn, sans détail, pour un outil de surveillance",
 			Params: []apiParam{{Name: "fail", Desc: "répond 503 à partir de cet état", Enum: []string{"warn", "bad"}}}, Out: healthOut{}, Handler: s.apiHealth},
 		{Path: "/api/v1/stats", Summary: "Compteurs par source et nombre d'anomalies par gravité", Out: statsOut{}, Handler: s.apiStats},
+		{Path: "/api/v1/metrics", Text: true, Summary: "Chiffres au format texte de Prometheus : état de Cairn et des systèmes, anomalies, compteurs ; avec le droit infra, sauvegardes et machines",
+			Params: []apiParam{{Name: "servers", Desc: "ajoute les mesures des serveurs des panels", Enum: []string{"1"}}}, Handler: s.apiMetrics},
 		{Path: "/api/v1/customers", Scope: store.PermCustomers, Summary: "Clients de la facturation", List: true, Params: []apiParam{pQ, pSource}, Out: customerOut{}, Handler: s.apiCustomers},
 		{Path: "/api/v1/customers/{ref}", Scope: store.PermCustomers, Summary: "Un client, ses services et ses anomalies", Out: customerDetail{}, Handler: s.apiCustomer},
 		{Path: "/api/v1/services", Scope: store.PermCustomers, Summary: "Services de la facturation avec leur serveur lié", List: true,
@@ -205,6 +208,9 @@ func (s *Server) openAPI() obj {
 		content := obj{"application/json": obj{"schema": body}}
 		if strings.HasSuffix(rt.Path, ".zip") {
 			content = obj{"application/zip": obj{"schema": obj{"type": "string", "format": "binary"}}}
+		}
+		if rt.Text {
+			content = obj{"text/plain": obj{"schema": obj{"type": "string"}}}
 		}
 		responses := obj{code: obj{"description": "OK", "content": content}}
 		if rt.method() == http.MethodPost {
