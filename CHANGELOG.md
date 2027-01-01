@@ -9,7 +9,7 @@ Sur `main`, depuis la v0.2.0-beta.1.
 
 **À faire en mettant à jour**
 - Compte MongoDB limité par `deploy/mongo-console.js` : relance ce script avant de démarrer (nouvelles collections `machine_stops` et `backup_checks`).
-- Aucune donnée à convertir. Revenir à la v0.2.0-beta.1 reste possible.
+- Aucune donnée à convertir. Revenir à la v0.2.0-beta.1 reste possible. Avant, retire Paymenter et FOSSBilling de `cairn.json` (elle ne démarre pas avec) et décoche les événements `stops` et `request` de tes canaux d'alerte (elle ignore le canal entier).
 
 **Ajouté**
 - Connecteurs FOSSBilling et Paymenter.
