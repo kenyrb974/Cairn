@@ -24,7 +24,7 @@
 <section class="card" id="chronologie">
   <header class="card-head"><h2>Chronologie</h2><span class="muted small">Durée : {{lasting $f.Lasting}}</span></header>
   <ol class="timeline">
-    {{range $f.Timeline}}<li><span class="small"><span class="muted">{{datetime .At}}</span> <span class="badge badge-{{.Tone}}">{{.Label}}</span>{{if .Name}} {{print .Name}}{{end}}{{if .By}} <span class="muted">· {{print .By}}</span>{{end}}</span>{{if .Body}}<p class="prose">{{print .Body}}</p>{{end}}</li>{{end}}
+    {{range $f.Timeline}}<li><span class="small"><span class="muted">{{datetime .At}}</span> <span class="badge badge-{{.Tone}}">{{.Label}}</span>{{if .Name}} {{print .Name}}{{end}}{{if .By}} <span class="muted">· {{template "jobBy" .Who}}</span>{{end}}</span>{{if .Body}}<p class="prose">{{print .Body}}</p>{{end}}</li>{{end}}
   </ol>
   {{if $w}}
   <details class="card-foot"><summary>Ajouter une note interne</summary>

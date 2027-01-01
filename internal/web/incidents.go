@@ -215,6 +215,7 @@ type timelineRow struct {
 	Label string // translated
 	Name  string // a component or a target, printed as it is
 	By    string
+	Who   actor  // By, in words
 	Body  string // written by somebody, printed as it is
 }
 
@@ -443,11 +444,33 @@ func (s *Server) incidentTimeline(r *http.Request, b *statusBoard, n status.Noti
 		if err != nil {
 			return nil, err
 		}
+		var ix *index
+		if b.Inventory != nil {
+			ix = s.indexOf(b.Inventory)
+			ix.who = viewerOf(r)
+		}
 		for _, e := range events {
 			if label, ok := systemActions[e.Action]; ok && e.Step == store.StepDone && !e.Time.After(to) {
-				out = append(out, timelineRow{At: e.Time, Tone: "muted", Label: label, Name: e.Target, By: e.Actor})
+				row := timelineRow{At: e.Time, Tone: "muted", Label: label, Name: e.Target, By: e.Actor}
+				if ix != nil {
+					if name, _ := ix.refName(e.Target); name != "" {
+						row.Name = name
+					}
+				}
+				out = append(out, row)
 			}
 		}
+	}
+	by := make([]string, len(out))
+	for i := range out {
+		by[i] = out[i].By
+	}
+	who, err := s.actorNames(r.Context(), viewerOf(r), by)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Who = who[out[i].By]
 	}
 	slices.SortStableFunc(out, func(a, b timelineRow) int { return a.At.Compare(b.At) })
 	return out, nil

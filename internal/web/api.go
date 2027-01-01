@@ -566,7 +566,7 @@ func (s *Server) apiRules(w http.ResponseWriter, r *http.Request, _ *apiCall) {
 
 func (s *Server) apiAudit(w http.ResponseWriter, r *http.Request, _ *apiCall) {
 	qv := r.URL.Query()
-	f := store.AuditFilter{Target: strings.TrimSpace(qv.Get("target")), Step: store.AuditStep(qv.Get("step")), Limit: 5000}
+	f := store.AuditFilter{Actor: strings.TrimSpace(qv.Get("actor")), Target: strings.TrimSpace(qv.Get("target")), Step: store.AuditStep(qv.Get("step")), Limit: 5000}
 	if v := qv.Get("since"); v != "" {
 		t, err := time.Parse(time.RFC3339, v)
 		if err != nil {

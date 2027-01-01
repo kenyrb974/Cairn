@@ -52,7 +52,7 @@ type dashboardData struct {
 	Findings  []findingRow
 	Sources   []core.SourceInfo
 	Capacity  []capacityRow
-	Audit     []store.AuditEvent
+	Audit     []auditRow
 	Finance   *financeSummary
 	Dues      *duesSummary
 	HasLedger bool
@@ -164,7 +164,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 
 	if who.CanRead(store.PermAudit) {
 		if events, err := s.Store.ListAudit(r.Context(), store.AuditFilter{Limit: 6}); err == nil {
-			d.Audit = events
+			d.Audit = s.auditRows(r.Context(), who, ix, events)
 		} else {
 			s.Logf("web: audit: %v", err)
 		}
@@ -465,7 +465,7 @@ type serviceData struct {
 	Row      serviceRow
 	Servers  []option // to link it by hand, administrators only
 	Findings []findingRow
-	Audit    []store.AuditEvent
+	Audit    []auditRow
 	Receipts []finance.Entry
 	Paid     finance.Cents
 	More     int
@@ -485,7 +485,7 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request) {
 	}
 	d := serviceData{Row: ix.serviceRow(sv), Findings: ix.findingRows(ix.findings[sv.Ref.String()])}
 	d.Servers = s.linkOptions(ix, sv)
-	d.Audit = s.auditFor(r, sv.Ref.String())
+	d.Audit = s.auditFor(r, ix, sv.Ref.String())
 	d.Hosts = s.hostsWhere(r, ix, func(h hostRow) bool { return h.Service != nil && *h.Service == sv.Ref })
 	d.Receipts, d.Paid = s.receiptsFor(r, map[string]bool{sv.Ref.String(): true})
 	d.Receipts, d.More = cut(d.Receipts, recentReceipts)
@@ -496,12 +496,12 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "service", view{Title: firstNonEmpty(sv.Name, sv.Product, sv.Ref.ID), Nav: "services", Snapshot: snap, Crumbs: crumbs, Blocks: s.widgets(r, extension.OnService, sv.Ref.String()), Data: d})
 }
 
-func (s *Server) auditFor(r *http.Request, target string) []store.AuditEvent {
+func (s *Server) auditFor(r *http.Request, ix *index, target string) []auditRow {
 	events, err := s.Store.ListAudit(r.Context(), store.AuditFilter{Target: target, Limit: 50})
 	if err != nil {
 		s.Logf("web: audit: %v", err)
 	}
-	return events
+	return s.auditRows(r.Context(), viewerOf(r), ix, events)
 }
 
 // --- servers --------------------------------------------------------------
@@ -544,7 +544,7 @@ type serverData struct {
 	Customer    *core.Customer
 	CustomerURL string
 	Findings    []findingRow
-	Audit       []store.AuditEvent
+	Audit       []auditRow
 	VM          *core.VM
 	Hosts       []hostRow
 	Own         ownForm
@@ -567,7 +567,7 @@ func (s *Server) server(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.Measured, d.Own = s.measured(r, sv.Ref), s.ownForm(ix, sv)
-	d.Audit = s.auditFor(r, sv.Ref.String())
+	d.Audit = s.auditFor(r, ix, sv.Ref.String())
 	d.Hosts = s.hostsWhere(r, ix, func(h hostRow) bool { return h.Server != nil && *h.Server == sv.Ref })
 	s.render(w, r, http.StatusOK, "server", view{Title: firstNonEmpty(sv.Name, sv.Ref.ID), Nav: "servers", Snapshot: snap,
 		Crumbs: []crumb{{"Serveurs des clients", "/infra/serveurs"}}, Blocks: s.widgets(r, extension.OnServer, sv.Ref.String()), Data: d})
@@ -772,8 +772,9 @@ func RuleText(code string) string { return ruleTextFR[code] }
 // --- audit ----------------------------------------------------------------
 
 type auditData struct {
-	Rows   []store.AuditEvent
+	Rows   []auditRow
 	Pager  pager
+	Actor  string
 	Target string
 	Until  string // a day
 	Steps  []option
@@ -785,15 +786,15 @@ type auditData struct {
 const auditRead = 1000
 
 func (s *Server) audit(w http.ResponseWriter, r *http.Request) {
-	_, snap, err := s.loadInventory(r.Context())
+	inv, snap, err := s.loadInventory(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	qv := r.URL.Query()
 	step := qv.Get("step")
-	f := store.AuditFilter{Target: strings.TrimSpace(qv.Get("target")), Step: store.AuditStep(step), Limit: auditRead + 1}
-	d := auditData{Target: f.Target, Kept: s.Account != nil && s.Account.AppendOnly,
+	f := store.AuditFilter{Actor: strings.TrimSpace(qv.Get("actor")), Target: strings.TrimSpace(qv.Get("target")), Step: store.AuditStep(step), Limit: auditRead + 1}
+	d := auditData{Actor: f.Actor, Target: f.Target, Kept: s.Account != nil && s.Account.AppendOnly,
 		Steps: options(step, "", "Toutes les étapes", "intent", "Intention", "done", "Réussie", "failed", "Échec", "unknown", "Résultat inconnu")}
 	if t, err := time.Parse(time.RFC3339Nano, qv.Get("until")); err == nil { // the "older" link
 		f.Until, d.Until = t, t.In(s.Loc).Format(time.DateOnly)
@@ -816,7 +817,15 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request) {
 		events = events[:auditRead]
 	}
 	p, lo, hi := paginate(r, len(events), 100)
-	d.Rows, d.Pager = events[lo:hi], p
+	var ix *index
+	if inv != nil {
+		ix = s.indexOf(inv)
+		ix.who = viewerOf(r)
+	}
+	d.Rows, d.Pager = s.auditRows(r.Context(), viewerOf(r), ix, events[lo:hi]), p
+	for i := range d.Rows {
+		d.Rows[i].ActorURL = "/systeme/journal?actor=" + url.QueryEscape(d.Rows[i].Actor)
+	}
 	s.render(w, r, http.StatusOK, "audit", view{Title: "Historique des actions", Nav: "audit", Snapshot: snap, Data: d})
 }
 

@@ -100,7 +100,7 @@ func (s *Store) ListAudit(_ context.Context, f store.AuditFilter) ([]store.Audit
 	defer s.mu.Unlock()
 	var out []store.AuditEvent
 	for _, e := range s.audit {
-		if f.Target != "" && e.Target != f.Target {
+		if f.Actor != "" && e.Actor != f.Actor || f.Target != "" && e.Target != f.Target {
 			continue
 		}
 		if f.Step != "" && e.Step != f.Step {

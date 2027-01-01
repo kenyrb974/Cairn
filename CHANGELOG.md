@@ -3,6 +3,13 @@
 Ce qui change pour qui utilise Cairn. Les notes complètes de chaque version sont dans [docs/versions](docs/versions) et sur la
 [page des versions](https://github.com/kenyrb974/Cairn/releases). Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 
+## Pas encore publié
+
+Sur `main`, depuis la v0.2.0-beta.2.
+
+**Ajouté**
+- Historique des actions : chaque ligne se lit en mots, avec le nom de l'automatisation, de l'extension, du client, du service ou du serveur. Nouveau filtre « Qui », aussi dans l'API (`actor`).
+
 ## v0.2.0-beta.2, 01/01/2027
 
 Deuxième version bêta : elle corrige la première et la complète. [Notes complètes](docs/versions/v0.2.0-beta.2.md).

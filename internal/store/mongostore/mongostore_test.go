@@ -77,6 +77,12 @@ func TestMongoStore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if got, err := s.ListAudit(ctx, store.AuditFilter{Actor: "t", Step: store.StepDone}); err != nil || len(got) != 1 {
+		t.Errorf("by author: %d, %v", len(got), err)
+	}
+	if got, err := s.ListAudit(ctx, store.AuditFilter{Actor: "u"}); err != nil || len(got) != 0 {
+		t.Errorf("by another author: %d, %v", len(got), err)
+	}
 	testBills(t, ctx, s)
 	testGrowth(t, ctx, s)
 	testRoomMarks(t, ctx, s)
