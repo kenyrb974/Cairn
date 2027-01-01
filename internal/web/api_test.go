@@ -58,8 +58,8 @@ func TestAPIEveryRoute(t *testing.T) {
 		if rt.method() != http.MethodGet {
 			continue // see actions_test.go
 		}
-		if strings.HasSuffix(rt.Path, ".zip") {
-			continue // see monthly_test.go
+		if strings.HasSuffix(rt.Path, ".zip") || rt.Text {
+			continue // see monthly_test.go and apimetrics_test.go
 		}
 		path := strings.Replace(rt.Path, "{ref}", "x:y:z", 1)
 		code, body := apiGet(t, h, tok, path)

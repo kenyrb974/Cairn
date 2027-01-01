@@ -639,6 +639,9 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
 - **D175. Alertes par ntfy** (01/01/2027) : un canal `ntfy` envoie une notification sur le téléphone sans passer par Discord ni Telegram, par un serveur que l'hébergeur peut tenir lui-même.
   L'adresse du sujet est le seul secret, comme pour un webhook : un jeton d'accès s'écrit dedans (`https://:tk_…@serveur/sujet`), et part dans un en-tête, jamais dans l'adresse demandée. Cela évite un deuxième secret par canal.
   Ce que des clients peuvent ressentir (panne, adresse surveillée, incident, saturation) part en priorité haute, l'avancement d'une copie sans sonner. Écarté : une priorité réglable par événement, car l'application ntfy a déjà ses propres réglages.
+- **D176. Chiffres pour Prometheus** (02/01/2027) : `/api/v1/metrics` écrit l'état de Cairn, les anomalies, les sauvegardes et les machines dans le format texte de Prometheus, que Grafana et les autres outils savent lire.
+  Le format s'écrit en quelques lignes : pas de bibliothèque cliente. La route demande un jeton comme les autres et ne montre que ce que son droit montre déjà ; aucun nom de client n'y entre.
+  Les serveurs des panels ne viennent qu'à la demande : dix mille séries de plus par mesure chargeraient Prometheus sans prévenir. Écarté : un `/metrics` public, qui nommerait les machines à n'importe qui.
 
 Notes techniques sur les adaptateurs :
 

@@ -255,4 +255,32 @@ La liste complète est dans la console (Réglages › Outils reliés › Documen
 généré depuis la même table que le routeur. Montants en chaînes décimales (`"12.50"`), 10 requêtes par seconde.
 Le journal nomme l'auteur `api:<nom du jeton>/<id>`. L'API (`/api/v1/audit`) et `cairn audit` donnent ces codes tels quels ; la console les dit en mots, et montre le code au survol.
 
+### Prometheus et Grafana
+
+`/api/v1/metrics` donne les chiffres de Cairn au format texte de Prometheus, pour tes tableaux de bord et tes propres alertes :
+
+- avec n'importe quel jeton : état de chaque partie de Cairn, systèmes qui répondent, âge de l'inventaire, clients, services par état, serveurs, ports, anomalies par gravité ;
+- avec le droit `infra` : date de la dernière bonne sauvegarde de chaque serveur, VM et conteneur, et dernières mesures des machines. `?servers=1` ajoute les mesures des serveurs des panels, nombreux sur un grand parc.
+
+Aucun nom de client n'y figure. Ce que Cairn ne sait pas est absent, jamais à zéro. Crée un jeton à part, avec `infra` seulement, et range-le dans un fichier :
+
+```yaml
+scrape_configs:
+  - job_name: cairn
+    scrape_interval: 1m
+    metrics_path: /api/v1/metrics
+    authorization: { credentials_file: /etc/prometheus/cairn.token }
+    static_configs: [{ targets: ["127.0.0.1:8080"] }]
+```
+
+| Question | Expression |
+|---|---|
+| Une partie de Cairn est en panne | `cairn_health == 2` |
+| Un système ne répond plus | `cairn_source_up == 0` |
+| L'inventaire ne se rafraîchit plus | `cairn_inventory_age_seconds > 3600` |
+| Une sauvegarde a plus de deux jours | `time() - cairn_backup_last_success_timestamp_seconds > 2 * 86400` |
+| Anomalies graves | `cairn_findings{severity="high"} > 0` |
+
+Essayé avec un vrai Prometheus, sur les données de démonstration.
+
 L'API de l'espace client est à part : [PORTAL.md](PORTAL.md).
