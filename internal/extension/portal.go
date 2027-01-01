@@ -110,15 +110,27 @@ func (s *Supervisor) drawPortal(ctx context.Context) error {
 		return err
 	}
 	if len(list) == 0 {
+		s.stale.Clear()
 		return nil
 	}
-	if set, err := s.Portal.PortalSettings(ctx); err != nil || !set.Open {
+	if set, err := s.Portal.PortalSettings(ctx); err != nil {
 		return err
+	} else if !set.Open {
+		s.stale.Clear()
+		clear(s.pages.drawn) // all of them once it opens again
+		return nil
 	}
 	customers, err := s.Portal.OwnedCustomers(ctx, s.Now())
 	if err != nil {
 		return err
 	}
+	s.stale.Range(func(k, _ any) bool { // an extension may name anyone
+		id := k.([2]string)
+		if !slices.Contains(keep, id[0]) || !slices.Contains(customers, id[1]) {
+			s.stale.Delete(k)
+		}
+		return true
+	})
 	inv, err := s.inventory(ctx)
 	if err != nil {
 		return err
@@ -160,7 +172,7 @@ func (s *Supervisor) drawExtension(ctx context.Context, e store.Extension, ix *t
 		if err == nil {
 			err = s.drawPage(ctx, r, e, c, view)
 		}
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || errors.Is(err, errStopping) {
 			return
 		}
 		s.pages.drawn[id] = drawnPage{key, s.Now()}
@@ -211,6 +223,11 @@ func portalPagesOf(m *Manifest) []PortalPageDecl {
 // forCustomer starts the program once more, for one customer only, and kills
 // it after work.
 func (s *Supervisor) forCustomer(ctx context.Context, r *runner, e store.Extension, customer string, limit time.Duration, work func(ctx context.Context, ses *session) error) error {
+	ctx, leave, err := r.enter(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
 	ses, end, err := r.launch(ctx, e, customer, false)
 	if err != nil {
 		return err

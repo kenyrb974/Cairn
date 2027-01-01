@@ -213,9 +213,17 @@ func (s *Server) runRows(ctx context.Context, v *viewer, rule string, limit int)
 	if err != nil {
 		return nil, err
 	}
+	rules, err := s.Automations.Store.AutomationRules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	hidden := map[string]bool{}
+	for _, r := range rules {
+		hidden[r.ID] = !maySeeRule(v, r)
+	}
 	var out []runRow
 	for _, run := range runs {
-		if !maySee(v, run.Trigger) {
+		if !maySee(v, run.Trigger) || hidden[run.Rule] {
 			continue
 		}
 		l := runLabels[run.Status]

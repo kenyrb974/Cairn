@@ -128,7 +128,7 @@ func (p *Process) Usage() (Usage, error) {
 	default:
 	}
 	dir := "/proc/" + strconv.Itoa(p.cmd.Process.Pid)
-	statm, err := os.ReadFile(dir + "/statm")
+	status, err := os.ReadFile(dir + "/status")
 	if err != nil {
 		return Usage{}, err
 	}
@@ -136,20 +136,39 @@ func (p *Process) Usage() (Usage, error) {
 	if err != nil {
 		return Usage{}, err
 	}
-	m := bytes.Fields(statm)
 	_, after, ok := bytes.Cut(stat, []byte(") ")) // the name, in brackets, may hold spaces
 	if i := bytes.LastIndex(stat, []byte(") ")); ok && i >= 0 {
 		after = stat[i+2:]
 	}
 	f := bytes.Fields(after)
-	if len(m) < 3 || len(f) < 13 {
+	mem, ok := memoryOf(status)
+	if !ok || len(f) < 13 {
 		return Usage{}, errors.New("/proc illisible")
 	}
 	num := func(b []byte) int64 { n, _ := strconv.ParseInt(string(b), 10, 64); return n }
-	// Resident minus shared: libraries shared with others do not count.
-	mem := (num(m[1]) - num(m[2])) * int64(os.Getpagesize())
 	ticks := num(f[11]) + num(f[12]) // utime, stime
 	return Usage{MemoryBytes: mem, CPU: time.Duration(ticks) * time.Second / clockTick}, nil
+}
+
+// memoryOf counts what a program allocated, shared or not. The files it maps,
+// its libraries first, do not count: others use them too.
+func memoryOf(status []byte) (total int64, ok bool) {
+	for l := range bytes.Lines(status) {
+		name, value, _ := bytes.Cut(l, []byte(":"))
+		if n := string(name); n != "RssAnon" && n != "RssShmem" {
+			continue
+		}
+		f := bytes.Fields(value)
+		if len(f) == 0 {
+			return 0, false
+		}
+		kb, err := strconv.ParseInt(string(f[0]), 10, 64)
+		if err != nil {
+			return 0, false
+		}
+		total, ok = total+kb<<10, true
+	}
+	return total, ok
 }
 
 // --- launcher ----------------------------------------------------------------

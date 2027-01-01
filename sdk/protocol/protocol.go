@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -499,7 +500,13 @@ const CustomerPrefix = "@customer/"
 
 // CustomerKey is where the program that runs all the time finds what the
 // page of a customer stored under key. In the page itself, the key is just key.
-func CustomerKey(ref, key string) string { return CustomerPrefix + ref + "/" + key }
+func CustomerKey(ref, key string) string {
+	return CustomerPrefix + strings.ReplaceAll(ref, "/", CustomerSlash) + "/" + key
+}
+
+// CustomerSlash stands for "/" in the ref of a customer, so that the end of a
+// ref is never read as the start of a key.
+const CustomerSlash = "%2F"
 
 type PortalCustomer struct {
 	Ref      string          `json:"ref"` // system:instance:id, in the billing system

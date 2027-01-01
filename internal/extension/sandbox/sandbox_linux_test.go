@@ -152,3 +152,13 @@ func TestDiesWithCairn(t *testing.T) {
 	}
 	t.Error("the program outlived Cairn")
 }
+
+func TestMemoryOf(t *testing.T) {
+	const status = "Name:\tx\nVmRSS:\t   900 kB\nRssAnon:\t     100 kB\nRssFile:\t     500 kB\nRssShmem:\t     300 kB\n"
+	if n, ok := memoryOf([]byte(status)); !ok || n != 400<<10 {
+		t.Errorf("%d %v", n, ok)
+	}
+	if _, ok := memoryOf([]byte("Name:\tx\n")); ok {
+		t.Error("nothing is taken for zero")
+	}
+}

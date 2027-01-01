@@ -3,12 +3,13 @@
 Ce qui change pour qui utilise Cairn. Les notes complètes de chaque version sont dans [docs/versions](docs/versions) et sur la
 [page des versions](https://github.com/kenyrb974/Cairn/releases). Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 
-## Pas encore publié
+## v0.2.0-beta.2, 01/01/2027
 
-Sur `main`, depuis la v0.2.0-beta.1.
+Deuxième version bêta : elle corrige la première et la complète. [Notes complètes](docs/versions/v0.2.0-beta.2.md).
 
 **À faire en mettant à jour**
 - Compte MongoDB limité par `deploy/mongo-console.js` : relance ce script avant de démarrer (nouvelles collections `machine_stops` et `backup_checks`).
+- Extension qui range des données par client : reconstruis-la avec ce SDK si tes références de clients contiennent un « / ». Les autres n'ont rien à faire.
 - Aucune donnée à convertir. Revenir à la v0.2.0-beta.1 reste possible. Avant, retire Paymenter et FOSSBilling de `cairn.json` (elle ne démarre pas avec) et décoche les événements `stops` et `request` de tes canaux d'alerte (elle ignore le canal entier).
 
 **Ajouté**
@@ -47,8 +48,8 @@ Sur `main`, depuis la v0.2.0-beta.1.
 - Automatisations : deux travaux de la même extension avec des réglages différents, demandés en même temps, ne sont plus confondus. Le deuxième n'était jamais fait.
 - Opérations : une automatisation ou une extension qui a demandé une opération est montrée par son nom.
 - Assistant : un petit modèle local n'oublie plus le brouillon de réponse ni le bilan, et un champ mal écrit ne fait plus perdre toute la réponse.
-- Suite à une relecture de tout le code : comptabilité et suspensions, connecteurs, alertes et tâches, espace client, transferts, demandes à approuver et assistant.
-  Détails : décisions D162 à D165 de [DESIGN.md](docs/DESIGN.md).
+- Suite à une relecture de tout le code : comptabilité et suspensions, connecteurs, alertes et tâches, espace client, transferts, demandes à approuver, assistant, extensions et sessions des clients.
+  Détails : décisions D162 à D166 de [DESIGN.md](docs/DESIGN.md).
 - E-mails : lisibles par tous les serveurs (nom d'expéditeur avec accents, longues lignes, `Message-ID`), et connexion aux serveurs qui n'acceptent que `LOGIN`.
 - Exemple HAProxy de la [haute disponibilité](docs/HAUTE-DISPONIBILITE.md) : il ne transmettait pas l'adresse du visiteur. Si tu l'as copié, ajoute `option forwardfor`.
 

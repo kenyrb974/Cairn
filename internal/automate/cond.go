@@ -128,7 +128,8 @@ func (r *Rule) checkConds(t Trigger) error {
 	return nil
 }
 
-// Perms are the areas a rule talks about: its trigger and its conditions.
+// Perms are the areas a rule talks about: its trigger, its conditions
+// and what its steps name.
 func (r *Rule) Perms() []string {
 	var out []string
 	if t, ok := TriggerByID(r.Trigger); ok {
@@ -136,6 +137,12 @@ func (r *Rule) Perms() []string {
 	}
 	for _, c := range r.Conds {
 		if k, _ := CondKindByID(c.Kind); k.Perm != "" && !slices.Contains(out, k.Perm) {
+			out = append(out, k.Perm)
+		}
+	}
+	// A step on a fixed server or service names it.
+	for _, s := range slices.Concat(r.Then, r.Else) {
+		if k, _ := StepKindByID(s.Do); s.Target != "" && k.Perm != "" && !slices.Contains(out, k.Perm) {
 			out = append(out, k.Perm)
 		}
 	}

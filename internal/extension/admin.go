@@ -307,7 +307,11 @@ func (a *Admin) Install(ctx context.Context, actor string, o Offer) (*Installed,
 
 // switchTo makes version the one to run, on trial.
 func switchTo(e *store.Extension, version string, granted []string) {
-	e.Previous, e.PreviousGranted = e.Version, e.Granted
+	// While its data still waits to be put back, that version never ran: the
+	// copy goes with the one before.
+	if !e.RestoreData || e.Previous == "" {
+		e.Previous, e.PreviousGranted = e.Version, e.Granted
+	}
 	e.Version, e.Granted = version, granted
 	e.Trial, e.Pending = e.Enabled, ""
 }
@@ -584,10 +588,11 @@ func (a *Admin) Rollback(ctx context.Context, actor, id string, restore bool) er
 	}
 	return a.audited(ctx, actor, "rollback", id, detail, func() error {
 		_, err := change(ctx, a.Store, id, func(e *store.Extension) error {
-			if restore && !hasSnapshot(a.Dir, *e) {
+			// Asked before, and not done yet: it still has to be.
+			if restore && !e.RestoreData && !hasSnapshot(a.Dir, *e) {
 				return errors.New("aucune copie des données d'avant la mise à jour")
 			}
-			e.RestoreData = restore
+			e.RestoreData = restore || e.RestoreData
 			return rollback(e)
 		})
 		return err

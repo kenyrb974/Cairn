@@ -298,6 +298,9 @@ func main() {
 				}
 				hoard = append(hoard, b)
 				return say(len(b), nil)
+			case "share":
+				n, _ := strconv.Atoi(arg)
+				return say(n, share(n<<20))
 			case "spin":
 				// On every processor: extensions run at a low priority, and
 				// a busy machine leaves little of each one.

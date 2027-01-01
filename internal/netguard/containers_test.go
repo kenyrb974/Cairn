@@ -130,6 +130,11 @@ func TestContainers(t *testing.T) {
 		published[gw] = open("cng-b1", gw, 31251)
 	}
 	t.Logf("published ports, without the guard: %v", published)
+	itself := map[string]bool{} // a server that calls its own address
+	for _, gw := range gateways {
+		itself[gw] = open("cng-c1", gw, 31270)
+	}
+	t.Logf("their own port, without the guard: %v", itself)
 	dir := t.TempDir()
 	g := NewGuard(Settings{PlanFile: dir + "/plan.json", SeenFile: dir + "/seen.json", Protect: []uint16{31260}})
 	r := NewReader("/var/run/docker.sock", []string{games, other})
@@ -171,6 +176,7 @@ func TestContainers(t *testing.T) {
 		reach("cng-b1", gw, 31260, false)
 		behind("cng-b1", gw, true)
 		behind("cng-a1", gw, false)
+		behind("cng-c1", gw, itself[gw])
 		reach("cng-b1", gw, 31251, published[gw])
 		// The machine answers to all but TCP, which IPv6 cannot do without.
 		if out, err := exec.Command("docker", "exec", "cng-b1", "ping", "-c", "1", "-W", "2", gw).CombinedOutput(); err != nil {

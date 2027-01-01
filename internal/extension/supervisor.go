@@ -144,11 +144,17 @@ func (s *Supervisor) Cut(id string) {
 	s.mu.Lock()
 	r := s.runners[id]
 	s.mu.Unlock()
-	if r != nil {
-		if ses := r.current(); ses != nil {
-			ses.cut.Store(true)
-			ses.revoked.Store(true)
-		}
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for ses := range r.others {
+		ses.revoked.Store(true)
+	}
+	if r.ses != nil {
+		r.ses.cut.Store(true)
+		r.ses.revoked.Store(true)
 	}
 }
 
@@ -356,10 +362,34 @@ type runner struct {
 	storage sync.Mutex // one write to its storage at a time, for the quotas
 	asking  sync.Mutex // one proposal or job at a time, to count them
 
-	mu  sync.Mutex
-	ses *session
-	st  store.ExtensionStatus
+	// life ends when the extension must stop. extra counts its processes for
+	// one customer, which end with it. Nil outside of the supervisor.
+	life  context.Context
+	extra sync.WaitGroup
+
+	mu     sync.Mutex
+	ses    *session
+	others map[*session]struct{} // those for one customer
+	st     store.ExtensionStatus
 }
+
+// enter ties a process for one customer to the life of the extension.
+func (r *runner) enter(ctx context.Context) (context.Context, func(), error) {
+	if r.life == nil {
+		return ctx, func() {}, nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.life.Err() != nil {
+		return nil, nil, errStopping
+	}
+	r.extra.Add(1)
+	c, cancel := context.WithCancelCause(ctx)
+	unhook := context.AfterFunc(r.life, func() { cancel(errStopping) })
+	return c, func() { unhook(); cancel(nil); r.extra.Done() }, nil
+}
+
+var errStopping = errors.New("l'extension s'arrête")
 
 func (r *runner) ended() bool {
 	select {
@@ -384,12 +414,13 @@ func (s *Supervisor) start(ctx context.Context, e store.Extension, taskRuns map[
 		box = newMailbox(taskRuns)
 		s.boxes[e.ID] = box
 	}
-	r := &runner{s: s, ext: e, key: runKey(e), cancel: cancel, done: make(chan struct{}), box: box, log: &logFile{path: logPath(s.Dir, e.ID)}}
+	r := &runner{s: s, ext: e, key: runKey(e), cancel: cancel, done: make(chan struct{}), box: box, log: &logFile{path: logPath(s.Dir, e.ID)}, life: rctx}
 	s.runners[e.ID] = r
 	s.mu.Unlock()
 	go func() {
 		defer s.Wake()
 		defer close(r.done)
+		defer r.extra.Wait()
 		defer cancel()
 		s.guard("extension "+e.ID, func() { r.run(rctx) })
 	}()
@@ -453,6 +484,7 @@ func (r *runner) run(ctx context.Context) {
 		began := r.s.Now()
 		err := r.once(ctx)
 		if ctx.Err() != nil {
+			r.extra.Wait() // uninstalling waits for this state
 			r.setState(ctx, StateDisabled, r.stopReason())
 			return
 		}
@@ -526,7 +558,7 @@ func (r *runner) rollBack(ctx context.Context, cause error) bool {
 		if !e.Trial || e.Version != failed {
 			return errors.New("changed meanwhile")
 		}
-		e.RestoreData = hasSnapshot(r.s.Dir, *e)
+		e.RestoreData = e.RestoreData || hasSnapshot(r.s.Dir, *e)
 		return rollback(e)
 	})
 	if err != nil {
@@ -645,6 +677,16 @@ func (r *runner) launch(ctx context.Context, e store.Extension, customer string,
 		r.ses = ses
 		r.st.Confinement = string(proc.Level)
 		r.mu.Unlock()
+	} else {
+		r.mu.Lock()
+		if r.others == nil {
+			r.others = map[*session]struct{}{}
+		}
+		r.others[ses] = struct{}{}
+		if r.ses != nil && r.ses.cut.Load() { // while it was starting
+			ses.revoked.Store(true)
+		}
+		r.mu.Unlock()
 	}
 
 	var streams sync.WaitGroup
@@ -659,6 +701,9 @@ func (r *runner) launch(ctx context.Context, e store.Extension, customer string,
 	stop := func() {
 		ses.ready.Store(false)
 		ses.revoked.Store(true) // the token dies with the program
+		r.mu.Lock()
+		delete(r.others, ses)
+		r.mu.Unlock()
 		proc.Kill()
 		<-proc.Done()
 		ses.conn.cancel(errClosed)

@@ -697,7 +697,8 @@ var english = map[string]string{
 	"Connexion externe retirée. Les autres sessions ouvertes par elle sont fermées.": "External sign-in removed. The other sessions it opened are closed.",
 	"Jeton créé. Copiez-le maintenant : il ne sera plus affiché.":                    "Token created. Copy it now: it will not be shown again.",
 	"Jeton révoqué.": "Token revoked.",
-	"10 jetons au plus : révoquez-en un d'abord": "10 tokens at most: revoke one first",
+	"Vous avez changé d'espace dans un autre onglet. Vérifiez celui-ci, puis recommencez.": "You switched to another space in another tab. Check this one, then try again.",
+	"10 jetons au plus : révoquez-en un d'abord":                                           "10 tokens at most: revoke one first",
 
 	// Forms of extensions.
 	"Votre envoi est en cours de traitement.": "What you sent is being handled.",

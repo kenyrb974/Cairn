@@ -173,12 +173,16 @@ func TestResourceLimits(t *testing.T) {
 		said      string
 	}{
 		"memory": {Resources{MemoryMB: 64, CPUPercent: 100}, "eat", "150", "limite de mémoire"},
+		"shared": {Resources{MemoryMB: 64, CPUPercent: 100}, "share", "150", "limite de mémoire"},
 		// Low: the tests of other packages may take all the processors.
 		"processor": {Resources{MemoryMB: 64, CPUPercent: 5}, "spin", "", "limite de processeur"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			needSandbox(t)
+			if name == "shared" && runtime.GOOS != "linux" {
+				t.Skip("only counted apart on Linux")
+			}
 			// For the same reason, a late answer is not what is tested here.
 			patient := fast
 			patient.HealthTimeout = 10 * time.Second
@@ -847,5 +851,95 @@ func TestLogIsCleanAndBounded(t *testing.T) {
 	}
 	if total > 2*maxLogFile+10_000 {
 		t.Errorf("%d bytes kept", total)
+	}
+}
+
+// A version installed before the data of the former one was put back starts on
+// that data, not on what the failed one left.
+func TestDataComesBackBeforeAnotherVersion(t *testing.T) {
+	t.Parallel()
+	needSandbox(t)
+	b := newBench(t, fast)
+	b.running("")
+	ctx := t.Context()
+	set := func(v string) {
+		t.Helper()
+		if err := b.st.SetExtensionData(ctx, probeID, "x", json.RawMessage(v), storageQuota); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(`"old"`)
+	b.install(probeArchive(t, "", version("1.1.0")))
+	b.waitVersion(probeID, "1.1.0")
+	set(`"spoiled"`)
+	if err := b.a.Disable(ctx, "keny", probeID); err != nil {
+		t.Fatal(err)
+	}
+	b.wait(probeID, "the stop", func(st store.ExtensionStatus) bool { return st.State == StateDisabled })
+	if err := b.a.Rollback(ctx, "keny", probeID, true); err != nil {
+		t.Fatal(err)
+	}
+	b.install(probeArchive(t, "", version("1.2.0")))
+	b.install(probeArchive(t, "", version("1.3.0")))
+	e, _ := b.st.ExtensionByID(ctx, probeID)
+	if e.Version != "1.3.0" || e.Previous != "1.0.0" || !e.RestoreData {
+		t.Fatalf("version %s, previous %s, to restore %v", e.Version, e.Previous, e.RestoreData)
+	}
+	if err := b.a.Enable(ctx, "keny", probeID, "1.3.0", e.Granted); err != nil {
+		t.Fatal(err)
+	}
+	b.waitVersion(probeID, "1.3.0")
+	if v, _ := b.st.ExtensionData(ctx, probeID, "x"); string(v) != `"old"` {
+		t.Errorf("x = %s", v)
+	}
+	if e, _ = b.st.ExtensionByID(ctx, probeID); e.RestoreData || !hasSnapshot(b.a.Dir, e) {
+		t.Errorf("to restore %v, a copy to go back %v", e.RestoreData, hasSnapshot(b.a.Dir, e))
+	}
+}
+
+// A process for one customer ends with the extension, and never starts after.
+func TestCustomerProcessesEndToo(t *testing.T) {
+	life, end := context.WithCancel(t.Context())
+	r := &runner{life: life}
+	c, leave, err := r.enter(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	one, main := &session{r: r}, &session{r: r}
+	r.ses, r.others = main, map[*session]struct{}{one: {}}
+	s := &Supervisor{}
+	s.init()
+	s.runners["x"] = r
+	if s.Cut("x"); !one.revoked.Load() || !main.revoked.Load() {
+		t.Error("a token still works")
+	}
+	end()
+	select {
+	case <-c.Done():
+	case <-time.After(patience):
+		t.Fatal("it goes on")
+	}
+	if !errors.Is(context.Cause(c), errStopping) {
+		t.Error(context.Cause(c))
+	}
+	leave()
+	r.extra.Wait()
+	if _, _, err := r.enter(t.Context()); !errors.Is(err, errStopping) {
+		t.Errorf("started after the end: %v", err)
+	}
+}
+
+func TestCustomerKeysDoNotMeet(t *testing.T) {
+	if a, b := protocol.CustomerKey("extension:x:a/b", "k"), protocol.CustomerKey("extension:x:a", "b/k"); a == b {
+		t.Errorf("two customers, one key: %s", a)
+	}
+	if got := protocol.CustomerKey("clientxcms:main:1", "choice"); got != "@customer/clientxcms:main:1/choice" {
+		t.Errorf("the usual keys changed: %s", got)
+	}
+	s := &Supervisor{}
+	ses := &session{r: &runner{s: s, ext: store.Extension{ID: "x"}}}
+	ses.touched(protocol.CustomerKey("extension:x:a/b", "k"))
+	if _, ok := s.stale.Load([2]string{"x", "extension:x:a/b"}); !ok {
+		t.Error("the page of this customer is not drawn again")
 	}
 }

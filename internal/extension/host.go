@@ -342,7 +342,7 @@ func quotaOf(granted []string) int {
 func (ses *session) touched(key string) {
 	rest, ok := strings.CutPrefix(key, protocol.CustomerPrefix)
 	if customer, _, found := strings.Cut(rest, "/"); ok && found && ses.customer == "" {
-		ses.r.s.stale.Store([2]string{ses.r.ext.ID, customer}, true)
+		ses.r.s.stale.Store([2]string{ses.r.ext.ID, strings.ReplaceAll(customer, protocol.CustomerSlash, "/")}, true)
 	}
 }
 
