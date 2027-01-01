@@ -121,7 +121,7 @@ func TestStepsInOrder(t *testing.T) {
 func TestStepJobArgs(t *testing.T) {
 	b, h := flowBench(t, Rule{Trigger: "server_memory", Threshold: 95, Then: []Step{{Do: DoJob, Target: "org.a.x/save", Args: `{"what":"{objet}","n":1}`, Wait: true, Auto: true}}})
 	b.mem(0, 97)
-	if len(h.orders) != 1 || h.orders[0].Args != `{"what":"p:eu:11","n":1}` || h.orders[0].Key != srv || !h.orders[0].Wait {
+	if len(h.orders) != 1 || h.orders[0].Args != `{"what":"p:eu:11","n":1}` || !h.orders[0].Wait {
 		t.Fatalf("orders %+v", h.orders)
 	}
 	r := Rule{Name: "x", Mode: On, Trigger: "server_memory", Threshold: 95, Then: []Step{{Do: DoRestart, Wait: true}}}

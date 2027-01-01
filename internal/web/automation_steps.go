@@ -52,9 +52,9 @@ func (a ruleActions) Do(ctx context.Context, o automate.Order) error {
 	now := s.Now().UTC().Truncate(time.Millisecond)
 	p := store.Proposal{ID: o.ID, Rule: o.Rule, RuleName: o.RuleName, Needs: o.Needs, Action: o.Do, Target: o.Target, Reason: truncate(o.Reason, 500), Title: o.Name, Args: o.Args, Wait: o.Wait,
 		State: store.ProposalOpen, CreatedAt: now, ExpiresAt: now.Add(ruleAskLife), Auto: o.Auto}
-	if p.Key = o.Key; len(p.Key) > 100 { // more than a job takes
-		sum := sha256.Sum256([]byte(o.Key))
-		p.Key = hex.EncodeToString(sum[:])
+	if o.Args != "" { // with other settings it is another work: not the one already waiting
+		sum := sha256.Sum256([]byte(o.Args))
+		p.Key = hex.EncodeToString(sum[:12])
 	}
 	detail := o.Do + " : " + truncate(o.Reason, 200)
 	if o.Auto {
@@ -606,6 +606,10 @@ func (s *Server) flowRows(ctx context.Context, v *viewer, rule string, limit int
 	if err != nil {
 		return nil, err
 	}
+	works, err := s.extensionWorks(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var out []flowRow
 	for _, f := range list {
 		if !maySeeFlow(v, f) {
@@ -615,6 +619,9 @@ func (s *Server) flowRows(ctx context.Context, v *viewer, rule string, limit int
 		row := flowRow{Flow: f, Label: l[0], Tone: l[1], MayStop: f.State == automate.FlowRunning && v.CanWrite(store.PermAutomations)}
 		for i, x := range f.Steps {
 			k, _ := automate.StepKindByID(x.Do)
+			if j := slices.IndexFunc(works, func(w workOption) bool { return x.Do == automate.DoJob && w.ID == x.Target }); j >= 0 {
+				x.Name = works[j].Label
+			}
 			row.Steps = append(row.Steps, stepRow{Step: x.Step, N: i + 1, Label: k.Label, Name: x.Name, Acts: x.Acts(), State: x.State, At: cmp.Or(x.End, x.At)})
 		}
 		out = append(out, row)

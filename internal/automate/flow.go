@@ -269,7 +269,6 @@ type Order struct {
 	Do, Target, Name   string
 	Args, Reason       string
 	Auto, Wait         bool
-	Key                string   // of a job: two with the same one are the same work
 	Needs              []string // areas to read, to see it
 }
 
@@ -516,14 +515,13 @@ func (e *Engine) act(ctx context.Context, f *Flow, i int, r *Rule, w world, rece
 		return hold("la cible n'existe plus")
 	}
 	s.Name = name
-	key := ""
 	if s.Do == DoJob && strings.Contains(s.Args, ObjectArg) {
 		if f.Ref == "" {
 			return hold("rien de précis à transmettre à l'extension")
 		}
 		// Valid JSON holds it in strings only.
 		ref, _ := json.Marshal(f.Ref)
-		s.Args, key = strings.ReplaceAll(s.Args, ObjectArg, string(ref[1:len(ref)-1])), f.Ref
+		s.Args = strings.ReplaceAll(s.Args, ObjectArg, string(ref[1:len(ref)-1]))
 	}
 	why, tired := limits(recent, r, s.Step, now)
 	if why != "" {
@@ -539,7 +537,7 @@ func (e *Engine) act(ctx context.Context, f *Flow, i int, r *Rule, w world, rece
 	if err := e.save(ctx, f); err != nil {
 		return err
 	}
-	o := Order{ID: s.Order, Rule: r.ID, RuleName: r.Name, Do: s.Do, Target: s.Target, Name: name, Args: s.Args, Wait: s.Wait, Key: key, Auto: auto, Needs: f.Needs,
+	o := Order{ID: s.Order, Rule: r.ID, RuleName: r.Name, Do: s.Do, Target: s.Target, Name: name, Args: s.Args, Wait: s.Wait, Auto: auto, Needs: f.Needs,
 		Reason: "Automatisation « " + r.Name + " » : " + f.Line}
 	if err := e.Actions.Do(ctx, o); err != nil {
 		e.Logf("automatisation « %s » : %s : %v", r.Name, k.Label, err)

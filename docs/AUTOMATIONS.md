@@ -77,7 +77,7 @@ Sous « Alors », ajoute jusqu'à huit étapes. Elles se font dans l'ordre, une 
 Une étape agit sur le serveur ou le service concerné quand le déclencheur en désigne un, sinon sur celui que tu choisis.
 
 **Dire à l'extension de quoi il s'agit** : dans les réglages transmis, `{"serveur": "{objet}"}` envoie la référence du serveur, du service ou de la machine concerné.
-Sans `{objet}`, le même travail demandé pour plusieurs objets à la fois n'est fait qu'une fois.
+Un travail déjà en attente avec les mêmes réglages n'est pas ajouté une deuxième fois.
 
 **« Sinon »** : avec au moins une condition, une deuxième liste d'étapes sert quand les conditions ne sont pas remplies.
 Cairn choisit la branche une seule fois par problème. Dans ce cas, le message et la procédure de « Alors » ne partent pas.

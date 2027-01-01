@@ -266,8 +266,17 @@ func TestStepStartsAWork(t *testing.T) {
 	}
 	b.post(proposalsPath, proposalsPath+"/"+id+"/approuver", url.Values{})
 	list, _ := st.Jobs(t.Context(), 10)
-	if len(list) != 1 || list[0].Extension != "org.a.x" || list[0].Args != `{"all":"`+stepServer+`"}` || !strings.HasSuffix(list[0].Subject, "/"+stepServer) || list[0].By != "keny" {
+	if len(list) != 1 || list[0].Extension != "org.a.x" || list[0].Args != `{"all":"`+stepServer+`"}` || strings.HasSuffix(list[0].Subject, "/") || list[0].By != "keny" {
 		t.Errorf("jobs %+v", list)
+	}
+	if _, body := b.get(jobsPath); !strings.Contains(body, "keny") {
+		t.Error("who approved it is not shown")
+	}
+	if err := (ruleActions{s}).Do(t.Context(), automate.Order{ID: "second", Rule: "r", Do: automate.DoJob, Target: "org.a.x/report", Args: `{"all":"other"}`, Auto: true}); err != nil {
+		t.Fatal(err)
+	}
+	if more, _ := st.Jobs(t.Context(), 10); len(more) != 2 {
+		t.Errorf("a work with other settings was taken for the first one: %+v", more)
 	}
 	if p, _ := st.ProposalByID(t.Context(), id); p.Work != list[0].ID {
 		t.Errorf("the job of the request is not known: %+v", p)
