@@ -332,7 +332,7 @@ var catalogEN = map[string]string{
 	"Serveur du panel sans service de facturation":                                     "Panel server without a billing service",
 	"Service actif sans serveur dans le panel":                                         "Active service without a server in the panel",
 	"IP du service absente des allocations du serveur lié":                             "Service IP missing from the linked server's allocations",
-	"Enregistrement DNS vers une IP de vos plages qu'aucun serveur n'utilise":          "DNS record pointing to an IP of your ranges that no server uses",
+	"Enregistrement DNS vers une IP de tes plages qu'aucun serveur n'utilise":          "DNS record pointing to an IP of your ranges that no server uses",
 	"Lien seulement probable (même propriétaire et nom), inutilisable pour une action": "Link only probable (same owner and name), not usable for an action",
 	"Le panel et la facturation relient ce service à deux serveurs différents":         "The panel and the billing tool link this service to two different servers",
 	"Node du panel hébergé sur une VM ou un conteneur Proxmox arrêté":                  "Panel node hosted on a stopped Proxmox VM or container",

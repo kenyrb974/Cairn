@@ -753,7 +753,7 @@ var ruleTextFR = map[string]string{
 	"D03": "Serveur du panel sans service de facturation",
 	"D04": "Service actif sans serveur dans le panel",
 	"D05": "IP du service absente des allocations du serveur lié",
-	"D07": "Enregistrement DNS vers une IP de vos plages qu'aucun serveur n'utilise",
+	"D07": "Enregistrement DNS vers une IP de tes plages qu'aucun serveur n'utilise",
 	"D08": "Lien seulement probable (même propriétaire et nom), inutilisable pour une action",
 	"D09": "Le panel et la facturation relient ce service à deux serveurs différents",
 	"D10": "Node du panel hébergé sur une VM ou un conteneur Proxmox arrêté",
