@@ -11,7 +11,7 @@ import (
 )
 
 // ChannelTypes can be set in the console.
-var ChannelTypes = []string{"discord", "telegram", "email", "webhook"}
+var ChannelTypes = []string{"discord", "telegram", "ntfy", "email", "webhook"}
 
 // PrepareChannel checks a form and returns the channel ready to be tested
 // or saved. An empty secret keeps the stored one.
@@ -76,6 +76,12 @@ func (m *Manager) PrepareChannel(in alert.Channel, secret string, isNew bool) (a
 		if u, _, _ := strings.Cut(secret, "?"); checkAddress(u) != nil {
 			return none, checkAddress(u)
 		}
+	case "ntfy":
+		ch, err := resolveChannel(in, secret)
+		if err != nil {
+			return none, ErrNtfy
+		}
+		return ch, nil
 	case "telegram":
 		if !printable(secret) || strings.ContainsAny(secret, "/?#") {
 			return none, ErrSecretChars
@@ -88,7 +94,7 @@ func (m *Manager) PrepareChannel(in alert.Channel, secret string, isNew bool) (a
 func resolveChannel(ch alert.Channel, secret string) (alert.Channel, error) {
 	ch.URLEnv, ch.TokenEnv, ch.PasswordEnv = "", "", ""
 	switch ch.Type {
-	case "discord", "webhook":
+	case "discord", "webhook", "ntfy":
 		ch.URLEnv = "secret"
 	case "telegram":
 		ch.TokenEnv = "secret"

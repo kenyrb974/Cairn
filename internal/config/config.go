@@ -118,7 +118,7 @@ type Config struct {
 	Store   *Store   `json:"store,omitempty"`
 	Mapping string   `json:"mapping,omitempty"` // path to mapping.json
 	// Alerts sends anomalies, failed actions and unreachable sources to
-	// Discord, Telegram, e-mail or a webhook.
+	// Discord, Telegram, ntfy, e-mail or a webhook.
 	Alerts *alert.Config `json:"alerts,omitempty"`
 	// KeyFile seals the tokens entered in the console; default: cairn.key
 	// next to this file. The CAIRN_SECRET_KEY variable replaces it.

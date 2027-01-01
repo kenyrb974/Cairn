@@ -9,7 +9,7 @@ Sans étape, elle ne touche ni aux serveurs, ni aux clients, ni à la facturatio
 
 ## Mise en route
 
-1. Règle au moins une alerte (Discord, Telegram, e-mail ou webhook) dans Réglages › Configuration › Alertes.
+1. Règle au moins une alerte (Discord, Telegram, ntfy, e-mail ou webhook) dans Réglages › Configuration › Alertes.
 2. Dans Réglages › Automatisations, choisis ce que Cairn doit guetter, puis remplis le formulaire.
 3. « Essayer sans rien envoyer » montre qui serait concerné et le message qui partirait. Rien n'est envoyé ni enregistré.
 4. « Dupliquer » reprend tous les réglages d'une automatisation, et des modèles prêts à adapter évitent de partir de zéro.

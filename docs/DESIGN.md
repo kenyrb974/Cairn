@@ -325,7 +325,7 @@ internal/drift/       règles d'écarts
 internal/action/      plan, confirmation, exécution
 internal/overdue/     suspension des impayés (simulation, plafond, disjoncteur)
 internal/tasks/       plannings, tâches planifiées, rapports
-internal/alert/       alertes Discord, Telegram, e-mail, webhook
+internal/alert/       alertes Discord, Telegram, ntfy, e-mail, webhook
 internal/totp/        codes à usage unique (double authentification)
 internal/qr/          QR code en SVG pour l'application d'authentification
 internal/secret/      chiffrement des jetons saisis dans la console
@@ -636,6 +636,9 @@ docs/                 DESIGN.md, FINANCE.md, BACKUPS.md, STATUS.md, SLA.md, PORT
 - **D172. Une demande de client prévient l'équipe, et la réponse prévient le client** (01/01/2027) : le programme de l'espace client n'a pas accès aux canaux d'alerte et ne doit pas l'avoir ; c'est donc la console qui relit chaque minute ce qui attend une réponse et prévient une fois (événement `request`). Le message nomme le service et la page à ouvrir, jamais le client : un canal peut être chez un tiers. Le client, lui, lit la réponse dans ses notifications ; l'e-mail reste à cocher, comme les autres.
 - **D173. Une automatisation compte les arrêts sans demande, et peut attendre le travail d'une extension** (01/01/2027) : les déclencheurs `machine_stops` et `server_stops` comptent les arrêts dont la cause est « sans demande » sur les mêmes 24 heures que l'alerte `stops`. Une cause inconnue ne compte pas : agir sur un doute serait pire que se taire. Le compte est su à chaque passage, donc un serveur resté éteint, sans mesure, le déclenche aussi. Un travail d'extension reçoit l'objet concerné par `{objet}`, remplacé au moment de l'ordre. Ses réglages distinguent deux travaux lancés ensemble : avant, le deuxième était confondu avec le premier, et prenait son résultat. « Attendre la fin » s'appuie sur l'opération elle-même, gardée dans la demande : annulée ou en échec, la suite s'arrête ; coupée par un arrêt de Cairn sans reprise, son résultat est « à vérifier ». Les étapes déjà enregistrées gardent leur comportement.
 - **D174. Google Drive : deux jetons, un pour lister, un pour lire** (01/01/2027) : complète D106. La lecture des systèmes garde `drive.metadata.readonly`, qui ne peut ouvrir aucun fichier. Un second jeton, `drive.readonly`, n'est demandé que pour remettre ou vérifier une sauvegarde. Écarté : un seul jeton plus large, que chaque lecture aurait porté. Le partage du dossier reste ce qui décide des fichiers lisibles, et aucune nouvelle démarche n'est à faire. Avant chaque morceau, Cairn relit la taille, l'empreinte et la date du fichier : sur Drive, un fichier remplacé garde le même identifiant.
+- **D175. Alertes par ntfy** (01/01/2027) : un canal `ntfy` envoie une notification sur le téléphone sans passer par Discord ni Telegram, par un serveur que l'hébergeur peut tenir lui-même.
+  L'adresse du sujet est le seul secret, comme pour un webhook : un jeton d'accès s'écrit dedans (`https://:tk_…@serveur/sujet`), et part dans un en-tête, jamais dans l'adresse demandée. Cela évite un deuxième secret par canal.
+  Ce que des clients peuvent ressentir (panne, adresse surveillée, incident, saturation) part en priorité haute, l'avancement d'une copie sans sonner. Écarté : une priorité réglable par événement, car l'application ntfy a déjà ses propres réglages.
 
 Notes techniques sur les adaptateurs :
 

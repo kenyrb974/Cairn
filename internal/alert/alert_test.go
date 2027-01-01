@@ -233,6 +233,70 @@ func TestHTTPChannels(t *testing.T) {
 	}
 }
 
+func TestNtfyAddress(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://ntfy.example.com/cairn":           "https://ntfy.example.com/ cairn",
+		"https://:tk_abc@ntfy.example.com/cairn/":  "https://:tk_abc@ntfy.example.com/ cairn",
+		"https://u:p@example.com:8443/ntfy/equipe": "https://u:p@example.com:8443/ntfy/ equipe",
+		"http://127.0.0.1:8080/cairn":              "http://127.0.0.1:8080/ cairn",
+		"http://ntfy.example.com/cairn":            "",
+		"https://ntfy.example.com":                 "",
+		"https://ntfy.example.com/a b":             "",
+		"https://ntfy.example.com/cairn?auth=x":    "",
+		"cairn":                                    "",
+	} {
+		server, topic, err := ntfyTopic(raw)
+		if got := server + " " + topic; (err != nil) != (want == "") || err == nil && got != want {
+			t.Errorf("%s: %q, %v", raw, got, err)
+		}
+	}
+}
+
+func TestNtfy(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = nil
+		if _, token, _ := r.BasicAuth(); token != "tk_abc" || r.URL.Path != "/" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		json.NewDecoder(r.Body).Decode(&got)
+	}))
+	defer srv.Close()
+	at := func(user string) Notifier {
+		return resolved(t, Config{Channels: []Channel{{Type: "ntfy", URLEnv: "N"}}}, map[string]string{"N": "http://" + user + srv.Listener.Addr().String() + "/cairn"})[0]
+	}
+	n := at(":tk_abc@")
+	for _, c := range []struct {
+		e              Event
+		title, message string
+		tag            string
+		priority       float64
+	}{
+		{Event{Kind: KindSource, Title: "eu1 ne répond plus", Lines: []string{"délai dépassé"}}, "Cairn : eu1 ne répond plus", "• délai dépassé", "warning", 4},
+		{Event{Kind: KindSource, Title: "eu1 répond", Resolved: true}, "Cairn", "eu1 répond", "white_check_mark", 3},
+		{Event{Kind: KindProgress, Title: "50 %", App: "Hébergeur"}, "Hébergeur", "50 %", "hourglass_flowing_sand", 2},
+		{Event{Kind: KindDue, Title: "loyer"}, "Cairn", "loyer", "warning", 3},
+	} {
+		if err := n.Send(t.Context(), c.e); err != nil {
+			t.Fatal(err)
+		}
+		if got["topic"] != "cairn" || got["title"] != c.title || got["message"] != c.message || got["priority"] != c.priority || got["tags"].([]any)[0] != c.tag {
+			t.Errorf("%q: %v", c.e.Title, got)
+		}
+	}
+	long := Event{Kind: KindDrift, Title: "x"}
+	for range 15 {
+		long.Lines = append(long.Lines, strings.Repeat("é", 300))
+	}
+	if err := n.Send(t.Context(), long); err != nil || len(got["message"].(string)) > 4096 || !strings.HasSuffix(got["message"].(string), "é…") {
+		t.Errorf("long message: %v, %d bytes", err, len(got["message"].(string)))
+	}
+	if err := at(":tk_wrong@").Send(t.Context(), long); err == nil || strings.Contains(err.Error(), "tk_wrong") {
+		t.Errorf("refused token: %v", err)
+	}
+}
+
 func TestEmail(t *testing.T) {
 	srv := mailertest.New()
 	defer srv.Close()

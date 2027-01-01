@@ -1,6 +1,6 @@
 # Alertes
 
-Cairn prévient sur Discord, Telegram, par e-mail ou sur n'importe quel webhook quand :
+Cairn prévient sur Discord, Telegram, ntfy, par e-mail ou sur n'importe quel webhook quand :
 
 | Événement | `events` | Quand |
 |---|---|---|
@@ -28,6 +28,7 @@ le jeton du bot ou le mot de passe SMTP.
   "channels": [
     {"type": "discord", "url_env": "CAIRN_DISCORD_WEBHOOK"},
     {"type": "telegram", "token_env": "CAIRN_TELEGRAM_TOKEN", "chat_id": "-1001234567890", "events": ["drift", "source"]},
+    {"type": "ntfy", "url_env": "CAIRN_NTFY_URL", "events": ["source", "check", "incident"]},
     {"type": "email", "smtp": "smtp.example.com:587", "username": "cairn@example.com", "password_env": "CAIRN_SMTP_PASSWORD",
      "from": "Cairn <cairn@example.com>", "to": ["ops@example.com"], "events": ["action"]},
     {"type": "webhook", "name": "uptime", "url_env": "CAIRN_ALERT_WEBHOOK"}
@@ -37,6 +38,7 @@ le jeton du bot ou le mot de passe SMTP.
 
 - **Discord** : Paramètres du salon › Intégrations › Webhooks, copie l'URL dans la variable. Les mentions (`@everyone`) sont toujours désactivées.
 - **Telegram** : crée un bot avec @BotFather, ajoute-le au groupe ; `chat_id` est l'identifiant du groupe ou du canal.
+- **ntfy** : une notification sur le téléphone, par l'application [ntfy](https://ntfy.sh) et un serveur à toi ou public. L'adresse finit par le nom du sujet : `https://ntfy.example.com/cairn`. Sujet protégé : mets-y son jeton d'accès en écriture, `https://:tk_…@ntfy.example.com/cairn`. Sur un serveur public, quiconque connaît le nom du sujet lit tes alertes : choisis ton serveur, ou un sujet protégé. Pannes, adresses surveillées, incidents et saturation partent en priorité haute. Une version de Cairn plus ancienne ne connaît pas ce canal : retire-le de `cairn.json` avant d'y revenir.
 - **E-mail** : port 465 en TLS direct, sinon STARTTLS obligatoire (seul un serveur SMTP sur la même machine peut s'en passer). Connexion par `PLAIN` ou `LOGIN` ; OAuth n'est pas géré.
 - **Webhook** : un `POST` JSON (`kind`, `title`, `lines`, `resolved`, `time`, `text`) vers l'adresse donnée.
 - `events` limite un canal à certains événements (tous par défaut, sauf `progress`). `repeat` rappelle un problème qui dure (6 h par défaut, `"0"` pour ne jamais rappeler).
