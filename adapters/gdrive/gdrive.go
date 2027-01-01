@@ -1,6 +1,7 @@
 // Package gdrive lists backup files in a Google Drive folder with a
-// service account. Read-only: scope drive.metadata.readonly, only
-// files.list is called; file contents are never downloaded.
+// service account. Read-only: listing uses the scope
+// drive.metadata.readonly, which cannot open a file. A file is opened only
+// to put it back on a server or to check it, with drive.readonly.
 //
 // Setup: create a service account in Google Cloud, enable the Drive API,
 // create a JSON key, then share the backup folder with the service
@@ -24,6 +25,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,8 +36,13 @@ import (
 	"github.com/kenyrb974/cairn/internal/httpx"
 )
 
-// Scope is the least privilege that still lists files.
-const Scope = "https://www.googleapis.com/auth/drive.metadata.readonly"
+// Scope is the least privilege that still lists files, ReadScope the least
+// one that opens them. What the account may read is decided by the sharing
+// of the folder.
+const (
+	Scope     = "https://www.googleapis.com/auth/drive.metadata.readonly"
+	ReadScope = "https://www.googleapis.com/auth/drive.readonly"
+)
 
 // TokenURL is Google's OAuth token endpoint. The key file's token_uri is
 // ignored on purpose: a signed assertion is only ever sent here.
@@ -70,8 +78,12 @@ type Adapter struct {
 	http     *httpx.Client
 	now      func() time.Time
 
-	mu      sync.Mutex
-	token   string
+	mu     sync.Mutex
+	tokens map[string]token // by scope
+}
+
+type token struct {
+	value   string
 	expires time.Time
 }
 
@@ -109,7 +121,7 @@ func New(o Options) (*Adapter, error) {
 	}
 	return &Adapter{
 		o: o, base: base, tokenURL: TokenURL, email: k.ClientEmail, keyID: k.PrivateKeyID, key: rk,
-		http: httpx.New(map[string]string{"Accept": "application/json"}), now: time.Now,
+		http: httpx.New(map[string]string{"Accept": "application/json"}), now: time.Now, tokens: map[string]token{},
 	}, nil
 }
 
@@ -209,7 +221,7 @@ func (a *Adapter) list(ctx context.Context, folder string) ([]file, error) {
 			NextPageToken string `json:"nextPageToken"`
 			Files         []file `json:"files"`
 		}
-		err := a.http.GetWith(ctx, a.base+"/drive/v3/files?"+q.Encode(), "gdrive files.list "+folder, a.authorize, func(r io.Reader) error {
+		err := a.http.GetWith(ctx, a.base+"/drive/v3/files?"+q.Encode(), "gdrive files.list "+folder, a.authorize(Scope), func(r io.Reader) error {
 			return json.NewDecoder(r).Decode(&resp)
 		})
 		if err != nil {
@@ -226,25 +238,123 @@ func (a *Adapter) list(ctx context.Context, folder string) ([]file, error) {
 	}
 }
 
-func (a *Adapter) authorize(req *http.Request) error {
-	tok, err := a.accessToken(req.Context())
+// Why a file that is listed cannot be read.
+var (
+	ErrNoRead = errors.New("Google Drive ne laisse pas le compte de service lire ce fichier : partage le dossier avec lui en lecture, et autorise le téléchargement")
+	ErrQuota  = errors.New("Google Drive limite les téléchargements pour l'instant : réessaie plus tard")
+	ErrAbuse  = errors.New("Google Drive juge ce fichier dangereux et ne le donne qu'à son propriétaire")
+)
+
+// fileID is checked because it becomes a part of an address.
+var fileID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,200}$`)
+
+// OpenBackup reads a file, or a part of it.
+func (a *Adapter) OpenBackup(ctx context.Context, id string, from, to int64) (core.BackupPart, error) {
+	var none core.BackupPart
+	if !fileID.MatchString(id) {
+		return none, errors.New("not a file of this source")
+	}
+	var f struct {
+		file
+		MD5          string `json:"md5Checksum"`
+		Capabilities struct {
+			CanDownload *bool `json:"canDownload"`
+		} `json:"capabilities"`
+	}
+	at := a.base + "/drive/v3/files/" + id + "?supportsAllDrives=true"
+	err := a.http.GetWith(ctx, at+"&fields=id,size,modifiedTime,md5Checksum,trashed,capabilities/canDownload", "gdrive files.get "+id, a.authorize(ReadScope), func(r io.Reader) error {
+		return json.NewDecoder(r).Decode(&f)
+	})
 	if err != nil {
+		return none, refusal(err)
+	}
+	size, err := strconv.ParseInt(f.Size, 10, 64)
+	switch {
+	case f.Trashed:
+		return none, core.ErrBackupGone
+	case f.Capabilities.CanDownload != nil && !*f.Capabilities.CanDownload:
+		return none, ErrNoRead
+	case err != nil:
+		return none, errors.New("gdrive: a file without a size")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, at+"&alt=media", nil)
+	if err != nil {
+		return none, err
+	}
+	req.Header.Set("Accept-Encoding", "identity") // as it is
+	if to > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", from, to-1))
+	} else if from > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", from))
+	}
+	if err := a.authorize(ReadScope)(req); err != nil {
+		return none, err
+	}
+	// Without the time limit of the other calls: a backup may weigh a lot.
+	client := *a.http.HTTP
+	client.Timeout = 0
+	resp, err := client.Do(req)
+	if err != nil {
+		return none, err
+	}
+	switch {
+	case resp.StatusCode == http.StatusPartialContent && req.Header.Get("Range") != "":
+		got, total, _ := strings.Cut(resp.Header.Get("Content-Range"), "/")
+		if !strings.HasPrefix(got, fmt.Sprintf("bytes %d-", from)) || total != f.Size {
+			resp.Body.Close()
+			return none, errors.New("gdrive: not the bytes asked")
+		}
+	case resp.StatusCode != http.StatusOK || req.Header.Get("Range") != "":
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 2000))
+		resp.Body.Close()
+		return none, refusal(&httpx.StatusError{Code: resp.StatusCode, URL: "gdrive files.get " + id, Body: string(body)})
+	}
+	return core.BackupPart{Body: resp.Body, Size: size, Mark: fmt.Sprintf("%d %s %s", size, f.MD5, f.ModifiedTime.UTC().Format(time.RFC3339Nano))}, nil
+}
+
+// refusal tells apart the refusals of Google, which are mostly "403".
+func refusal(err error) error {
+	var se *httpx.StatusError
+	if !errors.As(err, &se) {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+tok)
-	return nil
+	has := func(reasons ...string) bool {
+		return slices.ContainsFunc(reasons, func(r string) bool { return strings.Contains(se.Body, r) })
+	}
+	switch {
+	case se.Code == http.StatusNotFound:
+		return core.ErrBackupGone
+	case se.Code == http.StatusTooManyRequests, se.Code == http.StatusForbidden && has("ateLimitExceeded", "QuotaExceeded"):
+		return ErrQuota
+	case se.Code == http.StatusForbidden && has("cannotDownloadAbusiveFile"):
+		return ErrAbuse
+	case se.Code == http.StatusForbidden:
+		return ErrNoRead
+	}
+	return err
+}
+
+func (a *Adapter) authorize(scope string) func(*http.Request) error {
+	return func(req *http.Request) error {
+		tok, err := a.accessToken(req.Context(), scope)
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Authorization", "Bearer "+tok)
+		return nil
+	}
 }
 
 // accessToken exchanges a signed JWT for a one-hour token, kept until
 // five minutes before it expires.
-func (a *Adapter) accessToken(ctx context.Context) (string, error) {
+func (a *Adapter) accessToken(ctx context.Context, scope string) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.now()
-	if a.token != "" && now.Before(a.expires.Add(-5*time.Minute)) {
-		return a.token, nil
+	if t, ok := a.tokens[scope]; ok && now.Before(t.expires.Add(-5*time.Minute)) {
+		return t.value, nil
 	}
-	assertion, err := a.assertion(now)
+	assertion, err := a.assertion(now, scope)
 	if err != nil {
 		return "", err
 	}
@@ -264,20 +374,19 @@ func (a *Adapter) accessToken(ctx context.Context) (string, error) {
 	if resp.AccessToken == "" {
 		return "", errors.New("google token: empty access_token")
 	}
-	a.token = resp.AccessToken
-	a.expires = now.Add(time.Duration(resp.ExpiresIn) * time.Second)
-	return a.token, nil
+	a.tokens[scope] = token{resp.AccessToken, now.Add(time.Duration(resp.ExpiresIn) * time.Second)}
+	return resp.AccessToken, nil
 }
 
 // assertion builds the RS256 JWT of the service account flow.
-func (a *Adapter) assertion(now time.Time) (string, error) {
+func (a *Adapter) assertion(now time.Time, scope string) (string, error) {
 	header := map[string]string{"alg": "RS256", "typ": "JWT"}
 	if a.keyID != "" {
 		header["kid"] = a.keyID
 	}
 	claims := map[string]any{
 		"iss":   a.email,
-		"scope": Scope,
+		"scope": scope,
 		"aud":   TokenURL,
 		"iat":   now.Unix(),
 		"exp":   now.Add(time.Hour).Unix(),

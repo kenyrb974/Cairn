@@ -405,7 +405,9 @@ func (s *Server) importStart(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		t.FromName = name
+		if t.FromName = name; b != nil { // the identifier may say nothing, as on Google Drive
+			t.FromName = "Sauvegarde · " + b.Name
+		}
 		from, err := src.State(ctx)
 		if err != nil {
 			return err

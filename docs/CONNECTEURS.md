@@ -24,7 +24,7 @@ Tous lisent ; seules les colonnes « Agit » et « Mesure » changent.
 | OVHcloud (`ovh`) | domaines | change une adresse, sur confirmation | — | Simulé | API 1.0 |
 | PowerDNS (`powerdns`) | domaines | change une adresse, sur confirmation | — | Essayé | 4.9 ; 4.2 au moins |
 | S3 et compatibles (`s3`) | sauvegardes | rend une sauvegarde à un serveur | — | Essayé | Garage |
-| Google Drive (`gdrive`) | sauvegardes | — | — | Simulé | |
+| Google Drive (`gdrive`) | sauvegardes | rend une sauvegarde à un serveur | — | Simulé | |
 | Dossier (`dir`) | sauvegardes | rend une sauvegarde à un serveur | — | Essayé | |
 | Prometheus (`prometheus`) | — | — | oui | Essayé | |
 | iLO, iDRAC (`redfish`) | état du matériel | — | températures, consommation | Essayé avec le serveur de référence du DMTF et le relevé d'un iLO 5 seulement | |

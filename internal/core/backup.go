@@ -60,7 +60,7 @@ type BackupPart struct {
 // Stored reports whether the files of a server can be put back from it,
 // though its panel does not know it: a whole archive that Cairn can read.
 func (b Backup) Stored() bool {
-	if b.Ref.System != "s3" && b.Ref.System != "dir" || b.Status != BackupOK || b.Failed() || b.Encrypted {
+	if b.Ref.System != "s3" && b.Ref.System != "gdrive" && b.Ref.System != "dir" || b.Status != BackupOK || b.Failed() || b.Encrypted {
 		return false
 	}
 	name := strings.ToLower(b.Name)
