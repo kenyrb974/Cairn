@@ -230,3 +230,20 @@ func TestNodeResources(t *testing.T) {
 		t.Errorf("node without a declared memory: %+v", r)
 	}
 }
+
+// Only what concerns an installation is kept from the status of a server.
+func TestInstallation(t *testing.T) {
+	a := newTestAdapter(t, "pterodactyl", "https://panel.example.com")
+	for status, want := range map[string]string{
+		`null`: "", `"installing"`: "installing", `"install_failed"`: "install_failed",
+		`"reinstall_failed"`: "install_failed", `"suspended"`: "", `"restoring_backup"`: "",
+	} {
+		var s server
+		if err := json.Unmarshal([]byte(`{"id":1,"status":`+status+`}`), &s); err != nil {
+			t.Fatal(err)
+		}
+		if got := a.toServer(s).Installation; got != want {
+			t.Errorf("%s: %q, want %q", status, got, want)
+		}
+	}
+}
