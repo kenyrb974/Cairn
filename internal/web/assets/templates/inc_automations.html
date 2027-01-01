@@ -22,7 +22,7 @@
 {{define "stepWords"}}{{/* one step, read only */}}
 <span>{{.N}}. {{template "stepWhat" .}}</span>{{if .Acts}}<span class="sub">{{if .Auto}}Sans demander{{else}}Avec l'accord d'une personne{{end}}</span>{{end}}{{if .Gone}}<span class="badge badge-warn">Introuvable : la suite s'arrêterait ici</span>{{else if .Check}}<span class="sub">{{if .Bad}}<span class="badge badge-warn">À vérifier</span> {{end}}<span>{{.Check}}</span></span>{{end}}
 {{end}}
-{{define "stepWhat"}}{{if eq .Do "wait"}}<span>Attendre</span> {{num .Minutes}} min{{else if eq .Do "message"}}<span>Écrire</span> « {{print .Text}} »{{else}}<span>{{.Label}}</span>{{if .Acts}} <strong>{{if .Name}}{{print .Name}}{{else}}<span>concerné</span>{{end}}</strong>{{end}}{{end}}{{end}}
+{{define "stepWhat"}}{{if eq .Do "wait"}}<span>Attendre</span> {{num .Minutes}} min{{else if eq .Do "message"}}<span>Écrire</span> « {{print .Text}} »{{else}}<span>{{.Label}}</span>{{if .Acts}} <strong>{{if .Name}}{{print .Name}}{{else}}<span>concerné</span>{{end}}</strong>{{if .Wait}} <span>jusqu'à sa fin</span>{{end}}{{end}}{{end}}{{end}}
 {{define "stepBranch"}}{{/* one list of steps in the form: . is a branchForm */}}
 {{$b := .}}
 <input type="hidden" name="{{.Name}}_count" value="{{len .Steps}}">
@@ -37,7 +37,9 @@
   {{if eq .Do "check"}}<p class="muted small">Cairn attend une nouvelle mesure. Si tout est redevenu normal, la suite s'arrête là.</p>{{end}}
   {{if .Acts}}
   <label class="field"><span class="field-label">Sur quoi</span><select name="{{.Prefix}}target"{{if not .Own}} required{{end}}>{{if .Own}}<option value="">{{.Own}}</option>{{else}}<option value="" disabled{{if not .Target}} selected{{end}}>Choisir</option>{{end}}{{range .Targets}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{print .Label}}</option>{{end}}</select></label>
-  {{if eq .Do "job.run"}}<label class="field"><span class="field-label">Réglages transmis à l'extension, en JSON (facultatif)</span><input name="{{.Prefix}}args" value="{{print .Args}}" maxlength="2000"></label>{{end}}
+  {{if eq .Do "job.run"}}<label class="field"><span class="field-label">Réglages transmis à l'extension, en JSON (facultatif)</span><input name="{{.Prefix}}args" value="{{print .Args}}" maxlength="2000"></label>
+  <p class="muted small">Écris <code>"{objet}"</code> à la place du serveur, du service ou de la machine concerné : Cairn met sa référence.</p>
+  <label class="check"><input type="checkbox" name="{{.Prefix}}wait" value="1"{{if .Wait}} checked{{end}}><span>Attendre la fin du travail avant de continuer<span class="sub">S'il échoue, la suite s'arrête.</span></span></label>{{end}}
   {{if .MayAuto}}<label class="check"><input type="checkbox" name="{{.Prefix}}auto" value="1"{{if .Auto}} checked{{end}}><span>Sans demander l'accord d'une personne<span class="sub">Seul un administrateur peut l'activer, après un essai.</span></span></label>
   {{else}}<p class="muted small">Demande toujours l'accord d'une personne.</p>{{end}}
   {{end}}

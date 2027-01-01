@@ -23,6 +23,7 @@ Sans étape, elle ne touche ni aux serveurs, ni aux clients, ni à la facturatio
 |---|---|
 | Mémoire, processeur, disque ou température d'une machine ; machine qui ne donne plus de mesures | mesures prises toutes les 5 minutes ([PERFORMANCES.md](PERFORMANCES.md)) |
 | Mémoire ou processeur d'un serveur de jeu | mesures du panel, toutes les 5 minutes |
+| Serveur de client ou machine qui s'arrête souvent sans demande | [arrêts et redémarrages](PERFORMANCES.md#arrêts-et-redémarrages) des dernières 24 heures |
 | Machine arrêtée, machine virtuelle arrêtée | dernière lecture de l'hyperviseur |
 | Mémoire ou disque vendus proches de la limite, peu de ports libres | dernière lecture du panel |
 | Système qui ne répond plus, tunnel coupé | dernière lecture |
@@ -71,9 +72,12 @@ Sous « Alors », ajoute jusqu'à huit étapes. Elles se font dans l'ordre, une 
 | Redémarrer le serveur | comme le bouton de la console, état relu ensuite |
 | Sauvegarder le serveur | demande une sauvegarde de plus au panel et attend sa fin, 12 heures au plus. N'en supprime aucune : sans place, l'étape échoue |
 | Suspendre, réactiver le service | toujours avec l'accord d'une personne |
-| Lancer un travail d'une extension | l'étape est finie quand le travail est lancé, sans attendre son résultat |
+| Lancer un travail d'une extension | attend la fin du travail et s'arrête s'il échoue. Sans la case « Attendre la fin », l'étape est finie dès qu'il est lancé |
 
 Une étape agit sur le serveur ou le service concerné quand le déclencheur en désigne un, sinon sur celui que tu choisis.
+
+**Dire à l'extension de quoi il s'agit** : dans les réglages transmis, `{"serveur": "{objet}"}` envoie la référence du serveur, du service ou de la machine concerné.
+Sans `{objet}`, le même travail demandé pour plusieurs objets à la fois n'est fait qu'une fois.
 
 **« Sinon »** : avec au moins une condition, une deuxième liste d'étapes sert quand les conditions ne sont pas remplies.
 Cairn choisit la branche une seule fois par problème. Dans ce cas, le message et la procédure de « Alors » ne partent pas.
@@ -117,5 +121,6 @@ s'il n'y a pas accès. On ne peut confier à Cairn qu'une action que son propre 
 - Les messages sont en français, même si la console est en anglais.
 - Cairn prévient déjà tout seul de certains problèmes (voir [ALERTES.md](ALERTES.md)) : une automatisation sur le même sujet s'y ajoute.
 - Pas d'étape pour publier une annonce ou transférer un serveur.
-- Essayé sur un vrai Pelican jetable : redémarrage sans accord suivi d'un message, serveur bloqué (résultat « à vérifier », suite arrêtée) et pause entre deux actions. Essayé aussi sur un vrai Paymenter relié à ce Pelican : suspension, puis réactivation après une attente, demandées par une suite et approuvées par une personne. Sauvegarde d'un serveur, approuvée ou permise d'avance, puis redémarrage : essayés aussi, avec un serveur sans place et Cairn coupé en pleine sauvegarde. Travail d'extension : tests automatiques seulement.
+- Essayé sur un vrai Pelican jetable : redémarrage sans accord suivi d'un message, serveur bloqué (résultat « à vérifier », suite arrêtée) et pause entre deux actions. Essayé aussi sur un vrai Paymenter relié à ce Pelican : suspension, puis réactivation après une attente, demandées par une suite et approuvées par une personne. Sauvegarde d'un serveur, approuvée ou permise d'avance, puis redémarrage : essayés aussi, avec un serveur sans place et Cairn coupé en pleine sauvegarde. Serveur coupé trois fois sans demande : sauvegarde sans accord, puis message. Travail d'extension, attente comprise : tests automatiques seulement.
+- Un arrêt compte quand sa cause est connue, quelques minutes après. Un système qui ne donne pas la cause n'en fait compter aucun.
 - Une version de Cairn plus ancienne ignore les étapes : elle n'envoie que les messages.

@@ -107,6 +107,12 @@ func (t Trigger) Threshold() bool { return t.What != "" }
 // anyMetric: the trigger only needs that machines are measured.
 const anyMetric = "*"
 
+// stopped tells that a metric is a count of stops, not a reading.
+func stopped(metric string) bool { return metric == "machine_stops" || metric == "server_stops" }
+
+// Counts reports whether the value is a number of times, not a measure.
+func (t Trigger) Counts() bool { return stopped(t.Metric) }
+
 const (
 	groupMachine = "Machines"
 	groupRoom    = "Place vendue"
@@ -126,12 +132,14 @@ var Triggers = []Trigger{
 	{ID: "node_down", Group: groupMachine, Label: "Une machine est arrêtée", Desc: "Ton hyperviseur la déclare hors ligne.", Perm: store.PermInfra, Minutes: 0},
 	{ID: "vm_stopped", Group: groupMachine, Label: "Une machine virtuelle est arrêtée", Desc: "Une VM ou un conteneur ne tourne plus.", Perm: store.PermInfra, Minutes: 0},
 
+	{ID: "machine_stops", Group: groupMachine, Label: "Une machine s'arrête souvent sans demande", Desc: "Arrêts et redémarrages des dernières 24 heures que personne n'a demandés ni planifiés.", Perm: store.PermInfra, Metric: "machine_stops", What: "arrêtée sans demande", Unit: "fois en 24 h", Default: 3, Max: 100},
 	{ID: "sold_memory", Group: groupRoom, Label: "La mémoire vendue approche de la limite", Desc: "Ce que tu as promis à tes clients, comparé à la limite de la machine dans le panel.", Perm: store.PermInfra, What: "mémoire vendue", Unit: "%", Default: 90, Max: 1000},
 	{ID: "sold_disk", Group: groupRoom, Label: "Le disque vendu approche de la limite", Desc: "Ce que tu as promis à tes clients, comparé à la limite de la machine dans le panel.", Perm: store.PermInfra, What: "disque vendu", Unit: "%", Default: 90, Max: 1000},
 	{ID: "ports_used", Group: groupRoom, Label: "Il reste peu de ports libres", Desc: "Les ports déjà attribués sur une machine du panel.", Perm: store.PermInfra, What: "ports attribués", Unit: "%", Default: 90, Max: 100},
 
 	{ID: "server_memory", Group: groupClients, Label: "Un serveur de client utilise trop de mémoire", Desc: "Comparé à ce que le client a acheté. Un client qui utilise tout n'est pas une panne : choisis un serveur, ou une longue durée.", Perm: store.PermInfra, Metric: "server_memory_percent", What: "mémoire", Unit: "%", Default: 95, Max: 100, Minutes: 30},
 	{ID: "server_cpu", Group: groupClients, Label: "Un serveur de client utilise trop de processeur", Desc: "Comparé à ce que le client a acheté.", Perm: store.PermInfra, Metric: "server_cpu_percent", What: "processeur", Unit: "%", Default: 95, Max: 100, Minutes: 30},
+	{ID: "server_stops", Group: groupClients, Label: "Un serveur de client s'arrête souvent sans demande", Desc: "Arrêts et redémarrages des dernières 24 heures que personne n'a demandés ni planifiés. Demande la clé client du panel.", Perm: store.PermInfra, Metric: "server_stops", What: "arrêté sans demande", Unit: "fois en 24 h", Default: 3, Max: 100},
 	{ID: protocol.EventBackupFailed, Group: groupClients, Label: "Une sauvegarde échoue", Desc: "Dans un des systèmes de sauvegarde que Cairn lit.", Perm: store.PermInfra, Event: true},
 	{ID: protocol.EventServerCreated, Group: groupClients, Label: "Un serveur est créé", Desc: "Un nouveau serveur apparaît dans un panel.", Perm: store.PermInfra, Event: true},
 	{ID: protocol.EventServerDeleted, Group: groupClients, Label: "Un serveur est supprimé", Desc: "Un serveur disparaît d'un panel.", Perm: store.PermInfra, Event: true},

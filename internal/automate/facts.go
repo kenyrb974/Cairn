@@ -52,12 +52,15 @@ func facts(r *Rule, t Trigger, inv *core.Inventory, samples []Sample, now time.T
 	compare := func(f fact, v float64) {
 		f.on = v >= r.Threshold
 		f.value = fmt.Sprintf("%s %s %s (seuil %s %s)", t.What, number(v), t.Unit, number(r.Threshold), t.Unit)
+		if t.Counts() {
+			f.value = fmt.Sprintf("%s %s %s (seuil %s)", t.What, number(v), t.Unit, number(r.Threshold))
+		}
 		add(f)
 	}
 	if t.Metric == anyMetric {
 		last := map[string]Sample{}
 		for _, s := range samples {
-			if s.Storage || s.Server || removed(inv, s) {
+			if s.Storage || s.Server || stopped(s.Metric) || removed(inv, s) {
 				continue
 			}
 			if was, ok := last[s.Ref]; !ok || s.At.After(was.At) {

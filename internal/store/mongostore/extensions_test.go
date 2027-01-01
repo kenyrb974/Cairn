@@ -143,6 +143,12 @@ func extensionContract(t *testing.T, s extensionStore) {
 	if p, err := s.ProposalByID(ctx, "p1"); err != nil || p.State != store.ProposalDone || p.Backup != "b-1" || p.Problem != "full" || p.DecidedBy != "keny" {
 		t.Errorf("noted: %+v, %v", p, err)
 	}
+	if err := s.NoteProposalWork(ctx, "p1", "job-1"); err != nil {
+		t.Error(err)
+	}
+	if p, err := s.ProposalByID(ctx, "p1"); err != nil || p.Work != "job-1" || p.Backup != "b-1" {
+		t.Errorf("its job: %+v, %v", p, err)
+	}
 	if err := s.NoteProposal(ctx, "p9", "b", ""); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("note on an absent one: %v", err)
 	}

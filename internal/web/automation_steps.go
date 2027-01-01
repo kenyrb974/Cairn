@@ -50,8 +50,12 @@ func (a ruleActions) Do(ctx context.Context, o automate.Order) error {
 	s := a.s
 	st, _ := s.proposalStore()
 	now := s.Now().UTC().Truncate(time.Millisecond)
-	p := store.Proposal{ID: o.ID, Rule: o.Rule, RuleName: o.RuleName, Needs: o.Needs, Action: o.Do, Target: o.Target, Reason: truncate(o.Reason, 500), Title: o.Name, Args: o.Args,
+	p := store.Proposal{ID: o.ID, Rule: o.Rule, RuleName: o.RuleName, Needs: o.Needs, Action: o.Do, Target: o.Target, Reason: truncate(o.Reason, 500), Title: o.Name, Args: o.Args, Wait: o.Wait,
 		State: store.ProposalOpen, CreatedAt: now, ExpiresAt: now.Add(ruleAskLife), Auto: o.Auto}
+	if p.Key = o.Key; len(p.Key) > 100 { // more than a job takes
+		sum := sha256.Sum256([]byte(o.Key))
+		p.Key = hex.EncodeToString(sum[:])
+	}
 	detail := o.Do + " : " + truncate(o.Reason, 200)
 	if o.Auto {
 		p.State, detail = store.ProposalRunning, "sans approbation, "+detail
@@ -131,6 +135,8 @@ func (a ruleActions) Outcome(ctx context.Context, id string) (string, error) {
 		return automate.StepAsked, nil
 	case state == store.ProposalRunning:
 		return automate.StepRunning, nil
+	case state == store.ProposalDone && p.Wait:
+		return a.workOutcome(ctx, p.Work)
 	case state == store.ProposalDone:
 		return automate.StepDone, nil
 	case state == store.ProposalFailed && p.State == store.ProposalFailed:
@@ -139,6 +145,24 @@ func (a ruleActions) Outcome(ctx context.Context, id string) (string, error) {
 		return automate.StepRefused, nil
 	}
 	return automate.StepUnknown, nil // cut while it ran
+}
+
+// workOutcome is the end of a job of an extension, for a step that waits.
+func (a ruleActions) workOutcome(ctx context.Context, id string) (string, error) {
+	j, err := a.s.Jobs.Store.JobByID(ctx, id)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return automate.StepUnknown, nil
+	case err != nil:
+		return "", err
+	case j.Open():
+		return automate.StepRunning, nil
+	case j.State == store.JobDone:
+		return automate.StepDone, nil
+	case j.State == store.JobInterrupted:
+		return automate.StepUnknown, nil
+	}
+	return automate.StepFailed, nil
 }
 
 // cut reports an act whose operation ended without saying how: Cairn stopped,
@@ -429,14 +453,14 @@ func postedSteps(r *http.Request, name string) (steps []automate.Step, changed b
 			return strings.TrimSpace(r.PostFormValue(name + "_" + strconv.Itoa(i) + "_" + k))
 		}
 		minutes, _ := strconv.Atoi(v("minutes")) // zero is refused later
-		steps = append(steps, automate.Step{Do: v("do"), Target: v("target"), Minutes: minutes, Text: v("text"), Args: v("args"), Auto: v("auto") != ""})
+		steps = append(steps, automate.Step{Do: v("do"), Target: v("target"), Minutes: minutes, Text: v("text"), Args: v("args"), Wait: v("wait") != "", Auto: v("auto") != ""})
 	}
 	act, n, _ := strings.Cut(r.PostFormValue("steps"), " ")
 	i, err := strconv.Atoi(n)
 	switch {
 	case act == name+"_add":
 		if k, ok := automate.StepKindByID(r.PostFormValue(name + "_new")); ok && len(steps) < automate.MaxSteps {
-			steps = append(steps, automate.Step{Do: k.ID, Minutes: map[bool]int{true: 10}[k.ID == automate.DoWait]})
+			steps = append(steps, automate.Step{Do: k.ID, Wait: k.ID == automate.DoJob, Minutes: map[bool]int{true: 10}[k.ID == automate.DoWait]})
 		}
 	case err != nil || i < 0 || i >= len(steps):
 		return steps, false
