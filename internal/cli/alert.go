@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/internal/alert"
+	"github.com/kenyrb974/cairn/internal/web"
 )
 
 func init() {
@@ -31,7 +32,7 @@ func (s *session) monitor(logf func(string, ...any)) *alert.Monitor {
 	if c == nil || len(c.Channels) == 0 {
 		return nil
 	}
-	return &alert.Monitor{Notifiers: c.Notifiers(), Repeat: c.RepeatEvery, Now: time.Now, Logf: logf, App: s.brand.Name}
+	return &alert.Monitor{Notifiers: c.Notifiers(), Repeat: c.RepeatEvery, Now: time.Now, Logf: logf, App: s.brand.Name, Line: web.FindingLine}
 }
 
 func stderrLog(env Env) func(string, ...any) {

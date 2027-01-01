@@ -15,6 +15,7 @@ Sur `main`, depuis la v0.2.0-beta.2.
 
 **Corrigé**
 - Transfert depuis une archive : un `.zip` abîmé est refusé avec un message, et les fichiers à laisser de côté ne peuvent plus tout écarter (`**`).
+- Alertes d'anomalie graves : la ligne est en français et donne le nom du service, du serveur ou de la machine, au lieu d'une phrase technique en anglais.
 - Écart D09 : son titre se lit sans connaître les champs `external_id` et `server_id`.
 
 ## v0.2.0-beta.2, 01/01/2027

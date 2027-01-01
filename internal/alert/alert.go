@@ -119,6 +119,8 @@ type Monitor struct {
 	Logf   func(format string, args ...any)
 	// App names the sender in the messages (nil: Cairn).
 	App func() string
+	// Line says an anomaly to a person (nil: its code and its message).
+	Line func(*core.Inventory, drift.Finding) string
 	// Memory keeps what was reported across restarts (nil: forgotten).
 	Memory Memory
 
@@ -214,7 +216,11 @@ func (m *Monitor) Inventory(ctx context.Context, inv *core.Inventory) {
 				key += ":" + r.String()
 			}
 		}
-		current[key] = &problem{kind: KindDrift, code: f.Code, text: f.Code + " " + f.Message}
+		text := f.Code + " " + f.Message
+		if m.Line != nil {
+			text = m.Line(inv, f)
+		}
+		current[key] = &problem{kind: KindDrift, code: f.Code, text: text}
 	}
 	m.report(ctx, current, []Kind{KindSource, KindDrift}, func(_ string, p *problem) (ended, tell bool) {
 		if p.code == "D16" && slices.ContainsFunc(analysis.NotEvaluated, func(s drift.Skipped) bool { return s.Code == p.code }) {
