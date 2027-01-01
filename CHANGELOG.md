@@ -11,6 +11,10 @@ Sur `main`, depuis la v0.2.0-beta.2.
 - Historique des actions : chaque ligne se lit en mots, avec le nom de l'automatisation, de l'extension, du client, du service ou du serveur. Nouveau filtre « Qui », aussi dans l'API (`actor`).
 - Google Drive : une sauvegarde se remet sur un serveur et se vérifie, comme celles de S3 (D174). Rien à changer si le dossier est déjà partagé en lecture.
 
+**Corrigé**
+- Transfert depuis une archive : un `.zip` abîmé est refusé avec un message, et les fichiers à laisser de côté ne peuvent plus tout écarter (`**`).
+- Écart D09 : son titre se lit sans connaître les champs `external_id` et `server_id`.
+
 ## v0.2.0-beta.2, 01/01/2027
 
 Deuxième version bêta : elle corrige la première et la complète. [Notes complètes](docs/versions/v0.2.0-beta.2.md).

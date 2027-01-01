@@ -31,7 +31,7 @@ func ParseSkip(text string) (Skip, error) {
 		}
 		rooted := strings.HasPrefix(p, "/")
 		p = strings.Trim(path.Clean("/"+p), "/")
-		if p == "" || p == "*" {
+		if p == "" || matchesAll(p) {
 			return nil, errors.New("cette liste laisserait tout de côté")
 		}
 		if _, err := path.Match(p, ""); err != nil || len(p) > 500 {
@@ -45,6 +45,17 @@ func ParseSkip(text string) (Skip, error) {
 		}
 	}
 	return out, nil
+}
+
+// matchesAll tells a pattern such as "*", "**" or "?*": names with nothing in
+// common all match.
+func matchesAll(pattern string) bool {
+	for _, name := range []string{"0", "world", "Plugins", ".x", "é-_ é"} {
+		if ok, _ := path.Match(pattern, name); !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // Has says whether a file or a folder is left aside.

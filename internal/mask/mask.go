@@ -105,7 +105,8 @@ func (m *Mask) mark(kind, value string) string {
 	}
 	m.next[kind]++
 	p := fmt.Sprintf("[%s-%d]", kind, m.next[kind])
-	m.marks[key], m.back[p] = p, value
+	// A value may hold a mark written earlier: "/home/alice-[ip-1]".
+	m.marks[key], m.back[p] = p, m.Restore(value)
 	return p
 }
 
