@@ -1,6 +1,7 @@
 package web
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/kenyrb974/cairn/internal/core"
@@ -30,6 +31,24 @@ func TestFindingLine(t *testing.T) {
 	for _, r := range drift.Rules { // no rule is left in English
 		if RuleText(r.Code) == "" {
 			t.Errorf("%s has no French text", r.Code)
+		}
+	}
+}
+
+func TestAlertWords(t *testing.T) {
+	s, _ := demoServer(t)
+	for _, c := range [][5]string{
+		{"keny", "suspend", "clientxcms:main:102", "keny", "Suspendre un service"},
+		{"client:abc", "restart", "x:y:z", "un client", "Redémarrer un serveur"},
+		{"api:grafana/12", "finance.sync", "cairn", "Jeton d'API grafana", ""},
+		{"cairn", "task.inventory", "tasks", "Cairn", ""},
+	} {
+		by, what, on := s.AlertWords(t.Context(), c[0], c[1], c[2])
+		if by != c[3] || c[4] != "" && what != c[4] || what == c[1] {
+			t.Errorf("%v: %q, %q, %q", c, by, what, on)
+		}
+		if want := map[string]string{"clientxcms:main:102": " » n° 102", "x:y:z": "x:y:z"}[c[2]]; !strings.HasSuffix(on, want) || want == "" && on != "" {
+			t.Errorf("%v: on %q", c, on)
 		}
 	}
 }

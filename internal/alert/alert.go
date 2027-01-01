@@ -121,6 +121,9 @@ type Monitor struct {
 	App func() string
 	// Line says an anomaly to a person (nil: its code and its message).
 	Line func(*core.Inventory, drift.Finding) string
+	// Words says an action in words: who, what, and on what ("" for nothing
+	// in particular). Nil: the codes of the audit log.
+	Words func(ctx context.Context, actor, action, target string) (by, what, on string)
 	// Memory keeps what was reported across restarts (nil: forgotten).
 	Memory Memory
 
@@ -469,14 +472,22 @@ func (m *Monitor) ActionFailed(ctx context.Context, actor, action, target, detai
 	if !m.Enabled() {
 		return
 	}
-	lines := []string{"Action : " + action, "Cible : " + target}
+	if m.Words != nil {
+		actor, action, target = m.Words(ctx, actor, action, target)
+	}
+	title := "action échouée : " + action
+	lines := []string{"Action : " + action}
+	if target != "" {
+		title += " " + target
+		lines = append(lines, "Cible : "+target)
+	}
 	if actor != "" {
 		lines = append(lines, "Par : "+actor)
 	}
 	if detail != "" {
 		lines = append(lines, detail)
 	}
-	m.send(ctx, Event{Kind: KindAction, Title: "action échouée : " + action + " " + target, Lines: lines, Time: m.now()})
+	m.send(ctx, Event{Kind: KindAction, Title: title, Lines: lines, Time: m.now()})
 }
 
 // Takeover: the background work moved to another machine. When nobody

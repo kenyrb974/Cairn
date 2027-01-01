@@ -48,7 +48,7 @@ func (a *alertSink) wait(t *testing.T, want string) alert.Event {
 func TestAlertsFromConsole(t *testing.T) {
 	s, _, f, h := liveServer(t)
 	sink := &alertSink{}
-	s.Alerts = &alert.Monitor{Notifiers: []alert.Notifier{sink}, Now: s.Now}
+	s.Alerts = &alert.Monitor{Notifiers: []alert.Notifier{sink}, Now: s.Now, Line: FindingLine, Words: s.AlertWords}
 
 	// A partial action (billing done, panel not) is an alert.
 	f.propagate = false
@@ -56,8 +56,8 @@ func TestAlertsFromConsole(t *testing.T) {
 	compta := &browser{t: t, h: h}
 	compta.login("compta", testPassword)
 	compta.post(page+"/suspendre", page+"/suspendre", url.Values{"confirm_service": {"101"}})
-	e := sink.wait(t, "action échouée : suspend clientxcms:main:101")
-	if !strings.Contains(e.Text(), "Par : compta") {
+	e := sink.wait(t, "action échouée : Suspendre un service « ")
+	if !strings.Contains(e.Text(), "Par : compta") || !strings.Contains(e.Title, " » n° 101") {
 		t.Errorf("alert text: %s", e.Text())
 	}
 
@@ -69,7 +69,7 @@ func TestAlertsFromConsole(t *testing.T) {
 		t.Fatalf("refresh: %d", res.StatusCode)
 	}
 	e = sink.wait(t, "anomalie")
-	if e.Kind != alert.KindDrift || !strings.Contains(strings.Join(e.Lines, "\n"), "D0") {
+	if e.Kind != alert.KindDrift || !strings.Contains(strings.Join(e.Lines, "\n"), "serveur toujours actif : service « ") {
 		t.Errorf("drift alert: %+v", e)
 	}
 }
