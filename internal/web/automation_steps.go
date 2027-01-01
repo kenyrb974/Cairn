@@ -106,6 +106,17 @@ func (s *Server) startRuleBackup(ctx context.Context, p store.Proposal, by strin
 	return err
 }
 
+func (a ruleActions) JobName(ctx context.Context, target string) string {
+	works, err := a.s.extensionWorks(ctx)
+	if err != nil {
+		a.s.Logf("automatisations : travaux des extensions non lus : %v", err)
+	}
+	if i := slices.IndexFunc(works, func(w workOption) bool { return w.ID == target }); i >= 0 {
+		return works[i].Label
+	}
+	return ""
+}
+
 func (a ruleActions) decide(ctx context.Context, id, state, by string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()

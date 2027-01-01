@@ -50,6 +50,13 @@ func (h *hands) Drop(_ context.Context, id, _ string) error {
 	return nil
 }
 
+func (h *hands) JobName(_ context.Context, target string) string {
+	if target == "org.a.x/save" {
+		return "Outil : Copie"
+	}
+	return ""
+}
+
 func (h *hands) settle(state string) { h.state[h.orders[len(h.orders)-1].ID] = state }
 
 const srv = "p:eu:11"
@@ -124,6 +131,10 @@ func TestStepJobArgs(t *testing.T) {
 	if len(h.orders) != 1 || h.orders[0].Args != `{"what":"p:eu:11","n":1}` || !h.orders[0].Wait {
 		t.Fatalf("orders %+v", h.orders)
 	}
+	b.got = nil
+	h.settle(StepFailed)
+	b.mem(time.Minute, 97)
+	b.want("mail|Règle|survie : mémoire 97 % (seuil 95 %)/Suite arrêtée : Lancer un travail d'une extension Outil : Copie : échec")
 	r := Rule{Name: "x", Mode: On, Trigger: "server_memory", Threshold: 95, Then: []Step{{Do: DoRestart, Wait: true}}}
 	if err := r.Check(); err != nil || r.Then[0].Wait {
 		t.Errorf("only a job is waited for: %+v, %v", r.Then, err)
