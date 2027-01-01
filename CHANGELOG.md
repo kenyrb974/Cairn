@@ -3,9 +3,9 @@
 Ce qui change pour qui utilise Cairn. Les notes complètes de chaque version sont dans [docs/versions](docs/versions) et sur la
 [page des versions](https://github.com/kenyrb974/Cairn/releases). Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 
-## Pas encore publié
+## v0.2.0-beta.2, 01/01/2027
 
-Sur `main`, depuis la v0.2.0-beta.1.
+Deuxième version bêta : elle corrige la première et la complète. [Notes complètes](docs/versions/v0.2.0-beta.2.md).
 
 **À faire en mettant à jour**
 - Compte MongoDB limité par `deploy/mongo-console.js` : relance ce script avant de démarrer (nouvelles collections `machine_stops` et `backup_checks`).
