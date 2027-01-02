@@ -29,6 +29,9 @@ Sur `main`, depuis la v0.2.0-beta.2.
 - Alertes : quand Discord, Telegram ou un autre canal demande de ralentir, Cairn attend et renvoie le message au lieu de le perdre.
 - Alertes sur Discord : les noms qui contiennent `_`, `*` ou des crochets s'affichent tels quels, un lien ne peut plus être caché derrière un texte, et une console dont le nom contient « Discord » peut envoyer ses messages.
 - SNMP, NAS Synology et QNAP : la place affichée est celle du volume de données le plus rempli. Sur un Synology, c'était celle de la petite partition du système : un volume plein ne donnait pas d'alerte. La courbe du disque change donc d'échelle à la mise à jour.
+- Agent : un RAID Linux qui n'a pas pu démarrer, faute de disques, disparaissait de la page sans alerte. Il est dit hors service.
+- Agent : sur une machine de plus de 60 cœurs Intel, le second processeur et les disques pouvaient manquer aux températures. La température de chaque processeur entier remplace celle de ses cœurs.
+- Agent : la mémoire utilisée ne compte plus le cache de ZFS, que le système rend au besoin. Un hyperviseur sous ZFS paraissait presque plein. Le chiffre baisse donc à la mise à jour de l'agent.
 - Agent : l'usure des SSD SATA et SAS est lue. Avec `smartctl` 7.3 et avant (Debian 12), seuls les SSD NVMe la donnaient, et un SSD SATA usé ne donnait pas d'alerte. Mets l'agent à jour sur la machine.
 - Assistant IA : une réponse que Mistral a interrompue est dite coupée, au lieu d'être montrée comme complète.
 - Proxmox VE : taille d'une sauvegarde quand le stockage n'en donne qu'une estimation.

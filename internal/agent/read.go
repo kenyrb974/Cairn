@@ -179,7 +179,19 @@ func (r *Reader) memory() (used, total int64) {
 	if v["MemTotal:"] <= 0 || v["MemAvailable:"] <= 0 {
 		return 0, 0
 	}
-	return max(v["MemTotal:"]-v["MemAvailable:"], 0), v["MemTotal:"]
+	return max(v["MemTotal:"]-v["MemAvailable:"]-r.zfsCache(), 0), v["MemTotal:"]
+}
+
+// zfsCache is what ZFS gives back when asked, which the kernel does not count
+// as available: often half of the memory of a hypervisor.
+func (r *Reader) zfsCache() int64 {
+	v := map[string]int64{}
+	for line := range strings.Lines(r.file("/proc/spl/kstat/zfs/arcstats")) {
+		if f := strings.Fields(line); len(f) == 3 && (f[0] == "size" || f[0] == "c_min") {
+			v[f[0]], _ = strconv.ParseInt(f[2], 10, 64)
+		}
+	}
+	return max(v["size"]-v["c_min"], 0)
 }
 
 // disksInTime does not wait for a disk that no longer answers.
@@ -286,7 +298,10 @@ func (r *Reader) pools() []Pool {
 		state, missing := r.file(p), r.file(dir+"/degraded") // no such file for a RAID that cannot lose a disk
 		x := Pool{Kind: PoolRAID, Name: filepath.Base(filepath.Dir(dir)), State: PoolOnline}
 		switch {
-		case state == "broken":
+		case state == "broken",
+			// Disks without a RAID: too many are missing for it to start. That
+			// is also how the container of a RAID of the BIOS always is.
+			state == "inactive" && !strings.HasPrefix(r.file(dir+"/metadata_version"), "external:") && r.file(dir+"/level") != "container":
 			x.State = PoolFaulted
 		case !slices.Contains(raidStates, state):
 			continue
@@ -342,7 +357,11 @@ func (r *Reader) sensors() []Sensor {
 		for i, p := range inputs {
 			labels[i] = r.file(strings.TrimSuffix(p, "_input") + "_label")
 		}
+		whole := slices.ContainsFunc(labels, isPackage)
 		for i, p := range inputs {
+			if whole && strings.HasPrefix(labels[i], "Core ") {
+				continue // the package already gives the hottest; 64 cores would hide the other sensors
+			}
 			if labels[i] == "Tctl" && slices.Contains(labels, "Tdie") {
 				continue // the real one plus a margin
 			}
@@ -374,6 +393,11 @@ func (r *Reader) sensors() []Sensor {
 		}
 	}
 	return out
+}
+
+// isPackage tells the label of a whole Intel processor, by its old name too.
+func isPackage(label string) bool {
+	return strings.HasPrefix(label, "Package id ") || strings.HasPrefix(label, "Physical id ")
 }
 
 // diskName is how the system calls the disk of a sensor: sda, nvme0.

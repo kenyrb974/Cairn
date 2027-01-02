@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -149,6 +150,36 @@ tank/vm /tank/vm zfs rw 0 0
 	}
 }
 
+func TestMemoryOfZFS(t *testing.T) {
+	files := map[string]string{"proc/meminfo": "MemTotal: 64000000 kB\nMemAvailable: 24000000 kB\n",
+		"proc/spl/kstat/zfs/arcstats": "6 1 0x01 91 4368 5266997922 97951858082072\nname type data\nsize 4 32768000000\nc_min 4 2048000000\nc_max 4 32768000000\n"}
+	r := machine(t, files)
+	if used, total := r.memory(); used != (40000000-30000000)*1024 || total != 64000000*1024 {
+		t.Errorf("%d of %d", used, total)
+	}
+	r.write(t, map[string]string{"proc/spl/kstat/zfs/arcstats": "size 4 1000\nc_min 4 2000\n"})
+	if used, _ := r.memory(); used != 40000000*1024 {
+		t.Errorf("a cache at its smallest: %d", used)
+	}
+}
+
+func TestManyCores(t *testing.T) {
+	files := map[string]string{"sys/class/hwmon/hwmon2/name": "nvme\n", "sys/class/hwmon/hwmon2/temp1_input": "40000\n"}
+	for chip := range 2 {
+		dir := fmt.Sprintf("sys/class/hwmon/hwmon%d/", chip)
+		files[dir+"name"] = "coretemp\n"
+		files[dir+"temp1_input"], files[dir+"temp1_label"] = fmt.Sprintf("%d000\n", 60+chip), fmt.Sprintf("Package id %d\n", chip)
+		for core := range 40 {
+			files[fmt.Sprintf("%stemp%d_input", dir, core+2)] = "50000\n"
+			files[fmt.Sprintf("%stemp%d_label", dir, core+2)] = fmt.Sprintf("Core %d\n", core)
+		}
+	}
+	rep := machine(t, files).Read()
+	if hot := rep.Hottest(SensorCPU); len(rep.Sensors) != 3 || hot == nil || *hot != 61 || rep.Hottest(SensorDisk) == nil {
+		t.Errorf("%+v", rep.Sensors)
+	}
+}
+
 func TestReadSensors(t *testing.T) {
 	r := machine(t, map[string]string{
 		"sys/class/hwmon/hwmon0/name":               "k10temp\n",
@@ -191,23 +222,30 @@ func TestReadSensors(t *testing.T) {
 
 func TestReadPools(t *testing.T) {
 	r := machine(t, map[string]string{
-		"proc/spl/kstat/zfs/arcstats":     "x",
-		"proc/spl/kstat/zfs/rpool/state":  "ONLINE\n",
-		"proc/spl/kstat/zfs/tank/state":   "DEGRADED\n",
-		"proc/spl/kstat/zfs/old/iostats":  "x", // before ZFS 0.8
-		"proc/spl/kstat/zfs/empty/state":  "",
-		"proc/spl/kstat/zfs/on its/state": "SUSPENDED\n",
-		"sys/block/md0/md/array_state":    "clean\n",
-		"sys/block/md0/md/degraded":       "0\n",
-		"sys/block/md1/md/array_state":    "active\n",
-		"sys/block/md1/md/degraded":       "1\n",
-		"sys/block/md2/md/array_state":    "clean\n", // RAID 0
-		"sys/block/md3/md/array_state":    "broken\n",
-		"sys/block/md127/md/array_state":  "inactive\n", // the container of a RAID of the BIOS
-		"sys/block/sda/size":              "1",
+		"proc/spl/kstat/zfs/arcstats":         "x",
+		"proc/spl/kstat/zfs/rpool/state":      "ONLINE\n",
+		"proc/spl/kstat/zfs/tank/state":       "DEGRADED\n",
+		"proc/spl/kstat/zfs/old/iostats":      "x", // before ZFS 0.8
+		"proc/spl/kstat/zfs/empty/state":      "",
+		"proc/spl/kstat/zfs/on its/state":     "SUSPENDED\n",
+		"sys/block/md0/md/array_state":        "clean\n",
+		"sys/block/md0/md/degraded":           "0\n",
+		"sys/block/md1/md/array_state":        "active\n",
+		"sys/block/md1/md/degraded":           "1\n",
+		"sys/block/md2/md/array_state":        "clean\n", // RAID 0
+		"sys/block/md3/md/array_state":        "broken\n",
+		"sys/block/md4/md/array_state":        "inactive\n", // too few disks to start
+		"sys/block/md4/md/metadata_version":   "1.2\n",
+		"sys/block/md5/md/array_state":        "clear\n",
+		"sys/block/md126/md/array_state":      "clean\n",
+		"sys/block/md126/md/metadata_version": "external:/md127/0\n",
+		"sys/block/md127/md/array_state":      "inactive\n", // the container of a RAID of the BIOS
+		"sys/block/md127/md/metadata_version": "external:imsm\n",
+		"sys/block/sda/size":                  "1",
 	})
 	want := []Pool{{PoolZFS, "on its", "SUSPENDED"}, {PoolZFS, "rpool", PoolOnline}, {PoolZFS, "tank", PoolDegraded},
-		{PoolRAID, "md0", PoolOnline}, {PoolRAID, "md1", PoolDegraded}, {PoolRAID, "md2", PoolOnline}, {PoolRAID, "md3", PoolFaulted}}
+		{PoolRAID, "md0", PoolOnline}, {PoolRAID, "md1", PoolDegraded}, {PoolRAID, "md126", PoolOnline}, {PoolRAID, "md2", PoolOnline},
+		{PoolRAID, "md3", PoolFaulted}, {PoolRAID, "md4", PoolFaulted}}
 	if got := r.Read().Pools; !slices.Equal(got, want) {
 		t.Errorf("%+v", got)
 	}
