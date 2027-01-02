@@ -122,4 +122,4 @@ CAIRN_TEST_SANDBOX=required go test ./internal/extension/...   # Linux avec Land
 Sans `CAIRN_TEST_SANDBOX=required`, les tests d'isolation peuvent être **ignorés** : un « ok » ne prouve alors rien. Un changement de sécurité ajoute
 ou adapte le test de son scénario, listé dans `docs/EXTENSION-SECURITY.md`.
 
-**Pas encore essayé** : arm64, et une vraie version publiée sur GitHub, dont un dépôt de plusieurs extensions. Ne présente pas ces cas comme validés.
+Sous Linux arm64, les tests passent dans la CI, isolation comprise. **Pas encore essayé** : une vraie version publiée sur GitHub, dont un dépôt de plusieurs extensions. Ne présente pas ce cas comme validé.
