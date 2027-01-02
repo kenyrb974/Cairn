@@ -4,11 +4,14 @@ input, written on the standard output. Copy it as it is.
 Every message is described in docs/EXTENSION-SDK.md of Cairn."""
 
 import json
+import os
 import sys
 
 _out, sys.stdout = sys.stdout, sys.stderr  # a stray print() must not break the dialogue
 _session = {}
 _last = 0
+_texts = {}
+_told = {}  # what is missing, said once
 
 
 class Error(Exception):
@@ -69,6 +72,38 @@ def get(key, default=None):
 def set(key, value):
     """Stores a value: 64 KiB each, 10 MiB in all."""
     call("storage.set", {"key": key, "value": value})
+
+
+def texts(lang):
+    """What translates into a language: tr("%d servers", 3). lang/en.json next
+    to this file leads from a text of the program to its English. A text
+    without a translation stays as written, and the journal says so once."""
+    if lang not in _texts:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lang", os.path.basename(lang) + ".json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                _texts[lang] = json.load(f)
+        except FileNotFoundError:
+            _texts[lang] = None  # the language the program is written in
+    known = _texts[lang]
+
+    def tr(text, *args):
+        if known is not None and not known.get(text):
+            _tell(lang, text, "no translation")
+        elif known is not None:
+            try:
+                return known[text] % args if args else known[text]
+            except (TypeError, ValueError):
+                _tell(lang, text, "the translation does not take the same values")
+        return text % args if args else text
+
+    return tr
+
+
+def _tell(lang, text, what):
+    if (lang, text) not in _told and len(_told) < 200:
+        _told[lang, text] = True
+        log("%s.json: %s: %r" % (lang, what, text))
 
 
 def run(methods):
