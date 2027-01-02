@@ -2,6 +2,7 @@ package discord
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -131,6 +132,27 @@ func TestCollect(t *testing.T) {
 	f.flags = 1 << 19
 	if p, _ = a.Collect(context.Background()); len(p.Warnings) != 1 {
 		t.Errorf("warnings = %v", p.Warnings)
+	}
+}
+
+// The message of a bot made of components only, a poll and a forwarded
+// message, in the form of Discord's own description of its API.
+func TestTextOfNewMessages(t *testing.T) {
+	var list []message
+	if err := json.Unmarshal([]byte(`[
+		{"content":"","embeds":[],"flags":32768,"components":[{"type":17,"id":1,"accent_color":null,"components":[
+			{"type":9,"id":2,"components":[{"type":10,"id":3,"content":"**Ticket de Bobby**"}],"accessory":{"type":11,"media":{"url":"https://example.net/a.png"}}},
+			{"type":14,"id":4,"divider":true},{"type":10,"id":5,"content":"Serveur : survie"},
+			{"type":1,"id":6,"components":[{"type":2,"id":7,"style":4,"label":"Fermer"}]}]}]},
+		{"content":"","poll":{"question":{"text":"On redémarre ?"},"answers":[],"allow_multiselect":false}},
+		{"content":"","message_snapshots":[{"message":{"type":0,"content":"Il ne démarre plus","attachments":[{"filename":"log.txt"}]}}]}
+	]`), &list); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"**Ticket de Bobby**\nServeur : survie", "On redémarre ?", "Il ne démarre plus"} {
+		if got := list[i].text(); got != want {
+			t.Errorf("message %d: %q", i, got)
+		}
 	}
 }
 

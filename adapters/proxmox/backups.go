@@ -1,6 +1,7 @@
 package proxmox
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -55,6 +56,7 @@ type volume struct {
 	VolID        string          `json:"volid"`
 	CTime        int64           `json:"ctime"`
 	Size         int64           `json:"size"`
+	About        int64           `json:"approximate-size"` // instead of size, for some storages
 	VMID         json.Number     `json:"vmid"`
 	Notes        string          `json:"notes"`
 	Subtype      string          `json:"subtype"`
@@ -117,6 +119,7 @@ func (b *BackupAdapter) Collect(ctx context.Context) (*core.Partial, error) {
 			if len(p.Backups) >= MaxBackups {
 				return nil, fmt.Errorf("more than %d backups", MaxBackups)
 			}
+			v.Size = cmp.Or(v.Size, v.About)
 			name := v.VolID[strings.Index(v.VolID, ":")+1:]
 			bk := core.Backup{
 				Ref:       core.SourceRef{System: "proxmox-backups", Instance: b.name, ID: loc + ":" + name},

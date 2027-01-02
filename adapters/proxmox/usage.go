@@ -2,6 +2,7 @@ package proxmox
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"time"
@@ -13,16 +14,16 @@ import (
 // are bytes counted since the guest started.
 type usageResource struct {
 	resource
-	Storage string   `json:"storage"`
-	Shared  int      `json:"shared"`
-	CPU     *float64 `json:"cpu"`
-	Mem     float64  `json:"mem"`
-	MaxMem  float64  `json:"maxmem"`
-	Disk    float64  `json:"disk"`
-	MaxDisk float64  `json:"maxdisk"`
-	NetIn   *float64 `json:"netin"`
-	NetOut  *float64 `json:"netout"`
-	Uptime  int64    `json:"uptime"` // seconds
+	Storage string          `json:"storage"`
+	Shared  json.RawMessage `json:"shared"` // 1, or true
+	CPU     *float64        `json:"cpu"`
+	Mem     float64         `json:"mem"`
+	MaxMem  float64         `json:"maxmem"`
+	Disk    float64         `json:"disk"`
+	MaxDisk float64         `json:"maxdisk"`
+	NetIn   *float64        `json:"netin"`
+	NetOut  *float64        `json:"netout"`
+	Uptime  int64           `json:"uptime"` // seconds
 }
 
 // Usage measures the nodes, the running guests and the storages with one
@@ -68,12 +69,12 @@ func (a *Adapter) Usage(ctx context.Context) ([]core.Usage, error) {
 			}
 			u.NetInTotal, u.NetOutTotal = counter(r.NetIn), counter(r.NetOut)
 		case "storage":
-			if r.Status != "available" || r.Shared != 0 && shared[r.Storage] {
+			if r.Status != "available" || isTrue(r.Shared) && shared[r.Storage] {
 				continue // a shared storage is listed once per node
 			}
 			u.Ref, u.Kind, u.Name = a.ref(r.ID), core.UsageStorage, r.Storage
 			u.CPU, u.MemTotal, u.Uptime = nil, 0, 0
-			if r.Shared != 0 {
+			if isTrue(r.Shared) {
 				shared[r.Storage] = true
 				u.Ref, u.Host = a.ref("storage/"+r.Storage), ""
 			}

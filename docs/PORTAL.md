@@ -430,6 +430,10 @@ Une connexion externe s'ouvre par une invitation, ou se lie depuis « Mon compte
 ouvre aussi l'accès sans invitation, si le fournisseur certifie l'adresse et si un seul client l'a. Une adresse identique ne suffit
 jamais à entrer dans un compte qui existe déjà.
 
+Adresses à donner : `https://accounts.google.com` pour Google, `https://login.microsoftonline.com/IDENTIFIANT/v2.0` pour Microsoft, où IDENTIFIANT est celui
+de ton organisation (« ID de l'annuaire » dans Entra) ou `9188040d-6c67-4c5b-b112-36a304b66dad` pour les comptes Microsoft personnels. Les adresses communes de Microsoft
+(`common`, `organizations`) sont refusées : elles laisseraient entrer n'importe quelle organisation. Microsoft ne certifie pas les adresses e-mail : passe par une invitation ou par « Mon compte ».
+
 **Déconnexion, facultative.** Si ton fournisseur sait prévenir les applications (« back-channel logout » : Keycloak, par exemple), donne-lui
 `https://clients.example.com/connexion/externe/NOM/deconnexion`. Quand un client se déconnecte chez lui, les sessions qu'il avait ouvertes ici
 se ferment. Son serveur doit pouvoir joindre l'espace client. Une session ouverte avec le mot de passe reste ouverte.

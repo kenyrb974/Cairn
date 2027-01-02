@@ -56,6 +56,20 @@ type invoiceResp struct {
 	} `json:"items"`
 }
 
+// Like the lists above, "items" is "" when there is none.
+func (r *invoiceResp) UnmarshalJSON(b []byte) error {
+	type alias invoiceResp
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	if v, ok := raw["items"]; ok && len(v) > 0 && v[0] != '{' {
+		delete(raw, "items")
+		b, _ = json.Marshal(raw)
+	}
+	return json.Unmarshal(b, (*alias)(r))
+}
+
 // Payments returns invoices with status Paid and a payment date on or
 // after since. Refunds are not read from WHMCS yet: record them with
 // `cairn finance cancel`. Needs API role actions GetInvoices, GetInvoice.
@@ -67,7 +81,7 @@ func (a *Adapter) Payments(ctx context.Context, since time.Time) ([]finance.Paym
 // already, nor of the free ones: they cost one call each.
 func (a *Adapter) NewPayments(ctx context.Context, since time.Time, recorded func(source, externalID string) bool) ([]finance.Payment, error) {
 	var out []finance.Payment
-	for start := 0; ; start += pageSize {
+	for start := 0; ; {
 		var r invoicesResp
 		if err := a.read(ctx, "GetInvoices", url.Values{
 			"status": {"Paid"}, "limitstart": {strconv.Itoa(start)}, "limitnum": {strconv.Itoa(pageSize)},
@@ -105,7 +119,9 @@ func (a *Adapter) NewPayments(ctx context.Context, since time.Time, recorded fun
 				Party: party, Method: method, Reference: ref, Services: services,
 			})
 		}
-		if len(r.Invoices.Invoice) == 0 || start+len(r.Invoices.Invoice) >= int(r.TotalResults) {
+		// Some installations give fewer of them than asked.
+		start += len(r.Invoices.Invoice)
+		if len(r.Invoices.Invoice) == 0 || start >= int(r.TotalResults) {
 			break
 		}
 	}
@@ -116,7 +132,7 @@ func (a *Adapter) NewPayments(ctx context.Context, since time.Time, recorded fun
 // ones under it), with what is left to pay after partial payments.
 func (a *Adapter) Unpaid(ctx context.Context, _ *time.Location) ([]finance.OpenInvoice, error) {
 	var out []finance.OpenInvoice
-	for start := 0; ; start += pageSize {
+	for start := 0; ; {
 		var r invoicesResp
 		if err := a.read(ctx, "GetInvoices", url.Values{
 			"status": {"Unpaid"}, "limitstart": {strconv.Itoa(start)}, "limitnum": {strconv.Itoa(pageSize)},
@@ -143,7 +159,9 @@ func (a *Adapter) Unpaid(ctx context.Context, _ *time.Location) ([]finance.OpenI
 			}
 			out = append(out, o)
 		}
-		if len(r.Invoices.Invoice) == 0 || start+len(r.Invoices.Invoice) >= int(r.TotalResults) {
+		// Some installations give fewer of them than asked.
+		start += len(r.Invoices.Invoice)
+		if len(r.Invoices.Invoice) == 0 || start >= int(r.TotalResults) {
 			break
 		}
 	}

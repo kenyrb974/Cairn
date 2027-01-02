@@ -111,11 +111,37 @@ type message struct {
 			Value string `json:"value"`
 		} `json:"fields"`
 	} `json:"embeds"`
-	Components []struct{} `json:"components"`
+	Components []component `json:"components"`
 	Stickers   []struct {
 		Name string `json:"name"`
 	} `json:"sticker_items"`
-	Poll *struct{} `json:"poll"`
+	Poll *struct {
+		Question struct {
+			Text string `json:"text"`
+		} `json:"question"`
+	} `json:"poll"`
+	// Forwarded: what another message said.
+	Snapshots []struct {
+		Message message `json:"message"`
+	} `json:"message_snapshots"`
+}
+
+// component: since 2025 a bot may write its whole message in these, with no
+// content and no embed. The text is in those of type 10, inside others.
+type component struct {
+	Type       int         `json:"type"`
+	Content    string      `json:"content"`
+	Components []component `json:"components"`
+}
+
+func texts(list []component) (out []string) {
+	for _, c := range list {
+		if c.Type == 10 {
+			out = append(out, c.Content)
+		}
+		out = append(out, texts(c.Components)...)
+	}
+	return out
 }
 
 // --- reading -----------------------------------------------------------------
@@ -284,6 +310,11 @@ func (a *Adapter) Conversation(ctx context.Context, t core.Ticket) (core.Convers
 		for _, f := range m.Attachments {
 			msg.Files = append(msg.Files, f.Filename)
 		}
+		for _, s := range m.Snapshots {
+			for _, f := range s.Message.Attachments {
+				msg.Files = append(msg.Files, f.Filename)
+			}
+		}
 		msg.Hidden = msg.Text == "" && len(msg.Files) == 0 && len(m.Components) == 0 && m.Poll == nil
 		out.Messages = append(out.Messages, msg)
 	}
@@ -299,6 +330,13 @@ func (m message) text() string {
 		for _, f := range e.Fields {
 			parts = append(parts, strings.TrimSpace(f.Name+"\n"+f.Value))
 		}
+	}
+	parts = append(parts, texts(m.Components)...)
+	if m.Poll != nil {
+		parts = append(parts, m.Poll.Question.Text)
+	}
+	for _, s := range m.Snapshots {
+		parts = append(parts, s.Message.text())
 	}
 	for _, s := range m.Stickers {
 		parts = append(parts, "["+s.Name+"]")

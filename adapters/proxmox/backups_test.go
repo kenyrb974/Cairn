@@ -13,6 +13,30 @@ import (
 	"github.com/kenyrb974/cairn/internal/httpx"
 )
 
+// Its description says that "shared" is a boolean and that a size may be an
+// estimate, under another name.
+func TestOtherWritings(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/content") {
+			w.Write([]byte(`{"data":[{"volid":"nas:backup/vzdump-qemu-100-2026_12_14-03_00_02.vma.zst","ctime":1,"approximate-size":4096,"vmid":"100"}]}`))
+			return
+		}
+		one := `{"id":"storage/%s/nas","type":"storage","node":"%s","storage":"nas","shared":true,"status":"available","content":"backup","disk":1,"maxdisk":2}`
+		w.Write([]byte(`{"data":[` + strings.ReplaceAll(one, "%s", "a") + `,` + strings.ReplaceAll(one, "%s", "b") + `]}`))
+	}))
+	defer srv.Close()
+	a, err := NewBackups("pve", srv.URL, "cairn@pve!ro=secret", "", "", "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err := a.Collect(t.Context()); err != nil || len(p.Backups) != 1 || p.Backups[0].Size != 4096 || p.Backups[0].Hint.ID != "100" {
+		t.Errorf("backups: %+v %v", p, err)
+	}
+	if u, err := a.Usage(t.Context()); err != nil || len(u) != 1 || u[0].Ref.ID != "storage/nas" {
+		t.Errorf("usage: %+v %v", u, err)
+	}
+}
+
 func TestBackupsListsEachSharedStorageOnce(t *testing.T) {
 	routes := map[string]string{
 		"/api2/json/cluster/resources?type=storage":                  "cluster_storage.json",
