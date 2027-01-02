@@ -14,6 +14,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -201,6 +202,10 @@ func (c *Config) Notifiers() []Notifier {
 
 // --- HTTP channels ------------------------------------------------------------
 
+// maxTries counts the first one. Only a message refused because there were
+// too many is sent again: after any other failure it may have arrived.
+const maxTries = 3
+
 // postJSON never puts the address in its errors: for Discord and
 // webhooks it holds the secret, for Telegram the bot token.
 func postJSON(ctx context.Context, client *http.Client, target string, body any) error {
@@ -208,9 +213,24 @@ func postJSON(ctx context.Context, client *http.Client, target string, body any)
 	if err != nil {
 		return err
 	}
+	for try := 1; ; try++ {
+		wait, err := postOnce(ctx, client, target, raw)
+		if end, ok := ctx.Deadline(); wait <= 0 || try == maxTries || ok && time.Until(end) <= wait {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(wait):
+		}
+	}
+}
+
+// postOnce returns how long to wait when the channel asks to slow down.
+func postOnce(ctx context.Context, client *http.Client, target string, raw []byte) (wait time.Duration, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(raw))
 	if err != nil {
-		return errors.New("invalid address")
+		return 0, errors.New("invalid address")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "Cairn")
@@ -220,15 +240,38 @@ func postJSON(ctx context.Context, client *http.Client, target string, body any)
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return fmt.Errorf("request failed: %w", err)
+		return 0, fmt.Errorf("request failed: %w", err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
 		msg, _ := io.ReadAll(io.LimitReader(res.Body, 300))
-		return &httpx.StatusError{Code: res.StatusCode, URL: "POST", Body: strings.TrimSpace(string(msg))}
+		if res.StatusCode == http.StatusTooManyRequests {
+			wait = retryAfter(res.Header.Get("Retry-After"), msg)
+		}
+		return wait, &httpx.StatusError{Code: res.StatusCode, URL: "POST", Body: strings.TrimSpace(string(msg))}
 	}
 	io.Copy(io.Discard, io.LimitReader(res.Body, 1<<16))
-	return nil
+	return 0, nil
+}
+
+// retryAfter reads the delay from the header, or from the body: Discord puts
+// it at the top, in seconds with decimals, Telegram under "parameters".
+func retryAfter(header string, body []byte) time.Duration {
+	sec, err := strconv.ParseFloat(header, 64)
+	if err != nil {
+		var b struct {
+			RetryAfter float64 `json:"retry_after"`
+			Parameters struct {
+				RetryAfter float64 `json:"retry_after"`
+			} `json:"parameters"`
+		}
+		json.Unmarshal(body, &b)
+		sec = max(b.RetryAfter, b.Parameters.RetryAfter)
+	}
+	if !(sec > 0) { // also NaN
+		return time.Second
+	}
+	return time.Duration(min(sec, 3600) * float64(time.Second))
 }
 
 func truncate(s string, max int) string {
@@ -250,10 +293,32 @@ type Discord struct {
 func (d *Discord) Name() string { return d.name }
 
 func (d *Discord) Send(ctx context.Context, e Event) error {
-	return postJSON(ctx, d.client, d.url, map[string]any{
-		"username":         e.app(),
-		"content":          truncate(e.Text(), 2000),
+	body := map[string]any{
+		"content":          truncate(plainDiscord(e.Text()), 2000),
 		"allowed_mentions": map[string]any{"parse": []string{}}, // never ping @everyone from source data
+		"flags":            4,                                   // SUPPRESS_EMBEDS: no preview of a link
+	}
+	// Discord refuses the whole message for a name that holds one of these.
+	if name := e.app(); !discordNames.MatchString(name) {
+		body["username"] = truncate(name, 80)
+	}
+	return postJSON(ctx, d.client, d.url, body)
+}
+
+var (
+	discordNames = regexp.MustCompile(`(?i)discord|clyde`)
+	discordMarks = regexp.MustCompile("https?://[^\\s\\\\*~|`<>()\\[\\]]+|[\\\\*_~|`<\\[\\]]")
+)
+
+// plainDiscord keeps Discord from reading Markdown in a name that comes from
+// a source: __web__ would lose its marks, and [text](address) would hide where
+// a link goes. Addresses stay as they are, to remain links.
+func plainDiscord(s string) string {
+	return discordMarks.ReplaceAllStringFunc(s, func(m string) string {
+		if len(m) > 1 {
+			return m
+		}
+		return `\` + m
 	})
 }
 
@@ -272,7 +337,8 @@ func (t *Telegram) Send(ctx context.Context, e Event) error {
 	return postJSON(ctx, t.client, t.api+"/bot"+t.token+"/sendMessage", map[string]any{
 		"chat_id":                  t.chatID,
 		"text":                     truncate(e.Text(), 4096),
-		"disable_web_page_preview": true,
+		"link_preview_options":     map[string]any{"is_disabled": true},
+		"disable_web_page_preview": true, // its name before, for an older self-hosted server
 	})
 }
 

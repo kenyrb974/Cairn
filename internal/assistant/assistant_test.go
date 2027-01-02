@@ -76,6 +76,7 @@ func TestProviders(t *testing.T) {
 		{Anthropic, `{"stop_reason":"end_turn","content":[]}`, ErrEmpty},
 		{OpenAI, chat("length", `"par"`), ErrCut},
 		{OpenAI, chat("content_filter", `null`), ErrRefused},
+		{Mistral, chat("error", `"par"`), ErrCut},
 		{Compatible, `{"choices":[]}`, ErrEmpty},
 	} {
 		if _, err := ask(x.provider, x.reply); !errors.Is(err, x.want) {

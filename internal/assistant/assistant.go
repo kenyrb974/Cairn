@@ -216,7 +216,7 @@ func askChat(ctx context.Context, base string, cfg Config, p Prompt) (Reply, err
 	switch {
 	case ch.FinishReason == "content_filter" || ch.Message.Refusal != "":
 		return Reply{Usage: used}, ErrRefused
-	case ch.FinishReason == "length" || ch.FinishReason == "model_length":
+	case slices.Contains([]string{"length", "model_length", "error"}, ch.FinishReason): // error: Mistral stopped on its side
 		return Reply{Usage: used}, ErrCut
 	}
 	return notEmpty(thinkRe.ReplaceAllString(contentText(ch.Message.Content), ""), used)
