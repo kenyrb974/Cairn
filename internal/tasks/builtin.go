@@ -260,6 +260,9 @@ func (b builder) financeSync(ctx context.Context) (string, error) {
 		if r.Foreign > 0 {
 			parts = append(parts, fmt.Sprintf("%s %d dans une autre monnaie que l'euro, non inscrite(s)", r.Source, r.Foreign))
 		}
+		if r.Credit > 0 {
+			parts = append(parts, fmt.Sprintf("%s %d payée(s) avec le solde du client, non inscrite(s)", r.Source, r.Credit))
+		}
 		if r.Err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", r.Source, r.Err))
 		}

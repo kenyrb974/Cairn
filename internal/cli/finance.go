@@ -179,6 +179,9 @@ func financeSync(fs *flag.FlagSet) func(Env) error {
 			if r.Foreign > 0 {
 				fmt.Fprintf(env.Out, "%s : %d dans une autre monnaie que l'euro, non inscrites : ajoute-les en euros à la main\n", r.Source, r.Foreign)
 			}
+			if r.Credit > 0 {
+				fmt.Fprintf(env.Out, "%s : %d payées avec le solde du client, non inscrites : l'argent est entré avec le dépôt\n", r.Source, r.Credit)
+			}
 			if r.Err != nil {
 				fmt.Fprintf(env.Out, "  erreur : %v\n", r.Err)
 				failed = true
