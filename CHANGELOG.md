@@ -12,6 +12,7 @@ Sur `main`, depuis la v0.2.0-beta.2.
 - Google Drive : une sauvegarde se remet sur un serveur et se vérifie, comme celles de S3 (D174). Rien à changer si le dossier est déjà partagé en lecture.
 - Connecteur PufferPanel 3 : serveurs, nodes, personnes qui y ont accès et sauvegardes (`pufferpanel-backups`, D178), et redémarrage d'un serveur (D177). Une version plus ancienne ne connaît pas ces types : retire-les de `cairn.json` avant d'y revenir.
 - Chiffres de Cairn pour Prometheus et Grafana, sur `/api/v1/metrics` (D176), avec un tableau de bord et des alertes prêts à importer (`deploy/prometheus`).
+- Expirations : dates des domaines en `.io`, `.me`, `.sh`, `.ac` et `.us`, et un registre qui refuse de répondre est dit clairement.
 - Extensions : textes des pages traduits dans des fichiers, avec `sdk.Texts` en Go et `cairn.texts` en Python ; ce qui manque se voit dans le journal (D181, [guide](docs/EXTENSION-SDK.md#les-pages)).
 - Fabrication reproductible : chacun peut refaire les archives d'une version et vérifier qu'elles sont identiques à celles publiées (D180, [comment](docs/INSTALL.md#avec-le-binaire-linux-et-systemd)).
 - Alertes sur le téléphone par ntfy, avec ton propre serveur si tu veux (D175). Une version plus ancienne ne connaît pas ce canal : retire-le de `cairn.json` avant d'y revenir.

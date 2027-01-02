@@ -1,6 +1,7 @@
 package expiry
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -34,6 +35,7 @@ const (
 	ReasonNoDate     = "no_date"     // the registry answers without a date
 	ReasonIDN        = "idn"
 	ReasonLimited    = "limited" // too many questions: later
+	ReasonRefused    = "refused" // for a while, or for good from this address
 	ReasonRegistry   = "registry"
 	ReasonList       = "registry_list" // the list of the registries (IANA)
 )
@@ -167,6 +169,16 @@ func (n *Net) get(ctx context.Context, address string, out any) (*http.Response,
 	return res, json.NewDecoder(io.LimitReader(res.Body, maxAnswer)).Decode(out)
 }
 
+// unlisted are registries that give the dates but are not in IANA's list,
+// each checked by hand. The list wins as soon as it names them.
+var unlisted = map[string]string{
+	"ac": "https://rdap.identitydigital.services/rdap/",
+	"io": "https://rdap.identitydigital.services/rdap/",
+	"me": "https://rdap.identitydigital.services/rdap/",
+	"sh": "https://rdap.identitydigital.services/rdap/",
+	"us": "https://rdap.nic.us/",
+}
+
 // loadList reads IANA's list of registries, once a day (RFC 9224).
 func (n *Net) loadList(ctx context.Context) error {
 	if n.servers != nil && n.now().Sub(n.readAt) < listAge {
@@ -234,7 +246,7 @@ func (n *Net) Domain(ctx context.Context, name string) (Reading, error) {
 	base := ""
 	for rest, ok := name, true; ok && base == ""; {
 		if _, rest, ok = strings.Cut(rest, "."); ok {
-			base = n.servers[rest]
+			base = cmp.Or(n.servers[rest], unlisted[rest])
 		}
 	}
 	if base == "" {
@@ -263,6 +275,8 @@ func (n *Net) Domain(ctx context.Context, name string) (Reading, error) {
 		switch code {
 		case http.StatusNotFound:
 			return Reading{}, &ProbeError{ReasonNotFound, err}
+		case http.StatusForbidden:
+			return Reading{}, &ProbeError{ReasonRefused, err}
 		case http.StatusTooManyRequests, http.StatusServiceUnavailable:
 			if n.blocked == nil {
 				n.blocked = map[string]time.Time{}
