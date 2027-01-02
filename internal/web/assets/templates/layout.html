@@ -8,6 +8,7 @@
 <title>{{.Title}} · {{brandName}}</title>
 <link rel="stylesheet" href="{{asset "cairn.css"}}">
 {{brandHead}}
+{{appHead}}
 </head>
 <body>
 <a class="skip" href="#contenu">Aller au contenu</a>
@@ -17,6 +18,8 @@
       {{brandMark}}
       <span class="brand-name">{{brandName}}</span>
     </a>
+    <input class="menu-check" type="checkbox" id="menu" autocomplete="off" aria-label="Afficher le menu">
+    <label class="menu-button" for="menu">{{icon "menu"}}{{icon "x"}}<span>Menu</span></label>
     <nav class="nav" aria-label="Navigation principale">
       {{range .Viewer.Menu}}
       {{if .Label}}<p class="nav-section"{{with .Desc}} title="{{.}}"{{end}}>{{.Label}}</p>{{end}}

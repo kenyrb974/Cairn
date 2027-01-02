@@ -8,6 +8,7 @@ Ce qui change pour qui utilise Cairn. Les notes complètes de chaque version son
 Sur `main`, depuis la v0.2.0-beta.2.
 
 **Ajouté**
+- Console sur téléphone : menu repliable avec le compte et la déconnexion, tableaux en fiches, et installation sur l'écran d'accueil (D183, [comment](docs/CONSOLE.md#lancer-la-console)).
 - Page de statut : services réunis par groupe avec 90 jours d'historique, détail de chaque service sur demande, jours colorés selon la durée du problème, et liste des pannes mesurées, même sans incident déclaré (D182, [guide](docs/STATUS.md#services-et-pannes-mesurées)).
 - Historique des actions : chaque ligne se lit en mots, avec le nom de l'automatisation, de l'extension, du client, du service ou du serveur. Nouveau filtre « Qui », aussi dans l'API (`actor`).
 - Google Drive : une sauvegarde se remet sur un serveur et se vérifie, comme celles de S3 (D174). Rien à changer si le dossier est déjà partagé en lecture.

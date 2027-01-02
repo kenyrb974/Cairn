@@ -4,6 +4,7 @@ import "maps"
 
 var menuEN = map[string]string{
 	"Menu":                   "Menu",
+	"Afficher le menu":       "Show the menu",
 	"Pages du menu":          "Pages of the menu",
 	"Général":                "General",
 	"Raccourcis":             "Shortcuts",

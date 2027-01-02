@@ -647,12 +647,7 @@ input:hover, select:hover { border-color: var(--muted); }
   .grid-2-1, .grid-1-1 { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 820px) {
-  .app { grid-template-columns: minmax(0, 1fr); }
-  .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-right: none; border-bottom: 1px solid var(--line); }
-  .brand { padding: 4px 8px; }
-  .nav { flex-direction: row; overflow-x: auto; width: 100%; gap: 2px; }
-  .nav-section, .sidebar-foot { display: none; }
-  .nav a { white-space: nowrap; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .topbar, .subnav, .content { padding-left: 16px; padding-right: 16px; }
   .banner { margin-left: 16px; margin-right: 16px; }
   .fin-month { grid-template-columns: 1fr; }
@@ -802,23 +797,22 @@ div.theme, form.theme { cursor: default; }
 .guard-list .badge { min-width: 124px; }
 .menu-check, .menu-button { display: none; }
 @media (max-width: 820px) {
-  /* Customers often come from a phone: one line at the top, which opens the
-     whole menu. A checkbox does it, since there is no script. */
-  .portal { grid-template-rows: auto 1fr; }
-  .portal .sidebar { position: sticky; top: 0; z-index: 5; max-height: 100vh; max-height: 100dvh; padding: 8px 12px; gap: 0; }
-  .portal .brand { flex: 1; min-width: 0; }
-  .portal .brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* On a phone: one line at the top, which opens the whole menu. A checkbox
+     does it, since there is no script. */
+  .app .sidebar { position: sticky; top: 0; z-index: 15; height: auto; flex-flow: row wrap; align-items: center; border-bottom: 1px solid var(--line); max-height: 100vh; max-height: 100dvh; padding: 8px 12px; gap: 0; }
+  .app .brand { flex: 1; min-width: 0; padding: 4px 8px; }
+  .app .brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .menu-check { display: block; position: absolute; opacity: 0; pointer-events: none; }
   .menu-button { -webkit-tap-highlight-color: transparent; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font-weight: 600; cursor: pointer; }
   .menu-button .icon + .icon, .menu-check:checked + .menu-button .icon { display: none; }
   .menu-check:checked + .menu-button .icon + .icon { display: block; }
   .menu-check:focus-visible + .menu-button { box-shadow: var(--focus); }
-  .portal .menu-check:not(:checked) ~ .nav, .portal .menu-check:not(:checked) ~ .sidebar-foot { display: none; }
-  .portal .nav { flex-direction: column; overflow: visible; padding-top: 10px; }
-  .portal .nav a { min-height: 44px; font-size: 15px; }
-  .portal .nav .push { margin-left: auto; }
-  .portal .nav-section { display: block; }
-  .portal .sidebar-foot { display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between; width: 100%; margin-top: 10px; padding: 12px 10px 6px; border-top: 1px solid var(--line); }
+  .app .menu-check:not(:checked) ~ .nav, .app .menu-check:not(:checked) ~ .sidebar-foot { display: none; }
+  .app .nav { flex-direction: column; overflow: visible; width: 100%; gap: 2px; padding-top: 10px; }
+  .app .nav a { min-height: 44px; font-size: 15px; }
+  .app .nav .push { margin-left: auto; }
+  .app .nav-section { display: block; }
+  .app .sidebar-foot { display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between; width: 100%; margin-top: 10px; padding: 12px 10px 6px; border-top: 1px solid var(--line); }
   /* Figures as lines: what it is, then how much. */
   .portal .kpis > * { flex-basis: 100%; }
   .portal .kpi { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding: 10px 16px; }
@@ -826,24 +820,61 @@ div.theme, form.theme { cursor: default; }
   .portal .kpi-value { grid-column: 3; font-size: 17px; }
   .portal .kpi-label, .portal .kpi-sub { grid-column: 2; }
   /* A table is read line after line: one block for each row. */
-  :is(.portal, .status) .table-cards, :is(.portal, .status) .table-cards tbody { display: block; }
-  :is(.portal, .status) .table-cards thead { display: none; }
-  :is(.portal, .status) .table-cards tr { display: block; padding: 10px 16px; }
-  :is(.portal, .status) .table-cards tr + tr { border-top: 1px solid var(--line); }
+  :is(.app, .status) .table-cards, :is(.app, .status) .table-cards tbody { display: block; }
+  :is(.app, .status) .table-cards thead { display: none; }
+  :is(.app, .status) .table-cards tr { display: block; padding: 10px 16px; }
+  :is(.app, .status) .table-cards tr + tr { border-top: 1px solid var(--line); }
   /* Alone in its card, each row becomes a card of its own. */
   .portal .card.flush:has(> .table-wrap:only-child > .table-cards) { background: none; border: 0; overflow: visible; }
   .portal .card.flush > .table-wrap:only-child > .table-cards tbody { display: grid; gap: 12px; }
   .portal .card.flush > .table-wrap:only-child > .table-cards tr { padding: 12px 16px; border: 0; border-radius: var(--radius); background: var(--surface); }
   .portal .card.flush > .table-wrap:only-child > .table-cards td:first-child { margin-bottom: 6px; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
   .portal .card.flush > .table-wrap:only-child > .table-cards tbody tr:hover td { background: none; }
-  :is(.portal, .status) .table-cards td, :is(.portal, .status) .table-cards td.num { display: block; padding: 3px 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; font: inherit; letter-spacing: normal; }
-  :is(.portal, .status) .table-cards td:first-child { font-weight: 600; }
-  :is(.portal, .status) .table-cards td[data-label] { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 0 12px; }
-  :is(.portal, .status) .table-cards td[data-label]::before { content: attr(data-label); grid-row: 1 / span 20; color: var(--muted); }
-  :is(.portal, .status) .table-cards td[data-label] > * { grid-column: 2; }
-  :is(.portal, .status) .table-cards td:empty { display: none; }
-  :is(.portal, .status) .table-cards td .badge { justify-self: start; }
+  :is(.app, .status) .table-cards td, :is(.app, .status) .table-cards td.num { display: block; padding: 3px 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; font: inherit; letter-spacing: normal; }
+  :is(.app, .status) .table-cards td:first-child { font-weight: 600; }
+  :is(.app, .status) .table-cards td[data-label] { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 0 12px; }
+  :is(.app, .status) .table-cards td[data-label]::before { content: attr(data-label); grid-row: 1 / span 20; color: var(--muted); }
+  :is(.app, .status) .table-cards td[data-label] > * { grid-column: 2; }
+  :is(.app, .status) .table-cards td:empty { display: none; }
+  :is(.app, .status) .table-cards td .badge { justify-self: start; }
   .portal .service-card .btn { flex: 1; justify-content: center; height: 40px; }
+}
+@media (max-width: 820px) {
+  /* The console. Its cells mix text and links: the title floats in a margin,
+     where the portal uses a grid. */
+  .app:not(.portal) .table-cards td[data-label] { display: flow-root; padding-left: 128px; min-height: 25px; }
+  .app:not(.portal) .table-cards td[data-label]::before { float: left; width: 116px; margin-left: -128px; }
+  .app:not(.portal) .table-cards .badge { white-space: normal; }
+  .app:not(.portal) .table-cards :is(select, input:not([type="checkbox"], [type="radio"])) { max-width: 100%; }
+  .app:not(.portal) .table-cards tfoot { display: block; }
+  .app:not(.portal) .table-cards tfoot :is(th, td) { display: block; padding: 3px 0; border: 0; background: none; text-align: left; }
+  .app:not(.portal) .table-cards tbody th { display: block; padding: 3px 0; border: 0; white-space: normal; }
+  .app:not(.portal) .table-cards :is(.wrap, .party, .nowrap) { min-width: 0; white-space: normal; }
+  .app:not(.portal) .table-cards :is(.toolbar, .row-actions) { flex-wrap: wrap; justify-content: flex-start; }
+  .app:not(.portal) .table-cards tr.current { background: var(--accent-soft); }
+  /* Figures month by month are compared across: the first column stays. */
+  .app:not(.portal) .table-num :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+  .app:not(.portal) .table-num tfoot :is(th, td):first-child { background: var(--surface-2); }
+
+  /* The list itself comes sooner. */
+  .app:not(.portal) .topbar { gap: 10px; padding-top: 12px; }
+  .app:not(.portal) :is(.topbar-title, .topbar > .filters) { width: 100%; }
+  .app:not(.portal) .suggest { width: 100%; max-width: 100%; }
+  .app:not(.portal) .snapshot { flex-wrap: wrap; }
+  .app:not(.portal) .snapshot .pill { display: none; }
+  .app:not(.portal) .subnav { flex-wrap: nowrap; overflow-x: auto; }
+  .app:not(.portal) .subnav a { flex: none; padding: 9px 12px; }
+  .app:not(.portal) .content .filters > .field { flex: 1 1 40%; }
+  .app:not(.portal) .content .filters > .field-grow { flex-basis: 100%; }
+  .app:not(.portal) .filters select { width: 100%; max-width: none; }
+  .app:not(.portal) .filters > .btn { flex: 1 1 auto; }
+
+  /* For a finger. Under 16px, an iPhone zooms on the field. */
+  :is(.app:not(.portal), .login) .btn { height: 40px; }
+  .app:not(.portal) .btn-sm { height: 36px; }
+  :is(.app:not(.portal), .login) :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { font-size: 16px; }
+  :is(.app:not(.portal), .login) :is(input:not([type="checkbox"], [type="radio"]), select) { height: 40px; }
+  .app:not(.portal) .field > .icon { bottom: 12px; }
 }
 
 /* Automations */
