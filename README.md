@@ -46,7 +46,7 @@ Elle ne remplace pas vos outils existants : elle les connecte, croise leur état
 | Catégorie | Systèmes |
 | :--- | :--- |
 | **Facturation** | `ClientXCMS` &nbsp;`WHMCS` &nbsp;`Paymenter` &nbsp;`FOSSBilling` |
-| **Panels de jeux / serveurs** | `Pterodactyl` &nbsp;`Pelican` &nbsp;`PufferPanel` (lecture) |
+| **Panels de jeux / serveurs** | `Pterodactyl` &nbsp;`Pelican` &nbsp;`PufferPanel` |
 | **Virtualisation & réseau** | `Proxmox VE` &nbsp;`Cloudflare` (DNS & Tunnels) &nbsp;`OVHcloud` &nbsp;`PowerDNS` |
 | **Sauvegardes** | Panels &nbsp;`Proxmox VE` &nbsp;`Proxmox Backup Server` &nbsp;`S3` &nbsp;`Google Drive` &nbsp;dossier |
 | **Mesures & logs** | `Prometheus` &nbsp;`Redfish` (iLO, iDRAC) &nbsp;`IPMI` &nbsp;`SNMP` &nbsp;`Loki` |

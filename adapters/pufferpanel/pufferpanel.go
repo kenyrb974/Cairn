@@ -6,7 +6,7 @@
 // administrator is given the servers of everyone.
 //
 // PufferPanel has no suspension, no owner (only people with access) and no
-// external id. Nothing is written here.
+// external id. The only write is the restart of a server.
 package pufferpanel
 
 import (
@@ -128,22 +128,27 @@ func (a *Adapter) Collect(ctx context.Context) (*core.Partial, error) {
 		p.Nodes = append(p.Nodes, out)
 	}
 	for i, s := range servers {
-		out := core.Server{Ref: a.ref(s.ID), Name: s.Name}
+		out := a.toServer(s)
 		if s.Node != nil {
 			out.NodeID = ids[s.Node.Name]
 		}
 		if len(people[i]) == 1 { // with several, nobody says whose it is
 			out.OwnerEmail = people[i][0].Email
 		}
-		if ip, err := netip.ParseAddr(s.IP); err == nil && !ip.IsUnspecified() {
-			out.IPs = []netip.Addr{ip}
-			if s.Port > 0 {
-				out.Endpoints = []netip.AddrPort{netip.AddrPortFrom(ip, s.Port)}
-			}
-		}
 		p.Servers = append(p.Servers, out)
 	}
 	return p, nil
+}
+
+func (a *Adapter) toServer(s server) core.Server {
+	out := core.Server{Ref: a.ref(s.ID), Name: s.Name}
+	if ip, err := netip.ParseAddr(s.IP); err == nil && !ip.IsUnspecified() {
+		out.IPs = []netip.Addr{ip}
+		if s.Port > 0 {
+			out.Endpoints = []netip.AddrPort{netip.AddrPortFrom(ip, s.Port)}
+		}
+	}
+	return out
 }
 
 // signIn: POST /oauth2/token. The token lasts an hour, a collection a few

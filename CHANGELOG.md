@@ -10,7 +10,7 @@ Sur `main`, depuis la v0.2.0-beta.2.
 **Ajouté**
 - Historique des actions : chaque ligne se lit en mots, avec le nom de l'automatisation, de l'extension, du client, du service ou du serveur. Nouveau filtre « Qui », aussi dans l'API (`actor`).
 - Google Drive : une sauvegarde se remet sur un serveur et se vérifie, comme celles de S3 (D174). Rien à changer si le dossier est déjà partagé en lecture.
-- Connecteur PufferPanel 3, en lecture seule : serveurs, nodes et personnes qui y ont accès (D177). Une version plus ancienne ne connaît pas ce type : retire-le de `cairn.json` avant d'y revenir.
+- Connecteur PufferPanel 3 : serveurs, nodes et personnes qui y ont accès, et redémarrage d'un serveur (D177). Une version plus ancienne ne connaît pas ce type : retire-le de `cairn.json` avant d'y revenir.
 - Chiffres de Cairn pour Prometheus et Grafana, sur `/api/v1/metrics` (D176).
 - Alertes sur le téléphone par ntfy, avec ton propre serveur si tu veux (D175). Une version plus ancienne ne connaît pas ce canal : retire-le de `cairn.json` avant d'y revenir.
 

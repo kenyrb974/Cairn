@@ -1,0 +1,18 @@
+{
+ "server": {
+  "id": "srvalice",
+  "name": "Minecraft Alice",
+  "node": {
+   "id": 0,
+   "name": "LocalNode",
+   "publicHost": "localhost",
+   "publicPort": 8080,
+   "sftpPort": 5657,
+   "isLocal": true
+  },
+  "ip": "203.0.113.10",
+  "port": 25565,
+  "type": "testgame"
+ },
+ "permissions": null
+}

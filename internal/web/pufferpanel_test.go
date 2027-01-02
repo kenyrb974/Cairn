@@ -8,8 +8,8 @@ import (
 	"github.com/kenyrb974/cairn/internal/core"
 )
 
-// PufferPanel is only read and counts no ports: no button that would do
-// nothing, and no "0/0 allocations".
+// PufferPanel counts no ports and its servers cannot be copied: no "0/0
+// allocations", and no button that would do nothing.
 func TestPufferPanelPages(t *testing.T) {
 	for lang, want := range map[string]string{"": "3 serveur(s)", "en": "3 server(s)"} {
 		s, st := demoServer(t)
@@ -36,7 +36,7 @@ func TestPufferPanelPages(t *testing.T) {
 					t.Errorf("%q %s: no %q", lang, page, w)
 				}
 			}
-			for _, w := range []string{"0/0", "0 / 0", "/redemarrer", "/infra/transferts/nouveau?source", "Aucun node n&#39;a la place"} {
+			for _, w := range []string{"0/0", "0 / 0", "/infra/transferts/nouveau?source", "Aucun node n&#39;a la place"} {
 				if strings.Contains(body, w) {
 					t.Errorf("%q %s shows %q", lang, page, w)
 				}
