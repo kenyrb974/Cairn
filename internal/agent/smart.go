@@ -87,7 +87,60 @@ type smartReport struct {
 	} `json:"nvme_smart_health_information_log"`
 	Endurance *struct {
 		Used *int `json:"current_percent"`
-	} `json:"endurance_used"`
+	} `json:"endurance_used"` // since a recent smartctl only
+	SCSIUsed *int `json:"scsi_percentage_used_endurance_indicator"`
+	Rotation int  `json:"rotation_rate"` // 0 for an SSD
+	ATA      struct {
+		Table []struct {
+			ID    int    `json:"id"`
+			Name  string `json:"name"`
+			Value int    `json:"value"`
+			Raw   struct {
+				Value int64 `json:"value"`
+			} `json:"raw"`
+		} `json:"table"`
+	} `json:"ata_smart_attributes"`
+}
+
+// lifeLeft are the attributes whose value goes from 100 down to 1 as an SSD
+// wears out, by the name smartctl gives them: a number alone means something
+// else from one maker to the next. The most precise come first.
+var lifeLeft = []string{"Percent_Lifetime_Remain", "SSD_Life_Left", "Remaining_Lifetime_Perc", "Media_Wearout_Indicator", "Wear_Leveling_Count"}
+
+// wear is in percent, nil when the disk does not say.
+func (r smartReport) wear() *int {
+	switch {
+	case r.NVMe != nil:
+		return r.NVMe.Used
+	case r.Endurance != nil:
+		return r.Endurance.Used
+	case r.SCSIUsed != nil:
+		return r.SCSIUsed
+	case r.Rotation > 0:
+		return nil
+	}
+	for _, name := range lifeLeft {
+		for _, a := range r.ATA.Table {
+			if a.Name == name && a.Value >= 1 && a.Value <= 100 {
+				used := 100 - a.Value
+				return &used
+			}
+		}
+	}
+	return nil
+}
+
+// unreadable counts the sectors waiting to be replaced, or given up.
+func (r smartReport) unreadable() (n int64) {
+	if r.Rotation <= 0 {
+		return 0
+	}
+	for _, a := range r.ATA.Table {
+		if a.ID == 197 || a.ID == 198 { // the same ones are often in both
+			n = max(n, a.Raw.Value)
+		}
+	}
+	return n
 }
 
 // askDrives leaves a sleeping disk asleep: it keeps its last answer, in
@@ -129,12 +182,7 @@ func askDrives(ctx context.Context, run func(context.Context, ...string) ([]byte
 			}
 			continue
 		}
-		d := Drive{Name: name, Model: r.Model, Failing: !r.Status.Passed}
-		if r.NVMe != nil {
-			d.Wear = r.NVMe.Used
-		} else if r.Endurance != nil {
-			d.Wear = r.Endurance.Used
-		}
+		d := Drive{Name: name, Model: r.Model, Failing: !r.Status.Passed, Wear: r.wear(), Unreadable: r.unreadable()}
 		out = append(out, d)
 	}
 	return out, nil

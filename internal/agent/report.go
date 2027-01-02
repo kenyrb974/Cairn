@@ -101,6 +101,10 @@ type Drive struct {
 	Model   string `json:"model,omitempty" bson:"model,omitempty"`
 	Failing bool   `json:"failing,omitempty" bson:"failing,omitempty"`
 	Wear    *int   `json:"wear_pct,omitempty" bson:"wear,omitempty"` // of an SSD, 100 at the end of the life its maker planned
+	// Unreadable counts the sectors a hard disk could not read and has not
+	// replaced. It may still say it is well. Not read on an SSD, where some
+	// makers put passing values there.
+	Unreadable int64 `json:"unreadable_sectors,omitempty" bson:"unreadable,omitempty"`
 }
 
 // Hottest gives the highest temperature of a kind of sensor.
@@ -157,6 +161,7 @@ func (r Report) Clean() Report {
 		if d.Wear != nil && (*d.Wear < 0 || *d.Wear > 255) {
 			d.Wear = nil
 		}
+		d.Unreadable = max(d.Unreadable, 0)
 		if len(drives) < maxDisks && d.Name != "" && !named[d.Name] {
 			named[d.Name] = true
 			drives = append(drives, d)

@@ -94,8 +94,8 @@ systemctl start cairn-agent-smart && journalctl -u cairn-agent-smart -n 5   # «
 - **Température** : processeur à 90 °C, disque à 70 °C, en moyenne sur un quart d'heure. Les seuils se changent dans **Réglages > Alertes**.
 - **Silence** : un agent qui n'envoie rien depuis 10 minutes est annoncé une fois, puis de nouveau quand il revient. Les dix minutes repartent quand la console
   démarre : son propre arrêt ne donne pas d'alerte.
-- **Pool ZFS, RAID et santé des disques** : annoncé dès qu'un pool ou un RAID est dégradé ou hors service, qu'un disque s'annonce en panne ou qu'un SSD est
-  usé à 90 % ou plus, puis quand c'est réglé. Sans seuil à changer. Sur un hôte Proxmox, les disques suivent déjà les règles `D16` et `D17` : l'agent n'envoie pas une deuxième alerte.
+- **Pool ZFS, RAID et santé des disques** : annoncé dès qu'un pool ou un RAID est dégradé ou hors service, qu'un disque s'annonce en panne, qu'un disque dur
+  ne lit plus certains secteurs ou qu'un SSD est usé à 90 % ou plus, puis quand c'est réglé. Sans seuil à changer. Sur un hôte Proxmox, les disques suivent déjà les règles `D16` et `D17` : l'agent n'envoie pas une deuxième alerte.
 
 Elles partent sur les canaux qui reçoivent « Machine saturée ou disque bientôt plein » (`capacity`).
 
@@ -109,7 +109,7 @@ Elles partent sur les canaux qui reçoivent « Machine saturée ou disque bient�
 
 ## Limites
 
-- La santé des disques n'a été essayée qu'avec de fausses réponses de `smartctl`, et son service systemd vérifié par `systemd-analyze` sans être lancé.
+- La santé des disques a été essayée avec les réponses enregistrées de 185 vrais disques (collections publiques de smartctl_exporter et de Scrutiny), pas encore sur une machine ; son service systemd a été vérifié par `systemd-analyze` sans être lancé.
 - Sous ZFS, seul l'état du pool est vu, pas les erreurs de lecture qu'il a déjà réparées. Derrière une carte RAID, `smartctl` ne trouve pas toujours les disques.
 - Windows : installation, relevé, mise à jour et retrait essayés à chaque version sur un Windows Server jetable de GitHub. Pas sur Windows 10 ou 11.
 - Pas de consommation électrique, d'iLO, d'IPMI ni de SNMP.

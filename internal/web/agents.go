@@ -178,6 +178,8 @@ func healthOf(a store.Agent) []healthRow {
 		switch {
 		case d.Failing:
 			x.State, x.Tone, x.Key = "s'annonce en panne", "bad", x.Of+":failing"
+		case d.Unreadable > 0:
+			x.State, x.Tone, x.Key = "ne lit plus certains secteurs", "warn", x.Of+":unreadable"
 		case d.Wear != nil && *d.Wear >= wornAt:
 			x.State, x.Tone, x.Key = "usé, à remplacer bientôt", "warn", x.Of+":worn"
 		default:
