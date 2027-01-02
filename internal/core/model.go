@@ -87,14 +87,15 @@ type Service struct {
 
 // Server is a panel or hypervisor workload.
 type Server struct {
-	Ref        SourceRef    `json:"ref"`
-	Name       string       `json:"name"`
-	ExternalID string       `json:"external_id,omitempty"`
-	UUID       string       `json:"uuid,omitempty"` // panel servers: long uuid (Wings backup paths)
-	OwnerEmail string       `json:"owner_email,omitempty"`
-	NodeID     string       `json:"node_id,omitempty"`
-	Suspended  bool         `json:"suspended"`
-	IPs        []netip.Addr `json:"ips,omitempty"`
+	Ref          SourceRef    `json:"ref"`
+	Name         string       `json:"name"`
+	ExternalID   string       `json:"external_id,omitempty"`
+	UUID         string       `json:"uuid,omitempty"` // panel servers: long uuid (Wings backup paths)
+	OwnerEmail   string       `json:"owner_email,omitempty"`
+	NodeID       string       `json:"node_id,omitempty"`
+	Suspended    bool         `json:"suspended"`
+	Installation string       `json:"installation,omitempty"` // installing or install_failed when reported by a panel
+	IPs          []netip.Addr `json:"ips,omitempty"`
 	// Endpoints are the allocations with their port, public alias included.
 	Endpoints []netip.AddrPort `json:"endpoints,omitempty"`
 	// Does is what the extension that brought this server was allowed to do on

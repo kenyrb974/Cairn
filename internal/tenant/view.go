@@ -230,11 +230,12 @@ func (s Service) Unsure() bool { return s.unsure }
 func (s Service) BackupsUnsure() bool { return s.backupsUnsure }
 
 type Server struct {
-	Name      string
-	Suspended bool
-	Addresses []string // public ones
-	PanelURL  string   `json:",omitempty"` // its page in the panel; "" when the hoster gave no address
-	Cannot    []string `json:",omitempty"` // core.DoesRestart, core.DoesBackups, core.DoesLocks
+	Name         string
+	Suspended    bool
+	Installation string   `json:",omitempty"` // "installing" or "install_failed"
+	Addresses    []string // public ones
+	PanelURL     string   `json:",omitempty"` // its page in the panel; "" when the hoster gave no address
+	Cannot       []string `json:",omitempty"` // core.DoesRestart, core.DoesBackups, core.DoesLocks
 	// Machine is the state of a VPS, "on" or "off". "" for the server of a panel.
 	Machine string `json:",omitempty"`
 }
@@ -433,7 +434,7 @@ func (src *source) service(s core.Service) (out Service, maxAge time.Duration) {
 	if !ok {
 		return out, 0
 	}
-	out.Server = &Server{Name: srv.Name, Suspended: srv.Suspended, Addresses: publicAddresses(srv), PanelURL: src.panelURL(srv)}
+	out.Server = &Server{Name: srv.Name, Suspended: srv.Suspended, Installation: srv.Installation, Addresses: publicAddresses(srv), PanelURL: src.panelURL(srv)}
 	for _, what := range []string{core.DoesRestart, core.DoesBackups, core.DoesLocks} {
 		if !srv.Can(what) {
 			out.Server.Cannot = append(out.Server.Cannot, what)
