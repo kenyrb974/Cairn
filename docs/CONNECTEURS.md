@@ -30,7 +30,7 @@ Tous lisent ; seules les colonnes « Agit » et « Mesure » changent.
 | Google Drive (`gdrive`) | sauvegardes | rend une sauvegarde à un serveur | — | Simulé | |
 | Dossier (`dir`) | sauvegardes | rend une sauvegarde à un serveur | — | Essayé | |
 | Prometheus (`prometheus`) | — | — | oui | Essayé | |
-| iLO, iDRAC (`redfish`) | état du matériel | — | températures, consommation | Essayé avec le serveur de référence du DMTF et le relevé d'un iLO 5 seulement | |
+| iLO, iDRAC (`redfish`) | état du matériel | — | températures, consommation | Essayé avec le serveur de référence du DMTF et les relevés publics de sept vrais serveurs Dell, HPE, Lenovo et Supermicro | |
 | IPMI (`ipmi`) | — | — | températures, consommation | Essayé avec `ipmi_sim` seulement | IPMI 2.0 |
 | SNMP (`snmp`) | — | — | consommation, disques des NAS | Essayé avec `snmpd` et des réponses enregistrées de vrais appareils, jamais sur un appareil | v2c et v3 |
 | Loki (`loki`) | logs, sur demande | — | — | Essayé | 3.7.11 ; 2.9 au moins |

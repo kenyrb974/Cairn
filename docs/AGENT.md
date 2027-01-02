@@ -61,10 +61,10 @@ sans droits, privé des privilèges dont il n'a pas besoin. Seuls les administra
 | | Comment |
 | --- | --- |
 | Processeur, réseau | Moyenne des cinq dernières minutes. Le réseau compte les cartes de la machine, pas ses ponts |
-| Mémoire | Sans le cache, que le système rend au besoin |
+| Mémoire | Sans le cache, que le système rend au besoin, celui de ZFS compris |
 | Disques | Chaque disque de la machine d'au moins 1 Go. Ni les disques réseau ni la mémoire. Un pool ZFS compte une fois |
 | Températures | Celles que le noyau connaît : processeur, disques NVMe, disques SATA si le module `drivetemp` est chargé |
-| Pools ZFS et RAID Linux | L'état que donne le noyau (ZFS 0.8 ou plus récent, `mdadm`) : en bon état, dégradé, hors service. Sans être root |
+| Pools ZFS et RAID Linux | L'état que donne le noyau (ZFS 0.8 ou plus récent, `mdadm`) : en bon état, dégradé, hors service. Un RAID qui n'a pas pu démarrer, faute de disques, est hors service. Sans être root |
 | Santé des disques | Facultatif, avec `smartctl` : voir plus bas |
 
 - Une machine virtuelle n'a en général aucune température : la page montre un tiret.
@@ -114,4 +114,4 @@ Elles partent sur les canaux qui reçoivent « Machine saturée ou disque bient�
 - Windows : installation, relevé, mise à jour et retrait essayés à chaque version sur un Windows Server jetable de GitHub. Pas sur Windows 10 ou 11.
 - Pas de consommation électrique, d'iLO, d'IPMI ni de SNMP.
 - Essayé pour de vrai : agent et console en HTTPS avec MongoDB, compte sans droits, service systemd 255 dans un conteneur Ubuntu 24.04.
-  Les températures et ZFS n'ont été essayés qu'avec de fausses valeurs, faute de machine physique.
+  Les températures, le RAID et ZFS ont été essayés avec de fausses valeurs et avec les fichiers d'exemple de node_exporter, faute de machine physique.

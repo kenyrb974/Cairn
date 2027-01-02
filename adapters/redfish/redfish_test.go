@@ -104,6 +104,49 @@ func TestUsage(t *testing.T) {
 	}
 }
 
+// The values come from records of real servers.
+func TestMakers(t *testing.T) {
+	one := func(chassis string, more map[string]string) core.Usage {
+		t.Helper()
+		pages := map[string]string{
+			"/redfish/v1/Systems":    `{"Members":[{"@odata.id":"/redfish/v1/Systems/1/"}]}`,
+			"/redfish/v1/Systems/1/": `{"Status":{"Health":"OK"}}`,
+			"/redfish/v1/Chassis":    `{"Members":[{"@odata.id":"/redfish/v1/Chassis/1/"}]}`,
+			"/redfish/v1/Chassis/1/": chassis,
+		}
+		for k, v := range more {
+			pages[k] = v
+		}
+		srv := serve(t, pages)
+		u, err := usage(t, Options{Hosts: host(srv) + pin(srv)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	old := `{"Power":{"@odata.id":"/redfish/v1/Chassis/1/Power"},"Thermal":{"@odata.id":"/redfish/v1/Chassis/1/Thermal"}}`
+	u := one(old, map[string]string{ // Supermicro
+		"/redfish/v1/Chassis/1/Thermal": `{"Temperatures":[{"Name":"CPU1 Temp","PhysicalContext":"CPU","ReadingCelsius":44},{"Name":"CPU1_VRMIN Temp","PhysicalContext":"CPU","ReadingCelsius":50},{"Name":"S0 SOC VRD Temp","PhysicalContext":"CPU","ReadingCelsius":56}]}`})
+	if u.CPUTemp == nil || *u.CPUTemp != 44 {
+		t.Errorf("regulators: %+v", u.CPUTemp)
+	}
+	for _, oem := range []string{"Hpe", "Hp"} {
+		supply := `{"Name":"HpeServerPowerSupply","Status":{"State":"UnavailableOffline","Health":"Warning"},"Oem":{"` + oem + `":{"BayNumber":2}}}`
+		u = one(old, map[string]string{"/redfish/v1/Chassis/1/Power": `{"PowerSupplies":[` + supply + `]}`})
+		if len(u.Faults) != 1 || u.Faults[0].Part != "PSU 2" {
+			t.Errorf("%s: %+v", oem, u.Faults)
+		}
+	}
+	// A Dell, with the slash that HPE puts at the end.
+	u = one(`{"PowerSubsystem":{"@odata.id":"/redfish/v1/Chassis/1/PowerSubsystem/"},"ThermalSubsystem":{"@odata.id":"/redfish/v1/Chassis/1/ThermalSubsystem/"}}`, map[string]string{
+		"/redfish/v1/Chassis/1/PowerSubsystem/PowerSupplies":    `{"Members":[{"@odata.id":"/redfish/v1/Chassis/1/PowerSubsystem/PowerSupplies/0"}]}`,
+		"/redfish/v1/Chassis/1/PowerSubsystem/PowerSupplies/0":  `{"Name":"PS1","Status":{"State":"Enabled","Health":"Critical"}}`,
+		"/redfish/v1/Chassis/1/ThermalSubsystem/ThermalMetrics": `{"TemperatureReadingsCelsius":[{"DeviceName":"Internal","Reading":39,"DataSourceUri":"/redfish/v1/Chassis/1/Sensors/CPU2Temp"},{"DeviceName":"Exhaust","Reading":60,"DataSourceUri":"/redfish/v1/Chassis/1/Sensors/SystemBoardExhaustTemp"}]}`})
+	if u.CPUTemp == nil || *u.CPUTemp != 39 || len(u.Faults) != 1 || u.Faults[0].Part != "PS1" {
+		t.Errorf("Dell: %+v %+v", u.CPUTemp, u.Faults)
+	}
+}
+
 // The password only goes to the device that was recognised, and its API.
 func TestTrust(t *testing.T) {
 	srv, other := serve(t, ilo), serve(t, ilo)

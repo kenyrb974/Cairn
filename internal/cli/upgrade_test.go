@@ -19,6 +19,7 @@ import (
 	"github.com/kenyrb974/cairn/internal/finance"
 	"github.com/kenyrb974/cairn/internal/secret"
 	"github.com/kenyrb974/cairn/internal/settings"
+	"github.com/kenyrb974/cairn/internal/store"
 	"github.com/kenyrb974/cairn/internal/store/mongostore"
 	"github.com/kenyrb974/cairn/internal/web"
 )
@@ -49,6 +50,26 @@ func TestUpgradeFromV020Beta1(t *testing.T) {
 		rules, err := st.AutomationRules(ctx)
 		if err != nil || len(rules) != 4 {
 			t.Errorf("automations: %d, %v", len(rules), err)
+		}
+	})
+}
+
+// v0.2.0-beta.2 was itself updated from v0.2.0-beta.1, then given what it
+// brought: the guard of a node, a link between two servers, a backup read whole.
+func TestUpgradeFromV020Beta2(t *testing.T) {
+	upgradeFrom(t, "v0.2.0-beta.2", 0, func(m *machine, st *mongostore.Store) {
+		ctx := t.Context()
+		if u, err := st.UserByName(ctx, "beta2"); err != nil || !store.CheckPassword(u.PasswordHash, "essai-beta2-2027") {
+			t.Errorf("account made by this version: %v", err)
+		}
+		if n, err := st.NetNodes(ctx); err != nil || len(n) != 1 || n[0].Report.Containers != 3 {
+			t.Errorf("guards: %+v, %v", n, err)
+		}
+		if l, err := st.NetLinks(ctx); err != nil || len(l) != 1 || l[0].Port != 3306 {
+			t.Errorf("links: %+v, %v", l, err)
+		}
+		if c, err := st.BackupChecks(ctx); err != nil || len(c) != 1 || c[0].State != store.BackupSound || c[0].Files != 12 {
+			t.Errorf("backups read: %+v, %v", c, err)
 		}
 	})
 }

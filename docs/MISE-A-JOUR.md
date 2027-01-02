@@ -103,6 +103,7 @@ redémarrer dessus : ne laisse pas passer de temps entre les deux.
 
 ## Limites
 
+- Sur une bêta, `update check` annonce aussi les bêtas suivantes. `apply` n'en installe une que si tu la nommes avec `-version`.
 - Sur un programme qui n'est pas une version publiée (fabriqué depuis le code), `update check` ne sait pas dire si la dernière version est plus récente, et `apply` demande `-version`.
 - L'empreinte dit que l'archive est celle que GitHub publie. Pour vérifier qui l'a fabriquée, lance `gh attestation verify` ([INSTALL.md](INSTALL.md)).
 - Cairn ne se met jamais à jour seul et n'interroge pas GitHub de lui-même : la commande est lancée par une personne.
@@ -112,4 +113,4 @@ redémarrer dessus : ne laisse pas passer de temps entre les deux.
   un mauvais mot de passe, avec l'espace client, un compte MongoDB étroit et une adresse d'écoute prise dans une variable.
 - Docker Compose : essayé de la v0.1.0 à la v0.2.0-beta.1 puis retour, sauvegarde comprise, sur une petite base inventée et avec des images fabriquées sur place.
   De la v0.2.0-beta.1 au code du 31/12/2026, avec l'espace client : mise à jour, retour par `CAIRN_TAG`, puis base marquée plus récente, refus de l'ancienne version et restauration de la sauvegarde.
-  Le téléchargement par `pull` n'a pas été essayé.
+  Avec les images publiées, téléchargées par `pull` : de la v0.2.0-beta.1 à la v0.2.0-beta.2, puis retour, sur une base presque vide.

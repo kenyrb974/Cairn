@@ -213,6 +213,13 @@ func (g *GitHub) Release(ctx context.Context, repo, tag string) (*Release, error
 	return doc.forHere(repo, prefixOf(tag))
 }
 
+// Newest finds the highest version for who runs the given one: the betas
+// count for a beta, only the stable ones for a stable version. Nil when there
+// is none.
+func (g *GitHub) Newest(ctx context.Context, repo string, running Semver) (*Release, error) {
+	return g.latest(ctx, repo, "", channelOf(running))
+}
+
 const (
 	releasesPerPage = 100
 	maxReleasePages = 5
