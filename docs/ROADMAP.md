@@ -49,7 +49,7 @@ Chaque lot attend que les fondations du précédent soient vérifiées.
 | 11 quinquies | F3. État de Cairn | Page et API : base, lectures, tâches, alertes, sauvegarde, disque, extensions ([INSTALL.md](INSTALL.md)) ; niveau d'essai de chaque connecteur ([CONNECTEURS.md](CONNECTEURS.md)) | Une alerte qui ne part plus se voit ailleurs que dans le journal | Testé |
 | 11 sexies | F3. Système en panne | Dernières données connues gardées et datées, réponses vides ou inattendues mises en doute, MongoDB coupé ou bloqué puis revenu ([CONNECTEURS.md](CONNECTEURS.md#quand-un-système-va-mal)) | Rien ne disparaît de la console, rien n'est décidé sur une donnée ancienne | Testé, essayé avec un vrai Pterodactyl et un vrai FOSSBilling jetables derrière un relais qui simule les pannes |
 
-SBOM, signature et licences des dépendances : publiés avec la v0.1.0. La vérification par `gh attestation verify` n'a pas encore été essayée.
+SBOM, signature et licences des dépendances : publiés avec la v0.1.0. La vérification par `gh attestation verify` a été essayée sur les archives et l'image de la v0.2.0-beta.2.
 
 ## Priorités
 
