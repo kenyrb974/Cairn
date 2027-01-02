@@ -85,7 +85,7 @@ type Source struct {
 }
 
 // BackupTypes are the source types that list backups.
-var BackupTypes = []string{"proxmox-backups", "pbs", "pterodactyl-backups", "pelican-backups", "s3", "gdrive", "dir"}
+var BackupTypes = []string{"proxmox-backups", "pbs", "pterodactyl-backups", "pelican-backups", "pufferpanel-backups", "s3", "gdrive", "dir"}
 
 // IsBackup reports whether a source type lists backups.
 func IsBackup(typ string) bool {
@@ -387,7 +387,7 @@ func (s *Source) Resolve(getenv func(string) string) error {
 
 // NeedsIdentifier: this type signs in with two values, not one token.
 func (s *Source) NeedsIdentifier() bool {
-	return slices.Contains([]string{"whmcs", "pufferpanel", "s3", "ovh", "redfish", "ipmi"}, s.Type)
+	return slices.Contains([]string{"whmcs", "pufferpanel", "pufferpanel-backups", "s3", "ovh", "redfish", "ipmi"}, s.Type)
 }
 
 // NeedsClientToken: this type signs in with a third value, the consumer key.

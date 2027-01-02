@@ -25,7 +25,7 @@ const CloudflareAPI = "https://api.cloudflare.com/client/v4"
 // folders of CAIRN_BACKUP_DIRS: an account of the console must not list any
 // folder of the machine.
 var SourceTypes = []string{"clientxcms", "whmcs", "paymenter", "fossbilling", "pterodactyl", "pelican", "pufferpanel", "proxmox", "cloudflare", "ovh", "powerdns", "discord", "loki", "prometheus", "redfish", "ipmi", "snmp",
-	"pterodactyl-backups", "pelican-backups", "proxmox-backups", "pbs", "s3", "gdrive", "dir"}
+	"pterodactyl-backups", "pelican-backups", "pufferpanel-backups", "proxmox-backups", "pbs", "s3", "gdrive", "dir"}
 
 // fixedURL: these services have one address, the form does not ask for it.
 var fixedURL = map[string]string{"cloudflare": CloudflareAPI, "gdrive": config.GoogleAPI, "discord": config.DiscordAPI}

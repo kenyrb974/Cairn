@@ -274,6 +274,7 @@ var systemNames = map[string]string{
 	"pbs":                 "Proxmox Backup Server",
 	"pterodactyl-backups": "Pterodactyl",
 	"pelican-backups":     "Pelican",
+	"pufferpanel-backups": "PufferPanel",
 	"s3":                  "S3",
 	"gdrive":              "Google Drive",
 	"dir":                 "Dossier",

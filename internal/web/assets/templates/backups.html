@@ -22,7 +22,7 @@
       </header>
       <dl class="facts facts-compact">
         <div><dt>Dernière réussie</dt><dd>{{if .Last.IsZero}}<span class="muted">aucune</span>{{else}}{{datetime .Last}}{{end}}</dd></div>
-        <div><dt>Sauvegardes</dt><dd><a href="/infra/sauvegardes?source={{.Name}}">{{num .Count}}</a> · {{size .Bytes}}</dd></div>
+        <div><dt>Sauvegardes</dt><dd><a href="/infra/sauvegardes?source={{.Name}}">{{num .Count}}</a>{{if .Bytes}} · {{size .Bytes}}{{end}}</dd></div>
         <div><dt>Âge maximal</dt><dd>{{age .MaxAge}}</dd></div>
         {{if .Failed}}<div><dt>En échec</dt><dd><a href="/infra/sauvegardes?source={{.Name}}&amp;state=failed">{{.Failed}}</a></dd></div>{{end}}
       </dl>
@@ -97,7 +97,7 @@
       <td><span class="strong">{{truncate .Name 70}}</span>{{with .Location}}<span class="sub">{{.}}</span>{{end}}</td>
       <td><span>{{.Ref.Instance}}</span><span class="sub">{{system .Ref.System}}</span></td>
       <td>{{if .Target}}{{if .TargetURL}}<a href="{{.TargetURL}}">{{.TargetName}}</a>{{else}}{{.TargetName}}{{end}}{{else}}<span class="muted">—</span>{{end}}</td>
-      <td class="num">{{size .Size}}</td>
+      <td class="num">{{if .Size}}{{size .Size}}{{else}}<span class="muted">—</span>{{end}}</td>
       <td{{if .Check}} class="wrap"{{end}}>{{template "backupState" .}}{{with .Check}}<span class="sub">{{if eq (print .State) "ok"}}Lue par Cairn le {{datetime .At}}, {{num .Files}} fichiers{{else}}{{.Detail}}{{end}}</span>{{end}}</td>
       {{if $d.CanRestore}}<td>{{if .Stored}}<a class="btn btn-ghost btn-sm" href="/infra/transferts/importer?sauvegarde={{urlquery .Ref}}">{{icon "history"}}Restaurer…</a>{{end}}</td>{{end}}
     </tr>

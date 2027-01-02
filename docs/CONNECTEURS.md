@@ -19,6 +19,7 @@ Tous lisent ; seules les colonnes « Agit » et « Mesure » changent.
 | PufferPanel (`pufferpanel`) | serveurs, nodes, personnes qui y ont accès | redémarre | — | Essayé | 3.0.9, avec un second node. [Ce que PufferPanel ne dit pas](#pufferpanel) |
 | Proxmox VE (`proxmox`) | hôtes, VM, conteneurs, disques | redémarre un VPS relié | oui | Simulé | |
 | Sauvegardes du panel (`pterodactyl-backups`, `pelican-backups`) | sauvegardes de chaque serveur | — | — | Essayé | |
+| Sauvegardes de PufferPanel (`pufferpanel-backups`) | sauvegardes de chaque serveur, sans leur taille | — | — | Essayé | 3.0.9 |
 | Sauvegardes de Proxmox VE (`proxmox-backups`) | sauvegardes des VM | — | — | Simulé | |
 | Proxmox Backup Server (`pbs`) | sauvegardes | — | — | Essayé | 4.2. Avant la 2.2, une seule racine est lue |
 | Cloudflare (`cloudflare`) | domaines, tunnels | change une adresse, sur confirmation | — | Simulé | |
@@ -79,7 +80,8 @@ Proxmox utilise souvent un certificat auto-signé : copie `/etc/pve/pve-root-ca.
 - Un serveur réglé sur `0.0.0.0` n'a pas d'adresse connue dans Cairn. Mémoire, disque et place restante ne sont pas donnés par son API : la page Capacité ne dit rien de ses nodes.
 - Redémarrer : Cairn demande au panel de ne répondre qu'une fois le serveur reparti, car son API ne dit pas depuis quand il tourne. Un serveur qui met plus de
   45 secondes à s'arrêter donne donc « Résultat inconnu » : regarde-le sur le panel. Au bout d'une minute, PufferPanel renonce et le serveur peut rester éteint.
-- Mesures : non, l'API ne dit ni les limites d'un serveur ni depuis quand il tourne. Sauvegardes, copies et clones : pas encore.
+- Mesures : non, l'API ne dit ni les limites d'un serveur ni depuis quand il tourne. Ses sauvegardes se lisent avec une source
+  `pufferpanel-backups` ([BACKUPS.md](BACKUPS.md)). En créer, en restaurer, copier ou cloner un serveur : pas encore.
 
 ## Quand un système va mal
 

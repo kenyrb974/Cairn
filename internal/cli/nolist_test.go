@@ -18,7 +18,7 @@ func TestAnAnswerWithoutAListIsAnError(t *testing.T) {
 		}))
 		defer srv.Close()
 		for typ, token := range map[string]string{"pterodactyl": "t", "pelican": "t", "clientxcms": "t", "whmcs": "t", "paymenter": "t",
-			"fossbilling": "t", "pufferpanel": "t", "powerdns": "t", "pterodactyl-backups": "t", "proxmox": "a@pam!b=c", "pbs": "a@pam!b:c"} {
+			"fossbilling": "t", "pufferpanel": "t", "powerdns": "t", "pterodactyl-backups": "t", "pufferpanel-backups": "t", "proxmox": "a@pam!b=c", "pbs": "a@pam!b:c"} {
 			c, err := buildCollector(config.Source{Name: "x", Type: typ, URL: srv.URL, Token: token, ClientToken: "c", Identifier: "i"})
 			if err != nil {
 				t.Errorf("%s: %v", typ, err)

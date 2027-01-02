@@ -288,9 +288,11 @@ func (s *Server) backups(w http.ResponseWriter, r *http.Request) {
 
 	var total, recent, failed int
 	var bytes int64
+	var unsized bool // some sources do not give it
 	for _, b := range ix.inv.Backups {
 		total++
 		bytes += b.Size
+		unsized = unsized || b.Status == core.BackupOK && b.Size == 0
 		if b.Failed() {
 			failed++
 		}
@@ -325,8 +327,15 @@ func (s *Server) backups(w http.ResponseWriter, r *http.Request) {
 		}
 		return "ok"
 	}
+	size := sizeLabel(bytes) + " au total"
+	switch {
+	case unsized && bytes == 0:
+		size = "taille non donnée"
+	case unsized:
+		size = "au moins " + size
+	}
 	d.KPIs = []kpi{
-		{Label: "Sauvegardes", Value: strconv.Itoa(total), Sub: sizeLabel(bytes) + " au total", Icon: "archive"},
+		{Label: "Sauvegardes", Value: strconv.Itoa(total), Sub: size, Icon: "archive"},
 		{Label: "Dernières 24 h", Value: strconv.Itoa(recent), Sub: "créées depuis hier", Icon: "refresh", URL: "/infra/sauvegardes?age=24h"},
 		{Label: "En échec", Value: strconv.Itoa(failed), Sub: "échouées ou vérification ratée", Icon: "alert", Tone: tone(failed > 0, "bad"), URL: "/infra/sauvegardes?state=failed"},
 		{Label: "VM et serveurs en retard", Value: strconv.Itoa(stale), Sub: "sans bonne sauvegarde récente", Icon: "server", Tone: tone(stale > 0, "warn"), URL: "/anomalies?code=D11"},

@@ -22,7 +22,7 @@
         {{if .Containers}}{{num .Containers}} conteneurs ({{.ContainersRun}} en marche) · {{end}}
         {{if .Zones}}{{num .Zones}} zones, {{num .DNSRecords}} enregistrements · {{end}}
         {{if .Tunnels}}{{num .Tunnels}} tunnels ({{.TunnelsHealthy}} sains) · {{end}}
-        {{if .Backups}}{{num .Backups}} sauvegardes ({{size .BackupBytes}}){{end}}
+        {{if .Backups}}{{if .BackupBytes}}{{num .Backups}} sauvegardes ({{size .BackupBytes}}){{else}}{{num .Backups}} sauvegardes, taille non donnée{{end}}{{end}}
       </td>
     </tr>
     {{end}}

@@ -380,6 +380,8 @@ func buildCollector(s config.Source) (core.Collector, error) {
 		return collector(pbs.New(pbs.Options{Name: s.Name, URL: s.URL, Token: s.Token, CAFile: s.CA(), Datastore: s.Datastore, Link: s.Link, MaxAge: s.MaxAge}))
 	case "pterodactyl-backups", "pelican-backups":
 		return collector(pterodactyl.NewBackups(s.Name, strings.TrimSuffix(s.Type, "-backups"), s.URL, s.Token, s.CA(), s.Link, s.MaxAge))
+	case "pufferpanel-backups":
+		return collector(pufferpanel.NewBackups(s.Name, s.URL, s.Identifier, s.Token, s.CA(), s.Link, s.MaxAge))
 	case "s3":
 		return collector(s3.New(s3.Options{
 			Name: s.Name, Endpoint: s.URL, Bucket: s.Bucket, Prefix: s.Prefix, Region: s.Region,

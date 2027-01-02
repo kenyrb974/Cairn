@@ -75,6 +75,7 @@ const (
 	HintVMID       = "vmid"        // Proxmox VM or container id
 	HintServerUUID = "server-uuid" // panel server uuid
 	HintRef        = "ref"         // the whole reference of a VM or server
+	HintServerID   = "server-id"   // "system:id" of a panel server without uuid
 )
 
 // BackupHint identifies the target of a backup. Instance, when set, is the
@@ -141,9 +142,11 @@ func hintTargets(inv *Inventory) func(BackupHint) (SourceRef, bool) {
 	for _, v := range inv.VMs {
 		refs[v.Ref.String()] = []SourceRef{v.Ref}
 	}
-	uuids := map[string][]SourceRef{}
+	uuids, ids := map[string][]SourceRef{}, map[string][]SourceRef{}
 	for _, s := range inv.Servers {
 		refs[s.Ref.String()] = []SourceRef{s.Ref}
+		id := s.Ref.System + ":" + s.Ref.ID
+		ids[id] = append(ids[id], s.Ref)
 		if s.UUID != "" {
 			k := strings.ToLower(s.UUID)
 			uuids[k] = append(uuids[k], s.Ref)
@@ -156,6 +159,8 @@ func hintTargets(inv *Inventory) func(BackupHint) (SourceRef, bool) {
 			cands = vms[h.ID]
 		case HintServerUUID:
 			cands = uuids[strings.ToLower(h.ID)]
+		case HintServerID:
+			cands = ids[h.ID]
 		case HintRef:
 			cands = refs[h.ID]
 		}

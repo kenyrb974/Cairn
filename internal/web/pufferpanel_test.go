@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
 )
@@ -39,6 +40,41 @@ func TestPufferPanelPages(t *testing.T) {
 			for _, w := range []string{"0/0", "0 / 0", "/infra/transferts/nouveau?source", "Aucun node n&#39;a la place"} {
 				if strings.Contains(body, w) {
 					t.Errorf("%q %s shows %q", lang, page, w)
+				}
+			}
+		}
+	}
+}
+
+// Its backups come without a size: "0 o" would say that they are empty.
+func TestBackupsWithoutSize(t *testing.T) {
+	for lang, want := range map[string][2]string{"": {"taille non donnée", "au moins "}, "en": {"size not given", "at least "}} {
+		s, st := demoServer(t)
+		s.Lang = lang
+		h := handler(t, s)
+		for _, other := range []bool{false, true} { // another source that gives its own
+			inv := demoInventory()
+			inv.CollectedAt = demoNow
+			if !other {
+				inv.Backups = nil
+			}
+			inv.Sources = append(inv.Sources, core.SourceInfo{Name: "sauv", System: "pufferpanel-backups", Kind: core.KindBackup, OK: true})
+			inv.Backups = append(inv.Backups, core.Backup{Ref: core.SourceRef{System: "pufferpanel-backups", Instance: "sauv", ID: "1"},
+				Name: "avant-maj", CreatedAt: demoNow.Add(-time.Hour), Status: core.BackupOK})
+			if err := st.SaveInventory(t.Context(), inv); err != nil {
+				t.Fatal(err)
+			}
+			total := want[0]
+			if other {
+				total = want[1]
+			}
+			for page, w := range map[string]string{"/infra/sauvegardes?source=sauv": total, "/systeme/sources": want[0]} {
+				_, body := get(t, h, page)
+				if !strings.Contains(body, w) {
+					t.Errorf("%q %s: no %q", lang, page, w)
+				}
+				if strings.Contains(body, ">0 o<") || strings.Contains(body, "(0 o)") || strings.Contains(body, "· 0 o") {
+					t.Errorf("%q %s shows a size of zero", lang, page)
 				}
 			}
 		}
