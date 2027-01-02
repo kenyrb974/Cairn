@@ -877,6 +877,10 @@ type extensionWidget struct {
 	Page  bool
 }
 
+// Screen is what the template "extView" and its functions take: they refuse an
+// extensionWidget, and Page there means "not a block".
+func (w extensionWidget) Screen() extensionScreenData { return w.extensionScreenData }
+
 // widgets asks every extension at once for its blocks on a page: one that is
 // slow or broken only leaves its own block empty. target is the reference of
 // what the page is about.
