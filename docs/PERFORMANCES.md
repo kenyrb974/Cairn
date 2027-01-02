@@ -50,7 +50,7 @@ Une ligne par appareil : son adresse, puis si besoin le nom de la machine dans C
 - Dans `cairn.json` : `{"name": "baie", "type": "redfish", "hosts": ["192.168.1.50 pve1"], "identifier_env": "CAIRN_ILO_USER", "token_env": "CAIRN_ILO_PASSWORD"}`. Pour `snmp` v2c, `token_env` seul contient la communauté ;
   en v3, `identifier_env` est l'utilisateur, `token_env` le mot de passe d'authentification et `client_token_env` celui de chiffrement.
 
-Essayé sur des serveurs simulés : un vrai `snmpd` en v2c et v3, les réponses enregistrées de vrais onduleurs, prises et NAS (collection publique de LibreNMS, les watts correspondent aux siens), le simulateur `ipmi_sim`, et pour Redfish le serveur de référence du DMTF, avec son exemple et le relevé complet d'un iLO 5. **Pas encore sur une vraie carte iLO, iDRAC, un onduleur ou une prise.**
+Essayé sur des serveurs simulés : un vrai `snmpd` en v2c et v3, les réponses enregistrées de vrais onduleurs, prises et NAS (collection publique de LibreNMS, les watts correspondent aux siens), le simulateur `ipmi_sim`, et pour Redfish le serveur de référence du DMTF, avec son exemple, et les relevés publics de sept vrais serveurs (Dell R740 et R7525, HPE DL380 et DL385 Gen10, Lenovo SR630 V2, deux Supermicro). **Pas encore sur une vraie carte iLO, iDRAC, un onduleur ou une prise.**
 
 ## Ce qui est mesuré
 
