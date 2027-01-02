@@ -56,6 +56,11 @@ func (p Project) Files(cairn string) (map[string][]byte, error) {
 		out["go.mod"] = fmt.Appendf(nil, "module %s\n\ngo 1.26\n", slug)
 	}
 	files[manifest] = "cairn-extension.json"
+	words, err := projectFiles.ReadFile("project/lang/en.json")
+	if err != nil {
+		return nil, err
+	}
+	out[data.Folder+"lang/en.json"] = words
 	for name, from := range files {
 		t, err := template.New(from).Funcs(template.FuncMap{"json": quoted}).ParseFS(projectFiles, "project/"+from)
 		if err != nil {

@@ -66,7 +66,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 | P1 | Espace client : lien vers le panel, sessions gardées au redémarrage, double authentification et e-mails : fait, essayé avec un serveur d'envoi jetable, avec et sans TLS. Reste la réception dans de vraies boîtes | Un compte d'envoi |
 | P1 | Déconnexion demandée par le fournisseur d'identité (OpenID Connect), équipe et clients : fait et essayé sur un vrai Keycloak | |
 | **P2. Extensions et distributions** | Actions proposées par une extension et approuvées par une personne : fait pour suspendre, réactiver, redémarrer et sauvegarder | |
-| P2 | Plusieurs pages, formulaires, webhooks entrants, événements entre extensions traductions du manifeste et droits donnés par rôle dans une extension : fait | |
+| P2 | Plusieurs pages, formulaires, webhooks entrants, événements entre extensions, traductions du manifeste et des pages (fichiers, D181), et droits donnés par rôle dans une extension : fait | |
 | P2 | Dépendances facultatives, extensions incompatibles, effacement d'un secret d'extension : fait, tests automatiques | |
 | P2 | Créer une extension en Go ou en Python avec une commande, et l'essayer sans installer Cairn : fait, essayé sous Linux avec les deux langages | |
 | P2 | Canaux stable, bêta et développement pour les mises à jour d'une extension : fait, tests automatiques avec un faux GitHub | |
@@ -117,7 +117,7 @@ Un niveau commence quand ce dont il dépend est fini. Rien ici n'est promis pour
 
 ## Extensions : prévu plus tard
 
-- Fichiers de traduction, bases de données et réglages dans la copie d'un serveur d'extension, fournisseurs d'identité.
+- Bases de données et réglages dans la copie d'un serveur d'extension, fournisseurs d'identité.
 - Connecteur apporté par une extension (serveurs, machines, domaines, sauvegardes, mesures, redémarrage, clients, services, factures et paiements, suspension, changement DNS) : fait. Suspension essayée sur un vrai Pterodactyl avec une facturation inventée ; factures et paiements testés seulement avec une facturation simulée ; changement DNS testé seulement avec un DNS simulé. Copie d'un serveur vers un vrai Pterodactyl et l'inverse : essayée avec une extension d'essai. Mesures et redémarrage essayés sur un vrai Docker ; sauvegardes testées seulement avec un système simulé.
 - Actions directes sur les systèmes que Cairn connaît déjà : aucune permission ne le permet, une extension passe par une demande.
 - Essai sur un vrai poste Windows : seuls les tests automatiques y ont tourné.

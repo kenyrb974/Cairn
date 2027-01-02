@@ -3,17 +3,12 @@
 import cairn
 
 
-def say(lang, fr, en):
-    """Picks the language of the person who reads."""
-    return en if lang == "en" else fr
-
-
 def page(params):
     """What the team sees in the console."""
-    lang = params["lang"]
+    tr = cairn.texts(params["lang"])  # written in French here, translated in lang/en.json
     servers = cairn.inventory("servers")
     rows = [
-        [s["name"], say(lang, "suspendu", "suspended") if s["suspended"] else say(lang, "actif", "active")]
+        [s["name"], tr("suspendu") if s["suspended"] else tr("actif")]
         for s in servers
     ]
     return {
@@ -21,10 +16,10 @@ def page(params):
         "blocks": [
             {"type": "text", "text": cairn.config("greeting")},
             {"type": "stats", "stats": [
-                {"label": say(lang, "Serveurs", "Servers"), "value": str(len(servers))},
-                {"label": say(lang, "Suspendus", "Suspended"), "value": str(sum(s["suspended"] for s in servers))},
+                {"label": tr("Serveurs"), "value": str(len(servers))},
+                {"label": tr("Suspendus"), "value": str(sum(s["suspended"] for s in servers))},
             ]},
-            {"type": "table", "columns": [say(lang, "Nom", "Name"), say(lang, "État", "State")], "rows": rows,
+            {"type": "table", "columns": [tr("Nom"), tr("État")], "rows": rows,
              "table": {"name": "servers", "sort": True, "search": True}},
         ],
     }
@@ -34,12 +29,12 @@ def page(params):
 def portal(params):
     """What one customer sees in the customer portal. It runs in a process
     that knows this customer only."""
-    lang, customer = params["lang"], params["customer"]
+    tr, customer = cairn.texts(params["lang"]), params["customer"]
     return {
         "title": {{json .Name}},
         "blocks": [
             {"type": "text", "text": cairn.config("greeting") + " " + customer["name"]},
-            {"type": "table", "columns": [say(lang, "Service", "Service"), say(lang, "Offre", "Plan")],
+            {"type": "table", "columns": [tr("Service"), tr("Offre")],
              "rows": [[s["name"], s.get("product", "")] for s in customer["services"]]},
         ],
     }

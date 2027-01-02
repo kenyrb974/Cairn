@@ -2,11 +2,19 @@ package main
 
 import (
 	"context"
+	"embed"
 	"fmt"
 
 	"github.com/kenyrb974/cairn/sdk"
 	"github.com/kenyrb974/cairn/sdk/protocol"
 )
+
+// The texts are written in French here, and translated in lang/en.json.
+//
+//go:embed lang
+var files embed.FS
+
+var texts = sdk.MustTexts(files, "lang")
 
 func main() {
 	sdk.Run(sdk.Extension{
@@ -17,36 +25,29 @@ func main() {
 	})
 }
 
-// say picks the language of the person who reads.
-func say(lang, fr, en string) string {
-	if lang == "en" {
-		return en
-	}
-	return fr
-}
-
 // page is what the team sees in the console.
 func page(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.View, error) {
+	tr := texts.In(p.Lang)
 	servers, err := c.Servers(ctx)
 	if err != nil {
 		return nil, err
 	}
 	suspended, rows := 0, [][]string{}
 	for _, s := range servers {
-		state := say(p.Lang, "actif", "active")
+		state := tr("actif")
 		if s.Suspended {
 			suspended++
-			state = say(p.Lang, "suspendu", "suspended")
+			state = tr("suspendu")
 		}
 		rows = append(rows, []string{s.Name, state})
 	}
 	return &protocol.View{Title: {{json .Name}}, Blocks: []protocol.Block{
 		{Type: "text", Text: c.Config("greeting")},
 		{Type: "stats", Stats: []protocol.Stat{
-			{Label: say(p.Lang, "Serveurs", "Servers"), Value: fmt.Sprint(len(servers))},
-			{Label: say(p.Lang, "Suspendus", "Suspended"), Value: fmt.Sprint(suspended)},
+			{Label: tr("Serveurs"), Value: fmt.Sprint(len(servers))},
+			{Label: tr("Suspendus"), Value: fmt.Sprint(suspended)},
 		}},
-		{Type: "table", Columns: []string{say(p.Lang, "Nom", "Name"), say(p.Lang, "État", "State")}, Rows: rows,
+		{Type: "table", Columns: []string{tr("Nom"), tr("État")}, Rows: rows,
 			Table: &protocol.TableOptions{Name: "servers", Sort: true, Search: true}},
 	}}, nil
 }
@@ -55,13 +56,14 @@ func page(ctx context.Context, c *sdk.Cairn, p protocol.PageParams) (*protocol.V
 // portal is what one customer sees in the customer portal. It runs in a
 // process that knows this customer only.
 func portal(ctx context.Context, c *sdk.Cairn, p protocol.PortalParams) (*protocol.View, error) {
+	tr := texts.In(p.Lang)
 	rows := [][]string{}
 	for _, s := range p.Customer.Services {
 		rows = append(rows, []string{s.Name, s.Product})
 	}
 	return &protocol.View{Title: {{json .Name}}, Blocks: []protocol.Block{
 		{Type: "text", Text: c.Config("greeting") + " " + p.Customer.Name},
-		{Type: "table", Columns: []string{say(p.Lang, "Service", "Service"), say(p.Lang, "Offre", "Plan")}, Rows: rows},
+		{Type: "table", Columns: []string{tr("Service"), tr("Offre")}, Rows: rows},
 	}}, nil
 }
 {{- end}}

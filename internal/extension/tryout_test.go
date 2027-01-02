@@ -2,12 +2,15 @@ package extension
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -144,6 +147,9 @@ func TestPythonProject(t *testing.T) {
 	dir := t.TempDir()
 	for name, body := range files {
 		if rest, ok := strings.CutPrefix(name, "extension/"); ok {
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, rest)), 0o755); err != nil {
+				t.Fatal(err)
+			}
 			if err := os.WriteFile(filepath.Join(dir, rest), body, 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -153,7 +159,56 @@ func TestPythonProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := tryArchive(t, raw); len(r.Steps) != 2 || r.Failed() != 0 {
-		t.Errorf("%+v", r)
+	for lang, want := range map[string]string{"fr": "Suspendus", "en": "Suspended"} {
+		r := tryArchive(t, raw, func(x *Tryout) { x.Lang = lang })
+		if out, _ := json.Marshal(r.Steps); len(r.Steps) != 2 || r.Failed() != 0 || !strings.Contains(string(out), want) {
+			t.Errorf("%s: %+v", lang, r)
+		}
+		if said := strings.Join(r.Log, "\n"); strings.Contains(said, "translation") {
+			t.Errorf("%s: %s", lang, said)
+		}
+	}
+}
+
+// Every text of the first extension and of the example has its translation.
+func TestExamplesTranslated(t *testing.T) {
+	example := "../../examples/cairn-extension-example/"
+	for dir, x := range map[string]struct {
+		files []string
+		call  string
+	}{
+		"project/": {[]string{"main.go.tmpl", "main.py.tmpl"}, `tr\(`},
+		example:    {[]string{"main.go"}, `(?:tr\(|text\([a-z]+\.Lang, )`},
+	} {
+		raw, err := os.ReadFile(dir + "lang/en.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var en map[string]string
+		if err := json.Unmarshal(raw, &en); err != nil {
+			t.Fatal(err)
+		}
+		used := map[string]bool{}
+		for _, name := range x.files {
+			src, err := os.ReadFile(dir + name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range regexp.MustCompile(x.call+`("(?:[^"\\]|\\.)*")`).FindAllSubmatch(src, -1) {
+				text, err := strconv.Unquote(string(m[1]))
+				if err != nil {
+					t.Fatal(err)
+				}
+				used[text] = true
+				if en[text] == "" {
+					t.Errorf("%s%s: %q has no translation", dir, name, text)
+				}
+			}
+		}
+		for text := range en {
+			if !used[text] {
+				t.Errorf("%slang/en.json: %q is not used", dir, text)
+			}
+		}
 	}
 }

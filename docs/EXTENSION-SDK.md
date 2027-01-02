@@ -208,6 +208,21 @@ Une vue est une liste de blocs :
 `PageParams.Path` vaut `""` pour la page principale, sinon ce qui suit ; `Query` porte les paramètres, `Lang` vaut `fr` ou `en`.
 Au plus 50 blocs, 500 lignes et 12 colonnes par tableau, 4 séries et 120 valeurs par graphique.
 
+**En deux langues.** Écris tes textes dans une langue, et leur traduction dans un fichier, `lang/en.json` : `{"Serveurs": "Servers", "%d suspendus": "%d suspended"}`.
+
+```go
+//go:embed lang
+var files embed.FS
+var texts = sdk.MustTexts(files, "lang")
+
+tr := texts.In(p.Lang)        // dans une page, un formulaire, une page de client…
+tr("Serveurs")
+tr("%d suspendus", n)         // comme fmt.Sprintf ; une traduction peut changer l'ordre avec %[2]s
+```
+
+Une langue sans fichier est celle du programme. Un texte sans traduction reste tel quel, et le journal le dit une fois : `cairn extensions try dist -lang en` montre donc ce qui manque.
+En Python, `cairn.texts(params["lang"])` fait la même chose avec le `cairn.py` que crée `cairn extensions new -lang python`. Les textes du manifeste se traduisent dans sa clé [`translations`](#le-manifeste).
+
 **Tableaux.** Avec `Table`, Cairn trie, cherche et découpe lui-même. Donne toujours toutes les lignes, tu n'as rien d'autre à écrire :
 
 ```go
