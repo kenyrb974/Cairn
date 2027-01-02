@@ -36,7 +36,7 @@ le jeton du bot ou le mot de passe SMTP.
 }
 ```
 
-- **Discord** : Paramètres du salon › Intégrations › Webhooks, copie l'URL dans la variable. Les mentions (`@everyone`) sont toujours désactivées.
+- **Discord** : Paramètres du salon › Intégrations › Webhooks, copie l'URL dans la variable. Les mentions (`@everyone`), la mise en forme et les aperçus de liens sont toujours désactivés.
 - **Telegram** : crée un bot avec @BotFather, ajoute-le au groupe ; `chat_id` est l'identifiant du groupe ou du canal.
 - **ntfy** : une notification sur le téléphone, par l'application [ntfy](https://ntfy.sh) et un serveur à toi ou public. L'adresse finit par le nom du sujet : `https://ntfy.example.com/cairn`. Sujet protégé : mets-y son jeton d'accès en écriture, `https://:tk_…@ntfy.example.com/cairn`. Sur un serveur public, quiconque connaît le nom du sujet lit tes alertes : choisis ton serveur, ou un sujet protégé. Pannes, adresses surveillées, incidents et saturation partent en priorité haute. Une version de Cairn plus ancienne ne connaît pas ce canal : retire-le de `cairn.json` avant d'y revenir.
 - **E-mail** : port 465 en TLS direct, sinon STARTTLS obligatoire (seul un serveur SMTP sur la même machine peut s'en passer). Connexion par `PLAIN` ou `LOGIN` ; OAuth n'est pas géré.

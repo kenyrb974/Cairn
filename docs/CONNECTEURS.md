@@ -43,9 +43,9 @@ Autour :
 | Connexion externe (OpenID Connect) | Essayé | Keycloak ; connexion et groupes avec Authelia 4.39, connexion seule avec Dex et Gitea. Google et Microsoft : adresses et clés lues sur les vrais services le 2 janvier 2027, connexion jamais essayée |
 | Connexion externe (OAuth 2, par une extension) | Essayé | Gitea. Discord : jamais essayé |
 | E-mails (SMTP) | Essayé | Mailpit : STARTTLS, TLS direct, mot de passe. Vraies boîtes de réception : jamais essayé |
-| Discord, Telegram, webhook | Simulé | |
+| Discord, Telegram, webhook | Simulé | Messages et limites comparés aux descriptions publiques de Discord et de Telegram |
 | ntfy | Essayé | Serveur ntfy jetable, sujet protégé par un jeton. Notification sur un vrai téléphone : jamais essayée |
-| Assistant IA | Essayé | Ollama, modèles `gemma3:4b` et `qwen3:1.7b`. Claude, Mistral et OpenAI : simulés |
+| Assistant IA | Essayé | Ollama, modèles `gemma3:4b` et `qwen3:1.7b`. Claude, Mistral et OpenAI : simulés, demandes et réponses comparées aux descriptions publiques des éditeurs |
 | Copie de bases | Essayé | MySQL 8, MariaDB 11, PostgreSQL 17 |
 
 ## Droits des clés

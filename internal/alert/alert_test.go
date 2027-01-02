@@ -233,6 +233,79 @@ func TestHTTPChannels(t *testing.T) {
 	}
 }
 
+func TestDiscordPlainText(t *testing.T) {
+	for in, want := range map[string]string{
+		"srv__web__01 *up*":                   `srv\_\_web\_\_01 \*up\*`,
+		"[facture](https://evil.example/a_b)": `\[facture\](https://evil.example/a_b)`,
+		"voir https://cairn.example/s/a_b_c":  `voir https://cairn.example/s/a_b_c`,
+		"||caché|| <@12> `x`":                 `\|\|caché\|\| \<@12> ` + "\\`x\\`",
+		"eu1 ne répond plus":                  "eu1 ne répond plus",
+	} {
+		if got := plainDiscord(in); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+}
+
+// A burst of alerts meets the limits of the chat services.
+func TestTooManyMessages(t *testing.T) {
+	var calls int
+	var answer func(w http.ResponseWriter)
+	var last map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		last = nil
+		json.NewDecoder(r.Body).Decode(&last)
+		answer(w)
+	}))
+	defer srv.Close()
+	n := resolved(t, Config{Channels: []Channel{{Type: "discord", URLEnv: "D"}}}, map[string]string{"D": srv.URL})[0]
+	slow := func(header, body string) func(http.ResponseWriter) {
+		return func(w http.ResponseWriter) {
+			if header != "" {
+				w.Header().Set("Retry-After", header)
+			}
+			w.WriteHeader(http.StatusTooManyRequests)
+			w.Write([]byte(body))
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	for _, c := range []struct {
+		name, header, body string
+		want               int
+	}{
+		{"Discord", "", `{"message":"You are being rate limited.","retry_after":0.02,"global":false}`, 2},
+		{"Telegram", "", `{"ok":false,"error_code":429,"parameters":{"retry_after":0.02}}`, 2},
+		{"header", "0.02", "", 2},
+		{"longer than the time left", "60", "", 1},
+	} {
+		calls = 0
+		answer = func(w http.ResponseWriter) {
+			if calls == 1 {
+				slow(c.header, c.body)(w)
+			}
+		}
+		err := n.Send(ctx, Event{Kind: KindTest, Title: "x", App: "Mon Discord"})
+		if calls != c.want || (err == nil) != (c.want == 2) {
+			t.Errorf("%s: %d calls, %v", c.name, calls, err)
+		}
+	}
+	if _, ok := last["username"]; ok || last["flags"] != 4.0 {
+		t.Errorf("Discord refuses this name: %v", last)
+	}
+	// Always refused, or refused for another reason: it stops.
+	for want, f := range map[int]func(http.ResponseWriter){
+		maxTries: slow("0.01", ""),
+		1:        func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadGateway) },
+	} {
+		calls, answer = 0, f
+		if err := n.Send(ctx, Event{Kind: KindTest, Title: "x"}); err == nil || calls != want {
+			t.Errorf("%d calls instead of %d, %v", calls, want, err)
+		}
+	}
+}
+
 func TestNtfyAddress(t *testing.T) {
 	for raw, want := range map[string]string{
 		"https://ntfy.example.com/cairn":           "https://ntfy.example.com/ cairn",

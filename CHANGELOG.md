@@ -24,6 +24,9 @@ Sur `main`, depuis la v0.2.0-beta.2.
 - WHMCS, livre des recettes et impayés : quand l'installation donne moins de factures par page que Cairn n'en demande, certaines étaient sautées. Le prochain import les ajoute seul. Une facture sans ligne n'arrête plus l'import.
 - Cloudflare : au-delà de 100 tunnels, les suivants manquaient.
 - Tickets Discord : le texte des messages que les bots écrivent avec les nouveaux composants, des sondages et des messages transférés s'affiche.
+- Alertes : quand Discord, Telegram ou un autre canal demande de ralentir, Cairn attend et renvoie le message au lieu de le perdre.
+- Alertes sur Discord : les noms qui contiennent `_`, `*` ou des crochets s'affichent tels quels, un lien ne peut plus être caché derrière un texte, et une console dont le nom contient « Discord » peut envoyer ses messages.
+- Assistant IA : une réponse que Mistral a interrompue est dite coupée, au lieu d'être montrée comme complète.
 - Proxmox VE : taille d'une sauvegarde quand le stockage n'en donne qu'une estimation.
 - ClientXCMS, factures impayées : quand le client avait payé une partie avec son solde, Cairn montrait cette partie au lieu de ce qui reste à payer.
 - ClientXCMS, livre des recettes : une facture payée avec le solde du client n'est plus inscrite, car le dépôt l'est déjà (D179). Les écritures déjà faites ne changent pas : [que vérifier](docs/FINANCE.md#clientxcms).
