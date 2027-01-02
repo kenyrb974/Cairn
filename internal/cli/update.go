@@ -38,26 +38,48 @@ func updateCheck(fs *flag.FlagSet) func(Env) error {
 	return func(env Env) error {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		rel, err := (&extension.GitHub{}).Release(ctx, *repo, "")
-		if err != nil {
-			return err
-		}
-		fmt.Fprintln(env.Out, "Version de ce programme :", Version)
-		fmt.Fprintln(env.Out, "Dernière version publiée :", rel.Tag)
-		order, ok := compareVersions(rel.Tag, Version)
-		if !ok {
-			fmt.Fprintln(env.Out, "Ce programme n'est pas une version publiée : elle peut être plus ancienne que lui.")
-			fmt.Fprintln(env.Out, "Pour l'installer quand même : sudo cairn update apply -version", rel.Tag)
-			return nil
-		}
-		if order <= 0 {
-			fmt.Fprintln(env.Out, "Rien à faire.")
-			return nil
-		}
-		fmt.Fprintln(env.Out, "Ce qui change :", rel.Page)
-		fmt.Fprintln(env.Out, "Pour l'installer : sudo cairn update apply")
+		return checkUpdate(ctx, env.Out, &extension.GitHub{}, *repo, Version)
+	}
+}
+
+func checkUpdate(ctx context.Context, out io.Writer, g *extension.GitHub, repo, running string) error {
+	rel, err := newestFor(ctx, g, repo, running)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "Version de ce programme :", running)
+	fmt.Fprintln(out, "Dernière version publiée :", rel.Tag)
+	order, ok := compareVersions(rel.Tag, running)
+	if !ok {
+		fmt.Fprintln(out, "Ce programme n'est pas une version publiée : elle peut être plus ancienne que lui.")
+		fmt.Fprintln(out, "Pour l'installer quand même : sudo cairn update apply -version", rel.Tag)
 		return nil
 	}
+	if order <= 0 {
+		fmt.Fprintln(out, "Rien à faire.")
+		return nil
+	}
+	fmt.Fprintln(out, "Ce qui change :", rel.Page)
+	if isBeta(rel.Tag) {
+		fmt.Fprintln(out, "C'est une bêta. Pour l'installer : sudo cairn update apply -version", rel.Tag)
+		return nil
+	}
+	fmt.Fprintln(out, "Pour l'installer : sudo cairn update apply")
+	return nil
+}
+
+// newestFor is the latest stable version, or the highest one, betas included,
+// when a beta runs: it would otherwise hear of nothing until the stable one.
+func newestFor(ctx context.Context, g *extension.GitHub, repo, running string) (*extension.Release, error) {
+	v, err := extension.ParseSemver(strings.TrimPrefix(running, "v"))
+	if err != nil || v.Pre == "" || between.MatchString(running) {
+		return g.Release(ctx, repo, "")
+	}
+	rel, err := g.Newest(ctx, repo, v)
+	if rel == nil && err == nil {
+		err = fmt.Errorf("%s n'a publié aucune version", repo)
+	}
+	return rel, err
 }
 
 // between is what "git describe" says of a build made after a version: it
@@ -251,6 +273,26 @@ func updateHelp(err error, again string) error {
 	return err
 }
 
+// releaseToInstall never takes a beta by itself: it has to be named.
+func releaseToInstall(ctx context.Context, g *extension.GitHub, repo, version, from string) (*extension.Release, error) {
+	if version != "" {
+		return g.Release(ctx, repo, version)
+	}
+	rel, err := newestFor(ctx, g, repo, from)
+	if err != nil {
+		return nil, err
+	}
+	if order, ok := compareVersions(rel.Tag, from); ok && order > 0 && isBeta(rel.Tag) {
+		return nil, fmt.Errorf("aucune version stable n'est plus récente que %s. Pour installer la bêta %s : -version %s", from, rel.Tag, rel.Tag)
+	}
+	return rel, nil
+}
+
+func isBeta(tag string) bool {
+	v, err := extension.ParseSemver(strings.TrimPrefix(tag, "v"))
+	return err == nil && v.Pre != ""
+}
+
 // fetchUpdate brings the program of a version, checked, in dir.
 func fetchUpdate(ctx context.Context, dir, repo, version, archive, sum, from string) (program, tag, page string, err error) {
 	var body io.Reader
@@ -265,7 +307,7 @@ func fetchUpdate(ctx context.Context, dir, repo, version, archive, sum, from str
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer cancel()
 		g := &extension.GitHub{}
-		rel, err := g.Release(ctx, repo, version)
+		rel, err := releaseToInstall(ctx, g, repo, version, from)
 		if err != nil {
 			return "", "", "", err
 		}

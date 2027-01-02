@@ -103,6 +103,7 @@ redémarrer dessus : ne laisse pas passer de temps entre les deux.
 
 ## Limites
 
+- Sur une bêta, `update check` annonce aussi les bêtas suivantes. `apply` n'en installe une que si tu la nommes avec `-version`.
 - Sur un programme qui n'est pas une version publiée (fabriqué depuis le code), `update check` ne sait pas dire si la dernière version est plus récente, et `apply` demande `-version`.
 - L'empreinte dit que l'archive est celle que GitHub publie. Pour vérifier qui l'a fabriquée, lance `gh attestation verify` ([INSTALL.md](INSTALL.md)).
 - Cairn ne se met jamais à jour seul et n'interroge pas GitHub de lui-même : la commande est lancée par une personne.
