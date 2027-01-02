@@ -2,6 +2,7 @@ package snmp
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -64,7 +65,15 @@ func TestPower(t *testing.T) {
 		"APC UPS, worn battery":      {tree{apcOutputStatus: 3, apcBatteryReplace: 2}, 0, []core.Fault{{Kind: core.FaultBattery}, {Kind: core.FaultOutage}}},
 		"APC strip":                  {tree{apcStripPower: 850}, 850, nil},
 		"recent APC strips, chained": {tree{apcStrip2Power + ".1": 85, apcStrip2Power + ".2": 15, apcStripPower: 850}, 1000, nil},
-		"APC strip without a meter":  {tree{apcStrip2Power + ".1": -1}, 0, nil},
+		// The values of these come from records of real devices.
+		"Raritan":               {tree{sysObjectID: ".1.3.6.1.4.1.13742.6", ".1.3.6.1.4.1.13742.6.5.2.3.1.4.1.1.1": 7, ".1.3.6.1.4.1.13742.6.5.2.3.1.4.1.1.5": 1665, ".1.3.6.1.4.1.13742.6.5.2.3.1.4.1.1.6": 1700}, 1665, nil},
+		"Eaton strips, chained": {tree{sysObjectID: ".1.3.6.1.4.1.534.6.6.7", ".1.3.6.1.4.1.534.6.6.7.3.4.1.4.0.1.1": 334, ".1.3.6.1.4.1.534.6.6.7.3.4.1.4.1.1.1": 581}, 915, nil},
+		"Eaton UPS, on battery": {tree{sysObjectID: ".1.3.6.1.4.1.534.1", ".1.3.6.1.4.1.534.1.4.4.1.4.1": 231, ".1.3.6.1.4.1.534.1.4.4.1.4.2": 944, eatonOutputSource: 5}, 1175,
+			[]core.Fault{{Kind: core.FaultOutage}}},
+		"HPE":                       {tree{sysObjectID: ".1.3.6.1.4.1.232.165.7", ".1.3.6.1.4.1.232.165.7.2.1.1.5.0": 97, ".1.3.6.1.4.1.232.165.2.3.1.1.4.1": 5}, 97, nil},
+		"Server Technology":         {tree{sysObjectID: ".1.3.6.1.4.1.1718.4", ".1.3.6.1.4.1.1718.4.1.3.3.1.3.1.1": 1701, ".1.3.6.1.4.1.1718.4.1.3.3.1.3.2.1": 1265}, 2966, nil},
+		"Dell, hundredths of a kW":  {tree{sysObjectID: ".1.3.6.1.4.1.674.10903.200.3.1", ".1.3.6.1.4.1.674.10903.200.2.200.110.2.1.3.1": 379}, 3790, nil},
+		"APC strip without a meter": {tree{apcStrip2Power + ".1": -1}, 0, nil},
 	} {
 		u, err := ask(c.tree)
 		if err != nil || u.Kind != core.UsageDevice || !slices.Equal(u.Faults, c.faults) || (u.Power == nil) != (c.watts == 0) || u.Power != nil && *u.Power != c.watts {
@@ -105,5 +114,53 @@ func TestSystem(t *testing.T) {
 	nas["broken"] = ifHCInOctets // half an answer is no answer
 	if _, err := ask(nas); err == nil {
 		t.Error("cut answer accepted")
+	}
+}
+
+func TestStorageBox(t *testing.T) {
+	const gib = 1 << 30
+	disks := func(tr tree, rows map[string][2]int) tree { // GiB used, in all
+		tr[hrStorageType+".1"], tr[hrStorageDescr+".1"], tr[hrStorageUnits+".1"], tr[hrStorageSize+".1"], tr[hrStorageUsed+".1"] = storageRAM, "Physical memory", 1024, 1<<20, 1<<19
+		i := 30
+		for name, v := range rows {
+			i++
+			id := fmt.Sprint(".", i)
+			tr[hrStorageType+id], tr[hrStorageDescr+id], tr[hrStorageUnits+id], tr[hrStorageUsed+id], tr[hrStorageSize+id] = storageDisk, name, gib, v[0], v[1]
+		}
+		return tr
+	}
+	syno := func(system, power, disk, raid int) tree {
+		return disks(tree{sysObjectID: ".1.3.6.1.4.1.8072.3.2.10", synoSystem: system, synoPower: power, synoFan: 1, synoCPUFan: 1,
+			synoDiskName + ".0": "Disk 1", synoDiskStatus + ".0": 1, synoDiskTemp + ".0": 42,
+			synoDiskName + ".1": "Disk 2", synoDiskStatus + ".1": disk, synoDiskTemp + ".1": 38,
+			synoRaidName + ".0": "Volume 1", synoRaidStatus + ".0": raid,
+		}, map[string][2]int{"/": {1, 2}, "/volume1": {600, 1000}, "/volume2": {100, 4000}, "/volume1/@docker": {9, 9}})
+	}
+	qnap := func(status int, smart string) tree {
+		return disks(tree{sysObjectID: ".1.3.6.1.4.1.24681", qnapDiskName + ".1": "HDD1", qnapDiskStatus + ".1": status, qnapDiskSmart + ".1": smart, qnapDiskTemp + ".1": "30 C/86 F",
+			qnapDiskName + ".2": "HDD2", qnapDiskStatus + ".2": -5, qnapDiskSmart + ".2": "--", qnapDiskTemp + ".2": "--"},
+			map[string][2]int{"/mnt/HDA_ROOT": {1, 2}, "/share/CACHEDEV1_DATA": {600, 1000}, "/share/CACHEDEV2_DATA": {1, 4000}})
+	}
+	for name, c := range map[string]struct {
+		tree   tree
+		temp   float64
+		faults []core.Fault
+	}{
+		"Synology":                       {syno(1, 1, 1, 1), 42, nil},
+		"Synology, new disk, repairing":  {syno(1, 1, 3, 2), 42, nil},
+		"Synology, crashed disk":         {syno(1, 1, 5, 11), 42, []core.Fault{{Kind: core.FaultDisk, Part: "Disk 2"}, {Kind: core.FaultDisk, Part: "Volume 1"}}},
+		"Synology, power supply":         {syno(1, 2, 1, 1), 42, []core.Fault{{Kind: core.FaultPower}}},
+		"Synology that does not say why": {syno(2, 1, 1, 1), 42, []core.Fault{{Kind: core.FaultHardware}}},
+		"QNAP":                           {qnap(0, "GOOD"), 30, nil},
+		"QNAP, SMART":                    {qnap(0, "Abnormal"), 30, []core.Fault{{Kind: core.FaultDisk, Part: "HDD1"}}},
+		"QNAP, errors":                   {qnap(-9, "GOOD"), 30, []core.Fault{{Kind: core.FaultDisk, Part: "HDD1"}}},
+	} {
+		u, err := ask(c.tree)
+		if err != nil || u.Kind != "" || !u.Checked || !slices.Equal(u.Faults, c.faults) || u.DiskTemp == nil || *u.DiskTemp != c.temp {
+			t.Errorf("%s: %+v %v", name, u, err)
+		}
+		if u.DiskUsed != 600*gib || u.DiskTotal != 1000*gib {
+			t.Errorf("%s: disk %d/%d GiB, want the fullest volume", name, u.DiskUsed/gib, u.DiskTotal/gib)
+		}
 	}
 }
