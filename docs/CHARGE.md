@@ -79,5 +79,5 @@ enregistre ce qui occupe le processeur, à lire avec `go tool pprof`. Sans `CAIR
 ## Limites
 
 - Essayé avec de faux systèmes. Un vrai panel peut répondre plus lentement, ou refuser trop de demandes : Cairn attend alors le temps qu'il indique.
-- Le premier import des paiements écrit une ligne à la fois, pour garder le livre enchaîné : 60 000 paiements ont pris 39 secondes.
+- Le premier import des paiements écrit une ligne à la fois, pour garder le livre enchaîné : 60 000 paiements ont pris 48 secondes le 02/01/2027, contre 75 avant sur la même machine. Les remboursements ne ralentissent plus cet import : en retrouver 1 000 parmi 20 000 factures prend moins d'un dixième de seconde, contre 8.
 - Pas mesuré : les extensions, Proxmox, WHMCS et les sauvegardes à cette taille.

@@ -3,6 +3,7 @@ package finance
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -151,5 +152,73 @@ func TestBuildInvoices(t *testing.T) {
 	}
 	if n := TotalInvoices(list, all, today); n.Owed != 1000 || n.Late != 700 || n.PaidMonth != 1000 || n.RefundedYear != 150 {
 		t.Errorf("totals: %+v", n)
+	}
+}
+
+// busyLedger has someone else write one entry during the import.
+type busyLedger struct {
+	*MemoryLedger
+	other  func()
+	after  int // inserts
+	asked  int // times the last entry was read
+	wrote  int
+	racing bool
+}
+
+func (b *busyLedger) LastEntry(ctx context.Context) (*Entry, error) {
+	if !b.racing {
+		b.asked++
+	}
+	return b.MemoryLedger.LastEntry(ctx)
+}
+
+func (b *busyLedger) InsertEntry(ctx context.Context, e Entry) error {
+	if b.wrote++; b.wrote == b.after {
+		b.racing = true
+		b.other()
+		b.racing = false
+	}
+	return b.MemoryLedger.InsertEntry(ctx, e)
+}
+
+// A long import reads the end of the book once, stays chained when someone
+// writes meanwhile, and finds the receipt of a refund written just before.
+func TestSyncManyWithRefunds(t *testing.T) {
+	ctx := context.Background()
+	st := &busyLedger{MemoryLedger: &MemoryLedger{}, after: 300}
+	l := &Ledger{Store: st, Now: time.Now, Actor: "test"}
+	st.other = func() {
+		if _, err := (&Ledger{Store: st.MemoryLedger, Now: time.Now, Actor: "else"}).Append(ctx, Entry{Kind: Purchase, Date: day("2026-03-02"), Amount: 5, Party: "OVH", Method: "card", Reference: "A"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var pays []Payment
+	for i := range 400 {
+		p := Payment{Source: "clientxcms:main", ExternalID: strconv.Itoa(i), Date: day("2026-03-02").Time, Amount: 1000, Party: "Alice", Method: "card", Reference: "F"}
+		pays = append(pays, p)
+		if i%4 == 0 {
+			p.ExternalID, p.Amount = p.ExternalID+"-refund", -1000
+			pays = append(pays, p)
+		}
+	}
+	res := Sync(ctx, l, []PaymentSource{refundSource(pays)}, nil, &Settings{}, time.Time{}, time.UTC)
+	if res[0].Err != nil || res[0].Added != 500 {
+		t.Fatalf("%+v", res[0])
+	}
+	all, _ := st.Entries(ctx, EntryFilter{})
+	if err := Verify(all); err != nil || len(all) != 501 {
+		t.Errorf("chain: %v, %d entries", err, len(all))
+	}
+	given := RefundsBySeq(all)
+	for _, e := range all {
+		if e.Amount < 0 && e.Refunds == 0 {
+			t.Errorf("a refund without its receipt: %+v", e)
+		}
+	}
+	if len(given) != 100 {
+		t.Errorf("%d receipts given back", len(given))
+	}
+	if st.asked > 4 {
+		t.Errorf("the last entry was read %d times", st.asked)
 	}
 }

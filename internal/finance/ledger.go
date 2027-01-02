@@ -98,20 +98,8 @@ type Ledger struct {
 // Append validates, chains and writes an entry. Seq, PrevHash, Hash,
 // RecordedAt and RecordedBy are set here.
 func (l *Ledger) Append(ctx context.Context, e Entry) (Entry, error) {
-	if e.Kind != Receipt && e.Kind != Purchase && e.Kind != Levy {
-		return e, fmt.Errorf("invalid kind %q", e.Kind)
-	}
-	if e.Date.IsZero() || e.Amount == 0 {
-		return e, errors.New("date and a non-zero amount are required")
-	}
-	if e.Kind == Receipt && (e.Party == "" || e.Method == "" || e.Reference == "") {
-		return e, errors.New("a receipt needs the client, the payment method and a reference (livre des recettes)")
-	}
-	if e.Kind != Receipt && (e.Party == "" || e.Method == "" || e.Reference == "") {
-		return e, errors.New("a purchase or a levy needs the payee, the payment method and a reference")
-	}
-	if l.Actor == "" {
-		return e, errors.New("actor required")
+	if err := l.valid(e); err != nil {
+		return e, err
 	}
 	for range maxAttempts {
 		last, err := l.Store.LastEntry(ctx)
@@ -125,6 +113,54 @@ func (l *Ledger) Append(ctx context.Context, e Entry) (Entry, error) {
 		return e, err
 	}
 	return e, errBusy
+}
+
+func (l *Ledger) valid(e Entry) error {
+	if e.Kind != Receipt && e.Kind != Purchase && e.Kind != Levy {
+		return fmt.Errorf("invalid kind %q", e.Kind)
+	}
+	if e.Date.IsZero() || e.Amount == 0 {
+		return errors.New("date and a non-zero amount are required")
+	}
+	if e.Kind == Receipt && (e.Party == "" || e.Method == "" || e.Reference == "") {
+		return errors.New("a receipt needs the client, the payment method and a reference (livre des recettes)")
+	}
+	if e.Kind != Receipt && (e.Party == "" || e.Method == "" || e.Reference == "") {
+		return errors.New("a purchase or a levy needs the payee, the payment method and a reference")
+	}
+	if l.Actor == "" {
+		return errors.New("actor required")
+	}
+	return nil
+}
+
+// follower appends many entries in a row: it remembers the last one it wrote
+// instead of asking for it each time. Two entries cannot have one number: if
+// someone else wrote meanwhile, the store refuses and the last one is read
+// again.
+type follower struct {
+	l    *Ledger
+	last *Entry
+}
+
+func (f *follower) append(ctx context.Context, e Entry) (Entry, error) {
+	if f.last != nil {
+		if err := f.l.valid(e); err != nil {
+			return e, err
+		}
+		made, err := f.l.insertAfter(ctx, f.last, e)
+		if err == nil {
+			f.last = &made
+		}
+		if !errors.Is(err, ErrSeqTaken) {
+			return made, err
+		}
+	}
+	made, err := f.l.Append(ctx, e)
+	if err == nil {
+		f.last = &made
+	}
+	return made, err
 }
 
 const maxAttempts = 5
