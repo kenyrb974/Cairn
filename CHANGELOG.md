@@ -17,6 +17,7 @@ Sur `main`, depuis la v0.2.0-beta.2.
 **Corrigé**
 - ClientXCMS, factures impayées : quand le client avait payé une partie avec son solde, Cairn montrait cette partie au lieu de ce qui reste à payer.
 - ClientXCMS, livre des recettes : une facture payée avec le solde du client n'est plus inscrite, car le dépôt l'est déjà (D179). Les écritures déjà faites ne changent pas : [que vérifier](docs/FINANCE.md#clientxcms).
+- Transfert et clone : un serveur qui a plus de deux tâches planifiées passe. Pterodactyl et Pelican n'en créent que deux par minute, et l'étape s'arrêtait là ; Cairn attend maintenant.
 - Transfert depuis une archive : un `.zip` abîmé est refusé avec un message, et les fichiers à laisser de côté ne peuvent plus tout écarter (`**`).
 - Alertes d'anomalie graves : la ligne est en français et donne le nom du service, du serveur ou de la machine, au lieu d'une phrase technique en anglais. Une action échouée se lit aussi en mots : « Suspendre un service », et non plus `suspend`.
 - Écart D09 : son titre se lit sans connaître les champs `external_id` et `server_id`.

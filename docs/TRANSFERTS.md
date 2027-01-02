@@ -60,6 +60,7 @@ Au moment de confirmer, Cairn montre les variables qui diffèrent et les tâches
 - Une variable que le panel réserve à son administration est signalée : change-la toi-même. Une variable cachée aux utilisateurs n'est pas visible par Cairn, donc pas signalée.
 - Les tâches arrivent **en pause**, pour que deux serveurs ne fassent pas le même travail. Garder la copie active celles qui l'étaient au départ. Mets alors en pause celles de l'ancien serveur, que Cairn ne touche pas.
 - Une tâche déjà présente à l'arrivée n'est pas créée deux fois.
+- Pterodactyl et Pelican ne créent que deux tâches planifiées par minute et par serveur : au-delà, Cairn attend. Dix tâches prennent environ cinq minutes.
 - Revenir en arrière remet les anciennes valeurs, gardées chiffrées avec `cairn.key` jusqu'à ta décision, et supprime les tâches ajoutées.
 - Ce que le panel refuse n'arrête pas la copie : la page le liste sous « À refaire à la main ».
 
@@ -80,7 +81,7 @@ Pour chaque base cochée, Cairn en fait créer une nouvelle par le panel, copie 
 - La nouvelle base a un autre nom (`s12_…`), un autre compte et un autre mot de passe. La page du transfert donne le nom et l'adresse ; écris-les dans les réglages des plugins avant de démarrer le serveur.
 - La base est lue telle qu'elle était au début de sa copie. Ce qu'un serveur allumé y écrit ensuite manque : arrête-le pour une copie exacte. Une table MyISAM ou Aria n'a pas cette garantie.
 - Une base qui ne passe pas est retirée de l'arrivée et listée sous « À refaire à la main ». Les autres continuent. Une procédure dont le compte n'a pas le droit de lire le contenu y est aussi.
-- Pterodactyl ne crée que deux bases par minute et par serveur : au-delà, Cairn attend.
+- Pterodactyl et Pelican ne créent que deux bases par minute et par serveur : au-delà, Cairn attend.
 - Revenir en arrière supprime les bases que la copie a créées, et rien d'autre. Si deux panels partagent un serveur MySQL, une base du même nom peut déjà s'y trouver : le panel la rend sans le dire. Cairn regarde donc si elle est vide avant d'écrire ; sinon il n'y touche pas, ne la supprime pas et le signale.
 - Si Cairn est coupé en pleine copie, la reprise supprime la base inachevée et la refait.
 - La vitesse maximale vaut aussi pour la lecture des bases.
@@ -243,6 +244,7 @@ Avec le même panel, un node, 206 fichiers et 251 Mo : variables et tâches repr
 Le même jour, 207 fichiers et 269 Mo : départ une minute plus tard, vitesse limitée à 4 puis à 40 Mo/s, temps restant, dossiers laissés de côté, bilan.
 Domaines : dans la console, avec un faux Cloudflare ; pas avec un vrai compte. PowerDNS : lecture, changement et retour en arrière sur un vrai serveur 4.9. OVHcloud : tests automatiques seulement, écrits d'après la documentation de son API ; pas avec un vrai compte.
 Seulement avec des tests automatiques : l'alerte, les réglages lus chez un autre hébergeur.
+Pterodactyl 2.0.0-beta.4, le 2 janvier 2027 (Wings 1.13.6, deux nodes, très petits serveurs) : inventaire, mesures, redémarrage, cause d'un arrêt, suspension, sauvegardes, clone puis retour en arrière ; variables, tâches planifiées et bases créées puis retirées. Cette version n'est pas encore stable : à refaire avec la 2.0.0.
 Pelican, le 31 décembre 2026 (panel 1.0.1, Wings 1.0.0, un node, petits serveurs) : copie gardée puis annulée, variables, tâches planifiées, base MariaDB, clone et export. Pelican ajoute à ses sauvegardes un fichier `.pelicanconfig` qui décrit le serveur (nom, ports, variables) : Cairn ne le copie pas. Deux copies en même temps (1 506 et 1 505 fichiers, environ 60 Mo chacune) : 12 s, tous les fichiers identiques.
 
 Import : le même serveur lu avec la seule clé client, et des archives `.zip` et `.tar.gz` publiques. Export : 209 fichiers et 274 Mo, téléchargement coupé puis repris, même somme, suppression à la date (avancée pour l'essai). SFTP : 209 fichiers et 274 Mo lus par le vrai SFTP de Wings, identiques à l'arrivée ; empreinte et mauvais mot de passe compris. Clé SSH et demande faite par un client dans son espace : 1 509 fichiers identiques sur Pelican, puis retour en arrière. Pour ces essais, le refus des adresses privées était levé. Pas encore essayé : le panel ou le SFTP d'un vrai autre hébergeur. Pelican lu avec la seule clé client : 1 505 fichiers et 58 Mo, puis retour en arrière. Sauvegardes de Pelican gardées sur S3 (Garage) : même essai, copie et retour en arrière. Pas encore essayé : la reprise d'une lecture sur un vrai S3.

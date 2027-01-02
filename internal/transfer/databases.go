@@ -304,7 +304,7 @@ func CopyDatabases(ctx context.Context, src core.DatabaseSource, dst core.Databa
 			}
 		}
 		if to.ID == "" {
-			to, err = makeDatabase(ctx, dst, DatabaseName(name), have[i].Remote)
+			to, err = patiently(ctx, func() (core.Database, error) { return dst.AddDatabase(ctx, DatabaseName(name), have[i].Remote) })
 		}
 		if why, ok := refused(err); ok {
 			left = append(left, Left{name, "base non créée : " + why + " ; vérifie que le nom est libre et la limite de bases du serveur d'arrivée"})
@@ -366,18 +366,18 @@ func CopyDatabases(ctx context.Context, src core.DatabaseSource, dst core.Databa
 	return left, nil
 }
 
-// makeDatabase waits when the panel wants it: Pterodactyl makes two a minute
-// for one server.
-func makeDatabase(ctx context.Context, dst core.DatabaseMaker, name, remote string) (core.Database, error) {
+// patiently waits when the panel wants it: Pterodactyl and Pelican make two
+// databases, and two schedules, a minute for one server.
+func patiently[T any](ctx context.Context, write func() (T, error)) (T, error) {
 	for try := 1; ; try++ {
-		d, err := dst.AddDatabase(ctx, name, remote)
+		x, err := write()
 		var se *httpx.StatusError
 		if err == nil || try == 15 || !errors.As(err, &se) || se.Code != http.StatusTooManyRequests {
-			return d, err
+			return x, err
 		}
 		select {
 		case <-ctx.Done():
-			return d, ctx.Err()
+			return x, ctx.Err()
 		case <-time.After(20 * time.Second):
 		}
 	}

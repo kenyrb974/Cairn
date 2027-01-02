@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/kenyrb974/cairn/internal/core"
 	"github.com/kenyrb974/cairn/internal/httpx"
@@ -66,6 +68,36 @@ func (f tuner) StartSchedule(_ context.Context, s core.Schedule) error {
 func (f tuner) DeleteSchedule(_ context.Context, id string) error {
 	f.Schedules = slices.DeleteFunc(f.Schedules, func(x core.Schedule) bool { return x.ID == id })
 	return nil
+}
+
+// twoAMinute makes two schedules a minute, like Pterodactyl and Pelican.
+type twoAMinute struct {
+	tuner
+	made []time.Time
+}
+
+func (l *twoAMinute) AddSchedule(ctx context.Context, s core.Schedule) (string, error) {
+	if n := len(l.made); n >= 2 && time.Since(l.made[n-2]) < time.Minute {
+		return "", &httpx.StatusError{Code: http.StatusTooManyRequests}
+	}
+	l.made = append(l.made, time.Now())
+	return l.tuner.AddSchedule(ctx, s)
+}
+
+// TestCopySchedulesWaits: a server may have more schedules than the panel
+// makes in a minute.
+func TestCopySchedulesWaits(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var src core.Setup
+		for _, n := range []string{"a", "b", "c", "d", "e"} {
+			src.Schedules = append(src.Schedules, core.Schedule{Name: n})
+		}
+		var u Undo
+		did, left, err := CopySetup(t.Context(), src, &twoAMinute{tuner: tuner{&fakeTuner{}}}, Choice{Schedules: true}, &u, func() error { return nil })
+		if err != nil || len(left) != 0 || did.Schedules != 5 {
+			t.Errorf("%+v, %+v, %v", did, left, err)
+		}
+	})
 }
 
 func setups() (core.Setup, tuner, core.Setup) {

@@ -167,6 +167,9 @@ func (m *moving) copySetup(ctx context.Context, p *jobs.Progress) error {
 		return err
 	}
 	want := transfer.Choice{Variables: m.t.Variables, Every: m.t.EveryVariable, Schedules: m.t.Schedules}
+	if n := len(src.Schedules); want.Schedules && n > 2 {
+		p.Note(fmt.Sprintf("Le panel ne crée souvent que deux tâches planifiées par minute : environ %d minute(s) pour %d tâches", (n-1)/2, n))
+	}
 	did, left, err := transfer.CopySetup(ctx, src, to, want, &u, func() error { return m.keepUndo(ctx, u) })
 	if err != nil {
 		return err

@@ -193,7 +193,7 @@ func copySchedules(ctx context.Context, src, now core.Setup, dst core.Tuner, u *
 		if there {
 			continue
 		}
-		id, err := dst.AddSchedule(ctx, s)
+		id, err := patiently(ctx, func() (string, error) { return dst.AddSchedule(ctx, s) })
 		if why, ok := refused(err); ok {
 			left = append(left, Left{s.Name, why})
 			continue
