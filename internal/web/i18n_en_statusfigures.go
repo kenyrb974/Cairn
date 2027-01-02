@@ -35,7 +35,17 @@ var statusFiguresEN = map[string]string{
 	"Rien à signaler sur les 12 derniers mois.": "Nothing to report over the last 12 months.",
 	"Moyenne des services affichés. Les pannes qui se chevauchent comptent pour une seule. Les maintenances et le temps non mesuré ne comptent pas.": "Average of the services shown. Outages that overlap count as one. Maintenance and time that was not measured do not count.",
 
-	"La page se recharge seule toutes les minutes": "The page reloads by itself every minute",
+	"Actualisée chaque minute": "Updated every minute",
+	"Liens de bas de page":     "Footer links",
+
+	"Services surveillés":       "Monitored services",
+	"Voir chaque service":       "See each service",
+	"sur 90 jours":              "over 90 days",
+	"Regrouper":                 "Group",
+	"Aucune panne":              "No outage",
+	"Pannes mesurées":           "Measured outages",
+	"Détectées automatiquement": "Detected automatically",
+	"Un trait par jour. Plus la partie colorée est haute, plus le problème a duré.": "One line per day. The taller the coloured part, the longer the problem lasted.",
 
 	// Console
 	"Adresse de ton site (facultatif)":                               "Address of your site (optional)",

@@ -113,7 +113,7 @@ func TestPublicStatusPageLeaksNothing(t *testing.T) {
 	if res.StatusCode != 200 {
 		t.Fatal(res.StatusCode)
 	}
-	for _, want := range []string{"Panne en cours", "Panel de jeux", "En panne", "Espace client", "Lenteurs à Lille", "Cause identifiée", "Un disque est en cause", "Mise à jour du panel", "Nouveaux serveurs", "Panne du panel", "de disponibilité", "Propulsé par Cairn"} {
+	for _, want := range []string{"Panne en cours", "Panel de jeux", "En panne", "Espace client", "Lenteurs à Lille", "Cause identifiée", "Un disque est en cause", "Mise à jour du panel", "Nouveaux serveurs", "Panne du panel", "sur 90 jours", "Propulsé par Cairn"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
 		}

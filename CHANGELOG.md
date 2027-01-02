@@ -8,6 +8,7 @@ Ce qui change pour qui utilise Cairn. Les notes complètes de chaque version son
 Sur `main`, depuis la v0.2.0-beta.2.
 
 **Ajouté**
+- Page de statut : services réunis par groupe avec 90 jours d'historique, détail de chaque service sur demande, jours colorés selon la durée du problème, et liste des pannes mesurées, même sans incident déclaré (D182, [guide](docs/STATUS.md#services-et-pannes-mesurées)).
 - Historique des actions : chaque ligne se lit en mots, avec le nom de l'automatisation, de l'extension, du client, du service ou du serveur. Nouveau filtre « Qui », aussi dans l'API (`actor`).
 - Google Drive : une sauvegarde se remet sur un serveur et se vérifie, comme celles de S3 (D174). Rien à changer si le dossier est déjà partagé en lecture.
 - Connecteur PufferPanel 3 : serveurs, nodes, personnes qui y ont accès et sauvegardes (`pufferpanel-backups`, D178), et redémarrage d'un serveur (D177). Une version plus ancienne ne connaît pas ces types : retire-les de `cairn.json` avant d'y revenir.

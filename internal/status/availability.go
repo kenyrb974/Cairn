@@ -99,22 +99,67 @@ func Availability(components []string, periods []Period, times []Times, now time
 	return out
 }
 
-// together counts the outages, and how long they lasted in all. Those that
-// overlap, or follow each other within MaxGap, are one.
-func together(down []Period) (n int, total time.Duration) {
+// Outages lists what was measured since a time, newest first, declared or
+// not. Undeclared leaves out those an incident tells about.
+func Outages(components []string, periods []Period, since, now time.Time) []Outage {
+	var down []Period
+	for _, p := range periods {
+		if p.State != Down || !p.To.After(since) || !slices.Contains(components, p.Component) {
+			continue
+		}
+		// The last period of a component grows at each measure.
+		if p.To.After(p.From) || now.Sub(p.To) <= MaxGap {
+			down = append(down, p)
+		}
+	}
+	out := merge(down)
+	slices.Reverse(out)
+	// What is down now has no later period of another state.
+	for i := range out {
+		if now.Sub(out[i].To) > MaxGap {
+			continue
+		}
+		for _, id := range out[i].Components {
+			var last Period
+			for _, p := range periods {
+				if p.Component == id && !p.From.Before(last.From) {
+					last = p
+				}
+			}
+			out[i].Ongoing = out[i].Ongoing || last.State == Down
+		}
+	}
+	return out
+}
+
+// merge makes one outage of those that overlap, or follow each other within
+// MaxGap. Oldest first.
+func merge(down []Period) []Outage {
 	slices.SortFunc(down, func(a, b Period) int { return a.From.Compare(b.From) })
-	var from, to time.Time
+	var out []Outage
 	for _, p := range down {
-		if n > 0 && p.From.Sub(to) <= MaxGap {
-			if p.To.After(to) {
-				to = p.To
+		if n := len(out); n > 0 && p.From.Sub(out[n-1].To) <= MaxGap {
+			o := &out[n-1]
+			if p.To.After(o.To) {
+				o.To = p.To
+			}
+			if !slices.Contains(o.Components, p.Component) {
+				o.Components = append(o.Components, p.Component)
 			}
 			continue
 		}
-		total += to.Sub(from)
-		n, from, to = n+1, p.From, p.To
+		out = append(out, Outage{From: p.From, To: p.To, Components: []string{p.Component}})
 	}
-	return n, total + to.Sub(from)
+	return out
+}
+
+// together counts the outages, and how long they lasted in all.
+func together(down []Period) (n int, total time.Duration) {
+	list := merge(down)
+	for _, o := range list {
+		total += o.To.Sub(o.From)
+	}
+	return len(list), total
 }
 
 // Times are the response times of one component on one UTC day.

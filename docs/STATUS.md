@@ -58,6 +58,14 @@ le temps sans panne divisé par le temps mesuré :
 Un incident déclaré après coup ne change pas les mesures passées. Les mesures sont gardées 400 jours.
 Pour comparer à ce que tu as promis, avec des exclusions : [SLA.md](SLA.md).
 
+### Services et pannes mesurées
+
+Les composants d'un même groupe partagent une ligne de 90 traits, un par jour, qui montre le pire d'entre eux ; son pourcentage réunit tout le temps mesuré du groupe.
+« Voir chaque service » donne sa ligne à chacun (`/statut?services=detail`). Plus la partie colorée d'un jour est haute, plus le problème a duré : moins de 10 minutes, moins d'une heure, moins de 4 heures, ou plus.
+
+« Pannes mesurées » liste, plus bas, ce que Cairn a vu tomber, même sans incident déclaré : date, composants publics touchés, durée. Les pannes qui se chevauchent, ou qui se suivent à moins de
+5 minutes, font une seule ligne. Le titre d'un incident public du même moment et du même composant s'y ajoute. Décocher « Disponibilité globale » retire aussi cette liste.
+
 ### Disponibilité globale
 
 Un tableau en haut de la page réunit les composants publics sur 24 heures, 7, 30 et 90 jours et 12 mois. Il suit les règles ci-dessus :

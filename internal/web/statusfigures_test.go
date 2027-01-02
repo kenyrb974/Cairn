@@ -143,3 +143,34 @@ func TestResponseTimesAreKept(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// A group has one line of bars, and each service its own on demand.
+func TestStatusGroups(t *testing.T) {
+	_, st, _, h := liveServer(t)
+	demoStatus(t, st, demoNow, true)
+	demoStatusFigures(t, st, demoNow, "site-demo")
+	anon := &browser{t: t, h: h}
+	bars := `<svg class="uptime"`
+	_, body := anon.get("/statut")
+	if n := strings.Count(body, bars); n != 2 {
+		t.Errorf("%d lines of bars, want one per group", n)
+	}
+	for _, want := range []string{"Voir chaque service", "Pannes mesurées", `panne, 50 min · Panel de jeux`, `height="14"`, `<span class="sub">Panne du panel</span>`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(body, "Disque pve1") || strings.Contains(body, "Stockage interne") {
+		t.Error("an internal name is on the page")
+	}
+	_, body = anon.get("/statut?services=detail")
+	if n := strings.Count(body, bars); n != 5 || !strings.Contains(body, "Regrouper") || !strings.Contains(body, "historique=annee&amp;services=detail") {
+		t.Errorf("%d lines of bars, want one per service", n)
+	}
+	b := &browser{t: t, h: h}
+	b.login("ops", testPassword)
+	b.post("/infra/statut", "/infra/statut/page", url.Values{"title": {"Court"}, "public": {"1"}})
+	if _, body = anon.get("/statut"); strings.Contains(body, "Pannes mesurées") {
+		t.Error("the outages follow the box of the availability")
+	}
+}

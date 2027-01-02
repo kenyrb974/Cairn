@@ -66,6 +66,7 @@ func (s *Server) readFigures(ctx context.Context, st status.Store, b *statusBoar
 		if err != nil {
 			return err
 		}
+		b.Outages = status.Outages(ids, periods, b.At.Add(-statusYear), b.At)
 		b.Availability = status.Availability(ids, periods, ofComponents(times, shown), b.At)
 		if b.Promises, err = s.promises(ctx, b, periods); err != nil {
 			return err

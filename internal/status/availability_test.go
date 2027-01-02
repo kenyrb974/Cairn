@@ -74,3 +74,33 @@ func TestPageSite(t *testing.T) {
 		}
 	}
 }
+
+func TestOutages(t *testing.T) {
+	now := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
+	ago := func(m int) time.Time { return now.Add(-time.Duration(m) * time.Minute) }
+	periods := []Period{
+		{Component: "a", State: Operational, From: ago(9000), To: ago(600)},
+		{Component: "a", State: Down, From: ago(600), To: ago(598)},
+		{Component: "b", State: Down, From: ago(599), To: ago(590)}, // overlaps
+		{Component: "hidden", State: Down, From: ago(599), To: ago(500)},
+		{Component: "a", State: Operational, From: ago(598), To: now},
+		{Component: "b", State: Down, From: ago(3), To: now},
+		{Component: "a", State: Down, From: ago(20000), To: ago(19000)}, // too old
+		{Component: "c", State: Down, From: ago(4), To: ago(2)},
+		{Component: "c", State: Operational, From: ago(2), To: now},
+	}
+	got := Outages([]string{"a", "b", "c"}, periods, ago(10000), now)
+	if len(got) != 2 {
+		t.Fatalf("got %d outages: %+v", len(got), got)
+	}
+	if o := got[0]; !o.Ongoing || len(o.Components) != 2 || !o.From.Equal(ago(4)) {
+		t.Errorf("now: %+v", o)
+	}
+	if o := got[1]; o.Ongoing || o.To.Sub(o.From) != 10*time.Minute || len(o.Components) != 2 {
+		t.Errorf("before: %+v", o)
+	}
+	// Back up for a moment: no longer going on.
+	if got := Outages([]string{"c"}, periods, ago(100), now); len(got) != 1 || got[0].Ongoing {
+		t.Errorf("over: %+v", got)
+	}
+}

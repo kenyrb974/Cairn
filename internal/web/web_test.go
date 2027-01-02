@@ -411,6 +411,9 @@ func TestDemoServe(t *testing.T) {
 	demoAddresses(t, s)
 	now := time.Now().UTC().Truncate(time.Second)
 	demoStatus(t, st, now, true) // the status page is on /statut
+	page, _ := st.StatusPage(context.Background())
+	page.Machines = false // like a new page: visitors do not need the load of the machines
+	st.SaveStatusPage(context.Background(), page)
 	demoSLA(t, st, now)
 	demoChecks(t, s)
 	demoStatusFigures(t, st, now, s.Settings.State().Checks[0].ID)

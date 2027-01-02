@@ -62,6 +62,7 @@ type statusBoard struct {
 
 	// Of public components only (see readFigures).
 	Availability []status.Span
+	Outages      []status.Outage // newest first, over a year
 	Promises     []publicPromise
 	Figures      []publicFigure
 	Loads        []publicLoad
@@ -222,7 +223,10 @@ type publicPage struct {
 	Planned      []publicNotice
 	News         []publicNotice
 	History      []publicNotice
-	Older        bool // History goes back a year
+	Outages      []publicOutage // measured, unlike History
+	Older        bool           // History and Outages go back a year
+	Detail       bool           // each service has its own bars
+	Grouped      bool           // a group has several services: Detail changes something
 	Groups       []publicGroup
 	Site, Host   string // the hoster's own site
 	Availability []publicSpan
@@ -237,6 +241,19 @@ type publicPage struct {
 type publicGroup struct {
 	Name       string
 	Components []publicComponent
+	State      status.State
+	Uptime     string // of all its services
+	Bars       []dayBar
+}
+
+// publicOutage is an outage Cairn measured. Cause is the title of a public
+// incident of the same moment, when there is one.
+type publicOutage struct {
+	From       time.Time
+	Lasted     time.Duration
+	Ongoing    bool
+	Components []string
+	Cause      string
 }
 
 type publicComponent struct {
@@ -251,6 +268,10 @@ type dayBar struct {
 	Tone       string
 	Date       time.Time
 	Text, Span string
+	// Y and H place the coloured part over a day that went well: the longer
+	// it lasted, the taller. 0: the whole bar has one colour.
+	Y, H int
+	Who  []string // in a group, the services concerned
 }
 
 type publicNotice struct {
@@ -273,10 +294,10 @@ type publicUpdate struct {
 }
 
 // public keeps only what was marked public. older goes back a year in the
-// past notices.
-func (b *statusBoard) public(older bool) publicPage {
+// past notices and outages, detail gives its own bars to each service.
+func (b *statusBoard) public(older, detail bool) publicPage {
 	p := publicPage{Title: b.Page.Title, Intro: b.Page.Intro, Private: !b.Page.Public, At: b.At, Reload: statusRefreshed,
-		Site: b.Page.Site, Promises: b.Promises, Figures: b.Figures, Loads: b.Loads, Older: older}
+		Site: b.Page.Site, Promises: b.Promises, Figures: b.Figures, Loads: b.Loads, Older: older, Detail: detail}
 	if u, err := url.Parse(b.Page.Site); err == nil {
 		p.Host = strings.TrimPrefix(u.Host, "www.")
 	}
@@ -288,6 +309,7 @@ func (b *statusBoard) public(older bool) publicPage {
 		back, most = statusYear, statusYearShown
 	}
 	names := map[string]string{}
+	members := map[string][]status.Component{} // by group
 	var states []status.State
 	for _, c := range b.Components {
 		if !c.Public {
@@ -302,6 +324,17 @@ func (b *statusBoard) public(older bool) publicPage {
 			p.Groups = append(p.Groups, publicGroup{Name: c.Group})
 		}
 		p.Groups[i].Components = append(p.Groups[i].Components, pc)
+		members[c.Group] = append(members[c.Group], c)
+	}
+	for i := range p.Groups {
+		g := &p.Groups[i]
+		var of []status.State
+		for _, c := range g.Components {
+			of = append(of, c.State)
+		}
+		g.State = status.Overall(of)
+		g.Uptime, g.Bars = b.groupDays(members[g.Name])
+		p.Grouped = p.Grouped || g.Name != "" && len(g.Components) > 1
 	}
 	for _, n := range b.Notices {
 		if !n.Public {
@@ -334,8 +367,81 @@ func (b *statusBoard) public(older bool) publicPage {
 		}
 	}
 	slices.Reverse(p.Planned) // the next one first
+	for _, o := range b.Outages {
+		if b.At.Sub(o.To) >= back || len(p.Outages) == most {
+			break
+		}
+		po := publicOutage{From: o.From, Lasted: o.To.Sub(o.From), Ongoing: o.Ongoing}
+		for _, id := range o.Components {
+			po.Components = append(po.Components, names[id])
+		}
+		po.Cause = b.causeOf(o)
+		p.Outages = append(p.Outages, po)
+	}
 	p.Overall = status.Overall(states)
 	return p
+}
+
+// causeOf finds the public incident declared on a service of the outage
+// while it lasted.
+func (b *statusBoard) causeOf(o status.Outage) string {
+	for _, n := range b.Notices {
+		if !n.Public || n.Kind != status.KindIncident || n.StartsAt.After(o.To) {
+			continue
+		}
+		if end := n.End(); end != nil && end.Before(o.From) {
+			continue
+		}
+		if slices.ContainsFunc(n.Components, func(id string) bool { return slices.Contains(o.Components, id) }) {
+			return n.Title
+		}
+	}
+	return ""
+}
+
+// groupDays sums up several services. A day shows the worst of them.
+func (b *statusBoard) groupDays(list []status.Component) (string, []dayBar) {
+	sum, worst := make([]status.Day, statusDays), make([]status.Day, statusDays)
+	who := make([][]string, statusDays)
+	for i := range sum {
+		for _, c := range list {
+			days := b.Days[c.ID]
+			if i >= len(days) {
+				continue
+			}
+			d := days[i]
+			sum[i].Date, worst[i].Date = d.Date, d.Date
+			sum[i].Up += d.Up
+			sum[i].Down += d.Down
+			worst[i].Up = max(worst[i].Up, d.Up)
+			worst[i].Down = max(worst[i].Down, d.Down)
+			worst[i].Degraded = max(worst[i].Degraded, d.Degraded)
+			worst[i].Maintenance = max(worst[i].Maintenance, d.Maintenance)
+		}
+		for _, c := range list { // those that explain the colour
+			if days := b.Days[c.ID]; i < len(days) && (days[i].Down > 0 || worst[i].Down == 0 && days[i].Degraded > 0) {
+				who[i] = append(who[i], c.Name)
+			}
+		}
+	}
+	bars := dayBars(worst)
+	for i := range bars {
+		bars[i].Who = who[i]
+	}
+	return uptimeLabel(sum), bars
+}
+
+// barHeight is that of the coloured part of a day, out of 28.
+func barHeight(d time.Duration) int {
+	switch {
+	case d < 10*time.Minute:
+		return 9
+	case d < time.Hour:
+		return 14
+	case d < 4*time.Hour:
+		return 20
+	}
+	return 28
 }
 
 func uptimeLabel(days []status.Day) string {
@@ -356,11 +462,14 @@ func dayBars(days []status.Day) []dayBar {
 		case d.Measured() == 0:
 		case d.Down > 0:
 			bar.Tone, bar.Text, bar.Span = "down", "panne", humanDuration(d.Down)
+			bar.H = barHeight(d.Down)
 		case d.Degraded > 0:
 			bar.Tone, bar.Text, bar.Span = "degraded", "perturbé", humanDuration(d.Degraded)
+			bar.H = barHeight(d.Degraded)
 		default:
 			bar.Tone, bar.Text = "up", "aucune panne"
 		}
+		bar.Y = 28 - bar.H
 		out[i] = bar
 	}
 	return out
@@ -467,7 +576,7 @@ func (s *Server) statusPreview(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) renderStatus(w http.ResponseWriter, r *http.Request, b *statusBoard) {
 	var buf bytes.Buffer
-	page := b.public(r.URL.Query().Get("historique") == "annee")
+	page := b.public(r.URL.Query().Get("historique") == "annee", r.URL.Query().Get("services") == "detail")
 	page.Manage = viewerOf(r).CanRead(store.PermStatus)
 	if err := s.status.pages[s.langOf(r)].Execute(&buf, page); err != nil {
 		s.Logf("web: render status: %v", err)
