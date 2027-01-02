@@ -14,7 +14,7 @@ Tous lisent ; seules les colonnes « Agit » et « Mesure » changent.
 | WHMCS (`whmcs`) | clients, services, factures | suspend, réactive | — | Simulé | |
 | Paymenter (`paymenter`) | clients, services, tickets | suspend, réactive, avec l'action directe sur le panel | — | Essayé | 1.6.3. Pas de factures : [pourquoi](FINANCE.md#paymenter) |
 | FOSSBilling (`fossbilling`) | clients, services, factures, tickets | suspend, réactive, avec l'action directe sur le panel | — | Essayé | 0.8.9. Ce qui compte comme recette : [FINANCE.md](FINANCE.md#fossbilling) |
-| Pterodactyl (`pterodactyl`) | serveurs, nodes, ports, sauvegardes | suspend, redémarre, transfère, sauvegarde | oui, avec une clé client | Essayé | Panel 1.15.3, Wings 1.13.6 |
+| Pterodactyl (`pterodactyl`) | serveurs, nodes, ports, sauvegardes | suspend, redémarre, transfère, sauvegarde | oui, avec une clé client | Essayé | Panel 1.15.3 et 2.0.0-beta.4, Wings 1.13.6 |
 | Pelican (`pelican`) | comme Pterodactyl | comme Pterodactyl | comme Pterodactyl | Essayé | Panel 1.0.1, Wings 1.0.0 |
 | PufferPanel (`pufferpanel`) | serveurs, nodes, personnes qui y ont accès | redémarre | — | Essayé | 3.0.9, avec un second node. [Ce que PufferPanel ne dit pas](#pufferpanel) |
 | Proxmox VE (`proxmox`) | hôtes, VM, conteneurs, disques | redémarre un VPS relié | oui | Simulé | |

@@ -25,22 +25,25 @@ func (b *busyMaker) AddDatabase(context.Context, string, string) (core.Database,
 	return core.Database{ID: "x"}, nil
 }
 
-func TestMakeDatabaseWaits(t *testing.T) {
+func TestPatiently(t *testing.T) {
+	add := func(b *busyMaker) func() (core.Database, error) {
+		return func() (core.Database, error) { return b.AddDatabase(t.Context(), "a", "%") }
+	}
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
-		if d, err := makeDatabase(t.Context(), &busyMaker{n: 3, code: 429}, "a", "%"); err != nil || d.ID != "x" || time.Since(start) != time.Minute {
+		if d, err := patiently(t.Context(), add(&busyMaker{n: 3, code: 429})); err != nil || d.ID != "x" || time.Since(start) != time.Minute {
 			t.Errorf("%+v, %v, %s", d, err, time.Since(start))
 		}
-		if _, err := makeDatabase(t.Context(), &busyMaker{n: 100, code: 429}, "a", "%"); err == nil {
+		if _, err := patiently(t.Context(), add(&busyMaker{n: 100, code: 429})); err == nil {
 			t.Error("waits for ever")
 		}
 		start = time.Now()
-		if _, err := makeDatabase(t.Context(), &busyMaker{n: 1, code: 400}, "a", "%"); err == nil || time.Since(start) != 0 {
+		if _, err := patiently(t.Context(), add(&busyMaker{n: 1, code: 400})); err == nil || time.Since(start) != 0 {
 			t.Error("a refusal is final")
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
-		if _, err := makeDatabase(ctx, &busyMaker{n: 100, code: 429}, "a", "%"); !errors.Is(err, context.DeadlineExceeded) {
+		if _, err := patiently(ctx, add(&busyMaker{n: 100, code: 429})); !errors.Is(err, context.DeadlineExceeded) {
 			t.Error(err)
 		}
 	})
