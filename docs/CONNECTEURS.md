@@ -4,6 +4,7 @@ Trois niveaux, à ne pas confondre :
 
 - **Essayé** : sur le vrai logiciel, dans une installation de test.
 - **Simulé** : tests automatiques et faux serveur qui répond comme la documentation. Un vrai système peut répondre autrement.
+  Le 2 janvier 2027, ce que Cairn demande et lit a été comparé à la description que publie chaque éditeur : Cloudflare, OVHcloud, Google Drive, Proxmox VE, Discord et WHMCS.
 - **—** : Cairn ne le fait pas avec ce système.
 
 Tous lisent ; seules les colonnes « Agit » et « Mesure » changent.
@@ -39,7 +40,7 @@ Autour :
 
 | Service | Niveau | Précision |
 | --- | --- | --- |
-| Connexion externe (OpenID Connect) | Essayé | Keycloak ; connexion et groupes avec Authelia 4.39, connexion seule avec Dex et Gitea. Microsoft et Google : jamais essayés |
+| Connexion externe (OpenID Connect) | Essayé | Keycloak ; connexion et groupes avec Authelia 4.39, connexion seule avec Dex et Gitea. Google et Microsoft : adresses et clés lues sur les vrais services le 2 janvier 2027, connexion jamais essayée |
 | Connexion externe (OAuth 2, par une extension) | Essayé | Gitea. Discord : jamais essayé |
 | E-mails (SMTP) | Essayé | Mailpit : STARTTLS, TLS direct, mot de passe. Vraies boîtes de réception : jamais essayé |
 | Discord, Telegram, webhook | Simulé | |

@@ -21,6 +21,10 @@ Sur `main`, depuis la v0.2.0-beta.2.
 - Premier import des paiements : environ un tiers de temps en moins, et bien davantage quand il y a beaucoup de remboursements ([mesures](docs/CHARGE.md#limites)).
 
 **Corrigé**
+- WHMCS, livre des recettes et impayés : quand l'installation donne moins de factures par page que Cairn n'en demande, certaines étaient sautées. Le prochain import les ajoute seul. Une facture sans ligne n'arrête plus l'import.
+- Cloudflare : au-delà de 100 tunnels, les suivants manquaient.
+- Tickets Discord : le texte des messages que les bots écrivent avec les nouveaux composants, des sondages et des messages transférés s'affiche.
+- Proxmox VE : taille d'une sauvegarde quand le stockage n'en donne qu'une estimation.
 - ClientXCMS, factures impayées : quand le client avait payé une partie avec son solde, Cairn montrait cette partie au lieu de ce qui reste à payer.
 - ClientXCMS, livre des recettes : une facture payée avec le solde du client n'est plus inscrite, car le dépôt l'est déjà (D179). Les écritures déjà faites ne changent pas : [que vérifier](docs/FINANCE.md#clientxcms).
 - Transfert et clone : un serveur qui a plus de deux tâches planifiées passe. Pterodactyl et Pelican n'en créent que deux par minute, et l'étape s'arrêtait là ; Cairn attend maintenant.

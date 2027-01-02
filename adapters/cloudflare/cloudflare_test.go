@@ -3,10 +3,12 @@ package cloudflare
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -81,6 +83,34 @@ func TestAccountFoundFromZones(t *testing.T) {
 	p, err := New("cf", fakeCF(t).URL, "tok", "").Collect(context.Background())
 	if err != nil || len(p.Tunnels) != 2 {
 		t.Fatalf("p = %+v, err = %v", p, err)
+	}
+}
+
+// The list of the tunnels tells how many there are, never how many pages.
+func TestManyTunnels(t *testing.T) {
+	const many = 205
+	pages := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/accounts/acc1/cfd_tunnel":
+			pages++
+			page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+			size, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
+			var list []string
+			for i := (page - 1) * size; i < min(page*size, many); i++ {
+				list = append(list, fmt.Sprintf(`{"id":"t%d","name":"t%d","status":"healthy","config_src":"local"}`, i, i))
+			}
+			fmt.Fprintf(w, `{"success":true,"result":[%s],"result_info":{"count":%d,"page":%d,"per_page":%d,"total_count":%d}}`, strings.Join(list, ","), len(list), page, size, many)
+		case r.URL.Path == "/zones":
+			w.Write([]byte(`{"success":true,"result":[]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	p, err := New("cf", srv.URL, "tok", "acc1").Collect(t.Context())
+	if err != nil || len(p.Tunnels) != many || pages != 3 {
+		t.Errorf("%d tunnels in %d pages, %v", len(p.Tunnels), pages, err)
 	}
 }
 

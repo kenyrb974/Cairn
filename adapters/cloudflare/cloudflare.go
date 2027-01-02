@@ -62,7 +62,8 @@ type envelope[T any] struct {
 	Result     []T `json:"result"`
 	ResultInfo struct {
 		Page       int `json:"page"`
-		TotalPages int `json:"total_pages"`
+		TotalPages int `json:"total_pages"` // not for the tunnels
+		TotalCount int `json:"total_count"`
 	} `json:"result_info"`
 }
 
@@ -309,7 +310,8 @@ func fetchAll[T any](ctx context.Context, a *Adapter, path string, perPage int, 
 			return nil, fmt.Errorf("%s: %s", path, msg)
 		}
 		out = append(out, env.Result...)
-		if env.ResultInfo.TotalPages <= page || len(env.Result) == 0 {
+		more := env.ResultInfo.TotalPages > page || env.ResultInfo.TotalPages == 0 && env.ResultInfo.TotalCount > len(out)
+		if !more || len(env.Result) == 0 {
 			break
 		}
 		if page > 10000 {
