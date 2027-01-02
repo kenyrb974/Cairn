@@ -77,6 +77,7 @@ func SyncFollowed(ctx context.Context, l *Ledger, sources []PaymentSource, inv *
 			inBook[[2]string{e.Source, e.ExternalID}] = true
 		}
 	}
+	given, w := newRefundIndex(book), &follower{l: l}
 	recorded := func(source, id string) bool { return inBook[[2]string{source, id}] }
 	for _, src := range sources {
 		res := SyncResult{Source: src.Name()}
@@ -112,7 +113,7 @@ func SyncFollowed(ctx context.Context, l *Ledger, sources []PaymentSource, inv *
 				res.Foreign++
 				continue
 			}
-			refunds, left := settleRefund(p, book)
+			refunds, left := given.settle(p)
 			if p.Credit && refunds == 0 { // the refund of one written by an older Cairn still is
 				res.Credit++
 				continue
@@ -122,7 +123,7 @@ func SyncFollowed(ctx context.Context, l *Ledger, sources []PaymentSource, inv *
 				continue
 			}
 			node, products := att.place(p.Services)
-			e, err := l.Append(ctx, Entry{
+			e, err := w.append(ctx, Entry{
 				Kind: Receipt, Date: payDay(p, loc), Amount: left, Refunds: refunds,
 				Party: p.Party, Method: p.Method, Reference: p.Reference,
 				Source: p.Source, ExternalID: p.ExternalID, Node: node, Products: products, Services: p.Services,
@@ -137,7 +138,7 @@ func SyncFollowed(ctx context.Context, l *Ledger, sources []PaymentSource, inv *
 				if node == "" {
 					res.Unplaced++
 				}
-				book = append(book, e)
+				given.add(e)
 			}
 			if res.Err != nil {
 				break

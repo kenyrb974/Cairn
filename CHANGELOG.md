@@ -14,6 +14,9 @@ Sur `main`, depuis la v0.2.0-beta.2.
 - Chiffres de Cairn pour Prometheus et Grafana, sur `/api/v1/metrics` (D176), avec un tableau de bord et des alertes prêts à importer (`deploy/prometheus`).
 - Alertes sur le téléphone par ntfy, avec ton propre serveur si tu veux (D175). Une version plus ancienne ne connaît pas ce canal : retire-le de `cairn.json` avant d'y revenir.
 
+**Plus rapide**
+- Premier import des paiements : environ un tiers de temps en moins, et bien davantage quand il y a beaucoup de remboursements ([mesures](docs/CHARGE.md#limites)).
+
 **Corrigé**
 - ClientXCMS, factures impayées : quand le client avait payé une partie avec son solde, Cairn montrait cette partie au lieu de ce qui reste à payer.
 - ClientXCMS, livre des recettes : une facture payée avec le solde du client n'est plus inscrite, car le dépôt l'est déjà (D179). Les écritures déjà faites ne changent pas : [que vérifier](docs/FINANCE.md#clientxcms).

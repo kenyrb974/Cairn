@@ -130,18 +130,49 @@ func (l *Ledger) refundOnce(ctx context.Context, seq int64, r Refund) (Entry, er
 	return l.insertAfter(ctx, &all[len(all)-1], e)
 }
 
-// settleRefund prepares the full refund of an invoice read from a billing
-// system: what was already given back in part must not leave the book twice.
-// It returns the number of the receipt (0: unknown) and what is left.
-func settleRefund(p Payment, book []Entry) (int64, Cents) {
+// refundIndex finds the receipt of a refund read from a billing system, without
+// reading the whole book again for each one.
+type refundIndex struct {
+	receipts map[[2]string]int64 // by source and invoice
+	given    map[int64]Refunds   // by receipt
+}
+
+func newRefundIndex(book []Entry) *refundIndex {
+	b := &refundIndex{receipts: map[[2]string]int64{}, given: RefundsBySeq(book)}
+	for _, e := range LiveEntries(book) {
+		b.addReceipt(e)
+	}
+	return b
+}
+
+func (b *refundIndex) addReceipt(e Entry) {
+	key := [2]string{e.Source, e.ExternalID}
+	if _, ok := b.receipts[key]; !ok && e.Kind == Receipt && e.ExternalID != "" {
+		b.receipts[key] = e.Seq
+	}
+}
+
+// add takes an entry that was just written.
+func (b *refundIndex) add(e Entry) {
+	b.addReceipt(e)
+	if e.Refunds != 0 {
+		r := b.given[e.Refunds]
+		r.Amount -= e.Amount
+		r.Count++
+		b.given[e.Refunds] = r
+	}
+}
+
+// settle prepares the full refund of an invoice: the receipt it reverses, 0
+// when unknown, and what the refunds entered by hand have not given back yet.
+func (b *refundIndex) settle(p Payment) (int64, Cents) {
 	id, ok := strings.CutSuffix(p.ExternalID, refundSuffix)
 	if !ok || p.Amount >= 0 {
 		return 0, p.Amount
 	}
-	for _, e := range LiveEntries(book) {
-		if e.Kind == Receipt && e.Source == p.Source && e.ExternalID == id {
-			return e.Seq, min(0, p.Amount+RefundsBySeq(book)[e.Seq].Amount)
-		}
+	seq, ok := b.receipts[[2]string{p.Source, id}]
+	if !ok {
+		return 0, p.Amount
 	}
-	return 0, p.Amount
+	return seq, min(0, p.Amount+b.given[seq].Amount)
 }
