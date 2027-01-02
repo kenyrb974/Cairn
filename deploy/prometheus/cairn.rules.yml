@@ -1,0 +1,71 @@
+# Alertes de Prometheus pour Cairn, à partir de /api/v1/metrics.
+# Mode d'emploi : docs/CONSOLE.md, « Prometheus et Grafana ».
+#
+# Cairn envoie déjà ses propres alertes. Celles-ci servent surtout à savoir
+# qu'il ne marche plus, ce qu'il ne peut pas dire lui-même.
+groups:
+  - name: cairn
+    rules:
+      - alert: CairnInjoignable
+        # « cairn » est le job_name de prometheus.yml.
+        expr: up{job="cairn"} == 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Cairn ne répond plus ({{ $labels.instance }})"
+          description: "Arrêté, injoignable, ou jeton expiré ou révoqué."
+
+      - alert: CairnEnPanne
+        expr: cairn_health == 2
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "Une partie de Cairn est en panne : {{ $labels.part }}"
+          description: "Le détail est dans la console, page « État de Cairn »."
+
+      - alert: CairnInventaireAncien
+        expr: cairn_inventory_age_seconds > 3600
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "L'inventaire de Cairn date de {{ $value | humanizeDuration }}"
+          description: "La tâche qui relit les systèmes ne passe plus."
+
+      - alert: CairnSystemeMuet
+        expr: cairn_source_up == 0
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.source }} ({{ $labels.system }}) ne répond plus à Cairn"
+          description: "Panne, adresse changée ou clé refusée : la page des systèmes dit pourquoi."
+
+      - alert: CairnAnomaliesGraves
+        expr: cairn_findings{severity="high"} > 0
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} anomalie(s) grave(s) dans Cairn depuis une heure"
+
+      # Les suivantes demandent un jeton avec le droit « infra ».
+      - alert: CairnSauvegardeAncienne
+        expr: time() - cairn_backup_last_success_timestamp_seconds > 3 * 86400
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.name }} : dernière bonne sauvegarde il y a {{ $value | humanizeDuration }}"
+          description: "{{ $labels.ref }}. Un serveur jamais sauvegardé n'est pas ici : Cairn le signale lui-même."
+
+      - alert: CairnMachinePleine
+        expr: cairn_machine_disk_ratio > 0.9
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.name }} : disque rempli à {{ $value | humanizePercentage }}"
+
+      - alert: CairnPanneMaterielle
+        expr: cairn_machine_faults > 0
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.name }} : {{ $value }} pièce(s) en panne"
+          description: "Disque, alimentation ou ventilateur : la fiche de la machine dit laquelle."

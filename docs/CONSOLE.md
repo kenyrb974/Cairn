@@ -281,6 +281,13 @@ scrape_configs:
 | Une sauvegarde a plus de deux jours | `time() - cairn_backup_last_success_timestamp_seconds > 2 * 86400` |
 | Anomalies graves | `cairn_findings{severity="high"} > 0` |
 
-Essayé avec un vrai Prometheus, sur les données de démonstration.
+Deux fichiers prêts à l'emploi, dans [`deploy/prometheus`](../deploy/prometheus) :
+
+- `grafana-cairn.json` : un tableau de bord. Dans Grafana, « Dashboards », « New », « Import », puis choisis le fichier. Un graphique vide veut dire que Cairn n'a pas cette mesure,
+  ou que le jeton n'a pas le droit `infra`.
+- `cairn.rules.yml` : des alertes, à citer dans `rule_files` de `prometheus.yml`. La première prévient quand Cairn lui-même ne répond plus : elle suppose un `job_name` « cairn ».
+  Les seuils sont à ajuster, et c'est Alertmanager ou Grafana qui envoie. Cairn prévient déjà de ses anomalies : garde ici ce que tu ne veux pas recevoir deux fois.
+
+Essayés avec de vrais Prometheus 3.17 et Grafana 13.0, sur les données de démonstration.
 
 L'API de l'espace client est à part : [PORTAL.md](PORTAL.md).

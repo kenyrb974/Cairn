@@ -1,8 +1,10 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -82,4 +84,36 @@ func TestAPIMetrics(t *testing.T) {
 	_, body := get(newToken(t, st, store.PermStatus), "?servers=1")
 	hasTexts(t, "without infra", body, "cairn_findings", "cairn_services")
 	without("without infra", body, "cairn_machine_", "cairn_backup_", "pve1")
+}
+
+// The ready-made dashboard and alerts must not wait for a figure that Cairn
+// does not write, or no longer does.
+func TestPrometheusFilesUseKnownMetrics(t *testing.T) {
+	code, err := os.ReadFile("apimetrics.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := regexp.MustCompile(`\bcairn_[a-z_]+`)
+	known := map[string]bool{}
+	for _, x := range name.FindAllString(string(code), -1) {
+		known[x] = true
+	}
+	for _, file := range []string{"grafana-cairn.json", "cairn.rules.yml"} {
+		b, err := os.ReadFile("../../deploy/prometheus/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		used := name.FindAllString(string(b), -1)
+		if len(used) < 5 {
+			t.Errorf("%s: %d metrics", file, len(used))
+		}
+		for _, x := range used {
+			if !known[x] {
+				t.Errorf("%s: no metric %s", file, x)
+			}
+		}
+		if strings.HasSuffix(file, ".json") && !json.Valid(b) {
+			t.Errorf("%s: not JSON", file)
+		}
+	}
 }
