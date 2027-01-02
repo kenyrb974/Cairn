@@ -3,12 +3,13 @@
 Ce qui change pour qui utilise Cairn. Les notes complètes de chaque version sont dans [docs/versions](docs/versions) et sur la
 [page des versions](https://github.com/kenyrb974/Cairn/releases). Les numéros suivent [SemVer](https://semver.org/lang/fr/).
 
-## Pas encore publié
+## v0.2.0-beta.3, 02/01/2027
 
-Sur `main`, depuis la v0.2.0-beta.2.
+Troisième version bêta. [Notes complètes](docs/versions/v0.2.0-beta.3.md). Aucune donnée à convertir.
 
 **Ajouté**
 - Console sur téléphone : menu repliable avec le compte et la déconnexion, tableaux en fiches, et installation sur l'écran d'accueil (D183, [comment](docs/CONSOLE.md#lancer-la-console)).
+- Espace client : « Installation en cours » ou « Échec de l'installation » à côté du serveur, et un service sans adresse publique le dit.
 - Page de statut : services réunis par groupe avec 90 jours d'historique, détail de chaque service sur demande, jours colorés selon la durée du problème, et liste des pannes mesurées, même sans incident déclaré (D182, [guide](docs/STATUS.md#services-et-pannes-mesurées)).
 - Historique des actions : chaque ligne se lit en mots, avec le nom de l'automatisation, de l'extension, du client, du service ou du serveur. Nouveau filtre « Qui », aussi dans l'API (`actor`).
 - Google Drive : une sauvegarde se remet sur un serveur et se vérifie, comme celles de S3 (D174). Rien à changer si le dossier est déjà partagé en lecture.
@@ -25,6 +26,7 @@ Sur `main`, depuis la v0.2.0-beta.2.
 - Premier import des paiements : environ un tiers de temps en moins, et bien davantage quand il y a beaucoup de remboursements ([mesures](docs/CHARGE.md#limites)).
 
 **Corrigé**
+- Pterodactyl : un serveur dont le panel ne donnait pas l'allocation principale apparaissait sans adresse.
 - Fiche d'un client, d'un service ou d'un serveur : elle répondait « erreur interne » quand une extension y montrait un tableau ou des onglets.
 - `cairn update check`, lancé depuis une bêta, annonce la bêta suivante au lieu de répondre « Rien à faire ». `apply` n'installe toujours une bêta que si tu la nommes.
 - WHMCS, livre des recettes et impayés : quand l'installation donne moins de factures par page que Cairn n'en demande, certaines étaient sautées. Le prochain import les ajoute seul. Une facture sans ligne n'arrête plus l'import.
