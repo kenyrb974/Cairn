@@ -188,3 +188,10 @@ jobs:
           for f in *.cdx.json; do
             jq -e '.bomFormat == "CycloneDX" and (.components | any(.name == "std"))' "$f"
           done
+      # Elsewhere, later, with other habits: the files must still be the same.
+      - name: Build again, and compare
+        run: |
+          set -euo pipefail
+          git clone -q . "$RUNNER_TEMP/a second copy"
+          (umask 077; TZ=Asia/Tokyo GOAMD64=v3 "$RUNNER_TEMP/a second copy/.github/build-release.sh" v0.0.0-ci)
+          diff dist/SHA256SUMS "$RUNNER_TEMP/a second copy/dist/SHA256SUMS"

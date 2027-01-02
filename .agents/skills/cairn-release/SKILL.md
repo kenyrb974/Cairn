@@ -11,7 +11,7 @@ description: Préparer une version de Cairn ou modifier la CI, les binaires, l'i
 |---|---|
 | `.github/workflows/ci.yml` | sur `main` et les pull requests : `gofmt`, `go vet`, `go test -race` avec MongoDB (en quatre parties, réunies sous le nom `test`), `staticcheck`, `govulncheck`, compilation Windows, image sans publication |
 | `.github/workflows/release.yml` | sur un tag `v*` : tests, binaires, SBOM, `SHA256SUMS`, signature par GitHub (`actions/attest`), version GitHub, image sur ghcr.io |
-| `.github/build-release.sh` | fabrique dans `dist/` tout ce qu'une version publie, sans rien publier ; la CI le lance aussi |
+| `.github/build-release.sh` | fabrique dans `dist/` tout ce qu'une version publie, sans rien publier ; deux fabrications d'un même commit sont identiques (D180), et la CI en fait deux pour le vérifier : rien n'y dépend de l'heure ni de la machine |
 | `THIRD-PARTY-LICENSES` | licences des dépendances, livrées avec les binaires et l'image ; un test dit comment le refaire après un changement de dépendance |
 | `Dockerfile` | binaire statique, image distroless, utilisateur non root |
 | `internal/distribution/scaffold.go` | modèle du `Dockerfile` des distributions : il part de l'image publiée, donc garde son nom et `/usr/local/bin/cairn` |

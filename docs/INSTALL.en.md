@@ -84,6 +84,15 @@ gh attestation verify oci://ghcr.io/kenyrb974/cairn:${VERSION#v} --repo kenyrb97
 
 The list of components of each binary (SBOM, CycloneDX format) is the `.cdx.json` file of the same name.
 
+After v0.2.0-beta.2, you can also build these files yourself: the same code gives the same ones, byte for byte. It takes Linux, Git, Go 1.21 or later
+(it downloads the exact version), `jq` and `zip`. Neither the Docker image nor earlier versions compare this way.
+
+```sh
+git clone --depth 1 --branch $VERSION https://github.com/kenyrb974/Cairn cairn-$VERSION
+cairn-$VERSION/.github/build-release.sh $VERSION
+diff SHA256SUMS cairn-$VERSION/dist/SHA256SUMS && echo identical
+```
+
 Install the binary, a system user and the configuration:
 
 ```sh
