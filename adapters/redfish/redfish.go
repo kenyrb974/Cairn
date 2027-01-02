@@ -15,6 +15,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -90,6 +91,9 @@ type link struct {
 	ID string `json:"@odata.id"`
 }
 
+// under gives a page below this one. HPE ends its addresses with a slash.
+func (l link) under(page string) string { return strings.TrimSuffix(l.ID, "/") + "/" + page }
+
 type state struct {
 	State  string `json:"State"`
 	Health string `json:"Health"`
@@ -133,12 +137,29 @@ type part struct {
 	Context string   `json:"PhysicalContext"`
 	Celsius *float64 `json:"ReadingCelsius"`
 	Reading *float64 `json:"Reading"`
+	Sensor  string   `json:"DataSourceUri"`
+	OEM     struct {
+		Hpe, Hp struct { // iLO 5 and later, iLO 4
+			Bay int `json:"BayNumber"`
+		}
+	} `json:"Oem"`
 }
 
-func (p part) name() string { return cmp.Or(p.Name, p.FanName, p.Device) }
+func (p part) name() string {
+	// HPE gives all its power supplies the same name.
+	if bay := cmp.Or(p.OEM.Hpe.Bay, p.OEM.Hp.Bay); bay > 0 && strings.HasPrefix(p.Name, "Hp") {
+		return "PSU " + strconv.Itoa(bay)
+	}
+	return cmp.Or(p.Name, p.FanName, p.Device)
+}
 
 func (p part) cpu() bool {
-	return strings.EqualFold(p.Context, "CPU") || p.Context == "" && strings.Contains(strings.ToUpper(p.name()), "CPU")
+	// A Dell calls them all "Internal" in its recent pages, but not the sensor.
+	name := strings.ToUpper(p.name() + " " + path.Base(p.Sensor))
+	if strings.Contains(name, "VR") { // the regulators next to it (VRM, VRD), often hotter
+		return false
+	}
+	return strings.EqualFold(p.Context, "CPU") || p.Context == "" && strings.Contains(name, "CPU")
 }
 
 func (r *reader) read(ctx context.Context, d gear.Device) (core.Usage, string, error) {
@@ -206,7 +227,7 @@ func (r *reader) usage(ctx context.Context, d gear.Device) (core.Usage, error) {
 				fault(core.FaultPower, p)
 			}
 		} else if c.PowerSubsystem.ID != "" {
-			list, err := r.members(ctx, d, c.PowerSubsystem.ID+"/PowerSupplies")
+			list, err := r.members(ctx, d, c.PowerSubsystem.under("PowerSupplies"))
 			if err != nil {
 				return u, err
 			}
@@ -244,13 +265,13 @@ func (r *reader) usage(ctx context.Context, d gear.Device) (core.Usage, error) {
 			var x struct {
 				Temperatures []part `json:"TemperatureReadingsCelsius"`
 			}
-			if err := get(c.ThermalSubsystem.ID+"/ThermalMetrics", &x); err != nil && !missing(err) {
+			if err := get(c.ThermalSubsystem.under("ThermalMetrics"), &x); err != nil && !missing(err) {
 				return u, err
 			}
 			for _, p := range x.Temperatures {
 				hot(p.Reading, p)
 			}
-			list, err := r.members(ctx, d, c.ThermalSubsystem.ID+"/Fans")
+			list, err := r.members(ctx, d, c.ThermalSubsystem.under("Fans"))
 			if err != nil {
 				return u, err
 			}
@@ -269,9 +290,9 @@ func (r *reader) usage(ctx context.Context, d gear.Device) (core.Usage, error) {
 }
 
 // members reads each part of a list; none when the device has no such list.
-func (r *reader) members(ctx context.Context, d gear.Device, path string) ([]part, error) {
+func (r *reader) members(ctx context.Context, d gear.Device, page string) ([]part, error) {
 	var all collection
-	if err := r.get(ctx, d, path, &all); err != nil {
+	if err := r.get(ctx, d, page, &all); err != nil {
 		if missing(err) {
 			err = nil
 		}
