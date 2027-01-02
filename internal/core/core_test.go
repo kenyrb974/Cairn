@@ -100,3 +100,15 @@ func TestServerClaimedTwiceIsNotLinked(t *testing.T) {
 		t.Fatalf("expected no link, got %+v", l)
 	}
 }
+
+// A button that would only answer "not possible" must not be shown.
+func TestCanOnServers(t *testing.T) {
+	for system, want := range map[string]bool{"pterodactyl": true, "pelican": true, "proxmox": true, SystemPufferPanel: false, SystemExtension: false} {
+		if got := (Server{Ref: SourceRef{System: system}}).Can(DoesRestart); got != want {
+			t.Errorf("%s: %v", system, got)
+		}
+	}
+	if !(Server{Ref: SourceRef{System: SystemExtension}, Does: []string{DoesRestart}}).Can(DoesRestart) {
+		t.Error("an extension that may restart")
+	}
+}

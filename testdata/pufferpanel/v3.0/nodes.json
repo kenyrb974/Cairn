@@ -1,0 +1,22 @@
+[
+ {
+  "id": 1,
+  "name": "node-fr",
+  "publicHost": "node1.example.com",
+  "privateHost": "node1.example.com",
+  "publicPort": 8080,
+  "privatePort": 8080,
+  "sftpPort": 5657,
+  "isLocal": false
+ },
+ {
+  "id": 0,
+  "name": "LocalNode",
+  "publicHost": "localhost",
+  "privateHost": "localhost",
+  "publicPort": 8080,
+  "privatePort": 8080,
+  "sftpPort": 5657,
+  "isLocal": true
+ }
+]

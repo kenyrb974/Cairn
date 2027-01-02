@@ -1,0 +1,20 @@
+[
+ {
+  "username": "alice-client",
+  "email": "alice@example.net",
+  "scopes": [
+   "server.view",
+   "server.start",
+   "server.stop"
+  ]
+ },
+ {
+  "username": "bruno-client",
+  "email": "bruno@example.net",
+  "scopes": [
+   "server.view",
+   "server.start",
+   "server.stop"
+  ]
+ }
+]

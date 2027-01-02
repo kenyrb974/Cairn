@@ -107,13 +107,14 @@ go run ./cmd/cairn unsuspend -service clientxcms:main:1234
 go run ./cmd/cairn audit -since 24h
 ```
 
-Supported sources: Pterodactyl, Pelican, ClientXCMS, WHMCS (public HTTP API), Paymenter, FOSSBilling, Cloudflare, OVHcloud and PowerDNS (read-only, except the domains of a server that moved) and Proxmox VE (read-only, except the restart of a customer's VPS).
+Supported sources: Pterodactyl, Pelican, PufferPanel (read-only), ClientXCMS, WHMCS (public HTTP API), Paymenter, FOSSBilling, Cloudflare, OVHcloud and PowerDNS (read-only, except the domains of a server that moved) and Proxmox VE (read-only, except the restart of a customer's VPS).
 Minimum key rights:
 
 | System | Read (inventory, stats, drift) | Also for suspend / unsuspend |
 |---|---|---|
 | ClientXCMS | `customers:index`, `services:index`; `tickets:index`, `tickets:show` for tickets | `services:suspend`, `services:unsuspend` |
 | Pterodactyl / Pelican | Application key with read on servers, nodes, allocations, users | write on servers |
+| PufferPanel | OAuth2 client created in an administrator's account (ID in `identifier_env`, secret in `token_env`). It has every right of that account; Cairn only reads | — (read-only) |
 | WHMCS | API role limited to `GetClients`, `GetClientsProducts`, restricted by IP | `ModuleSuspend`, `ModuleUnsuspend` |
 | Paymenter | Admin API key with `View Users`, `View Services`, `View Products`; `View Tickets`, `View Ticket Messages` for tickets | `Update Services`, and write on servers for the panel key |
 | FOSSBilling | API key of a separate staff account whose group has `client.view`, `order.view`; `invoice.view` and `invoice.manage_transactions` for the accounting; `support.view` for tickets. `manage_transactions` also allows writing: FOSSBilling has no right to only read transactions | `order.manage`, and write on servers for the panel key |

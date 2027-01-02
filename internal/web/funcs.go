@@ -268,6 +268,7 @@ var systemNames = map[string]string{
 	"fossbilling":         "FOSSBilling",
 	"pterodactyl":         "Pterodactyl",
 	"pelican":             "Pelican",
+	"pufferpanel":         "PufferPanel",
 	"proxmox":             "Proxmox VE",
 	"proxmox-backups":     "Proxmox VE (vzdump)",
 	"pbs":                 "Proxmox Backup Server",

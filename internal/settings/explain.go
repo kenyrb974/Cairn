@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kenyrb974/cairn/adapters/cloudflare"
+	"github.com/kenyrb974/cairn/adapters/pufferpanel"
 	"github.com/kenyrb974/cairn/adapters/s3"
 	"github.com/kenyrb974/cairn/internal/config"
 	"github.com/kenyrb974/cairn/internal/core"
@@ -38,6 +39,7 @@ var (
 	errSlow        = UserError("La lecture n'a pas fini à temps : l'adresse est peut-être bonne, mais lente.")
 	errPowerDenied = UserError("La lecture marche, mais le panel refuse la clé client : recopie-la en entier, et vérifie que ce n'est pas la clé Application.")
 	errPowerAdmin  = UserError("La lecture marche, mais la clé client n'est pas celle d'un administrateur du panel : elle ne pourrait pas redémarrer les serveurs des clients.")
+	errPufferAdmin = UserError("PufferPanel accepte ce client OAuth2, mais son compte n'est pas administrateur : il ne verrait que ses propres serveurs. Crée-le depuis un compte administrateur.")
 	errBusyAPI     = UserError("L'adresse demande de ralentir : trop de demandes. Réessaie dans quelques minutes.")
 )
 
@@ -88,6 +90,8 @@ func Explain(err error) error {
 		return errOther
 	case errors.Is(err, cloudflare.ErrToken), errors.Is(err, cloudflare.ErrDNS), errors.Is(err, cloudflare.ErrNoZone):
 		return errDenied
+	case errors.Is(err, pufferpanel.ErrAdmin):
+		return errPufferAdmin
 	case errors.As(err, &cert), errors.As(err, &unknownCA), errors.As(err, &host):
 		return errCert
 	case errors.As(err, &dns):
@@ -206,7 +210,7 @@ func KindOf(typ string) core.Kind {
 	switch typ {
 	case "clientxcms", "whmcs", "paymenter", "fossbilling":
 		return core.KindBilling
-	case "pterodactyl", "pelican":
+	case "pterodactyl", "pelican", "pufferpanel":
 		return core.KindPanel
 	case "proxmox":
 		return core.KindHypervisor

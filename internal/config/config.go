@@ -387,7 +387,7 @@ func (s *Source) Resolve(getenv func(string) string) error {
 
 // NeedsIdentifier: this type signs in with two values, not one token.
 func (s *Source) NeedsIdentifier() bool {
-	return slices.Contains([]string{"whmcs", "s3", "ovh", "redfish", "ipmi"}, s.Type)
+	return slices.Contains([]string{"whmcs", "pufferpanel", "s3", "ovh", "redfish", "ipmi"}, s.Type)
 }
 
 // NeedsClientToken: this type signs in with a third value, the consumer key.

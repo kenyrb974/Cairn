@@ -16,6 +16,7 @@ Tous lisent ; seules les colonnes « Agit » et « Mesure » changent.
 | FOSSBilling (`fossbilling`) | clients, services, factures, tickets | suspend, réactive, avec l'action directe sur le panel | — | Essayé | 0.8.9. Ce qui compte comme recette : [FINANCE.md](FINANCE.md#fossbilling) |
 | Pterodactyl (`pterodactyl`) | serveurs, nodes, ports, sauvegardes | suspend, redémarre, transfère, sauvegarde | oui, avec une clé client | Essayé | Panel 1.15.3, Wings 1.13.6 |
 | Pelican (`pelican`) | comme Pterodactyl | comme Pterodactyl | comme Pterodactyl | Essayé | Panel 1.0.1, Wings 1.0.0 |
+| PufferPanel (`pufferpanel`) | serveurs, nodes, personnes qui y ont accès | — | — | Essayé | 3.0.9, avec un second node. [Ce que PufferPanel ne dit pas](#pufferpanel) |
 | Proxmox VE (`proxmox`) | hôtes, VM, conteneurs, disques | redémarre un VPS relié | oui | Simulé | |
 | Sauvegardes du panel (`pterodactyl-backups`, `pelican-backups`) | sauvegardes de chaque serveur | — | — | Essayé | |
 | Sauvegardes de Proxmox VE (`proxmox-backups`) | sauvegardes des VM | — | — | Simulé | |
@@ -52,6 +53,7 @@ Donne à chaque clé le strict nécessaire : la lecture suffit tant que Cairn n'
 |---|---|---|
 | ClientXCMS | `customers:index`, `services:index` ; `tickets:index`, `tickets:show` pour les tickets | `services:suspend`, `services:unsuspend` |
 | Pterodactyl / Pelican | clé Application en lecture sur servers, nodes, allocations, users | écriture sur servers, aussi pour cloner un serveur |
+| PufferPanel | client OAuth2 créé dans le compte d'un administrateur, identifiant dans `identifier_env` et secret dans `token_env`. Il a tous les droits de ce compte : PufferPanel n'a pas de client limité à la lecture qui voie tous les serveurs. Cairn n'envoie que des lectures | — (lecture seule) |
 | WHMCS | rôle API limité à `GetClients`, `GetClientsProducts`, restreint par IP | `ModuleSuspend`, `ModuleUnsuspend` |
 | Paymenter | clé d'API administrateur avec `View Users`, `View Services`, `View Products` ; `View Tickets`, `View Ticket Messages` pour les tickets | `Update Services`, et l'écriture sur servers pour la clé du panel |
 | FOSSBilling | clé d'API d'un compte d'équipe à part, dont le groupe a `client.view`, `order.view` ; `invoice.view` et `invoice.manage_transactions` pour la comptabilité ; `support.view` pour les tickets. `manage_transactions` permet aussi d'écrire : FOSSBilling n'a pas de droit pour seulement lire les transactions | `order.manage`, et l'écriture sur servers pour la clé du panel |
@@ -65,6 +67,17 @@ Donne à chaque clé le strict nécessaire : la lecture suffit tant que Cairn n'
 | MongoDB | — | utilisateur dédié, rôle `readWrite` sur la base `cairn` seulement ; plus étroit avec [MONGODB.md](MONGODB.md) |
 
 Proxmox utilise souvent un certificat auto-signé : copie `/etc/pve/pve-root-ca.pem` du serveur et indique-le dans `ca_file`. `ca_file` fonctionne aussi pour Pterodactyl et Pelican (et leurs sauvegardes) quand le panel a un certificat auto-signé ou signé par ta propre autorité ; le certificat doit couvrir l'adresse utilisée dans `url` (nom ou IP). La vérification TLS n'est jamais désactivée.
+
+## PufferPanel
+
+- PufferPanel n'a pas de suspension. Un service suspendu dont le serveur est là reste donc signalé « serveur toujours actif » : c'est vrai, arrête-le ou
+  retire l'accès du client dans le panel.
+- Il n'a pas de propriétaire, seulement des personnes qui ont accès à un serveur. S'il n'y en a qu'une, Cairn la prend pour le client ; s'il y en a plusieurs, il
+  n'en choisit aucune.
+- La facturation ne dit pas quel serveur est à quel service. Un service et un serveur du même client et du même nom sont reliés « probablement » ;
+  relie les autres à la main.
+- Un serveur réglé sur `0.0.0.0` n'a pas d'adresse connue dans Cairn. Mémoire, disque et place restante ne sont pas donnés par son API : la page Capacité ne dit rien de ses nodes.
+- Redémarrage, mesures et sauvegardes : pas encore.
 
 ## Quand un système va mal
 

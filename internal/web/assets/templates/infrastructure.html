@@ -19,8 +19,8 @@
         <div><h3>{{or .Node.Name .Node.FQDN}}</h3><span class="muted small">{{.Node.FQDN}}</span></div>
         {{if .Issues}}{{template "sevBadge" .Worst}}{{end}}
       </header>
-      <div class="cap-head"><span class="small">{{.Node.AllocationsUsed}} / {{.Node.AllocationsTotal}} allocations</span><span class="cap-pct tone-{{.Tone}}">{{.Pct}} %</span></div>
-      {{template "bar" .}}
+      {{if .Node.AllocationsTotal}}<div class="cap-head"><span class="small">{{.Node.AllocationsUsed}} / {{.Node.AllocationsTotal}} allocations</span><span class="cap-pct tone-{{.Tone}}">{{.Pct}} %</span></div>
+      {{template "bar" .}}{{end}}
       <dl class="facts facts-compact">
         <div><dt>Panel</dt><dd>{{system .Node.Ref.System}} · {{.Node.Ref.Instance}}</dd></div>
         <div><dt>Serveurs</dt><dd><a href="/infra/serveurs?node={{.Node.Ref}}">{{.Servers}}</a></dd></div>

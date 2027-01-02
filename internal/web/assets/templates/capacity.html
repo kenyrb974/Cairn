@@ -9,7 +9,7 @@
 {{with $d.Error}}<div class="banner banner-warn">{{icon "alert"}}<div>{{.}}</div></div>{{end}}
 {{if $d.Rows}}
 {{template "kpis" $d.KPIs}}
-{{if $d.NoRoom}}<div class="banner banner-warn">{{icon "alert"}}<div>Aucun node n'a la place pour un serveur de cette taille.</div></div>{{end}}
+{{if and $d.NoRoom (not $d.Unknown)}}<div class="banner banner-warn">{{icon "alert"}}<div>Aucun node n'a la place pour un serveur de cette taille.</div></div>{{end}}
 <section class="card flush">
   <header class="card-head"><h2>{{if $d.Title}}{{$d.Title}}{{else}}Place restante{{end}}</h2></header>
   <div class="table-wrap">
@@ -25,7 +25,7 @@
       {{else}}
       <td class="muted">inconnue</td><td class="muted">inconnue</td>
       {{end}}
-      <td class="num">{{num .FreePorts}}</td>
+      <td class="num">{{if .Node.AllocationsTotal}}{{num .FreePorts}}{{else}}—{{end}}</td>
       <td class="num strong">{{if .Known}}{{num .Fits}}{{else}}—{{end}}</td>
     </tr>
     {{end}}
