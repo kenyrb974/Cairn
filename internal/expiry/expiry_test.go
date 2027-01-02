@@ -63,6 +63,8 @@ func fakeRegistry(t *testing.T) (*Net, func() []string) {
 			w.WriteHeader(http.StatusTooManyRequests)
 		case "away.test":
 			http.Redirect(w, r, "http://127.0.0.1:1/", http.StatusFound)
+		case "refused.test":
+			w.WriteHeader(http.StatusForbidden)
 		case "down.test":
 			w.WriteHeader(http.StatusInternalServerError)
 		default:
@@ -98,6 +100,7 @@ func TestDomainDates(t *testing.T) {
 		"other.test":    {reason: ReasonRegistry},
 		"html.test":     {reason: ReasonRegistry},
 		"down.test":     {reason: ReasonRegistry},
+		"refused.test":  {reason: ReasonRefused},
 		"away.test":     {reason: ReasonRegistry}, // redirected outside HTTPS
 		"absent.test":   {reason: ReasonNotFound},
 		"name.unlisted": {reason: ReasonNoRegistry},
@@ -114,6 +117,24 @@ func TestDomainDates(t *testing.T) {
 		}
 		if err != nil || r.Expires.Format(time.RFC3339) != want.date || r.Flag != want.flag {
 			t.Errorf("%s: %+v, %v", name, r, err)
+		}
+	}
+}
+
+// Registries that IANA does not name are known, until it names them.
+func TestUnlistedRegistries(t *testing.T) {
+	n, _ := fakeRegistry(t)
+	old := unlisted
+	t.Cleanup(func() { unlisted = old })
+	unlisted = map[string]string{"extra": strings.TrimSuffix(n.List, "dns.json") + "co/", "test": "https://127.0.0.1:1/"}
+	for name, want := range map[string]string{"shop.extra": "2028-02-03", "good.test": "2027-01-10"} {
+		if r, err := n.Domain(context.Background(), name); err != nil || r.Expires.Format("2006-01-02") != want {
+			t.Errorf("%s: %+v, %v", name, r, err)
+		}
+	}
+	for ending, base := range old {
+		if !strings.HasPrefix(base, "https://") || !strings.HasSuffix(base, "/") {
+			t.Errorf("%s: %s", ending, base)
 		}
 	}
 }

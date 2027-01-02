@@ -70,6 +70,7 @@ var expiryEN = map[string]string{
 	"Le registre répond sans donner de date.":                                                             "The registry answers without a date.",
 	"Ce nom doit s'écrire sous sa forme technique, qui commence par xn--.":                                "This name must be written in its technical form, which starts with xn--.",
 	"Le registre demande d'attendre avant une nouvelle question.":                                         "The registry asks to wait before another question.",
+	"Le registre refuse de répondre à cette machine, pour le moment ou pour de bon.":                      "The registry refuses to answer this machine, for now or for good.",
 	"Le registre n'a pas répondu correctement.":                                                           "The registry did not answer properly.",
 	"La liste des registres (IANA) est injoignable.":                                                      "The list of registries (IANA) cannot be reached.",
 	"Nom expiré, en période de récupération : contacte ton registrar tout de suite.":                      "Expired name, in its redemption period: contact your registrar right away.",

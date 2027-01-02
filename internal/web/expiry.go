@@ -99,7 +99,7 @@ func newExpiryRow(e store.Expiry, o expiry.Options, now time.Time) expiryRow {
 	switch e.Reason {
 	case expiry.ReasonPrivate:
 		row.Notes = append(row.Notes, "Écris ce nom dans les réglages pour le suivre quand même.")
-	case expiry.ReasonNoRegistry, expiry.ReasonNotFound, expiry.ReasonNoDate:
+	case expiry.ReasonNoRegistry, expiry.ReasonNotFound, expiry.ReasonNoDate, expiry.ReasonRefused:
 		if !row.Typed {
 			row.Notes = append(row.Notes, "Écris sa date de fin dans les réglages.")
 		}

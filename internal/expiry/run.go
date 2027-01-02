@@ -295,6 +295,7 @@ var ReasonTexts = map[string]string{
 	ReasonNoDate:     "le registre répond sans donner de date",
 	ReasonIDN:        "ce nom doit s'écrire sous sa forme technique, qui commence par xn--",
 	ReasonLimited:    "le registre demande d'attendre avant une nouvelle question",
+	ReasonRefused:    "le registre refuse de répondre à cette machine, pour le moment ou pour de bon",
 	ReasonRegistry:   "le registre n'a pas répondu correctement",
 	ReasonList:       "la liste des registres (IANA) est injoignable",
 }

@@ -1270,7 +1270,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-github.com/xdg-go/scram v1.4.0, LICENSE
+github.com/xdg-go/scram v1.4.1, LICENSE
 
 Apache License
                            Version 2.0, January 2004
@@ -1448,7 +1448,7 @@ Apache License
       of your accepting any such warranty or additional liability.
 
 ==============================================================================
-github.com/xdg-go/stringprep v1.0.4, LICENSE
+github.com/xdg-go/stringprep v1.0.5, LICENSE
 
 Apache License
                            Version 2.0, January 2004
@@ -3339,7 +3339,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-golang.org/x/crypto v0.60.0, LICENSE
+golang.org/x/crypto v0.62.0, LICENSE
 
 Copyright 2009 The Go Authors.
 
@@ -3370,7 +3370,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-golang.org/x/crypto v0.60.0, PATENTS
+golang.org/x/crypto v0.62.0, PATENTS
 
 Additional IP Rights Grant (Patents)
 
@@ -3396,7 +3396,7 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
 ==============================================================================
-golang.org/x/net v0.64.0, LICENSE
+golang.org/x/net v0.65.0, LICENSE
 
 Copyright 2009 The Go Authors.
 
@@ -3427,7 +3427,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-golang.org/x/net v0.64.0, PATENTS
+golang.org/x/net v0.65.0, PATENTS
 
 Additional IP Rights Grant (Patents)
 
@@ -3567,7 +3567,7 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
 ==============================================================================
-golang.org/x/term v0.48.0, LICENSE
+golang.org/x/term v0.49.0, LICENSE
 
 Copyright 2009 The Go Authors.
 
@@ -3598,7 +3598,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-golang.org/x/term v0.48.0, PATENTS
+golang.org/x/term v0.49.0, PATENTS
 
 Additional IP Rights Grant (Patents)
 
@@ -3624,7 +3624,7 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
 ==============================================================================
-golang.org/x/text v0.44.0, LICENSE
+golang.org/x/text v0.45.0, LICENSE
 
 Copyright 2009 The Go Authors.
 
@@ -3655,7 +3655,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-golang.org/x/text v0.44.0, PATENTS
+golang.org/x/text v0.45.0, PATENTS
 
 Additional IP Rights Grant (Patents)
 
