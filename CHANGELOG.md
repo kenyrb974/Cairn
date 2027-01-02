@@ -23,6 +23,7 @@ Sur `main`, depuis la v0.2.0-beta.2.
 - Premier import des paiements : environ un tiers de temps en moins, et bien davantage quand il y a beaucoup de remboursements ([mesures](docs/CHARGE.md#limites)).
 
 **Corrigé**
+- `cairn update check`, lancé depuis une bêta, annonce la bêta suivante au lieu de répondre « Rien à faire ». `apply` n'installe toujours une bêta que si tu la nommes.
 - WHMCS, livre des recettes et impayés : quand l'installation donne moins de factures par page que Cairn n'en demande, certaines étaient sautées. Le prochain import les ajoute seul. Une facture sans ligne n'arrête plus l'import.
 - Cloudflare : au-delà de 100 tunnels, les suivants manquaient.
 - Tickets Discord : le texte des messages que les bots écrivent avec les nouveaux composants, des sondages et des messages transférés s'affiche.
