@@ -28,7 +28,6 @@ type invoice struct {
 	PaidAt        *string        `json:"paid_at"`
 	UpdatedAt     *string        `json:"updated_at"`
 	DueDate       *string        `json:"due_date"`
-	Balance       *finance.Cents `json:"balance"` // left to pay, when the version gives it
 	CustomerID    int            `json:"customer_id"`
 	Customer      *customer      `json:"customer"`
 	Items         []invoiceItem  `json:"items"`
@@ -37,6 +36,9 @@ type invoice struct {
 // Payments returns paid invoices (and refunds) paid since the given time.
 // GET /api/application/invoices?filter[status]=paid|refunded&include=customer,items
 // Key ability needed: invoices:index.
+//
+// The total is what is left once the instalments paid with the credit of the
+// customer are taken off ("balance"), checked with ClientXCMS 2.17.3.
 func (a *Adapter) Payments(ctx context.Context, since time.Time) ([]finance.Payment, error) {
 	src := "clientxcms:" + a.name
 	var out []finance.Payment
@@ -62,6 +64,7 @@ func (a *Adapter) Payments(ctx context.Context, since time.Time) ([]finance.Paym
 			p := finance.Payment{
 				Source: src, ExternalID: strconv.Itoa(inv.ID), Date: paid, Amount: inv.Total, Currency: inv.Currency,
 				Party: a.party(inv), Method: orDash(inv.Paymethod), Reference: ref, Services: a.services(inv),
+				Credit: inv.Paymethod == "balance",
 			}
 			if !paid.Before(since) {
 				out = append(out, p)
@@ -106,12 +109,9 @@ func (a *Adapter) Unpaid(ctx context.Context, loc *time.Location) ([]finance.Ope
 		}
 		for _, inv := range invs {
 			o := finance.OpenInvoice{Source: "clientxcms:" + a.name, ExternalID: strconv.Itoa(inv.ID), Party: a.party(inv),
-				Reference: inv.InvoiceNumber, Amount: inv.Total, Currency: inv.Currency, Services: a.services(inv)}
+				Reference: inv.InvoiceNumber, Amount: inv.Total /* left to pay */, Currency: inv.Currency, Services: a.services(inv)}
 			if o.Reference == "" {
 				o.Reference = "ClientXCMS #" + strconv.Itoa(inv.ID)
-			}
-			if inv.Balance != nil && *inv.Balance > 0 {
-				o.Amount = *inv.Balance
 			}
 			if inv.DueDate != nil && *inv.DueDate != "" {
 				due, err := parseTime(*inv.DueDate)

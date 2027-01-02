@@ -26,6 +26,9 @@ type Payment struct {
 	Method    string
 	Reference string
 	Services  []string // core.SourceRef strings of the services paid
+	// Credit: paid with money the customer had left on their account. It came
+	// in earlier, with the deposit: a second receipt would count it twice.
+	Credit bool
 }
 
 // PaymentSource is implemented by billing adapters.
@@ -47,6 +50,7 @@ type SyncResult struct {
 	Skipped  int // already in the ledger
 	Zero     int // free invoices: paid, but no receipt
 	Foreign  int // paid in another currency than the euro: left out
+	Credit   int // paid with the credit of the customer: left out
 	Err      error
 	Unplaced int // new payments whose node could not be found
 }
@@ -109,6 +113,10 @@ func SyncFollowed(ctx context.Context, l *Ledger, sources []PaymentSource, inv *
 				continue
 			}
 			refunds, left := settleRefund(p, book)
+			if p.Credit && refunds == 0 { // the refund of one written by an older Cairn still is
+				res.Credit++
+				continue
+			}
 			if left == 0 { // already given back in parts
 				res.Skipped++
 				continue

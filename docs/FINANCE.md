@@ -300,6 +300,15 @@ L'API de Paymenter (1.6.3) ne donne ni la date ni le moyen d'un paiement, ni ce 
 ni recettes, ni impayés : importe ton relevé bancaire (section 6), saisis-les, ou écris une extension qui apporte les factures.
 Les services et leurs offres comptent normalement dans les prix et la rentabilité.
 
+### ClientXCMS
+
+- Une facture payée avec le solde du client n'est pas une recette : l'argent est entré avant, avec son dépôt, dont la facture est au livre. L'import dit combien
+  il en laisse. De même, seul le reste payé autrement compte quand une partie vient du solde. Un solde ajouté à la main dans ClientXCMS, après un virement par exemple,
+  n'a pas de facture : inscris cette rentrée avec une saisie.
+- Jusqu'à la v0.2.0-beta.2, ces factures étaient inscrites, donc comptées deux fois si le dépôt l'était aussi. Le livre ne change pas tout seul : cherche
+  le moyen de paiement « Solde client » et annule celles qui font double emploi.
+- Sans recette à son nom, un service payé avec le solde prend le prix de son offre dans les revenus mensuels, et n'a pas de recette dans la rentabilité de sa machine.
+
 ### FOSSBilling
 
 - Est une recette : chaque transaction traitée avec un montant, à la date de paiement de la facture. Un dépôt compte quand le client le verse ;

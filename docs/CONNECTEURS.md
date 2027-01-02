@@ -10,7 +10,7 @@ Tous lisent ; seules les colonnes « Agit » et « Mesure » changent.
 
 | Système (`type`) | Lit | Agit | Mesure | Niveau | Version essayée ou attendue |
 | --- | --- | --- | --- | --- | --- |
-| ClientXCMS (`clientxcms`) | clients, services, factures | suspend, réactive | — | Essayé | Tickets : simulé |
+| ClientXCMS (`clientxcms`) | clients, services, factures | suspend, réactive | — | Essayé | 2.17. Tickets, acomptes et soldes : essayés avec le code public de la 2.17.3, sans passer par son installation |
 | WHMCS (`whmcs`) | clients, services, factures | suspend, réactive | — | Simulé | |
 | Paymenter (`paymenter`) | clients, services, tickets | suspend, réactive, avec l'action directe sur le panel | — | Essayé | 1.6.3. Pas de factures : [pourquoi](FINANCE.md#paymenter) |
 | FOSSBilling (`fossbilling`) | clients, services, factures, tickets | suspend, réactive, avec l'action directe sur le panel | — | Essayé | 0.8.9. Ce qui compte comme recette : [FINANCE.md](FINANCE.md#fossbilling) |

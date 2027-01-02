@@ -43,7 +43,7 @@ func TestPaymentsContract(t *testing.T) {
 	}
 	p := pays[0]
 	if p.Source != "clientxcms:main" || p.ExternalID != "1" || p.Amount != 800 || p.Reference != "texte-52" ||
-		p.Party != "texte-11 texte-12 <client1@example.com>" || p.Method != "balance" ||
+		p.Party != "texte-11 texte-12 <client1@example.com>" || p.Method != "balance" || !p.Credit ||
 		len(p.Services) != 1 || p.Services[0] != "clientxcms:main:1" ||
 		!p.Date.Equal(time.Date(2026, 12, 24, 3, 59, 21, 0, time.UTC)) {
 		t.Errorf("1 = %+v", p)
@@ -67,7 +67,7 @@ func TestPaymentsEdgeCases(t *testing.T) {
 	}
 	p := pays[0]
 	if p.Source != "clientxcms:main" || p.ExternalID != "501" || p.Amount != 800 || p.Reference != "CTX-2026-0001" ||
-		p.Party != "Alice Martin <alice@example.com>" || p.Method != "stripe" || len(p.Services) != 1 || p.Services[0] != "clientxcms:main:1234" {
+		p.Party != "Alice Martin <alice@example.com>" || p.Method != "stripe" || p.Credit || len(p.Services) != 1 || p.Services[0] != "clientxcms:main:1234" {
 		t.Errorf("501 = %+v", p)
 	}
 	if q := pays[1]; q.Amount != 1250 || q.Method != "non précisé" || q.Party != "Client ClientXCMS #2" {
@@ -101,7 +101,8 @@ func TestUnpaidContract(t *testing.T) {
 		i.Party != "Alice Martin <alice@example.com>" || len(i.Services) != 1 {
 		t.Errorf("505 = %+v", i)
 	}
-	if i := inv[1]; i.Amount != 400 || !i.Due.IsZero() || i.Reference != "ClientXCMS #506" {
+	// 4.00 were paid with the credit of the customer: the total is the rest.
+	if i := inv[1]; i.Amount != 1000 || !i.Due.IsZero() || i.Reference != "ClientXCMS #506" {
 		t.Errorf("506 = %+v", i)
 	}
 }

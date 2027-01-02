@@ -15,6 +15,8 @@ Sur `main`, depuis la v0.2.0-beta.2.
 - Alertes sur le téléphone par ntfy, avec ton propre serveur si tu veux (D175). Une version plus ancienne ne connaît pas ce canal : retire-le de `cairn.json` avant d'y revenir.
 
 **Corrigé**
+- ClientXCMS, factures impayées : quand le client avait payé une partie avec son solde, Cairn montrait cette partie au lieu de ce qui reste à payer.
+- ClientXCMS, livre des recettes : une facture payée avec le solde du client n'est plus inscrite, car le dépôt l'est déjà (D179). Les écritures déjà faites ne changent pas : [que vérifier](docs/FINANCE.md#clientxcms).
 - Transfert depuis une archive : un `.zip` abîmé est refusé avec un message, et les fichiers à laisser de côté ne peuvent plus tout écarter (`**`).
 - Alertes d'anomalie graves : la ligne est en français et donne le nom du service, du serveur ou de la machine, au lieu d'une phrase technique en anglais. Une action échouée se lit aussi en mots : « Suspendre un service », et non plus `suspend`.
 - Écart D09 : son titre se lit sans connaître les champs `external_id` et `server_id`.

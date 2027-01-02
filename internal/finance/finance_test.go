@@ -258,6 +258,31 @@ func TestSyncWhilePanelDownAndForeignCurrency(t *testing.T) {
 	}
 }
 
+// The money of an invoice paid with the customer's credit came in with the
+// deposit. Receipts written by an older Cairn can still be given back.
+func TestSyncPaidWithCredit(t *testing.T) {
+	day := time.Date(2026, 1, 10, 9, 0, 0, 0, time.UTC)
+	pay := func(id string, amount Cents, credit bool) Payment {
+		return Payment{Source: "clientxcms:main", ExternalID: id, Date: day, Amount: amount, Party: "A", Method: "balance", Reference: id, Credit: credit}
+	}
+	store := &MemoryLedger{}
+	l := &Ledger{Store: store, Now: time.Now, Actor: "sync"}
+	run := func(pays ...Payment) SyncResult {
+		return Sync(context.Background(), l, []PaymentSource{fakeSource{pays: pays}}, nil, settings(), time.Time{}, time.UTC)[0]
+	}
+	if r := run(pay("deposit", 5000, false), pay("1", 800, true), pay("2", 900, true), pay("2-refund", -900, true)); r.Added != 1 || r.Credit != 3 || r.Err != nil {
+		t.Fatalf("%+v", r)
+	}
+	run(pay("3", 700, false)) // as an older version did
+	if r := run(pay("3", 700, true), pay("3-refund", -700, true)); r.Added != 1 || r.Skipped != 1 || r.Credit != 0 || r.Err != nil {
+		t.Fatalf("%+v", r)
+	}
+	all, _ := store.Entries(context.Background(), EntryFilter{})
+	if len(all) != 3 || all[2].Amount != -700 || all[2].Refunds != all[1].Seq {
+		t.Errorf("%+v", all)
+	}
+}
+
 func TestExampleSettingsLoad(t *testing.T) {
 	s, err := LoadSettings("../../finance.example.json")
 	if err != nil {
