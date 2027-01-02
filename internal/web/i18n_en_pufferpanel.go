@@ -5,6 +5,11 @@ import "maps"
 var pufferpanelEN = map[string]string{
 	"Les serveurs de tes clients et tes machines.":           "Your customers' servers and your machines.",
 	"Le panel installe ce serveur : attends qu'il ait fini.": "The panel is installing this server: wait until it is done.",
+	"au moins %s au total":                                   "at least %s in total",
+	"sauvegardes, taille non donnée":                         "backups, size not given",
+	"taille non donnée":                                      "size not given",
+	"Sauvegardes PufferPanel":                                "PufferPanel backups",
+	"Le client OAuth2 d'un compte administrateur : celui de la source PufferPanel convient. Cairn ne fait que lire cette liste. Le panel ne donne pas la taille des sauvegardes, et ne garde aucune trace de celles qui ont échoué.": "The OAuth2 client of an administrator account: the one of the PufferPanel source will do. Cairn only reads this list. The panel does not give the size of backups, and keeps no trace of those that failed.",
 	"serveur(s)":                   "server(s)",
 	"%d serveur(s)":                "%d server(s)",
 	"Identifiant du client OAuth2": "OAuth2 client ID",

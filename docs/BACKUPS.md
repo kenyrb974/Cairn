@@ -16,6 +16,7 @@ serveurs de jeu, et signale ce qui n'est pas sauvegardé à temps.
 | `proxmox-backups` | Sauvegardes vzdump des stockages du cluster Proxmox VE (local, NFS, CIFS, PBS monté…) | Jeton API avec `PVEDatastoreUser` sur `/storage` et `PVEAuditor` sur `/vms` |
 | `pbs` | Instantanés d'un Proxmox Backup Server, tous les datastores et namespaces, avec l'état de vérification | Jeton API avec `DatastoreAudit` sur `/datastore` |
 | `pterodactyl-backups`, `pelican-backups` | Sauvegardes de chaque serveur de jeu (Client API) : réussie, en échec, en cours, verrouillée | Clé **client** (`ptlc_…`) d'un compte administrateur, permission `backup.read` |
+| `pufferpanel-backups` | Sauvegardes de chaque serveur d'un PufferPanel 3, sans leur taille. Celles qui ont échoué n'y sont pas | Client OAuth2 d'un compte administrateur, le même que pour la source `pufferpanel` |
 | `s3` | Objets d'un bucket S3 : Amazon S3, Backblaze B2, Wasabi, Cloudflare R2, Scaleway, OVHcloud, MinIO… | Clé limitée à `s3:ListBucket` sur le bucket ; `s3:GetObject` en plus pour pouvoir restaurer |
 | `gdrive` | Fichiers d'un dossier Google Drive (et ses sous-dossiers), Drive partagés compris | Compte de service, dossier partagé en lecture. Portée `drive.metadata.readonly` pour lister ; `drive.readonly` seulement pour remettre ou vérifier une sauvegarde |
 | `dir` | Fichiers d'un dossier local ou monté : partage réseau, NFS, montage SFTP ou rclone (OneDrive, Dropbox, SFTP…) | Lecture du dossier |
@@ -39,6 +40,9 @@ Comme pour les autres sources, les secrets restent dans des variables d'environn
 
 {"name": "wings", "type": "pterodactyl-backups", "url": "https://panel.example.com",
  "token_env": "CAIRN_PTERO_CLIENT_TOKEN", "link": "eu"},
+
+{"name": "jeux-sauv", "type": "pufferpanel-backups", "url": "https://puffer.example.com",
+ "identifier_env": "CAIRN_PUFFER_ID", "token_env": "CAIRN_PUFFER_SECRET"},
 
 {"name": "b2", "type": "s3", "url": "https://s3.eu-central-003.backblazeb2.com",
  "bucket": "sauvegardes", "prefix": "pve/", "region": "eu-central-003",
@@ -69,6 +73,9 @@ Options par type :
   fait de même (essayé avec la 1.0.1). Le panel refuse de donner les
   sauvegardes d'un serveur suspendu, en installation ou en maintenance : Cairn le signale, lit les
   autres, et ne compte pas ce serveur en retard (`D11`) tant qu'il ne peut pas le savoir.
+- `pufferpanel-backups` : identifiant du client dans `identifier_env`, secret dans `token_env`. `link` n'est utile qu'avec
+  plusieurs PufferPanel. Le panel garde ces fichiers sur le node du serveur : si le node est perdu, elles le sont aussi, sauf
+  si tu copies ce dossier ailleurs. Un échec ne laisse pas de trace dans sa liste : Cairn ne le voit qu'au retard (`D11`).
 - `s3` : `bucket` (obligatoire), `prefix`, `region` (défaut `us-east-1` ; R2 : `auto`),
   `addressing` : `"path"` (défaut, `endpoint/bucket`) ou `"virtual"` (`bucket.endpoint`).
   `identifier_env` contient l'identifiant de la clé, `token_env` son secret. Signature AWS v4

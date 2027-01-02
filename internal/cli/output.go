@@ -39,7 +39,9 @@ func printStats(w io.Writer, st core.Stats) {
 		} else if s.Servers > 0 || s.Nodes > 0 {
 			parts = append(parts, fmt.Sprintf("serveurs %d (suspendus %d)", s.Servers, s.ServersSuspended))
 			parts = append(parts, fmt.Sprintf("nœuds %d", s.Nodes))
-			parts = append(parts, fmt.Sprintf("allocations %d / %d", s.AllocationsUsed, s.AllocationsTotal))
+			if s.AllocationsTotal > 0 {
+				parts = append(parts, fmt.Sprintf("allocations %d / %d", s.AllocationsUsed, s.AllocationsTotal))
+			}
 		}
 		if s.Zones > 0 || s.DNSRecords > 0 || s.Tunnels > 0 {
 			parts = append(parts, fmt.Sprintf("zones %d", s.Zones))
@@ -47,7 +49,11 @@ func printStats(w io.Writer, st core.Stats) {
 			parts = append(parts, fmt.Sprintf("tunnels %d (sains %d)", s.Tunnels, s.TunnelsHealthy))
 		}
 		if s.Backups > 0 {
-			parts = append(parts, fmt.Sprintf("sauvegardes %d (%s)", s.Backups, humanBytes(s.BackupBytes)))
+			text := fmt.Sprintf("sauvegardes %d", s.Backups)
+			if s.BackupBytes > 0 { // not every panel gives it
+				text += " (" + humanBytes(s.BackupBytes) + ")"
+			}
+			parts = append(parts, text)
 		}
 		fmt.Fprintf(tw, "%s\t%s\n", label, strings.Join(parts, "\t"))
 	}
@@ -84,7 +90,11 @@ func printInventory(w io.Writer, inv *core.Inventory) {
 		tw = tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
 		fmt.Fprintln(tw, "NŒUD\tNOM\tFQDN\tALLOCATIONS")
 		for _, n := range inv.Nodes {
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%d / %d\n", n.Ref, n.Name, n.FQDN, n.AllocationsUsed, n.AllocationsTotal)
+			ports := "-"
+			if n.AllocationsTotal > 0 {
+				ports = fmt.Sprintf("%d / %d", n.AllocationsUsed, n.AllocationsTotal)
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", n.Ref, n.Name, n.FQDN, ports)
 		}
 		tw.Flush()
 	}
