@@ -260,6 +260,8 @@ func TestAgentHealth(t *testing.T) {
 		{&agent.Report{}, ""}, {pool(agent.PoolOnline), ""}, // removed
 		{drive(false, 12), ""}, {drive(false, 90), "nas : disque sda X1 usé, à remplacer bientôt"}, {drive(false, 91), ""},
 		{drive(true, 91), "nas : disque sda X1 s'annonce en panne"}, {drive(false, 0), "ok nas : disque sda X1 s'annonce en panne"},
+		{&agent.Report{Drives: []agent.Drive{{Name: "sda", Model: "X1", Unreadable: 8}}}, "nas : disque sda X1 ne lit plus certains secteurs"},
+		{drive(false, 0), "ok nas : disque sda X1 ne lit plus certains secteurs"},
 	} {
 		if got := round(step.report); got != step.want {
 			t.Errorf("step %d: %q, want %q", i, got, step.want)

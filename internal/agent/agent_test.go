@@ -262,6 +262,41 @@ func TestDrives(t *testing.T) {
 	}
 }
 
+// The tables below come from records of real disks.
+func TestDriveAttributes(t *testing.T) {
+	for name, c := range map[string]struct {
+		report     string
+		wear       int // -1: not said
+		unreadable int64
+	}{
+		"Intel S3500":   {`"rotation_rate":0,"ata_smart_attributes":{"table":[{"id":197,"name":"Current_Pending_Sector","value":100,"raw":{"value":0}},{"id":232,"name":"Available_Reservd_Space","value":100,"raw":{"value":0}},{"id":233,"name":"Media_Wearout_Indicator","value":15,"raw":{"value":0}}]}`, 85, 0},
+		"Micron 5300":   {`"rotation_rate":0,"ata_smart_attributes":{"table":[{"id":173,"name":"Avg_Block-Erase_Count","value":99,"raw":{"value":99}},{"id":202,"name":"Percent_Lifetime_Remain","value":99,"raw":{"value":1}}]}`, 1, 0},
+		"Samsung PM863": {`"rotation_rate":0,"ata_smart_attributes":{"table":[{"id":177,"name":"Wear_Leveling_Count","value":90,"raw":{"value":1773}},{"id":202,"name":"Exception_Mode_Status","value":100,"raw":{"value":0}}]}`, 10, 0},
+		"Dell S3520":    {`"rotation_rate":0,"ata_smart_attributes":{"table":[{"id":233,"name":"Total_LBAs_Written","value":100,"raw":{"value":129493}}]}`, -1, 0},
+		"hard disk":     {`"rotation_rate":5400,"ata_smart_attributes":{"table":[{"id":5,"name":"Reallocated_Sector_Ct","value":100,"raw":{"value":10}},{"id":197,"name":"Current_Pending_Sector","value":100,"raw":{"value":10}},{"id":198,"name":"Offline_Uncorrectable","value":100,"raw":{"value":10}}]}`, -1, 10},
+		"SSD, passing":  {`"rotation_rate":0,"ata_smart_attributes":{"table":[{"id":197,"name":"Current_Pending_ECC_Cnt","value":100,"raw":{"value":1}}]}`, -1, 0},
+		"SAS SSD":       {`"rotation_rate":0,"scsi_percentage_used_endurance_indicator":12`, 12, 0},
+	} {
+		run := func(_ context.Context, args ...string) ([]byte, error) {
+			if slices.Contains(args, "--scan") {
+				return []byte(`{"devices":[{"name":"/dev/sda","type":"sat"}]}`), nil
+			}
+			return []byte(`{"smart_status":{"passed":true},` + c.report + `}`), nil
+		}
+		list, err := askDrives(t.Context(), run, nil)
+		if err != nil || len(list) != 1 {
+			t.Fatalf("%s: %v %v", name, list, err)
+		}
+		got := -1
+		if list[0].Wear != nil {
+			got = *list[0].Wear
+		}
+		if got != c.wear || list[0].Unreadable != c.unreadable || list[0].Failing {
+			t.Errorf("%s: wear %d, %d unreadable", name, got, list[0].Unreadable)
+		}
+	}
+}
+
 func TestClean(t *testing.T) {
 	v := func(f float64) *float64 { return &f }
 	bad := Report{Host: "a\x00\nb" + strings.Repeat("é", 500), Uptime: -4, CPU: v(1.5), MemUsed: 9, MemTotal: 3, NetIn: v(-1), NetOut: v(math.Inf(1)),

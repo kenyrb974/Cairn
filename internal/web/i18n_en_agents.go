@@ -35,6 +35,7 @@ var agentsEN = map[string]string{
 	"en cours de montage ou de retrait":         "being imported or exported",
 	"dégradé, un disque manque ou est en panne": "degraded, a disk is missing or failing",
 	"s'annonce en panne":                        "says it is failing",
+	"ne lit plus certains secteurs":             "can no longer read some sectors",
 	"usé, à remplacer bientôt":                  "worn out, to replace soon",
 	"Lire aussi la santé des disques (SMART)":   "Also read the health of the disks (SMART)",
 	"Il faut être root pour la demander : un service à part, sans réseau, la lit toutes les heures avec": "Asking for it needs root: a service apart, without network, reads it every hour with",
