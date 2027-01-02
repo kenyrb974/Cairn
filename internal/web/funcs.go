@@ -50,6 +50,7 @@ func (s *Server) funcs() template.FuncMap {
 		"sizeGB":      func(f float64) string { return percentText(f) + " Go" },
 		"icon":        icon,
 		"asset":       static.URL,
+		"appHead":     s.appHead,
 		"join":        strings.Join,
 		"negate":      func(c finance.Cents) finance.Cents { return -c },
 		"pathEsc":     url.PathEscape,

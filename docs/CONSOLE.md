@@ -57,6 +57,9 @@ go run ./cmd/cairn web -listen 0.0.0.0:8443 -tls-cert cert.pem -tls-key key.pem
 
 Derrière un reverse proxy qui ajoute TLS, garde `-listen 127.0.0.1:8080` et ajoute `-tls-proxy`.
 La console est en français par défaut ; `-lang en` la met en anglais, et chacun peut changer avec le lien en bas du menu.
+Sur un téléphone, le menu s'ouvre avec le bouton « Menu » et chaque ligne d'un tableau devient une fiche. Pour installer la console
+sur l'écran d'accueil : « Sur l'écran d'accueil » dans le menu Partager de Safari, « Installer l'application » dans celui de Chrome. Il faut
+une adresse en HTTPS et une connexion Internet : rien n'est gardé sur le téléphone.
 Les anciennes adresses (`/clients`, `/finance`…) redirigent vers les nouvelles.
 Console de démonstration sans `start.bat` : `CAIRN_WEB_DEMO=127.0.0.1:8099 go test ./internal/web -run TestDemoServe -timeout 0`.
 

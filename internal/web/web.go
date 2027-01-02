@@ -381,6 +381,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	root := http.NewServeMux()
 	root.Handle("/api/", s.apiHandler()) // bearer tokens, not console sessions
 	root.Handle("GET "+brand.Prefix, s.Brand.Handler())
+	root.HandleFunc("GET "+manifestPath, s.manifest)
+	root.HandleFunc("GET "+appIconPath+"{size}", s.appIcon)
 	root.HandleFunc("POST /hooks/{id}/{name}/{token}", s.extensionHook) // the address is the secret
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -447,7 +449,7 @@ func legacyRedirect(old, now string) http.Handler {
 	})
 }
 
-const csp = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+const csp = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 // cspSuggest also lets static/suggest.js run and ask Cairn. Only the pages
 // of a logged-in account have it: the login page, the status page and a
@@ -664,7 +666,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	if r.Method != http.MethodHead {
-		w.Write(buf.Bytes())
+		w.Write(labelTables(buf.Bytes()))
 	}
 }
 
