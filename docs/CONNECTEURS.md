@@ -39,7 +39,8 @@ Autour :
 
 | Service | Niveau | Précision |
 | --- | --- | --- |
-| Connexion externe (OpenID Connect) | Essayé | Keycloak. Microsoft et Google : jamais essayés |
+| Connexion externe (OpenID Connect) | Essayé | Keycloak ; connexion et groupes avec Authelia 4.39, connexion seule avec Dex et Gitea. Microsoft et Google : jamais essayés |
+| Connexion externe (OAuth 2, par une extension) | Essayé | Gitea. Discord : jamais essayé |
 | E-mails (SMTP) | Essayé | Mailpit : STARTTLS, TLS direct, mot de passe. Vraies boîtes de réception : jamais essayé |
 | Discord, Telegram, webhook | Simulé | |
 | ntfy | Essayé | Serveur ntfy jetable, sujet protégé par un jeton. Notification sur un vrai téléphone : jamais essayée |
