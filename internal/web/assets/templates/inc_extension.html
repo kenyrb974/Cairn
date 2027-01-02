@@ -48,7 +48,7 @@
   {{range .}}
   <section class="card">
     <header class="card-head"><h2>{{if .View}}{{print (or .View.Title .Title)}}{{else}}{{print .Title}}{{end}}</h2>{{if .Page}}<a class="muted small" href="/extensions/{{.ID}}">Ouvrir</a>{{else}}<span class="muted small">{{print .Name}}</span>{{end}}</header>
-    {{if .View}}{{template "extView" .}}{{else}}<div class="empty"><p>{{.Error}}</p></div>{{end}}
+    {{if .View}}{{template "extView" .Screen}}{{else}}<div class="empty"><p>{{.Error}}</p></div>{{end}}
   </section>
   {{end}}
 </div>
