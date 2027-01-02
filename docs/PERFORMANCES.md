@@ -32,7 +32,7 @@ Trois types de système du même groupe « Mesures » lisent le matériel lui-m�
 | --- | --- | --- |
 | **iLO, iDRAC et Redfish** | Les serveurs physiques avec une carte de gestion qui parle Redfish : iLO 4 ou plus, iDRAC, XClarity, Supermicro récents. Watts, température du processeur, pannes d'alimentation, de ventilateur, de mémoire | Lecture seule (sur iLO : le seul droit « Login ») |
 | **IPMI** | Les cartes trop anciennes pour Redfish. Watts et température si la carte connaît DCMI, pannes d'alimentation, de ventilateur et de disque | Niveau « User ». Certaines cartes, dont des Supermicro, refusent les watts à ce niveau : Cairn le dit au test |
-| **SNMP** | Onduleurs (norme UPS-MIB, APC), prises mesurées APC, switchs, NAS, Linux avec `snmpd`. Watts, passage sur batterie, trafic, processeur, mémoire, disque | v3 signée et chiffrée (SHA et AES), ou une communauté v2c en lecture seule |
+| **SNMP** | Onduleurs (norme UPS-MIB, APC, Eaton, Dell), prises mesurées (APC, Raritan, Eaton, HPE, Server Technology, Dell), switchs, NAS, Linux avec `snmpd`. Watts, passage sur batterie, trafic, processeur, mémoire, disque. Synology et QNAP : volume le plus rempli, disque en panne et température ; RAID dégradé sur Synology | v3 signée et chiffrée (SHA et AES), ou une communauté v2c en lecture seule |
 
 Une ligne par appareil : son adresse, puis si besoin le nom de la machine dans Cairn.
 
@@ -50,7 +50,7 @@ Une ligne par appareil : son adresse, puis si besoin le nom de la machine dans C
 - Dans `cairn.json` : `{"name": "baie", "type": "redfish", "hosts": ["192.168.1.50 pve1"], "identifier_env": "CAIRN_ILO_USER", "token_env": "CAIRN_ILO_PASSWORD"}`. Pour `snmp` v2c, `token_env` seul contient la communauté ;
   en v3, `identifier_env` est l'utilisateur, `token_env` le mot de passe d'authentification et `client_token_env` celui de chiffrement.
 
-Essayé sur des serveurs simulés : un vrai `snmpd` en v2c et v3, le simulateur `ipmi_sim`, et pour Redfish le serveur de référence du DMTF, avec son exemple et le relevé complet d'un iLO 5. **Pas encore sur une vraie carte iLO, iDRAC, un onduleur ou une prise.**
+Essayé sur des serveurs simulés : un vrai `snmpd` en v2c et v3, les réponses enregistrées de vrais onduleurs, prises et NAS (collection publique de LibreNMS, les watts correspondent aux siens), le simulateur `ipmi_sim`, et pour Redfish le serveur de référence du DMTF, avec son exemple et le relevé complet d'un iLO 5. **Pas encore sur une vraie carte iLO, iDRAC, un onduleur ou une prise.**
 
 ## Ce qui est mesuré
 

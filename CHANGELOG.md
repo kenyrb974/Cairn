@@ -15,6 +15,7 @@ Sur `main`, depuis la v0.2.0-beta.2.
 - Expirations : dates des domaines en `.io`, `.me`, `.sh`, `.ac` et `.us`, et un registre qui refuse de répondre est dit clairement.
 - Extensions : textes des pages traduits dans des fichiers, avec `sdk.Texts` en Go et `cairn.texts` en Python ; ce qui manque se voit dans le journal (D181, [guide](docs/EXTENSION-SDK.md#les-pages)).
 - Fabrication reproductible : chacun peut refaire les archives d'une version et vérifier qu'elles sont identiques à celles publiées (D180, [comment](docs/INSTALL.md#avec-le-binaire-linux-et-systemd)).
+- SNMP : watts des prises Raritan, Eaton, HPE, Server Technology et Dell, et des onduleurs Eaton et Dell qui ne suivent pas la norme. NAS Synology et QNAP : disque en panne, RAID dégradé (Synology), température des disques.
 - Alertes sur le téléphone par ntfy, avec ton propre serveur si tu veux (D175). Une version plus ancienne ne connaît pas ce canal : retire-le de `cairn.json` avant d'y revenir.
 
 **Plus rapide**
@@ -26,6 +27,7 @@ Sur `main`, depuis la v0.2.0-beta.2.
 - Tickets Discord : le texte des messages que les bots écrivent avec les nouveaux composants, des sondages et des messages transférés s'affiche.
 - Alertes : quand Discord, Telegram ou un autre canal demande de ralentir, Cairn attend et renvoie le message au lieu de le perdre.
 - Alertes sur Discord : les noms qui contiennent `_`, `*` ou des crochets s'affichent tels quels, un lien ne peut plus être caché derrière un texte, et une console dont le nom contient « Discord » peut envoyer ses messages.
+- SNMP, NAS Synology et QNAP : la place affichée est celle du volume de données le plus rempli. Sur un Synology, c'était celle de la petite partition du système : un volume plein ne donnait pas d'alerte. La courbe du disque change donc d'échelle à la mise à jour.
 - Assistant IA : une réponse que Mistral a interrompue est dite coupée, au lieu d'être montrée comme complète.
 - Proxmox VE : taille d'une sauvegarde quand le stockage n'en donne qu'une estimation.
 - ClientXCMS, factures impayées : quand le client avait payé une partie avec son solde, Cairn montrait cette partie au lieu de ce qui reste à payer.
