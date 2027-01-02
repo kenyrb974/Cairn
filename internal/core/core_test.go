@@ -103,9 +103,14 @@ func TestServerClaimedTwiceIsNotLinked(t *testing.T) {
 
 // A button that would only answer "not possible" must not be shown.
 func TestCanOnServers(t *testing.T) {
-	for system, want := range map[string]bool{"pterodactyl": true, "pelican": true, "proxmox": true, SystemPufferPanel: false, SystemExtension: false} {
+	for system, want := range map[string]bool{"pterodactyl": true, "pelican": true, "proxmox": true, SystemPufferPanel: true, SystemExtension: false} {
 		if got := (Server{Ref: SourceRef{System: system}}).Can(DoesRestart); got != want {
 			t.Errorf("%s: %v", system, got)
+		}
+	}
+	for _, what := range []string{DoesBackups, DoesMove} {
+		if (Server{Ref: SourceRef{System: SystemPufferPanel}}).Can(what) {
+			t.Errorf("PufferPanel: %s", what)
 		}
 	}
 	if !(Server{Ref: SourceRef{System: SystemExtension}, Does: []string{DoesRestart}}).Can(DoesRestart) {

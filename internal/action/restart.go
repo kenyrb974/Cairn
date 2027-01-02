@@ -21,6 +21,8 @@ type PowerPanel interface {
 var (
 	ErrNoServer  = errors.New("server not found in the inventory")
 	ErrSuspended = errors.New("the server is suspended")
+	// ErrInstalling: restarting would break what the panel is doing.
+	ErrInstalling = errors.New("the panel is installing the server")
 )
 
 // RestartPlan is a server and its state, read from the panel just now.
@@ -60,17 +62,24 @@ func NewRestart(ctx context.Context, inv *core.Inventory, serverRef string, reso
 	if err != nil {
 		return nil, err
 	}
+	if before.State == "installing" {
+		return nil, fmt.Errorf("%w: %s", ErrInstalling, serverRef)
+	}
 	return &RestartPlan{Server: srv, Before: before, panel: panel}, nil
 }
 
 // restarted reports that now is a newer process than before. An uptime
 // that did not go down may be an answer the panel kept from earlier.
-func restarted(before, now core.PowerState) bool {
+// Without uptimes, the panel's own answer is the proof, or a stop seen since.
+func restarted(before, now core.PowerState, answered, stopped bool) bool {
 	if !up(now.State) {
 		return false
 	}
 	if before.State == "offline" {
 		return true
+	}
+	if now.NoUptime {
+		return answered || stopped
 	}
 	return now.Uptime < before.Uptime
 }
@@ -115,7 +124,7 @@ func (r *RestartRunner) Run(ctx context.Context, p *RestartPlan) error {
 		return sent
 	}
 
-	last, seen := r.watch(ctx, p)
+	last, seen := r.watch(ctx, p, sent == nil)
 	if seen && !up(last) {
 		r.audit(ctx, opID, target, Restart, store.StepUnknown, "the server restarted, then stopped; last state: "+last)
 		return ErrStopped
@@ -157,17 +166,19 @@ func up(state string) bool { return state == "running" || state == "starting" }
 
 // watch reads the state until the restart shows, then until Settle is over.
 // It returns the last state read, or why it could not be read.
-func (r *RestartRunner) watch(ctx context.Context, p *RestartPlan) (last string, seen bool) {
+func (r *RestartRunner) watch(ctx context.Context, p *RestartPlan, answered bool) (last string, seen bool) {
 	last = "not read"
 	outer := ctx
 	ctx, cancel := context.WithTimeout(ctx, r.Watch)
 	defer cancel()
+	stopped := false
 	for {
 		now, err := p.panel.PowerState(ctx, p.Server)
 		switch {
 		case err == nil:
 			last = now.State
-			if restarted(p.Before, now) {
+			stopped = stopped || last == "offline"
+			if restarted(p.Before, now, answered, stopped) {
 				return r.settle(outer, p, last), true
 			}
 		case ctx.Err() == nil:

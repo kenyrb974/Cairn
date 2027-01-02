@@ -27,7 +27,7 @@ const (
 // its id.
 const SystemExtension = "extension"
 
-// SystemPufferPanel is only read: Cairn does nothing on its servers.
+// SystemPufferPanel: Cairn restarts its servers, and nothing else.
 const SystemPufferPanel = "pufferpanel"
 
 // ExtensionBackups ends the instance of the backups an extension brings.
@@ -138,17 +138,18 @@ const (
 	DoesRestart = "restart"
 	DoesBackups = "backups"
 	DoesLocks   = "locks" // protects a backup from deletion
+	DoesMove    = "move"  // copies, clones and exports its files
 )
 
 // Can is false when an extension brought the server without a way to do this,
-// or when its panel is only read.
+// or when its panel has none.
 // The other systems say it when they are asked.
 func (s Server) Can(what string) bool {
 	switch s.Ref.System {
 	case SystemExtension:
 		return slices.Contains(s.Does, what)
 	case SystemPufferPanel:
-		return false
+		return what == DoesRestart
 	}
 	return true
 }
@@ -373,6 +374,9 @@ type Collector interface {
 type PowerState struct {
 	State  string        `json:"state"` // offline, starting, running, stopping
 	Uptime time.Duration `json:"uptime"`
+	// NoUptime: the panel never says since when. Its Restart then answers
+	// without an error only once the server has stopped and started again.
+	NoUptime bool `json:"no_uptime,omitempty"`
 }
 
 // ErrNoPower: the source has no key that may start or stop servers.

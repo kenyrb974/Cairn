@@ -40,6 +40,9 @@ func TestRestart(t *testing.T) {
 		step    store.AuditStep
 	}{
 		"old answer kept, stops, starts":     {[]core.PowerState{old, old, st("stopping", time.Hour), st("offline", 0), st("starting", time.Second)}, nil, nil, store.StepDone},
+		"no uptimes, the answer says it":     {[]core.PowerState{{State: "running", NoUptime: true}}, nil, nil, store.StepDone},
+		"no uptimes, answer lost, not seen":  {[]core.PowerState{{State: "running", NoUptime: true}}, cut, ErrUnknownOutcome, store.StepUnknown},
+		"no uptimes, answer lost, stop seen": {[]core.PowerState{{State: "running", NoUptime: true}, {State: "offline", NoUptime: true}, {State: "running", NoUptime: true}}, cut, nil, store.StepDone},
 		"already running again":              {[]core.PowerState{old, st("running", time.Second)}, nil, nil, store.StepDone},
 		"was off":                            {[]core.PowerState{st("offline", 0), st("offline", 0), st("running", 0)}, nil, nil, store.StepDone},
 		"never comes back":                   {[]core.PowerState{old, st("offline", 0)}, nil, ErrDown, store.StepUnknown},
@@ -71,6 +74,14 @@ func TestRestart(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func TestNoRestartDuringInstall(t *testing.T) {
+	inv, _, _, _ := setup(core.LinkExternalID)
+	p := &powerPanel{states: []core.PowerState{{State: "installing", NoUptime: true}}}
+	if _, err := NewRestart(t.Context(), inv, "pterodactyl:eu:5", func(string) (any, bool) { return p, true }); !errors.Is(err, ErrInstalling) {
+		t.Error(err)
 	}
 }
 

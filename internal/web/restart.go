@@ -27,6 +27,8 @@ func restartErrorFR(err error) string {
 		return "Ce serveur n'est plus dans l'inventaire."
 	case errors.Is(err, action.ErrSuspended):
 		return "Ce serveur est suspendu : réactive d'abord le service."
+	case errors.Is(err, action.ErrInstalling):
+		return "Le panel installe ce serveur : attends qu'il ait fini."
 	case errors.Is(err, core.ErrNoPower):
 		return "Cairn n'a pas encore la clé qui permet de redémarrer les serveurs de ce panel."
 	case errors.Is(err, action.ErrNotCapable):

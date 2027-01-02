@@ -326,7 +326,7 @@ var sourceInfos = []sourceInfo{
 		Help: "Clé « Application API » du panel, en lecture sur servers, nodes, allocations et users. Ajoute l'écriture sur servers pour suspendre depuis Cairn."},
 	{Type: "pufferpanel", Label: "PufferPanel", Group: groupPanel, Adds: "Les serveurs de tes clients et tes machines.",
 		Example: "https://panel.example.com", Identifier: "Identifiant du client OAuth2", Secret: "Secret du client OAuth2", Fields: []string{"ca"},
-		Help: "Dans PufferPanel, avec un compte administrateur : ton compte, puis « Clients OAuth2 », et crée un client. Un compte ordinaire ne verrait que ses propres serveurs. Ce client a tous les droits de son compte, mais Cairn ne fait que lire : ni redémarrage, ni suspension (PufferPanel n'en a pas)."},
+		Help: "Dans PufferPanel, avec un compte administrateur : ton compte, puis « Clients OAuth2 », et crée un client. Un compte ordinaire ne verrait que ses propres serveurs. Ce client a tous les droits de son compte. Cairn s'en sert pour lire, et pour redémarrer un serveur quand quelqu'un le confirme. Il ne suspend pas : PufferPanel n'a pas de suspension."},
 	{Type: "proxmox", Label: "Proxmox VE", Group: groupPanel, Adds: "Tes machines physiques, leurs VM et leurs conteneurs.",
 		Example: "https://192.168.1.10:8006", Secret: "Jeton d'API", Fields: []string{"ca"},
 		Help: "Jeton avec le rôle PVEAuditor sur « / », écrit en entier : utilisateur@domaine!nom=secret. Pour redémarrer les VPS de tes clients depuis Cairn, ajoute-lui VM.PowerMgmt sur ces machines."},
