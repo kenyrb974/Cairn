@@ -285,7 +285,10 @@ func TestStepStartsAWork(t *testing.T) {
 
 // A step may wait for the end of the work, and stop there if it failed.
 func TestStepWaitsForTheWork(t *testing.T) {
-	s, st, _, _, _ := withSteps(t)
+	// Without the runner of withSteps, which settles the jobs it finds as it starts.
+	s, st, _, _ := liveServer(t)
+	asking(t, s, st)
+	s.Jobs = &jobs.Runner{Store: st, Keys: &turn.Keys{}, Now: s.Now, Logf: t.Logf}
 	a := ruleActions{s}
 	now := s.Now().UTC()
 	for state, want := range map[string]string{store.JobQueued: automate.StepRunning, store.JobRunning: automate.StepRunning, store.JobDone: automate.StepDone, store.JobFailed: automate.StepFailed,
@@ -300,7 +303,7 @@ func TestStepWaitsForTheWork(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if got, err := a.Outcome(t.Context(), id); err != nil || got != want && state != store.JobQueued {
+		if got, err := a.Outcome(t.Context(), id); err != nil || got != want {
 			t.Errorf("%q: %q, %v, want %q", state, got, err, want)
 		}
 	}
